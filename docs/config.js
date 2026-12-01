@@ -4,6 +4,6 @@
 // public website: the database only lets it ADD signups (see
 // supabase/schema.sql), never read them. Never put the secret key here.
 window.FS_CONFIG = {
-  SUPABASE_URL: 'https://YOUR-PROJECT-ID.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_YOUR-KEY'
+  SUPABASE_URL: 'https://wbxeqxogzdcguwahoqnp.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_bQbMo-zAwUMGDaTL-6GuVQ_ALxrE7Ac'
 };
