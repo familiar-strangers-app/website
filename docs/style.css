@@ -84,6 +84,8 @@ legend { font-size: 15px; font-weight: 600; margin-bottom: 12px; padding: 0; }
 .choice input { margin-top: 3px; }
 .topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2px 24px; }
 .topics .choice { font-size: 15px; }
+.topic-group { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.topic-group:first-of-type { margin-top: 4px; }
 .consent { font-size: 15px; line-height: 1.5; color: var(--body); }
 .error { color: #b91c1c; font-size: 15px; font-weight: 500; margin: 0; }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
