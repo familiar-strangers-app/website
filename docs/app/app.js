@@ -49,24 +49,51 @@ function page(...kids) {
 }
 
 // ---------- signed out ----------
-function signInView() {
+function signInView(notice) {
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
-  const msg = h('p', { class: 'hint' });
-  const form = h('form', { class: 'card pinned', onsubmit: async e => {
+  let sentTo = null;
+  const form = h('form', { class: 'card pinned' });
+  const askEmail = () => {
+    form.replaceChildren(
+      h('h1', { i18n: 'signin.heading' }),
+      notice ? h('p', { class: 'error', text: notice }) : null,
+      h('p', { class: 'typed', i18n: 'signin.intro' }),
+      field('signin.email', email),
+      h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
+      h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })));
+    form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('button'); btn.disabled = true;
-      const { error } = await sb.auth.signInWithOtp({ email: email.value.trim(),
+      sentTo = email.value.trim();
+      const { error } = await sb.auth.signInWithOtp({ email: sentTo,
         options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
       btn.disabled = false;
       if (error) return fail(error);
-      form.replaceChildren(h('h1', { i18n: 'signin.heading' }), h('p', { class: 'typed', i18n: 'signin.sent' }));
-    } },
-    h('h1', { i18n: 'signin.heading' }),
-    h('p', { class: 'typed', i18n: 'signin.intro' }),
-    field('signin.email', email),
-    h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
-    msg,
-    h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })));
+      askCode();
+    };
+  };
+  const askCode = () => {
+    const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, pattern: '[0-9]*' });
+    const err = h('p', { class: 'error', role: 'alert' });
+    form.replaceChildren(
+      h('h1', { i18n: 'signin.heading' }),
+      h('p', { class: 'typed', i18n: 'signin.sent' }),
+      field('signin.code_label', code),
+      err,
+      h('button', { class: 'btn', type: 'submit', i18n: 'signin.code_button' }),
+      h('p', { class: 'hint' }, h('button', { type: 'button', class: 'link', i18n: 'signin.other_email', onclick: askEmail })));
+    form.onsubmit = async e => {
+      e.preventDefault(); err.textContent = '';
+      const token = code.value.replace(/\s/g, '');
+      if (!token) return;
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      const { error } = await sb.auth.verifyOtp({ email: sentTo, token, type: 'email' });
+      btn.disabled = false;
+      if (error) err.textContent = t('signin.code_bad');
+    };
+    code.focus();
+  };
+  askEmail();
   page(form);
 }
 
@@ -401,7 +428,7 @@ async function finishPendingScan() {
 }
 
 async function render() {
-  if (!session) return signInView();
+  if (!session) { const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();
@@ -416,6 +443,12 @@ async function render() {
 
 (async function boot() {
   await setLocale(pickLocale());
+  let linkProblem = null;
+  const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
+  if (urlInfo.get('error_description') || urlInfo.get('error')) {
+    linkProblem = t('signin.link_expired');
+    history.replaceState(null, '', location.pathname);
+  }
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (session) {
@@ -430,5 +463,6 @@ async function render() {
     if (!s && was) { me = priv = null; render(); }
   });
   window.addEventListener('hashchange', () => { if (session && me) render(); });
+  window.__fsNotice = linkProblem;
   render();
 })().catch(fail);

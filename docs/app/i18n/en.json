@@ -22,7 +22,7 @@
   "signin.intro": "Members only. Enter the email you joined with and we'll send you a link.",
   "signin.email": "Email",
   "signin.button": "Send me a link",
-  "signin.sent": "Check your email. The link signs you in on this device.",
+  "signin.sent": "Check your email. Tap the link in it, or type the code from it here.",
   "signin.notmember": "Not on the list yet?",
   "signin.join": "Join the list",
   "waiting.heading": "You're on the list",
@@ -122,5 +122,10 @@
   "host.checked_in": "In",
   "onboard.done_heading": "Your card is ready",
   "onboard.done_body": "Show it to people you meet. Scanning it swaps your details and connects you both.",
-  "onboard.done_button": "See my card"
+  "onboard.done_button": "See my card",
+  "signin.code_label": "Code from the email",
+  "signin.code_button": "Sign in",
+  "signin.code_bad": "That code didn't work. Check it, or send yourself a new one.",
+  "signin.other_email": "Use a different email",
+  "signin.link_expired": "That link has expired or was already used. Send yourself a new one."
 }
