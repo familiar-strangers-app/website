@@ -1,120 +1,122 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Familiar Strangers</title>
-  <meta name="description" content="Expanding your working relationships. Gatherings and an app for people across music and the creative industries.">
-  <meta property="og:title" content="Familiar Strangers">
-  <meta property="og:description" content="Expanding your working relationships. Don't be a stranger, join us.">
-  <meta property="og:image" content="assets/fs-logo.png">
-  <link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script src="track.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Familiar Strangers</title>
+<meta name="description" content="Since 2010, Familiar Strangers has brought people together from across the creative and media industries. Join the list for invites to an event near you.">
+<meta property="og:title" content="Familiar Strangers">
+<meta property="og:description" content="How many people have you worked with but never met? Don't be a stranger.">
+<meta property="og:image" content="assets/fs-logo.png">
+<link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&amp;family=Rubik:wght@700;900&amp;family=Special+Elite&amp;family=Caveat:wght@700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#b98b57}
+.s a{color:#111111}.s a:hover{color:#be185d}
+@keyframes stick{from{transform:translateX(0)}to{transform:translateX(-50%)}}
+.s .dymo{display:inline-block;background:#111111;color:#f4f4f5;font-family:Rubik,sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:8px 16px;border-radius:3px;text-shadow:0 1px 0 #52525b,0 -1px 0 #000;box-shadow:2px 3px 0 rgba(0,0,0,.35)}
+.s .pin{position:absolute;top:-9px;left:50%;width:18px;height:18px;margin-left:-9px;border-radius:99px;background:#f9a8d4;border:2px solid #111111;box-shadow:2px 3px 0 rgba(0,0,0,.35);z-index:2}
+.s .obj{position:relative;box-shadow:4px 6px 0 rgba(0,0,0,.25);box-sizing:border-box;max-width:100%}
+.s .hand{font-family:Caveat,cursive;font-weight:700;color:#1d3a8a}
+.s .tag{font-size:11px;letter-spacing:.12em;color:#78716c;margin:0}
+.s .typed{font-family:'Special Elite',monospace;font-size:16px;line-height:1.55;margin:0}
+.s .web{max-width:1100px;margin:0 auto;padding:0 24px;display:flex;flex-direction:column;align-items:center;gap:56px}
+.s .strings,.s .spin{display:none}
+.s .logo{display:block;line-height:0;background:#fde7f1;border:5px solid #ffffff;border-radius:12px;overflow:hidden;box-shadow:4px 6px 0 rgba(0,0,0,.3);transform:rotate(-2deg)}
+.s .logo img{width:280px;display:block}
+@media (min-width:1100px){
+.s .web{position:relative;display:block;width:1100px;height:1060px;padding:0}
+.s .web > .p{position:absolute}
+.s .strings{display:block;position:absolute;inset:0;width:1100px;height:1060px;z-index:1;pointer-events:none;filter:drop-shadow(1px 2px 0 rgba(0,0,0,.25))}
+.s .spin{display:block;position:absolute;width:16px;height:16px;border-radius:99px;background:#b91c1c;border:2px solid #111111;box-shadow:2px 3px 0 rgba(0,0,0,.35);z-index:3;box-sizing:border-box}
+.s .p-logo{left:400px;top:400px;z-index:2}
+.s .p-about{left:0;top:20px}
+.s .p-post{left:700px;top:0}
+.s .p-ticket{left:40px;top:730px}
+.s .p-polaroid{left:70px;top:350px}
+.s .p-join{left:640px;top:755px}
+}
+</style>
+<script src="track.js"></script>
 </head>
 <body>
-  <header class="wrap site-header">
-    <a class="brand" href="./"><img src="assets/fs-logo.svg" alt="Familiar Strangers"></a>
-    <nav class="nav" aria-label="Main">
-      <a href="#why">Why</a>
-      <a href="#what">What we do</a>
-      <a href="#how">How we connect</a>
-      <a class="btn btn-pink btn-small" href="join.html">Join us</a>
-    </nav>
-  </header>
+<div class="s" style="overflow-x: hidden; font-family: 'IBM Plex Mono', monospace; color: #111111; min-height: 100vh; background: #b98b57 radial-gradient(rgba(60,35,10,.35) 1px, transparent 1.5px) 0 0 / 7px 7px; padding-bottom: 64px">
 
-  <main>
-    <section class="hero">
-      <div class="hero-inner">
-        <img class="hero-logo" src="assets/fs-logo.svg" alt="" aria-hidden="true">
-        <h1>Expanding your working relationships.</h1>
-        <p class="lede">In music and the creative industries, work happens through people. Every idea that reaches an audience got there because people knew each other, trusted each other and backed each other. Familiar Strangers helps you strengthen those relationships and grow new ones, through gatherings in cities around the world and an app that keeps your network with you.</p>
-        <div class="actions">
-          <a class="btn btn-dark" href="join.html">Don't be a stranger, join us</a>
-          <a class="btn btn-light" href="#how">How it works</a>
-        </div>
-      </div>
-    </section>
+<div style="background: #111111; color: #f9a8d4; font-size: 14px; font-weight: 500; overflow: hidden; white-space: nowrap">
+<div style="display: inline-block; padding: 10px 0; animation: stick 40s linear infinite"><span>NEXT GATHERING: [CITY] [DATE] &nbsp;//&nbsp; BRINGING CREATIVE PEOPLE TOGETHER SINCE 2010 &nbsp;//&nbsp; DON'T BE A STRANGER &nbsp;//&nbsp; </span><span>NEXT GATHERING: [CITY] [DATE] &nbsp;//&nbsp; BRINGING CREATIVE PEOPLE TOGETHER SINCE 2010 &nbsp;//&nbsp; DON'T BE A STRANGER &nbsp;//&nbsp; </span></div>
+</div>
 
-    <section class="wrap section stranger">
-      <h2>What's a familiar stranger?</h2>
-      <div class="card-pop pink">
-        <p>Someone you've met once, or only online, and you can tell there's something there: a shared spark, the same curiosity, a sense that you could make something good together. There's just never been the right moment to find out.</p>
-        <p>We facilitate those moments.</p>
-      </div>
-    </section>
+<header style="max-width: 1100px; margin: 0 auto; padding: 22px 32px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 14px">
+<a href="./" class="dymo" style="font-size: 13px; text-decoration: none; transform: rotate(-1deg)">Familiar Strangers</a>
+<a href="join.html" class="dymo" style="font-size: 13px; text-decoration: none; background: #be185d">Join the list</a>
+</header>
 
-    <section id="why" class="wrap section" style="padding-top: 24px">
-      <h2>Why we do it</h2>
-      <div class="prose-cols">
-        <p>In our industries, business is people. A sync placement, a radio add, a booking, a signing: each one starts with someone who knew someone, trusted them and picked up the phone. Ideas travel to audiences along a chain of human relationships.</p>
-        <p>As more of the work moves through screens and software, those relationships count for more, not less. They're worth looking after on purpose, and worth growing.</p>
-        <p>We want more art getting out into the world. When more work reaches audiences, artists earn more and can keep making it, and there's more work for everyone who supports them, from managers and promoters to engineers and programmers. A thriving creative culture makes life better for everyone.</p>
-        <p>Stronger relationships, useful knowledge and access to new markets are how we get there. Add motivation and ingenuity, and connected people can make a real impact.</p>
-      </div>
-    </section>
+<section style="max-width: 1100px; margin: 0 auto; padding: 24px 32px 72px; display: flex; flex-direction: column; align-items: center; gap: 10px">
+<span class="dymo" style="font-size: clamp(20px, 3vw, 34px); transform: rotate(-1.5deg)">How many people</span>
+<span class="dymo" style="font-size: clamp(20px, 3vw, 34px); transform: rotate(1deg); margin-left: 60px">have you worked with</span>
+<span class="dymo" style="font-size: clamp(20px, 3vw, 34px); transform: rotate(-0.5deg); margin-left: -30px">but never met?</span>
+</section>
 
-    <section id="what" class="wrap section" style="padding-top: 24px">
-      <h2>What we do</h2>
-      <div class="cards">
-        <div class="card-pop">
-          <h3>Gatherings</h3>
-          <p>Small, well-hosted get-togethers for people across the creative industries. No pitching, no name badges. Good people in one room, with a reason to talk.</p>
-        </div>
-        <div class="card-pop pink">
-          <h3>Your network, yours to keep</h3>
-          <p>Members connect by handle in our app. Your working relationships live with you, not in a company inbox, so when you change jobs they come with you. You decide who can reach you, and about what.</p>
-        </div>
-        <div class="card-pop">
-          <h3>Shared know-how</h3>
-          <p>People who do the work every day share how things actually work: in a new city, a new role, a new market. Ask a question, answer one, or give someone 15 minutes.</p>
-        </div>
-        <div class="card-pop pink">
-          <h3>Introductions across cities</h3>
-          <p>Well-connected people can connect others directly. Someone in LA who wants to build relationships in Japan gets introduced to the right people in Tokyo, then meets them at a gathering there.</p>
-        </div>
-      </div>
-    </section>
+<main>
+<section class="web">
+<svg class="strings" viewBox="0 0 1100 1060" aria-hidden="true"><path d="M550 500 Q472.5 415.0 395 250" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"/><path d="M550 500 Q627.5 440.0 705 300" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"/><path d="M550 500 Q428 520 300 470" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"/><path d="M550 500 Q447.5 662.5 345 745" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"/><path d="M550 500 Q602.5 675.0 655 770" fill="none" stroke="#b91c1c" stroke-width="2.5" stroke-linecap="round"/></svg>
+<span class="spin" style="left:387px;top:242px"></span><span class="spin" style="left:697px;top:292px"></span><span class="spin" style="left:337px;top:737px"></span><span class="spin" style="left:292px;top:462px"></span><span class="spin" style="left:647px;top:762px"></span>
 
-    <section id="how" class="wrap section" style="padding-top: 24px">
-      <h2>How we connect</h2>
-      <p class="intro">We don't network. We close the distance between people, one step at a time.</p>
-      <div class="ruled">
-        <div><p class="num">01</p><h3>Same room first</h3><p>Phones down, people together. That's where trust starts.</p></div>
-        <div><p class="num">02</p><h3>Both sides bring something</h3><p>Curiosity, respect, an idea to share. Nobody's there to sell.</p></div>
-        <div><p class="num">03</p><h3>Hosts make it work</h3><p>Good hosts notice who's on the edge and bring them in.</p></div>
-        <div><p class="num">04</p><h3>Shared moments break the ice</h3><p>Setting up chairs, picking songs, a broken mic. Small things that give people a way in.</p></div>
-        <div><p class="num">05</p><h3>Follow-up turns a moment into a relationship</h3><p>The app makes staying in touch easy.</p></div>
-      </div>
+<a href="./" class="p p-logo logo" aria-label="Familiar Strangers home"><img src="assets/fs-logo-burst.svg" alt="Familiar Strangers"></a>
 
-      <h3 class="sub-h">At a gathering</h3>
-      <div class="cards" style="margin-top: 28px">
-        <div class="card-pop"><h3>Introduce people</h3><p>See someone standing alone or on the edge? Bring them into the circle.</p></div>
-        <div class="card-pop"><h3>Sidle up and listen in</h3><p>Join a conversation by listening first. If it feels private, drift on.</p></div>
-        <div class="card-pop"><h3>Bring something to bounce around</h3><p>A project, an idea or a problem. It gives people a way in.</p></div>
-        <div class="card-pop"><h3>Keep it relaxed</h3><p>Nobody's here to close a deal tonight.</p></div>
-      </div>
-    </section>
+<div class="p p-about obj" style="width: 400px; background: #fffdf7; border: 1px solid #d6d3cb; padding: 28px 28px 24px; transform: rotate(-2deg); background-image: repeating-linear-gradient(transparent 0 24px, #dbe4ee 24px 25px); background-position: 0 62px">
+<span class="pin"></span>
+<p class="tag">ABOUT US</p>
+<p class="typed" style="margin-top: 12px">Since 2010, Familiar Strangers has brought people together from across the creative and media industries.<br><br>Our philosophy:&nbsp; collaboration and sharing knowledge is the fastest route to long term, high value relationships.</p>
+</div>
 
-    <section class="wrap">
-      <div class="cta-band">
-        <div>
-          <h2>Don't be a stranger.</h2>
-          <p>Join to get invites to gatherings near you, and claim your handle for the members' app before it opens. Tell us if you'd like to host, share what you know, or help start Familiar Strangers in your city.</p>
-        </div>
-        <a class="btn btn-dark" href="join.html">Join Familiar Strangers</a>
-      </div>
-    </section>
-  </main>
+<figure class="p p-polaroid obj" style="margin: 0; width: 240px; background: #fbfaf6; padding: 12px 12px 0; transform: rotate(-5deg)">
+<span class="pin" style="background: #f9a8d4"></span>
+<img src="assets/gathering-polaroid.jpg" alt="A group of Familiar Strangers friends at an outdoor evening gathering" style="width: 100%; aspect-ratio: 1; object-fit: cover; display: block">
+<div aria-hidden="true" style="height: 44px"></div>
+</figure>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <span>Familiar Strangers · bringing creative people together since 2010</span>
-      <a href="privacy.html">Privacy</a>
-    </div>
-  </footer>
+<div class="p p-post obj" style="width: 380px; background: #f4ede0; border: 1px solid #d6cdbb; padding: 24px; transform: rotate(1.5deg)">
+<span class="pin" style="background: #fef08a"></span>
+<div style="display: flex; justify-content: space-between; gap: 16px">
+<p class="tag">GREETINGS FROM</p>
+<span aria-hidden="true" style="flex: 0 0 52px; height: 60px; border: 2px dashed #be185d; display: flex; align-items: center; justify-content: center; font-size: 11px; color: #be185d; text-align: center">FS<br>2010</span>
+</div>
+<div style="margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px">
+<div style="background: #bfdbfe; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><rect x="28" y="10" width="4" height="12" fill="#111111"/><ellipse cx="30" cy="26" rx="8" ry="5" fill="#111111"/><rect x="26" y="30" width="8" height="46" fill="#111111"/><rect x="18" y="72" width="24" height="6" fill="#111111"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">Auckland</span></div>
+<div style="background: #fecaca; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><path d="M30 6 L32 22 L36 40 L44 76 L38 76 L33 56 L27 56 L22 76 L16 76 L24 40 L28 22 Z" fill="#111111"/><rect x="22" y="38" width="16" height="4" fill="#fecaca"/><rect x="18" y="56" width="24" height="4" fill="#111111"/><path d="M27 62 L33 62 L35 70 L25 70 Z" fill="#fecaca"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">Tokyo</span></div>
+<div style="background: #fde68a; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><rect x="29" y="4" width="2" height="12" fill="#111111"/><rect x="20" y="16" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="23" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="30" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="37" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="44" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="51" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="58" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="65" width="20" height="5" rx="2.5" fill="#111111"/><rect x="20" y="72" width="20" height="5" rx="2.5" fill="#111111"/><rect x="22" y="16" width="16" height="62" fill="#111111" opacity=".35"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">Los Angeles</span></div>
+<div style="background: #d9f99d; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><rect x="29" y="4" width="2" height="10" fill="#111111"/><rect x="26" y="14" width="8" height="8" fill="#111111"/><rect x="23" y="22" width="14" height="14" fill="#111111"/><rect x="20" y="36" width="20" height="30" fill="#111111"/><rect x="15" y="66" width="30" height="12" fill="#111111"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">New York</span></div>
+<div style="background: #e9d5ff; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><path d="M30 4 L36 20 L24 20 Z" fill="#111111"/><rect x="23" y="20" width="14" height="58" fill="#111111"/><circle cx="30" cy="28" r="5" fill="#e9d5ff"/><path d="M30 28 L30 25 M30 28 L32 29" stroke="#111111" stroke-width="1"/><rect x="25" y="40" width="10" height="2" fill="#e9d5ff"/><rect x="25" y="50" width="10" height="2" fill="#e9d5ff"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">London</span></div>
+<div style="background: #a5f3fc; border: 1.5px solid #111111; display: flex; flex-direction: column; align-items: center; padding: 6px 2px 4px"><svg viewBox="0 0 60 80" width="100%" style="max-width: 70px; display: block" aria-hidden="true"><path d="M8 64 Q12 44 24 38 Q19 52 21 64 Z" fill="#111111"/><path d="M19 64 Q25 36 39 31 Q32 48 34 64 Z" fill="#111111"/><path d="M32 64 Q38 46 51 43 Q45 54 47 64 Z" fill="#111111"/><rect x="4" y="64" width="52" height="6" fill="#111111"/><rect x="8" y="74" width="14" height="1.5" fill="#111111"/><rect x="28" y="74" width="22" height="1.5" fill="#111111"/></svg><span style="font-family: Rubik, sans-serif; font-weight: 700; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; margin-top: 4px; text-align: center; white-space: nowrap">Sydney</span></div>
+</div>
+<p class="hand" style="margin: 14px 0 0; font-size: 26px; line-height: 1.05">On the ground in cities around the world.</p>
+<p class="typed" style="margin-top: 12px">Small, easy-going gatherings. No pitching, no wankers. Good people who make the industry tick over, all in one room.</p>
+</div>
+
+<div class="p p-ticket obj" style="width: 320px; display: flex; background: #f9a8d4; border: 2px solid #111111; transform: rotate(-2.5deg)">
+<span class="pin" style="background: #fffdf7"></span>
+<div style="flex: 1; padding: 18px 16px; border-right: 2px dashed #111111">
+<p class="tag" style="color: #111111">NEXT GATHERING</p>
+<p style="margin: 6px 0 0; font-family: Rubik, sans-serif; font-weight: 900; font-size: 26px; line-height: 1">ADMIT ONE</p>
+<p style="margin: 8px 0 0; font-size: 13px">[City] · [Date]<br>Invite only.</p>
+</div>
+<div style="width: 64px; display: flex; align-items: center; justify-content: center"><span style="transform: rotate(-90deg); font-weight: 700; font-size: 14px; white-space: nowrap">NO. 001</span></div>
+</div>
+
+<div class="p p-join obj" style="width: 400px; background: #ffffff; border: 2px solid #111111; padding: 28px 28px 26px; transform: rotate(1deg)">
+<span class="pin" style="background: #111111"></span>
+<p style="margin: 0; font-family: Rubik, sans-serif; font-weight: 900; font-size: 32px; line-height: 1">Don't be a stranger.</p>
+<p class="typed" style="margin-top: 12px; font-size: 15px">Join the list for invites to an event near you, and the odd note when there's something worth knowing.</p>
+<a href="join.html" style="display: inline-block; margin-top: 18px; text-decoration: none; background: #f9a8d4; border: 2px solid #111111; padding: 10px 18px; font-weight: 700; box-shadow: 3px 3px 0 #111111">Join the list &gt;</a>
+</div>
+
+</section>
+</main>
+
+<footer style="max-width: 1100px; margin: 72px auto 0; padding: 0 32px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; align-items: center"><a href="mailto:send-it-to@familiarstrangers.org" class="dymo" style="font-size: 12px; text-decoration: none; text-transform: none; letter-spacing: 0.06em; background: #be185d; transform: rotate(-1deg)">Send your promo emails to send-it-to@familiarstrangers.org</a><a href="mailto:hello@familiarstrangers.org" class="dymo" style="font-size: 12px; text-decoration: none; text-transform: none; letter-spacing: 0.06em">hello@familiarstrangers.org</a></footer>
+
+</div>
 </body>
 </html>
