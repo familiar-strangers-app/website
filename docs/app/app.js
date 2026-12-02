@@ -76,6 +76,8 @@ function waitingView() {
 
 // ---------- profile form (also used for first-time setup) ----------
 function profileView(first) {
+  // Remember when the card form first opened, so we can see how long setup takes
+  if (first) { try { if (!localStorage.getItem('fs_onboard_started')) localStorage.setItem('fs_onboard_started', new Date().toISOString()); } catch (e) {} }
   const p = me || {};
   const pv = priv || { channels: {}, card_shows: { email: false, work_email: false, channels: true } };
   const inp = (name, val, attrs) => h('input', Object.assign({ name, value: val || '' }, attrs || {}));
@@ -120,6 +122,7 @@ function profileView(first) {
       auto_accept: auto.checked, locale: locale()
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
     const q = me ? sb.from('profiles').update(row).eq('id', me.id) : sb.from('profiles').insert(row);
     const { error } = await q;
     if (error) {
@@ -133,7 +136,7 @@ function profileView(first) {
     btn.disabled = false;
     if (e2) return fail(e2);
     await loadMe();
-    if (first) return doneView();
+    if (first) { try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
     flash(t('common.saved'));
     render();
   } },
