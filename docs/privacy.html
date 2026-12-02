@@ -1,49 +1,54 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Privacy · Familiar Strangers</title>
-  <link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <style>
-    .prose { max-width: 720px; padding-top: 48px; padding-bottom: 112px; font-size: 17px; line-height: 1.7; color: var(--body); }
-    .prose h1 { color: var(--ink); font-size: clamp(36px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.02em; margin: 0 0 24px; }
-    .prose h2 { color: var(--ink); font-size: 24px; margin: 40px 0 8px; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · Familiar Strangers</title>
+<link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Rubik:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="bw.css">
 </head>
 <body>
-  <header class="wrap site-header">
-    <a class="brand" href="./"><img src="assets/fs-logo.svg" alt="Familiar Strangers"></a>
-    <a class="nav" href="./" style="text-decoration:none">Back to home</a>
-  </header>
+<div class="bw">
 
-  <main class="wrap prose">
-    <h1>Privacy</h1>
-    <p>This is how Familiar Strangers looks after the details you give us. </p>
+<header style="max-width: 1100px; margin: 0 auto; padding: 24px 32px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center">
+<a href="./" class="brand">Familiar Strangers</a>
+<a href="join.html" class="btn" style="padding: 8px 14px; font-size: 13px">Join the list</a>
+</header>
 
-    <h2>What we keep</h2>
-    <p>The details you enter on the join form: your name, personal email, city, roles, LinkedIn link if you add one, the handle you pick, who invited you, and your answers about events and topics.</p>
-    <p>We also note how you found us: the invite or campaign link you arrived from and the site that sent you, if any. We work this out ourselves and don't use advertising trackers or third-party cookies.</p>
+<main>
+<section class="hero" style="max-width: 1100px; margin: 0 auto; padding: 32px 32px 40px">
+<div class="box" style="padding: 48px 40px">
+<h1 style="font-size: clamp(36px, 6vw, 72px)">Privacy</h1>
+</div>
+</section>
 
-    <h2>Why</h2>
-    <p>To invite you to gatherings near you, send occasional news and opportunities, hold your handle for the members' app, and understand which invites and links bring people in.</p>
+<section class="grid">
+<div class="box wide" style="max-width: 760px">
+<p style="margin: 0; font-size: 15px">This is how Familiar Strangers looks after the details you give us.</p>
 
-    <h2>Who sees it</h2>
-    <p>Only the people who run Familiar Strangers. We don't sell your details or share them with anyone else. They're stored with our database provider, Supabase, in Tokyo, Japan.</p>
+<p class="big" style="font-size: 22px; margin-top: 28px">What we keep</p>
+<p style="margin: 10px 0 0; font-size: 15px">The details you enter on the join form: your name, personal email, work email and where you work if you add them, city, roles, LinkedIn link if you add one, how you heard about us, and your answers about events and interests.</p>
+<p style="margin: 10px 0 0; font-size: 15px">We also note how you found us: the invite or campaign link you arrived from and the site that sent you, if any. We work this out ourselves and don't use advertising trackers or third-party cookies.</p>
 
-    <h2>Your choices</h2>
-    <p>You can ask to see, correct or delete your details at any time by emailing hello@familiarstrangers.org. We'll stop contacting you and remove you from the list.</p>
-  </main>
+<p class="big" style="font-size: 22px; margin-top: 28px">Why</p>
+<p style="margin: 10px 0 0; font-size: 15px">To check who's joining, invite you to events near you, send occasional updates, and understand which invites and links bring people in.</p>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <span>Familiar Strangers · bringing creative people together since 2010</span>
-      <a href="./">Home</a>
-    </div>
-  </footer>
+<p class="big" style="font-size: 22px; margin-top: 28px">Who sees it</p>
+<p style="margin: 10px 0 0; font-size: 15px">Only the people who run Familiar Strangers. We don't sell your details or share them with anyone else. They're stored with our database provider, Supabase, in Tokyo, Japan.</p>
+
+<p class="big" style="font-size: 22px; margin-top: 28px">Your choices</p>
+<p style="margin: 10px 0 0; font-size: 15px">You can ask to see, correct or delete your details at any time by emailing <a href="mailto:hello@familiarstrangers.org">hello@familiarstrangers.org</a>. We'll stop contacting you and remove you from the list.</p>
+</div>
+</section>
+</main>
+
+<footer style="max-width: 1100px; margin: 48px auto 0; padding: 0 32px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
+<a href="mailto:send-it-to@familiarstrangers.org">We love newsletters and new music blasts: <i>send-it-to@familiarstrangers.org</i></a>
+<a href="mailto:hello@familiarstrangers.org">Get in touch: <i>hello@familiarstrangers.org</i></a>
+</footer>
+
+</div>
 </body>
 </html>
