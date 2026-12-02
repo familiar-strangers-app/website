@@ -1,0 +1,69 @@
+// What someone sees after scanning a member's QR code. Works without signing in.
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js';
+
+const root = document.getElementById('app');
+const params = new URLSearchParams(location.search);
+const handle = params.get('h') || '';
+const token = params.get('k') || '';
+
+function langPicker() {
+  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
+    LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
+}
+
+let card = null;
+let session = null;
+
+function show() {
+  const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
+  if (!card) {
+    root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.not_found' }))));
+    return;
+  }
+  const status = h('p', { class: 'typed', role: 'status' });
+  const chans = CHANNELS.filter(k => card.channels && card.channels[k]).map(k => {
+    const v = card.channels[k], link = channelLink(k, v);
+    return h('span', { class: 'chip' }, t('channel.' + k) + ': ', link ? h('a', { href: link, target: '_blank', rel: 'noopener', text: v }) : v);
+  });
+
+  const add = h('button', { class: 'btn', onclick: async () => {
+    if (!session) {
+      localStorage.setItem('fs_pending_card', JSON.stringify({ h: handle, k: token }));
+      location.href = './';
+      return;
+    }
+    add.disabled = true;
+    const { error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token });
+    add.disabled = false;
+    if (error) { status.textContent = /own card/.test(error.message) ? t('public.own_card') : t('common.error'); return; }
+    status.textContent = t('public.added');
+    add.remove();
+  } }, session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
+
+  root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center' },
+    h('h1', { class: 'name', text: fullName(card) }),
+    h('p', { class: 'handle', text: '@' + card.handle }),
+    card.roles ? h('p', { class: 'typed', text: card.roles }) : null,
+    h('p', { class: 'hint', text: [card.company, card.city].filter(Boolean).join(' · ') }),
+    card.email ? h('p', {}, h('a', { href: 'mailto:' + card.email, text: card.email })) : null,
+    card.work_email ? h('p', {}, h('a', { href: 'mailto:' + card.work_email, text: card.work_email })) : null,
+    chans.length ? h('p', {}, chans) : null,
+    card.linkedin ? h('p', {}, h('a', { href: card.linkedin, target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
+    h('div', { class: 'btns center' },
+      h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
+    status,
+    session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ',
+      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle), i18n: 'signin.join' })))));
+}
+
+(async function () {
+  await setLocale(pickLocale());
+  const { data } = await sb.auth.getSession();
+  session = data.session;
+  if (handle && /^[0-9a-f-]{36}$/i.test(token)) {
+    const { data: c } = await sb.rpc('public_card', { p_handle: handle, p_token: token });
+    card = c || null;
+  }
+  show();
+})();

@@ -1,0 +1,84 @@
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
+import { t } from './i18n.js';
+
+const cfg = window.FS_CONFIG || {};
+export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'pkce' }
+});
+
+// Build elements safely: text always goes in as text, never as HTML.
+export function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k === 'text') el.textContent = v;
+    else if (k === 'i18n') el.textContent = t(v);
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'value') el.value = v;
+    else if (k === 'checked') el.checked = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  }
+  return el;
+}
+
+export function field(labelKey, input, hintKey) {
+  return h('label', { class: 'f' }, h('span', { i18n: labelKey }),
+    hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null, input);
+}
+
+export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];
+export const ABOUT = ['good_at', 'first_break', 'first_record', 'gig', 'help_with', 'curious', 'lived'];
+
+// Usernames only: anything that looks like a phone number is refused
+export function looksLikePhone(v) {
+  const digits = (v || '').replace(/[^0-9]/g, '');
+  return digits.length >= 7 && /^[+\d\s().-]+$/.test(v.trim());
+}
+export function cleanHandle(v) { return (v || '').trim().replace(/^@/, ''); }
+
+export function channelLink(kind, name) {
+  const u = encodeURIComponent(cleanHandle(name));
+  if (!u) return null;
+  if (kind === 'instagram') return `https://instagram.com/${u}`;
+  if (kind === 'telegram') return `https://t.me/${u}`;
+  return null; // Signal and WhatsApp usernames are shown, not linked
+}
+
+export function fullName(p) { return [p.first_name, p.last_name].filter(Boolean).join(' '); }
+
+// A standard contact card file that phones open in Contacts
+export function vcard(p) {
+  const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+  const lines = ['BEGIN:VCARD', 'VERSION:3.0',
+    `N:${esc(p.last_name)};${esc(p.first_name)};;;`, `FN:${esc(fullName(p))}`];
+  if (p.company) lines.push(`ORG:${esc(p.company)}`);
+  if (p.roles) lines.push(`TITLE:${esc(p.roles)}`);
+  if (p.email) lines.push(`EMAIL;TYPE=HOME:${esc(p.email)}`);
+  if (p.work_email) lines.push(`EMAIL;TYPE=WORK:${esc(p.work_email)}`);
+  if (p.city) lines.push(`ADR;TYPE=HOME:;;;${esc(p.city)};;;`);
+  if (p.linkedin) lines.push(`URL:${esc(p.linkedin)}`);
+  for (const k of CHANNELS) {
+    const v = p.channels && p.channels[k];
+    if (v) lines.push(`X-SOCIALPROFILE;TYPE=${k}:${esc(channelLink(k, v) || cleanHandle(v))}`);
+  }
+  lines.push(`NOTE:${esc('Familiar Strangers @' + p.handle)}`, 'END:VCARD');
+  return lines.join('\r\n');
+}
+
+export function downloadVcard(p) {
+  const blob = new Blob([vcard(p)], { type: 'text/vcard' });
+  const a = h('a', { href: URL.createObjectURL(blob), download: `${p.handle || 'contact'}.vcf` });
+  document.body.append(a); a.click(); a.remove();
+}
+
+export function cardUrl(handle, token) {
+  const u = new URL('card.html', location.href);
+  u.search = new URLSearchParams({ h: handle, k: token }).toString();
+  u.hash = '';
+  return u.toString();
+}
