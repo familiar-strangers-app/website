@@ -127,5 +127,6 @@
   "signin.code_button": "Sign in",
   "signin.code_bad": "That code didn't work. Check it, or send yourself a new one.",
   "signin.other_email": "Use a different email",
-  "signin.link_expired": "That link has expired or was already used. Send yourself a new one."
+  "signin.link_expired": "That link has expired or was already used. Send yourself a new one.",
+  "signin.too_many": "We've sent too many sign-in emails in the last hour. Use the most recent link in your inbox, or try again in an hour."
 }

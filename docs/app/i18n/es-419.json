@@ -127,5 +127,6 @@
  "signin.code_button": "Iniciar sesión",
  "signin.code_bad": "Ese código no funcionó. Revísalo o pide uno nuevo.",
  "signin.other_email": "Usar otro correo",
- "signin.link_expired": "Ese enlace venció o ya se usó. Envíate uno nuevo."
+ "signin.link_expired": "Ese enlace venció o ya se usó. Envíate uno nuevo.",
+ "signin.too_many": "Enviamos demasiados correos de inicio de sesión en la última hora. Usa el enlace más reciente de tu bandeja o inténtalo de nuevo en una hora."
 }

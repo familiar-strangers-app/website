@@ -54,13 +54,13 @@ function signInView(notice) {
   let sentTo = null;
   const form = h('form', { class: 'card pinned' });
   const askEmail = () => {
-    form.replaceChildren(
+    form.replaceChildren(...[
       h('h1', { i18n: 'signin.heading' }),
       notice ? h('p', { class: 'error', text: notice }) : null,
       h('p', { class: 'typed', i18n: 'signin.intro' }),
       field('signin.email', email),
       h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
-      h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })));
+      h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' }))].filter(Boolean));
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('button'); btn.disabled = true;
@@ -68,7 +68,11 @@ function signInView(notice) {
       const { error } = await sb.auth.signInWithOtp({ email: sentTo,
         options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
       btn.disabled = false;
-      if (error) return fail(error);
+      if (error) {
+        const tooMany = error.status === 429 || /rate limit/i.test(error.message || '') || error.code === 'over_email_send_rate_limit';
+        if (tooMany) { notice = t('signin.too_many'); askEmail(); return; }
+        return fail(error);
+      }
       askCode();
     };
   };
