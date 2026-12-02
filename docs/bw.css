@@ -7,8 +7,9 @@ body{margin:0;background:#ffffff;color:#111111;font-family:'IBM Plex Mono',monos
 .bw .btn{display:inline-block;background:#f9a8d4;border:2px solid #111111;padding:12px 20px;font:700 15px 'IBM Plex Mono',monospace;text-decoration:none;color:#111111;cursor:pointer}
 .bw .btn:hover{background:#f472b6}
 .bw .btn:disabled{opacity:.6}
-.bw .grid{max-width:1100px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:24px}
+.bw .grid{max-width:1100px;margin:0 auto;padding:0 32px;display:grid;grid-template-columns:1fr;gap:24px}
 .bw .wide{grid-column:1/-1}
+@media (min-width:900px){.bw .grid{grid-template-columns:repeat(3,minmax(0,1fr))}.bw .span2{grid-column:span 2}}
 .bw p{line-height:1.6}
 .bw .brand{border:2px solid #111111;padding:8px 14px;font-family:Rubik,sans-serif;font-weight:700;letter-spacing:.14em;text-transform:uppercase;font-size:13px;text-decoration:none}
 .bw h1{margin:0;font-family:Rubik,sans-serif;font-weight:900;line-height:1;letter-spacing:-.01em}
