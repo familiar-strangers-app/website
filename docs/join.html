@@ -1,53 +1,53 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Join Familiar Strangers</title>
-  <meta name="description" content="Join the invite list for Familiar Strangers gatherings.">
-  <link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;800;900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css">
-  <script src="track.js"></script>
-  <script src="config.js"></script>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Join the list · Familiar Strangers</title>
+<meta name="description" content="Join the Familiar Strangers list for invites to events near you.">
+<link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;700&family=Rubik:wght@700;900&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="bw.css">
+<script src="track.js"></script>
+<script src="config.js"></script>
 </head>
 <body>
-  <header class="wrap site-header">
-    <a class="brand" href="./"><img src="assets/fs-logo.svg" alt="Familiar Strangers"></a>
-    <a class="nav" href="./" style="text-decoration:none">Back to home</a>
-  </header>
+<div class="bw">
 
-  <main class="wrap join">
-    <div class="join-intro">
-      <h1>Don't be a stranger.</h1>
-      <p class="big">Join the invite list for Familiar Strangers gatherings, plus the occasional bit of news and opportunities.</p>
-      <p>Pick a handle now and we'll hold it for you. When the members' app opens, it's yours to claim.</p>
-      <p style="font-size:14px">Familiar Strangers is run by Tim Bern.</p>
-    </div>
+<header style="max-width: 1100px; margin: 0 auto; padding: 24px 32px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center">
+<a href="./" class="brand">Familiar Strangers</a>
+</header>
 
-    <div class="panel" id="panel">
-      <form class="form" id="join-form" novalidate>
-        <div class="row">
-          <label class="field">First name *<input type="text" name="first_name" autocomplete="given-name" maxlength="80" required></label>
-          <label class="field">Last name *<input type="text" name="last_name" autocomplete="family-name" maxlength="80" required></label>
-        </div>
+<main>
+<section class="hero" style="max-width: 1100px; margin: 0 auto; padding: 32px 32px 40px">
+<div class="box" style="padding: 48px 40px">
+<h1 style="font-size: clamp(36px, 6vw, 72px)">Don't be a stranger.</h1>
+</div>
+</section>
 
-        <label class="field">Personal email *
-          <span class="hint">Not your work one, so we stay in touch when you change jobs.</span>
-          <input type="email" name="email" autocomplete="email" maxlength="200" required>
-        </label>
+<section class="grid">
+<div class="box wide" id="panel" style="max-width: 760px">
+<p class="tag">Join the list</p>
+<p style="margin: 0 0 28px; font-size: 16px">Invites to events near you, and occasional updates.</p>
 
-        <label class="field">Pick a handle
-          <span class="hint">2 to 30 letters, numbers or underscores. We'll hold it for you.</span>
-          <span class="at"><span>@</span><input type="text" name="handle" autocomplete="username" maxlength="31" pattern="@?[A-Za-z0-9_]{2,30}"></span>
-        </label>
+<form id="join-form" novalidate>
+<div class="row">
+<label class="f">First name *<input type="text" name="first_name" autocomplete="given-name" maxlength="80" required></label>
+<label class="f">Last name *<input type="text" name="last_name" autocomplete="family-name" maxlength="80" required></label>
+</div>
 
-        <div class="row">
-          <label class="field">Which city are you based in, or closest to? *
-            <select name="city_choice" required>
-              <option value="">Choose a city</option>
+<label class="f">Personal email *<span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label>
+
+<div class="row">
+<label class="f">Work email<span class="hint">Optional. A second way to reach you.</span><input type="email" name="work_email" maxlength="200"></label>
+<label class="f">Where do you work?<span class="hint">Optional. Company, label or "freelance".</span><input type="text" name="company" autocomplete="organization" maxlength="200"></label>
+</div>
+
+<div class="row">
+<label class="f">Which city are you based in, or closest to? *
+<select name="city_choice" required>
+<option value="">Choose a city</option>
               <optgroup label="North America">
                 <option>Atlanta</option>
                 <option>Austin</option>
@@ -188,97 +188,91 @@
                 <option>Wellington</option>
               </optgroup>
               <option value="other">Somewhere else</option>
-            </select>
-          </label>
-          <label class="field">Who invited you? *<input type="text" name="invited_by" maxlength="200" required></label>
-        </div>
+</select>
+</label>
+<label class="f">How did you hear about Familiar Strangers? *<span class="hint">A friend's name, an event, wherever.</span><input type="text" name="heard_about" maxlength="300" required></label>
+</div>
 
-        <label class="field" id="city-other-field" hidden>Where are you based? *
-          <span class="hint">City and country.</span>
-          <input type="text" name="city_other" autocomplete="address-level2" maxlength="120">
-        </label>
+<label class="f" id="city-other-field" hidden>Where are you based? *<span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label>
 
-        <label class="field">Your roles and specialty *
-          <span class="hint">For example: music supervisor, film and TV; radio promoter, alternative.</span>
-          <textarea name="roles" rows="3" maxlength="1000" required></textarea>
-        </label>
+<label class="f">Your roles and specialty *<span class="hint">For example: music supervisor, film and TV; radio promoter, alternative.</span><textarea name="roles" rows="3" maxlength="1000" required></textarea></label>
 
-        <label class="field">LinkedIn<input type="url" name="linkedin" placeholder="https://" maxlength="300"></label>
+<label class="f">LinkedIn<input type="url" name="linkedin" placeholder="https://" maxlength="300"></label>
 
-        <fieldset>
-          <legend>Interested in hosting an event or collaborating on a project?</legend>
-          <label class="choice"><input type="radio" name="host_interest" value="yes"> Yes</label>
-          <label class="choice"><input type="radio" name="host_interest" value="no"> Not right now</label>
-        </fieldset>
+<hr class="rule">
 
-        <fieldset>
-          <legend>Happy to share your knowledge and experience?</legend>
-          <label class="choice"><input type="radio" name="share_interest" value="yes"> Yes, I love talking about the things I've mastered and failed at</label>
-          <label class="choice"><input type="radio" name="share_interest" value="paid"> Maybe, if paid</label>
-          <label class="choice"><input type="radio" name="share_interest" value="busy"> No, I'm way too busy</label>
-        </fieldset>
+<fieldset>
+<legend>Interested in hosting an event or collaborating on a project?</legend>
+<label class="ch"><input type="radio" name="host_interest" value="yes"> Yes</label>
+<label class="ch"><input type="radio" name="host_interest" value="no"> Not right now</label>
+</fieldset>
 
-          <fieldset>
-            <legend>What would you like to hear about?</legend>
-            <p class="topic-group">Gatherings and community</p>
-            <div class="topics">
-              <label class="choice"><input type="checkbox" name="topics" value="Local gatherings and events"> Local gatherings and events</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Meeting people in other cities and territories"> Meeting people in other cities and territories</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Hosting or co-organising a gathering"> Hosting or co-organising a gathering</label>
-            </div>
-            <p class="topic-group">Pitching and promotion</p>
-            <div class="topics">
-              <label class="choice"><input type="checkbox" name="topics" value="Sync pitching and licensing"> Sync pitching and licensing</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Music supervision"> Music supervision</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Radio promotion and airplay"> Radio promotion and airplay</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Playlisting and DSP pitching"> Playlisting and DSP pitching</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Publicity and press"> Publicity and press</label>
-            </div>
-            <p class="topic-group">Building careers and catalogues</p>
-            <div class="topics">
-              <label class="choice"><input type="checkbox" name="topics" value="Artist management"> Artist management</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Publishing, admin and royalties"> Publishing, admin and royalties</label>
-              <label class="choice"><input type="checkbox" name="topics" value="A&amp;R, for labels and publishers"> A&amp;R, for labels and publishers</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Touring, booking and live"> Touring, booking and live</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Composing for film, TV and games"> Composing for film, TV and games</label>
-            </div>
-            <p class="topic-group">Working better</p>
-            <div class="topics">
-              <label class="choice"><input type="checkbox" name="topics" value="Co-writing and collaboration"> Co-writing and collaboration</label>
-              <label class="choice"><input type="checkbox" name="topics" value="Habits, tools and systems that get results"> Habits, tools and systems that get results</label>
-              <label class="choice"><input type="checkbox" name="topics" value="New tech and integrating AI"> New tech and integrating AI</label>
-            </div>
-          </fieldset>
+<fieldset>
+<legend>Happy to share your knowledge and experience?</legend>
+<label class="ch"><input type="radio" name="share_interest" value="yes"> Yes, I love talking about the things I've mastered and failed at</label>
+<label class="ch"><input type="radio" name="share_interest" value="paid"> Maybe, if paid</label>
+<label class="ch"><input type="radio" name="share_interest" value="busy"> No, I'm way too busy</label>
+</fieldset>
 
-        <!-- Spam trap: people never see this field; bots fill it in. -->
-        <div class="hp" aria-hidden="true">
-          <label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
-        </div>
+<fieldset>
+<legend>Check any of your interests below</legend>
+<p class="grp">Events and community</p>
+<div class="topics">
+<label class="ch"><input type="checkbox" name="topics" value="Local events"> Local events</label>
+<label class="ch"><input type="checkbox" name="topics" value="Meeting people in other cities and territories"> Meeting people in other cities and territories</label>
+<label class="ch"><input type="checkbox" name="topics" value="Hosting or co-organising an event"> Hosting or co-organising an event</label>
+</div>
+<p class="grp">Pitching and promotion</p>
+<div class="topics">
+<label class="ch"><input type="checkbox" name="topics" value="Sync pitching and licensing"> Sync pitching and licensing</label>
+<label class="ch"><input type="checkbox" name="topics" value="Music supervision"> Music supervision</label>
+<label class="ch"><input type="checkbox" name="topics" value="Radio promotion and airplay"> Radio promotion and airplay</label>
+<label class="ch"><input type="checkbox" name="topics" value="Playlisting and DSP pitching"> Playlisting and DSP pitching</label>
+<label class="ch"><input type="checkbox" name="topics" value="Publicity and press"> Publicity and press</label>
+</div>
+<p class="grp">Building careers and catalogues</p>
+<div class="topics">
+<label class="ch"><input type="checkbox" name="topics" value="Artist management"> Artist management</label>
+<label class="ch"><input type="checkbox" name="topics" value="Publishing, admin and royalties"> Publishing, admin and royalties</label>
+<label class="ch"><input type="checkbox" name="topics" value="A&amp;R, for labels and publishers"> A&amp;R, for labels and publishers</label>
+<label class="ch"><input type="checkbox" name="topics" value="Touring, booking and live"> Touring, booking and live</label>
+<label class="ch"><input type="checkbox" name="topics" value="Composing for film, TV and games"> Composing for film, TV and games</label>
+</div>
+<p class="grp">Working better</p>
+<div class="topics">
+<label class="ch"><input type="checkbox" name="topics" value="Co-writing and collaboration"> Co-writing and collaboration</label>
+<label class="ch"><input type="checkbox" name="topics" value="Habits, tools and systems that get results"> Habits, tools and systems that get results</label>
+<label class="ch"><input type="checkbox" name="topics" value="New tech and integrating AI"> New tech and integrating AI</label>
+</div>
+</fieldset>
 
-        <label class="choice consent"><input type="checkbox" name="consent" required>
-          <span id="consent-text">I'm happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.</span>
-        </label>
+<hr class="rule">
 
-        <p class="error" id="error" role="alert" hidden></p>
+<div class="hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
-        <button class="btn btn-accent" type="submit" id="submit" style="align-self:flex-start">Join Familiar Strangers</button>
-      </form>
-    </div>
+<label class="ch" style="font-size: 13px"><input type="checkbox" name="consent" required> <span id="consent-text">I’m happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.</span></label>
 
-    <div class="thanks" id="thanks" hidden>
-      <h2 id="thanks-title">You're on the list.</h2>
-      <p id="thanks-body">We'll be in touch about the next gathering near you. If you picked a handle, it's held for you.</p>
-      <a href="./" style="font-weight:600">Back to home</a>
-    </div>
-  </main>
+<p class="error" id="error" role="alert" hidden></p>
 
-  <footer class="site-footer">
-    <div class="wrap">
-      <span>Familiar Strangers · bringing creative people together since 2010</span>
-      <a href="privacy.html">Privacy</a>
-    </div>
-  </footer>
+<button class="btn" type="submit" id="submit" style="margin-top: 18px">Join the list &gt;</button>
+<p style="margin: 14px 0 0; font-size: 12px">Everyone on the list is vetted by a person before they're invited. <a href="privacy.html">Privacy</a></p>
+</form>
+</div>
 
+<div class="box wide" id="thanks" hidden style="max-width: 760px">
+<p class="big" id="thanks-title">You're on the list.</p>
+<p id="thanks-body" style="margin: 12px 0 0; font-size: 15px">A real person will look over your details. We'll be in touch about the next event near you.</p>
+<p style="margin: 16px 0 0"><a href="./">Back to the homepage</a></p>
+</div>
+</section>
+</main>
+
+<footer style="max-width: 1100px; margin: 48px auto 0; padding: 0 32px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
+<a href="mailto:send-it-to@familiarstrangers.org">We love newsletters and new music blasts: <i>send-it-to@familiarstrangers.org</i></a>
+<a href="mailto:hello@familiarstrangers.org">Get in touch: <i>hello@familiarstrangers.org</i></a>
+</footer>
+
+</div>
   <script>
   (function () {
     var form = document.getElementById('join-form');
@@ -286,9 +280,9 @@
     var button = document.getElementById('submit');
     var touch = window.FS_FIRST_TOUCH || {};
 
-    // Prefill "Who invited you?" from a personal invite link (?i=tim).
-    if (touch.invite && !form.invited_by.value) {
-      form.invited_by.value = '@' + String(touch.invite).replace(/^@/, '');
+    // Prefill "How did you hear" from a personal invite link (?i=tim).
+    if (touch.invite && !form.heard_about.value) {
+      form.heard_about.value = 'Invited by @' + String(touch.invite).replace(/^@/, '');
     }
 
     function showError(msg) {
@@ -322,7 +316,7 @@
 
       if (val('website')) { showThanks(); return; } // bot: pretend it worked
 
-      var required = ['first_name', 'last_name', 'email', 'invited_by', 'roles'];
+      var required = ['first_name', 'last_name', 'email', 'heard_about', 'roles'];
       for (var i = 0; i < required.length; i++) {
         if (!val(required[i])) { form[required[i]].focus(); showError('Please fill in the fields marked with *.'); return; }
       }
@@ -333,8 +327,7 @@
       }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { form.email.focus(); showError('That email address doesn’t look right.'); return; }
 
-      var handle = val('handle').replace(/^@/, '');
-      if (handle && !/^[A-Za-z0-9_]{2,30}$/.test(handle)) { form.handle.focus(); showError('Handles can use 2 to 30 letters, numbers or underscores.'); return; }
+      if (val('work_email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('work_email'))) { form.work_email.focus(); showError('That work email doesn’t look right.'); return; }
 
       if (!form.consent.checked) { form.consent.focus(); showError('Please tick the box so we can keep your details.'); return; }
 
@@ -344,7 +337,8 @@
         first_name: val('first_name'),
         last_name: val('last_name'),
         email: val('email').toLowerCase(),
-        handle: handle || null,
+        work_email: val('work_email').toLowerCase() || null,
+        company: val('company') || null,
         city: city(),
         roles: val('roles'),
         linkedin: val('linkedin') || null,
@@ -353,7 +347,8 @@
         topics: topics,
         consent: true,
         consent_text: document.getElementById('consent-text').textContent.trim(),
-        invited_by: val('invited_by'),
+        invited_by: val('heard_about'),
+        heard_about: val('heard_about'),
         invite_code: touch.invite || null,
         first_source: touch.source || null,
         first_landing: touch.landing || null,
@@ -389,10 +384,7 @@
         return res.json().catch(function () { return {}; }).then(function (body) {
           var msg = String((body && (body.message || body.details)) || '');
           if (res.status === 409 && msg.indexOf('signups_email_unique') !== -1) {
-            showThanks('You’re already on the list.', 'That email is already signed up, so there’s nothing more to do. See you at the next gathering.');
-          } else if (res.status === 409 && msg.indexOf('signups_handle_unique') !== -1) {
-            form.handle.focus();
-            showError('Someone has already picked @' + handle + '. Try another one.');
+            showThanks('You’re already on the list.', 'That email is already signed up, so there’s nothing more to do. See you at the next event.');
           } else {
             showError('Something went wrong sending the form. Please try again in a minute.');
           }
@@ -401,7 +393,7 @@
         showError('We couldn’t reach the server. Check your connection and try again.');
       }).then(function () {
         button.disabled = false;
-        button.textContent = 'Join Familiar Strangers';
+        button.textContent = 'Join the list >';
       });
     });
   })();
