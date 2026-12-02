@@ -7,6 +7,9 @@ let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
 
+// Every profile column members may read (the QR token is kept secret)
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,created_at,updated_at';
+
 const route = () => (location.hash.replace(/^#\/?/, '') || 'card').split('/');
 
 function flash(msg, kind) {
@@ -130,8 +133,9 @@ function profileView(first) {
     btn.disabled = false;
     if (e2) return fail(e2);
     await loadMe();
+    if (first) return doneView();
     flash(t('common.saved'));
-    if (first) location.hash = '#/card'; else render();
+    render();
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
@@ -154,6 +158,14 @@ function profileView(first) {
     err,
     h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }));
   page(form);
+}
+
+function doneView() {
+  page(h('section', { class: 'card pinned center' },
+    h('h1', { i18n: 'onboard.done_heading' }),
+    h('p', { class: 'typed', i18n: 'onboard.done_body' }),
+    h('div', { class: 'btns center' },
+      h('a', { class: 'btn', href: '#/card', i18n: 'onboard.done_button', onclick: e => { e.preventDefault(); location.hash = '#/card'; cardView(); } }))));
 }
 
 // ---------- my card ----------
@@ -369,10 +381,11 @@ async function eventView(id) {
 // ---------- boot ----------
 async function loadMe() {
   const uid = session.user.id;
-  const [{ data: p }, { data: pv }] = await Promise.all([
-    sb.from('profiles').select('*').eq('id', uid).maybeSingle(),
+  const [r1, r2] = await Promise.all([
+    sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
-  me = p; priv = pv;
+  if (r1.error) throw r1.error;
+  me = r1.data; priv = r2.data;
 }
 
 async function finishPendingScan() {

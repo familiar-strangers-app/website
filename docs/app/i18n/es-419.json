@@ -119,5 +119,8 @@
  "rsvp.and_others": "y {count} más",
  "host.door_list": "Lista de la puerta",
  "host.check_in": "Registrar entrada",
- "host.checked_in": "Adentro"
+ "host.checked_in": "Adentro",
+ "onboard.done_heading": "Tu tarjeta está lista",
+ "onboard.done_body": "Muéstrasela a la gente que conozcas. Al escanearla intercambian datos y quedan conectados.",
+ "onboard.done_button": "Ver mi tarjeta"
 }

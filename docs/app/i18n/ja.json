@@ -119,5 +119,8 @@
  "rsvp.and_others": "ほか {count} 人",
  "host.door_list": "受付リスト",
  "host.check_in": "チェックイン",
- "host.checked_in": "入場済み"
+ "host.checked_in": "入場済み",
+ "onboard.done_heading": "カードができました",
+ "onboard.done_body": "出会った人に見せてください。スキャンすると連絡先が交換され、お互いにつながります。",
+ "onboard.done_button": "マイカードを見る"
 }
