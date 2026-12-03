@@ -200,7 +200,7 @@
  "links.label": "Nombre, p. ej. Entradas",
  "biz.heading": "Empresas",
  "biz.intro": "Sellos, agencias, venues, estudios y más. Sigue a las que te interesan.",
- "biz.search": "Buscar una empresa",
+ "biz.search": "Busca por nombre o ciudad",
  "biz.empty": "Todavía no hay páginas de empresas.",
  "biz.create": "Crear una página de empresa",
  "biz.create_button": "Crear la página",
@@ -254,7 +254,7 @@
  "met.none": "Nadie todavía.",
  "met.add": "Agregar a alguien que conociste",
  "met.add_button": "Agregar",
- "met.choose": "Elige a alguien",
+ "met.choose": "Agrega a alguien que conociste…",
  "met.members": "Miembros",
  "met.not_members": "No miembros",
  "met.someone_new": "Alguien nuevo…",
@@ -411,5 +411,9 @@
  "edit.leave": "Tienes cambios sin guardar. ¿Salir sin guardar?",
  "sec.work": "Trabajo",
  "sec.contact": "Contacto",
- "sec.how_known": "Cómo se conocen"
+ "sec.how_known": "Cómo se conocen",
+ "biz.all": "Todas las empresas",
+ "biz.offices_count": "{count} oficinas",
+ "biz.office": "Oficina",
+ "biz.offices_one": "1 oficina"
 }

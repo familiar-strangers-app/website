@@ -200,7 +200,7 @@
   "links.label": "Label, e.g. Tickets",
   "biz.heading": "Businesses",
   "biz.intro": "Labels, agencies, venues, studios and the rest. Follow the ones you want to hear from.",
-  "biz.search": "Find a business",
+  "biz.search": "Search by name or city",
   "biz.empty": "No business pages yet.",
   "biz.create": "Make a business page",
   "biz.create_button": "Make the page",
@@ -254,7 +254,7 @@
   "met.none": "No one added yet.",
   "met.add": "Add someone you met",
   "met.add_button": "Add",
-  "met.choose": "Choose someone",
+  "met.choose": "Add someone you met…",
   "met.members": "Members",
   "met.not_members": "Not members",
   "met.someone_new": "Someone new…",
@@ -411,5 +411,9 @@
   "edit.leave": "You have changes you haven't saved. Leave without saving?",
   "sec.work": "Work",
   "sec.contact": "Contact",
-  "sec.how_known": "How you know them"
+  "sec.how_known": "How you know them",
+  "biz.all": "All businesses",
+  "biz.offices_count": "{count} offices",
+  "biz.office": "Office",
+  "biz.offices_one": "1 office"
 }

@@ -199,9 +199,9 @@ body.modal-open{overflow:hidden}
 .partner img{max-height:44px;max-width:140px;object-fit:contain;display:block}
 .partner-name{font-weight:700;font-size:13px}
 .partner-row{border:2px solid #ddd;padding:10px 12px;margin:8px 0}
-.event.hascover{display:grid;grid-template-columns:96px 1fr;column-gap:12px}
+.event.hascover{display:grid;grid-template-columns:72px 1fr;column-gap:12px}
 .event.hascover>*:not(.evthumb){grid-column:2}
-.evthumb{grid-row:1 / span 4;width:96px;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--ink);align-self:start}
+.evthumb{grid-row:1 / span 4;width:72px;aspect-ratio:3/4;object-fit:cover;border:1px solid var(--ink);align-self:start}
 .plain li.person{flex-wrap:nowrap}.plain li.person>a{min-width:0}
 
 .savebar{position:fixed;top:62px;left:0;right:0;z-index:25;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;padding:10px 16px;margin:0;box-shadow:0 3px 0 rgba(0,0,0,.15)}
@@ -230,3 +230,28 @@ hr.rule:has(+ h2),hr.rule:has(+ .headrow h2){display:none}
 /* buttons: the main action sits on the right, Cancel just left of it */
 form[data-guard] .btns,.convform .btns{flex-direction:row-reverse;justify-content:flex-start;align-items:center}
 .savebar .btns{flex-direction:row}
+
+/* picture fields: button under the picture, on the left */
+.imgfield .btns,form[data-guard] .imgfield .btns{flex-direction:row;justify-content:flex-start}
+/* businesses with offices folded underneath */
+.biztree>li{padding:8px 0;border-bottom:1px solid #eee}
+.bizrow{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:0}
+.bizrow>a{min-width:0}
+.bizrow .hint{white-space:nowrap}
+.offices{margin:6px 0 0 50px}
+.offices>summary{cursor:pointer;font-size:13px;color:#6b6b6b;list-style:none;display:inline-flex;align-items:center;gap:6px;padding:4px 0}
+.offices>summary::-webkit-details-marker{display:none}
+.offices>summary::before{content:'▸';display:inline-block;transition:transform .15s}
+.offices[open]>summary::before{transform:rotate(90deg)}
+li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
+.crumbs{font-size:13px;color:#6b6b6b;margin:0 0 10px}
+.crumbs a{color:#6b6b6b}
+.who .chip{margin-top:4px}
+.count-pill{display:inline-block;min-width:22px;padding:1px 7px;border:1px solid var(--ink);border-radius:999px;font:500 11px 'IBM Plex Mono',monospace;letter-spacing:0;text-align:center;vertical-align:2px}
+/* add someone you met: one row */
+.inline-add{display:flex;gap:8px;align-items:center}
+.inline-add select{flex:1;min-width:0;font:16px 'IBM Plex Mono','Hiragino Sans',monospace;border:0;border-bottom:2px solid var(--ink);background:transparent;padding:6px 2px;border-radius:0}
+.metbox h2{margin-bottom:8px}
+.bizname{display:flex;flex-direction:column;min-width:0;flex:1}
+.bizname .hint{white-space:normal;font-size:13px}
+.bizrow .chip{flex:none}

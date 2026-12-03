@@ -200,7 +200,7 @@
  "links.label": "表示名（例：チケット）",
  "biz.heading": "ビジネス",
  "biz.intro": "レーベル、エージェンシー、会場、スタジオなど。気になるところをフォローしましょう。",
- "biz.search": "ビジネスを探す",
+ "biz.search": "名前や都市で検索",
  "biz.empty": "まだビジネスページはありません。",
  "biz.create": "ビジネスページを作る",
  "biz.create_button": "ページを作る",
@@ -254,7 +254,7 @@
  "met.none": "まだ追加されていません。",
  "met.add": "出会った人を追加",
  "met.add_button": "追加",
- "met.choose": "選んでください",
+ "met.choose": "出会った人を追加…",
  "met.members": "メンバー",
  "met.not_members": "メンバー以外",
  "met.someone_new": "新しい人…",
@@ -411,5 +411,9 @@
  "edit.leave": "保存していない変更があります。保存せずに移動しますか？",
  "sec.work": "仕事",
  "sec.contact": "連絡先",
- "sec.how_known": "どこで知り合ったか"
+ "sec.how_known": "どこで知り合ったか",
+ "biz.all": "すべてのビジネス",
+ "biz.offices_count": "拠点 {count} か所",
+ "biz.office": "拠点",
+ "biz.offices_one": "拠点 1 か所"
 }
