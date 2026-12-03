@@ -436,5 +436,8 @@
  "member.they_shared": "相手が共有したカード",
  "offline.add_short": "メンバー以外を追加",
  "biz.create_short": "新しいビジネス",
- "events.post_which": "どのビジネスのイベントを投稿しますか？"
+ "events.post_which": "どのビジネスのイベントを投稿しますか？",
+ "biz.following_short": "フォロー中",
+ "biz.add_person_short": "メンバーを追加",
+ "biz.offices_none_h": "拠点"
 }

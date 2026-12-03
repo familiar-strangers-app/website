@@ -275,3 +275,10 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .face .logo{color:var(--ink)}
 .kv.work .label{text-transform:none;letter-spacing:0;font:500 15px 'IBM Plex Mono','Hiragino Sans',monospace;color:var(--ink)}
 .kv.work .value .hint{text-transform:none;letter-spacing:0;font-size:14px;color:#6b6b6b}
+
+.bizhead{align-items:flex-start}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.menu-wrap{position:relative}
+.menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:12px 14px;min-width:240px}
+.menu-pop .btns{justify-content:flex-end;margin-bottom:0}
+@media (max-width:600px){.menu-pop{left:0;right:auto;min-width:230px;max-width:calc(100vw - 48px)}}

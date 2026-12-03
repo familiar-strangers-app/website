@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203092203';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203092203';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203092514';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203092514';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203092203';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203092203';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203092514';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203092514';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1271,7 +1271,6 @@ async function eventView(id, mode) {
     h('h2', { i18n: isPast ? 'rsvp.who_went' : 'rsvp.whos_going' }),
     h('p', {}, goingPublic.map(r => name(r.profile_id)).join(', ') || '—', others > 0 && !canManage ? ' ' + t('rsvp.and_others', { count: others }) : ''),
     mine?.status === 'going' || isPast ? await metList({ event_id: id }) : null,
-    mine?.status === 'going' || isPast ? await conversationsBlock({ kind: 'event', id, ev }) : null,
     canManage ? h('div', { class: 'door' }, h('h2', { i18n: 'host.door_list' }),
       h('ul', { class: 'plain' }, goingAll.map(r => h('li', { class: 'person' }, h('span', { text: name(r.profile_id) }),
         r.checked_in_at ? h('span', { class: 'chip', i18n: 'host.checked_in' }) :
@@ -1300,7 +1299,7 @@ async function logView(id) {
     h('p', { class: 'when', text: dayOf(l.happened_on) }), h('h1', { text: l.name }),
     h('p', { class: 'hint', text: [l.place, t('log.yours')].filter(Boolean).join(' · ') }),
     l.notes ? h('p', { class: 'pre', text: l.notes }) : null,
-    await metList({ log_event_id: id }), await conversationsBlock({ kind: 'log', id }), h('hr', { class: 'rule' }), edit,
+    await metList({ log_event_id: id }), h('hr', { class: 'rule' }), edit,
     h('p', {}, h('a', { href: '#/events', i18n: 'common.back' }))));
 }
 
@@ -1432,11 +1431,15 @@ async function businessView(handle, mode) {
     const row = Object.assign({ business_id: b.id, profile_id: me.id }, Object.fromEntries(opts.map(k => [k, boxes[k].checked])));
     const { error } = await sb.from('business_follows').upsert(row); if (error) return fail(error); flash(t('common.saved'));
   };
-  const followBox = follow
-    ? h('div', { class: 'followbox' }, h('p', {}, h('strong', { i18n: 'biz.following' }), ' ', h('button', { class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); businessView(handle); } })),
-        h('p', { class: 'hint', i18n: 'biz.hear_from' }), opts.map(k => h('label', { class: 'ch' }, boxes[k], h('span', { i18n: 'biz.opt_' + k }))),
-        h('button', { class: 'btn small', i18n: 'common.save', onclick: saveFollow }))
-    : h('div', { class: 'followbox' }, h('button', { class: 'btn', i18n: 'biz.follow', onclick: async () => { await saveFollow(); businessView(handle); } }));
+  const followMenu = h('div', { class: 'menu-pop', hidden: true },
+    h('p', { class: 'hint', i18n: 'biz.hear_from' }), opts.map(k => h('label', { class: 'ch' }, boxes[k], h('span', { i18n: 'biz.opt_' + k }))),
+    h('div', { class: 'btns' },
+      follow ? h('button', { type: 'button', class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); businessView(handle); } }) : null,
+      h('button', { type: 'button', class: 'btn small', i18n: follow ? 'common.save' : 'biz.follow', onclick: async () => { await saveFollow(); businessView(handle); } })));
+  const followCtl = h('div', { class: 'menu-wrap' },
+    h('button', { type: 'button', class: 'btn small' + (follow ? ' ghost' : ''), 'aria-haspopup': 'true', onclick: e => { followMenu.hidden = !followMenu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!followMenu.hidden)); } },
+      h('span', { 'aria-hidden': 'true', text: follow ? '★ ' : '☆ ' }), h('span', { i18n: follow ? 'biz.following_short' : 'biz.follow' }), h('span', { 'aria-hidden': 'true', text: ' ▾' })),
+    followMenu);
 
   // team
   const teamList = h('ul', { class: 'plain' }, (team || []).sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
@@ -1453,14 +1456,14 @@ async function businessView(handle, mode) {
   let teamAdd = null, officeAdd = null;
   if (isAdmin) {
     const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
-    teamAdd = h('form', { onsubmit: async e => {
+    teamAdd = panel(h('form', { onsubmit: async e => {
       e.preventDefault(); const p = await profileByHandle(th.value); if (!p) return flash(t('contacts.no_match'), 'bad');
       const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
       if (error && error.code !== '23505') return fail(error); businessView(handle);
-    } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' }));
+    } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
     if (!b.parent_id) {
       const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
-      officeAdd = h('details', {}, h('summary', { class: 'link', i18n: 'biz.add_office' }), h('form', { onsubmit: async e => {
+      officeAdd = panel(h('form', { onsubmit: async e => {
         e.preventDefault(); const hd = cleanHandle(oh.value);
         const { error } = await sb.from('businesses').insert({ name: on.value.trim(), handle: hd, city: oc.value.trim() || null, parent_id: b.id, created_by: me.id });
         if (error) { if (error.code === '23505') return flash(t('profile.handle_taken'), 'bad'); return fail(error); }
@@ -1474,21 +1477,22 @@ async function businessView(handle, mode) {
 
   page(h('section', { class: 'card pinned' },
     parent ? h('nav', { class: 'crumbs', 'aria-label': t('biz.office_of') }, h('a', { href: '#/b/' + parent.handle, text: parent.name }), h('span', { 'aria-hidden': 'true', text: ' › ' }), h('span', { text: b.name })) : null,
-    h('div', { class: 'headrow' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'chip', i18n: 'biz.office' }) : null)), isAdmin ? h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/edit', i18n: 'biz.edit' }) : null),
+    h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'chip', i18n: 'biz.office' }) : null)),
+      h('div', { class: 'actions' }, followCtl, isAdmin ? h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/edit', i18n: 'biz.edit' }) : null)),
     h('p', { class: 'hint', text: ['@' + b.handle, b.city, t('biz.followers', { count: followers || 0 })].filter(Boolean).join(' · ') }),
     b.description ? h('p', { class: 'pre', text: b.description }) : null,
     linksList(b.links),
-    followBox,
-    (offices || []).length ? [h('h2', { text: t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) }),
-      h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, h('div', { class: 'bizrow' }, logoBox(o.logo_path || b.logo_path, o.name),
-        h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null)))))] : null,
-    h('hr', { class: 'rule' }),
+    (offices || []).length || officeAdd ? [
+      h('div', { class: 'headrow' }, h('h2', { text: (offices || []).length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
+        officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
+      officeAdd,
+      (offices || []).length ? h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, h('div', { class: 'bizrow' }, logoBox(o.logo_path || b.logo_path, o.name),
+        h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null))))) : null] : null,
     h('div', { class: 'headrow' }, h('h2', { i18n: 'events.heading' }), isAdmin ? h('a', { class: 'btn small', href: '#/b/' + b.handle + '/new-event', i18n: 'events.new' }) : null),
     upcomingEv.length ? h('div', { class: 'events' }, upcomingEv.map(evLink)) : h('p', { class: 'hint', i18n: 'events.empty' }),
     pastEv.length ? [h('p', { class: 'hint', i18n: 'biz.past_events' }), h('div', { class: 'events' }, pastEv.map(evLink))] : null,
-    h('hr', { class: 'rule' }),
-    h('h2', { i18n: 'biz.team' }), teamList, teamAdd, officeAdd,
-    h('hr', { class: 'rule' }), await conversationsBlock({ kind: 'business', id: b.id }),
+    h('div', { class: 'headrow' }, h('h2', { i18n: 'biz.team' }), teamAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) }) : null),
+    teamAdd, teamList,
     h('p', {}, h('a', { href: '#/businesses', i18n: 'common.back' }))));
 }
 

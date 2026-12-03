@@ -436,5 +436,8 @@
  "member.they_shared": "Compartió",
  "offline.add_short": "Agregar un no miembro",
  "biz.create_short": "Nueva empresa",
- "events.post_which": "¿Para qué empresa publicas el evento?"
+ "events.post_which": "¿Para qué empresa publicas el evento?",
+ "biz.following_short": "Siguiendo",
+ "biz.add_person_short": "Agregar persona",
+ "biz.offices_none_h": "Oficinas"
 }

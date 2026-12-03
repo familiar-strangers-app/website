@@ -436,5 +436,8 @@
   "member.they_shared": "They shared",
   "offline.add_short": "Add a non-member",
   "biz.create_short": "New business",
-  "events.post_which": "Post an event for which business?"
+  "events.post_which": "Post an event for which business?",
+  "biz.following_short": "Following",
+  "biz.add_person_short": "Add a person",
+  "biz.offices_none_h": "Offices"
 }
