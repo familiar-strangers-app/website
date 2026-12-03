@@ -1,0 +1,169 @@
+// "We talked about…" notes: a small rich-text format, an editor and a renderer.
+// Notes are stored as plain text with a few marks, never as HTML:
+//   **bold**  *italic*  - list item  [text](https://…)
+//   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
+//   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
+import { sb, h } from './lib.js';
+import { t } from './i18n.js';
+
+const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
+const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
+export const refHref = (code, id) => ({ m: '#/m/', o: '#/person/', b: '#/b/', e: '#/event/', l: '#/log/' }[code] + id);
+const TOKEN = /([@#])\[([^\]\n]{1,120})\]\(([mobel]):([0-9a-f-]{36})\)|\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]+)\)|\*\*([^*\n]+)\*\*|\*([^*\n]+)\*|(https?:\/\/[^\s<]*[^\s<.,;:!?)\]])/g;
+const safeUrl = u => /^https?:\/\//i.test(u) ? u : null;
+const cleanName = s => String(s || '').replace(/[\[\]()\n]/g, ' ').replace(/\s+/g, ' ').trim();
+
+function mentionEl(trigger, name, code, id, editable) {
+  return h('a', { class: 'mention', href: refHref(code, id), 'data-ref': code + ':' + id, 'data-name': name, 'data-trigger': trigger,
+    contenteditable: editable ? 'false' : null, text: trigger + name });
+}
+
+function inline(text, editable) {
+  const out = []; let last = 0; let m;
+  TOKEN.lastIndex = 0;
+  while ((m = TOKEN.exec(text))) {
+    if (m.index > last) out.push(text.slice(last, m.index));
+    if (m[1]) out.push(mentionEl(m[1], m[2], m[3], m[4], editable));
+    else if (m[5]) out.push(h('a', { href: m[6], target: '_blank', rel: 'noopener', text: m[5] }));
+    else if (m[7]) out.push(h('b', { text: m[7] }));
+    else if (m[8]) out.push(h('i', { text: m[8] }));
+    else if (m[9]) out.push(h('a', { href: m[9], target: '_blank', rel: 'noopener', text: m[9] }));
+    last = TOKEN.lastIndex;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return out;
+}
+
+// Turn stored text into safe DOM nodes
+export function renderNote(body, editable) {
+  const nodes = []; let list = null;
+  for (const line of String(body || '').split('\n')) {
+    const li = line.match(/^\s*[-•]\s+(.*)$/);
+    if (li) { if (!list) { list = h('ul'); nodes.push(list); } list.append(h('li', {}, inline(li[1], editable))); continue; }
+    list = null;
+    nodes.push(h('div', {}, line.trim() ? inline(line, editable) : h('br')));
+  }
+  return nodes;
+}
+
+// Plain text for search results and previews
+export function plainNote(body) {
+  return String(body || '').replace(TOKEN, (all, tr, name, c, id, ltext, lurl, b, i, url) =>
+    tr ? tr + name : ltext ? ltext : b ? b : i ? i : url || all).replace(/^\s*[-•]\s+/gm, '• ');
+}
+
+// Every person, business and event a note points at
+export function noteLinks(body) {
+  const out = []; let m;
+  const re = /[@#]\[[^\]\n]{1,120}\]\(([mobel]):([0-9a-f-]{36})\)/g;
+  while ((m = re.exec(String(body || '')))) out.push({ kind: KIND[m[1]], target: m[2] });
+  return out;
+}
+
+// Editor DOM back to stored text
+function serialize(root) {
+  let out = '';
+  const nl = () => { if (out && !out.endsWith('\n')) out += '\n'; };
+  const walk = node => {
+    for (const n of node.childNodes) {
+      if (n.nodeType === 3) { out += n.textContent.replace(/ /g, ' '); continue; }
+      if (n.nodeType !== 1) continue;
+      const tag = n.tagName;
+      if (n.dataset && n.dataset.ref) { out += (n.dataset.trigger || '@') + '[' + cleanName(n.dataset.name) + '](' + n.dataset.ref + ')'; continue; }
+      if (tag === 'BR') { out += '\n'; continue; }
+      const block = /^(DIV|P|LI|UL|OL|H\d|BLOCKQUOTE)$/.test(tag);
+      if (block) nl();
+      if (tag === 'LI') out += '- ';
+      if (tag === 'B' || tag === 'STRONG') { const s = out.length; out += '**'; walk(n); if (out.length === s + 2) out = out.slice(0, s); else out += '**'; }
+      else if (tag === 'I' || tag === 'EM') { const s = out.length; out += '*'; walk(n); if (out.length === s + 1) out = out.slice(0, s); else out += '*'; }
+      else if (tag === 'A' && safeUrl(n.getAttribute('href') || '')) out += '[' + cleanName(n.textContent) + '](' + n.getAttribute('href') + ')';
+      else walk(n);
+      if (block) nl();
+    }
+  };
+  walk(root);
+  return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+
+// The editor: bold, italic, list, link, plus @ and # to link people, businesses and events
+export function noteEditor(initial) {
+  const ed = h('div', { class: 'editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': t('notes.placeholder') });
+  ed.append(...renderNote(initial, true));
+  const pop = h('div', { class: 'mentions', hidden: true });
+  const tool = (label, title, fn) => h('button', { type: 'button', class: 'tool', title, 'aria-label': title,
+    onmousedown: e => e.preventDefault(), onclick: () => { ed.focus(); fn(); } }, label);
+  const bar = h('div', { class: 'toolbar' },
+    tool(h('b', { text: 'B' }), t('notes.bold'), () => document.execCommand('bold')),
+    tool(h('i', { text: 'I' }), t('notes.italic'), () => document.execCommand('italic')),
+    tool('•', t('notes.list'), () => document.execCommand('insertUnorderedList')),
+    tool('↗', t('notes.link'), () => {
+      const sel = getSelection();
+      const url = (prompt(t('notes.link_prompt'), 'https://') || '').trim();
+      if (!safeUrl(url) || url === 'https://') return;
+      if (sel.rangeCount && !sel.isCollapsed && ed.contains(sel.anchorNode)) document.execCommand('createLink', false, url);
+      else {
+        const a = h('a', { href: url, text: url });
+        const r = sel.rangeCount && ed.contains(sel.anchorNode) ? sel.getRangeAt(0) : null;
+        if (r) { r.insertNode(a); r.setStartAfter(a); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); } else ed.append(a);
+      }
+    }),
+    tool('@', t('notes.mention_person'), () => document.execCommand('insertText', false, '@')),
+    tool('#', t('notes.mention_event'), () => document.execCommand('insertText', false, '#')));
+
+  // @ / # lookups
+  let pending = null, timer = null, options = [];
+  const close = () => { pop.hidden = true; pending = null; options = []; };
+  const pick = o => {
+    if (!pending) return;
+    const { node, start, end } = pending;
+    const r = document.createRange();
+    r.setStart(node, start); r.setEnd(node, Math.min(end, node.length)); r.deleteContents();
+    const a = mentionEl(pending.trigger, o.name, o.code, o.id, true);
+    r.insertNode(a);
+    const sp = document.createTextNode(' '); a.after(sp);
+    const sel = getSelection(); const c = document.createRange(); c.setStart(sp, 1); c.collapse(true); sel.removeAllRanges(); sel.addRange(c);
+    close(); ed.focus();
+  };
+  const lookup = async (trigger, q) => {
+    const { data } = await sb.rpc('search_all', { q });
+    if (!pending || pending.q !== q) return;
+    const d = data || {};
+    options = trigger === '@'
+      ? [...(d.people || []).map(p => ({ code: p.kind === 'member' ? 'm' : 'o', id: p.id, name: p.title, sub: p.sub || (p.kind === 'offline' ? t('offline.not_member') : '') })),
+         ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business') }))]
+      : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: e.sub || '' }));
+    options = options.slice(0, 8);
+    pop.replaceChildren(...(options.length ? options.map(o => h('button', { type: 'button', class: 'mention-opt',
+      onmousedown: e => e.preventDefault(), onclick: () => pick(o) }, h('strong', { text: o.name }), o.sub ? h('span', { class: 'hint', text: ' ' + o.sub }) : null))
+      : [h('p', { class: 'hint', i18n: 'notes.no_match' })]));
+    pop.hidden = false;
+  };
+  const check = () => {
+    const sel = getSelection();
+    if (!sel.rangeCount || !sel.isCollapsed) return close();
+    const node = sel.anchorNode;
+    if (!node || node.nodeType !== 3 || !ed.contains(node)) return close();
+    const before = node.textContent.slice(0, sel.anchorOffset);
+    const m = before.match(/(?:^|[\s (])([@#])([^@#\n ]{1,40})$/);
+    if (!m || /\s{2}/.test(m[2])) return close();
+    const q = m[2].trim(); if (!q) return close();
+    pending = { node, trigger: m[1], q, start: sel.anchorOffset - m[2].length - 1, end: sel.anchorOffset };
+    clearTimeout(timer); timer = setTimeout(() => lookup(m[1], q), 200);
+  };
+  ed.addEventListener('input', check);
+  ed.addEventListener('keyup', e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) check(); });
+  ed.addEventListener('keydown', e => {
+    if (!pop.hidden && options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[0]); }
+    if (e.key === 'Escape') close();
+  });
+  ed.addEventListener('blur', () => setTimeout(close, 200));
+  // Pasting keeps the words, not someone else's formatting
+  ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
+
+  const wrap = h('div', { class: 'notebox' }, bar, ed, pop, h('p', { class: 'hint', i18n: 'notes.help' }));
+  wrap.value = () => serialize(ed);
+  wrap.focus = () => ed.focus();
+  return wrap;
+}
+
+export { CODE as KIND_CODE };
