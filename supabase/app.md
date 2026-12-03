@@ -43,3 +43,7 @@ docs/app/i18n.js.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
 - profiles.searchable (default off): only members who opt in appear in other people's search, unless you're connected, have met, or have notes on them.
+
+## Checks after every change
+1. `python3 tools/ui_check.py 390` and `1280`: clicks through every screen with test data (local server on 8791), fails on any script error.
+2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push.

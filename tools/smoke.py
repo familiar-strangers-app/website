@@ -1,0 +1,80 @@
+"""Build a SQL check from the app's own code.
+Every select, insert, update and rpc the app makes is tried against the real
+database as a signed-in member, inside a transaction that is always rolled back.
+Usage: python3 tools/smoke.py > /tmp/smoke.sql, then run the SQL."""
+import re, sys, json
+src = open('docs/app/app.js').read() + open('docs/app/notes.js').read() + open('docs/app/card.js').read()
+consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
+MEMBER = sys.argv[1] if len(sys.argv) > 1 else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
+
+selects, writes, rpcs = set(), {}, set()
+for m in re.finditer(r"\.from\('(\w+)'\)\.select\(('([^']*)'|(\w+))", src):
+    cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
+    if cols: selects.add((m.group(1), cols))
+
+def top_keys(s, i):
+    # keys of the object literal starting at s[i] == '{'
+    depth, keys, j, start = 0, [], i, i
+    while j < len(s):
+        c = s[j]
+        if c in '{[(': depth += 1
+        elif c in '}])':
+            depth -= 1
+            if depth == 0: break
+        elif depth == 1:
+            k = re.match(r"[{,]\s*(?:\[\w+\]|(\w+))\s*:", s[j-1:] if c != ',' else s[j:])
+        j += 1
+    body = s[i:j+1]
+    # walk again collecting depth-1 keys
+    depth, out = 0, []
+    for k in re.finditer(r"[{}\[\]()]|(?:(?<=[{,])|(?<=[{,]\s))\s*(\w+)\s*:", body):
+        t = k.group(0)
+        if t in '{[(': depth += 1
+        elif t in '}])': depth -= 1
+        elif depth == 1 and k.group(1): out.append(k.group(1))
+    return out
+
+for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
+    i = m.end()
+    while src[i] in ' \n': i += 1
+    if src[i] == '[': i += 1
+    while src[i] in ' \n': i += 1
+    if src[i] == '{':
+        for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE' if m.group(2) == 'update' else 'INSERT'), set()).add(k)
+        if m.group(2) == 'upsert':
+            for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE'), set()).add(k)
+for m in re.finditer(r"\.rpc\('(\w+)'", src): rpcs.add(m.group(1))
+# saves the parser can't see because the row is built first
+EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable locale interests host_interest share_interest',
+         ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable locale interests host_interest share_interest',
+         ('conversations', 'INSERT'): 'owner body happened_on event_id log_event_id', ('conversations', 'UPDATE'): 'body happened_on event_id log_event_id updated_at',
+         ('conversation_links', 'INSERT'): 'conversation_id owner kind target',
+         ('events', 'INSERT'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links',
+         ('events', 'UPDATE'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled',
+         ('offline_contacts', 'INSERT'): 'name company roles email notes links', ('offline_contacts', 'UPDATE'): 'name company roles email notes links',
+         ('rsvps', 'INSERT'): 'event_id profile_id status visibility', ('met_at', 'INSERT'): 'owner member_id offline_id event_id log_event_id',
+         ('business_follows', 'INSERT'): 'business_id profile_id event_invites news jobs creative', ('business_follows', 'UPDATE'): 'event_invites news jobs creative'}
+for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
+
+lines = []
+for t, cols in sorted(selects):
+    cl = cols.replace("'", "''")
+    lines.append(f"  begin perform 1 from (select {cols} from public.{t} limit 1) x; ok := ok + 1; exception when others then bad := bad || ' | select {t}({cl[:60]}): ' || sqlerrm; end;")
+for (t, op), keys in sorted(writes.items()):
+    for k in sorted(keys):
+        lines.append(f"  if not has_column_privilege('authenticated', 'public.{t}', '{k}', '{op}') then bad := bad || ' | {op.lower()} {t}.{k}'; else ok := ok + 1; end if;")
+for r in sorted(rpcs):
+    lines.append(f"  if not exists (select 1 from pg_proc p where p.proname = '{r}' and p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'EXECUTE')) then bad := bad || ' | rpc {r}'; else ok := ok + 1; end if;")
+print(f"""do $$
+declare ok int := 0; bad text := '';
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', '{MEMBER}', 'role', 'authenticated')::text, true);
+  set local role authenticated;
+{chr(10).join(lines)}
+  raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none');
+end $$;""")
+
+# Compact grant check: prints one query listing anything the app writes that members aren't allowed to
+if '--grants' in sys.argv:
+    vals = ',\n'.join(f"('{t}','{k}','{op}')" for (t, op), keys in sorted(writes.items()) for k in sorted(keys))
+    print(f"select t, c, op from (values\n{vals}\n) v(t, c, op) where not has_column_privilege('authenticated', 'public.' || t, c, op);")
