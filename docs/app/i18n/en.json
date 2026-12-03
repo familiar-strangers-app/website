@@ -325,6 +325,7 @@
   "search.met_at": "Met at {place}",
   "search.last_talked": "Last talked {date}",
   "search.nothing": "Nothing found for “{q}”.",
+  "search.close": "Close matches",
   "series.once": "Doesn't repeat",
   "series.weekly": "Every week",
   "series.fortnightly": "Every 2 weeks",

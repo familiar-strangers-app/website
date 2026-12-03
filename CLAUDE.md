@@ -46,12 +46,13 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
 
 ## Known next steps (as of Dec 2026)
-- **Done:** sign-in emails go through Resend (custom SMTP in Supabase Auth, limit 100 an hour). The link and the code in one email share a single use.
-- **Before growth:**
-  - Move to the Supabase Pro plan, which keeps the project from pausing and adds daily backups.
+- **Done:**
+  - Sign-in emails go through Resend (custom SMTP in Supabase Auth, limit 100 an hour). The link and the code in one email share a single use.
+  - Supabase Pro plan, with daily backups.
+  - Search: `private.search_text` holds a normalized copy of everything searchable, kept current by triggers (`private.search_text_sync`), with a trigram index. Any new searchable column must be added to that trigger and its backfill. See `supabase/migrations/fulltext_search.sql`.
+  - Weekly usage check (`.github/workflows/usage-check.yml`, `usage_report()`): fails once anything passes half the Pro plan.
 - **Before a few hundred members:**
-  - Contacts, Following and Events should load in pages, with server-side search.
+  - Contacts, Following and Events should load in pages, with server-side search (use `private.search_text`).
   - Cap or group the network web.
-  - Use proper full-text search.
   - Send reminder emails in batches.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, a real settings page (change email, delete account), and Stripe plans (Free, Connector $15, Business $50, Enterprise).

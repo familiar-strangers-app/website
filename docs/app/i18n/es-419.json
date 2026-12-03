@@ -325,6 +325,7 @@
  "search.met_at": "Se conocieron en {place}",
  "search.last_talked": "Última conversación {date}",
  "search.nothing": "No se encontró nada para “{q}”.",
+ "search.close": "Resultados parecidos",
  "series.once": "No se repite",
  "series.weekly": "Cada semana",
  "series.fortnightly": "Cada 2 semanas",

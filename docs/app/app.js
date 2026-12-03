@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203215959';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203215959';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203232718';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203232718';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203215959';
-import { placePicker } from './places.js?v=20261203215959';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261203215959';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203215959';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203232718';
+import { placePicker } from './places.js?v=20261203232718';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261203232718';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203232718';
 
 const app = document.getElementById('app');
 let session = null;
@@ -856,12 +856,23 @@ async function searchView(raw) {
   results.append(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data, error } = await sb.rpc('search_all', { q: q0 });
   if (error) return fail(error);
-  const words = q0.toLowerCase().split(/\s+/).filter(Boolean);
-  const re = new RegExp('(' + words.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'gi');
-  const mark = text => String(text || '').split(re).map((part, i) => i % 2 ? h('mark', { text: part }) : part);
+  // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
+  const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+  const words = q0.split(/\s+/).filter(Boolean).map(w => [...w].map(fold).join(''));
+  const mark = text => {
+    const str = String(text || ''), chars = [...str], folded = chars.map(fold), base = folded.join('');
+    const at = []; let pos = 0; for (const f of folded) { at.push(pos); pos += f.length; } at.push(pos);
+    const hit = new Array(chars.length).fill(false);
+    for (const w of words) for (let i = base.indexOf(w); w && i >= 0; i = base.indexOf(w, i + 1))
+      chars.forEach((c, k) => { if (at[k] < i + w.length && at[k + 1] > i) hit[k] = true; });
+    const out = []; let run = '', on = false;
+    chars.forEach((c, k) => { if (hit[k] !== on) { if (run) out.push(on ? h('mark', { text: run }) : run); run = ''; on = hit[k]; } run += c; });
+    if (run) out.push(on ? h('mark', { text: run }) : run);
+    return out;
+  };
   const snippet = body => {
     const plain = plainNote(body).replace(/\s*\n+\s*/g, ' ');
-    const i = Math.max(0, plain.toLowerCase().indexOf(words[0]));
+    const i = Math.max(0, [...plain].map(fold).join('').indexOf(words[0]));
     const s = Math.max(0, i - 60);
     return (s ? '…' : '') + plain.slice(s, s + 200) + (plain.length > s + 200 ? '…' : '');
   };
@@ -887,7 +898,18 @@ async function searchView(raw) {
     group('search.businesses', bizs.map(b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
       h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null))))
   ].filter(Boolean).flat());
-  if (!results.children.length) results.append(h('p', { class: 'typed', text: t('search.nothing', { q: q0 }) }));
+  if (!results.children.length) {
+    results.append(h('p', { class: 'typed', text: t('search.nothing', { q: q0 }) }));
+    // nothing exact: show close matches (typos), from the database
+    const close = d.close || {}, cp = close.people || [], cb = close.businesses || [];
+    if (cp.length || cb.length) results.append(h('h2', { i18n: 'search.close' }), h('ul', { class: 'plain' },
+      cp.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
+        h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.title })),
+        p.connected ? [' ', h('span', { class: 'chip', i18n: 'member.connected' })] : null,
+        p.sub ? h('div', { class: 'hint', text: p.sub }) : null))),
+      cb.map(b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
+        h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null)))));
+  }
 }
 
 // ---------- recurring events ----------

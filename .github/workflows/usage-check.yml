@@ -1,0 +1,16 @@
+name: Weekly usage check
+# Mondays about 9:30am Auckland: database, photo storage and sign-ins against the Supabase Pro plan,
+# plus the slowest queries. Fails, so Tim gets an email, once anything passes half of what Pro includes.
+on:
+  schedule:
+    - cron: '27 20 * * 0'
+  workflow_dispatch:
+jobs:
+  usage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - run: node tools/usage_check.mjs

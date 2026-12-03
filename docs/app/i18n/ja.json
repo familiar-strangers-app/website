@@ -325,6 +325,7 @@
  "search.met_at": "{place}で出会った",
  "search.last_talked": "最後に話した日 {date}",
  "search.nothing": "「{q}」は見つかりませんでした。",
+ "search.close": "近い結果",
  "series.once": "繰り返さない",
  "series.weekly": "毎週",
  "series.fortnightly": "隔週",
