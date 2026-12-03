@@ -82,6 +82,21 @@ begin
     if fc is not null and public.public_card(hh, tk, fc) is null then bad := bad || ' | card link (face) empty'; else ok := ok + 1; end if;
     set local role authenticated;
   exception when others then bad := bad || ' | card link: ' || sqlerrm; end;
+  -- RSVP as the member, the way the app does it: add, or change if it's already there. Rolled back with everything else.
+  declare e uuid; st text; begin
+    select id into e from public.events order by starts_at desc limit 1;
+    if e is not null then
+      begin insert into public.rsvps (event_id, profile_id, status, visibility) values (e, '{MEMBER}', 'going', 'public');
+      exception when unique_violation then update public.rsvps set status = 'going' where event_id = e and profile_id = '{MEMBER}'; end;
+      update public.rsvps set status = 'maybe', visibility = 'anonymous' where event_id = e and profile_id = '{MEMBER}';
+      select status into st from public.rsvps where event_id = e and profile_id = '{MEMBER}';
+      if st = 'maybe' then ok := ok + 1; else bad := bad || ' | rsvp not kept'; end if;
+    end if;
+  exception when others then bad := bad || ' | rsvp: ' || sqlerrm; end;
+  -- the database's own link checks
+  declare lh jsonb; begin lh := public.link_health();
+    if (lh->>'ok')::boolean then ok := ok + (lh->>'checks')::int; else bad := bad || ' | ' || (lh->'problems')::text; end if;
+  exception when others then bad := bad || ' | link_health: ' || sqlerrm; end;
   raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none');
 end $$;""")
 
