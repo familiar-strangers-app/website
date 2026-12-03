@@ -28,3 +28,9 @@ Every word in the app is in docs/app/i18n/<language>.json. English is the
 source. ja.json and es-419.json are drafts for the translators to check.
 Korean: add ko.json with the same keys, then set ready: true for ko in
 docs/app/i18n.js.
+
+## Businesses and event log (Dec 2026)
+- businesses (one level of offices via parent_id), business_members (admin/team + title), business_follows (event_invites, news, jobs, creative).
+- Events belong to a business; only its admins can post. event_organizers adds co-hosts. can_i_manage_event(p_event) tells the app.
+- Personal, private: my_log_events, offline_contacts (non-members), met_at (who you met where; source scan or manual).
+- connect_by_card records met_at automatically when both people RSVP'd to an event happening now.
