@@ -1,0 +1,123 @@
+// Drawing a web of people, events and businesses, with a small force layout of our own
+// (no outside library). Also city-level maps for followers and RSVPs.
+import { sb, h, fullName } from './lib.js?v=20261203113755';
+import { t } from './i18n.js?v=20261203113755';
+import { mediaUrl } from './media.js?v=20261203113755';
+
+const SVG = 'http://www.w3.org/2000/svg';
+const s = (tag, attrs, kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v); (kids || []).forEach(c => c && el.append(c)); return el; };
+const initials = name => (name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
+
+function layout(nodes, links) {
+  const n = nodes.length, idx = new Map(nodes.map((d, i) => [d.id, i]));
+  nodes.forEach((d, i) => { const a = i * 2.39996, r = 30 * Math.sqrt(i + 1); d.x = d.fixed ? 0 : Math.cos(a) * r; d.y = d.fixed ? 0 : Math.sin(a) * r; d.vx = 0; d.vy = 0; });
+  const L = links.map(l => [idx.get(l.source), idx.get(l.target), l.len || 90]).filter(([a, b]) => a != null && b != null);
+  for (let it = 0; it < 320; it++) {
+    const alpha = 1 - it / 320;
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      const a = nodes[i], b = nodes[j]; let dx = b.x - a.x, dy = b.y - a.y; let d2 = dx * dx + dy * dy || 0.01;
+      if (d2 > 160000) continue;
+      const f = 1800 / d2 * alpha, d = Math.sqrt(d2); dx /= d; dy /= d;
+      a.vx -= dx * f; a.vy -= dy * f; b.vx += dx * f; b.vy += dy * f;
+    }
+    for (const [i, j, len] of L) {
+      const a = nodes[i], b = nodes[j], dx = b.x - a.x, dy = b.y - a.y, d = Math.sqrt(dx * dx + dy * dy) || 1;
+      const f = (d - len) / d * 0.06 * alpha; a.vx += dx * f; a.vy += dy * f; b.vx -= dx * f; b.vy -= dy * f;
+    }
+    for (const d of nodes) { if (d.fixed) { d.x = 0; d.y = 0; continue; } d.vx -= d.x * 0.004 * alpha; d.vy -= d.y * 0.004 * alpha; d.x += d.vx; d.y += d.vy; d.vx *= 0.6; d.vy *= 0.6; }
+  }
+}
+
+// nodes: {id, label, kind: 'me'|'person'|'team'|'event'|'business', href, avatar_path}
+// links: {source, target, kind: 'contact'|'met'|'intro'|'came'|'face'|'team'|'event', title}
+export function graph(nodes, links) {
+  layout(nodes, links);
+  const by = new Map(nodes.map(d => [d.id, d]));
+  const xs = nodes.map(d => d.x), ys = nodes.map(d => d.y);
+  const pad = 60, minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad, w = Math.max(...xs) - minX + pad, hh = Math.max(...ys) - minY + pad;
+  let view = { x: minX, y: minY, w: Math.max(w, 300), h: Math.max(hh, 300) };
+  const svg = s('svg', { class: 'web', viewBox: `${view.x} ${view.y} ${view.w} ${view.h}`, role: 'img', 'aria-label': t('net.web_label') });
+  const defs = s('defs');
+  svg.append(defs);
+  const lines = s('g', { class: 'links' }), dots = s('g', { class: 'nodes' });
+  for (const l of links) {
+    const a = by.get(l.source), b = by.get(l.target); if (!a || !b) continue;
+    const line = s('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: 'ln ' + l.kind });
+    if (l.title) line.append(s('title', {}, [document.createTextNode(l.title)]));
+    lines.append(line);
+  }
+  nodes.forEach((d, i) => {
+    const r = d.kind === 'me' || d.kind === 'business' ? 22 : d.kind === 'event' ? 9 : 15;
+    const g = s('a', { href: d.href || null, class: 'nd ' + d.kind, transform: `translate(${d.x},${d.y})` });
+    g.append(s('title', {}, [document.createTextNode(d.label)]));
+    if (d.kind === 'event') g.append(s('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 2 }));
+    else {
+      g.append(s('circle', { r }));
+      const url = mediaUrl(d.avatar_path);
+      if (url) { const id = 'av' + i; defs.append(s('clipPath', { id }, [s('circle', { r: r - 2 })])); g.append(s('image', { href: url, x: -(r - 2), y: -(r - 2), width: (r - 2) * 2, height: (r - 2) * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' })); }
+      else g.append(s('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'ini' }, [document.createTextNode(initials(d.label))]));
+    }
+    g.append(s('text', { 'text-anchor': 'middle', y: r + 13, class: 'lbl' }, [document.createTextNode(d.label.length > 22 ? d.label.slice(0, 21) + '…' : d.label)]));
+    dots.append(g);
+  });
+  svg.append(lines, dots);
+  // zoom with buttons, drag to move around
+  const set = () => svg.setAttribute('viewBox', `${view.x} ${view.y} ${view.w} ${view.h}`);
+  const zoom = f => { const cx = view.x + view.w / 2, cy = view.y + view.h / 2; view.w *= f; view.h *= f; view.x = cx - view.w / 2; view.y = cy - view.h / 2; set(); };
+  let drag = null;
+  svg.addEventListener('pointerdown', e => { if (e.target.closest('a')) return; drag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y }; svg.setPointerCapture(e.pointerId); });
+  svg.addEventListener('pointermove', e => { if (!drag) return; const k = view.w / svg.clientWidth; view.x = drag.vx - (e.clientX - drag.x) * k; view.y = drag.vy - (e.clientY - drag.y) * k; set(); });
+  svg.addEventListener('pointerup', () => { drag = null; });
+  return h('div', { class: 'webwrap' }, svg,
+    h('div', { class: 'webzoom' }, h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('net.zoom_in'), onclick: () => zoom(0.75), text: '+' }),
+      h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('net.zoom_out'), onclick: () => zoom(1.33), text: '−' })));
+}
+
+// City name to a map point, remembered on this device. City level only.
+export async function cityPoint(name) {
+  const key = 'fs_geo:' + name.toLowerCase();
+  try { const c = localStorage.getItem(key); if (c) return JSON.parse(c); } catch (e) {}
+  try {
+    const r = await fetch('https://photon.komoot.io/api/?limit=1&osm_tag=place&q=' + encodeURIComponent(name));
+    const f = ((await r.json()).features || [])[0]; if (!f) return null;
+    const pt = [f.geometry.coordinates[1], f.geometry.coordinates[0]];
+    try { localStorage.setItem(key, JSON.stringify(pt)); } catch (e) {}
+    return pt;
+  } catch (e) { return null; }
+}
+
+// Circles sized by how many people are in each city
+export async function cityHeat(el, cities, loadLeaflet, baseMap) {
+  try {
+    const L = await loadLeaflet(); const map = baseMap(el);
+    const max = Math.max(1, ...cities.map(c => c.n)); const pts = [];
+    for (const c of cities.slice(0, 60)) {
+      const pt = await cityPoint(c.city); if (!pt) continue; pts.push(pt);
+      L.circleMarker(pt, { radius: 6 + 22 * Math.sqrt(c.n / max), color: '#111', weight: 1, fillColor: '#e0418f', fillOpacity: 0.45 })
+        .addTo(map).bindTooltip(c.city + ' · ' + c.n);
+    }
+    if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 6 });
+  } catch (e) { el.replaceChildren(h('p', { class: 'hint', i18n: 'map.unavailable' })); }
+}
+
+// RSVPs over time: a running total of "going" and "maybe"
+export function rsvpChart(rsvps, eventStart) {
+  if (!rsvps.length) return h('p', { class: 'hint', i18n: 'ins.no_rsvps' });
+  const W = 640, H = 200, P = 30;
+  const t0 = new Date(rsvps[0].at).getTime(), t1 = Math.max(new Date(eventStart).getTime(), new Date(rsvps[rsvps.length - 1].at).getTime(), t0 + 864e5);
+  const series = st => { let n = 0; return rsvps.filter(r => st.includes(r.status)).map(r => [new Date(r.at).getTime(), ++n]); };
+  const going = series(['going']), maybe = series(['going', 'maybe']);
+  const max = Math.max(1, ...maybe.map(p => p[1]));
+  const X = v => P + (v - t0) / (t1 - t0) * (W - 2 * P), Y = v => H - P - v / max * (H - 2 * P);
+  const path = pts => pts.length ? 'M' + X(t0) + ',' + Y(0) + pts.map(([x, y]) => ' L' + X(x) + ',' + Y(y - 1) + ' L' + X(x) + ',' + Y(y)).join('') + ' L' + X(t1) + ',' + Y(pts[pts.length - 1][1]) : '';
+  const fmt = v => new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' }).format(new Date(v));
+  const svg = s('svg', { viewBox: `0 0 ${W} ${H}`, class: 'rsvpchart', role: 'img', 'aria-label': t('ins.chart_label', { going: going.length, maybe: maybe.length - going.length }) }, [
+    s('line', { x1: P, y1: H - P, x2: W - P, y2: H - P, class: 'axis' }),
+    s('path', { d: path(maybe), class: 'maybe' }), s('path', { d: path(going), class: 'going' }),
+    s('line', { x1: X(new Date(eventStart).getTime()), y1: P - 10, x2: X(new Date(eventStart).getTime()), y2: H - P, class: 'eventline' }),
+    s('text', { x: P, y: H - 8, class: 'tick' }, [document.createTextNode(fmt(t0))]),
+    s('text', { x: W - P, y: H - 8, 'text-anchor': 'end', class: 'tick' }, [document.createTextNode(fmt(t1))]),
+    s('text', { x: P, y: P - 12, class: 'tick' }, [document.createTextNode(String(max))])]);
+  return h('figure', { class: 'chartbox' }, svg,
+    h('figcaption', { class: 'hint' }, h('span', { class: 'key going' }), t('ins.going', { n: going.length }), '  ', h('span', { class: 'key maybe' }), t('ins.maybe', { n: maybe.length - going.length })));
+}

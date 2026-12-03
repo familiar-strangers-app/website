@@ -23,6 +23,6 @@ export function createClient() {
     },
     from: q,
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name) => Promise.resolve({ data: S.rpc[name] ?? null, error: null })
+    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); return Promise.resolve({ data: S.rpc[name] ?? null, error: null }); }
   };
 }
