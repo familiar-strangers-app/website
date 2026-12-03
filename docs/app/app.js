@@ -6,6 +6,7 @@ const app = document.getElementById('app');
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
+let isAdmin = false;
 
 // Every profile column members may read (the QR token is kept secret)
 const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,created_at,updated_at';
@@ -39,7 +40,8 @@ function header() {
   return h('header', { class: 'top' },
     h('a', { href: '../', class: 'dymo' }, t('app.title')),
     me ? h('nav', { class: 'tabs', 'aria-label': 'Main' },
-      tab('nav.card', 'card'), tab('nav.contacts', 'contacts'), tab('nav.events', 'events'), tab('nav.profile', 'profile')) : null,
+      tab('nav.card', 'card'), tab('nav.contacts', 'contacts'), tab('nav.events', 'events'), tab('nav.profile', 'profile'),
+      isAdmin ? tab('nav.admin', 'admin') : null) : null,
     h('div', { class: 'tools' }, langPicker(),
       session ? h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }) : null));
 }
@@ -103,6 +105,33 @@ function signInView(notice) {
 
 function waitingView() {
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'waiting.heading' }), h('p', { class: 'typed', i18n: 'waiting.body' })));
+}
+
+// ---------- profile, read only until you press Edit ----------
+function profileReadView() {
+  const p = me, pv = priv || {};
+  const line = (labelKey, value) => value ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: labelKey }), h('span', { text: value })) : null;
+  const chans = Object.entries(pv.channels || {}).filter(([, v]) => v).map(([k, v]) => `${t('channel.' + k)}: ${v}`).join(' · ');
+  const shows = pv.card_shows || {};
+  const onCard = [shows.email ? t('profile.card_email') : null, shows.work_email ? t('profile.card_work_email') : null,
+    shows.channels !== false ? t('profile.card_channels') : null].filter(Boolean);
+  const answers = ABOUT.filter(k => (p.about || {})[k]).map(k =>
+    h('div', { class: 'qa' }, h('p', { class: 'hint', i18n: 'about.' + k }), h('p', { class: 'pre', text: p.about[k] })));
+  page(h('section', { class: 'card pinned' },
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'profile.heading' }),
+      h('a', { class: 'btn small', href: '#/profile/edit', i18n: 'profile.edit' })),
+    h('p', { class: 'name', text: fullName(p) }),
+    h('p', { class: 'handle', text: '@' + p.handle }),
+    line('profile.roles', p.roles), line('profile.company', p.company), line('profile.city', p.city),
+    line('profile.work_email', pv.work_email), line('profile.linkedin', p.linkedin), line('profile.reach', chans),
+    h('hr', { class: 'rule' }),
+    h('h2', { i18n: 'profile.card_shows' }),
+    h('p', {}, onCard.length ? onCard.join(' · ') : t('profile.card_minimal')),
+    h('h2', { i18n: 'profile.connections' }),
+    h('p', { i18n: p.auto_accept ? 'profile.auto_on' : 'profile.auto_off' }),
+    answers.length ? h('hr', { class: 'rule' }) : null,
+    answers.length ? h('h2', { i18n: 'profile.background' }) : null,
+    answers));
 }
 
 // ---------- profile form (also used for first-time setup) ----------
@@ -169,7 +198,7 @@ function profileView(first) {
     await loadMe();
     if (first) { try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
     flash(t('common.saved'));
-    render();
+    location.hash = '#/profile';
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
@@ -190,7 +219,8 @@ function profileView(first) {
     h('h2', { i18n: 'profile.background' }), h('p', { class: 'hint', i18n: 'profile.background_hint' }),
     ABOUT.map(k => field('about.' + k, about[k])),
     err,
-    h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }));
+    h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
+      first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
   page(form);
 }
 
@@ -412,6 +442,42 @@ async function eventView(id) {
     h('p', {}, h('a', { href: '#/events', i18n: 'common.back' }))));
 }
 
+// ---------- admin: the join list ----------
+async function adminView(filter) {
+  if (!isAdmin) { location.hash = '#/card'; return; }
+  filter = filter || 'waiting';
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('admin_signups');
+  if (error) return fail(error);
+  const rows = data.filter(r => filter === 'all' || (filter === 'waiting' ? !r.approved : r.approved));
+  const counts = { waiting: data.filter(r => !r.approved).length, approved: data.filter(r => r.approved).length, all: data.length };
+  const tabs = h('div', { class: 'btns' }, ['waiting', 'approved', 'all'].map(f =>
+    h('a', { class: 'btn small' + (f === filter ? '' : ' ghost'), href: '#/admin/' + f }, `${t('admin.' + f)} (${counts[f]})`)));
+  const item = r => {
+    const kv = (k, v) => v ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: k }), h('span', { text: Array.isArray(v) ? v.join(', ') : v })) : null;
+    const status = r.has_card ? t('admin.has_card', { handle: r.handle }) : (r.approved ? t('admin.approved_no_card') : t('admin.waiting_one'));
+    return h('details', { class: 'contact' },
+      h('summary', {}, h('strong', { text: `${r.first_name} ${r.last_name}` }), ' ',
+        h('span', { class: 'hint', text: [r.city, formatDate(r.created_at)].filter(Boolean).join(' · ') }), ' ',
+        h('span', { class: 'chip', text: status })),
+      kv('admin.email', r.email), kv('profile.work_email', r.work_email), kv('profile.company', r.company),
+      kv('profile.roles', r.roles), kv('profile.linkedin', r.linkedin), kv('admin.heard', r.heard_about),
+      kv('admin.host', r.host_interest && t('admin.host_' + r.host_interest)), kv('admin.share', r.share_interest && t('admin.share_' + r.share_interest)), kv('admin.topics', r.topics),
+      h('div', { class: 'btns' }, r.approved
+        ? h('button', { class: 'btn small ghost', i18n: 'admin.unapprove', onclick: () => setApproved(r.id, false) })
+        : h('button', { class: 'btn small', i18n: 'admin.approve', onclick: () => setApproved(r.id, true) })));
+  };
+  async function setApproved(id, val) {
+    const { error } = await sb.rpc('admin_set_approved', { p_signup: id, p_approved: val });
+    if (error) return fail(error);
+    flash(t(val ? 'admin.approved_flash' : 'admin.unapproved_flash'));
+    adminView(filter);
+  }
+  page(h('section', { class: 'card pinned' },
+    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
+    rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
+}
+
 // ---------- boot ----------
 async function loadMe() {
   const uid = session.user.id;
@@ -420,6 +486,7 @@ async function loadMe() {
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
   if (r1.error) throw r1.error;
   me = r1.data; priv = r2.data;
+  if (me) { const { data: adm } = await sb.rpc('am_i_admin'); isAdmin = !!adm; }
 }
 
 async function finishPendingScan() {
@@ -441,7 +508,8 @@ async function render() {
   if (r === 'contacts') return contactsView();
   if (r === 'events') return eventsView();
   if (r === 'event' && arg) return eventView(arg);
-  if (r === 'profile') return profileView(false);
+  if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
+  if (r === 'admin') return adminView(arg);
   return cardView();
 }
 
