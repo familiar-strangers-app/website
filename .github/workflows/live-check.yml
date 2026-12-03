@@ -1,11 +1,11 @@
 name: Live link check
-# After every push (once GitHub Pages has published it) and every 30 minutes:
+# After every push (once GitHub Pages has published it) and every 30 minutes (at :13 and :43, since GitHub often skips :00 and :30):
 # card links, scan-to-connect, RSVPs and event links on the real site and database.
 on:
   push:
     branches: [main]
   schedule:
-    - cron: '*/30 * * * *'
+    - cron: '13,43 * * * *'
   workflow_dispatch:
 jobs:
   check:
