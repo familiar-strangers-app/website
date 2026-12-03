@@ -536,5 +536,19 @@
   "events.load_failed": "Couldn't load this event",
   "events.load_failed_body": "The link is fine. It's probably your connection.",
   "common.try_again": "Try again",
-  "public.load_failed": "Couldn't load this card. The link is fine. It's probably the connection."
+  "public.load_failed": "Couldn't load this card. The link is fine. It's probably the connection.",
+  "card.show_share": "Show and share",
+  "card.edit": "Edit this card",
+  "card.showing": "Showing my card",
+  "card.screen_on": "Screen stays on",
+  "card.send": "Send",
+  "card.save_qr": "Save QR",
+  "card.print": "Print",
+  "card.links_heading": "Card link",
+  "profile.about_me": "About me",
+  "common.close": "Close",
+  "biz.showing": "Showing {name}",
+  "biz.scan": "Scan to see {name} and choose what to hear about",
+  "biz.print_poster": "Print poster",
+  "public.scan_here": "Scan this with a phone to add {name}."
 }

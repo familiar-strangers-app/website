@@ -1,7 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203232718';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203232718';
-import { avatar, logoBox } from './media.js?v=20261203232718';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203234911';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203234911';
+import { avatar, logoBox } from './media.js?v=20261203234911';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -49,7 +49,16 @@ function show() {
     add.remove();
   } }, session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
 
-  root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center' },
+  // The card's own QR, so someone can scan it off this screen. Loaded on its own: if it can't load, the card still works.
+  const qrBox = h('div', { class: 'pubqr' });
+  import('https://esm.sh/qrcode@1.5.4').then(m => {
+    const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR' });
+    const u = new URL(location.href); u.hash = '';
+    m.default.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+    qrBox.replaceChildren(canvas, h('p', { text: t('public.scan_here', { name: card.first_name || card.handle }) }));
+  }).catch(() => qrBox.remove());
+
+  root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center pub' }, h('div', { class: 'pubmain' },
     card.avatar_path ? avatar(card, 'xl') : null,
     h('h1', { class: 'name', text: fullName(card) }),
     card.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
@@ -66,7 +75,7 @@ function show() {
       h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
     status,
     session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ',
-      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle), i18n: 'signin.join' })))));
+      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle), i18n: 'signin.join' }))), qrBox)));
 }
 
 (async function () {

@@ -536,5 +536,19 @@
  "events.load_failed": "イベントを読み込めませんでした",
  "events.load_failed_body": "リンクは大丈夫です。おそらく接続の問題です。",
  "common.try_again": "もう一度",
- "public.load_failed": "カードを読み込めませんでした。リンクは大丈夫です。おそらく接続の問題です。"
+ "public.load_failed": "カードを読み込めませんでした。リンクは大丈夫です。おそらく接続の問題です。",
+ "card.show_share": "表示して共有",
+ "card.edit": "このカードを編集",
+ "card.showing": "カードを表示中",
+ "card.screen_on": "画面はオンのまま",
+ "card.send": "送る",
+ "card.save_qr": "QRを保存",
+ "card.print": "印刷",
+ "card.links_heading": "カードのリンク",
+ "profile.about_me": "自分について",
+ "common.close": "閉じる",
+ "biz.showing": "{name}を表示中",
+ "biz.scan": "スキャンすると{name}のページが開き、受け取りたい情報を選べます",
+ "biz.print_poster": "ポスターを印刷",
+ "public.scan_here": "スマホでスキャンすると{name}さんを追加できます。"
 }

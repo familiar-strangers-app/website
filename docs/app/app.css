@@ -354,3 +354,56 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .rsvpchart path{fill:none;stroke-width:2.5}.rsvpchart path.going{stroke:var(--pink-deep)}.rsvpchart path.maybe{stroke:var(--pink);stroke-dasharray:5 3}
 .rsvpchart .axis{stroke:#ccc}.rsvpchart .eventline{stroke:var(--ink);stroke-dasharray:2 3}.rsvpchart .tick{font:10px 'IBM Plex Mono',monospace;fill:var(--muted)}
 .chartbox .key{display:inline-block;width:14px;height:3px;margin:0 6px 3px 0}.chartbox .key.going{background:var(--pink-deep)}.chartbox .key.maybe{background:var(--pink)}
+
+/* Card faces as underline tabs */
+.facetabs{display:flex;overflow-x:auto;border-bottom:2px solid var(--ink);margin:4px 0 0;scrollbar-width:none}
+.facetabs .face{flex:1 0 auto;background:none;border:0;border-bottom:3px solid transparent;margin-bottom:-2px;font:500 14px 'IBM Plex Mono','Hiragino Sans',monospace;color:var(--muted);min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
+.facetabs .face.on{color:var(--ink);font-weight:700;border-bottom-color:var(--ink)}
+.facetabs+.card{margin-top:14px}
+/* Your card on top of your profile */
+.mycard{display:flex;flex-direction:column;gap:12px}
+.mycard-head{display:flex;gap:14px;align-items:center;text-align:left}
+.mycard-head .avatar.lg{width:84px;height:84px;font-size:24px}
+.mycard-id{flex:1;min-width:0}
+.mycard-id .profname{margin:0;font-size:26px}
+.mycard-id .handle{margin:2px 0}
+.mycard-id p{margin:0}
+.mycard-head .iconbtn{align-self:flex-start}
+.mycard .qr{margin:4px auto 0}
+.btn.block{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px}
+.iconbtn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;flex:none;border:2px solid var(--ink);background:#fff;color:var(--ink);text-decoration:none;cursor:pointer}
+.iconbtn:hover{background:#f4f4f4;color:var(--ink)}
+.iconbtn.bare{border-color:transparent}
+.iconlink{display:inline-flex;align-items:center;gap:6px;font-size:13px;min-height:44px}
+.btn .icon{flex:none;vertical-align:-3px}
+.btn.small .icon{margin-right:6px}
+.btn.danger{background:#fff;color:#b91c1c;border-color:#b91c1c;display:inline-flex;align-items:center}
+h2.first{margin-top:0}
+/* Showing a card full screen */
+.showmode{max-width:480px}
+.showtop{display:flex;align-items:center;justify-content:space-between}
+.showtop .tag{text-align:center}
+.iconspace{width:44px}
+.showcard{display:flex;flex-direction:column;align-items:center;gap:6px;margin:14px 0}
+.showcard .mycard-head{align-self:stretch}
+.showcard .qr{margin:10px auto 0}
+.linkbox{display:flex;align-items:center;border:2px solid var(--ink);margin:0 0 12px}
+.linkbox .url{flex:1;min-width:0;padding:0 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.linkbox .copy{display:inline-flex;align-items:center;gap:6px;min-height:44px;border:0;border-left:2px solid var(--ink);background:var(--pink);color:var(--ink);font:700 13px 'IBM Plex Mono','Hiragino Sans',monospace;padding:0 12px;cursor:pointer;white-space:nowrap}
+.acts{display:flex;gap:8px}
+.acts .act{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;border:2px solid var(--ink);background:#fff;color:var(--ink);font:700 12px 'IBM Plex Mono','Hiragino Sans',monospace;cursor:pointer;padding:4px}
+.acts .act:hover{background:#f4f4f4}
+@media print{body.showing .showtop,body.showing .facetabs,body.showing .linkbox,body.showing .acts{display:none!important}body.showing .showcard{break-inside:avoid}}
+/* The QR on a shared card link */
+.pubqr{display:flex;gap:12px;align-items:center;text-align:left;border-top:2px dashed var(--ink);margin-top:16px;padding-top:16px}
+.pubqr .qr{margin:0;width:120px;height:120px;flex:none}
+.pubqr p{margin:0;font-size:13px}
+@media (min-width:760px){
+  .card.pub{display:grid;grid-template-columns:minmax(0,1fr) 300px;padding:0;text-align:left}
+  .pub .pubmain{padding:36px 40px}
+  .pub .avatar.xl{margin-left:0}
+  .pub .btns.center{justify-content:flex-start}
+  .pub .pubqr{flex-direction:column;justify-content:center;text-align:center;border-top:0;border-left:2px solid var(--ink);margin:0;padding:30px;background:#fdf2f8}
+  .pub .pubqr .qr{width:220px;height:220px}
+}
+.card>.headrow:first-child{margin-top:0}

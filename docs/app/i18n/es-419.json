@@ -536,5 +536,19 @@
  "events.load_failed": "No pudimos cargar este evento",
  "events.load_failed_body": "El enlace está bien. Probablemente sea tu conexión.",
  "common.try_again": "Intentar de nuevo",
- "public.load_failed": "No pudimos cargar esta tarjeta. El enlace está bien. Probablemente sea la conexión."
+ "public.load_failed": "No pudimos cargar esta tarjeta. El enlace está bien. Probablemente sea la conexión.",
+ "card.show_share": "Mostrar y compartir",
+ "card.edit": "Editar esta tarjeta",
+ "card.showing": "Mostrando mi tarjeta",
+ "card.screen_on": "La pantalla se queda encendida",
+ "card.send": "Enviar",
+ "card.save_qr": "Guardar QR",
+ "card.print": "Imprimir",
+ "card.links_heading": "Enlace de tu tarjeta",
+ "profile.about_me": "Sobre mí",
+ "common.close": "Cerrar",
+ "biz.showing": "Mostrando {name}",
+ "biz.scan": "Escanea para ver {name} y elegir de qué quieres enterarte",
+ "biz.print_poster": "Imprimir póster",
+ "public.scan_here": "Escanéalo con un teléfono para agregar a {name}."
 }

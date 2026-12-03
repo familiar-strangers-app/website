@@ -25,7 +25,7 @@ with sync_playwright() as p:
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
     pg.on('dialog', lambda d: d.accept())
-    for hsh in ['#/profile/edit','#/profile','#/m/sam','#/following','#/search/modular','#/event/'+ev['id'],'#/series/s1','#/b/disco','#/b/disco/new-event','#/contacts','#/events']:
+    for hsh in ['#/profile/edit','#/profile','#/card','#/b/disco/card','#/m/sam','#/following','#/search/modular','#/event/'+ev['id'],'#/series/s1','#/b/disco','#/b/disco/new-event','#/contacts','#/events']:
         pg.goto('http://localhost:8791/app/'+hsh); pg.wait_for_timeout(900)
         h1=pg.locator('main h1').first.inner_text() if pg.locator('main h1').count() else '-'
         on=pg.locator('.nav-item.on').inner_text() if pg.locator('.nav-item.on').count() else ''
