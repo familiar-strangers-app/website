@@ -402,5 +402,9 @@
  "biz.none_match": "一致するビジネスはありません。",
  "biz.team_member": "メンバー",
  "person.company": "勤務先",
- "person.role": "役割"
+ "person.role": "役割",
+ "legal.terms": "利用規約",
+ "legal.privacy": "プライバシー",
+ "legal.agree": "カードを作成すると、次に同意したものとみなされます：",
+ "legal.terms_lower": "利用規約"
 }

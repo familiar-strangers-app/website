@@ -402,5 +402,9 @@
  "biz.none_match": "Ninguna empresa coincide.",
  "biz.team_member": "Equipo",
  "person.company": "Lugar de trabajo",
- "person.role": "Rol"
+ "person.role": "Rol",
+ "legal.terms": "Términos",
+ "legal.privacy": "Privacidad",
+ "legal.agree": "Al crear tu tarjeta aceptas nuestros",
+ "legal.terms_lower": "términos"
 }

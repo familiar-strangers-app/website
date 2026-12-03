@@ -402,5 +402,9 @@
   "biz.none_match": "No businesses match that.",
   "biz.team_member": "Team",
   "person.company": "Place of work",
-  "person.role": "Role"
+  "person.role": "Role",
+  "legal.terms": "Terms",
+  "legal.privacy": "Privacy",
+  "legal.agree": "By making your card you agree to our",
+  "legal.terms_lower": "terms"
 }

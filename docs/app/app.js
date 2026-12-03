@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203030620';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203030620';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203030857';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203030857';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203030620';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203030620';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203030857';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203030857';
 
 const app = document.getElementById('app');
 let session = null;
@@ -36,6 +36,10 @@ function langPicker() {
   return sel;
 }
 
+function legalLinks() {
+  return h('p', { class: 'hint legal' }, h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms' }), ' · ', h('a', { href: '../privacy.html', target: '_blank', i18n: 'legal.privacy' }));
+}
+
 function header() {
   return h('header', { class: 'top' },
     h('a', { href: '../', class: 'dymo' }, t('app.title')),
@@ -62,7 +66,7 @@ function sidebar() {
       item('nav.events', 'events', '◷'), item('nav.businesses', 'businesses', '⌂'), item('nav.profile', 'profile', '✎'),
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
-      h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })));
+      h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }), legalLinks()));
 }
 
 function page(...kids) {
@@ -88,7 +92,8 @@ function signInView(notice) {
       h('p', { class: 'typed', i18n: 'signin.intro' }),
       field('signin.email', email),
       h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
-      h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' }))].filter(Boolean));
+      h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })),
+      legalLinks()].filter(Boolean));
     form.onsubmit = async e => {
       e.preventDefault();
       const btn = form.querySelector('button'); btn.disabled = true;
@@ -262,6 +267,7 @@ function profileView(first) {
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
+    first ? h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.') : null,
     prefillNote,
     h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' }))),
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
