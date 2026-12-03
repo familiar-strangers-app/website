@@ -216,3 +216,17 @@ body.modal-open{overflow:hidden}
   .editor,.f input,.f select,.f textarea,.linkrow input,.met .row input,.side-search input,.search input,input[type=search]{font-size:16px}
 }
 body:not(:has(.shell)) .savebar{top:0;left:0}
+
+/* ---- sections and labels (design option B with quiet labels) ---- */
+h2,.card h2{font:700 13px Rubik,'Hiragino Sans','Noto Sans JP',sans-serif;text-transform:uppercase;letter-spacing:.1em;border-bottom:2px solid var(--ink);padding-bottom:6px;margin:32px 0 12px}
+.headrow:has(h2){border-bottom:2px solid var(--ink);padding-bottom:6px;margin:32px 0 12px}
+.headrow h2{border:0;padding:0;margin:0}
+hr.rule:has(+ h2),hr.rule:has(+ .headrow h2){display:none}
+.label,.f>span:first-child,.qa .hint,.kv .hint{font:500 12px 'IBM Plex Mono','Hiragino Sans',monospace;text-transform:uppercase;letter-spacing:.08em;color:#6b6b6b}
+.kv{display:grid;grid-template-columns:1fr;gap:2px;padding:9px 0;border-bottom:1px solid #eee}
+.kv .value{font-size:16px;color:var(--ink);word-break:break-word}
+@media (min-width:600px){.kv{grid-template-columns:170px 1fr;align-items:baseline;gap:12px}}
+.f input,.f select,.f textarea,.editor{font-size:16px}
+/* buttons: the main action sits on the right, Cancel just left of it */
+form[data-guard] .btns,.convform .btns{flex-direction:row-reverse;justify-content:flex-start;align-items:center}
+.savebar .btns{flex-direction:row}

@@ -259,8 +259,8 @@
  "met.not_members": "メンバー以外",
  "met.someone_new": "新しい人…",
  "met.scanned": "スキャン",
- "contacts.met_at": "出会った場所：",
- "contacts.together": "一緒に参加したイベント：",
+ "contacts.met_at": "出会った場所",
+ "contacts.together": "一緒に参加したイベント",
  "offline.heading": "メンバー以外",
  "offline.add": "メンバー以外の人を追加",
  "offline.name": "名前",
@@ -408,5 +408,8 @@
  "legal.agree": "カードを作成すると、次に同意したものとみなされます：",
  "legal.terms_lower": "利用規約",
  "edit.unsaved": "未保存の変更があります",
- "edit.leave": "保存していない変更があります。保存せずに移動しますか？"
+ "edit.leave": "保存していない変更があります。保存せずに移動しますか？",
+ "sec.work": "仕事",
+ "sec.contact": "連絡先",
+ "sec.how_known": "どこで知り合ったか"
 }

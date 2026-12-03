@@ -260,7 +260,7 @@
   "met.someone_new": "Someone new…",
   "met.scanned": "scanned",
   "contacts.met_at": "Met at",
-  "contacts.together": "Events together:",
+  "contacts.together": "Events together",
   "offline.heading": "Not members",
   "offline.add": "Add someone who isn't a member",
   "offline.name": "Name",
@@ -408,5 +408,8 @@
   "legal.agree": "By making your card you agree to our",
   "legal.terms_lower": "terms",
   "edit.unsaved": "Unsaved changes",
-  "edit.leave": "You have changes you haven't saved. Leave without saving?"
+  "edit.leave": "You have changes you haven't saved. Leave without saving?",
+  "sec.work": "Work",
+  "sec.contact": "Contact",
+  "sec.how_known": "How you know them"
 }

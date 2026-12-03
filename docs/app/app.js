@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203083302';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203083302';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203084016';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203084016';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203083302';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203083302';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203084016';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203084016';
 
 const app = document.getElementById('app');
 let session = null;
@@ -161,7 +161,7 @@ function waitingView() {
 // ---------- profile, read only until you press Edit ----------
 function profileReadView() {
   const p = me, pv = priv || {};
-  const line = (labelKey, value) => value ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: labelKey }), h('span', { text: value })) : null;
+  const line = (labelKey, value) => kv(labelKey, value);
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v).map(([k, v]) => `${t('channel.' + k)}: ${v}`).join(' · ');
   const shows = pv.card_shows || {};
   const onCard = [shows.email ? t('profile.card_email') : null, shows.work_email ? t('profile.card_work_email') : null,
@@ -173,20 +173,20 @@ function profileReadView() {
       h('a', { class: 'btn small', href: '#/profile/edit', i18n: 'profile.edit' })),
     h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('p', { class: 'name', text: fullName(p) }), h('p', { class: 'handle', text: '@' + p.handle }))),
     p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
-    line('profile.roles', p.roles), line('profile.company', p.company), line('profile.city', p.city),
+    p.roles || p.company || p.city ? h('h2', { i18n: 'sec.work' }) : null,
+    line('person.role', p.roles), line('person.company', p.company), line('profile.city', p.city),
+    pv.work_email || p.linkedin || chans ? h('h2', { i18n: 'sec.contact' }) : null,
     line('profile.work_email', pv.work_email), line('profile.linkedin', p.linkedin), line('profile.reach', chans),
-    h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.card_shows' }),
     h('p', {}, onCard.length ? onCard.join(' · ') : t('profile.card_minimal')),
     h('h2', { i18n: 'profile.connections' }),
     h('p', { i18n: p.auto_accept ? 'profile.auto_on' : 'profile.auto_off' }),
     h('p', { i18n: p.searchable ? 'profile.search_on' : 'profile.search_off' }),
     p.avatar_path ? h('p', { i18n: p.card_photo ? 'profile.card_photo_on' : 'profile.card_photo_off' }) : null,
-    (p.interests || []).length || p.host_interest || p.share_interest ? [h('hr', { class: 'rule' }), h('h2', { i18n: 'profile.into' }),
+    (p.interests || []).length || p.host_interest || p.share_interest ? [h('h2', { i18n: 'profile.into' }),
       line('profile.host_q', p.host_interest && t('admin.host_' + p.host_interest)),
       line('profile.share_q', p.share_interest && t('profile.share_' + p.share_interest)),
       (p.interests || []).length ? h('p', {}, (p.interests || []).map(k => h('span', { class: 'chip', i18n: 'topic.' + k }))) : null] : null,
-    answers.length ? h('hr', { class: 'rule' }) : null,
     answers.length ? h('h2', { i18n: 'profile.background' }) : null,
     answers));
 }
@@ -379,6 +379,12 @@ function linksEditor(initial) {
   }).filter(x => safeUrl(x.url)).slice(0, 12);
   return el;
 }
+// A field name and its content, for read-only pages
+function kv(labelKey, value) {
+  if (value == null || value === '' || (Array.isArray(value) && !value.length)) return null;
+  return h('div', { class: 'kv' }, h('span', { class: 'label', i18n: labelKey }), h('span', { class: 'value' }, value));
+}
+
 async function findBusiness(handle) {
   const { data } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', cleanHandle(handle)).limit(1);
   return data && data[0];
@@ -637,14 +643,15 @@ async function memberView(x) {
       const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) return fail(error);
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     h('p', { class: 'hint' }, '@' + p.handle, (folMe || []).length ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null),
-    h('p', { text: [p.roles, p.company, p.city].filter(Boolean).join(' · ') }),
-    (work || []).length ? h('p', {}, h('span', { class: 'hint', i18n: 'member.works_at' }), ' ',
-      ...join((work || []).filter(w => bizBy[w.business_id]).map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
-    safeUrl(p.linkedin) ? h('p', {}, h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
     h('div', { class: 'btns' }, connectBtn, followBtn),
-    metNodes.length ? h('p', {}, h('span', { class: 'hint', i18n: 'contacts.met_at' }), ' ', ...join(metNodes)) : null,
-    (together || []).length ? h('p', {}, h('span', { class: 'hint', i18n: 'contacts.together' }), ' ', ...join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
-    details,
+    p.roles || p.company || p.city || (work || []).length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
+    kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
+    (work || []).length ? kv('member.works_at', join((work || []).filter(w => bizBy[w.business_id]).map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
+    safeUrl(p.linkedin) ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
+    metNodes.length || (together || []).length ? h('h2', { i18n: 'sec.how_known' }) : null,
+    metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
+    (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
+    details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
     h('hr', { class: 'rule' }),
     await conversationsBlock({ kind: 'member', id: p.id }),
     h('p', {}, h('a', { href: '#/contacts', i18n: 'common.back' }))));

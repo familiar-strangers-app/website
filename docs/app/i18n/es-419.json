@@ -260,7 +260,7 @@
  "met.someone_new": "Alguien nuevo…",
  "met.scanned": "escaneado",
  "contacts.met_at": "Se conocieron en",
- "contacts.together": "Eventos juntos:",
+ "contacts.together": "Eventos juntos",
  "offline.heading": "No miembros",
  "offline.add": "Agregar a alguien que no es miembro",
  "offline.name": "Nombre",
@@ -408,5 +408,8 @@
  "legal.agree": "Al crear tu tarjeta aceptas nuestros",
  "legal.terms_lower": "términos",
  "edit.unsaved": "Cambios sin guardar",
- "edit.leave": "Tienes cambios sin guardar. ¿Salir sin guardar?"
+ "edit.leave": "Tienes cambios sin guardar. ¿Salir sin guardar?",
+ "sec.work": "Trabajo",
+ "sec.contact": "Contacto",
+ "sec.how_known": "Cómo se conocen"
 }
