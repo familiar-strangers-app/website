@@ -1,0 +1,51 @@
+# Familiar Strangers: working notes for Claude
+
+Read this first in any new chat. Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
+
+## Rules that never bend
+1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/#/event/<id>`) and RSVPs must always work.
+   - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
+   - Only "Make a new code" is meant to kill an old link.
+   - A link to a removed business face falls back to the personal card.
+   - Every load or save on those paths retries before it gives up. A connection failure must never look like a dead link.
+2. **Test before every push, and again after:**
+   - `python3 tools/stamp.py` (version tags, so phones fetch the new files)
+   - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`)
+   - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql. It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
+   - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
+3. **Database changes:**
+   - There are no automatic grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
+   - Members can't update `id`. Strip it from update payloads.
+   - Write policies with `(select auth.uid())`, not a bare `auth.uid()`.
+   - Index every foreign key.
+   - Security-definer functions live in `public`, helpers in `private`.
+4. **Privacy:**
+   - Never show members' emails publicly.
+   - Search is opt-in (`profiles.searchable`).
+   - Network views show only your own relationships, or a business's to its admins.
+   - Maps are city level only.
+   - Never put the Supabase secret key or the Resend key in the repo or in chat.
+5. **Words:**
+   - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
+   - Tone is plain, relaxed and direct, not salesy. Use sentence case for headings.
+6. **Pushing:** push to `main` when Tim asks to build or publish. He wants every change tested first.
+
+## Where things are
+- `docs/app/`: the app, as plain ES modules.
+  - `app.js` is the main file.
+  - `lib.js` holds `h()`, `fullName` and `cardUrl`.
+  - `card.js` is the public card page.
+  - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart).
+- `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
+- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
+
+## Known next steps (as of Dec 2026)
+- **Before growth:**
+  - Send sign-in emails through Resend (Supabase's built-in email only sends a few an hour).
+  - Move to the Supabase Pro plan, which keeps the project from pausing and adds daily backups.
+- **Before a few hundred members:**
+  - Contacts, Following and Events should load in pages, with server-side search.
+  - Cap or group the network web.
+  - Use proper full-text search.
+  - Send reminder emails in batches.
+- **Decided but not built:** the enterprise team book plus owner and coordinator roles, a real settings page (change email, delete account), and Stripe plans (Free, Connector $15, Business $50, Enterprise).
