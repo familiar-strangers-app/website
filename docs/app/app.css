@@ -282,3 +282,11 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .menu-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:#fff;border:2px solid var(--ink);box-shadow:4px 4px 0 var(--ink);padding:12px 14px;min-width:240px}
 .menu-pop .btns{justify-content:flex-end;margin-bottom:0}
 @media (max-width:600px){.menu-pop{left:0;right:auto;min-width:230px;max-width:calc(100vw - 48px)}}
+
+/* your profile: photo top left, handle beside it, name under the handle */
+.profhead{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+.profid{flex:1;min-width:0}
+.profid .handle{margin:0;font-weight:700}
+.profname{margin:2px 0 0;font-size:28px;line-height:1.15;word-break:break-word}
+.profhead .btn{align-self:flex-start}
+.profhead .btn{white-space:nowrap}

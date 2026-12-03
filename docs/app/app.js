@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203092514';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203092514';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203092918';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203092918';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203092514';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203092514';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203092918';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203092918';
 
 const app = document.getElementById('app');
 let session = null;
@@ -169,9 +169,9 @@ function profileReadView() {
   const answers = ABOUT.filter(k => (p.about || {})[k]).map(k =>
     h('div', { class: 'qa' }, h('p', { class: 'hint', i18n: 'about.' + k }), h('p', { class: 'pre', text: p.about[k] })));
   page(h('section', { class: 'card pinned' },
-    h('div', { class: 'headrow' }, h('h1', { i18n: 'profile.heading' }),
-      h('a', { class: 'btn small', href: '#/profile/edit', i18n: 'profile.edit' })),
-    h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('p', { class: 'name', text: fullName(p) }), h('p', { class: 'handle', text: '@' + p.handle }))),
+    h('div', { class: 'profhead' }, avatar(p, 'lg'),
+      h('div', { class: 'profid' }, h('p', { class: 'handle', text: '@' + p.handle }), h('h1', { class: 'profname', text: fullName(p) })),
+      h('a', { class: 'btn small', href: '#/profile/edit', i18n: 'common.edit' })),
     p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
     p.roles || p.company || p.city ? h('h2', { i18n: 'sec.work' }) : null,
     line('person.role', p.roles), line('person.company', p.company), line('profile.city', p.city),
