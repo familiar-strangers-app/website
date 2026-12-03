@@ -415,5 +415,7 @@
   "biz.all": "All businesses",
   "biz.offices_count": "{count} offices",
   "biz.office": "Office",
-  "biz.offices_one": "1 office"
+  "biz.offices_one": "1 office",
+  "card.new_code_warning": "Making a new code stops your old one working, including any printouts, screenshots or links you've already shared.",
+  "card.new_code_confirm": "Make a new code? Your old code, and any printouts, screenshots or links with it, will stop working."
 }

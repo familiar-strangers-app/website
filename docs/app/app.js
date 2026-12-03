@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203090432';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203090432';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203090949';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203090949';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203090432';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203090432';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203090949';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203090949';
 
 const app = document.getElementById('app');
 let session = null;
@@ -350,8 +350,10 @@ async function cardView() {
       h('button', { class: 'btn ghost', i18n: 'card.copy_link', onclick: async e => {
         try { await navigator.clipboard.writeText(url); e.target.textContent = t('card.copied'); } catch (x) { prompt('', url); } } }),
       h('button', { class: 'btn ghost', i18n: 'card.new_code', onclick: async () => {
+        if (!confirm(t('card.new_code_confirm'))) return;
         const { error } = await sb.rpc('new_card_token'); if (error) return fail(error);
-        flash(t('card.new_code_done')); cardView(); } }))));
+        flash(t('card.new_code_done')); cardView(); } })),
+    h('p', { class: 'hint small', i18n: 'card.new_code_warning' })));
 }
 
 // ---------- shared bits ----------

@@ -415,5 +415,7 @@
  "biz.all": "すべてのビジネス",
  "biz.offices_count": "拠点 {count} か所",
  "biz.office": "拠点",
- "biz.offices_one": "拠点 1 か所"
+ "biz.offices_one": "拠点 1 か所",
+ "card.new_code_warning": "新しいコードを作ると、古いコードは使えなくなります。共有済みの印刷物、スクリーンショット、リンクも同様です。",
+ "card.new_code_confirm": "新しいコードを作りますか？ 古いコードと、それを使った印刷物・スクリーンショット・リンクは使えなくなります。"
 }

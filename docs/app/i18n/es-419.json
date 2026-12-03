@@ -415,5 +415,7 @@
  "biz.all": "Todas las empresas",
  "biz.offices_count": "{count} oficinas",
  "biz.office": "Oficina",
- "biz.offices_one": "1 oficina"
+ "biz.offices_one": "1 oficina",
+ "card.new_code_warning": "Si haces un código nuevo, el anterior deja de funcionar, incluidos los impresos, capturas o enlaces que ya compartiste.",
+ "card.new_code_confirm": "¿Hacer un código nuevo? El anterior, y los impresos, capturas o enlaces con él, dejarán de funcionar."
 }
