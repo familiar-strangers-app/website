@@ -29,7 +29,7 @@
 <section class="grid">
 <div class="box wide" id="panel" style="max-width: 760px">
 <p class="tag">Join the list</p>
-<p style="margin: 0 0 28px; font-size: 16px">Invites to events near you, and occasional updates.</p>
+<p style="margin: 0 0 28px; font-size: 16px">Invites to events near you, and occasional updates. It takes a minute.</p>
 
 <form id="join-form" novalidate>
 <div class="row">
@@ -39,10 +39,7 @@
 
 <label class="f">Personal email *<span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label>
 
-<div class="row">
-<label class="f">Work email<span class="hint">Optional. A second way to reach you.</span><input type="email" name="work_email" maxlength="200"></label>
 <label class="f">Where do you work?<span class="hint">Optional. Company, label or "freelance".</span><input type="text" name="company" autocomplete="organization" maxlength="200"></label>
-</div>
 
 <div class="row">
 <label class="f">Which city are you based in, or closest to? *
@@ -201,53 +198,6 @@
 
 <hr class="rule">
 
-<fieldset>
-<legend>Interested in hosting an event or collaborating on a project?</legend>
-<label class="ch"><input type="radio" name="host_interest" value="yes"> Yes</label>
-<label class="ch"><input type="radio" name="host_interest" value="no"> Not right now</label>
-</fieldset>
-
-<fieldset>
-<legend>Happy to share your knowledge and experience?</legend>
-<label class="ch"><input type="radio" name="share_interest" value="yes"> Yes, I love talking about the things I've mastered and failed at</label>
-<label class="ch"><input type="radio" name="share_interest" value="paid"> Maybe, if paid</label>
-<label class="ch"><input type="radio" name="share_interest" value="busy"> No, I'm way too busy</label>
-</fieldset>
-
-<fieldset>
-<legend>Check any of your interests below</legend>
-<p class="grp">Events and community</p>
-<div class="topics">
-<label class="ch"><input type="checkbox" name="topics" value="Local events"> Local events</label>
-<label class="ch"><input type="checkbox" name="topics" value="Meeting people in other cities and territories"> Meeting people in other cities and territories</label>
-<label class="ch"><input type="checkbox" name="topics" value="Hosting or co-organising an event"> Hosting or co-organising an event</label>
-</div>
-<p class="grp">Pitching and promotion</p>
-<div class="topics">
-<label class="ch"><input type="checkbox" name="topics" value="Sync pitching and licensing"> Sync pitching and licensing</label>
-<label class="ch"><input type="checkbox" name="topics" value="Music supervision"> Music supervision</label>
-<label class="ch"><input type="checkbox" name="topics" value="Radio promotion and airplay"> Radio promotion and airplay</label>
-<label class="ch"><input type="checkbox" name="topics" value="Playlisting and DSP pitching"> Playlisting and DSP pitching</label>
-<label class="ch"><input type="checkbox" name="topics" value="Publicity and press"> Publicity and press</label>
-</div>
-<p class="grp">Building careers and catalogues</p>
-<div class="topics">
-<label class="ch"><input type="checkbox" name="topics" value="Artist management"> Artist management</label>
-<label class="ch"><input type="checkbox" name="topics" value="Publishing, admin and royalties"> Publishing, admin and royalties</label>
-<label class="ch"><input type="checkbox" name="topics" value="A&amp;R, for labels and publishers"> A&amp;R, for labels and publishers</label>
-<label class="ch"><input type="checkbox" name="topics" value="Touring, booking and live"> Touring, booking and live</label>
-<label class="ch"><input type="checkbox" name="topics" value="Composing for film, TV and games"> Composing for film, TV and games</label>
-</div>
-<p class="grp">Working better</p>
-<div class="topics">
-<label class="ch"><input type="checkbox" name="topics" value="Co-writing and collaboration"> Co-writing and collaboration</label>
-<label class="ch"><input type="checkbox" name="topics" value="Habits, tools and systems that get results"> Habits, tools and systems that get results</label>
-<label class="ch"><input type="checkbox" name="topics" value="New tech and integrating AI"> New tech and integrating AI</label>
-</div>
-</fieldset>
-
-<hr class="rule">
-
 <div class="hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
 <label class="ch" style="font-size: 13px"><input type="checkbox" name="consent" required> <span id="consent-text">I’m happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.</span></label>
@@ -327,7 +277,6 @@
       }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { form.email.focus(); showError('That email address doesn’t look right.'); return; }
 
-      if (val('work_email') && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('work_email'))) { form.work_email.focus(); showError('That work email doesn’t look right.'); return; }
 
       if (!form.consent.checked) { form.consent.focus(); showError('Please tick the box so we can keep your details.'); return; }
 
@@ -337,7 +286,6 @@
         first_name: val('first_name'),
         last_name: val('last_name'),
         email: val('email').toLowerCase(),
-        work_email: val('work_email').toLowerCase() || null,
         company: val('company') || null,
         city: city(),
         roles: val('roles'),

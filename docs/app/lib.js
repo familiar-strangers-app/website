@@ -52,6 +52,12 @@ export function field(labelKey, input, hintKey) {
 }
 
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];
+export const TOPICS = [
+  { group: 'events', keys: ['local_events', 'other_cities', 'hosting'] },
+  { group: 'pitching', keys: ['sync', 'music_supervision', 'radio', 'playlisting', 'publicity'] },
+  { group: 'careers', keys: ['management', 'publishing', 'ar', 'touring', 'composing'] },
+  { group: 'working', keys: ['cowriting', 'habits', 'ai'] }
+];
 export const ABOUT = ['good_at', 'first_break', 'first_record', 'gig', 'help_with', 'curious', 'lived'];
 
 // Usernames only: anything that looks like a phone number is refused
