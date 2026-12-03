@@ -9,7 +9,7 @@ function q(table) {
     maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
     single() { return Promise.resolve({ data: rows[0] || null, error: null }); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r }); (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)]; return api; },
-    update(r) { return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { return api; },
+    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { return api; },
     then(res, rej) { return Promise.resolve({ data: rows, error: null }).then(res, rej); }
   };
   return api;

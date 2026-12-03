@@ -25,6 +25,10 @@ with sync_playwright() as p:
         pg.locator('.nav-item', has_text='Contacts').click(); pg.wait_for_timeout(400)
         stayed = pg.url.endswith('#/profile/edit')
         pg.screenshot(path=f'/tmp/k/edit{W}.png')
+        # save for real and make sure nothing sends a column members can't change
+        if W >= 900:
+            pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(800)
+            if pg.evaluate('window.__badUpdate || null'): errs.append('update sends id on ' + pg.evaluate('window.__badUpdate'))
         print(W, 'bar hidden before:', not before, '| bar near top after scroll:', box and box['y'] < 90, '| asked before leaving:', bool(dialogs), '| stayed:', stayed)
         print('errors:', errs)
         ctx.close()
