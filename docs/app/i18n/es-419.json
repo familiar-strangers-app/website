@@ -443,5 +443,15 @@
  "profile.aka": "También conocido como",
  "profile.aka_hint": "Opcional. Nombre artístico, de DJ o de escenario.",
  "profile.aka_line": "alias {name}",
- "card.more": "Más opciones"
+ "card.more": "Más opciones",
+ "place.label": "Busca el venue o la dirección",
+ "place.find": "Nombre del venue o dirección",
+ "place.linked_venue": "Vinculado a la página del venue en Familiar Strangers.",
+ "place.on_map": "Marcado en el mapa.",
+ "place.fs_venue": "En Familiar Strangers",
+ "place.open_map": "Abrir en mapas",
+ "biz.location": "Ubicación",
+ "biz.is_venue": "Es un venue. Otros pueden elegirlo al publicar un evento.",
+ "contacts.search_ph": "@usuario, correo o empresa",
+ "contacts.no_email_match": "No hay ningún miembro con ese correo. Puedes agregarlo como no miembro."
 }

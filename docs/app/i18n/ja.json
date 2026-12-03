@@ -443,5 +443,15 @@
  "profile.aka": "別名",
  "profile.aka_hint": "任意。アーティスト名、DJ名、芸名など。",
  "profile.aka_line": "別名：{name}",
- "card.more": "その他"
+ "card.more": "その他",
+ "place.label": "会場や住所を探す",
+ "place.find": "会場名または住所",
+ "place.linked_venue": "Familiar Strangersの会場ページにリンクしました。",
+ "place.on_map": "地図にピン留めしました。",
+ "place.fs_venue": "Familiar Strangers",
+ "place.open_map": "地図で開く",
+ "biz.location": "所在地",
+ "biz.is_venue": "会場です。イベント投稿時に選択できるようにします。",
+ "contacts.search_ph": "@ハンドル、メール、ビジネス名",
+ "contacts.no_email_match": "そのメールのメンバーはいません。メンバー以外として追加できます。"
 }

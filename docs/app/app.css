@@ -294,3 +294,7 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .cardtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;text-align:left}
 .cardtop .menu-pop{text-align:left;width:250px}
 .cardtop .menu-pop{left:auto!important;right:0!important}
+.place .notebox{margin:2px 0 4px}
+.place input[type=search]{width:100%;font:16px 'IBM Plex Mono','Hiragino Sans',monospace;border:2px solid var(--ink);padding:8px 10px;border-radius:0;box-sizing:border-box}
+.place-results .chip{margin-left:6px}
+.found{margin:4px 0 14px}

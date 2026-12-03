@@ -1,8 +1,9 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203102943';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203102943';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203103332';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203103332';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203102943';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203102943';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203103332';
+import { placePicker } from './places.js?v=20261203103332';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203103332';
 
 const app = document.getElementById('app');
 let session = null;
@@ -908,6 +909,7 @@ async function seriesView(id) {
       h('option', { value: 'public', i18n: 'events.visibility_public', selected: s.visibility === 'public' }))
   };
   const links = linksEditor(s.links);
+  const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: { venue_business_id: s.venue_business_id, lat: s.lat, lng: s.lng } });
   const poster = imageField({ label: 'events.poster', path: s.poster_path, mode: 'fit', max: 1800, shape: 'poster', hint: 'events.poster_hint' });
   const partners = partnersEditor(s.partners, findBusiness);
   const toMin = v => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
@@ -922,12 +924,13 @@ async function seriesView(id) {
         title: f.title.value.trim(), description: f.description.value.trim() || null, starts_on: f.starts_on.value,
         start_time: f.start.value, duration_minutes: Math.max(15, dur), every_weeks: Number(f.every.value), ends_on: f.until.value || null,
         venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-        visibility: f.visibility.value, links: links.value(), ...media }).eq('id', id);
+        visibility: f.visibility.value, links: links.value(), ...place.value(), ...media }).eq('id', id);
       if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
     } }, field('events.title', f.title), field('events.description', f.description),
       h('div', { class: 'row' }, field('series.first_night', f.starts_on), field('series.repeats', f.every)),
       h('div', { class: 'row' }, field('series.start_time', f.start), field('series.end_time', f.end)),
       field('series.until', f.until, 'series.until_hint'),
+      place,
       h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
       field('events.address', f.address), links, field('events.visibility', f.visibility),
       h('hr', { class: 'rule' }), poster, h('hr', { class: 'rule' }), partners,
@@ -988,22 +991,25 @@ async function contactsView() {
       metHere.length ? h('p', { class: 'hint' }, t('contacts.met_at') + ' ', ...joinNodes(metHere)) : null);
   };
 
-  const search = h('input', { placeholder: '@handle', maxlength: 31 });
-  const found = h('div');
+  const search = h('input', { type: 'search', placeholder: t('contacts.search_ph'), maxlength: 120, 'aria-label': t('contacts.search') });
+  const found = h('div', { class: 'found' });
   const searchForm = h('form', { class: 'search', onsubmit: async e => {
     e.preventDefault(); found.replaceChildren();
-    const handle = cleanHandle(search.value); if (!handle) return;
-    const { data } = await sb.from('profiles').select('id,handle,first_name,last_name,roles,city').ilike('handle', handle).limit(1);
-    const p = data && data[0];
-    if (!p || p.id === uid) { found.append(h('p', { class: 'hint', i18n: 'contacts.no_match' })); return; }
-    const already = conns.some(c => [c.requester, c.addressee].includes(p.id));
-    found.append(h('p', { class: 'person' }, h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ',
-      h('span', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }), ' ',
-      already ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-        h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-          const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-          if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } })));
-  } }, field('contacts.search', search), h('button', { class: 'btn small', i18n: 'contacts.search_button' }));
+    const q = search.value.trim(); if (q.length < 2) return;
+    const { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
+    const rows = data || [];
+    if (!rows.length) { found.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
+    found.append(h('ul', { class: 'plain' }, rows.map(p => {
+      const already = conns.some(c => [c.requester, c.addressee].includes(p.id));
+      return h('li', { class: 'result withpic' }, avatar(p), h('div', {},
+        h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
+        h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
+        already ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
+          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
+            const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
+            if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } })));
+    })));
+  } }, h('div', { class: 'f grow' }, search), h('button', { class: 'btn small', i18n: 'contacts.search_button' }));
 
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
@@ -1158,6 +1164,7 @@ function eventForm(ev, onSaved) {
       h('option', { value: 'public', i18n: 'events.visibility_public', selected: ev && ev.visibility === 'public' }))
   };
   const links = linksEditor(ev && ev.links);
+  const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: ev ? { venue_business_id: ev.venue_business_id, lat: ev.lat, lng: ev.lng } : null });
   const poster = imageField({ label: 'events.poster', path: ev && ev.poster_path, mode: 'fit', max: 1800, shape: 'poster', hint: 'events.poster_hint' });
   const partners = partnersEditor(ev && ev.partners, findBusiness);
   const err = h('p', { class: 'error', role: 'alert' });
@@ -1173,11 +1180,12 @@ function eventForm(ev, onSaved) {
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-      capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, links: links.value(),
+      capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, links: links.value(), ...place.value(),
       _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } });
   } },
     field('events.title', f.title), field('events.description', f.description),
     h('div', { class: 'row' }, field('events.starts', f.starts), field('events.ends', f.ends)),
+    place,
     h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
     field('events.address', f.address), links,
     h('div', { class: 'row' }, field('events.capacity', f.capacity), field('events.visibility', f.visibility)),
@@ -1241,7 +1249,8 @@ async function eventView(id, mode) {
   const rsvpBtn = s => h('button', { class: 'btn small' + (mine?.status === s ? '' : ' ghost'), i18n: 'rsvp.' + s, onclick: () => setRsvp(s) });
   const organizerIds = [ev.host_id, ...(orgs || []).map(o => o.profile_id)];
   const others = goingAll.length - goingPublic.length;
-  const mapUrl = ev.address ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([ev.venue, ev.address, ev.city].filter(Boolean).join(', ')) : null;
+  const mapUrl = ev.address || ev.lat != null ? 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(ev.lat != null ? ev.lat + ',' + ev.lng : [ev.venue, ev.address, ev.city].filter(Boolean).join(', ')) : null;
+  const { data: venueBiz } = ev.venue_business_id ? await sb.from('businesses').select('id,name,handle').eq('id', ev.venue_business_id).maybeSingle() : { data: null };
   const dayKey = d => new Intl.DateTimeFormat('en-CA', { timeZone: ev.timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(d));
   const endText = !ev.ends_at ? '' : dayKey(ev.ends_at) === dayKey(ev.starts_at)
     ? new Intl.DateTimeFormat(locale(), { timeZone: ev.timezone || undefined, hour: 'numeric', minute: '2-digit' }).format(new Date(ev.ends_at))
@@ -1265,8 +1274,8 @@ async function eventView(id, mode) {
     ev.cancelled ? h('p', { class: 'banner', i18n: 'series.cancelled_night' }) : null,
     biz ? h('p', {}, h('span', { class: 'hint', i18n: 'events.by' }), ' ', h('a', { href: '#/b/' + biz.handle, text: biz.name })) : null,
     h('p', { class: 'hint' }, t('events.organizers') + ': ', [...new Set(organizerIds)].map(name).join(', ')),
-    ev.venue || ev.address ? h('p', {}, ev.venue ? h('strong', { text: ev.venue }) : null, ev.venue && ev.address ? h('br') : null,
-      ev.address ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') }) : null) : null,
+    ev.venue || ev.address ? h('p', {}, ev.venue ? (venueBiz ? h('a', { href: '#/b/' + venueBiz.handle }, h('strong', { text: ev.venue })) : h('strong', { text: ev.venue })) : null, ev.venue && ev.address ? h('br') : null,
+      ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
     linksList(ev.links),
     ev.poster_path ? h('a', { class: 'poster', href: mediaUrl(ev.poster_path), target: '_blank', rel: 'noopener' }, h('img', { src: mediaUrl(ev.poster_path), alt: t('events.poster') })) : null,
@@ -1394,16 +1403,23 @@ async function businessView(handle, mode) {
 
   if (mode === 'edit' && isAdmin) {
     const f = { name: h('input', { required: true, maxlength: 120, value: b.name }), city: h('input', { maxlength: 120, value: b.city || '' }),
+      isVenue: h('input', { type: 'checkbox', checked: !!b.is_venue }), address: h('input', { maxlength: 300, value: b.address || '' }),
       description: h('textarea', { rows: 4, maxlength: 2000, value: b.description || '' }) };
     const links = linksEditor(b.links);
+    const bizPlace = placePicker({ address: f.address, city: f.city, initial: { lat: b.lat, lng: b.lng }, withVenues: false });
     const logo = imageField({ label: 'biz.logo', path: b.logo_path, mode: 'fit', max: 800, keepAlpha: true, shape: 'logo', hint: 'biz.logo_hint' });
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.edit' }),
       h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
         e.preventDefault();
         let logo_path; try { logo_path = await logo.commit('b', b.id); } catch (x) { return fail(x); }
-        const { error } = await sb.from('businesses').update({ name: f.name.value.trim(), city: f.city.value.trim() || null, description: f.description.value.trim() || null, links: links.value(), logo_path }).eq('id', b.id);
+        const pv = bizPlace.value();
+        const { error } = await sb.from('businesses').update({ name: f.name.value.trim(), city: f.city.value.trim() || null, description: f.description.value.trim() || null, links: links.value(), logo_path,
+          is_venue: f.isVenue.checked, address: f.address.value.trim() || null, lat: pv.lat, lng: pv.lng }).eq('id', b.id);
         if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
-      } }, logo, field('biz.name', f.name), field('profile.city', f.city), field('biz.description', f.description), links,
+      } }, logo, field('biz.name', f.name), field('biz.description', f.description), links,
+        h('h2', { i18n: 'biz.location' }),
+        h('label', { class: 'ch' }, f.isVenue, h('span', { i18n: 'biz.is_venue' })),
+        bizPlace, field('events.address', f.address), field('profile.city', f.city),
         h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }), h('a', { class: 'btn ghost', href: '#/b/' + b.handle, i18n: 'common.cancel' })))));
   }
   if (mode === 'new-event' && isAdmin) {
@@ -1420,7 +1436,7 @@ async function businessView(handle, mode) {
           const st = new Date(row.starts_at), en = row.ends_at ? new Date(row.ends_at) : new Date(st.getTime() + 3 * 3600e3);
           const pad = n => String(n).padStart(2, '0');
           const { data: sr, error } = await sb.from('event_series').insert({ business_id: b.id, host_id: me.id, title: row.title, description: row.description,
-            venue: row.venue, address: row.address, city: row.city, links: row.links, visibility: row.visibility, capacity: row.capacity, timezone: row.timezone,
+            venue: row.venue, address: row.address, city: row.city, venue_business_id: row.venue_business_id, lat: row.lat, lng: row.lng, links: row.links, visibility: row.visibility, capacity: row.capacity, timezone: row.timezone,
             start_time: pad(st.getHours()) + ':' + pad(st.getMinutes()), duration_minutes: Math.min(1440, Math.max(15, Math.round((en - st) / 60000))),
             every_weeks: rep, starts_on: isoDay(st), ends_on: until }).select('id').single();
           if (error) return fail(error);

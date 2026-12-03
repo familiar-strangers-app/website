@@ -443,5 +443,15 @@
   "profile.aka": "Also known as",
   "profile.aka_hint": "Optional. An artist, DJ or stage name people might know you by.",
   "profile.aka_line": "aka {name}",
-  "card.more": "More options"
+  "card.more": "More options",
+  "place.label": "Find the venue or address",
+  "place.find": "Venue name or address",
+  "place.linked_venue": "Linked to the venue's page on Familiar Strangers.",
+  "place.on_map": "Pinned on the map.",
+  "place.fs_venue": "On Familiar Strangers",
+  "place.open_map": "Open in maps",
+  "biz.location": "Location",
+  "biz.is_venue": "This is a venue. People can pick it when they post an event.",
+  "contacts.search_ph": "@handle, email or business",
+  "contacts.no_email_match": "No member with that email. You can add them as a non-member."
 }
