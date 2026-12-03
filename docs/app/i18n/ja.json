@@ -162,5 +162,6 @@
  "admin.resend": "ウェルカムメールを再送",
  "admin.resent": "ウェルカムメールを再送しました。",
  "admin.welcome_sent": "ウェルカムメール送信済み：{date}",
- "admin.welcome_not_sent": "ウェルカムメール未送信"
+ "admin.welcome_not_sent": "ウェルカムメール未送信",
+ "onboard.prefilled": "リスト登録時の情報を入力済みです。確認して、残りを追加してください。"
 }

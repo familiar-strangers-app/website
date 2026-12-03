@@ -162,5 +162,6 @@
  "admin.resend": "Reenviar correo de bienvenida",
  "admin.resent": "Correo de bienvenida reenviado.",
  "admin.welcome_sent": "Correo de bienvenida enviado el {date}",
- "admin.welcome_not_sent": "Todavía no se envió el correo de bienvenida"
+ "admin.welcome_not_sent": "Todavía no se envió el correo de bienvenida",
+ "onboard.prefilled": "Completamos lo que nos contaste al unirte a la lista. Revísalo y agrega el resto."
 }

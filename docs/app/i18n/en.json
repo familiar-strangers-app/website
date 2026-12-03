@@ -162,5 +162,6 @@
   "admin.resend": "Send welcome email again",
   "admin.resent": "Welcome email sent again.",
   "admin.welcome_sent": "Welcome email sent {date}",
-  "admin.welcome_not_sent": "No welcome email sent yet"
+  "admin.welcome_not_sent": "No welcome email sent yet",
+  "onboard.prefilled": "We've filled in what you told us when you joined the list. Check it over and add the rest."
 }

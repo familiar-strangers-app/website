@@ -159,6 +159,17 @@ function profileView(first) {
     channels: h('input', { type: 'checkbox', checked: pv.card_shows?.channels !== false })
   };
   const auto = h('input', { type: 'checkbox', checked: p.auto_accept });
+  // First time: fill in what they already told us on the join form
+  if (first) sb.rpc('my_signup').then(({ data: su }) => {
+    if (!su) return;
+    const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
+    fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
+    fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin); fill(f.work_email, su.work_email);
+    const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
+    if (suggestion.length >= 2) fill(f.handle, suggestion);
+    if (prefillNote) prefillNote.hidden = false;
+  });
+  const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
   const err = h('p', { class: 'error', role: 'alert' });
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
@@ -202,6 +213,7 @@ function profileView(first) {
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
+    prefillNote,
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
     h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
