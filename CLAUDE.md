@@ -30,6 +30,12 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
    - Tone is plain, relaxed and direct, not salesy. Use sentence case for headings.
 6. **Pushing:** push to `main` when Tim asks to build or publish. He wants every change tested first.
 
+## Docs and changelog
+The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Website/`, `Support center/`). They're kept out of this repo because the repo is public.
+- After any meaningful change, add an entry to the top of `Changelog.md` with three headings: built, decided, bugs (with the cause).
+- If a change affects how members use the app, update the matching support center page.
+- If the folder isn't connected to the chat, ask Tim to connect it.
+
 ## Where things are
 - `docs/app/`: the app, as plain ES modules.
   - `app.js` is the main file.
