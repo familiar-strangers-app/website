@@ -290,3 +290,7 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .profname{margin:2px 0 0;font-size:28px;line-height:1.15;word-break:break-word}
 .profhead .btn{align-self:flex-start}
 .profhead .btn{white-space:nowrap}
+.aka{margin:2px 0 0;font-size:14px;color:#555;font-style:italic}
+.cardtop{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;text-align:left}
+.cardtop .menu-pop{text-align:left;width:250px}
+.cardtop .menu-pop{left:auto!important;right:0!important}

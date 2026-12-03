@@ -439,5 +439,9 @@
  "events.post_which": "¿Para qué empresa publicas el evento?",
  "biz.following_short": "Siguiendo",
  "biz.add_person_short": "Agregar persona",
- "biz.offices_none_h": "Oficinas"
+ "biz.offices_none_h": "Oficinas",
+ "profile.aka": "También conocido como",
+ "profile.aka_hint": "Opcional. Nombre artístico, de DJ o de escenario.",
+ "profile.aka_line": "alias {name}",
+ "card.more": "Más opciones"
 }

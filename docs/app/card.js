@@ -1,7 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203094044';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203094044';
-import { avatar, logoBox } from './media.js?v=20261203094044';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203102943';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203102943';
+import { avatar, logoBox } from './media.js?v=20261203102943';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -46,6 +46,7 @@ function show() {
   root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center' },
     card.avatar_path ? avatar(card, 'xl') : null,
     h('h1', { class: 'name', text: fullName(card) }),
+    card.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
     h('p', { class: 'handle', text: '@' + card.handle }),
     card.roles ? h('p', { class: 'typed', text: card.roles }) : null,
     card.face && card.face.name ? h('p', { class: 'faceline' }, logoBox(card.face.logo_path, card.face.name), h('strong', { text: card.face.name })) : null,

@@ -439,5 +439,9 @@
   "events.post_which": "Post an event for which business?",
   "biz.following_short": "Following",
   "biz.add_person_short": "Add a person",
-  "biz.offices_none_h": "Offices"
+  "biz.offices_none_h": "Offices",
+  "profile.aka": "Also known as",
+  "profile.aka_hint": "Optional. An artist, DJ or stage name people might know you by.",
+  "profile.aka_line": "aka {name}",
+  "card.more": "More options"
 }

@@ -439,5 +439,9 @@
  "events.post_which": "どのビジネスのイベントを投稿しますか？",
  "biz.following_short": "フォロー中",
  "biz.add_person_short": "メンバーを追加",
- "biz.offices_none_h": "拠点"
+ "biz.offices_none_h": "拠点",
+ "profile.aka": "別名",
+ "profile.aka_hint": "任意。アーティスト名、DJ名、芸名など。",
+ "profile.aka_line": "別名：{name}",
+ "card.more": "その他"
 }

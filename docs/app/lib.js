@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261203094044';
+import { t } from './i18n.js?v=20261203102943';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -75,13 +75,18 @@ export function channelLink(kind, name) {
   return null; // Signal and WhatsApp usernames are shown, not linked
 }
 
-export function fullName(p) { return [p.first_name, p.last_name].filter(Boolean).join(' '); }
+// Family name first for readers of Japanese, Korean and Chinese
+export function fullName(p) {
+  const familyFirst = /^(ja|ko|zh)/.test(document.documentElement.lang || '');
+  return (familyFirst ? [p.last_name, p.first_name] : [p.first_name, p.last_name]).filter(Boolean).join(' ');
+}
 
 // A standard contact card file that phones open in Contacts
 export function vcard(p) {
   const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
   const lines = ['BEGIN:VCARD', 'VERSION:3.0',
     `N:${esc(p.last_name)};${esc(p.first_name)};;;`, `FN:${esc(fullName(p))}`];
+  if (p.aka) lines.push(`NICKNAME:${esc(p.aka)}`);
   if (p.company) lines.push(`ORG:${esc(p.company)}`);
   if (p.roles) lines.push(`TITLE:${esc(p.roles)}`);
   if (p.email) lines.push(`EMAIL;TYPE=HOME:${esc(p.email)}`);
