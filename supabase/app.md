@@ -53,3 +53,4 @@ docs/app/i18n.js.
 - profiles.avatar_path + card_photo (show on the public card), businesses.logo_path, events/event_series cover_path, poster_path, partners (sponsors/collaborators jsonb). Series pictures and partners copy to every night.
 - The app resizes on the phone (webp, falls back to jpeg/png), which strips location data. Croppers zoom out to fit any shape; logos and posters keep their shape.
 - `python3 tools/media_check.py 390` tries the uploads with test pictures.
+3. `python3 tools/stamp.py` before every commit, so browsers and the home-screen app load the new files instead of cached ones.
