@@ -47,3 +47,9 @@ docs/app/i18n.js.
 ## Checks after every change
 1. `python3 tools/ui_check.py 390` and `1280`: clicks through every screen with test data (local server on 8791), fails on any script error.
 2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push.
+
+## Pictures (Dec 2026)
+- Storage bucket `media` (public read, random file names). Folders: u/<profile>, b/<business>, e/<event>, s/<series>. private.can_write_media decides who can upload where; admins can delete any.
+- profiles.avatar_path + card_photo (show on the public card), businesses.logo_path, events/event_series cover_path, poster_path, partners (sponsors/collaborators jsonb). Series pictures and partners copy to every night.
+- The app resizes on the phone (webp, falls back to jpeg/png), which strips location data. Croppers zoom out to fit any shape; logos and posters keep their shape.
+- `python3 tools/media_check.py 390` tries the uploads with test pictures.

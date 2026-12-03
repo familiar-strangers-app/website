@@ -1,6 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
 import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js';
+import { avatar } from './media.js';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -42,6 +43,7 @@ function show() {
   } }, session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
 
   root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center' },
+    card.avatar_path ? avatar(card, 'xl') : null,
     h('h1', { class: 'name', text: fullName(card) }),
     h('p', { class: 'handle', text: '@' + card.handle }),
     card.roles ? h('p', { class: 'typed', text: card.roles }) : null,
