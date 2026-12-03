@@ -72,6 +72,16 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', '{MEMBER}', 'role', 'authenticated')::text, true);
   set local role authenticated;
 {chr(10).join(lines)}
+  -- actually call the things a stranger hits: your card link, with and without a face
+  declare hh text; tk uuid; fc uuid; begin
+    reset role;
+    select handle, card_token into hh, tk from public.profiles where id = '{MEMBER}';
+    select id into fc from public.work_emails where profile_id = '{MEMBER}' limit 1;
+    set local role anon;
+    if public.public_card(hh, tk, null) is null then bad := bad || ' | card link (personal) empty'; else ok := ok + 1; end if;
+    if fc is not null and public.public_card(hh, tk, fc) is null then bad := bad || ' | card link (face) empty'; else ok := ok + 1; end if;
+    set local role authenticated;
+  exception when others then bad := bad || ' | card link: ' || sqlerrm; end;
   raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none');
 end $$;""")
 
