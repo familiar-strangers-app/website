@@ -317,7 +317,7 @@
  "notes.business": "Empresa",
  "search.heading": "Buscar",
  "search.placeholder": "Buscar en todo",
- "search.intro": "Nombres, dónde trabaja la gente, de qué hablaron, dónde se conocieron, eventos, empresas.",
+ "search.intro": "Nombres, dónde trabaja la gente, de qué hablaron, dónde se conocieron, eventos, empresas. Los miembros que no activaron la búsqueda solo aparecen si están conectados o se conocieron.",
  "search.people": "Personas",
  "search.conversations": "Conversaciones",
  "search.events": "Eventos",
@@ -352,5 +352,9 @@
  "series.end": "Terminar la serie",
  "series.end_confirm": "¿Terminar la serie? Se quitarán las fechas desde mañana sin confirmaciones.",
  "series.not_yours": "Solo los admins de la empresa pueden editar esta serie.",
- "series.regulars": "{count} habituales"
+ "series.regulars": "{count} habituales",
+ "profile.searchable": "Dejar que otros miembros me encuentren en la búsqueda",
+ "profile.searchable_hint": "Si está apagado, solo apareces en la búsqueda de quienes están conectados contigo o te conocieron. Igual pueden conectar contigo escaneando tu tarjeta o escribiendo tu @usuario exacto.",
+ "profile.search_on": "Otros miembros pueden encontrarte en la búsqueda.",
+ "profile.search_off": "Solo apareces en la búsqueda de quienes están conectados contigo o te conocieron."
 }

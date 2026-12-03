@@ -317,7 +317,7 @@
   "notes.business": "Business",
   "search.heading": "Search",
   "search.placeholder": "Search everything",
-  "search.intro": "Names, where people work, what you talked about, where you met, events, businesses.",
+  "search.intro": "Names, where people work, what you talked about, where you met, events, businesses. Members who haven't turned on search only show up if you're connected or have met.",
   "search.people": "People",
   "search.conversations": "Conversations",
   "search.events": "Events",
@@ -352,5 +352,9 @@
   "series.end": "End the series",
   "series.end_confirm": "End the series? Nights from tomorrow on that nobody has RSVP'd to will be removed.",
   "series.not_yours": "Only the business's admins can edit this series.",
-  "series.regulars": "{count} regulars"
+  "series.regulars": "{count} regulars",
+  "profile.searchable": "Let other members find me in search",
+  "profile.searchable_hint": "Off means you only show up in search for people you're connected to or have met. Anyone can still connect with you by scanning your card or typing your exact @handle.",
+  "profile.search_on": "Other members can find you in search.",
+  "profile.search_off": "You only show up in search for people you're connected to or have met."
 }

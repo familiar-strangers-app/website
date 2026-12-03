@@ -10,7 +10,7 @@ let priv = null;    // my private details
 let isAdmin = false;
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,interests,host_interest,share_interest,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,interests,host_interest,share_interest,created_at,updated_at';
 
 const route = () => (location.hash.replace(/^#\/?/, '') || 'card').split('/');
 
@@ -154,6 +154,7 @@ function profileReadView() {
     h('p', {}, onCard.length ? onCard.join(' · ') : t('profile.card_minimal')),
     h('h2', { i18n: 'profile.connections' }),
     h('p', { i18n: p.auto_accept ? 'profile.auto_on' : 'profile.auto_off' }),
+    h('p', { i18n: p.searchable ? 'profile.search_on' : 'profile.search_off' }),
     (p.interests || []).length || p.host_interest || p.share_interest ? [h('hr', { class: 'rule' }), h('h2', { i18n: 'profile.into' }),
       line('profile.host_q', p.host_interest && t('admin.host_' + p.host_interest)),
       line('profile.share_q', p.share_interest && t('profile.share_' + p.share_interest)),
@@ -188,6 +189,7 @@ function profileView(first) {
     channels: h('input', { type: 'checkbox', checked: pv.card_shows?.channels !== false })
   };
   const auto = h('input', { type: 'checkbox', checked: p.auto_accept });
+  const findable = h('input', { type: 'checkbox', checked: !!p.searchable });
   const topicBoxes = Object.fromEntries(TOPICS.flatMap(g => g.keys).map(k => [k, h('input', { type: 'checkbox', checked: (p.interests || []).includes(k) })]));
   const radio = (name, value, current) => h('input', { type: 'radio', name, value, checked: current === value });
   const hostR = ['yes', 'no'].map(v => radio('host_interest', v, p.host_interest));
@@ -229,7 +231,7 @@ function profileView(first) {
       city: f.city.value.trim() || null, roles: f.roles.value.trim() || null,
       company: f.company.value.trim() || null, linkedin: f.linkedin.value.trim() || null,
       about: Object.fromEntries(ABOUT.map(k => [k, about[k].value.trim()]).filter(([, v]) => v)),
-      auto_accept: auto.checked, locale: locale(),
+      auto_accept: auto.checked, searchable: findable.checked, locale: locale(),
       interests: Object.entries(topicBoxes).filter(([, b]) => b.checked).map(([k]) => k),
       host_interest: picked(hostR), share_interest: picked(shareR)
     };
@@ -268,6 +270,7 @@ function profileView(first) {
     check('profile.card_email', shows.email), check('profile.card_work_email', shows.work_email), check('profile.card_channels', shows.channels),
     h('h2', { i18n: 'profile.connections' }),
     check('profile.auto_accept', auto),
+    check('profile.searchable', findable), h('p', { class: 'hint', i18n: 'profile.searchable_hint' }),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.into' }),
     h('p', { class: 'f' }, h('span', { i18n: 'profile.host_q' })),

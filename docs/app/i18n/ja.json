@@ -317,7 +317,7 @@
  "notes.business": "ビジネス",
  "search.heading": "検索",
  "search.placeholder": "すべてを検索",
- "search.intro": "名前、勤務先、話したこと、出会った場所、イベント、ビジネス。",
+ "search.intro": "名前、勤務先、話したこと、出会った場所、イベント、ビジネス。検索をオンにしていないメンバーは、つながっているか出会った場合のみ表示されます。",
  "search.people": "人",
  "search.conversations": "会話",
  "search.events": "イベント",
@@ -352,5 +352,9 @@
  "series.end": "シリーズを終了",
  "series.end_confirm": "シリーズを終了しますか？ 明日以降でRSVPのない回は削除されます。",
  "series.not_yours": "このシリーズを編集できるのはビジネスの管理者だけです。",
- "series.regulars": "常連 {count} 人"
+ "series.regulars": "常連 {count} 人",
+ "profile.searchable": "他のメンバーの検索に表示する",
+ "profile.searchable_hint": "オフの場合、つながっている人や出会った人の検索にだけ表示されます。カードのスキャンや正確な@ハンドルでのつながりはこれまで通りできます。",
+ "profile.search_on": "他のメンバーの検索に表示されます。",
+ "profile.search_off": "つながっている人や出会った人の検索にだけ表示されます。"
 }

@@ -42,3 +42,4 @@ docs/app/i18n.js.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights nobody RSVP'd to; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
+- profiles.searchable (default off): only members who opt in appear in other people's search, unless you're connected, have met, or have notes on them.
