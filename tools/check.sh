@@ -1,13 +1,19 @@
 #!/bin/sh
 # Runs every screen check against a fresh local server. Usage: sh tools/check.sh
 cd "$(dirname "$0")/.."
+# Test pictures used by media_check.py; made fresh so a new machine has them.
+mkdir -p /tmp/k && python3 -c "
+from PIL import Image
+Image.new('RGB', (1600, 900), (240, 160, 200)).save('/tmp/k/wide.jpg')
+Image.new('RGB', (900, 1200), (30, 30, 30)).save('/tmp/k/poster.jpg')
+Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
 (cd docs && python3 -m http.server 8791 >/dev/null 2>&1) & SERVER=$!
 sleep 1
 fail=0
 for c in "ui_check.py 390" "ui_check.py 1280" "media_check.py 390" "lists_check.py" "edit_check.py" "typing_check.py" "faces_check.py" "places_check.py" "views_check.py" "network_check.py" "critical_check.py"; do
   out=$(python3 tools/$c 2>&1); last=$(echo "$out" | tail -1)
   echo "$c: $last"
-  [ "$last" = "errors: []" ] || { fail=1; echo "$out" | tail -15; }
+  [ "$last" = "errors: []" ] || [ "$last" = "PASS []" ] || { fail=1; echo "$out" | tail -15; }
 done
 kill $SERVER 2>/dev/null
 exit $fail

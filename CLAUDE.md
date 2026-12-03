@@ -46,8 +46,8 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
 
 ## Known next steps (as of Dec 2026)
+- **Done:** sign-in emails go through Resend (custom SMTP in Supabase Auth, limit 100 an hour). The link and the code in one email share a single use.
 - **Before growth:**
-  - Send sign-in emails through Resend (Supabase's built-in email only sends a few an hour).
   - Move to the Supabase Pro plan, which keeps the project from pausing and adds daily backups.
 - **Before a few hundred members:**
   - Contacts, Following and Events should load in pages, with server-side search.
