@@ -400,5 +400,7 @@
   "biz.mine_none": "You're not part of any business pages yet.",
   "biz.find": "Find a business",
   "biz.none_match": "No businesses match that.",
-  "biz.team_member": "Team"
+  "biz.team_member": "Team",
+  "person.company": "Place of work",
+  "person.role": "Role"
 }

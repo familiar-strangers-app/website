@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203030006';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203030006';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203030620';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203030620';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203030006';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203030006';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203030620';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203030620';
 
 const app = document.getElementById('app');
 let session = null;
@@ -382,7 +382,7 @@ async function metPicker(onPick) {
     h('optgroup', { label: t('met.not_members') }, (offs || []).map(o => h('option', { value: 'o:' + o.id, text: o.name + (o.company ? ' · ' + o.company : '') }))),
     h('option', { value: 'new', i18n: 'met.someone_new' }));
   const newName = h('input', { maxlength: 160, placeholder: t('offline.name') });
-  const newCo = h('input', { maxlength: 200, placeholder: t('profile.company') });
+  const newCo = h('input', { maxlength: 200, placeholder: t('person.company') });
   const newBox = h('div', { class: 'row', hidden: true }, newName, newCo);
   sel.addEventListener('change', () => { newBox.hidden = sel.value !== 'new'; });
   return h('form', { class: 'met', onsubmit: async e => {
@@ -879,7 +879,7 @@ async function personView(id) {
     const q = id === 'new' ? sb.from('offline_contacts').insert(row).select('id').single() : sb.from('offline_contacts').update(row).eq('id', id).select('id').single();
     const { data, error } = await q; if (error) return fail(error);
     flash(t('common.saved')); location.hash = '#/person/' + data.id;
-  } }, field('offline.name', f.name), h('div', { class: 'row' }, field('profile.company', f.company), field('profile.roles', f.roles)),
+  } }, field('offline.name', f.name), h('div', { class: 'row' }, field('person.company', f.company), field('person.role', f.roles)),
     field('admin.email', f.email), links, field('contacts.note', f.notes),
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
@@ -1335,8 +1335,8 @@ async function adminView(filter) {
       h('summary', {}, h('strong', { text: `${r.first_name} ${r.last_name}` }), ' ',
         h('span', { class: 'hint', text: [r.city, formatDate(r.created_at)].filter(Boolean).join(' · ') }), ' ',
         h('span', { class: 'chip', text: status })),
-      kv('admin.email', r.email), kv('profile.work_email', r.work_email), kv('profile.company', r.company),
-      kv('profile.roles', r.roles), kv('profile.linkedin', r.linkedin), kv('admin.heard', r.heard_about),
+      kv('admin.email', r.email), kv('profile.work_email', r.work_email), kv('person.company', r.company),
+      kv('person.role', r.roles), kv('profile.linkedin', r.linkedin), kv('admin.heard', r.heard_about),
       kv('admin.host', r.host_interest && t('admin.host_' + r.host_interest)), kv('admin.share', r.share_interest && t('admin.share_' + r.share_interest)), kv('admin.topics', r.topics),
       r.approved ? h('p', { class: 'hint', text: r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent') }) : null,
       h('div', { class: 'btns' }, r.approved

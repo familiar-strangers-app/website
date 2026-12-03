@@ -400,5 +400,7 @@
  "biz.mine_none": "Todavía no eres parte de ninguna página de empresa.",
  "biz.find": "Buscar una empresa",
  "biz.none_match": "Ninguna empresa coincide.",
- "biz.team_member": "Equipo"
+ "biz.team_member": "Equipo",
+ "person.company": "Lugar de trabajo",
+ "person.role": "Rol"
 }

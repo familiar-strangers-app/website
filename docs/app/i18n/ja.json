@@ -400,5 +400,7 @@
  "biz.mine_none": "まだどのビジネスページにも参加していません。",
  "biz.find": "ビジネスを探す",
  "biz.none_match": "一致するビジネスはありません。",
- "biz.team_member": "メンバー"
+ "biz.team_member": "メンバー",
+ "person.company": "勤務先",
+ "person.role": "役割"
 }
