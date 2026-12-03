@@ -1,0 +1,34 @@
+name: Live link check
+# After every push (once GitHub Pages has published it) and every 30 minutes:
+# card links, scan-to-connect, RSVPs and event links on the real site and database.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - name: Wait for this version to be live
+        if: github.event_name == 'push'
+        run: |
+          V=$(grep -o 'app.js?v=[0-9]*' docs/app/index.html | head -1 | cut -d= -f2)
+          echo "WANT_VERSION=$V" >> $GITHUB_ENV
+          for i in $(seq 1 40); do
+            curl -fsS "https://familiarstrangers.org/app/?nocache=$RANDOM" | grep -q "v=$V" && exit 0
+            sleep 15
+          done
+          echo "Version $V never went live"; exit 1
+      - name: Files, version and database
+        run: node tools/live_check.mjs
+      - name: Real browser
+        run: |
+          npm i --no-save playwright@1 >/dev/null
+          npx playwright install --with-deps chromium >/dev/null
+          node tools/live_browser.mjs

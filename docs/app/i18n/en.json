@@ -239,7 +239,7 @@
   "events.organizers": "Organizers",
   "events.add_organizer": "Add an organizer",
   "events.address": "Address",
-  "events.end_before_start": "The end time has to be after the start.",
+  "events.end_before_start": "The end is before the start. Pick a later end time.",
   "rsvp.who_went": "Who went",
   "log.new": "Log an event",
   "log.explain": "For things outside Familiar Strangers, like a mixer or a gig. Only you can see it.",
@@ -525,5 +525,15 @@
   "ins.going": "{n} going",
   "ins.maybe": "{n} maybe",
   "ins.checked_in": "{n} checked in at the door",
-  "ins.where_from": "Where people are coming from"
+  "ins.where_from": "Where people are coming from",
+  "public.add_retry": "Couldn't add that contact just now. We'll try again next time you open the app.",
+  "rsvp.saved": "Saved.",
+  "rsvp.not_saved": "Your RSVP didn't save. Check your connection and tap again.",
+  "events.gone": "This event isn't here anymore",
+  "events.gone_body": "The organizer may have removed it.",
+  "events.see_all": "See all events",
+  "events.load_failed": "Couldn't load this event",
+  "events.load_failed_body": "The link is fine. It's probably your connection.",
+  "common.try_again": "Try again",
+  "public.load_failed": "Couldn't load this card. The link is fine. It's probably the connection."
 }

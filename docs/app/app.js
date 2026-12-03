@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203113755';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203113755';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203181532';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203181532';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203113755';
-import { placePicker } from './places.js?v=20261203113755';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261203113755';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203113755';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203181532';
+import { placePicker } from './places.js?v=20261203181532';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261203181532';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203181532';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1439,10 +1439,19 @@ function eventForm(ev, onSaved) {
   const until = ev ? null : h('input', { type: 'date' });
   const untilField = until ? field('series.until', until, 'series.until_hint') : null;
   if (untilField) { untilField.hidden = true; repeat.addEventListener('change', () => { untilField.hidden = repeat.value === '0'; }); }
+  // Move the start and the end comes along, keeping the same length. Nothing is checked while you pick the end.
+  let lastStart = f.starts.value;
+  f.starts.addEventListener('change', () => {
+    const a = new Date(lastStart), b = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
+    if (en && !isNaN(a) && !isNaN(b)) f.ends.value = toLocalInput(new Date(en.getTime() + (b - a)));
+    lastStart = f.starts.value; endErr.textContent = '';
+  });
+  const endErr = h('p', { class: 'error', role: 'alert' });
+  f.ends.addEventListener('input', () => { endErr.textContent = ''; });
   return h('form', { 'data-guard': ev ? '#/event/' + ev.id : 'back', onsubmit: async e => {
-    e.preventDefault(); err.textContent = '';
+    e.preventDefault(); err.textContent = ''; endErr.textContent = '';
     const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
-    if (en && en <= s) { err.textContent = t('events.end_before_start'); return; }
+    if (en && en <= s) { endErr.textContent = t('events.end_before_start'); f.ends.focus(); f.ends.scrollIntoView({ block: 'center' }); return; }
     await onSaved({ title: f.title.value.trim(), description: f.description.value.trim() || null,
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -1451,7 +1460,7 @@ function eventForm(ev, onSaved) {
       _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } });
   } },
     field('events.title', f.title), field('events.description', f.description),
-    h('div', { class: 'row' }, field('events.starts', f.starts), field('events.ends', f.ends)),
+    h('div', { class: 'row' }, field('events.starts', f.starts), h('div', {}, field('events.ends', f.ends), endErr)),
     place,
     h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
     field('events.address', f.address), links,
@@ -1463,8 +1472,12 @@ function eventForm(ev, onSaved) {
 
 async function eventView(id, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: ev, error } = await sb.from('events').select('*').eq('id', id).single();
-  if (error) return fail(error);
+  let { data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
+  if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle()); }
+  if (error) return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
+    h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => eventView(id, mode) }))));
+  if (!ev) return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
+    h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
   const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }] = await Promise.all([
     sb.from('rsvps').select('*').eq('event_id', id),
     sb.from('event_organizers').select('profile_id').eq('event_id', id),
@@ -1520,10 +1533,27 @@ async function eventView(id, mode) {
 
 
   const showMe = h('input', { type: 'checkbox', checked: !mine || mine.visibility === 'public' });
+  let saving = false;
   const setRsvp = async status => {
-    const row = { event_id: id, profile_id: me.id, status, visibility: showMe.checked ? 'public' : 'anonymous' };
-    const q = mine ? sb.from('rsvps').update({ status: row.status, visibility: row.visibility }).eq('event_id', id).eq('profile_id', me.id) : sb.from('rsvps').insert(row);
-    const { error } = await q; if (error) return fail(error); eventView(id);
+    if (saving) return; saving = true;
+    document.querySelectorAll('.rsvp-btns button').forEach(b => { b.disabled = true; });
+    const vis = showMe.checked ? 'public' : 'anonymous';
+    const save = async () => {
+      // add it; if it's already there (another tab, a double tap), change it instead
+      let { error } = await sb.from('rsvps').insert({ event_id: id, profile_id: me.id, status, visibility: vis });
+      if (error && (error.code === '23505' || /duplicate/i.test(error.message || ''))) {
+        ({ error } = await sb.from('rsvps').update({ status, visibility: vis }).eq('event_id', id).eq('profile_id', me.id));
+      }
+      if (error) return error;
+      // read it back so we only say "saved" when it really is
+      const { data: back } = await sb.from('rsvps').select('status').eq('event_id', id).eq('profile_id', me.id).maybeSingle();
+      return back && back.status === status ? null : new Error('rsvp not saved');
+    };
+    let error = await save();
+    if (error) { await new Promise(r => setTimeout(r, 1200)); error = await save(); }
+    saving = false;
+    if (error) { document.querySelectorAll('.rsvp-btns button').forEach(b => { b.disabled = false; }); console.error(error); flash(t('rsvp.not_saved'), 'bad'); return; }
+    flash(t('rsvp.saved')); eventView(id);
   };
   showMe.addEventListener('change', () => { if (mine) setRsvp(mine.status); });
   const rsvpBtn = s => h('button', { class: 'btn small' + (mine?.status === s ? '' : ' ghost'), i18n: 'rsvp.' + s, onclick: () => setRsvp(s) });
@@ -1563,7 +1593,7 @@ async function eventView(id, mode) {
     seriesBox,
     h('hr', { class: 'rule' }),
     isPast || ev.cancelled ? null : [h('h2', { i18n: 'rsvp.heading' }),
-      h('div', { class: 'btns' }, rsvpBtn('going'), rsvpBtn('maybe'), rsvpBtn('not_going')),
+      h('div', { class: 'btns rsvp-btns' }, rsvpBtn('going'), rsvpBtn('maybe'), rsvpBtn('not_going')),
       h('label', { class: 'ch' }, showMe, h('span', { i18n: 'rsvp.show_me' })),
       !showMe.checked ? h('p', { class: 'hint', i18n: 'rsvp.anonymous_note' }) : null,
       mine?.status === 'going' ? h('p', { class: 'typed' }, t('rsvp.door_pass') + ' ', h('a', { href: '#/card', i18n: 'nav.card' })) : null],
@@ -1869,13 +1899,28 @@ async function finishPendingScan() {
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
   if (!pending || !me) return;
-  localStorage.removeItem('fs_pending_card');
-  const { error } = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
-  if (!error) { flash(t('public.added')); location.hash = '#/contacts'; }
+  let res = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
+  if (res.error && !/own card|card not found/.test(res.error.message || '')) {   // a blip: wait and try again
+    await new Promise(r => setTimeout(r, 1500));
+    res = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
+  }
+  if (!res.error) { localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
+  if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
+  flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
+}
+
+// A link opened while signed out (an event, a person) opens again once you're in
+function rememberReturn() {
+  const hsh = location.hash;
+  if (hsh && hsh !== '#/' && hsh !== '#' && !/access_token|error/.test(hsh)) { try { localStorage.setItem('fs_return', JSON.stringify({ to: hsh, at: Date.now() })); } catch (e) {} }
+}
+function takeReturn() {
+  let r = null; try { r = JSON.parse(localStorage.getItem('fs_return') || 'null'); localStorage.removeItem('fs_return'); } catch (e) {}
+  if (r && r.to && Date.now() - r.at < 7 * 864e5 && location.hash !== r.to) location.hash = r.to;
 }
 
 async function render() {
-  if (!session) { const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
+  if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();
@@ -1912,11 +1957,12 @@ async function render() {
     await loadMe();
     if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
     await finishPendingScan();
+    if (me) takeReturn();
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     const was = !!session; session = s;
-    if (s && !was) { await loadMe(); await finishPendingScan(); render(); }
+    if (s && !was) { await loadMe(); await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { me = priv = null; render(); }
   });
   let lastHash = location.hash;

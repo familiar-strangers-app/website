@@ -239,7 +239,7 @@
  "events.organizers": "運営",
  "events.add_organizer": "運営メンバーを追加",
  "events.address": "住所",
- "events.end_before_start": "終了時刻は開始時刻より後にしてください。",
+ "events.end_before_start": "終了が開始より前になっています。もっと後の終了時刻を選んでください。",
  "rsvp.who_went": "参加した人",
  "log.new": "イベントを記録",
  "log.explain": "ミキサーやライブなど、Familiar Strangers以外のイベント用です。自分だけに表示されます。",
@@ -525,5 +525,15 @@
  "ins.going": "参加 {n}",
  "ins.maybe": "未定 {n}",
  "ins.checked_in": "受付済み {n}",
- "ins.where_from": "どこから来るか"
+ "ins.where_from": "どこから来るか",
+ "public.add_retry": "今は連絡先を追加できませんでした。次にアプリを開いたときにもう一度試します。",
+ "rsvp.saved": "保存しました。",
+ "rsvp.not_saved": "出欠を保存できませんでした。接続を確認してもう一度タップしてください。",
+ "events.gone": "このイベントはもうありません",
+ "events.gone_body": "主催者が削除したのかもしれません。",
+ "events.see_all": "すべてのイベントを見る",
+ "events.load_failed": "イベントを読み込めませんでした",
+ "events.load_failed_body": "リンクは大丈夫です。おそらく接続の問題です。",
+ "common.try_again": "もう一度",
+ "public.load_failed": "カードを読み込めませんでした。リンクは大丈夫です。おそらく接続の問題です。"
 }

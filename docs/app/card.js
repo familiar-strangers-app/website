@@ -1,7 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203113755';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203113755';
-import { avatar, logoBox } from './media.js?v=20261203113755';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203181532';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203181532';
+import { avatar, logoBox } from './media.js?v=20261203181532';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -14,11 +14,16 @@ function langPicker() {
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
 }
 
-let card = null;
+let card = null, loadFailed = false;
 let session = null;
 
 function show() {
   const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
+  if (!card && loadFailed) {
+    root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.load_failed' }),
+      h('div', { class: 'btns center' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => location.reload() })))));
+    return;
+  }
   if (!card) {
     root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.not_found' }))));
     return;
@@ -36,7 +41,8 @@ function show() {
       return;
     }
     add.disabled = true;
-    const { error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token, p_face: face });
+    let { error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token, p_face: face });
+    if (error && !/own card/.test(error.message || '')) { await new Promise(r => setTimeout(r, 1200)); ({ error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token, p_face: face })); }
     add.disabled = false;
     if (error) { status.textContent = /own card/.test(error.message) ? t('public.own_card') : t('common.error'); return; }
     status.textContent = t('public.added');
@@ -68,8 +74,12 @@ function show() {
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (handle && /^[0-9a-f-]{36}$/i.test(token)) {
-    const { data: c } = await sb.rpc('public_card', { p_handle: handle, p_token: token, p_face: face });
-    card = c || null;
+    // try up to three times, so a slow connection never looks like a dead link
+    for (let i = 0; i < 3; i++) {
+      const { data: c, error } = await sb.rpc('public_card', { p_handle: handle, p_token: token, p_face: face });
+      if (!error) { card = c || null; loadFailed = false; break; }
+      loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
   }
   show();
 })();

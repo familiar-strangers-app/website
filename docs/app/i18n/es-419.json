@@ -239,7 +239,7 @@
  "events.organizers": "Organizadores",
  "events.add_organizer": "Agregar organizador",
  "events.address": "Dirección",
- "events.end_before_start": "La hora de fin tiene que ser después del inicio.",
+ "events.end_before_start": "El final es antes del inicio. Elige una hora de término más tarde.",
  "rsvp.who_went": "Quiénes fueron",
  "log.new": "Registrar un evento",
  "log.explain": "Para cosas fuera de Familiar Strangers, como un mixer o un concierto. Solo tú lo ves.",
@@ -525,5 +525,15 @@
  "ins.going": "{n} van",
  "ins.maybe": "{n} quizás",
  "ins.checked_in": "{n} registrados en la puerta",
- "ins.where_from": "De dónde viene la gente"
+ "ins.where_from": "De dónde viene la gente",
+ "public.add_retry": "No pudimos agregar ese contacto ahora. Lo intentaremos de nuevo la próxima vez que abras la app.",
+ "rsvp.saved": "Guardado.",
+ "rsvp.not_saved": "Tu respuesta no se guardó. Revisa tu conexión y vuelve a tocar.",
+ "events.gone": "Este evento ya no está",
+ "events.gone_body": "Puede que el organizador lo haya quitado.",
+ "events.see_all": "Ver todos los eventos",
+ "events.load_failed": "No pudimos cargar este evento",
+ "events.load_failed_body": "El enlace está bien. Probablemente sea tu conexión.",
+ "common.try_again": "Intentar de nuevo",
+ "public.load_failed": "No pudimos cargar esta tarjeta. El enlace está bien. Probablemente sea la conexión."
 }
