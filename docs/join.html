@@ -398,5 +398,21 @@
     });
   })();
   </script>
+<script>
+// Character counters: text boxes always, one-line fields once 70% full
+document.querySelectorAll('#join-form input[maxlength], #join-form textarea[maxlength]').forEach(function (el) {
+  if (['email', 'url', 'number'].indexOf(el.type) !== -1) return;
+  var max = Number(el.getAttribute('maxlength')), out = document.createElement('span');
+  out.className = 'count'; out.setAttribute('aria-live', 'polite');
+  el.insertAdjacentElement('afterend', out);
+  function update() {
+    var n = Array.from(el.value).length;
+    out.textContent = n + ' / ' + max;
+    out.hidden = el.tagName !== 'TEXTAREA' && n < max * 0.7;
+    out.classList.toggle('full', n >= max);
+  }
+  el.addEventListener('input', update); update();
+});
+</script>
 </body>
 </html>

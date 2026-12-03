@@ -26,9 +26,29 @@ export function h(tag, props, ...kids) {
   return el;
 }
 
+// A running count under any field with a length limit.
+// Text boxes always show it; one-line fields show it once you're past 70% of the limit.
+export function withCounter(input) {
+  const max = Number(input.getAttribute && input.getAttribute('maxlength'));
+  if (!max || !['INPUT', 'TEXTAREA'].includes(input.tagName) || ['email', 'url', 'number'].includes(input.type)) return null;
+  const always = input.tagName === 'TEXTAREA';
+  const out = h('span', { class: 'count', 'aria-live': 'polite' });
+  const update = () => {
+    const n = [...input.value].length;
+    out.textContent = `${n} / ${max}`;
+    out.hidden = !always && n < max * 0.7;
+    out.classList.toggle('full', n >= max);
+  };
+  input.addEventListener('input', update);
+  update();
+  return out;
+}
+
 export function field(labelKey, input, hintKey) {
+  const inner = input.tagName ? input : null;
+  const target = inner && ['INPUT', 'TEXTAREA'].includes(inner.tagName) ? inner : (inner && inner.querySelector('input'));
   return h('label', { class: 'f' }, h('span', { i18n: labelKey }),
-    hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null, input);
+    hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null, input, target ? withCounter(target) : null);
 }
 
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];

@@ -28,7 +28,7 @@
   "waiting.heading": "You're on the list",
   "waiting.body": "We let people in a few at a time. You'll get an email when your card is ready.",
   "onboard.heading": "Make your card",
-  "onboard.intro": "This is what people see when they scan your card. You can add more later.",
+  "onboard.intro": "This is what people see when they scan your card. Take a minute to fill in your profile as much as you can.",
   "profile.heading": "Your profile",
   "profile.first_name": "First name",
   "profile.last_name": "Last name",
@@ -156,5 +156,11 @@
   "admin.host_no": "Not right now",
   "admin.share_yes": "Yes",
   "admin.share_paid": "Maybe, if paid",
-  "admin.share_busy": "Too busy"
+  "admin.share_busy": "Too busy",
+  "admin.approved_sent": "Approved. Their welcome email is on its way.",
+  "admin.approved_not_sent": "Approved, but the welcome email didn't send. Try 'Send welcome email again'.",
+  "admin.resend": "Send welcome email again",
+  "admin.resent": "Welcome email sent again.",
+  "admin.welcome_sent": "Welcome email sent {date}",
+  "admin.welcome_not_sent": "No welcome email sent yet"
 }

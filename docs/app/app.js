@@ -151,7 +151,7 @@ function profileView(first) {
     linkedin: inp('linkedin', p.linkedin, { type: 'url', placeholder: 'https://', maxlength: 300 }),
     work_email: inp('work_email', pv.work_email, { type: 'email', maxlength: 200 })
   };
-  const about = Object.fromEntries(ABOUT.map(k => [k, h('textarea', { rows: 2, maxlength: 600, value: (p.about || {})[k] || '' })]));
+  const about = Object.fromEntries(ABOUT.map(k => [k, h('textarea', { rows: 3, maxlength: 1000, value: (p.about || {})[k] || '' })]));
   const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, (pv.channels || {})[k], { maxlength: 60, autocomplete: 'off' })]));
   const shows = {
     email: h('input', { type: 'checkbox', checked: pv.card_shows?.email }),
@@ -463,14 +463,24 @@ async function adminView(filter) {
       kv('admin.email', r.email), kv('profile.work_email', r.work_email), kv('profile.company', r.company),
       kv('profile.roles', r.roles), kv('profile.linkedin', r.linkedin), kv('admin.heard', r.heard_about),
       kv('admin.host', r.host_interest && t('admin.host_' + r.host_interest)), kv('admin.share', r.share_interest && t('admin.share_' + r.share_interest)), kv('admin.topics', r.topics),
+      r.approved ? h('p', { class: 'hint', text: r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent') }) : null,
       h('div', { class: 'btns' }, r.approved
-        ? h('button', { class: 'btn small ghost', i18n: 'admin.unapprove', onclick: () => setApproved(r.id, false) })
+        ? [h('button', { class: 'btn small ghost', i18n: 'admin.unapprove', onclick: () => setApproved(r.id, false) }),
+           r.has_card ? null : h('button', { class: 'btn small ghost', i18n: 'admin.resend', onclick: async e => {
+             e.target.disabled = true;
+             flash(t(await sendWelcome(r.id) ? 'admin.resent' : 'admin.approved_not_sent'));
+             adminView(filter); } })]
         : h('button', { class: 'btn small', i18n: 'admin.approve', onclick: () => setApproved(r.id, true) })));
   };
+  async function sendWelcome(id) {
+    const { data, error } = await sb.functions.invoke('welcome', { body: { signup_id: id } });
+    return !error && data && data.ok;
+  }
   async function setApproved(id, val) {
     const { error } = await sb.rpc('admin_set_approved', { p_signup: id, p_approved: val });
     if (error) return fail(error);
-    flash(t(val ? 'admin.approved_flash' : 'admin.unapproved_flash'));
+    if (val) flash(t(await sendWelcome(id) ? 'admin.approved_sent' : 'admin.approved_not_sent'), 'ok');
+    else flash(t('admin.unapproved_flash'));
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },

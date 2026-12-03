@@ -28,7 +28,7 @@
  "waiting.heading": "Estás en la lista",
  "waiting.body": "Dejamos entrar a la gente de a poco. Te enviaremos un correo cuando tu tarjeta esté lista.",
  "onboard.heading": "Crea tu tarjeta",
- "onboard.intro": "Esto es lo que ve la gente cuando escanea tu tarjeta. Puedes agregar más después.",
+ "onboard.intro": "Esto es lo que ve la gente cuando escanea tu tarjeta. Tómate un minuto para completar tu perfil lo más que puedas.",
  "profile.heading": "Tu perfil",
  "profile.first_name": "Nombre",
  "profile.last_name": "Apellido",
@@ -156,5 +156,11 @@
  "admin.host_no": "Ahora no",
  "admin.share_yes": "Sí",
  "admin.share_paid": "Quizás, si es pagado",
- "admin.share_busy": "Demasiado ocupado"
+ "admin.share_busy": "Demasiado ocupado",
+ "admin.approved_sent": "Aprobado. Su correo de bienvenida va en camino.",
+ "admin.approved_not_sent": "Aprobado, pero el correo de bienvenida no se envió. Prueba con 'Reenviar correo de bienvenida'.",
+ "admin.resend": "Reenviar correo de bienvenida",
+ "admin.resent": "Correo de bienvenida reenviado.",
+ "admin.welcome_sent": "Correo de bienvenida enviado el {date}",
+ "admin.welcome_not_sent": "Todavía no se envió el correo de bienvenida"
 }

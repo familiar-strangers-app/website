@@ -28,7 +28,7 @@
  "waiting.heading": "リストに登録済みです",
  "waiting.body": "少しずつご案内しています。カードの準備ができたらメールでお知らせします。",
  "onboard.heading": "カードを作る",
- "onboard.intro": "カードをスキャンした人に表示される内容です。あとから追加できます。",
+ "onboard.intro": "カードをスキャンした人に表示される内容です。少し時間をとって、できるだけ詳しく入力してください。",
  "profile.heading": "プロフィール",
  "profile.first_name": "名",
  "profile.last_name": "姓",
@@ -156,5 +156,11 @@
  "admin.host_no": "今はしない",
  "admin.share_yes": "はい",
  "admin.share_paid": "有償なら",
- "admin.share_busy": "忙しくて無理"
+ "admin.share_busy": "忙しくて無理",
+ "admin.approved_sent": "承認しました。ウェルカムメールを送信しています。",
+ "admin.approved_not_sent": "承認しましたが、ウェルカムメールを送れませんでした。「ウェルカムメールを再送」をお試しください。",
+ "admin.resend": "ウェルカムメールを再送",
+ "admin.resent": "ウェルカムメールを再送しました。",
+ "admin.welcome_sent": "ウェルカムメール送信済み：{date}",
+ "admin.welcome_not_sent": "ウェルカムメール未送信"
 }
