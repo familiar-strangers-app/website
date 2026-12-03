@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261203090949';
+import { t } from './i18n.js?v=20261203092203';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -102,9 +102,10 @@ export function downloadVcard(p) {
   document.body.append(a); a.click(); a.remove();
 }
 
-export function cardUrl(handle, token) {
+export function cardUrl(handle, token, face) {
   const u = new URL('card.html', location.href);
-  u.search = new URLSearchParams({ h: handle, k: token }).toString();
+  const q = { h: handle, k: token }; if (face) q.f = face;
+  u.search = new URLSearchParams(q).toString();
   u.hash = '';
   return u.toString();
 }

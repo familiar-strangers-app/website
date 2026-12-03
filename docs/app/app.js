@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203090949';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203090949';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203092203';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203092203';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203090949';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203090949';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203092203';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203092203';
 
 const app = document.getElementById('app');
 let session = null;
@@ -175,8 +175,10 @@ function profileReadView() {
     p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
     p.roles || p.company || p.city ? h('h2', { i18n: 'sec.work' }) : null,
     line('person.role', p.roles), line('person.company', p.company), line('profile.city', p.city),
-    pv.work_email || p.linkedin || chans ? h('h2', { i18n: 'sec.contact' }) : null,
-    line('profile.work_email', pv.work_email), line('profile.linkedin', p.linkedin), line('profile.reach', chans),
+    myWork.length ? h('h2', { i18n: 'work.heading' }) : null,
+    myWork.map(workLine),
+    p.linkedin || chans ? h('h2', { i18n: 'sec.contact' }) : null,
+    line('profile.linkedin', p.linkedin), line('profile.reach', chans),
     h('h2', { i18n: 'profile.card_shows' }),
     h('p', {}, onCard.length ? onCard.join(' · ') : t('profile.card_minimal')),
     h('h2', { i18n: 'profile.connections' }),
@@ -205,9 +207,10 @@ function profileView(first) {
     city: inp('city', p.city, { maxlength: 120 }),
     roles: h('textarea', { name: 'roles', rows: 2, maxlength: 500, value: p.roles || '' }),
     company: inp('company', p.company, { maxlength: 200 }),
-    linkedin: inp('linkedin', p.linkedin, { type: 'url', placeholder: 'https://', maxlength: 300 }),
-    work_email: inp('work_email', pv.work_email, { type: 'email', maxlength: 200 })
+    linkedin: inp('linkedin', p.linkedin, { type: 'url', placeholder: 'https://', maxlength: 300 })
   };
+  const workBox = h('div');
+  const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
   const about = Object.fromEntries(ABOUT.map(k => [k, h('textarea', { rows: 3, maxlength: 1000, value: (p.about || {})[k] || '' })]));
   const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, (pv.channels || {})[k], { maxlength: 60, autocomplete: 'off' })]));
   const shows = {
@@ -234,7 +237,8 @@ function profileView(first) {
     if (!first) return;
     const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
-    fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin); fill(f.work_email, su.work_email);
+    fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin);
+    if (su.work_email) workReady.then(w => w.prefill(su.work_email));
     const suggestion = ((su.first_name || '') + (su.last_name || '')).toLowerCase().normalize('NFKD').replace(/[^a-z0-9_]/g, '').slice(0, 30);
     if (suggestion.length >= 2) fill(f.handle, suggestion);
     if (prefillNote) prefillNote.hidden = false;
@@ -275,8 +279,8 @@ function profileView(first) {
       if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
       return fail(error);
     }
-    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id,
-      work_email: f.work_email.value.trim() || null, channels,
+    try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
       card_shows: { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } });
     btn.disabled = false;
     if (e2) return fail(e2);
@@ -294,7 +298,8 @@ function profileView(first) {
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
     h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
     field('profile.roles', f.roles, 'profile.roles_hint'),
-    h('div', { class: 'row' }, field('profile.work_email', f.work_email), field('profile.linkedin', f.linkedin)),
+    field('profile.linkedin', f.linkedin),
+    workBox,
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
     h('div', { class: 'row' }, CHANNELS.map(k => field('channel.' + k, chan[k]))),
@@ -334,16 +339,33 @@ function doneView() {
 async function cardView() {
   const { data: token, error } = await sb.rpc('my_card_token');
   if (error) return fail(error);
-  const url = cardUrl(me.handle, token);
+  // Which face to show: personal, or one of your work emails. Remembered on this phone.
+  let faceId = null; try { faceId = localStorage.getItem('fs_face'); } catch (e) {}
+  const face = myWork.find(w => w.id === faceId) || null;
+  if (!face) faceId = null;
+  const url = cardUrl(me.handle, token, faceId);
   const canvas = h('canvas', { class: 'qr', 'aria-label': 'QR' });
   QRCode.toCanvas(canvas, url, { width: 260, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+  const pick = id => () => { try { if (id) localStorage.setItem('fs_face', id); else localStorage.removeItem('fs_face'); } catch (e) {} cardView(); };
+  const faces = myWork.length ? h('div', { class: 'faces', role: 'tablist', 'aria-label': t('card.faces') },
+    h('button', { class: 'face' + (!face ? ' on' : ''), role: 'tab', 'aria-selected': String(!face), i18n: 'card.face_personal', onclick: pick(null) }),
+    myWork.map(w => h('button', { class: 'face' + (face && face.id === w.id ? ' on' : ''), role: 'tab', 'aria-selected': String(!!(face && face.id === w.id)), onclick: pick(w.id) },
+      w.biz ? logoBox(w.biz.logo_path, w.biz.name) : null, h('span', { text: w.biz ? w.biz.name : w.email })))) : null;
+  const shows = (priv && priv.card_shows) || {};
   page(h('section', { class: 'card pinned center' },
     h('p', { class: 'tag', i18n: 'card.heading' }),
+    faces,
     me.avatar_path ? avatar(me, 'xl') : null,
     h('h1', { class: 'name', text: fullName(me) }),
     h('p', { class: 'handle', text: '@' + me.handle }),
-    me.roles ? h('p', { class: 'typed', text: me.roles }) : null,
-    h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') }),
+    face ? [
+      (face.title || me.roles) ? h('p', { class: 'typed', text: face.title || me.roles }) : null,
+      h('p', { class: 'hint', text: [face.biz ? face.biz.name : null, me.city].filter(Boolean).join(' · ') }),
+      h('p', { class: 'hint small', text: shows.work_email ? face.email : t('card.email_hidden') })
+    ] : [
+      me.roles ? h('p', { class: 'typed', text: me.roles }) : null,
+      h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') })
+    ],
     canvas,
     h('p', { class: 'typed small', i18n: 'card.scan' }),
     h('div', { class: 'btns' },
@@ -387,6 +409,25 @@ function kv(labelKey, value) {
   return h('div', { class: 'kv' }, h('span', { class: 'label', i18n: labelKey }), h('span', { class: 'value' }, value));
 }
 
+// Page title with its main actions in the top right corner
+function pageHead(titleKey, ...actions) {
+  return h('div', { class: 'pagehead' }, h('h1', { i18n: titleKey }), h('div', { class: 'actions' }, ...actions.filter(Boolean)));
+}
+// A panel that opens under the page title (forms for making something new)
+function panel(...kids) { return h('div', { class: 'newpanel', hidden: true }, ...kids); }
+const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.querySelector('input,select,textarea'); if (i) i.focus(); } };
+
+// Your work emails, each linked to a business page: the faces of your card
+let myWork = [];
+async function loadMyWork() {
+  const { data: rows } = await sb.from('work_emails').select('id,email,title,business_id,position').order('position');
+  const ids = [...new Set((rows || []).map(r => r.business_id).filter(Boolean))];
+  const { data: bizs } = ids.length ? await sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids) : { data: [] };
+  const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
+  myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
+  return myWork;
+}
+
 async function findBusiness(handle) {
   const { data } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', cleanHandle(handle)).limit(1);
   return data && data[0];
@@ -402,6 +443,68 @@ async function profilesById(ids) {
   return Object.fromEntries((data || []).map(p => [p.id, p]));
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
+
+// One work email: business (with logo, linked), role and the email itself
+function workLine(w) {
+  const b = w.biz || (w.business ? { name: w.business, handle: w.handle, logo_path: w.logo_path } : null);
+  return h('div', { class: 'kv work' },
+    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : t('work.no_business')),
+    h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + ' · ' }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
+}
+
+// Add, change and remove work emails, each linked to a business page (found or made)
+async function workEmailsEditor() {
+  const [{ data: rows }, { data: bizList }] = await Promise.all([
+    me ? sb.from('work_emails').select('id,email,title,business_id,position').order('position') : { data: [] },
+    sb.from('businesses').select('id,name,handle').order('name')]);
+  const bizs = bizList || [];
+  const byId = Object.fromEntries(bizs.map(b => [b.id, b]));
+  const listId = 'bizlist';
+  const wrap = h('div', { class: 'workrows' });
+  const addRow = r => {
+    r = r || {};
+    const email = h('input', { type: 'email', maxlength: 200, value: r.email || '', placeholder: 'you@company.com' });
+    const biz = h('input', { maxlength: 120, list: listId, autocomplete: 'off', value: r.business_id && byId[r.business_id] ? byId[r.business_id].name : '', placeholder: t('work.business_ph') });
+    const title = h('input', { maxlength: 120, value: r.title || '', placeholder: t('work.title_ph') });
+    const row = h('div', { class: 'workrow' }, field('work.email', email),
+      h('div', { class: 'row' }, field('work.business', biz, 'work.business_hint'), field('work.title', title)),
+      h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
+    row.read = () => ({ id: r.id, email: email.value.trim(), title: title.value.trim() || null, bizName: biz.value.trim() });
+    wrap.append(row);
+  };
+  (rows || []).forEach(addRow);
+  const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
+    h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name }))), wrap,
+    h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
+  el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
+  el.save = async uid => {
+    const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
+    for (const [i, w] of want.entries()) {
+      let business_id = null;
+      if (w.bizName) {
+        const found = bizs.find(b => b.name.toLowerCase() === w.bizName.toLowerCase());
+        if (found) business_id = found.id;
+        else if (confirm(t('work.create_confirm', { name: w.bizName }))) {
+          let base = w.bizName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+          if (base.length < 2) base = 'business';
+          let handle = base, n = 1, made = null;
+          while (!made && n < 30) {
+            const { data, error } = await sb.from('businesses').insert({ name: w.bizName, handle, created_by: uid }).select('id,name,handle').single();
+            if (!error) made = data; else if (error.code === '23505') handle = base + '_' + (++n); else throw error;
+          }
+          if (made) { bizs.push(made); business_id = made.id; }
+        }
+      }
+      const rec = { email: w.email, title: w.title, business_id, position: i };
+      const { error } = w.id ? await sb.from('work_emails').update(rec).eq('id', w.id)
+        : await sb.from('work_emails').insert(Object.assign({ profile_id: uid }, rec));
+      if (error) throw error;
+    }
+    const keep = new Set(want.map(w => w.id).filter(Boolean));
+    for (const r of rows || []) if (!keep.has(r.id)) await sb.from('work_emails').delete().eq('id', r.id);
+  };
+  return el;
+}
 
 // Pick who you met: a member from your contacts, someone already in your records, or someone new
 async function metPicker(onPick) {
@@ -577,7 +680,7 @@ async function memberView(x) {
   if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
-  const [{ data: conns }, { data: fol }, { data: folMe }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }] = await Promise.all([
+  const [{ data: conns }, { data: fol }, { data: folMe }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
     sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]),
     sb.from('person_follows').select('followed').eq('follower', uid).eq('followed', p.id),
     sb.from('person_follows').select('follower').eq('follower', p.id).eq('followed', uid),
@@ -585,7 +688,8 @@ async function memberView(x) {
     sb.from('contact_notes').select('*').eq('contact', p.id),
     sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id),
     sb.rpc('events_together', { p_other: p.id }),
-    sb.from('business_members').select('business_id,title').eq('profile_id', p.id)]);
+    sb.from('business_members').select('business_id,title').eq('profile_id', p.id),
+    sb.rpc('member_work', { p_profile: p.id })]);
   const conn = (conns || [])[0];
   const connected = conn && conn.status === 'accepted';
   const following = (fol || []).length > 0;
@@ -623,7 +727,6 @@ async function memberView(x) {
     });
     details = h('div', {},
       m.email ? h('p', {}, h('a', { href: 'mailto:' + m.email, text: m.email })) : null,
-      m.work_email ? h('p', {}, h('a', { href: 'mailto:' + m.work_email, text: m.work_email })) : null,
       chans.length ? h('p', {}, chans) : null,
       field('contacts.how_met', howMet), field('contacts.note', note),
       h('div', { class: 'btns' },
@@ -637,6 +740,18 @@ async function memberView(x) {
           const { error } = await sb.from('connections').delete().eq('id', conn.id);
           if (error) return fail(error); memberView(x); } })));
   }
+  // Where they work: their work emails (emails only once you're connected), then any team they're on
+  const emailOf = Object.fromEntries(((((emails || []).find(e => e.id === p.id)) || {}).work_emails || []).map(w => [w.id, w.email]));
+  const workRows = (theirWork || []).map(w => ({ id: w.id, title: w.title, email: emailOf[w.id] || null,
+    biz: w.business_id ? { name: w.name, handle: w.handle, logo_path: w.logo_path } : null })).filter(w => w.biz || w.email);
+  const linked = new Set((theirWork || []).map(w => w.business_id).filter(Boolean));
+  const teamOnly = (work || []).filter(w => bizBy[w.business_id] && !linked.has(w.business_id));
+  let sharedFace = null;
+  if (conn && conn.face_id) {
+    const mine = conn.face_owner === uid;
+    const f = mine ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
+    if (f) sharedFace = { mine, name: mine ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
+  }
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
   page(h('section', { class: 'card pinned' },
     h('div', { class: 'who' }, avatar(p, 'lg'), h('h1', { text: fullName(p) })),
@@ -646,11 +761,13 @@ async function memberView(x) {
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     h('p', { class: 'hint' }, '@' + p.handle, (folMe || []).length ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null),
     h('div', { class: 'btns' }, connectBtn, followBtn),
-    p.roles || p.company || p.city || (work || []).length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
+    p.roles || p.company || p.city || (work || []).length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
+    workRows.map(workLine),
     kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
-    (work || []).length ? kv('member.works_at', join((work || []).filter(w => bizBy[w.business_id]).map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
+    teamOnly.length ? kv('member.works_at', join(teamOnly.map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
     safeUrl(p.linkedin) ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
     metNodes.length || (together || []).length ? h('h2', { i18n: 'sec.how_known' }) : null,
+    sharedFace ? kv(sharedFace.mine ? 'member.you_shared' : 'member.they_shared', sharedFace.name) : null,
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
@@ -879,13 +996,13 @@ async function contactsView() {
   } }, field('contacts.search', search), h('button', { class: 'btn small', i18n: 'contacts.search_button' }));
 
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'contacts.heading' }),
+    pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
+    searchForm, found,
     h('p', { class: 'hint', text: t('contacts.count', { count: accepted.length + (offs || []).length }) }),
     incoming.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     accepted.length ? accepted.map(contactCard) : h('p', { class: 'typed', i18n: 'contacts.empty' }),
     (offs || []).length ? [h('h2', { i18n: 'offline.heading' }), offs.map(offlineCard)] : null,
-    h('hr', { class: 'rule' }), searchForm, found,
-    h('p', {}, h('a', { class: 'btn small ghost', href: '#/person/new', i18n: 'offline.add' }))));
+    null));
 }
 
 // Someone who isn't a member: private record
@@ -972,7 +1089,7 @@ async function eventsView() {
     .sort((a, b) => new Date(b.when) - new Date(a.when));
 
   const lf = { name: h('input', { required: true, maxlength: 200 }), date: h('input', { type: 'date', required: true, value: new Date().toISOString().slice(0, 10) }), place: h('input', { maxlength: 200 }) };
-  const logForm = h('details', { class: 'newevent' }, h('summary', { class: 'btn ghost', i18n: 'log.new' }),
+  const logForm = panel(h('h2', { i18n: 'log.new' }),
     h('p', { class: 'hint', i18n: 'log.explain' }),
     h('form', { onsubmit: async e => {
       e.preventDefault();
@@ -988,25 +1105,31 @@ async function eventsView() {
   const list = h('div', { class: 'events' }, all.map(evCard));
   const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => {
     const v = q.value.toLowerCase().trim();
-    [...list.children].forEach(c => { c.hidden = v && !c.textContent.toLowerCase().includes(v); });
-    none.hidden = !v || [...list.children].some(c => !c.hidden);
+    const cards = [...document.querySelectorAll('main .events > .event')];
+    cards.forEach(c => { c.hidden = v && !c.textContent.toLowerCase().includes(v); });
+    none.hidden = !v || cards.some(c => !c.hidden);
   } });
+  const postPanel = postFor.length > 1 ? panel(h('h2', { i18n: 'events.post_which' }),
+    h('div', { class: 'btns' }, postFor.map(b => h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/new-event', text: b.name })))) : null;
+  const postBtn = postFor.length === 1 ? h('a', { class: 'btn small', href: '#/b/' + postFor[0].handle + '/new-event', i18n: 'events.new' })
+    : postFor.length > 1 ? h('button', { type: 'button', class: 'btn small', i18n: 'events.new', onclick: toggle(postPanel) }) : null;
   const none = h('p', { class: 'hint', i18n: 'events.none_match', hidden: true });
 
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.heading' }),
+  page(h('section', { class: 'card pinned' },
+    pageHead('events.heading', h('button', { type: 'button', class: 'btn small ghost', i18n: 'log.new', onclick: toggle(logForm) }), postBtn),
+    postPanel, logForm,
+    all.length || past.length ? h('div', { class: 'f topsearch' }, q) : null, none,
     myEvents.length || postFor.length ? [
       h('h2', { i18n: 'events.mine' }),
       myEvents.length ? h('div', { class: 'events' }, myEvents.map(evCard)) : h('p', { class: 'hint', i18n: 'events.mine_none' }),
-      postFor.length ? h('div', { class: 'btns' }, postFor.map(b => h('a', { class: 'btn small', href: '#/b/' + b.handle + '/new-event', text: t('events.post_for', { name: b.name }) }))) : null,
       h('hr', { class: 'rule' })] : null,
     myGoing.length ? [h('h2', { i18n: 'events.going' }), h('div', { class: 'events' }, myGoing.map(evCard)), h('hr', { class: 'rule' })] : null,
     h('h2', { i18n: 'events.coming_up' }),
-    all.length ? [h('div', { class: 'f' }, q), list, none] : h('p', { class: 'typed', i18n: 'events.empty' }),
+    all.length ? list : h('p', { class: 'typed', i18n: 'events.empty' }),
     postFor.length ? null : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'events.your_past' }),
-    past.length ? h('div', { class: 'events' }, past.map(x => x.node)) : h('p', { class: 'hint', i18n: 'events.no_past' }),
-    logForm));
+    past.length ? h('div', { class: 'events' }, past.map(x => x.node)) : h('p', { class: 'hint', i18n: 'events.no_past' })));
 }
 
 function eventForm(ev, onSaved) {
@@ -1210,7 +1333,7 @@ async function businessesView() {
   const none = h('p', { class: 'hint', i18n: 'biz.none_match', hidden: true });
   const q = h('input', { type: 'search', placeholder: t('biz.search'), 'aria-label': t('biz.search'), oninput: () => {
     const s = q.value.toLowerCase().trim(); let any = false;
-    for (const li of list.children) {
+    for (const li of [...myList.children, ...list.children]) {
       const mainHit = !s || li.querySelector('.bizrow').textContent.toLowerCase().includes(s);
       const offs = [...li.querySelectorAll('li.office')];
       let kidHit = false;
@@ -1220,10 +1343,11 @@ async function businessesView() {
     }
     none.hidden = !s || any; } });
   const list = tree(allTree, false);
+  const myList = tree(myTree, true);
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
-  const create = h('details', { class: 'newevent' }, h('summary', { class: 'btn ghost', i18n: 'biz.create' }),
+  const create = panel(h('h2', { i18n: 'biz.create' }),
     h('form', { onsubmit: async e => {
       e.preventDefault(); err.textContent = '';
       const handle = cleanHandle(f.handle.value);
@@ -1234,14 +1358,14 @@ async function businessesView() {
     } }, field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
-  const myList = tree(myTree, true);
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.heading' }),
+  page(h('section', { class: 'card pinned' },
+    pageHead('biz.heading', h('button', { type: 'button', class: 'btn small', i18n: 'biz.create_short', onclick: toggle(create) })),
+    create,
+    all.length ? h('div', { class: 'f topsearch' }, q) : null, none,
     h('h2', { i18n: 'biz.mine' }),
     mine.length ? myList : h('p', { class: 'hint', i18n: 'biz.mine_none' }),
-    create,
-    h('hr', { class: 'rule' }),
     h('h2', { i18n: 'biz.all' }), h('p', { class: 'hint', i18n: 'biz.intro' }),
-    all.length ? [h('div', { class: 'f' }, q), list, none] : h('p', { class: 'typed', i18n: 'biz.empty' })));
+    all.length ? list : h('p', { class: 'typed', i18n: 'biz.empty' })));
 }
 
 async function businessView(handle, mode) {
@@ -1422,7 +1546,7 @@ async function loadMe() {
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
   if (r1.error) throw r1.error;
   me = r1.data; priv = r2.data;
-  if (me) { const { data: adm } = await sb.rpc('am_i_admin'); isAdmin = !!adm; }
+  if (me) { const [{ data: adm }] = await Promise.all([sb.rpc('am_i_admin'), loadMyWork()]); isAdmin = !!adm; }
 }
 
 async function finishPendingScan() {
@@ -1430,7 +1554,7 @@ async function finishPendingScan() {
   try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
   if (!pending || !me) return;
   localStorage.removeItem('fs_pending_card');
-  const { error } = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k });
+  const { error } = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
   if (!error) { flash(t('public.added')); location.hash = '#/contacts'; }
 }
 

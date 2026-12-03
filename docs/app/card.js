@@ -1,12 +1,13 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203090949';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203090949';
-import { avatar } from './media.js?v=20261203090949';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261203092203';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261203092203';
+import { avatar, logoBox } from './media.js?v=20261203092203';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
 const handle = params.get('h') || '';
 const token = params.get('k') || '';
+const face = /^[0-9a-f-]{36}$/i.test(params.get('f') || '') ? params.get('f') : null;
 
 function langPicker() {
   return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
@@ -30,12 +31,12 @@ function show() {
 
   const add = h('button', { class: 'btn', onclick: async () => {
     if (!session) {
-      localStorage.setItem('fs_pending_card', JSON.stringify({ h: handle, k: token }));
+      localStorage.setItem('fs_pending_card', JSON.stringify({ h: handle, k: token, f: face }));
       location.href = './';
       return;
     }
     add.disabled = true;
-    const { error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token });
+    const { error } = await sb.rpc('connect_by_card', { p_handle: handle, p_token: token, p_face: face });
     add.disabled = false;
     if (error) { status.textContent = /own card/.test(error.message) ? t('public.own_card') : t('common.error'); return; }
     status.textContent = t('public.added');
@@ -47,7 +48,9 @@ function show() {
     h('h1', { class: 'name', text: fullName(card) }),
     h('p', { class: 'handle', text: '@' + card.handle }),
     card.roles ? h('p', { class: 'typed', text: card.roles }) : null,
-    h('p', { class: 'hint', text: [card.company, card.city].filter(Boolean).join(' · ') }),
+    card.face && card.face.name ? h('p', { class: 'faceline' }, logoBox(card.face.logo_path, card.face.name), h('strong', { text: card.face.name })) : null,
+    h('p', { class: 'hint', text: [card.face ? null : card.company, card.city].filter(Boolean).join(' · ') }),
+    card.face && card.face.description ? h('p', { class: 'hint small', text: card.face.description }) : null,
     card.email ? h('p', {}, h('a', { href: 'mailto:' + card.email, text: card.email })) : null,
     card.work_email ? h('p', {}, h('a', { href: 'mailto:' + card.work_email, text: card.work_email })) : null,
     chans.length ? h('p', {}, chans) : null,
@@ -64,7 +67,7 @@ function show() {
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (handle && /^[0-9a-f-]{36}$/i.test(token)) {
-    const { data: c } = await sb.rpc('public_card', { p_handle: handle, p_token: token });
+    const { data: c } = await sb.rpc('public_card', { p_handle: handle, p_token: token, p_face: face });
     card = c || null;
   }
   show();
