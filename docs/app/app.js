@@ -1,9 +1,9 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203103332';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203103332';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203104039';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203104039';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203103332';
-import { placePicker } from './places.js?v=20261203103332';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203103332';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203104039';
+import { placePicker } from './places.js?v=20261203104039';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203104039';
 
 const app = document.getElementById('app');
 let session = null;
@@ -178,8 +178,9 @@ function profileReadView() {
     line('person.role', p.roles), line('person.company', p.company), line('profile.city', p.city),
     myWork.length ? h('h2', { i18n: 'work.heading' }) : null,
     myWork.map(workLine),
-    p.linkedin || chans ? h('h2', { i18n: 'sec.contact' }) : null,
+    p.linkedin || chans || pv.birth_month ? h('h2', { i18n: 'sec.contact' }) : null,
     line('profile.linkedin', p.linkedin), line('profile.reach', chans),
+    pv.birth_month ? line('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
     h('h2', { i18n: 'profile.card_shows' }),
     h('p', {}, onCard.length ? onCard.join(' · ') : t('profile.card_minimal')),
     h('h2', { i18n: 'profile.connections' }),
@@ -221,6 +222,10 @@ function profileView(first) {
     channels: h('input', { type: 'checkbox', checked: pv.card_shows?.channels !== false })
   };
   const auto = h('input', { type: 'checkbox', checked: p.auto_accept });
+  const bMonth = h('select', { 'aria-label': t('profile.birth_month') }, h('option', { value: '', text: '—' }),
+    [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
+  const bDay = h('select', { 'aria-label': t('profile.birth_day') }, h('option', { value: '', text: '—' }),
+    [...Array(31)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_day === i + 1, text: String(i + 1) })));
   const findable = h('input', { type: 'checkbox', checked: !!p.searchable });
   const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
   const cardPhoto = h('input', { type: 'checkbox', checked: !!p.card_photo });
@@ -284,7 +289,8 @@ function profileView(first) {
     }
     try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
-      card_shows: { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } });
+      card_shows: { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked },
+      birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
     btn.disabled = false;
     if (e2) return fail(e2);
     await loadMe();
@@ -303,6 +309,7 @@ function profileView(first) {
     h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
     field('profile.roles', f.roles, 'profile.roles_hint'),
     field('profile.linkedin', f.linkedin),
+    h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, bDay, bMonth), h('p', { class: 'hint', i18n: 'profile.birthday_hint' })),
     workBox,
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
@@ -942,6 +949,149 @@ async function seriesView(id) {
     h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.back' }))));
 }
 
+// ---------- calendars, maps and timelines ----------
+const ymd = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
+function viewSwitch(base, current, views) {
+  return h('div', { class: 'seg' }, views.map(([key, label]) => h('a', { href: '#/' + base + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), i18n: label })));
+}
+// A month of days, Monday first. byDay maps 'YYYY-MM-DD' to small nodes.
+function monthGrid(year, month, byDay, onNav) {
+  const first = new Date(year, month, 1), lead = (first.getDay() + 6) % 7, days = new Date(year, month + 1, 0).getDate();
+  const wk = [...Array(7)].map((_, i) => new Intl.DateTimeFormat(locale(), { weekday: 'narrow' }).format(new Date(2024, 0, 1 + i)));
+  const today = ymd(new Date());
+  const cells = [];
+  for (let i = 0; i < lead; i++) cells.push(h('div', { class: 'cal-cell empty' }));
+  for (let d = 1; d <= days; d++) {
+    const key = ymd(new Date(year, month, d)), items = byDay[key] || [];
+    cells.push(h('div', { class: 'cal-cell' + (key === today ? ' today' : '') + (items.length ? ' has' : '') },
+      h('span', { class: 'cal-num', text: String(d) }), items.length ? h('div', { class: 'cal-items' }, items) : null));
+  }
+  return h('div', { class: 'cal' },
+    h('div', { class: 'cal-head' },
+      h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('cal.prev'), onclick: () => onNav(-1), text: '←' }),
+      h('strong', { text: new Intl.DateTimeFormat(locale(), { month: 'long', year: 'numeric' }).format(first) }),
+      h('button', { type: 'button', class: 'btn small ghost', 'aria-label': t('cal.next'), onclick: () => onNav(1), text: '→' })),
+    h('div', { class: 'cal-grid' }, wk.map(w => h('div', { class: 'cal-wk', text: w })), cells));
+}
+// Newest at the top, a "Today" line between what's coming and what's been. Yours are marked.
+function timeline(items) {
+  const now = Date.now(); let placed = false; const out = [];
+  const todayLine = () => h('li', { class: 'tl-today' }, h('span', { i18n: 'cal.today' }));
+  for (const it of items) {
+    if (!placed && new Date(it.date).getTime() < now) { out.push(todayLine()); placed = true; }
+    out.push(h('li', { class: 'tl-item' + (it.mine ? ' mine' : '') + (new Date(it.date).getTime() >= now ? ' future' : '') },
+      h('span', { class: 'tl-dot', 'aria-hidden': 'true' }),
+      h('div', { class: 'tl-body' }, h('span', { class: 'when', text: dayOf(it.date) }), ' ',
+        h('a', { href: it.href }, h('strong', { text: it.title })),
+        it.mine ? h('span', { class: 'chip', i18n: it.log ? 'log.yours' : 'tl.went' }) : null,
+        it.sub ? h('div', { class: 'hint', text: it.sub }) : null)));
+  }
+  if (!placed) out.push(todayLine());
+  return h('ol', { class: 'timeline' }, out);
+}
+let leafletReady = null;
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (leafletReady) return leafletReady;
+  leafletReady = new Promise((res, rej) => {
+    document.head.append(h('link', { rel: 'stylesheet', href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' }));
+    const s = h('script', { src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js' });
+    s.onload = () => res(window.L); s.onerror = rej; document.head.append(s);
+  });
+  return leafletReady;
+}
+function baseMap(el) {
+  const L = window.L;
+  const map = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([-36.85, 174.76], 3);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd',
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
+  return map;
+}
+
+async function eventsCalendarView(monthArg) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const base = /^\d{4}-\d{2}$/.test(monthArg || '') ? new Date(+monthArg.slice(0, 4), +monthArg.slice(5) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const next = new Date(base.getFullYear(), base.getMonth() + 1, 1);
+  const [{ data: evs, error }, { data: mine }] = await Promise.all([
+    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled').gte('starts_at', base.toISOString()).lt('starts_at', next.toISOString()).order('starts_at'),
+    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
+  if (error) return fail(error);
+  const going = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
+  const list = (evs || []).filter(e => !e.cancelled);
+  const byDay = {};
+  for (const e of list) (byDay[ymd(e.starts_at)] = byDay[ymd(e.starts_at)] || []).push(h('a', { href: '#/event/' + e.id, class: 'cal-ev' + (going.has(e.id) ? ' mine' : ''), title: titleOf(e), text: titleOf(e) }));
+  const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/events/calendar/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  page(h('section', { class: 'card pinned' }, pageHead('events.heading'),
+    viewSwitch('events', 'calendar', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
+    monthGrid(base.getFullYear(), base.getMonth(), byDay, go),
+    list.length ? h('ol', { class: 'plain daylist' }, list.map(e => h('li', { class: going.has(e.id) ? 'mine' : '' },
+      h('span', { class: 'when', text: formatDate(e.starts_at, e.timezone) }), ' ', h('a', { href: '#/event/' + e.id }, h('strong', { text: titleOf(e) })),
+      h('div', { class: 'hint', text: [e.venue, e.city].filter(Boolean).join(' · ') })))) : h('p', { class: 'hint', i18n: 'cal.nothing_this_month' })));
+}
+
+async function eventsMapView() {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: evs, error } = await sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,lat,lng,cancelled')
+    .gte('starts_at', new Date(Date.now() - 12 * 3600e3).toISOString()).order('starts_at');
+  if (error) return fail(error);
+  const live = (evs || []).filter(e => !e.cancelled);
+  const pinned = live.filter(e => e.lat != null && e.lng != null), unpinned = live.filter(e => e.lat == null || e.lng == null);
+  const mapEl = h('div', { class: 'bigmap', role: 'region', 'aria-label': t('view.map') });
+  page(h('section', { class: 'card pinned wide' }, pageHead('events.heading'),
+    viewSwitch('events', 'map', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
+    mapEl,
+    unpinned.length ? [h('h2', { i18n: 'map.not_pinned' }), h('ul', { class: 'plain' }, unpinned.map(e => h('li', {},
+      h('span', { class: 'when', text: formatDate(e.starts_at, e.timezone) }), ' ', h('a', { href: '#/event/' + e.id, text: titleOf(e) }), e.city ? h('span', { class: 'hint', text: ' · ' + e.city }) : null)))] : null));
+  try {
+    const L = await loadLeaflet(); const map = baseMap(mapEl);
+    const pts = pinned.map(e => {
+      const pop = h('div', {}, h('div', { text: formatDate(e.starts_at, e.timezone) }), h('a', { href: '#/event/' + e.id }, h('strong', { text: titleOf(e) })), e.venue ? h('div', { text: e.venue }) : null);
+      L.circleMarker([e.lat, e.lng], { radius: 8, color: '#111', weight: 2, fillColor: '#f9a8d4', fillOpacity: 1 }).addTo(map).bindPopup(pop);
+      return [e.lat, e.lng];
+    });
+    if (pts.length) map.fitBounds(pts, { padding: [40, 40], maxZoom: 13 });
+  } catch (e) { mapEl.replaceChildren(h('p', { class: 'hint', i18n: 'map.unavailable' })); }
+}
+
+// Contacts' birthdays and the day you met or connected, as a reason to say hello
+async function contactDatesView(monthArg) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('my_contact_dates'); if (error) return fail(error);
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  const base = /^\d{4}-\d{2}$/.test(monthArg || '') ? new Date(+monthArg.slice(0, 4), +monthArg.slice(5) - 1, 1) : new Date(today.getFullYear(), today.getMonth(), 1);
+  const nextOn = (m, d) => { let x = new Date(today.getFullYear(), m - 1, d); if (x < today) x = new Date(today.getFullYear() + 1, m - 1, d); return x; };
+  const moments = [];
+  for (const c of data || []) {
+    if (c.birth_month) moments.push({ c, kind: 'birthday', m: c.birth_month, d: c.birth_day });
+    if (c.first_met_on) { const f = new Date(c.first_met_on); moments.push({ c, kind: 'met', m: f.getMonth() + 1, d: f.getDate(), year: f.getFullYear(), where: c.first_met_where }); }
+    else if (c.connected_on) { const f = new Date(c.connected_on); moments.push({ c, kind: 'connected', m: f.getMonth() + 1, d: f.getDate(), year: f.getFullYear() }); }
+  }
+  const label = (mo, onYear) => mo.kind === 'birthday' ? t('dates.birthday')
+    : t(mo.kind === 'met' ? 'dates.met_years' : 'dates.connected_years', { count: onYear - mo.year, where: mo.where || '' });
+  const upcoming = moments.map(mo => ({ mo, on: nextOn(mo.m, mo.d) }))
+    .filter(x => (x.on - today) / 864e5 <= 45 && (x.mo.kind === 'birthday' || x.on.getFullYear() - x.mo.year >= 1))
+    .sort((a, b) => a.on - b.on);
+  const row = (mo, on) => h('li', { class: 'result withpic' }, avatar(mo.c), h('div', {},
+    h('span', { class: 'when', text: (ymd(on) === ymd(today) ? t('cal.today') + ' · ' : '') + new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(on) }), ' ',
+    h('a', { href: '#/m/' + mo.c.handle }, h('strong', { text: fullName(mo.c) })),
+    h('div', { class: 'hint', text: label(mo, on.getFullYear()) })));
+  const byDay = {};
+  for (const mo of moments) {
+    const on = new Date(base.getFullYear(), mo.m - 1, mo.d);
+    if (on.getMonth() !== base.getMonth() || (mo.kind !== 'birthday' && base.getFullYear() - mo.year < 1)) continue;
+    (byDay[ymd(on)] = byDay[ymd(on)] || []).push(h('a', { href: '#/m/' + mo.c.handle, class: 'cal-ev' + (mo.kind === 'birthday' ? ' bday' : ''), title: fullName(mo.c) + ' · ' + label(mo, base.getFullYear()), text: mo.c.first_name || mo.c.handle }));
+  }
+  const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
+  page(h('section', { class: 'card pinned' },
+    pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
+    viewSwitch('contacts', 'dates', [['', 'view.people'], ['dates', 'view.dates']]),
+    h('p', { class: 'hint', i18n: 'dates.intro' }),
+    h('h2', { i18n: 'dates.coming_up' }),
+    upcoming.length ? h('ul', { class: 'plain' }, upcoming.map(x => row(x.mo, x.on))) : h('p', { class: 'hint', i18n: 'dates.none_soon' }),
+    h('h2', { i18n: 'view.calendar' }),
+    monthGrid(base.getFullYear(), base.getMonth(), byDay, go)));
+}
+
 // ---------- contacts ----------
 async function contactsView() {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -1013,6 +1163,7 @@ async function contactsView() {
 
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
+    viewSwitch('contacts', '', [['', 'view.people'], ['dates', 'view.dates']]),
     searchForm, found,
     h('p', { class: 'hint', text: t('contacts.count', { count: accepted.length + (offs || []).length }) }),
     incoming.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
@@ -1085,8 +1236,9 @@ async function eventsView() {
   const adminBiz = (myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id);
   const canManage = ev => ev.host_id === me.id || orgOf.has(ev.id) || adminBiz.includes(ev.business_id);
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
-  const pastIds = (mine || []).filter(r => r.status === 'going').map(r => r.event_id);
-  const { data: pastEvs } = pastIds.length ? await sb.from('events').select('id,title,translations,starts_at,timezone,venue,city').in('id', pastIds).lt('starts_at', now) : { data: [] };
+  const wentIds = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
+  const { data: pastEvs } = await sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled')
+    .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200);
   const bizIds = [...new Set((upcoming || []).map(e => e.business_id).concat(adminBiz).filter(Boolean))];
   const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] };
   const bizName = Object.fromEntries((bizs || []).map(b => [b.id, b.name]));
@@ -1103,6 +1255,9 @@ async function eventsView() {
       h('span', { class: 'when', text: dayOf(l.happened_on) }), h('strong', { text: l.name }),
       h('span', { class: 'hint', text: [l.place, t('log.yours')].filter(Boolean).join(' · ') })) }))]
     .sort((a, b) => new Date(b.when) - new Date(a.when));
+  const tl = [...(pastEvs || []).filter(e => !e.cancelled).map(e => ({ date: e.starts_at, title: titleOf(e), href: '#/event/' + e.id, sub: [e.venue, e.city].filter(Boolean).join(' · '), mine: wentIds.has(e.id) })),
+    ...(logs || []).map(l => ({ date: l.happened_on, title: l.name, href: '#/log/' + l.id, sub: l.place, mine: true, log: true }))]
+    .sort((a, b) => new Date(b.date) - new Date(a.date));
 
   const lf = { name: h('input', { required: true, maxlength: 200 }), date: h('input', { type: 'date', required: true, value: new Date().toISOString().slice(0, 10) }), place: h('input', { maxlength: 200 }) };
   const logForm = panel(h('h2', { i18n: 'log.new' }),
@@ -1121,7 +1276,7 @@ async function eventsView() {
   const list = h('div', { class: 'events' }, all.map(evCard));
   const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => {
     const v = q.value.toLowerCase().trim();
-    const cards = [...document.querySelectorAll('main .events > .event')];
+    const cards = [...document.querySelectorAll('main .events > .event, main .timeline > .tl-item')];
     cards.forEach(c => { c.hidden = v && !c.textContent.toLowerCase().includes(v); });
     none.hidden = !v || cards.some(c => !c.hidden);
   } });
@@ -1134,6 +1289,7 @@ async function eventsView() {
   page(h('section', { class: 'card pinned' },
     pageHead('events.heading', h('button', { type: 'button', class: 'btn small ghost', i18n: 'log.new', onclick: toggle(logForm) }), postBtn),
     postPanel, logForm,
+    viewSwitch('events', '', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
     all.length || past.length ? h('div', { class: 'f topsearch' }, q) : null, none,
     myEvents.length || postFor.length ? [
       h('h2', { i18n: 'events.mine' }),
@@ -1144,8 +1300,8 @@ async function eventsView() {
     all.length ? list : h('p', { class: 'typed', i18n: 'events.empty' }),
     postFor.length ? null : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
     h('hr', { class: 'rule' }),
-    h('h2', { i18n: 'events.your_past' }),
-    past.length ? h('div', { class: 'events' }, past.map(x => x.node)) : h('p', { class: 'hint', i18n: 'events.no_past' })));
+    h('h2', { i18n: 'tl.heading' }), h('p', { class: 'hint', i18n: 'tl.events_hint' }),
+    tl.length ? timeline(tl) : h('p', { class: 'hint', i18n: 'events.no_past' })));
 }
 
 function eventForm(ev, onSaved) {
@@ -1400,6 +1556,9 @@ async function businessView(handle, mode) {
     sb.rpc('business_follower_count', { b: b.id })]);
   const people = await profilesById((team || []).map(m => m.profile_id));
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
+  const evIdsHere = (evs || []).map(e => e.id);
+  const { data: myR } = evIdsHere.length ? await sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going').in('event_id', evIdsHere) : { data: [] };
+  const myRsvps = new Set((myR || []).map(r => r.event_id));
 
   if (mode === 'edit' && isAdmin) {
     const f = { name: h('input', { required: true, maxlength: 120, value: b.name }), city: h('input', { maxlength: 120, value: b.city || '' }),
@@ -1516,7 +1675,8 @@ async function businessView(handle, mode) {
         h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null))))) : null] : null,
     h('div', { class: 'headrow' }, h('h2', { i18n: 'events.heading' }), isAdmin ? h('a', { class: 'btn small', href: '#/b/' + b.handle + '/new-event', i18n: 'events.new' }) : null),
     upcomingEv.length ? h('div', { class: 'events' }, upcomingEv.map(evLink)) : h('p', { class: 'hint', i18n: 'events.empty' }),
-    pastEv.length ? [h('p', { class: 'hint', i18n: 'biz.past_events' }), h('div', { class: 'events' }, pastEv.map(evLink))] : null,
+    (evs || []).length ? [h('h2', { i18n: 'tl.heading' }), timeline((evs || []).filter(e => !e.cancelled).map(e => ({ date: e.starts_at, title: titleOf(e), href: '#/event/' + e.id,
+      sub: [e.venue, e.city].filter(Boolean).join(' · '), mine: myRsvps.has(e.id) })))] : null,
     h('div', { class: 'headrow' }, h('h2', { i18n: 'biz.team' }), teamAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) }) : null),
     teamAdd, teamList,
     h('p', {}, h('a', { href: '#/businesses', i18n: 'common.back' }))));
@@ -1595,12 +1755,12 @@ async function render() {
     return ok ? profileView(true) : waitingView();
   }
   const [r, arg] = route();
-  if (r === 'contacts') return contactsView();
+  if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
   if (r === 'm' && arg) return memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'search') return searchView(arg);
   if (r === 'series' && arg) return seriesView(arg);
-  if (r === 'events') return eventsView();
+  if (r === 'events') return arg === 'calendar' ? eventsCalendarView(route()[2]) : arg === 'map' ? eventsMapView() : eventsView();
   if (r === 'event' && arg) return eventView(arg, route()[2]);
   if (r === 'log' && arg) return logView(arg);
   if (r === 'person' && arg) return personView(arg);
