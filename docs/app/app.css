@@ -203,3 +203,10 @@ body.modal-open{overflow:hidden}
 .event.hascover>*:not(.evthumb){grid-column:2}
 .evthumb{grid-row:1 / span 4;width:96px;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--ink);align-self:start}
 .plain li.person{flex-wrap:nowrap}.plain li.person>a{min-width:0}
+
+.savebar{position:sticky;top:62px;z-index:15;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;padding:8px 12px;margin:-8px -10px 16px;box-shadow:0 2px 0 rgba(0,0,0,.1)}
+.savebar[hidden]{display:none}
+.savebar .btns{margin:0}
+.savebar .btn.ghost{background:#fff}
+.savebar-note{font-weight:700;font-size:14px}
+@media (min-width:900px){.savebar{top:0}}

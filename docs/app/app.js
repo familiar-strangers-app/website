@@ -1,8 +1,8 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203030857';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203030857';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203034619';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203034619';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203030857';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203030857';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203034619';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203034619';
 
 const app = document.getElementById('app');
 let session = null;
@@ -69,15 +69,35 @@ function sidebar() {
       h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }), legalLinks()));
 }
 
+// Edit screens: once something changes, Save and Cancel stay pinned at the top,
+// and leaving without saving asks first.
+let leaveGuard = null;
+function editBar(form, cancel) {
+  let dirty = false, saving = false;
+  const bar = h('div', { class: 'savebar', hidden: true },
+    h('span', { class: 'savebar-note', i18n: 'edit.unsaved' }),
+    h('div', { class: 'btns' },
+      cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => {
+        dirty = false; if (cancel === 'back') history.back(); else location.hash = cancel; } }) : null,
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.save', onclick: () => form.requestSubmit() })));
+  const mark = () => { if (!dirty) { dirty = true; bar.hidden = false; } };
+  form.addEventListener('input', mark);
+  form.addEventListener('change', mark);
+  form.addEventListener('submit', () => { saving = true; setTimeout(() => { saving = false; }, 8000); }, true);
+  leaveGuard = () => dirty && !saving;
+  return bar;
+}
+
 function page(...kids) {
   closeDrawer();
-  if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); return; }
+  if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   const bar = h('div', { class: 'mbar' },
     h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer, text: '☰' }),
     h('a', { href: '#/card', class: 'dymo small' }, t('app.title')),
     h('a', { href: '#/search', class: 'menu', 'aria-label': t('search.heading'), text: '⌕' }));
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: closeDrawer }),
     h('div', { class: 'content' }, bar, h('main', { class: 'wrap' }, ...kids))));
+  app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard)));
 }
 
 // ---------- signed out ----------
@@ -223,7 +243,7 @@ function profileView(first) {
   const err = h('p', { class: 'error', role: 'alert' });
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
-  const form = h('form', { class: 'card pinned', onsubmit: async e => {
+  const form = h('form', { class: 'card pinned', 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
     e.preventDefault(); err.textContent = '';
     const handle = cleanHandle(f.handle.value);
     if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { err.textContent = t('profile.handle_invalid'); return; }
@@ -762,7 +782,7 @@ async function seriesView(id) {
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'series.edit' }),
     h('p', { class: 'hint' }, h('a', { href: '#/b/' + b.handle, text: b.name }), ' · ', seriesLine(s), ' · ', t('series.regulars', { count: count || 0 })),
     h('p', { class: 'hint', i18n: 'series.edit_note' }),
-    h('form', { onsubmit: async e => {
+    h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
       e.preventDefault();
       let dur = toMin(f.end.value) - toMin(f.start.value); if (dur <= 0) dur += 1440;
       let media; try { media = { cover_path: await cover.commit('s', id), poster_path: await poster.commit('s', id), partners: await partners.commit('s', id) }; } catch (x) { return fail(x); }
@@ -878,7 +898,7 @@ async function personView(id) {
     notes: h('textarea', { rows: 4, maxlength: 4000, value: o.notes || '' })
   };
   const links = linksEditor(o.links);
-  const form = h('form', { onsubmit: async e => {
+  const form = h('form', { 'data-guard': id === 'new' ? 'back' : '#/person/' + id, onsubmit: async e => {
     e.preventDefault();
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
       email: f.email.value.trim() || null, notes: f.notes.value.trim() || null, links: links.value() };
@@ -1008,7 +1028,7 @@ function eventForm(ev, onSaved) {
   const until = ev ? null : h('input', { type: 'date' });
   const untilField = until ? field('series.until', until, 'series.until_hint') : null;
   if (untilField) { untilField.hidden = true; repeat.addEventListener('change', () => { untilField.hidden = repeat.value === '0'; }); }
-  return h('form', { onsubmit: async e => {
+  return h('form', { 'data-guard': ev ? '#/event/' + ev.id : 'back', onsubmit: async e => {
     e.preventDefault(); err.textContent = '';
     const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
     if (en && en <= s) { err.textContent = t('events.end_before_start'); return; }
@@ -1222,7 +1242,7 @@ async function businessView(handle, mode) {
     const links = linksEditor(b.links);
     const logo = imageField({ label: 'biz.logo', path: b.logo_path, mode: 'fit', max: 800, keepAlpha: true, shape: 'logo', hint: 'biz.logo_hint' });
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.edit' }),
-      h('form', { onsubmit: async e => {
+      h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
         e.preventDefault();
         let logo_path; try { logo_path = await logo.commit('b', b.id); } catch (x) { return fail(x); }
         const { error } = await sb.from('businesses').update({ name: f.name.value.trim(), city: f.city.value.trim() || null, description: f.description.value.trim() || null, links: links.value(), logo_path }).eq('id', b.id);
@@ -1433,7 +1453,13 @@ async function render() {
     if (s && !was) { await loadMe(); await finishPendingScan(); render(); }
     if (!s && was) { me = priv = null; render(); }
   });
-  window.addEventListener('hashchange', () => { if (session && me) render(); });
+  let lastHash = location.hash;
+  window.addEventListener('hashchange', () => {
+    if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+    leaveGuard = null; lastHash = location.hash;
+    if (session && me) render();
+  });
+  window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });
   window.__fsNotice = linkProblem;
   render();
 })().catch(fail);

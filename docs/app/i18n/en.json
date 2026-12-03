@@ -406,5 +406,7 @@
   "legal.terms": "Terms",
   "legal.privacy": "Privacy",
   "legal.agree": "By making your card you agree to our",
-  "legal.terms_lower": "terms"
+  "legal.terms_lower": "terms",
+  "edit.unsaved": "Unsaved changes",
+  "edit.leave": "You have changes you haven't saved. Leave without saving?"
 }

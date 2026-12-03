@@ -406,5 +406,7 @@
  "legal.terms": "Términos",
  "legal.privacy": "Privacidad",
  "legal.agree": "Al crear tu tarjeta aceptas nuestros",
- "legal.terms_lower": "términos"
+ "legal.terms_lower": "términos",
+ "edit.unsaved": "Cambios sin guardar",
+ "edit.leave": "Tienes cambios sin guardar. ¿Salir sin guardar?"
 }
