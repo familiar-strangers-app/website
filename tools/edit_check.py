@@ -19,7 +19,7 @@ with sync_playwright() as p:
         pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(900)
         before = pg.locator('.savebar').is_visible()
         pg.locator('main input[type=text], main input:not([type])').first.fill('Timothy'); pg.wait_for_timeout(100)
-        pg.mouse.wheel(0, 1500); pg.wait_for_timeout(300)
+        pg.mouse.wheel(0, 6000); pg.wait_for_timeout(300)
         box = pg.locator('.savebar').bounding_box()
         if W < 900: pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
         pg.locator('.nav-item', has_text='Contacts').click(); pg.wait_for_timeout(400)

@@ -204,14 +204,15 @@ body.modal-open{overflow:hidden}
 .evthumb{grid-row:1 / span 4;width:96px;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--ink);align-self:start}
 .plain li.person{flex-wrap:nowrap}.plain li.person>a{min-width:0}
 
-.savebar{position:sticky;top:62px;z-index:15;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;padding:8px 12px;margin:-8px -10px 16px;box-shadow:0 2px 0 rgba(0,0,0,.1)}
+.savebar{position:fixed;top:62px;left:0;right:0;z-index:25;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between;background:var(--ink);color:#fff;padding:10px 16px;margin:0;box-shadow:0 3px 0 rgba(0,0,0,.15)}
 .savebar[hidden]{display:none}
 .savebar .btns{margin:0}
 .savebar .btn.ghost{background:#fff}
 .savebar-note{font-weight:700;font-size:14px}
-@media (min-width:900px){.savebar{top:0}}
+@media (min-width:900px){.savebar{top:0;left:260px;padding:10px 24px}}
 
 /* iPhones zoom in, and then jump around while you type, on any text box smaller than 16px */
 @media (max-width:899px){
   .editor,.f input,.f select,.f textarea,.linkrow input,.met .row input,.side-search input,.search input,input[type=search]{font-size:16px}
 }
+body:not(:has(.shell)) .savebar{top:0;left:0}
