@@ -120,7 +120,7 @@ body.drawer{overflow:hidden}
 .toolbar{display:flex;gap:4px;flex-wrap:wrap;border:2px solid var(--ink);border-bottom:0;padding:4px;background:#f6f6f6}
 .tool{min-width:34px;height:32px;border:1px solid #bbb;background:#fff;font:15px 'IBM Plex Mono',monospace;cursor:pointer}
 .tool:hover{background:#fde7f1}
-.editor{min-height:120px;border:2px solid var(--ink);padding:10px;font:15px/1.55 'IBM Plex Mono','Hiragino Sans',monospace;background:#fff;outline:none;white-space:pre-wrap;word-break:break-word}
+.editor{min-height:120px;border:2px solid var(--ink);padding:10px;font:15px/1.55 'IBM Plex Mono','Hiragino Sans',monospace;background:#fff;outline:none;word-break:break-word;overflow-wrap:anywhere;-webkit-user-select:text;user-select:text}
 .editor:focus{background:#fffafc}
 .editor:empty::before{content:attr(data-placeholder);color:#999}
 .editor ul,.note ul{margin:4px 0;padding-left:22px}
@@ -210,3 +210,8 @@ body.modal-open{overflow:hidden}
 .savebar .btn.ghost{background:#fff}
 .savebar-note{font-weight:700;font-size:14px}
 @media (min-width:900px){.savebar{top:0}}
+
+/* iPhones zoom in, and then jump around while you type, on any text box smaller than 16px */
+@media (max-width:899px){
+  .editor,.f input,.f select,.f textarea,.linkrow input,.met .row input,.side-search input,.search input,input[type=search]{font-size:16px}
+}

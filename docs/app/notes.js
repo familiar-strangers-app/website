@@ -3,8 +3,8 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h } from './lib.js?v=20261203034619';
-import { t } from './i18n.js?v=20261203034619';
+import { sb, h } from './lib.js?v=20261203064846';
+import { t } from './i18n.js?v=20261203064846';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
@@ -151,6 +151,15 @@ export function noteEditor(initial) {
     clearTimeout(timer); timer = setTimeout(() => lookup(m[1], q), 200);
   };
   ed.addEventListener('input', check);
+  // Keep the line you're typing on in view. Some phones jump the page away from it.
+  ed.addEventListener('input', () => setTimeout(() => {
+    const sel = getSelection(); if (!sel.rangeCount || !ed.contains(sel.anchorNode)) return;
+    let r = sel.getRangeAt(0).getBoundingClientRect();
+    if (!r.height) { const n = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement; r = n.getBoundingClientRect(); }
+    const vv = window.visualViewport, top = 70, bottom = (vv ? vv.height + vv.offsetTop : innerHeight) - 16;
+    if (r.bottom > bottom) window.scrollBy(0, r.bottom - bottom + 24);
+    else if (r.top < top) window.scrollBy(0, r.top - top - 24);
+  }, 60));
   ed.addEventListener('keyup', e => { if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) check(); });
   ed.addEventListener('keydown', e => {
     if (!pop.hidden && options.length && (e.key === 'Enter' || e.key === 'Tab')) { e.preventDefault(); pick(options[0]); }
