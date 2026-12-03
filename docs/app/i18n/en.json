@@ -389,5 +389,16 @@
   "profile.card_photo_on": "Your photo shows on your card.",
   "profile.card_photo_off": "Your photo only shows to members.",
   "profile.add_photo": "Add a photo",
-  "profile.photo_nudge": "A photo helps people recognise you at events."
+  "profile.photo_nudge": "A photo helps people recognise you at events.",
+  "events.mine": "My events",
+  "events.mine_none": "Nothing coming up that you're running.",
+  "events.post_for": "Post an event for {name}",
+  "events.going": "You're going",
+  "events.find": "Find an event",
+  "events.none_match": "No events match that.",
+  "biz.mine": "My businesses",
+  "biz.mine_none": "You're not part of any business pages yet.",
+  "biz.find": "Find a business",
+  "biz.none_match": "No businesses match that.",
+  "biz.team_member": "Team"
 }

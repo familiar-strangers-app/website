@@ -202,3 +202,4 @@ body.modal-open{overflow:hidden}
 .event.hascover{display:grid;grid-template-columns:96px 1fr;column-gap:12px}
 .event.hascover>*:not(.evthumb){grid-column:2}
 .evthumb{grid-row:1 / span 4;width:96px;aspect-ratio:16/9;object-fit:cover;border:1px solid var(--ink);align-self:start}
+.plain li.person{flex-wrap:nowrap}.plain li.person>a{min-width:0}

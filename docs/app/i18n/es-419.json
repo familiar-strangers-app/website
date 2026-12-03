@@ -389,5 +389,16 @@
  "profile.card_photo_on": "Tu foto aparece en tu tarjeta.",
  "profile.card_photo_off": "Tu foto solo la ven los miembros.",
  "profile.add_photo": "Agregar una foto",
- "profile.photo_nudge": "Una foto ayuda a que te reconozcan en los eventos."
+ "profile.photo_nudge": "Una foto ayuda a que te reconozcan en los eventos.",
+ "events.mine": "Mis eventos",
+ "events.mine_none": "No tienes eventos próximos que organices.",
+ "events.post_for": "Publicar un evento de {name}",
+ "events.going": "Vas a ir",
+ "events.find": "Buscar un evento",
+ "events.none_match": "Ningún evento coincide.",
+ "biz.mine": "Mis empresas",
+ "biz.mine_none": "Todavía no eres parte de ninguna página de empresa.",
+ "biz.find": "Buscar una empresa",
+ "biz.none_match": "Ninguna empresa coincide.",
+ "biz.team_member": "Equipo"
 }

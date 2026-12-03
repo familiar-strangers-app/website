@@ -910,16 +910,21 @@ function descOf(ev) { return (ev.translations?.[locale()]?.description) || ev.de
 async function eventsView() {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const now = new Date().toISOString();
-  const [{ data: upcoming, error }, { data: mine }, { data: logs }] = await Promise.all([
-    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,business_id,series_id,cancelled,cover_path').gte('starts_at', new Date(Date.now() - 12 * 3600e3).toISOString()).order('starts_at'),
+  const [{ data: upcoming, error }, { data: mine }, { data: logs }, { data: myOrgs }, { data: myTeams }] = await Promise.all([
+    sb.from('events').select('id,host_id,title,translations,starts_at,timezone,venue,city,business_id,series_id,cancelled,cover_path').gte('starts_at', new Date(Date.now() - 12 * 3600e3).toISOString()).order('starts_at'),
     sb.from('rsvps').select('event_id,status').eq('profile_id', me.id),
-    sb.from('my_log_events').select('*').order('happened_on', { ascending: false })]);
+    sb.from('my_log_events').select('*').order('happened_on', { ascending: false }),
+    sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
+    sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   if (error) return fail(error);
+  const orgOf = new Set((myOrgs || []).map(o => o.event_id));
+  const adminBiz = (myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id);
+  const canManage = ev => ev.host_id === me.id || orgOf.has(ev.id) || adminBiz.includes(ev.business_id);
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
   const pastIds = (mine || []).filter(r => r.status === 'going').map(r => r.event_id);
   const { data: pastEvs } = pastIds.length ? await sb.from('events').select('id,title,translations,starts_at,timezone,venue,city').in('id', pastIds).lt('starts_at', now) : { data: [] };
-  const bizIds = [...new Set((upcoming || []).map(e => e.business_id).filter(Boolean))];
-  const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name').in('id', bizIds) : { data: [] };
+  const bizIds = [...new Set((upcoming || []).map(e => e.business_id).concat(adminBiz).filter(Boolean))];
+  const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] };
   const bizName = Object.fromEntries((bizs || []).map(b => [b.id, b.name]));
   const evCard = ev => h('a', { class: 'event' + (ev.cover_path ? ' hascover' : ''), href: '#/event/' + ev.id },
     ev.cover_path ? h('img', { class: 'evthumb', src: mediaUrl(ev.cover_path), alt: '', loading: 'lazy' }) : null,
@@ -945,10 +950,28 @@ async function eventsView() {
     } }, field('log.name', lf.name), h('div', { class: 'row' }, field('log.date', lf.date), field('log.place', lf.place)),
       h('button', { class: 'btn', i18n: 'log.create' })));
 
+  const all = collapseSeries(upcoming || []);
+  const myEvents = all.filter(canManage);
+  const myGoing = all.filter(e => !canManage(e) && ['going', 'maybe'].includes(going[e.id]));
+  const postFor = (bizs || []).filter(b => adminBiz.includes(b.id));
+  const list = h('div', { class: 'events' }, all.map(evCard));
+  const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => {
+    const v = q.value.toLowerCase().trim();
+    [...list.children].forEach(c => { c.hidden = v && !c.textContent.toLowerCase().includes(v); });
+    none.hidden = !v || [...list.children].some(c => !c.hidden);
+  } });
+  const none = h('p', { class: 'hint', i18n: 'events.none_match', hidden: true });
+
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.heading' }),
+    myEvents.length || postFor.length ? [
+      h('h2', { i18n: 'events.mine' }),
+      myEvents.length ? h('div', { class: 'events' }, myEvents.map(evCard)) : h('p', { class: 'hint', i18n: 'events.mine_none' }),
+      postFor.length ? h('div', { class: 'btns' }, postFor.map(b => h('a', { class: 'btn small', href: '#/b/' + b.handle + '/new-event', text: t('events.post_for', { name: b.name }) }))) : null,
+      h('hr', { class: 'rule' })] : null,
+    myGoing.length ? [h('h2', { i18n: 'events.going' }), h('div', { class: 'events' }, myGoing.map(evCard)), h('hr', { class: 'rule' })] : null,
     h('h2', { i18n: 'events.coming_up' }),
-    (upcoming || []).length ? h('div', { class: 'events' }, collapseSeries(upcoming).map(evCard)) : h('p', { class: 'typed', i18n: 'events.empty' }),
-    h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
+    all.length ? [h('div', { class: 'f' }, q), list, none] : h('p', { class: 'typed', i18n: 'events.empty' }),
+    postFor.length ? null : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'events.your_past' }),
     past.length ? h('div', { class: 'events' }, past.map(x => x.node)) : h('p', { class: 'hint', i18n: 'events.no_past' }),
@@ -1137,10 +1160,15 @@ async function businessesView() {
     sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   if (error) return fail(error);
   const adminOf = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
+  const roleOf = Object.fromEntries((myTeams || []).map(x => [x.business_id, x.role]));
+  const mine = all.filter(b => roleOf[b.id]).sort((a, b) => (a.parent_id ? 1 : 0) - (b.parent_id ? 1 : 0) || a.name.localeCompare(b.name));
   const mains = all.filter(b => !b.parent_id), kids = id => all.filter(b => b.parent_id === id);
   const row = b => h('li', { class: 'person' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })), ' ', h('span', { class: 'hint', text: b.city || '' }));
-  const q = h('input', { placeholder: t('biz.search'), oninput: () => {
-    const s = q.value.toLowerCase(); list.querySelectorAll('li').forEach(li => { li.hidden = s && !li.textContent.toLowerCase().includes(s); }); } });
+  const none = h('p', { class: 'hint', i18n: 'biz.none_match', hidden: true });
+  const q = h('input', { type: 'search', placeholder: t('biz.search'), oninput: () => {
+    const s = q.value.toLowerCase().trim(); const lis = [...list.querySelectorAll('li')];
+    lis.forEach(li => { li.hidden = s && !li.textContent.toLowerCase().includes(s); });
+    none.hidden = !s || lis.some(li => !li.hidden); } });
   const list = h('ul', { class: 'plain' }, mains.map(b => [row(b), kids(b.id).map(k => { const li = row(k); li.classList.add('office'); return li; })]));
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
@@ -1156,8 +1184,15 @@ async function businessesView() {
     } }, field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.heading' }), h('p', { class: 'hint', i18n: 'biz.intro' }),
-    all.length ? [field('biz.search', q), list] : h('p', { class: 'typed', i18n: 'biz.empty' }), h('hr', { class: 'rule' }), create));
+  const myList = h('ul', { class: 'plain' }, mine.map(b => { const li = row(b); if (b.parent_id) li.classList.add('office');
+    li.append(h('span', { class: 'chip', i18n: roleOf[b.id] === 'admin' ? 'biz.admin' : 'biz.team_member' })); return li; }));
+  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.heading' }),
+    h('h2', { i18n: 'biz.mine' }),
+    mine.length ? myList : h('p', { class: 'hint', i18n: 'biz.mine_none' }),
+    create,
+    h('hr', { class: 'rule' }),
+    h('h2', { i18n: 'biz.find' }), h('p', { class: 'hint', i18n: 'biz.intro' }),
+    all.length ? [h('div', { class: 'f' }, q), list, none] : h('p', { class: 'typed', i18n: 'biz.empty' })));
 }
 
 async function businessView(handle, mode) {

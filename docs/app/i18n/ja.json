@@ -389,5 +389,16 @@
  "profile.card_photo_on": "カードに写真が表示されます。",
  "profile.card_photo_off": "写真はメンバーにだけ表示されます。",
  "profile.add_photo": "写真を追加",
- "profile.photo_nudge": "写真があるとイベントで見つけてもらいやすくなります。"
+ "profile.photo_nudge": "写真があるとイベントで見つけてもらいやすくなります。",
+ "events.mine": "自分のイベント",
+ "events.mine_none": "運営している予定のイベントはありません。",
+ "events.post_for": "{name}のイベントを投稿",
+ "events.going": "参加予定",
+ "events.find": "イベントを探す",
+ "events.none_match": "一致するイベントはありません。",
+ "biz.mine": "自分のビジネス",
+ "biz.mine_none": "まだどのビジネスページにも参加していません。",
+ "biz.find": "ビジネスを探す",
+ "biz.none_match": "一致するビジネスはありません。",
+ "biz.team_member": "メンバー"
 }
