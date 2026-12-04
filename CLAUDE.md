@@ -46,6 +46,9 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
 - `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
 
+## Roadmap
+What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with the notes below, which keep the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
+
 ## Known next steps (as of Dec 2026)
 - **Done:**
   - Sign-in emails go through Resend (custom SMTP in Supabase Auth, limit 100 an hour). The link and the code in one email share a single use.
