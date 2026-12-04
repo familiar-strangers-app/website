@@ -3,7 +3,8 @@ Every select, insert, update and rpc the app makes is tried against the real
 database as a signed-in member, inside a transaction that is always rolled back.
 Usage: python3 tools/smoke.py > /tmp/smoke.sql, then run the SQL."""
 import re, sys, json
-src = open('docs/app/app.js').read() + open('docs/app/notes.js').read() + open('docs/app/card.js').read()
+import glob
+src = ''.join(open(f).read() for f in sorted(glob.glob('docs/app/*.js')))   # every app file, so new modules are checked too
 consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
 MEMBER = sys.argv[1] if len(sys.argv) > 1 else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
 

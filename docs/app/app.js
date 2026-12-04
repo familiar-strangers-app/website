@@ -1,10 +1,11 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204015030';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204015030';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204020057';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204020057';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204020057';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204015030';
-import { placePicker } from './places.js?v=20261204015030';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204015030';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204015030';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204020057';
+import { placePicker } from './places.js?v=20261204020057';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204020057';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204020057';
 
 const app = document.getElementById('app');
 let session = null;
@@ -311,7 +312,7 @@ function profileView(first) {
     btn.disabled = false;
     if (e2) return fail(e2);
     await loadMe();
-    if (first) { try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
+    if (first) { startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
     flash(t('common.saved'));
     location.hash = '#/profile';
   } },
@@ -407,9 +408,9 @@ window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card)
 
 // The share tools under a shown card: copy link, send, save the QR, print
 // linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
-function shareTools(url, title, canvas, fileName, printKey, linkFor, acts) {
+function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what) {
   acts = acts || ['send', 'save_qr', 'print'];
-  const link = method => linkFor ? linkFor(method) : url;
+  const link = method => { track('share_' + method, what); return linkFor ? linkFor(method) : url; };
   const shown = h('span', { class: 'url', text: url });
   const copy = h('button', { type: 'button', class: 'copy' }, icon('copy', 16), h('span', { i18n: 'card.copy_link' }));
   copy.onclick = async () => { const u = link('copy'); shown.textContent = u; try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
@@ -437,7 +438,7 @@ function showFrame(closeHref, label, ...kids) {
 async function cardView() {
   const face = cardFace();
   const card = await cardOrRetry(face, cardView); if (!card) return;
-  const url = shareLink(card, 'show');
+  const url = shareLink(card, 'show'); track('share_show', card.kind);
   const canvas = qrCanvas(url, 240);
   showFrame('#/profile', t('card.showing'),
     faceTabs(face, cardView),
@@ -448,7 +449,7 @@ async function cardView() {
           h('p', { class: 'handle', text: '@' + me.handle }), cardLines(face))),
       canvas,
       h('p', { class: 'typed small', i18n: 'card.scan' })),
-    shareTools(url, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => shareLink(card, method)));
+    shareTools(url, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => shareLink(card, method), null, card.kind));
 }
 
 // Your cards: personal, plus one per work email. Each has its own code; making a new one only stops that card's old link.
@@ -648,7 +649,7 @@ async function metPicker(onPick) {
     if (v === 'new') {
       if (!newName.value.trim()) return newName.focus();
       const { data, error } = await sb.from('offline_contacts').insert({ name: newName.value.trim(), company: newCo.value.trim() || null }).select('id').single();
-      if (error) return fail(error);
+      if (error) return fail(error); track('contact_add');
       v = 'o:' + data.id;
     }
     const [kind, id] = v.split(':');
@@ -754,7 +755,7 @@ async function conversationsBlock(self) {
           await sb.from('conversation_links').delete().eq('conversation_id', c.id).eq('kind', l.kind).eq('target', l.target);
       } else {
         const { data, error } = await sb.from('conversations').insert(Object.assign(row, { owner: me.id })).select('id').single();
-        if (error) return fail(error);
+        if (error) return fail(error); track('conversation_add');
         cid = data.id;
       }
       const want = [...noteLinks(body), { kind: self.kind, target: self.id }];
@@ -842,14 +843,14 @@ async function memberView(x) {
     : conn && conn.requester === uid ? h('span', { class: 'chip', i18n: 'contacts.requested' })
     : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', conn.id);
-        if (error) return fail(error); memberView(x); } })
+        if (error) return fail(error); track('connect_accept'); memberView(x); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-        if (error) return fail(error); memberView(x); } });
+        if (error) return fail(error); track('connect_request'); memberView(x); } });
   const followBtn = h('button', { class: 'btn small' + (following ? ' ghost' : ''), i18n: following ? 'member.unfollow' : 'member.follow', onclick: async () => {
     const { error } = following ? await sb.from('person_follows').delete().eq('follower', uid).eq('followed', p.id)
       : await sb.from('person_follows').insert({ follower: uid, followed: p.id });
-    if (error) return fail(error); memberView(x); } });
+    if (error) return fail(error); track(following ? 'unfollow_person' : 'follow_person'); memberView(x); } });
 
   let details = null;
   if (connected) {
@@ -868,13 +869,13 @@ async function memberView(x) {
       h('div', { class: 'btns' },
         h('button', { class: 'btn small', i18n: 'common.save', onclick: async () => {
           const { error } = await sb.from('contact_notes').upsert({ owner: uid, contact: p.id, how_met: howMet.value.trim() || null, note: note.value.trim() || null });
-          if (error) return fail(error); flash(t('common.saved')); } }),
+          if (error) return fail(error); track('note_save'); flash(t('common.saved')); } }),
         h('button', { class: 'btn small ghost', i18n: 'contacts.save_phone', onclick: () =>
           downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) }),
         h('button', { class: 'link', i18n: 'contacts.remove', onclick: async () => {
           if (!confirm(t('member.remove_confirm'))) return;
           const { error } = await sb.from('connections').delete().eq('id', conn.id);
-          if (error) return fail(error); memberView(x); } })));
+          if (error) return fail(error); track('connect_remove'); memberView(x); } })));
   }
   // Where they work: their work emails (emails only once you're connected), then any team they're on
   const emailOf = Object.fromEntries(((((emails || []).find(e => e.id === p.id)) || {}).work_emails || []).map(w => [w.id, w.email]));
@@ -1273,7 +1274,7 @@ async function introducePanel(preA, done) {
       e.preventDefault(); err.textContent = '';
       if (!a.value || !b.value || a.value === b.value) { err.textContent = t('net.pick_two'); return; }
       const { error } = await sb.rpc('introduce', { p_a: a.value, p_b: b.value, p_note: note.value.trim() || null });
-      if (error) return fail(error);
+      if (error) return fail(error); track('introduce');
       flash(t('net.introduced')); done && done();
     } }, field('net.person_a', a), field('net.person_b', b), field('net.intro_note', note), err,
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'net.introduce' }))));
@@ -1356,14 +1357,14 @@ async function contactsView() {
     return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
       h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
-        if (error) return fail(error); contactsView(); } }));
+        if (error) return fail(error); track('connect_accept'); contactsView(); } }));
   }).filter(Boolean);
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
-      if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+      if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
 
   const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
   const metLinks = c => (c.met || []).map(m => h('a', { href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id, text: m.kind === 'event' ? titleOf(m) : m.title }));
@@ -1419,7 +1420,7 @@ async function contactsView() {
       status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
         h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
           const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-          if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } }))))));
+          if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } }))))));
   };
   const search = h('input', { type: 'search', placeholder: t('contacts.search_ph'), maxlength: 120, 'aria-label': t('contacts.search') });
   let timer = null;
@@ -1458,7 +1459,7 @@ async function personView(id) {
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
       email: f.email.value.trim() || null, notes: f.notes.value.trim() || null, links: links.value() };
     const q = id === 'new' ? sb.from('offline_contacts').insert(row).select('id').single() : sb.from('offline_contacts').update(row).eq('id', id).select('id').single();
-    const { data, error } = await q; if (error) return fail(error);
+    const { data, error } = await q; if (error) return fail(error); if (id === 'new') track('contact_add');
     flash(t('common.saved')); location.hash = '#/person/' + data.id;
   } }, field('offline.name', f.name), h('div', { class: 'row' }, field('person.company', f.company), field('person.role', f.roles)),
     field('admin.email', f.email), links, field('contacts.note', f.notes),
@@ -1550,7 +1551,7 @@ async function eventsView() {
     h('form', { onsubmit: async e => {
       e.preventDefault();
       const { data, error } = await sb.from('my_log_events').insert({ name: lf.name.value.trim(), happened_on: lf.date.value, place: lf.place.value.trim() || null }).select('id').single();
-      if (error) return fail(error); location.hash = '#/log/' + data.id;
+      if (error) return fail(error); track('log_event_add'); location.hash = '#/log/' + data.id;
     } }, field('log.name', lf.name), h('div', { class: 'row' }, field('log.date', lf.date), field('log.place', lf.place)),
       h('button', { class: 'btn', i18n: 'log.create' })));
 
@@ -1746,6 +1747,7 @@ async function eventView(id, mode) {
       if (error) return error;
       // read it back so we only say "saved" when it really is
       const { data: back } = await sb.from('rsvps').select('status').eq('event_id', id).eq('profile_id', me.id).maybeSingle();
+      if (back && back.status === status) track('rsvp_' + status, id);
       return back && back.status === status ? null : new Error('rsvp not saved');
     };
     let error = await save();
@@ -1805,7 +1807,7 @@ async function eventView(id, mode) {
         r.checked_in_at ? h('span', { class: 'chip', i18n: 'host.checked_in' }) :
           h('button', { class: 'btn small', i18n: 'host.check_in', onclick: async () => {
             const { error } = await sb.rpc('check_in', { p_event: id, p_profile: r.profile_id });
-            if (error) return fail(error); eventView(id); } })))), orgAdd) : null,
+            if (error) return fail(error); track('check_in', id); eventView(id); } })))), orgAdd) : null,
     h('p', {}, h('a', { href: '#/events', i18n: 'common.back' }))));
   if (insightMap) cityHeat(insightMap, insightCities, loadLeaflet, baseMap);
 }
@@ -1900,6 +1902,7 @@ async function businessesView() {
 // A business shown full screen with its QR, so people can scan it and choose to follow
 function businessCardView(b) {
   const url = new URL('business.html?h=' + encodeURIComponent(b.handle), location.href).toString();   // the public page, open without signing in
+  track('share_show', 'business');
   const canvas = qrCanvas(url, 240);
   showFrame('#/b/' + b.handle, t('biz.showing', { name: b.name }),
     h('section', { class: 'card pinned center showcard' },
@@ -1907,7 +1910,7 @@ function businessCardView(b) {
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: b.name }), h('p', { class: 'hint', text: ['@' + b.handle, b.city].filter(Boolean).join(' · ') }))),
       canvas,
       h('p', { class: 'typed small', text: t('biz.scan', { name: b.name }) })),
-    shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster'));
+    shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster', null, null, 'business'));
 }
 
 async function businessView(handle, mode) {
@@ -1974,7 +1977,7 @@ async function businessView(handle, mode) {
         }
 
         const { data, error } = await sb.from('events').insert(Object.assign(row, { host_id: me.id, business_id: b.id })).select('id').single();
-        if (error) return fail(error); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }),
+        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }),
       h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.cancel' }))));
   }
 
@@ -1983,12 +1986,12 @@ async function businessView(handle, mode) {
   const boxes = Object.fromEntries(opts.map(k => [k, h('input', { type: 'checkbox', checked: follow ? follow[k] : k === 'event_invites' })]));
   const saveFollow = async () => {
     const row = Object.assign({ business_id: b.id, profile_id: me.id }, Object.fromEntries(opts.map(k => [k, boxes[k].checked])));
-    const { error } = await sb.from('business_follows').upsert(row); if (error) return fail(error); flash(t('common.saved'));
+    const { error } = await sb.from('business_follows').upsert(row); if (error) return fail(error); track(follow ? 'follow_business_change' : 'follow_business', b.handle); flash(t('common.saved'));
   };
   const followMenu = h('div', { class: 'menu-pop', hidden: true },
     h('p', { class: 'hint', i18n: 'biz.hear_from' }), opts.map(k => h('label', { class: 'ch' }, boxes[k], h('span', { i18n: 'biz.opt_' + k }))),
     h('div', { class: 'btns' },
-      follow ? h('button', { type: 'button', class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); businessView(handle); } }) : null,
+      follow ? h('button', { type: 'button', class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); track('unfollow_business', b.handle); businessView(handle); } }) : null,
       h('button', { type: 'button', class: 'btn small', i18n: follow ? 'common.save' : 'biz.follow', onclick: async () => { await saveFollow(); businessView(handle); } })));
   const followCtl = h('div', { class: 'menu-wrap' },
     h('button', { type: 'button', class: 'btn small' + (follow ? ' ghost' : ''), 'aria-haspopup': 'true', onclick: e => { followMenu.hidden = !followMenu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!followMenu.hidden)); } },
@@ -2124,7 +2127,7 @@ async function passCardView(x) {
   const card = { id: pass.card_id, code: pass.code };
   // Each show, send and copy gets its own tag, so whoever connects through it sees you introduced them
   const link = method => { const tag = newTag(); recordShare(card, 'pass_' + method, tag); return cardUrl(pass.handle, pass.code, null, tag); };
-  const url = link('show');
+  const url = link('show'); track('share_show', 'pass');
   const canvas = qrCanvas(url, 240);
   showFrame(back, t('member.showing_card', { name }),
     h('section', { class: 'card pinned center showcard' },
@@ -2135,7 +2138,7 @@ async function passCardView(x) {
           p.roles ? h('p', { class: 'typed', text: p.roles }) : null)),
       canvas,
       h('p', { class: 'typed small', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
-    shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send']),
+    shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send'], 'pass'),
     h('p', { class: 'hint center', text: t('member.pass_note', { name }) }));
 }
 async function commonView(x) {
@@ -2171,7 +2174,7 @@ async function settingsView() {
     const { error } = await sb.auth.updateUser({ email: v }, { emailRedirectTo: location.origin + location.pathname });
     btn.disabled = false;
     if (error) { emailNote.textContent = /already|registered|exists/i.test(error.message || '') ? t('settings.email_taken') : t('common.error'); return; }
-    emailNote.textContent = t('settings.email_sent', { email: v });
+    emailNote.textContent = t('settings.email_sent', { email: v }); track('email_change');
   } }, field('settings.email', newEmail, 'settings.email_hint'), h('button', { class: 'btn small', type: 'submit', i18n: 'settings.email_change' }), emailNote);
 
   // Privacy: each switch saves straight away
@@ -2182,7 +2185,7 @@ async function settingsView() {
       const { error } = await sb.from('profiles').update({ [col]: box.checked }).eq('id', me.id);
       box.disabled = false;
       if (error) { box.checked = !box.checked; return fail(error); }
-      me[col] = box.checked; flash(t('common.saved'));
+      me[col] = box.checked; track('setting_' + col + (box.checked ? '_on' : '_off')); flash(t('common.saved'));
     };
     return [h('label', { class: 'ch' }, box, h('span', { i18n: labelKey })), hintKey ? h('p', { class: 'hint', i18n: hintKey }) : null];
   };
@@ -2211,7 +2214,7 @@ async function settingsView() {
             e.target.disabled = true;
             const { data, error } = await sb.rpc('new_card_codes', { p_cards: chosen.map(c => c.id) });
             if (error) { e.target.disabled = false; return fail(error); }
-            myCards = data; chosen.forEach(c => { delete profileTags[c.id]; });
+            myCards = data; track('new_codes', String(chosen.length)); chosen.forEach(c => { delete profileTags[c.id]; });
             flash(t('settings.codes_done'), 'ok'); drawLinks(myCards); } }),
           h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { ask.hidden = true; make.hidden = false; } }))].filter(Boolean));
     } }, icon('reset', 16), h('span', { i18n: 'settings.make_codes' }));
@@ -2243,7 +2246,7 @@ async function settingsView() {
           e.target.disabled = true;
           const { data, error } = await sb.rpc('set_account_deleting', { p_on: true });
           if (error) { e.target.disabled = false; return fail(error); }
-          me.deleting_at = data || new Date().toISOString(); render(); } }),
+          me.deleting_at = data || new Date().toISOString(); track('account_hide'); flush(); render(); } }),
         h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => drawDelete() }))));
   };
   const drawDelete = () => del.replaceChildren(h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_button', onclick: openDelete }));
@@ -2287,7 +2290,7 @@ function deletingView() {
         e.target.disabled = true;
         const { error } = await sb.rpc('set_account_deleting', { p_on: false });
         if (error) { e.target.disabled = false; return fail(error); }
-        me.deleting_at = null; flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
+        me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
       h('button', { class: 'btn ghost danger', i18n: 'settings.delete_now_button', onclick: e => { if (confirm(t('settings.delete_now'))) deleteAccountNow(e.target); } })))));
 }
 
@@ -2312,7 +2315,7 @@ async function finishPendingScan() {
     await new Promise(r => setTimeout(r, 1500));
     res = await sb.rpc('connect_by_card', args);
   }
-  if (!res.error) { localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
+  if (!res.error) { track('connect_scan'); localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
   if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
   flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
 }
@@ -2335,6 +2338,7 @@ async function render() {
   }
   if (me.deleting_at) return deletingView();
   const [r, arg] = route();
+  track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
@@ -2367,14 +2371,15 @@ async function render() {
   if (session) {
     await loadMe();
     if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
+    if (me) startTracking();
     await finishPendingScan();
     if (me) takeReturn();
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     const was = !!session; session = s;
-    if (s && !was) { await loadMe(); await finishPendingScan(); if (me) takeReturn(); render(); }
-    if (!s && was) { me = priv = null; render(); }
+    if (s && !was) { await loadMe(); if (me) startTracking(); await finishPendingScan(); if (me) takeReturn(); render(); }
+    if (!s && was) { stopTracking(); me = priv = null; render(); }
   });
   let lastHash = location.hash;
   window.addEventListener('hashchange', () => {

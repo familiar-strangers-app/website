@@ -59,7 +59,7 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Usage tracking and in-app support plan.md`):
   1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`card_codes_and_shares.sql`, `account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). App side built and tested on branch `round-2`, not pushed yet.
   2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=` (`business.js`). Database side live (`pass_on_common_business.sql`, `link_health_hidden.sql`); app built and tested on `round-2`, not pushed yet.
-  3. The activity log.
+  3. The activity log (`activity.js`, `track()`; migration `activity_log.sql`: `visits`, `activity`, `activity_monthly`, `log_activity`, pg_cron `activity-rollup`). Live in the database; app built and tested on `round-2`, not pushed yet. Never log which member a page is about, or search text.
   4. Admin stats, an in-app help center and a feedback inbox (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
      - Feedback is linked to the member who sent it.
      - Tags rank the most-requested features by number of members.
