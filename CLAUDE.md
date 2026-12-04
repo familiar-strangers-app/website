@@ -57,13 +57,17 @@ The background doc, changelog, wireframes and public support center live in Tim'
   - Cap or group the network web.
   - Send reminder emails in batches.
 - **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Usage tracking and in-app support plan.md`):
-  1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`card_codes_and_shares.sql`, `account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). App side built and tested on branch `round-2`, not pushed yet.
-  2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=` (`business.js`). Database side live (`pass_on_common_business.sql`, `link_health_hidden.sql`); app built and tested on `round-2`, not pushed yet.
-  3. The activity log (`activity.js`, `track()`; migration `activity_log.sql`: `visits`, `activity`, `activity_monthly`, `log_activity`, pg_cron `activity-rollup`). Live in the database; app built and tested on `round-2`, not pushed yet. Never log which member a page is about, or search text.
+  1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`card_codes_and_shares.sql`, `account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). Pushed as `7c96e11`.
+  2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=` (`business.js`). Database side live (`pass_on_common_business.sql`, `link_health_hidden.sql`); pushed as `7c96e11`.
+  3. The activity log (`activity.js`, `track()`; migration `activity_log.sql`: `visits`, `activity`, `activity_monthly`, `log_activity`, pg_cron `activity-rollup`). Pushed as `7c96e11`. Never log which member a page is about, or search text.
   4. Admin stats, an in-app help center and a feedback inbox (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
      - Feedback is linked to the member who sent it.
      - Tags rank the most-requested features by number of members.
      - Replies go by email, never as a chat in the app.
      - A member sees "Tim read your feedback" only after Tim marks it read.
-  5. support@familiarstrangers.org: the Google Workspace alias exists (Dec 2026). Connect it to the feedback inbox once that is built.
+  5. Event cards, part two (canvas rows "Public event card and tall posters" and "Poster template"; Changelog, 4 Dec). The show-and-share view and Save image are live (`848ef70`).
+     - A public event page anyone can open without signing in. It shows the area only; the exact address appears after RSVP. Buttons: Sign in to RSVP, Add to my calendar, Join Familiar Strangers. The event QR and links point at it.
+     - Per-event Look settings stored with the event: poster layout (beside, black band, or full poster underneath; the default comes from the poster's shape). With no poster, our template: pink with our logo for Familiar Strangers events; other hosts pick a background (black, white or their colour as hex), a highlight (black, white or their colour), and logo shown or hidden.
+     - The event page, event card, saved image and printed poster all follow the same Look.
+  6. support@familiarstrangers.org: the Google Workspace alias exists (Dec 2026). Connect it to the feedback inbox once that is built.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
