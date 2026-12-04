@@ -64,7 +64,8 @@ The background doc, changelog, wireframes and public support center live in Tim'
      - Articles live in `help_articles`, one row per article per language, synced from the vault's `Support center/` (English), `ja/` and `es-419/` by `python3 tools/help_sync.py "<folder>"`. Section, order, Try it link and public/members-only are set in that script.
      - Tim's Mac can't reach the database from Claude's shell, so the sync makes SQL files that Tim runs in the Supabase SQL editor (or Claude pastes them for small changes).
      - Getting started and Privacy are public (`#/help/<slug>` works signed out). Reads by strangers go to `help_anon_reads`; help searches with no results go to `help_missed_searches` (words only, no name).
-     Then admin stats (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
+     - Admin stats done (`admin_stats.sql`, Admin → Stats): one call, `admin_stats(from, to, city)`, admins only, totals only.
+     Notes for step 4 (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
      - Feedback is linked to the member who sent it.
      - Tags rank the most-requested features by number of members.
      - Replies go by email, never as a chat in the app.

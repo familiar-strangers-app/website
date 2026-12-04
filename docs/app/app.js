@@ -1,12 +1,12 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204061854';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204061854';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261204061854';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204061854';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204064241';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204064241';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261204064241';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204064241';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204061854';
-import { placePicker } from './places.js?v=20261204061854';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204061854';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204061854';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204064241';
+import { placePicker } from './places.js?v=20261204064241';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204064241';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204064241';
 
 const app = document.getElementById('app');
 let session = null;
@@ -2175,7 +2175,7 @@ async function adminView(filter) {
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' }))),
+    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' }))),
     h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
@@ -2329,6 +2329,120 @@ async function helpArticleView(slug, anchor) {
     related.length ? h('div', { class: 'related' }, h('p', { class: 'label', i18n: 'help.related' }), related.map(x => h('p', {}, h('a', { href: '#/help/' + x.slug, text: x.title })))) : null,
     me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' }))));
   if (anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView(); } else window.scrollTo(0, 0);
+}
+
+// ---------- Tim's stats: totals only, never who did what ----------
+async function statsView() {
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  const st = statsView.state = statsView.state || { period: 'month', city: '' };
+  const today = new Date(), iso = d => d.toISOString().slice(0, 10);
+  const ranges = {
+    month: [new Date(today.getFullYear(), today.getMonth(), 1), today],
+    last_month: [new Date(today.getFullYear(), today.getMonth() - 1, 1), new Date(today.getFullYear(), today.getMonth(), 0)],
+    year: [new Date(today.getFullYear(), today.getMonth() - 11, 1), today],
+    all: [new Date(2020, 0, 1), today]
+  };
+  const [from, to] = ranges[st.period];
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: d, error } = await sb.rpc('admin_stats', { p_from: iso(from), p_to: iso(to), p_city: st.city || null });
+  if (error) return fail(error);
+  const nf = new Intl.NumberFormat(locale());
+  const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
+  const sel = (key, opts, val, on) => h('label', { class: 'f inline' }, h('span', { i18n: key }),
+    h('select', { onchange: e => on(e.target.value) }, opts.map(([v, label]) => h('option', { value: v, selected: v === val, text: label }))));
+  const tl = d.tiles;
+  const tile = (key, n, sub) => h('div', { class: 'stile' }, h('p', { class: 'label', i18n: key }), h('p', { class: 'n', text: nf.format(n) }), sub ? h('p', { class: 'hint small', text: sub }) : null);
+  const panel = (key, sub, ...kids) => h('section', { class: 'spanel' }, h('h2', { i18n: key }), sub ? h('p', { class: 'hint small', text: sub }) : null, ...kids);
+  const table = (heads, rows) => h('div', { class: 'tablewrap' }, h('table', { class: 'stable' },
+    h('thead', {}, h('tr', {}, heads.map(k => h('th', { i18n: k })))), h('tbody', {}, rows)));
+  // after signing in
+  const af = d.after || {}, act = af.active || 0;
+  const afterRows = [['share', 'stats.did_share'], ['rsvp', 'stats.did_rsvp'], ['contact', 'stats.did_contact'], ['conversation', 'stats.did_conversation'],
+    ['follow', 'stats.did_follow'], ['help', 'stats.did_help'], ['nothing', 'stats.did_nothing']].map(([k, label]) => {
+    const p = act ? Math.round((af[k] || 0) / act * 100) : 0;
+    return h('div', { class: 'sbar', title: `${t(label)}: ${af[k] || 0} / ${act}` }, h('span', { i18n: label }),
+      h('span', { class: 'track' }, h('span', { class: 'fill' + (k === 'nothing' ? ' grey' : ''), style: `width:${p}%` })), h('span', { class: 'num', text: p + '%' }));
+  });
+  // connections by kind, per week
+  const weeks = d.weeks || [], maxW = Math.max(1, ...weeks.map(w => w.scan + w.request + w.intro));
+  const wk = w => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(w.week + 'T00:00:00'));
+  const weekChart = weeks.length ? h('div', { class: 'swk' }, weeks.slice(-16).map(w => h('div', { class: 'wcol', title: `${wk(w)} · ${t('stats.scan')} ${w.scan}, ${t('stats.request')} ${w.request}, ${t('stats.intro')} ${w.intro}` },
+    h('span', { class: 'tot', text: String(w.scan + w.request + w.intro) }),
+    h('span', { class: 'wseg intro', style: `height:${w.intro / maxW * 150}px` }), h('span', { class: 'wseg request', style: `height:${w.request / maxW * 150}px` }),
+    h('span', { class: 'wseg scan', style: `height:${w.scan / maxW * 150}px` }), h('span', { class: 'wl', text: wk(w) })))) : h('p', { class: 'hint', i18n: 'stats.none' });
+  // shares
+  const shares = d.shares || [], sum = k => shares.reduce((n, s) => n + (s[k] || 0), 0);
+  const methodLabel = m => t('stats.m_' + m);
+  // members per month
+  const mm = d.members_by_month || [], maxM = Math.max(1, ...mm.map(m => m.total));
+  const X = i => 40 + i * (420 / Math.max(1, mm.length - 1)), Y = v => 140 - v / maxM * 120;
+  const NS = 'http://www.w3.org/2000/svg', svgEl = (tag, attrs, text) => { const e = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); if (text != null) e.textContent = text; return e; };
+  const svg = svgEl('svg', { viewBox: '0 0 470 170', class: 'sline', role: 'img', 'aria-label': t('stats.members_chart') });
+  svg.append(svgEl('line', { x1: 30, y1: 140, x2: 465, y2: 140, stroke: '#999' }),
+    svgEl('text', { x: 0, y: 144, 'font-size': 11, fill: '#555' }, '0'), svgEl('text', { x: 0, y: 24, 'font-size': 11, fill: '#555' }, nf.format(maxM)),
+    svgEl('polyline', { points: mm.map((m, i) => X(i) + ',' + Y(m.total)).join(' '), fill: 'none', stroke: '#be185d', 'stroke-width': 2 }));
+  mm.forEach((m, i) => {
+    const c = svgEl('circle', { cx: X(i), cy: Y(m.total), r: 4, fill: '#be185d', stroke: '#fff', 'stroke-width': 2 });
+    const label = new Intl.DateTimeFormat(locale(), { month: 'short' }).format(new Date(m.month));
+    c.append(svgEl('title', {}, label + ': ' + m.total)); svg.append(c);
+    if (i % 2 === mm.length % 2 || i === mm.length - 1) svg.append(svgEl('text', { x: X(i), y: 162, 'font-size': 11, fill: '#555', 'text-anchor': 'middle' }, label));
+  });
+  const fbk = d.feedback || {};
+  // CSV of what's on screen
+  const csv = () => {
+    const rows = [['section', 'item', 'value', 'value 2', 'value 3', 'value 4']];
+    Object.entries(tl).forEach(([k, v]) => rows.push(['tiles', k, v]));
+    Object.entries(af).forEach(([k, v]) => rows.push(['after signing in', k, v]));
+    weeks.forEach(w => rows.push(['connections by week', w.week, w.scan, w.request, w.intro]));
+    shares.forEach(s => rows.push(['shares', s.method, s.shares, s.opened, s.connected, s.joined]));
+    (d.events || []).forEach(e => rows.push(['events', e.title, e.rsvps, e.checked_in, e.connections, e.business || '']));
+    mm.forEach(m => rows.push(['members by month', m.month, m.total]));
+    (d.help || []).forEach(x => rows.push(['help', x.slug, x.readers, x.did_after, x.not_helpful, x.anon_reads]));
+    (d.missed || []).forEach(x => rows.push(['help searches with no results', x.q, x.n]));
+    const text = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: `familiar-strangers-stats-${iso(from)}-${iso(to)}.csv` });
+    document.body.append(a); a.click(); a.remove();
+  };
+  page(h('section', { class: 'card pinned stats' },
+    h('nav', { class: 'crumbs' }, h('a', { href: '#/admin', i18n: 'admin.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'stats.heading' })),
+    h('div', { class: 'headrow' }, h('div', {}, h('h1', { i18n: 'stats.heading' }), h('p', { class: 'hint', i18n: 'stats.only_you' })),
+      h('div', { class: 'btns' },
+        sel('stats.period', [['month', t('stats.p_month')], ['last_month', t('stats.p_last_month')], ['year', t('stats.p_year')], ['all', t('stats.p_all')]], st.period, v => { st.period = v; statsView(); }),
+        sel('stats.city', [['', t('stats.all_cities')], ...(d.cities || []).map(c => [c, c])], st.city, v => { st.city = v; statsView(); }),
+        h('button', { type: 'button', class: 'btn small ghost', i18n: 'stats.csv', onclick: csv }))),
+    h('div', { class: 'stiles' },
+      tile('stats.active', tl.active, t('stats.of_members', { n: nf.format(tl.members), pct: pct(tl.active, tl.members) })),
+      tile('stats.new_members', tl.new_members, t('stats.invited', { n: tl.new_invited })),
+      tile('stats.connections', tl.connections, t('stats.by_scan', { n: tl.by_scan })),
+      tile('stats.events', tl.events, t('stats.by_businesses', { n: tl.event_businesses })),
+      tile('stats.checked_in', tl.checked_in, t('stats.from_rsvps', { n: tl.rsvps }))),
+    h('div', { class: 'sgrid' },
+      panel('stats.after_heading', t('stats.after_sub', { n: act }), h('div', { class: 'sbars' }, afterRows)),
+      panel('stats.weeks_heading', t('stats.weeks_sub', { n: tl.checked_in }),
+        h('div', { class: 'skey' }, ['scan', 'request', 'intro'].map(k => h('span', {}, h('span', { class: 'sw ' + k }), t('stats.' + k)))), weekChart)),
+    panel('stats.shares_heading', t('stats.shares_sub'),
+      h('div', { class: 'sfunnel' }, [['stats.f_shares', sum('shares'), null], ['stats.f_opened', sum('opened'), pct(sum('opened'), sum('shares'))],
+        ['stats.f_connected', sum('connected'), pct(sum('connected'), sum('opened'))], ['stats.f_joined', sum('joined'), null]].map(([k, n, p]) =>
+        h('div', {}, h('p', { class: 'label', i18n: k }), h('p', { class: 'n', text: nf.format(n) }), p ? h('p', { class: 'hint small', text: p }) : null))),
+      shares.length ? table(['stats.way', 'stats.f_shares', 'stats.f_opened', 'stats.f_connected', 'stats.f_joined', 'stats.open_to_connect'],
+        shares.map(s => h('tr', {}, h('td', { text: methodLabel(s.method) }), [s.shares, s.opened, s.connected, s.joined].map(v => h('td', { text: nf.format(v) })), h('td', {}, h('strong', { text: pct(s.connected, s.opened) })))))
+        : h('p', { class: 'hint', i18n: 'stats.none' })),
+    panel('stats.events_heading', t('stats.events_sub', { rate: pct(tl.checked_in, tl.rsvps) }),
+      (d.events || []).length ? table(['stats.event', 'stats.business', 'stats.rsvps', 'stats.checked_in', 'stats.rate', 'stats.made'],
+        d.events.map(e => h('tr', {}, h('td', {}, h('a', { href: '#/event/' + e.id, text: e.title })), h('td', { text: e.business || '—' }),
+          h('td', { text: nf.format(e.rsvps) }), h('td', { text: nf.format(e.checked_in) }), h('td', { text: pct(e.checked_in, e.rsvps) }), h('td', {}, h('strong', { text: nf.format(e.connections) }))))) : h('p', { class: 'hint', i18n: 'stats.none' })),
+    h('div', {},
+      panel('stats.members_heading', t('stats.members_sub'), svg),
+      panel('stats.help_heading', t('stats.help_sub'),
+        (d.help || []).length ? table(['stats.article', 'stats.readers', 'stats.then_did', 'stats.didnt_read', 'stats.not_helpful'],
+          d.help.map(x => h('tr', {}, h('td', {}, h('a', { href: '#/help/' + x.slug, text: x.title || x.slug })),
+            h('td', { text: nf.format(x.readers) + (x.anon_reads ? ` (+${x.anon_reads})` : '') }),
+            h('td', {}, h('strong', { text: pct(x.did_after, x.readers) })), h('td', { text: pct(x.did_without, x.not_readers) }), h('td', { text: nf.format(x.not_helpful) }))))
+          : h('p', { class: 'hint', i18n: 'stats.none' }),
+        (d.missed || []).length ? h('p', { class: 'small' }, t('stats.missed') + ' ', d.missed.map((m, i) => [i ? ', ' : null, h('strong', { text: `"${m.q}"` }), m.n > 1 ? ` ×${m.n}` : null])) : null)),
+    panel('stats.feedback_heading', null,
+      h('p', {}, t('stats.fb_line', { unread: fbk.unread || 0, bugs: fbk.bugs || 0 }), ' ', h('a', { href: '#/admin/feedback', i18n: 'stats.fb_open' })),
+      (fbk.top || []).length ? h('ol', { class: 'stop' }, fbk.top.map(x => h('li', {}, h('span', { text: x.name }), h('span', { class: 'hint', text: ' · ' + t('stats.fb_members', { n: x.members }) })))) : h('p', { class: 'hint', i18n: 'stats.none' }))));
 }
 
 // ---------- feedback: members send it, Tim reads it. Not a chat: replies go by email. ----------
@@ -2656,7 +2770,7 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'settings') return arg === 'feedback' ? yourFeedbackView() : settingsView();
   if (r === 'help') return arg ? helpArticleView(arg, route()[2]) : helpHomeView();
