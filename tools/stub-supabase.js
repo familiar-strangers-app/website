@@ -46,16 +46,39 @@ const derived = {
     return (T.introductions || []).filter(i => [i.person_a, i.person_b].includes(uid)).map(i => ({ i, other: i.person_a === uid ? i.person_b : i.person_a }))
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
-  find_events() { return []; }
+  find_events() { return []; },
+  // Cards: personal plus one per work email, each with its own code
+  my_cards() {
+    if (!S.cards) {
+      const uid = S.session && S.session.user.id, base = S.rpc.my_card_token || '00000000-0000-4000-8000-00000000000f';
+      S.cards = [{ id: 'card-p', kind: 'personal', code: base, work_email_id: null, code_changed_at: null }]
+        .concat((S.tables.work_emails || []).filter(w => w.profile_id === uid).map((w, i) => {
+          const b = (S.tables.businesses || []).find(x => x.id === w.business_id);
+          return { id: 'card-w' + i, kind: 'work', code: '00000000-0000-4000-8000-0000000001' + String(i).padStart(2, '0'), work_email_id: w.id, title: w.title, business: b && b.name, code_changed_at: null };
+        }));
+    }
+    return S.cards;
+  },
+  new_card_codes(a) {
+    derived.my_cards();
+    S.cards.forEach(c => { if ((a.p_cards || []).includes(c.id)) { c.code = '00000000-0000-4000-8000-' + String(Math.floor(Math.random() * 1e12)).padStart(12, '0'); c.code_changed_at = new Date().toISOString(); } });
+    return S.cards;
+  },
+  open_card() { return S.rpc.public_card ?? null; },
+  my_delete_check() { return { only_admin: [], events_lost: 0 }; },
+  set_account_deleting(a) { return a.p_on ? new Date().toISOString() : null; },
+  record_share() { return null; }
 };
 export function createClient() {
   return {
     auth: {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
       onAuthStateChange: () => ({ data: { subscription: {} } }),
-      signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({})
+      signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({}),
+      updateUser: (u) => { (window.__writes = window.__writes || []).push({ table: 'auth', op: 'updateUser', r: u }); return Promise.resolve({ data: {}, error: null }); }
     },
     from: q,
+    functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0) { window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);

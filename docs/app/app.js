@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261204005206';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204005206';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204013053';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204013053';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204005206';
-import { placePicker } from './places.js?v=20261204005206';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204005206';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204005206';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204013053';
+import { placePicker } from './places.js?v=20261204013053';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204013053';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204013053';
 
 const app = document.getElementById('app');
 let session = null;
@@ -13,7 +13,7 @@ let priv = null;    // my private details
 let isAdmin = false;
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,aka,avatar_path,card_photo,interests,host_interest,share_interest,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
 
 const route = () => (location.hash.replace(/^#\/?/, '') || 'card').split('/');
 
@@ -68,6 +68,8 @@ function sidebar() {
       item('nav.events', 'events', '◷'), item('nav.businesses', 'businesses', '⌂'),
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
+      h('a', { href: '#/settings', class: 'nav-item small' + (r === 'settings' ? ' on' : ''), onclick: closeDrawer },
+        h('span', { class: 'glyph', 'aria-hidden': 'true', text: '⚙' }), h('span', { i18n: 'nav.settings' })),
       h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }), legalLinks()));
 }
 
@@ -163,10 +165,9 @@ function waitingView() {
 // ---------- profile: your card on top, the rest of your profile under it ----------
 async function profileReadView() {
   const p = me, pv = priv || {};
-  const { data: token, error } = await sb.rpc('my_card_token');
-  if (error) return fail(error);
   const face = cardFace();
-  const url = cardUrl(me.handle, token, face ? face.id : null);
+  const card = await cardOrRetry(face, profileReadView); if (!card) return;
+  const url = profileQrLink(card);
   const line = (labelKey, value) => kv(labelKey, value);
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v).map(([k, v]) => `${t('channel.' + k)}: ${v}`).join(' · ');
   const shows = pv.card_shows || {};
@@ -201,6 +202,8 @@ async function profileReadView() {
       h('p', { i18n: p.auto_accept ? 'profile.auto_on' : 'profile.auto_off' }),
       h('p', { i18n: p.searchable ? 'profile.search_on' : 'profile.search_off' }),
       p.avatar_path ? h('p', { i18n: p.card_photo ? 'profile.card_photo_on' : 'profile.card_photo_off' }) : null,
+      h('p', { i18n: p.pass_on ? 'settings.pass_on_on' : 'settings.pass_on_off' }),
+      h('p', {}, h('a', { href: '#/settings', i18n: 'settings.change_link' })),
       (p.interests || []).length || p.host_interest || p.share_interest ? [h('h2', { i18n: 'profile.into' }),
         line('profile.host_q', p.host_interest && t('admin.host_' + p.host_interest)),
         line('profile.share_q', p.share_interest && t('profile.share_' + p.share_interest)),
@@ -285,13 +288,13 @@ function profileView(first) {
       city: f.city.value.trim() || null, roles: f.roles.value.trim() || null,
       company: f.company.value.trim() || null, linkedin: f.linkedin.value.trim() || null,
       about: Object.fromEntries(ABOUT.map(k => [k, about[k].value.trim()]).filter(([, v]) => v)),
-      auto_accept: auto.checked, searchable: findable.checked, locale: locale(),
+      auto_accept: auto.checked, locale: locale(),
       interests: Object.entries(topicBoxes).filter(([, b]) => b.checked).map(([k]) => k),
       host_interest: picked(hostR), share_interest: picked(shareR)
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    row.card_photo = cardPhoto.checked;
+    if (first) { row.searchable = findable.checked; row.card_photo = cardPhoto.checked; }   // after setup these are in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
     // An update must not send the id: members can't change it, so the database refuses the whole save
     const q = me ? sb.from('profiles').update(Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id'))).eq('id', me.id) : sb.from('profiles').insert(row);
@@ -316,7 +319,7 @@ function profileView(first) {
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
     first ? h('p', { class: 'hint' }, t('legal.agree') + ' ', h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms_lower' }), '.') : null,
     prefillNote,
-    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' }))),
+    h('div', { class: 'photo-edit' }, h('h2', { i18n: 'profile.photo' }), photo, first ? h('label', { class: 'ch' }, cardPhoto, h('span', { i18n: 'profile.card_photo' })) : null),
     h('div', { class: 'row' }, field('profile.first_name', f.first_name), field('profile.last_name', f.last_name)),
     field('profile.aka', f.aka, 'profile.aka_hint'),
     field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
@@ -333,7 +336,7 @@ function profileView(first) {
     check('profile.card_email', shows.email), check('profile.card_work_email', shows.work_email), check('profile.card_channels', shows.channels),
     h('h2', { i18n: 'profile.connections' }),
     check('profile.auto_accept', auto),
-    check('profile.searchable', findable), h('p', { class: 'hint', i18n: 'profile.searchable_hint' }),
+    first ? [check('profile.searchable', findable), h('p', { class: 'hint', i18n: 'profile.searchable_hint' })] : h('p', { class: 'hint' }, t('settings.privacy_moved') + ' ', h('a', { href: '#/settings', i18n: 'nav.settings' })),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.into' }),
     h('p', { class: 'f' }, h('span', { i18n: 'profile.host_q' })),
@@ -349,7 +352,7 @@ function profileView(first) {
     err,
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
       first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
-  page(form, first ? null : newCodeSection());
+  page(form);
 }
 
 function doneView() {
@@ -403,16 +406,20 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('hashchange', () => { if (!/^#\/(card|b\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
 // The share tools under a shown card: copy link, send, save the QR, print
-function shareTools(url, title, canvas, fileName, printKey) {
+// linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
+function shareTools(url, title, canvas, fileName, printKey, linkFor) {
+  const link = method => linkFor ? linkFor(method) : url;
+  const shown = h('span', { class: 'url', text: url });
   const copy = h('button', { type: 'button', class: 'copy' }, icon('copy', 16), h('span', { i18n: 'card.copy_link' }));
-  copy.onclick = async () => { try { await navigator.clipboard.writeText(url); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', url); } };
+  copy.onclick = async () => { const u = link('copy'); shown.textContent = u; try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
+  const redraw = u => { if (linkFor) QRCode.toCanvas(canvas, u, { width: canvas.width, margin: 1, color: { dark: '#111111', light: '#ffffff' } }); };
   const act = (ic, key, fn) => h('button', { type: 'button', class: 'act', onclick: fn }, icon(ic, 20), h('span', { i18n: key }));
   return [
-    h('div', { class: 'linkbox' }, h('span', { class: 'url', text: url }), copy),
+    h('div', { class: 'linkbox' }, shown, copy),
     h('div', { class: 'acts' },
-      act('share', 'card.send', async () => { if (navigator.share) { try { await navigator.share({ title, url }); } catch (e) {} } else copy.click(); }),
-      act('download', 'card.save_qr', () => { const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); }),
-      act('print', printKey, () => window.print()))];
+      act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }),
+      act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); }),
+      act('print', printKey, () => { redraw(link('print')); window.print(); }))];
 }
 function showFrame(closeHref, label, ...kids) {
   closeDrawer();
@@ -427,10 +434,9 @@ function showFrame(closeHref, label, ...kids) {
 }
 
 async function cardView() {
-  const { data: token, error } = await sb.rpc('my_card_token');
-  if (error) return fail(error);
   const face = cardFace();
-  const url = cardUrl(me.handle, token, face ? face.id : null);
+  const card = await cardOrRetry(face, cardView); if (!card) return;
+  const url = shareLink(card, 'show');
   const canvas = qrCanvas(url, 240);
   showFrame('#/profile', t('card.showing'),
     faceTabs(face, cardView),
@@ -441,18 +447,40 @@ async function cardView() {
           h('p', { class: 'handle', text: '@' + me.handle }), cardLines(face))),
       canvas,
       h('p', { class: 'typed small', i18n: 'card.scan' })),
-    shareTools(url, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print'));
+    shareTools(url, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => shareLink(card, method)));
 }
 
-// Making a new code stops old links working, so it sits out of the way at the bottom of Edit profile
-function newCodeSection() {
-  return h('section', { class: 'card pinned newcode' },
-    h('h2', { class: 'first', i18n: 'card.links_heading' }),
-    h('p', { class: 'hint', i18n: 'card.new_code_warning' }),
-    h('button', { type: 'button', class: 'btn small danger', onclick: async () => {
-      if (!confirm(t('card.new_code_confirm'))) return;
-      const { error } = await sb.rpc('new_card_token'); if (error) return fail(error);
-      flash(t('card.new_code_done')); } }, icon('reset', 16), h('span', { i18n: 'card.new_code' })));
+// Your cards: personal, plus one per work email. Each has its own code; making a new one only stops that card's old link.
+let myCards = null;
+async function loadMyCards(force) {
+  if (myCards && !force) return myCards;
+  for (let i = 0; i < 3; i++) {   // retry, so a slow connection never looks like a missing card
+    const { data, error } = await sb.rpc('my_cards');
+    if (!error && data) { myCards = data; return myCards; }
+    await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  return null;
+}
+const cardFor = face => (myCards || []).find(c => face ? c.work_email_id === face.id : c.kind === 'personal') || null;
+async function cardOrRetry(face, again) {
+  await loadMyCards();
+  const card = cardFor(face) || (await loadMyCards(true), cardFor(face));
+  if (!card) page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'card.load_failed' }),
+    h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => again() })));
+  return card;
+}
+// Each share gets its own tag, recorded in the background. A link works whether or not the record saves.
+function recordShare(card, method, tag) {
+  const go = n => sb.rpc('record_share', { p_card: card.id, p_method: method, p_tag: tag })
+    .then(({ error }) => { if (error && n) setTimeout(() => go(n - 1), 1500); });
+  go(1);
+}
+function shareLink(card, method) { const tag = newTag(); recordShare(card, method, tag); return cardUrl(me.handle, card.code, null, tag); }
+// The QR on your profile page keeps one tag per card while the app is open
+const profileTags = {};
+function profileQrLink(card) {
+  if (!profileTags[card.id]) { profileTags[card.id] = newTag(); recordShare(card, 'show', profileTags[card.id]); }
+  return cardUrl(me.handle, card.code, null, profileTags[card.id]);
 }
 
 // Line icons, drawn in the text colour
@@ -2062,6 +2090,142 @@ async function adminView(filter) {
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
 
+// ---------- settings: account, privacy, card links, delete ----------
+const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
+
+async function settingsView() {
+  // Account: sign-in email (Supabase sends a confirmation link) and language
+  const email = (session.user && session.user.email) || '';
+  const newEmail = h('input', { type: 'email', autocomplete: 'email', required: true, value: email });
+  const emailNote = h('p', { class: 'hint', role: 'status' });
+  const emailForm = h('form', { class: 'emailform', onsubmit: async e => {
+    e.preventDefault(); emailNote.textContent = '';
+    const v = newEmail.value.trim();
+    if (!v || v.toLowerCase() === email.toLowerCase()) return;
+    const btn = emailForm.querySelector('button'); btn.disabled = true;
+    const { error } = await sb.auth.updateUser({ email: v }, { emailRedirectTo: location.origin + location.pathname });
+    btn.disabled = false;
+    if (error) { emailNote.textContent = /already|registered|exists/i.test(error.message || '') ? t('settings.email_taken') : t('common.error'); return; }
+    emailNote.textContent = t('settings.email_sent', { email: v });
+  } }, field('settings.email', newEmail, 'settings.email_hint'), h('button', { class: 'btn small', type: 'submit', i18n: 'settings.email_change' }), emailNote);
+
+  // Privacy: each switch saves straight away
+  const toggle = (col, labelKey, hintKey) => {
+    const box = h('input', { type: 'checkbox', checked: !!me[col], name: col });
+    box.onchange = async () => {
+      box.disabled = true;
+      const { error } = await sb.from('profiles').update({ [col]: box.checked }).eq('id', me.id);
+      box.disabled = false;
+      if (error) { box.checked = !box.checked; return fail(error); }
+      me[col] = box.checked; flash(t('common.saved'));
+    };
+    return [h('label', { class: 'ch' }, box, h('span', { i18n: labelKey })), hintKey ? h('p', { class: 'hint', i18n: hintKey }) : null];
+  };
+
+  // Card links: new codes for one card, several or all
+  const links = h('div');
+  const drawLinks = cards => {
+    if (!cards) { links.replaceChildren(h('p', { class: 'typed', i18n: 'card.load_failed' }), h('button', { class: 'btn small', i18n: 'common.try_again', onclick: async () => drawLinks(await loadMyCards(true)) })); return; }
+    const name = c => c.kind === 'personal' ? t('card.face_personal') : (c.business || (myWork.find(w => w.id === c.work_email_id) || {}).email || t('settings.work_card'));
+    const rows = cards.map(c => ({ c, box: h('input', { type: 'checkbox', value: c.id }) }));
+    const all = h('input', { type: 'checkbox', class: 'allcards' });
+    all.onchange = () => rows.forEach(r => { r.box.checked = all.checked; });
+    rows.forEach(r => { r.box.onchange = () => { all.checked = rows.every(x => x.box.checked); }; });
+    const note = h('p', { class: 'error', role: 'alert' });
+    const ask = h('div', { class: 'confirmbox', hidden: true });
+    const make = h('button', { type: 'button', class: 'btn small danger', onclick: () => {
+      note.textContent = '';
+      const chosen = rows.filter(r => r.box.checked).map(r => r.c);
+      if (!chosen.length) { note.textContent = t('settings.pick_cards'); return; }
+      make.hidden = true; ask.hidden = false;
+      ask.replaceChildren(...[
+        h('p', { class: 'typed', text: t('settings.codes_confirm', { cards: chosen.map(name).join(', ') }) }),
+        chosen.length < rows.length ? h('p', { class: 'hint', i18n: 'settings.codes_others' }) : null,
+        h('div', { class: 'btns' },
+          h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.codes_yes', onclick: async e => {
+            e.target.disabled = true;
+            const { data, error } = await sb.rpc('new_card_codes', { p_cards: chosen.map(c => c.id) });
+            if (error) { e.target.disabled = false; return fail(error); }
+            myCards = data; chosen.forEach(c => { delete profileTags[c.id]; });
+            flash(t('settings.codes_done'), 'ok'); drawLinks(myCards); } }),
+          h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { ask.hidden = true; make.hidden = false; } }))].filter(Boolean));
+    } }, icon('reset', 16), h('span', { i18n: 'settings.make_codes' }));
+    links.replaceChildren(...[
+      h('p', { class: 'hint', i18n: 'settings.links_intro' }),
+      h('p', { class: 'f' }, h('span', { i18n: 'settings.links_for' })),
+      rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
+      rows.map(r => h('label', { class: 'ch' + (rows.length > 1 ? ' indent' : '') }, r.box, h('span', {}, name(r.c),
+        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayText(r.c.code_changed_at) }) }) : null))),
+      note, make, ask].flat().filter(Boolean));
+  };
+  drawLinks(await loadMyCards(true));
+
+  // Delete: hide for 30 days (the default), or delete now
+  const del = h('div');
+  const openDelete = async () => {
+    const { data: chk } = await sb.rpc('my_delete_check');
+    const radio = v => h('input', { type: 'radio', name: 'how', value: v, checked: v === 'hide' });
+    const hide = radio('hide'), now = radio('now');
+    const admins = (chk && chk.only_admin) || [], lost = (chk && chk.events_lost) || 0;
+    del.replaceChildren(h('div', { class: 'confirmbox' },
+      admins.length ? h('p', { class: 'error', text: t('settings.delete_only_admin', { names: admins.map(b => b.name).join(', ') }) }) : null,
+      lost ? h('p', { class: 'error', text: t('settings.delete_events', { count: lost }) }) : null,
+      h('label', { class: 'ch' }, hide, h('span', { i18n: 'settings.delete_hide' })),
+      h('label', { class: 'ch' }, now, h('span', { i18n: 'settings.delete_now' })),
+      h('div', { class: 'btns' },
+        h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_confirm', onclick: async e => {
+          if (now.checked) return deleteAccountNow(e.target);
+          e.target.disabled = true;
+          const { data, error } = await sb.rpc('set_account_deleting', { p_on: true });
+          if (error) { e.target.disabled = false; return fail(error); }
+          me.deleting_at = data || new Date().toISOString(); render(); } }),
+        h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => drawDelete() }))));
+  };
+  const drawDelete = () => del.replaceChildren(h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_button', onclick: openDelete }));
+  drawDelete();
+
+  page(
+    h('section', { class: 'card pinned settings' },
+      h('h1', { i18n: 'settings.heading' }),
+      h('h2', { i18n: 'settings.account' }), emailForm,
+      h('div', { class: 'f' }, h('span', { i18n: 'lang.label' }), langPicker()),
+      h('hr', { class: 'rule' }),
+      h('h2', { i18n: 'settings.privacy' }),
+      toggle('searchable', 'profile.searchable', 'profile.searchable_hint'),
+      toggle('pass_on', 'settings.pass_on', 'settings.pass_on_hint'),
+      toggle('card_photo', 'profile.card_photo', me.avatar_path ? null : 'settings.no_photo_yet'),
+      h('hr', { class: 'rule' }),
+      h('h2', { i18n: 'settings.links' }), links),
+    h('section', { class: 'card pinned' },
+      h('h2', { class: 'first', i18n: 'settings.delete_heading' }),
+      h('p', { class: 'hint', i18n: 'settings.delete_intro' }), del));
+}
+
+async function deleteAccountNow(btn) {
+  btn.disabled = true;
+  const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
+  if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
+  flash(t('settings.deleted'));
+  try { ['fs_face', 'fs_pending_card', 'fs_return'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  await sb.auth.signOut();
+}
+
+// Shown instead of everything else while an account is hidden and waiting to be deleted
+function deletingView() {
+  closeDrawer();
+  const until = new Date(new Date(me.deleting_at).getTime() + 30 * 864e5);
+  app.replaceChildren(header(), h('main', { class: 'wrap' }, h('section', { class: 'card pinned' },
+    h('h1', { i18n: 'settings.deleting_heading' }),
+    h('p', { class: 'typed', text: t('settings.deleting_body', { date: dayText(until) }) }),
+    h('div', { class: 'btns' },
+      h('button', { class: 'btn', i18n: 'settings.keep', onclick: async e => {
+        e.target.disabled = true;
+        const { error } = await sb.rpc('set_account_deleting', { p_on: false });
+        if (error) { e.target.disabled = false; return fail(error); }
+        me.deleting_at = null; flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
+      h('button', { class: 'btn ghost danger', i18n: 'settings.delete_now_button', onclick: e => { if (confirm(t('settings.delete_now'))) deleteAccountNow(e.target); } })))));
+}
+
 // ---------- boot ----------
 async function loadMe() {
   const uid = session.user.id;
@@ -2069,7 +2233,7 @@ async function loadMe() {
     sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
   if (r1.error) throw r1.error;
-  me = r1.data; priv = r2.data;
+  me = r1.data; priv = r2.data; myCards = null;
   if (me) { const [{ data: adm }] = await Promise.all([sb.rpc('am_i_admin'), loadMyWork()]); isAdmin = !!adm; }
 }
 
@@ -2077,10 +2241,11 @@ async function finishPendingScan() {
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
   if (!pending || !me) return;
-  let res = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
+  const args = { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null, p_tag: pending.t || null };
+  let res = await sb.rpc('connect_by_card', args);
   if (res.error && !/own card|card not found/.test(res.error.message || '')) {   // a blip: wait and try again
     await new Promise(r => setTimeout(r, 1500));
-    res = await sb.rpc('connect_by_card', { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null });
+    res = await sb.rpc('connect_by_card', args);
   }
   if (!res.error) { localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
   if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
@@ -2103,6 +2268,7 @@ async function render() {
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();
   }
+  if (me.deleting_at) return deletingView();
   const [r, arg] = route();
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
   if (r === 'm' && arg) return memberView(arg);
@@ -2119,6 +2285,7 @@ async function render() {
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
   if (r === 'admin') return adminView(arg);
   if (r === 'card') return cardView();
+  if (r === 'settings') return settingsView();
   return profileReadView();
 }
 

@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261204005206';
+import { t } from './i18n.js?v=20261204013053';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -107,10 +107,16 @@ export function downloadVcard(p) {
   document.body.append(a); a.click(); a.remove();
 }
 
-export function cardUrl(handle, token, face) {
+// A card link: the card's own code finds it; the handle is only for show. `tag` says which share it came from.
+export function cardUrl(handle, code, face, tag) {
   const u = new URL('card.html', location.href);
-  const q = { h: handle, k: token }; if (face) q.f = face;
+  const q = { h: handle, k: code }; if (face) q.f = face; if (tag) q.t = tag;
   u.search = new URLSearchParams(q).toString();
   u.hash = '';
   return u.toString();
+}
+// A random share tag: 10 letters and digits
+export function newTag() {
+  const a = 'abcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(10));
+  return Array.from(b, x => a[x % 36]).join('');
 }

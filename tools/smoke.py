@@ -46,7 +46,7 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
 for m in re.finditer(r"\.rpc\('(\w+)'", src): rpcs.add(m.group(1))
 # saves the parser can't see because the row is built first
 EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
-         ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
+         ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
          ('conversations', 'INSERT'): 'owner body happened_on event_id log_event_id', ('conversations', 'UPDATE'): 'body happened_on event_id log_event_id updated_at',
          ('conversation_links', 'INSERT'): 'conversation_id owner kind target',
          ('events', 'INSERT'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners',

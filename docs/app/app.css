@@ -411,3 +411,9 @@ h2.first{margin-top:0}
 /* Show more under paged lists */
 .btn.more { display: block; margin: 14px 0 6px; }
 .btn.more[hidden] { display: none; }
+/* settings */
+.confirmbox{border:2px solid var(--ink);background:#fff7fa;padding:12px 14px;margin:10px 0}
+.confirmbox .btns{margin-top:10px}
+.ch.indent{padding-left:22px}
+.emailform .btn{margin-top:-8px}
+.side-foot .nav-item.small{padding:6px 10px;font-size:14px;margin-left:-10px}
