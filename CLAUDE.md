@@ -31,6 +31,16 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
    - Tone is plain, relaxed and direct, not salesy. Use sentence case for headings.
 6. **Pushing:** push to `main` when Tim asks to build or publish. He wants every change tested first.
 
+## Working fast without breaking things
+Agreed with Tim, Dec 2026, while there are few members:
+- **Database changes are live the moment they're applied,** so each one still gets a rolled-back test first (`do $wrap$ … raise exception 'TEST …' $wrap$`). Never skip this.
+- **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching (`python3 tools/<name>_check.py`); run `stamp.py`, the full `check.sh` and the smoke test once, just before the push.
+- **One push per batch,** with one changelog entry and the support page updates together.
+- **After a push,** check the live check's file and database steps, then carry on. The browser step takes about 14 minutes, so don't wait on it; look at the result later, and Tim gets an email if it fails.
+- **Testing as a stranger in SQL:** clear the claims first (`set_config('request.jwt.claims', '{"role":"anon"}', true)` then `set local role anon`). `set local role anon` alone still leaves `auth.uid()` as whoever was set before.
+- **Grants:** some tables had table-wide grants from before the column-grant rule (anon SELECT on `events` and authenticated UPDATE on `businesses` were swapped for column lists in Dec 2026). A column `revoke` does nothing while a table-wide grant exists, so check `information_schema.role_table_grants` first.
+- Ask Tim before building only when a choice is his to make (wording he'll see, privacy, what members can do). Pick sensible defaults for the rest and list them in the changelog's "Decided".
+
 ## Docs and changelog
 The background doc, changelog, wireframes and public support center live in Tim's Obsidian vault on his Mac: `~/HD docs/Obsidian Vault/Familiar Strangers` (`Changelog.md`, `Background.md`, `App/`, `Website/`, `Support center/`). They're kept out of this repo because the repo is public.
 - After any meaningful change, add an entry to the top of `Changelog.md` with three headings: built, decided, bugs (with the cause).
@@ -77,5 +87,8 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
      - A public event page anyone can open without signing in. It shows the area only; the exact address appears after RSVP. Buttons: Sign in to RSVP, Add to my calendar, Join Familiar Strangers. The event QR and links point at it.
      - Per-event Look settings stored with the event: poster layout (beside, black band, or full poster underneath; the default comes from the poster's shape). With no poster, our template: pink with our logo for Familiar Strangers events; other hosts pick a background (black, white or their colour as hex), a highlight (black, white or their colour), and logo shown or hidden.
      - The event page, event card, saved image and printed poster all follow the same Look.
-  6. support@familiarstrangers.org: the Google Workspace alias exists (Dec 2026). Connect it to the feedback inbox once that is built.
+     - **Database side live** (`event_look_public_page.sql`): `events.look` and `poster_line` (also on `event_series`, copied to every night), `businesses.is_house` (our own businesses, set by Tim only), and `public_event(p_id)` (anyone can call it). The street address comes back only to someone who RSVPed going or maybe, or who manages the event. Strangers can no longer read `address`, `lat` or `lng` straight from `events`.
+     - Tim's decisions (4 Dec): members-only events show strangers a short page (title, date, host, area, poster, Sign in and Join; no description, no one who's going). The pink template is for events hosted by a business with `is_house` (Familiar Strangers and its city pages); our events can also pick black. The short line on the template comes from a new optional "Poster line" field (up to 120 characters, left out if empty).
+     - Still to build: the page (`/app/event.html?id=`, like `business.html`), the Look section in the event form, and one shared renderer used by the event page, the show-and-share card, Save image and Print poster. Then point the event QR and links at the public page. The old `#/event/<id>` links must keep working.
+  6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
