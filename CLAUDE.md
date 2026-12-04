@@ -56,4 +56,14 @@ The background doc, changelog, wireframes and public support center live in Tim'
 - **Before a few hundred members:**
   - Cap or group the network web.
   - Send reminder emails in batches.
-- **Decided but not built:** the enterprise team book plus owner and coordinator roles, a real settings page (change email, delete account), and Stripe plans (Free, Connector $15, Business $50, Enterprise).
+- **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Usage tracking and in-app support plan.md`):
+  1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`card_codes_and_shares.sql`, `account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). The app side is next.
+  2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=`.
+  3. The activity log.
+  4. Admin stats, an in-app help center and a feedback inbox (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
+     - Feedback is linked to the member who sent it.
+     - Tags rank the most-requested features by number of members.
+     - Replies go by email, never as a chat in the app.
+     - A member sees "Tim read your feedback" only after Tim marks it read.
+  5. support@familiarstrangers.org: a plain Google Workspace alias first, connected to the feedback inbox later.
+- **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
