@@ -96,6 +96,6 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
        - `eventUrl(id)` in `app.js` makes the public link; the show card, QR, Save image and Print poster use it. Signed out, `#/event/<uuid>` redirects to `event.html?id=`.
        - Members also had a table-wide INSERT on `businesses` (so they could set `is_house`); swapped for a column list (`businesses_insert_columns`, noted at the end of `event_look_public_page.sql`).
        - Tests: `tools/eventpage_check.py`; `critical_check.py`, `live_check.mjs` and `live_browser.mjs` cover the public page.
-     - **Next (Tim, 4 Dec): members must RSVP before they see the street address too.** Not built. Members still read `address`, `lat`, `lng` straight from `events` (and `event_series`). Plan: column grants without those for `authenticated`, an RPC that returns them to RSVPed members and managers, and update every `select('*')` on events, the events map (pins need lat/lng; city level or only your RSVPed events) and the edit form.
+     - Members still see the street address in the app without RSVPing. Tim decided (4 Dec) that's fine; don't build the members-RSVP-first version unless he asks.
   6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
