@@ -1,12 +1,13 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204064241';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204064241';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261204064241';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204064241';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204080042';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204080042';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261204080042';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204080042';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204064241';
-import { placePicker } from './places.js?v=20261204064241';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204064241';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204064241';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204080042';
+import { placePicker } from './places.js?v=20261204080042';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS } from './poster.js?v=20261204080042';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204080042';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204080042';
 
 const app = document.getElementById('app');
 let session = null;
@@ -412,7 +413,7 @@ window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card|
 
 // The share tools under a shown card: copy link, send, save the QR (or an image), print
 // linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
-// saveAs { key, fn } swaps Save QR for another save button (an event's Save image).
+// saveAs { key, fn, print } swaps Save QR for another save button (an event's Save image), and print for its own Print poster.
 function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what, saveAs) {
   acts = acts || ['send', 'save_qr', 'print'];
   const link = method => { track('share_' + method, what); return linkFor ? linkFor(method) : url; };
@@ -427,7 +428,7 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
         : act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); })) : null,
-      acts.includes('print') ? act('print', printKey, () => { redraw(link('print')); window.print(); }) : null)];
+      acts.includes('print') ? act('print', printKey, () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } redraw(link('print')); window.print(); }) : null)];
 }
 function showFrame(closeHref, label, ...kids) {
   closeDrawer();
@@ -1068,7 +1069,7 @@ async function seriesView(id) {
   const { data: s, error } = await sb.from('event_series').select('*').eq('id', id).single();
   if (error) return fail(error);
   const [{ data: b }, { data: mem }, { data: count }] = await Promise.all([
-    sb.from('businesses').select('id,name,handle').eq('id', s.business_id).single(),
+    hostBusiness(s.business_id).then(data => ({ data })),
     sb.from('business_members').select('role').eq('business_id', s.business_id).eq('profile_id', me.id),
     sb.rpc('series_regular_count', { p: id })]);
   const canEdit = s.host_id === me.id || (mem || []).some(m => m.role === 'admin');
@@ -1094,6 +1095,7 @@ async function seriesView(id) {
   const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: { venue_business_id: s.venue_business_id, lat: s.lat, lng: s.lng } });
   const poster = imageField({ label: 'events.poster', path: s.poster_path, mode: 'fit', max: 1800, shape: 'poster', hint: 'events.poster_hint' });
   const partners = partnersEditor(s.partners, findBusiness);
+  const look = lookEditor(s.look, s.poster_line, poster, b, () => ({ title: f.title.value.trim() || '…', starts_at: new Date(f.starts_on.value + 'T' + (f.start.value || '19:00')).toISOString(), timezone: null, venue: f.venue.value.trim(), city: f.city.value.trim() }));
   const toMin = v => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'series.edit' }),
     h('p', { class: 'hint' }, h('a', { href: '#/b/' + b.handle, text: b.name }), ' · ', seriesLine(s), ' · ', t('series.regulars', { count: count || 0 })),
@@ -1106,7 +1108,7 @@ async function seriesView(id) {
         title: f.title.value.trim(), description: f.description.value.trim() || null, starts_on: f.starts_on.value,
         start_time: f.start.value, duration_minutes: Math.max(15, dur), every_weeks: Number(f.every.value), ends_on: f.until.value || null,
         venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-        visibility: f.visibility.value, links: links.value(), ...place.value(), ...media }).eq('id', id);
+        visibility: f.visibility.value, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id);
       if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
     } }, field('events.title', f.title), field('events.description', f.description),
       h('div', { class: 'row' }, field('series.first_night', f.starts_on), field('series.repeats', f.every)),
@@ -1115,7 +1117,7 @@ async function seriesView(id) {
       place,
       h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
       field('events.address', f.address), links, field('events.visibility', f.visibility),
-      h('hr', { class: 'rule' }), poster, h('hr', { class: 'rule' }), partners,
+      h('hr', { class: 'rule' }), poster, look, h('hr', { class: 'rule' }), partners,
       h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'btn ghost', i18n: 'series.end', onclick: async () => {
           if (!confirm(t('series.end_confirm'))) return;
@@ -1624,7 +1626,74 @@ async function eventsView() {
     hasAny ? h('div', { class: 'f topsearch' }, q) : null, none, found, sections));
 }
 
-function eventForm(ev, onSaved) {
+// The Look section of the event and series forms.
+// With a poster: the layout, picked from the poster's shape until the host changes it.
+// With no poster: our pink or black for our own businesses; for everyone else a background, a highlight, their colour and their logo.
+function lookEditor(initial, posterLine, poster, biz, sample) {
+  const look = initial && typeof initial === 'object' ? initial : {};
+  const house = !!(biz && biz.is_house);
+  let touched = LAYOUTS.includes(look.layout);
+  const opt = (v, key, cur) => h('option', { value: v, i18n: key, selected: v === cur });
+  const kind = (v, d) => v === 'black' || v === 'white' ? v : /^#[0-9a-f]{6}$/i.test(v || '') ? 'colour' : d;
+  const layout = h('select', {}, LAYOUTS.map(l => opt(l, 'look.layout_' + l, look.layout || 'band')));
+  layout.addEventListener('change', () => { touched = true; });
+  const ours = h('select', {}, opt('pink', 'look.pink', look.bg === 'black' ? 'black' : 'pink'), opt('black', 'look.black', look.bg === 'black' ? 'black' : 'pink'));
+  const bgK = kind(look.bg, 'white'), hiK = kind(look.hi, 'black');
+  const bg = h('select', {}, ['black', 'white', 'colour'].map(v => opt(v, 'look.' + v, bgK)));
+  const hi = h('select', {}, ['black', 'white', 'colour'].map(v => opt(v, 'look.' + v, hiK)));
+  const colour = h('input', { type: 'color', value: [look.bg, look.hi].find(v => /^#[0-9a-f]{6}$/i.test(v || '')) || '#2563eb' });
+  const logo = h('input', { type: 'checkbox', checked: look.logo !== false });
+  const line = h('input', { maxlength: 120, value: posterLine || '' });
+  const prev = h('div', { class: 'lookprev', 'aria-hidden': 'true' });
+  const colourRow = field('look.colour', colour), logoRow = biz ? h('label', { class: 'ch' }, logo, h('span', { i18n: 'look.show_logo' })) : null;
+  const layoutRow = field('look.layout', layout);
+  const noPoster = h('div', {}, h('p', { class: 'label', i18n: 'look.no_poster' }),
+    house ? field('look.ours', ours) : [h('div', { class: 'row' }, field('look.background', bg), field('look.highlight', hi)), colourRow, logoRow], prev);
+  const value = () => {
+    const out = {};
+    if (touched) out.layout = layout.value;
+    if (house) out.bg = ours.value;
+    else { const pick = sel => sel.value === 'colour' ? colour.value.toLowerCase() : sel.value; out.bg = pick(bg); out.hi = pick(hi); out.logo = logo.checked; }
+    return { look: out, poster_line: line.value.trim() || null };
+  };
+  let timer = null;
+  const redraw = () => { clearTimeout(timer); timer = setTimeout(async () => {
+    if (noPoster.hidden) return;
+    const v = value();
+    try { const c = await drawEvent({ ev: Object.assign(sample(), { look: v.look, poster_line: v.poster_line, poster_path: null }), host: eventHost(biz), house, url: location.origin + '/' }, { width: 180, scale: 2 });
+      prev.replaceChildren(c); } catch (e) {}
+  }, 150); };
+  const sync = () => {
+    const has = poster.has();
+    layoutRow.hidden = !has; noPoster.hidden = has;
+    colourRow.hidden = house || (bg.value !== 'colour' && hi.value !== 'colour');
+    redraw();
+  };
+  // until the host picks a layout, follow the poster's shape
+  const fromShape = () => { const u = poster.currentUrl(); if (!u || touched) return;
+    const i = new Image(); i.onload = () => { if (!touched) layout.value = layoutFor(i.naturalWidth, i.naturalHeight); }; i.src = u; };
+  poster.addEventListener('imgchange', () => { fromShape(); sync(); });
+  [ours, bg, hi, colour, logo, line].forEach(el => el.addEventListener(el.type === 'color' || el.tagName === 'INPUT' && el.type !== 'checkbox' ? 'input' : 'change', sync));
+  const el = h('div', { class: 'lookbox' }, h('h2', { i18n: 'look.heading' }), layoutRow, noPoster, field('events.poster_line', line, 'events.poster_line_hint'));
+  el.value = value;
+  el.redraw = redraw;
+  fromShape(); sync();
+  return el;
+}
+// Who an event is from, for the poster: the business (its logo, or its parent's) or the person
+function eventHost(biz, person) {
+  if (biz) return { name: biz.name, handle: biz.handle, logo_path: biz.logo_path || biz.parent_logo || null, business: true };
+  return person ? { name: fullName(person), handle: person.handle, business: false } : null;
+}
+async function hostBusiness(id) {
+  if (!id) return null;
+  const { data: b } = await sb.from('businesses').select('id,name,handle,logo_path,is_house,parent_id').eq('id', id).maybeSingle();
+  if (b && !b.logo_path && b.parent_id) { const { data: pb } = await sb.from('businesses').select('logo_path').eq('id', b.parent_id).maybeSingle(); b.parent_logo = pb && pb.logo_path; }
+  return b;
+}
+const eventUrl = id => new URL('event.html?id=' + id, location.href).href;
+
+function eventForm(ev, onSaved, biz) {
   const start = ev && ev.starts_at ? new Date(ev.starts_at) : (() => { const d = new Date(Date.now() + 7 * 864e5); d.setHours(19, 0, 0, 0); return d; })();
   const end = ev && ev.ends_at ? new Date(ev.ends_at) : new Date(start.getTime() + 3 * 3600e3);
   const f = {
@@ -1643,6 +1712,8 @@ function eventForm(ev, onSaved) {
   const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: ev ? { venue_business_id: ev.venue_business_id, lat: ev.lat, lng: ev.lng } : null });
   const poster = imageField({ label: 'events.poster', path: ev && ev.poster_path, mode: 'fit', max: 1800, shape: 'poster', hint: 'events.poster_hint' });
   const partners = partnersEditor(ev && ev.partners, findBusiness);
+  const look = lookEditor(ev && ev.look, ev && ev.poster_line, poster, biz,
+    () => ({ title: f.title.value.trim() || '…', starts_at: f.starts.value ? new Date(f.starts.value).toISOString() : new Date().toISOString(), timezone: null, venue: f.venue.value.trim(), city: f.city.value.trim() }));
   const err = h('p', { class: 'error', role: 'alert' });
   const repeat = ev ? null : h('select', {}, h('option', { value: '0', i18n: 'series.once' }), h('option', { value: '1', i18n: 'series.weekly' }), h('option', { value: '2', i18n: 'series.fortnightly' }));
   const until = ev ? null : h('input', { type: 'date' });
@@ -1665,7 +1736,7 @@ function eventForm(ev, onSaved) {
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-      capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, links: links.value(), ...place.value(),
+      capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, links: links.value(), ...place.value(), ...look.value(),
       _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } });
   } },
     field('events.title', f.title), field('events.description', f.description),
@@ -1674,73 +1745,47 @@ function eventForm(ev, onSaved) {
     h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
     field('events.address', f.address), links,
     h('div', { class: 'row' }, field('events.capacity', f.capacity), field('events.visibility', f.visibility)),
-    h('hr', { class: 'rule' }), poster, h('hr', { class: 'rule' }), partners,
+    h('hr', { class: 'rule' }), poster, look, h('hr', { class: 'rule' }), partners,
     repeat ? h('div', { class: 'row' }, field('series.repeats', repeat), untilField) : null,
     err, h('button', { class: 'btn', i18n: ev ? 'common.save' : 'events.create' }));
 }
 
-// An event shown full screen with its QR, plus a picture of it for emails and posts
+// An event shown full screen with its QR, plus a picture of it for emails and posts.
+// The QR and link open the public event page. The thumbnail, the saved image and the printed poster all follow the event's Look.
 function eventCardView(ev, biz) {
-  const url = location.origin + location.pathname + '#/event/' + ev.id;
+  const url = eventUrl(ev.id);
   const canvas = qrCanvas(url, 240);
   const place = [ev.venue, ev.city].filter(Boolean).join(', ');
+  const info = { ev, host: eventHost(biz, ev._host), house: !!(biz && biz.is_house), url };
+  const fileBase = (titleOf(ev) || 'event').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event';
   const save = async () => {
     try {
-      const blob = await eventImage(ev, biz, url);
-      const a = h('a', { href: URL.createObjectURL(blob), download: (titleOf(ev) || 'event').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.png' });
+      const blob = await eventImageBlob(info);
+      const a = h('a', { href: URL.createObjectURL(blob), download: fileBase + '.png' });
       document.body.append(a); a.click(); a.remove();
     } catch (e) { fail(e); }
   };
+  const print = async () => {
+    try {
+      const blob = await eventImageBlob(info, { width: 600, scale: 3 });
+      const old = document.querySelector('.printposter'); if (old) old.remove();
+      const img = h('img', { class: 'printposter', alt: '', src: URL.createObjectURL(blob) });
+      document.querySelector('.showmode').append(img);
+      await img.decode().catch(() => {});
+      window.print();
+    } catch (e) { fail(e); }
+  };
+  const thumb = h('div', { class: 'showlook' });
+  drawEvent(info, { width: 84, scale: 3 }).then(c => thumb.replaceChildren(c)).catch(() => drawEvent(info, { width: 84, scale: 3, images: false }).then(c => thumb.replaceChildren(c)).catch(() => thumb.remove()));
   track('share_show', 'event');
   showFrame('#/event/' + ev.id, t('events.showing'),
     h('section', { class: 'card pinned center showcard' },
-      h('div', { class: 'mycard-head' }, ev.poster_path ? h('img', { class: 'showthumb', src: mediaUrl(ev.poster_path), alt: '' }) : null,
+      h('div', { class: 'mycard-head' }, thumb,
         h('div', { class: 'mycard-id' }, h('p', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }), h('h1', { class: 'profname', text: titleOf(ev) }),
           h('p', { class: 'hint', text: [place, biz ? biz.name : null].filter(Boolean).join(' · ') }))),
       canvas,
       h('p', { class: 'typed small', i18n: 'events.scan' })),
-    shareTools(url, titleOf(ev), canvas, 'event-qr.png', 'biz.print_poster', null, null, 'event', { key: 'events.save_image', fn: save }));
-}
-
-// The 600px email picture, drawn at double size so it stays sharp. The whole poster sits on a black band, never cropped.
-async function eventImage(ev, biz, url) {
-  const W = 1200, P = 64;
-  try { await Promise.all([document.fonts.load('900 72px Rubik'), document.fonts.load('700 30px "IBM Plex Mono"')]); } catch (e) {}
-  const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
-  const draw = async withPoster => {
-    const poster = withPoster ? await loadImg(mediaUrl(ev.poster_path)) : null;
-    const c = document.createElement('canvas'), x = c.getContext('2d');
-    const wrap = (text, font, max) => { x.font = font; const out = []; let line = '';
-      for (const w of String(text || '').split(/\s+/)) { const tryL = line ? line + ' ' + w : w; if (x.measureText(tryL).width > max && line) { out.push(line); line = w; } else line = tryL; }
-      if (line) out.push(line); return out; };
-    const titleFont = '900 72px Rubik, sans-serif', lines = wrap(titleOf(ev), titleFont, W - P * 2);
-    const band = poster ? 840 : 0;
-    const H = band + 70 + 44 + lines.length * 78 + 50 + 44 + (biz ? 44 : 0) + 60 + 300 + P;
-    c.width = W; c.height = H;
-    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
-    if (poster) {
-      x.fillStyle = '#111111'; x.fillRect(0, 0, W, band);
-      const s = Math.min((W - 80) / poster.width, (band - 80) / poster.height), pw = poster.width * s, ph = poster.height * s;
-      x.drawImage(poster, (W - pw) / 2, (band - ph) / 2, pw, ph);
-    }
-    let y = band + 70;
-    x.fillStyle = '#111111'; x.textBaseline = 'alphabetic';
-    x.font = '400 30px "IBM Plex Mono", monospace'; x.fillText(t('events.invited'), P, y); y += 44 + 34;
-    x.font = titleFont; for (const l of lines) { x.fillText(l, P, y); y += 78; }
-    y += 6; x.font = '700 32px "IBM Plex Mono", monospace'; x.fillText(formatDate(ev.starts_at, ev.timezone), P, y); y += 44;
-    x.font = '400 28px "IBM Plex Mono", monospace';
-    const place = [ev.venue, ev.city].filter(Boolean).join(', '); if (place) { x.fillText(place, P, y); y += 44; }
-    if (biz) { x.fillText(t('events.hosted_by', { name: biz.name }), P, y); y += 44; }
-    y += 10; x.setLineDash([10, 8]); x.lineWidth = 4; x.beginPath(); x.moveTo(P, y); x.lineTo(W - P, y); x.stroke(); x.setLineDash([]); y += 40;
-    const q = document.createElement('canvas'); await QRCode.toCanvas(q, url, { width: 240, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
-    x.lineWidth = 4; x.strokeRect(P, y, 260, 260); x.drawImage(q, P + 10, y + 10, 240, 240);
-    const tx = P + 300; x.font = '700 34px "IBM Plex Mono", monospace'; x.fillText(t('events.scan_rsvp'), tx, y + 80);
-    x.font = '700 22px Rubik, sans-serif'; try { x.letterSpacing = '4px'; } catch (e) {} const label = 'FAMILIAR STRANGERS'; const lw = x.measureText(label).width + 48;
-    x.strokeRect(tx, y + 120, lw, 56); x.fillText(label, tx + 24, y + 157); try { x.letterSpacing = '0px'; } catch (e) {}
-    x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
-    return await new Promise((res, rej) => { try { c.toBlob(b => b ? res(b) : rej(new Error('image')), 'image/png'); } catch (e) { rej(e); } });
-  };
-  try { return await draw(!!ev.poster_path); } catch (e) { return await draw(false); }
+    shareTools(url, titleOf(ev), canvas, 'event-qr.png', 'biz.print_poster', null, null, 'event', { key: 'events.save_image', fn: save, print }));
 }
 
 async function eventView(id, mode) {
@@ -1754,18 +1799,19 @@ async function eventView(id, mode) {
   const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }] = await Promise.all([
     sb.from('rsvps').select('*').eq('event_id', id),
     sb.from('event_organizers').select('profile_id').eq('event_id', id),
-    ev.business_id ? sb.from('businesses').select('id,name,handle').eq('id', ev.business_id).single() : { data: null },
+    hostBusiness(ev.business_id).then(data => ({ data })),
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
-  if (mode === 'card') return eventCardView(ev, biz);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id]);
+  ev._host = people[ev.host_id];
+  if (mode === 'card') return eventCardView(ev, biz);
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
       ev.series_id ? h('p', { class: 'hint' }, t('series.night_only') + ' ', h('a', { href: '#/series/' + ev.series_id, i18n: 'series.edit' })) : null,
       eventForm(ev, async row => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
-        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }),
+        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
   const mine = (rsvps || []).find(r => r.profile_id === me.id);
@@ -1853,7 +1899,9 @@ async function eventView(id, mode) {
     } }, field('events.add_organizer', handle), h('button', { class: 'btn small', i18n: 'common.add' }));
   }
 
-  page(h('section', { class: 'card pinned' },
+  const lookInfo = { ev, host: eventHost(biz, ev._host), house: !!(biz && biz.is_house), url: eventUrl(id) };
+  const { el: lookEl } = posterBlock(lookInfo, { cssWidth: 540 });
+  page(h('section', { class: 'card pinned withlook' }, lookEl,
     h('p', { class: 'when', text: when }),
     h('div', { class: 'headrow' }, h('h1', { text: titleOf(ev) }), h('div', { class: 'actions' },
       h('a', { class: 'iconbtn', href: '#/event/' + id + '/card', 'aria-label': t('card.show_share'), title: t('card.show_share') }, icon('share')),
@@ -1865,7 +1913,6 @@ async function eventView(id, mode) {
       ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
     linksList(ev.links),
-    ev.poster_path ? h('a', { class: 'poster', href: mediaUrl(ev.poster_path), target: '_blank', rel: 'noopener' }, h('img', { src: mediaUrl(ev.poster_path), alt: t('events.poster') })) : null,
     partnersStrip(ev.partners),
     seriesBox,
     h('hr', { class: 'rule' }),
@@ -2045,7 +2092,7 @@ async function businessView(handle, mode) {
           const { data: sr, error } = await sb.from('event_series').insert({ business_id: b.id, host_id: me.id, title: row.title, description: row.description,
             venue: row.venue, address: row.address, city: row.city, venue_business_id: row.venue_business_id, lat: row.lat, lng: row.lng, links: row.links, visibility: row.visibility, capacity: row.capacity, timezone: row.timezone,
             start_time: pad(st.getHours()) + ':' + pad(st.getMinutes()), duration_minutes: Math.min(1440, Math.max(15, Math.round((en - st) / 60000))),
-            every_weeks: rep, starts_on: isoDay(st), ends_on: until }).select('id').single();
+            every_weeks: rep, starts_on: isoDay(st), ends_on: until, look: row.look, poster_line: row.poster_line }).select('id').single();
           if (error) return fail(error);
           await withMedia('s', sr.id, 'event_series');
           const { data: first } = await sb.from('events').select('id').eq('series_id', sr.id).order('starts_at').limit(1);
@@ -2053,7 +2100,7 @@ async function businessView(handle, mode) {
         }
 
         const { data, error } = await sb.from('events').insert(Object.assign(row, { host_id: me.id, business_id: b.id })).select('id').single();
-        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }),
+        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }, b),
       h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.cancel' }))));
   }
 
@@ -2749,6 +2796,7 @@ function takeReturn() {
 
 async function render() {
   if (!session && route()[0] === 'help') return route()[1] ? helpArticleView(route()[1], route()[2]) : helpHomeView();
+  if (!session && route()[0] === 'event' && /^[0-9a-f-]{36}$/i.test(route()[1] || '')) return location.replace('event.html?id=' + route()[1].toLowerCase());
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
     const { data: ok } = await sb.rpc('am_i_approved');

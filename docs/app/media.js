@@ -2,8 +2,8 @@
 // Everything is resized on the phone before upload, which also drops hidden
 // location data. Any shape of picture works: croppers let you zoom out to fit
 // the whole thing, and logos and posters keep their own shape.
-import { sb, h } from './lib.js?v=20261204064241';
-import { t } from './i18n.js?v=20261204064241';
+import { sb, h } from './lib.js?v=20261204080042';
+import { t } from './i18n.js?v=20261204080042';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
@@ -119,13 +119,17 @@ export function imageField({ label, path, mode = 'crop', aspect = 1, round = fal
     catch (x) { err.textContent = t('media.cant_read'); return; }
     if (!b) return;
     blob = b; removed = false; show(URL.createObjectURL(b)); rm.hidden = false;
+    el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob } }));
   } });
-  const rm = h('button', { type: 'button', class: 'link', i18n: 'common.remove', hidden: !path, onclick: () => { blob = null; removed = true; show(null); rm.hidden = true; } });
+  const rm = h('button', { type: 'button', class: 'link', i18n: 'common.remove', hidden: !path, onclick: () => { blob = null; removed = true; show(null); rm.hidden = true; el.dispatchEvent(new CustomEvent('imgchange', { detail: { blob: null } })); } });
   const el = h('div', { class: 'f imgfield' }, label ? h('span', { i18n: label }) : null, preview,
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'media.choose', onclick: () => input.click() }), rm, input),
     hint ? h('p', { class: 'hint', i18n: hint }) : null, err);
   el.commit = async (prefix, id) => blob ? uploadMedia(prefix, id, blob) : removed ? null : (path || null);
   el.changed = () => !!blob || removed;
+  // what the field holds right now: a new picture, the saved one, or nothing
+  el.has = () => !!blob || (!removed && !!path);
+  el.currentUrl = () => blob ? URL.createObjectURL(blob) : removed ? null : mediaUrl(path);
   return el;
 }
 

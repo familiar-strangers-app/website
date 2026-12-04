@@ -522,3 +522,48 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 .sline{width:100%;max-width:640px;height:auto}
 .stop{margin:6px 0 0;padding-left:20px}
 .wrap:has(> .stats){max-width:1200px}.wrap:has(.fbgrid){max-width:1100px}
+/* The event Look (poster.js): public event page, in-app event page, show card, the Look section in the event form */
+.evwrap{max-width:820px}
+.evpub{padding:0;overflow:hidden}
+.evpub .evdetails{padding:16px 18px 20px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.evpub .evdetails p{margin:0}
+.evpub .invited{font-size:13px}
+.evpub .evtitle{margin:0;font:900 26px/1.1 Rubik,'Hiragino Sans','Noto Sans JP',sans-serif;overflow-wrap:anywhere}
+.evpub .evwhen{font-weight:700;font-size:14px}
+.evpub .evwhere,.evpub .evhost{font-size:13px}
+.evpub .about{margin-top:8px!important}
+.evpub .evbtns{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.evpub .evbtns .btn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%}
+.evpub .joinline{margin-top:6px!important}
+.evpub-msg .joinline{margin-top:14px}
+.evlook{display:flex;justify-content:center;border-bottom:2px solid var(--ink)}
+.evlook.withposter{background:var(--ink);padding:16px}
+.evlook.withposter img{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;border:2px solid #fff}
+.evlook.withposter[data-layout=full]{background:#fff;padding:0}
+.evlook.withposter[data-layout=full] img{width:100%;max-height:none;border:0}
+.evlook.template{min-height:120px}
+.evtemplate{display:block;width:100%;max-width:540px;height:auto}
+@media (min-width:700px){
+  .evpub[data-layout=beside]{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr)}
+  .evpub[data-layout=beside] .evlook{border-bottom:0;border-right:2px solid var(--ink);align-items:flex-start}
+  .evpub[data-layout=beside] .evlook img{max-height:none;width:100%}
+  .evpub .evdetails{padding:22px 26px 26px}
+  .evpub .evtitle{font-size:32px}
+  .evpub .evbtns{flex-direction:row;flex-wrap:wrap}.evpub .evbtns .btn{width:auto}
+}
+/* in the app: the same block at the top of an event */
+.card.withlook{padding-top:0;overflow:hidden}
+.card.withlook>.evlook{margin:0 -22px 18px}
+.showlook{width:84px;flex:none;border:2px solid var(--ink);line-height:0}
+.showlook canvas,.showlook img{display:block;width:100%;height:auto}
+/* the Look section of the event and series forms */
+.lookbox{border:2px solid var(--ink);padding:14px;margin:8px 0 16px}
+.lookbox h2{margin:0 0 6px;font-size:18px}
+.lookbox .lookprev{width:180px;line-height:0;border:2px solid var(--ink);margin:6px 0 10px}
+.lookbox .lookprev canvas{display:block;width:100%;height:auto}
+.lookbox [hidden]{display:none!important}
+/* Print poster prints the event picture, not the screen */
+.printposter{display:none}
+@media print{body.showing .printposter{display:block;width:100%;max-height:96vh;object-fit:contain;margin:0 auto}body.showing .showmode:has(.printposter) .showcard{display:none!important}}
+@media (min-width:600px){.card.withlook>.evlook{margin:0 -40px 22px}}
+.lookbox input[type=color]{width:72px;height:40px;padding:2px;border:2px solid var(--ink);background:#fff;cursor:pointer}

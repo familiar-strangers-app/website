@@ -1,7 +1,7 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h } from './lib.js?v=20261204064241';
-import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261204064241';
-import { logoBox } from './media.js?v=20261204064241';
+import { sb, h } from './lib.js?v=20261204080042';
+import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261204080042';
+import { logoBox } from './media.js?v=20261204080042';
 
 const root = document.getElementById('app');
 const handle = (new URLSearchParams(location.search).get('h') || '').replace(/^@/, '').trim();
@@ -46,7 +46,7 @@ function show() {
     biz.description ? h('p', { class: 'pre about', text: biz.description }) : null,
     links.length ? h('p', {}, links.map((l, i) => [i ? ' · ' : null, h('a', { href: safeUrl(l.url), target: '_blank', rel: 'noopener', text: l.label || hostOf(l.url) })])) : null,
     ev ? h('div', { class: 'nextev' }, h('p', { class: 'label', i18n: 'bizpage.next_event' }),
-      h('p', {}, h('a', { href: './#/event/' + ev.id }, h('strong', { text: titleOf(ev) }))),
+      h('p', {}, h('a', { href: 'event.html?id=' + ev.id }, h('strong', { text: titleOf(ev) }))),
       h('p', { class: 'hint', text: [formatDate(ev.starts_at, ev.timezone), ev.venue, ev.city].filter(Boolean).join(' · ') })) : null,
     h('div', { class: 'btns center' }, follow),
     session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' }))), qrBox)));

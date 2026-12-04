@@ -50,9 +50,9 @@ EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles comp
          ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
          ('conversations', 'INSERT'): 'owner body happened_on event_id log_event_id', ('conversations', 'UPDATE'): 'body happened_on event_id log_event_id updated_at',
          ('conversation_links', 'INSERT'): 'conversation_id owner kind target',
-         ('events', 'INSERT'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners',
-         ('events', 'UPDATE'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled cover_path poster_path partners',
-         ('event_series', 'UPDATE'): 'cover_path poster_path partners', ('businesses', 'UPDATE'): 'logo_path',
+         ('events', 'INSERT'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners look poster_line',
+         ('events', 'UPDATE'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled cover_path poster_path partners look poster_line',
+         ('event_series', 'UPDATE'): 'cover_path poster_path partners look poster_line', ('businesses', 'UPDATE'): 'logo_path',
          ('offline_contacts', 'INSERT'): 'name company roles email notes links', ('offline_contacts', 'UPDATE'): 'name company roles email notes links',
          ('rsvps', 'INSERT'): 'event_id profile_id status visibility', ('met_at', 'INSERT'): 'owner member_id offline_id event_id log_event_id',
          ('business_follows', 'INSERT'): 'business_id profile_id event_invites news jobs creative', ('business_follows', 'UPDATE'): 'event_invites news jobs creative'}

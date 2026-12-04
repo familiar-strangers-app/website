@@ -125,3 +125,8 @@ begin
 end $function$;
 revoke all on function public.public_event(uuid) from public;
 grant execute on function public.public_event(uuid) to anon, authenticated;
+
+-- Applied separately as "businesses_insert_columns" (4 Dec): members also had a table-wide INSERT on businesses,
+-- so they could create one with is_house already on. Column list instead.
+revoke insert on public.businesses from authenticated;
+grant insert (name, handle, description, city, parent_id, links, created_by, logo_path, is_venue, address, lat, lng) on public.businesses to authenticated;

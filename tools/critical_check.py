@@ -69,6 +69,17 @@ with sync_playwright() as p:
     ret = pg.evaluate("localStorage.getItem('fs_return')")
     check('signed-out event link is remembered', ret is not None and '#/event/e1' in ret, str(ret))
     c.close()
+    # a real (uuid) event link opened signed out goes to the public event page, and Sign in to RSVP brings you back to it
+    U = '00000000-0000-4000-8000-0000000000e1'
+    m = mock(session=None); m['rpc']['public_event'] = {'id': U, 'title': 'Drinks', 'starts_at': '2030-01-01T07:00:00Z', 'timezone': 'Pacific/Auckland', 'venue': 'The bar', 'city': 'Auckland',
+        'members_only': True, 'cancelled': False, 'over': False, 'look': {}, 'host': {'name': 'FS', 'handle': 'fs', 'business': True}, 'house': True, 'signed_in': False}
+    c, pg, errs = ctx_for(m)
+    pg.goto('http://localhost:8791/app/#/event/' + U); pg.wait_for_timeout(1500)
+    check('signed-out event link opens the public page', pg.url.endswith('/app/event.html?id=' + U) and 'Drinks' in pg.locator('main').inner_text(), pg.url)
+    pg.locator('.evbtns .btn').first.click(); pg.wait_for_timeout(1200)
+    ret = pg.evaluate("localStorage.getItem('fs_return')")
+    check('sign in to RSVP is remembered', ret is not None and ('#/event/' + U) in ret and pg.locator('input[type=email]').count() == 1, str(ret))
+    check('no page errors (public event)', not errs, str(errs)); c.close()
     c, pg, errs = ctx_for(mock())
     pg.add_init_script("localStorage.setItem('fs_return', JSON.stringify({to:'#/event/e1', at: Date.now()}))")
     pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(1200)

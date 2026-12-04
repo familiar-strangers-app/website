@@ -26,7 +26,7 @@ with sync_playwright() as p:
         check(f'{w}: share icon on the event', share.count() == 1)
         share.first.click(); pg.wait_for_timeout(800)
         check(f'{w}: show view opens', pg.locator('.showmode .showcard').count() == 1 and 'Northside showcase' in pg.locator('.showcard').inner_text())
-        check(f'{w}: QR points at the event', (pg.evaluate('window.__qr') or '').endswith('#/event/' + ev['id']), pg.evaluate('window.__qr'))
+        check(f'{w}: QR points at the public event page', (pg.evaluate('window.__qr') or '').endswith('/app/event.html?id=' + ev['id']), pg.evaluate('window.__qr'))
         pg.screenshot(path=f'/tmp/k/event_card_{w}.png', full_page=True)
         with pg.expect_download() as dl:
             pg.locator('.acts .act').nth(1).click()

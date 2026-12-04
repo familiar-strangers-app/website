@@ -3,7 +3,7 @@
 Read this first in any new chat. Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
 
 ## Rules that never bend
-1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/#/event/<id>`) and RSVPs must always work.
+1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
    - Only "Make a new code" is meant to kill an old link.
    - A link to a removed business face falls back to the personal card.
@@ -89,6 +89,13 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
      - The event page, event card, saved image and printed poster all follow the same Look.
      - **Database side live** (`event_look_public_page.sql`): `events.look` and `poster_line` (also on `event_series`, copied to every night), `businesses.is_house` (our own businesses, set by Tim only), and `public_event(p_id)` (anyone can call it). The street address comes back only to someone who RSVPed going or maybe, or who manages the event. Strangers can no longer read `address`, `lat` or `lng` straight from `events`.
      - Tim's decisions (4 Dec): members-only events show strangers a short page (title, date, host, area, poster, Sign in and Join; no description, no one who's going). The pink template is for events hosted by a business with `is_house` (Familiar Strangers and its city pages); our events can also pick black. The short line on the template comes from a new optional "Poster line" field (up to 120 characters, left out if empty).
-     - Still to build: the page (`/app/event.html?id=`, like `business.html`), the Look section in the event form, and one shared renderer used by the event page, the show-and-share card, Save image and Print poster. Then point the event QR and links at the public page. The old `#/event/<id>` links must keep working.
+     - **Front end built** (changelog 4 Dec, "Event cards part two"):
+       - `event.html` + `event.js`: the public page, from `public_event()`. Retries three times; a dead connection never says "removed". Signed-in members are sent straight to `./#/event/<id>`. Sign in to RSVP sets `fs_return`. Add to my calendar builds an .ics in the browser (address only if `public_event` returned it).
+       - `poster.js`: the one renderer. `lookOf(ev, house)` reads `events.look`; `layoutFor(w, h)` is the shape rule (≥1.2 full, ≥0.7 beside, else band); `drawEvent()` / `eventImageBlob()` make the 600px picture (template when there's no poster); `posterBlock()` is the on-screen version. The QR library loads lazily so the page shows even if esm.sh is slow.
+       - `lookEditor()` in `app.js`: the Look section of the event and series forms. `layout` is saved only once the host changes it. `imageField` now fires `imgchange` and has `has()` / `currentUrl()`.
+       - `eventUrl(id)` in `app.js` makes the public link; the show card, QR, Save image and Print poster use it. Signed out, `#/event/<uuid>` redirects to `event.html?id=`.
+       - Members also had a table-wide INSERT on `businesses` (so they could set `is_house`); swapped for a column list (`businesses_insert_columns`, noted at the end of `event_look_public_page.sql`).
+       - Tests: `tools/eventpage_check.py`; `critical_check.py`, `live_check.mjs` and `live_browser.mjs` cover the public page.
+     - **Next (Tim, 4 Dec): members must RSVP before they see the street address too.** Not built. Members still read `address`, `lat`, `lng` straight from `events` (and `event_series`). Plan: column grants without those for `authenticated`, an RPC that returns them to RSVPed members and managers, and update every `select('*')` on events, the events map (pins need lat/lng; city level or only your RSVPed events) and the edit form.
   6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
