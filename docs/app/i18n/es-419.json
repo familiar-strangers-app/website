@@ -80,7 +80,7 @@
  "public.own_card": "Esa es tu propia tarjeta.",
  "contacts.heading": "Contactos",
  "contacts.empty": "Todavía no tienes contactos. Escanea la tarjeta de alguien o búscalo abajo.",
- "contacts.search": "Busca a un miembro por usuario",
+ "contacts.search": "Busca en tus contactos y otros miembros",
  "contacts.search_button": "Buscar",
  "contacts.no_match": "No hay ningún miembro con ese usuario.",
  "contacts.connect": "Conectar",
@@ -453,7 +453,7 @@
  "place.open_map": "Abrir en mapas",
  "biz.location": "Ubicación",
  "biz.is_venue": "Es un venue. Otros pueden elegirlo al publicar un evento.",
- "contacts.search_ph": "@usuario, correo o empresa",
+ "contacts.search_ph": "Nombre, @usuario, correo o empresa",
  "contacts.no_email_match": "No hay ningún miembro con ese correo. Puedes agregarlo como no miembro.",
  "view.list": "Lista",
  "view.calendar": "Calendario",
@@ -550,5 +550,9 @@
  "biz.showing": "Mostrando {name}",
  "biz.scan": "Escanea para ver {name} y elegir de qué quieres enterarte",
  "biz.print_poster": "Imprimir póster",
- "public.scan_here": "Escanéalo con un teléfono para agregar a {name}."
+ "public.scan_here": "Escanéalo con un teléfono para agregar a {name}.",
+ "common.show_more": "Ver más",
+ "contacts.count_found": "{count} encontrados",
+ "contacts.none_match": "Ninguno de tus contactos coincide.",
+ "contacts.other_members": "Otros miembros"
 }

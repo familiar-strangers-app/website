@@ -80,7 +80,7 @@
   "public.own_card": "That's your own card.",
   "contacts.heading": "Contacts",
   "contacts.empty": "No contacts yet. Scan someone's card, or find them below.",
-  "contacts.search": "Find a member by handle",
+  "contacts.search": "Search your contacts and other members",
   "contacts.search_button": "Find",
   "contacts.no_match": "No member with that handle.",
   "contacts.connect": "Connect",
@@ -453,7 +453,7 @@
   "place.open_map": "Open in maps",
   "biz.location": "Location",
   "biz.is_venue": "This is a venue. People can pick it when they post an event.",
-  "contacts.search_ph": "@handle, email or business",
+  "contacts.search_ph": "Name, @handle, email or business",
   "contacts.no_email_match": "No member with that email. You can add them as a non-member.",
   "view.list": "List",
   "view.calendar": "Calendar",
@@ -550,5 +550,9 @@
   "biz.showing": "Showing {name}",
   "biz.scan": "Scan to see {name} and choose what to hear about",
   "biz.print_poster": "Print poster",
-  "public.scan_here": "Scan this with a phone to add {name}."
+  "public.scan_here": "Scan this with a phone to add {name}.",
+  "common.show_more": "Show more",
+  "contacts.count_found": "{count} found",
+  "contacts.none_match": "None of your contacts match.",
+  "contacts.other_members": "Other members"
 }

@@ -6,7 +6,7 @@ function q(table) {
     select() { return api; }, eq(k, v) { rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
-    limit() { return api; },
+    limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
     single() { return Promise.resolve({ data: rows[0] || null, error: null }); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
@@ -18,6 +18,36 @@ function q(table) {
   };
   return api;
 }
+// Paged functions, worked out from the fake tables when a test doesn't give them directly.
+const derived = {
+  my_contacts_page(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
+    const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
+    const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
+      ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, translations: ev[m.event_id].translations }
+      : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name }).filter(Boolean);
+    let items = (T.connections || []).filter(c => c.status === 'accepted' && (c.requester === uid || c.addressee === uid))
+      .map(c => prof[c.requester === uid ? c.addressee : c.requester]).filter(Boolean)
+      .map(p => Object.assign({ kind: 'member', name: [p.first_name, p.last_name].filter(Boolean).join(' ') }, p, { met: met(p.id) }))
+      .concat((T.offline_contacts || []).map(o => ({ kind: 'offline', id: o.id, name: o.name, roles: o.roles, company: o.company, met: met(o.id) })));
+    const q = (a.q || '').toLowerCase();
+    if (q) items = items.filter(x => q.split(/\s+/).every(w => JSON.stringify(x).toLowerCase().includes(w)));
+    items.sort((x, y) => x.name.localeCompare(y.name));
+    const start = a.after_id ? items.findIndex(x => x.id === a.after_id) + 1 : 0, lim = a.lim || 50, page = items.slice(start, start + lim), last = page[page.length - 1];
+    return { items: page, more: start + lim < items.length, next_name: last && last.name, next_id: last && last.id, total: a.after_id ? null : items.length };
+  },
+  my_following_page(a) {
+    const f = S.rpc.my_following || {}, all = (a.section === 'people' ? f.people : f.businesses) || [], off = a.off || 0, lim = a.lim || 50;
+    return { items: all.slice(off, off + lim), more: all.length > off + lim, total: all.length };
+  },
+  intros_for_me() {
+    const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
+    const linked = new Set((T.connections || []).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
+    return (T.introductions || []).filter(i => [i.person_a, i.person_b].includes(uid)).map(i => ({ i, other: i.person_a === uid ? i.person_b : i.person_a }))
+      .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
+  },
+  find_events() { return []; }
+};
 export function createClient() {
   return {
     auth: {
@@ -27,6 +57,8 @@ export function createClient() {
     },
     from: q,
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0) { window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); } return Promise.resolve({ data: S.rpc[name] ?? null, error: null }); }
+    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0) { window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
+      return Promise.resolve({ data: JSON.parse(JSON.stringify(data)), error: null }); }
   };
 }

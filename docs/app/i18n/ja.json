@@ -80,7 +80,7 @@
  "public.own_card": "これはあなた自身のカードです。",
  "contacts.heading": "コンタクト",
  "contacts.empty": "まだコンタクトがいません。カードをスキャンするか、下で探してください。",
- "contacts.search": "ハンドルでメンバーを探す",
+ "contacts.search": "コンタクトとほかのメンバーを検索",
  "contacts.search_button": "探す",
  "contacts.no_match": "そのハンドルのメンバーはいません。",
  "contacts.connect": "つながる",
@@ -453,7 +453,7 @@
  "place.open_map": "地図で開く",
  "biz.location": "所在地",
  "biz.is_venue": "会場です。イベント投稿時に選択できるようにします。",
- "contacts.search_ph": "@ハンドル、メール、ビジネス名",
+ "contacts.search_ph": "名前、@ハンドル、メール、ビジネス名",
  "contacts.no_email_match": "そのメールのメンバーはいません。メンバー以外として追加できます。",
  "view.list": "リスト",
  "view.calendar": "カレンダー",
@@ -550,5 +550,9 @@
  "biz.showing": "{name}を表示中",
  "biz.scan": "スキャンすると{name}のページが開き、受け取りたい情報を選べます",
  "biz.print_poster": "ポスターを印刷",
- "public.scan_here": "スマホでスキャンすると{name}さんを追加できます。"
+ "public.scan_here": "スマホでスキャンすると{name}さんを追加できます。",
+ "common.show_more": "さらに表示",
+ "contacts.count_found": "{count} 件",
+ "contacts.none_match": "一致するコンタクトはいません。",
+ "contacts.other_members": "ほかのメンバー"
 }

@@ -11,7 +11,7 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
 2. **Test before every push, and again after:**
    - `python3 tools/stamp.py` (version tags, so phones fetch the new files)
    - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`)
-   - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql. It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
+   - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (`python3 tools/smoke.py | python3 tools/smoke_compact.py` gives the same checks in a shorter query). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
    - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
 3. **Database changes:**
    - There are no automatic grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
@@ -51,8 +51,8 @@ The background doc, changelog, wireframes and public support center live in Tim'
   - Supabase Pro plan, with daily backups.
   - Search: `private.search_text` holds a normalized copy of everything searchable, kept current by triggers (`private.search_text_sync`), with a trigram index. Any new searchable column must be added to that trigger and its backfill. See `supabase/migrations/fulltext_search.sql`.
   - Weekly usage check (`.github/workflows/usage-check.yml`, `usage_report()`): fails once anything passes half the Pro plan.
+  - Lists in pages: Contacts (`my_contacts_page`, 50, A–Z keyset), Following (`my_following_page`), Events (30 via `.range`, search via `find_events`), `intros_for_me`. See `supabase/migrations/paged_lists.sql`. The old `my_following()` stays because `my_following_page` reads from it.
 - **Before a few hundred members:**
-  - Contacts, Following and Events should load in pages, with server-side search (use `private.search_text`).
   - Cap or group the network web.
   - Send reminder emails in batches.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, a real settings page (change email, delete account), and Stripe plans (Free, Connector $15, Business $50, Enterprise).

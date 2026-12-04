@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261203234911';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261203234911';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261204001139';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204001139';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261203234911';
-import { placePicker } from './places.js?v=20261203234911';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261203234911';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261203234911';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204001139';
+import { placePicker } from './places.js?v=20261204001139';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204001139';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204001139';
 
 const app = document.getElementById('app');
 let session = null;
@@ -882,9 +882,6 @@ async function memberView(x) {
 async function followingView(filter) {
   filter = ['businesses', 'people'].includes(filter) ? filter : 'all';
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('my_following');
-  if (error) return fail(error);
-  const biz = (data && data.businesses) || [], ppl = (data && data.people) || [];
   const last = x => {
     if (!x.last_at) return '—';
     const what = x.last_what === 'followed' ? t('following.followed')
@@ -894,25 +891,50 @@ async function followingView(filter) {
     return h('span', {}, h('span', { class: 'when', text: dayOf(x.last_at) }), h('br'), what);
   };
   const opts = ['event_invites', 'news', 'jobs', 'creative'];
-  const bizTable = biz.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid-table' },
-    h('thead', {}, h('tr', {}, h('th', { 'aria-label': t('following.business') }), opts.map(k => h('th', { class: 'c', i18n: 'following.col_' + k })), h('th', { class: 'lastcol', i18n: 'following.last' }))),
-    h('tbody', {}, biz.map(b => h('tr', {},
-      h('td', {}, h('div', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name }))), b.city ? h('div', { class: 'hint', text: b.city }) : null,
-        h('div', { class: 'last lastinline' }, last(b))),
-      opts.map(k => h('td', { class: 'c' }, h('input', { type: 'checkbox', checked: b[k], 'aria-label': t('biz.opt_' + k) + ' · ' + b.name, onchange: async e => {
-        const { error } = await sb.from('business_follows').update({ [k]: e.target.checked }).eq('business_id', b.id).eq('profile_id', me.id);
-        if (error) { e.target.checked = !e.target.checked; return fail(error); }
-        flash(t('common.saved')); } }))),
-      h('td', { class: 'last lastcol' }, last(b))))))) : h('p', { class: 'hint', i18n: 'following.no_businesses' });
-  const pplList = ppl.length ? h('div', {}, ppl.map(p => h('div', { class: 'followrow' },
+  const bizRow = b => h('tr', {},
+    h('td', {}, h('div', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name }))), b.city ? h('div', { class: 'hint', text: b.city }) : null,
+      h('div', { class: 'last lastinline' }, last(b))),
+    opts.map(k => h('td', { class: 'c' }, h('input', { type: 'checkbox', checked: b[k], 'aria-label': t('biz.opt_' + k) + ' · ' + b.name, onchange: async e => {
+      const { error } = await sb.from('business_follows').update({ [k]: e.target.checked }).eq('business_id', b.id).eq('profile_id', me.id);
+      if (error) { e.target.checked = !e.target.checked; return fail(error); }
+      flash(t('common.saved')); } }))),
+    h('td', { class: 'last lastcol' }, last(b)));
+  const personRow = p => h('div', { class: 'followrow' },
     h('div', { class: 'withpic' }, avatar(p), h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })),
       p.follows_you ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null,
       h('div', { class: 'hint', text: [p.company, p.roles, p.city].filter(Boolean).join(' · ') }))),
-    h('div', { class: 'last' }, last(p))))) : h('p', { class: 'hint', i18n: 'following.no_people' });
+    h('div', { class: 'last' }, last(p)));
+  // Each section loads 50 at a time, most recent activity first.
+  const section = async (kind, headKey, emptyKey) => {
+    let off = 0;
+    const pill = h('span', { class: 'count-pill' });
+    const body = kind === 'businesses' ? h('tbody') : h('div');
+    const holder = h('div');
+    const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load() });
+    const load = async () => {
+      more.disabled = true;
+      const { data, error } = await sb.rpc('my_following_page', { section: kind, lim: 50, off });
+      more.disabled = false;
+      if (error) return fail(error);
+      if (!off) {
+        pill.textContent = String(data.total || 0);
+        holder.replaceChildren(!data.items.length ? h('p', { class: 'hint', i18n: emptyKey })
+          : kind === 'businesses' ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid-table' },
+              h('thead', {}, h('tr', {}, h('th', { 'aria-label': t('following.business') }), opts.map(k => h('th', { class: 'c', i18n: 'following.col_' + k })), h('th', { class: 'lastcol', i18n: 'following.last' }))), body))
+          : body);
+      }
+      body.append(...data.items.map(kind === 'businesses' ? bizRow : personRow));
+      off += data.items.length; more.hidden = !data.more;
+    };
+    await load();
+    return [h('h2', {}, t(headKey), ' ', pill), holder, more];
+  };
+  const parts = await Promise.all([
+    filter !== 'people' ? section('businesses', 'following.businesses', 'following.no_businesses') : null,
+    filter !== 'businesses' ? section('people', 'following.people', 'following.no_people') : null]);
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'following.heading' }),
     h('p', { class: 'hint' }, t('following.intro') + ' ', h('a', { href: '#/contacts', i18n: 'nav.contacts' })),
-    filter !== 'people' ? [h('h2', {}, t('following.businesses'), ' ', h('span', { class: 'count-pill', text: String(biz.length) })), bizTable] : null,
-    filter !== 'businesses' ? [h('h2', {}, t('following.people'), ' ', h('span', { class: 'count-pill', text: String(ppl.length) })), pplList] : null));
+    ...parts.filter(Boolean)));
 }
 
 // ---------- search ----------
@@ -1285,95 +1307,97 @@ async function businessNetworkView(handle) {
 async function contactsView() {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
-  const [{ data: conns, error }, { data: emails }, { data: notes }, { data: offs }, { data: mets }] = await Promise.all([
-    sb.from('connections').select('*'), sb.rpc('contact_emails'), sb.from('contact_notes').select('*'),
-    sb.from('offline_contacts').select('*').order('name'), sb.from('met_at').select('member_id,offline_id,event_id,log_event_id')]);
+  // Small, always-short lists first: requests waiting for you and introductions.
+  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
+    sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
+    sb.rpc('intros_for_me')]);
   if (error) return fail(error);
-  const byId = await profilesById(conns.map(c => c.requester === uid ? c.addressee : c.requester));
-  const mail = Object.fromEntries((emails || []).map(e => [e.id, e]));
-  const noteOf = Object.fromEntries((notes || []).map(n => [n.contact, n]));
-  // names of the events and log entries where you met people
-  const evIds = [...new Set((mets || []).map(m => m.event_id).filter(Boolean).concat(conns.map(c => c.event_id).filter(Boolean)))];
-  const logIds = [...new Set((mets || []).map(m => m.log_event_id).filter(Boolean))];
-  const [{ data: evs }, { data: logs }] = await Promise.all([
-    evIds.length ? sb.from('events').select('id,title,starts_at').in('id', evIds) : { data: [] },
-    logIds.length ? sb.from('my_log_events').select('id,name,happened_on').in('id', logIds) : { data: [] }]);
-  const evBy = Object.fromEntries((evs || []).map(e => [e.id, e])), logBy = Object.fromEntries((logs || []).map(l => [l.id, l]));
-  const metLinks = (key, id) => (mets || []).filter(m => m[key] === id).map(m => m.event_id
-    ? (evBy[m.event_id] && h('a', { href: '#/event/' + m.event_id, text: titleOf(evBy[m.event_id]) }))
-    : (logBy[m.log_event_id] && h('a', { href: '#/log/' + m.log_event_id, text: logBy[m.log_event_id].name }))).filter(Boolean);
-  const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
-
-  const incoming = conns.filter(c => c.status === 'pending' && c.addressee === uid);
-  const { data: myIntros } = await sb.from('introductions').select('*');
-  const linkedIds = new Set(conns.flatMap(c => [c.requester, c.addressee]));
-  const pendingIntros = (myIntros || []).filter(i => [i.person_a, i.person_b].includes(uid) && !linkedIds.has(i.person_a === uid ? i.person_b : i.person_a));
-  const introWho = await profilesById(pendingIntros.flatMap(i => [i.introducer, i.person_a, i.person_b]));
-  const introsForMe = pendingIntros.map(i => {
-    const other = introWho[i.person_a === uid ? i.person_b : i.person_a], by = introWho[i.introducer];
-    if (!other) return null;
-    return h('li', { class: 'result withpic' }, avatar(other), h('div', {},
-      h('span', { text: t('net.x_introduced_you_to', { name: by ? fullName(by) : '—' }) + ' ' }), h('a', { href: '#/m/' + other.handle }, h('strong', { text: fullName(other) })),
-      i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
-      h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-        const { error } = await sb.from('connections').insert({ requester: uid, addressee: other.id, source: 'app' });
-        if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } }))));
-  }).filter(Boolean);
-  const accepted = conns.filter(c => c.status === 'accepted').map(c => byId[c.requester === uid ? c.addressee : c.requester]).filter(Boolean)
-    .sort((a, b) => fullName(a).localeCompare(fullName(b), locale()));
-
-  const reqList = incoming.map(c => {
-    const p = byId[c.requester]; if (!p) return null;
+  const reqBy = await profilesById((incoming || []).map(c => c.requester));
+  const reqList = (incoming || []).map(c => {
+    const p = reqBy[c.requester]; if (!p) return null;
     return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
       h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
         if (error) return fail(error); contactsView(); } }));
-  });
+  }).filter(Boolean);
+  const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
+    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
+    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
+      const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
+      if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
 
-  const contactCard = p => {
-    const metHere = metLinks('member_id', p.id);
-    return h('div', { class: 'contact withpic' }, avatar(p), h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null, ' ',
-      h('span', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
-      metHere.length ? h('p', { class: 'hint' }, t('contacts.met_at') + ' ', ...joinNodes(metHere)) : null));
+  const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
+  const metLinks = c => (c.met || []).map(m => h('a', { href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id, text: m.kind === 'event' ? titleOf(m) : m.title }));
+  const card = c => {
+    const metHere = metLinks(c);
+    const met = metHere.length ? h('p', { class: 'hint' }, t('contacts.met_at') + ' ', ...joinNodes(metHere)) : null;
+    if (c.kind === 'offline') return h('div', { class: 'contact' }, h('a', { href: '#/person/' + c.id }, h('strong', { text: c.name })), ' ',
+      h('span', { class: 'hint', text: [c.roles, c.company].filter(Boolean).join(' · ') }), ' ', h('span', { class: 'chip', i18n: 'offline.not_member' }), met);
+    return h('div', { class: 'contact withpic' }, avatar(c), h('div', {}, h('a', { href: '#/m/' + c.handle }, h('strong', { text: fullName(c) })), c.aka ? h('span', { class: 'hint', text: ' (' + c.aka + ')' }) : null, ' ',
+      h('span', { class: 'hint', text: [c.roles, c.city].filter(Boolean).join(' · ') }), met));
   };
 
-  const offlineCard = o => {
-    const metHere = metLinks('offline_id', o.id);
-    return h('div', { class: 'contact' }, h('a', { href: '#/person/' + o.id }, h('strong', { text: o.name })), ' ',
-      h('span', { class: 'hint', text: [o.roles, o.company].filter(Boolean).join(' · ') }), ' ', h('span', { class: 'chip', i18n: 'offline.not_member' }),
-      metHere.length ? h('p', { class: 'hint' }, t('contacts.met_at') + ' ', ...joinNodes(metHere)) : null);
+  // Your contacts: one A–Z list, members and non-members together, 50 at a time, searched by the database.
+  const list = h('div', { class: 'contact-list' });
+  const countLine = h('p', { class: 'hint' });
+  const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load(false) });
+  const others = h('div', { class: 'found' });
+  let cursor = null, query = '', seq = 0;
+  const load = async reset => {
+    const my = ++seq; more.disabled = true;
+    const args = { q: query || null, after_name: reset ? null : cursor.name, after_id: reset ? null : cursor.id, lim: 50 };
+    let { data, error } = await sb.rpc('my_contacts_page', args);
+    if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data, error } = await sb.rpc('my_contacts_page', args)); }
+    if (my !== seq) return;
+    more.disabled = false;
+    if (error) return fail(error);
+    if (reset) {
+      list.replaceChildren();
+      countLine.textContent = t(query ? 'contacts.count_found' : 'contacts.count', { count: data.total || 0 });
+      if (!data.items.length) list.append(h('p', { class: query ? 'hint' : 'typed', i18n: query ? 'contacts.none_match' : 'contacts.empty' }));
+    }
+    list.append(...data.items.map(card));
+    cursor = data.more ? { name: data.next_name, id: data.next_id } : null;
+    more.hidden = !data.more;
   };
-
-  const search = h('input', { type: 'search', placeholder: t('contacts.search_ph'), maxlength: 120, 'aria-label': t('contacts.search') });
-  const found = h('div', { class: 'found' });
-  const searchForm = h('form', { class: 'search', onsubmit: async e => {
-    e.preventDefault(); found.replaceChildren();
-    const q = search.value.trim(); if (q.length < 2) return;
+  // Other members you could connect with: same box, shown under your own contacts.
+  const findOthers = async q => {
+    others.replaceChildren();
+    if (q.length < 2) return;
     const { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
-    const rows = data || [];
-    if (!rows.length) { found.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
-    found.append(h('ul', { class: 'plain' }, rows.map(p => {
-      const already = conns.some(c => [c.requester, c.addressee].includes(p.id));
-      return h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-        h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
-        h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-        already ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-            const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-            if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } })));
-    })));
-  } }, h('div', { class: 'f grow' }, search), h('button', { class: 'btn small', i18n: 'contacts.search_button' }));
+    if (q !== query) return;
+    const rows = data || [], ids = rows.map(p => p.id);
+    const [{ data: out }, { data: inn }] = ids.length ? await Promise.all([
+      sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
+      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids)]) : [{ data: [] }, { data: [] }];
+    const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).map(c => [c.requester, c.status])]);
+    const fresh = rows.filter(p => status[p.id] !== 'accepted');
+    others.append(h('h2', { i18n: 'contacts.other_members' }));
+    if (!fresh.length) { others.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
+    others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
+      h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
+      h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
+      status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
+        h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
+          const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
+          if (error) return fail(error); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } }))))));
+  };
+  const search = h('input', { type: 'search', placeholder: t('contacts.search_ph'), maxlength: 120, 'aria-label': t('contacts.search') });
+  let timer = null;
+  const run = () => { clearTimeout(timer); const v = search.value.trim(); if (v === query) return; query = v; load(true); findOthers(v); };
+  search.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(run, 300); });
+  const searchForm = h('form', { class: 'search', onsubmit: e => { e.preventDefault(); run(); } },
+    h('div', { class: 'f grow' }, search), h('button', { class: 'btn small', i18n: 'contacts.search_button' }));
 
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
     viewSwitch('contacts', '', [['', 'view.people'], ['dates', 'view.dates']]),
-    searchForm, found,
-    h('p', { class: 'hint', text: t('contacts.count', { count: accepted.length + (offs || []).length }) }),
-    incoming.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
+    searchForm, countLine,
+    reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
-    accepted.length ? accepted.map(contactCard) : h('p', { class: 'typed', i18n: 'contacts.empty' }),
-    (offs || []).length ? [h('h2', { i18n: 'offline.heading' }), offs.map(offlineCard)] : null,
-    null));
+    list, more, others));
+  await load(true);
 }
 
 // Someone who isn't a member: private record
@@ -1429,36 +1453,55 @@ function descOf(ev) { return (ev.translations?.[locale()]?.description) || ev.de
 async function eventsView() {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const now = new Date().toISOString();
-  const [{ data: upcoming, error }, { data: mine }, { data: logs }, { data: myOrgs }, { data: myTeams }] = await Promise.all([
-    sb.from('events').select('id,host_id,title,translations,starts_at,timezone,venue,city,business_id,series_id,cancelled,poster_path').gte('starts_at', new Date(Date.now() - 12 * 3600e3).toISOString()).order('starts_at'),
+  const from = new Date(Date.now() - 12 * 3600e3).toISOString();
+  const COLS = 'id,host_id,title,translations,starts_at,timezone,venue,city,business_id,series_id,cancelled,poster_path';
+  const PAGE = 30;
+  const upcomingPage = off => sb.from('events').select(COLS).gte('starts_at', from).order('starts_at').order('id').range(off, off + PAGE - 1);
+  const [{ data: firstPage, error }, { data: mine }, { data: logs }, { data: myOrgs }, { data: myTeams }] = await Promise.all([
+    upcomingPage(0),
     sb.from('rsvps').select('event_id,status').eq('profile_id', me.id),
     sb.from('my_log_events').select('*').order('happened_on', { ascending: false }),
     sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
     sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   if (error) return fail(error);
-  const orgOf = new Set((myOrgs || []).map(o => o.event_id));
+  const orgIds = (myOrgs || []).map(o => o.event_id), orgOf = new Set(orgIds);
   const adminBiz = (myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id);
   const canManage = ev => ev.host_id === me.id || orgOf.has(ev.id) || adminBiz.includes(ev.business_id);
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
   const wentIds = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
-  const { data: pastEvs } = await sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled')
-    .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200);
-  const bizIds = [...new Set((upcoming || []).map(e => e.business_id).concat(adminBiz).filter(Boolean))];
-  const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] };
-  const bizName = Object.fromEntries((bizs || []).map(b => [b.id, b.name]));
+  const goingIds = (mine || []).filter(r => ['going', 'maybe'].includes(r.status)).map(r => r.event_id);
+  // Your events and the ones you're going to always show in full, whatever page they'd fall on.
+  const [{ data: hosted }, { data: organized }, { data: bizEvents }, { data: goingEvents }, { data: pastEvs }] = await Promise.all([
+    sb.from('events').select(COLS).gte('starts_at', from).eq('host_id', me.id).order('starts_at'),
+    orgIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', orgIds).order('starts_at') : { data: [] },
+    adminBiz.length ? sb.from('events').select(COLS).gte('starts_at', from).in('business_id', adminBiz).order('starts_at') : { data: [] },
+    goingIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', goingIds).order('starts_at') : { data: [] },
+    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled')
+      .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200)]);
+  const byStart = (a, b) => new Date(a.starts_at) - new Date(b.starts_at);
+  const uniq = list => [...new Map(list.map(e => [e.id, e])).values()].sort(byStart);
+  const myEvents = collapseSeries(uniq([...(hosted || []), ...(organized || []), ...(bizEvents || [])]));
+  const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)));
+  const bizName = {};
+  const loadBizNames = async evs => {
+    const ids = [...new Set(evs.map(e => e.business_id).concat(adminBiz).filter(id => id && !(id in bizName)))];
+    if (!ids.length) return;
+    const { data } = await sb.from('businesses').select('id,name,handle').in('id', ids);
+    (data || []).forEach(b => { bizName[b.id] = b.name; postable[b.id] = b; });
+  };
+  const postable = {};
+  await loadBizNames([...(firstPage || []), ...myEvents, ...myGoing]);
   const evCard = ev => h('a', { class: 'event' + (ev.poster_path ? ' hascover' : ''), href: '#/event/' + ev.id },
     ev.poster_path ? h('img', { class: 'evthumb', src: mediaUrl(ev.poster_path), alt: '', loading: 'lazy' }) : null,
     h('span', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }),
     h('strong', { text: titleOf(ev) }),
-    h('span', { class: 'hint', text: [bizName[ev.business_id], ev.venue, ev.city].filter(Boolean).join(' · ') }),
+    h('span', { class: 'hint', text: [ev.business || bizName[ev.business_id], ev.venue, ev.city].filter(Boolean).join(' · ') }),
     ev.series_id ? h('span', { class: 'chip', i18n: 'series.repeats_chip' }) : null,
     ev.cancelled ? h('span', { class: 'chip', i18n: 'series.cancelled' }) : null,
     going[ev.id] ? h('span', { class: 'chip', i18n: 'rsvp.' + going[ev.id] }) : null);
-  const past = [...(pastEvs || []).map(e => ({ when: e.starts_at, node: evCard(e) })),
-    ...(logs || []).map(l => ({ when: l.happened_on, node: h('a', { class: 'event', href: '#/log/' + l.id },
-      h('span', { class: 'when', text: dayOf(l.happened_on) }), h('strong', { text: l.name }),
-      h('span', { class: 'hint', text: [l.place, t('log.yours')].filter(Boolean).join(' · ') })) }))]
-    .sort((a, b) => new Date(b.when) - new Date(a.when));
+  const logCard = l => h('a', { class: 'event', href: '#/log/' + l.id },
+    h('span', { class: 'when', text: dayOf(l.happened_on || l.at) }), h('strong', { text: l.name || l.title }),
+    h('span', { class: 'hint', text: [l.place || l.venue, t('log.yours')].filter(Boolean).join(' · ') }));
   const tl = [...(pastEvs || []).filter(e => !e.cancelled).map(e => ({ date: e.starts_at, title: titleOf(e), href: '#/event/' + e.id, sub: [e.venue, e.city].filter(Boolean).join(' · '), mine: wentIds.has(e.id) })),
     ...(logs || []).map(l => ({ date: l.happened_on, title: l.name, href: '#/log/' + l.id, sub: l.place, mine: true, log: true }))]
     .sort((a, b) => new Date(b.date) - new Date(a.date));
@@ -1473,39 +1516,64 @@ async function eventsView() {
     } }, field('log.name', lf.name), h('div', { class: 'row' }, field('log.date', lf.date), field('log.place', lf.place)),
       h('button', { class: 'btn', i18n: 'log.create' })));
 
-  const all = collapseSeries(upcoming || []);
-  const myEvents = all.filter(canManage);
-  const myGoing = all.filter(e => !canManage(e) && ['going', 'maybe'].includes(going[e.id]));
-  const postFor = (bizs || []).filter(b => adminBiz.includes(b.id));
-  const list = h('div', { class: 'events' }, all.map(evCard));
-  const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => {
-    const v = q.value.toLowerCase().trim();
-    const cards = [...document.querySelectorAll('main .events > .event, main .timeline > .tl-item')];
-    cards.forEach(c => { c.hidden = v && !c.textContent.toLowerCase().includes(v); });
-    none.hidden = !v || cards.some(c => !c.hidden);
+  // Coming up: 30 at a time. A weekly series shows once, even across pages.
+  const seriesSeen = new Set();
+  const firstOfSeries = list => list.filter(e => { if (!e.series_id) return true; if (e.cancelled || seriesSeen.has(e.series_id)) return false; seriesSeen.add(e.series_id); return true; });
+  const list = h('div', { class: 'events' });
+  let upOff = 0;
+  const moreUp = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: async () => {
+    moreUp.disabled = true;
+    let { data, error } = await upcomingPage(upOff);
+    if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data, error } = await upcomingPage(upOff)); }
+    moreUp.disabled = false;
+    if (error) return fail(error);
+    await loadBizNames(data || []); addUpcoming(data || []);
   } });
+  const addUpcoming = rows => { upOff += rows.length; list.append(...firstOfSeries(rows).map(evCard)); moreUp.hidden = rows.length < PAGE; };
+  addUpcoming(firstPage || []);
+
+  const postFor = adminBiz.map(id => postable[id]).filter(Boolean);
   const postPanel = postFor.length > 1 ? panel(h('h2', { i18n: 'events.post_which' }),
     h('div', { class: 'btns' }, postFor.map(b => h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/new-event', text: b.name })))) : null;
   const postBtn = postFor.length === 1 ? h('a', { class: 'btn small', href: '#/b/' + postFor[0].handle + '/new-event', i18n: 'events.new' })
     : postFor.length > 1 ? h('button', { type: 'button', class: 'btn small', i18n: 'events.new', onclick: toggle(postPanel) }) : null;
+
+  // Find an event: searched by the database across every event and your own log.
   const none = h('p', { class: 'hint', i18n: 'events.none_match', hidden: true });
+  const found = h('div', { class: 'events', hidden: true });
+  const sections = h('div');
+  let qSeq = 0, timer = null;
+  const runFind = async () => {
+    const v = q.value.trim(), my = ++qSeq;
+    if (!v) { found.hidden = true; none.hidden = true; sections.hidden = false; return; }
+    const { data, error } = await sb.rpc('find_events', { q: v, lim: 30 });
+    if (my !== qSeq) return;
+    if (error) return fail(error);
+    const rows = data || [];
+    found.replaceChildren(...rows.map(e => e.kind === 'log' ? logCard(e) : evCard(e)));
+    found.hidden = !rows.length; none.hidden = !!rows.length; sections.hidden = true;
+  };
+  const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => { clearTimeout(timer); timer = setTimeout(runFind, 300); } });
+
+  const hasAny = upOff || myEvents.length || myGoing.length || tl.length;
+  sections.append(
+    ...(myEvents.length || postFor.length ? [
+      h('h2', { i18n: 'events.mine' }),
+      myEvents.length ? h('div', { class: 'events' }, myEvents.map(evCard)) : h('p', { class: 'hint', i18n: 'events.mine_none' }),
+      h('hr', { class: 'rule' })] : []),
+    ...(myGoing.length ? [h('h2', { i18n: 'events.going' }), h('div', { class: 'events' }, myGoing.map(evCard)), h('hr', { class: 'rule' })] : []),
+    h('h2', { i18n: 'events.coming_up' }),
+    upOff ? list : h('p', { class: 'typed', i18n: 'events.empty' }), moreUp,
+    postFor.length ? '' : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
+    h('hr', { class: 'rule' }),
+    h('h2', { i18n: 'tl.heading' }), h('p', { class: 'hint', i18n: 'tl.events_hint' }),
+    tl.length ? timeline(tl) : h('p', { class: 'hint', i18n: 'events.no_past' }));
 
   page(h('section', { class: 'card pinned' },
     pageHead('events.heading', h('button', { type: 'button', class: 'btn small ghost', i18n: 'log.new', onclick: toggle(logForm) }), postBtn),
     postPanel, logForm,
     viewSwitch('events', '', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
-    all.length || past.length ? h('div', { class: 'f topsearch' }, q) : null, none,
-    myEvents.length || postFor.length ? [
-      h('h2', { i18n: 'events.mine' }),
-      myEvents.length ? h('div', { class: 'events' }, myEvents.map(evCard)) : h('p', { class: 'hint', i18n: 'events.mine_none' }),
-      h('hr', { class: 'rule' })] : null,
-    myGoing.length ? [h('h2', { i18n: 'events.going' }), h('div', { class: 'events' }, myGoing.map(evCard)), h('hr', { class: 'rule' })] : null,
-    h('h2', { i18n: 'events.coming_up' }),
-    all.length ? list : h('p', { class: 'typed', i18n: 'events.empty' }),
-    postFor.length ? null : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
-    h('hr', { class: 'rule' }),
-    h('h2', { i18n: 'tl.heading' }), h('p', { class: 'hint', i18n: 'tl.events_hint' }),
-    tl.length ? timeline(tl) : h('p', { class: 'hint', i18n: 'events.no_past' })));
+    hasAny ? h('div', { class: 'f topsearch' }, q) : null, none, found, sections));
 }
 
 function eventForm(ev, onSaved) {

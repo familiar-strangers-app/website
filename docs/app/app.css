@@ -407,3 +407,7 @@ h2.first{margin-top:0}
   .pub .pubqr .qr{width:220px;height:220px}
 }
 .card>.headrow:first-child{margin-top:0}
+
+/* Show more under paged lists */
+.btn.more { display: block; margin: 14px 0 6px; }
+.btn.more[hidden] { display: none; }
