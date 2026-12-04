@@ -79,7 +79,7 @@ function show() {
       h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
     status,
     session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ',
-      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle), i18n: 'signin.join' }))), qrBox)));
+      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle) + (token ? '&k=' + encodeURIComponent(token) : '') + (tag ? '&t=' + tag : ''), i18n: 'signin.join' }))), qrBox)));
 }
 
 (async function () {

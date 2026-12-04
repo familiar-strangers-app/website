@@ -12,6 +12,12 @@
     });
     var src = params.get('src');       // set by /go/<name>/ short links
     var invite = params.get('i');      // personal invite code, e.g. ?i=tim
+    // The card, share and event a visitor arrived from. The latest one wins, since that's the one that
+    // led to the sign-up. The database checks them and works out who brought the person in.
+    var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var card = uuid.test(params.get('k') || '') ? params.get('k') : null;
+    var tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
+    var ev = uuid.test(params.get('e') || '') ? params.get('e') : null;
 
     var stored = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!stored) {
@@ -25,6 +31,10 @@
       localStorage.setItem(KEY, JSON.stringify(stored));
     } else if (invite && !stored.invite) {
       stored.invite = invite;
+      localStorage.setItem(KEY, JSON.stringify(stored));
+    }
+    if (card || ev) {
+      stored.card = card; stored.tag = card ? tag : null; stored.event = ev;
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
     window.FS_FIRST_TOUCH = stored;

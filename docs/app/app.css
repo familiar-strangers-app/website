@@ -567,3 +567,30 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 @media print{body.showing .printposter{display:block;width:100%;max-height:96vh;object-fit:contain;margin:0 auto}body.showing .showmode:has(.printposter) .showcard{display:none!important}}
 @media (min-width:600px){.card.withlook>.evlook{margin:0 -40px 22px}}
 .lookbox input[type=color]{width:72px;height:40px;padding:2px;border:2px solid var(--ink);background:#fff;cursor:pointer}
+/* Groups */
+.groupcols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.groupside{flex:1 1 200px;max-width:260px;border:2px solid var(--ink);padding:6px}
+.groupside .grp{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;border:0;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
+.groupside .grp.on{background:var(--ink);color:#fff}
+.groupside .grp .n{font-variant-numeric:tabular-nums}
+.groupside .btns{padding:6px 10px}
+.groupmain{flex:999 1 520px;min-width:0}
+.groupfilters{flex-wrap:wrap}
+.groupfilters input,.groupfilters select{min-height:44px}
+.chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
+button.chip{background:#fff;cursor:pointer;font:inherit;font-size:12px;min-height:28px}
+.chip.on{background:#fdf2f8;border-color:#be185d}
+.chip.mine{border-style:dashed}
+.selrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--ink);padding:8px 12px;margin:10px 0;min-height:56px}
+.selrow:has(.selbar.on),.selrow.on{background:#fdf2f8}
+.selrow .ch{font-weight:700}
+.selrow .btns{margin:0}
+.grouplist li.contact{align-items:center}
+.grouplist input[type=checkbox]{width:20px;height:20px;flex:none}
+.btn.pink{background:#f9a8d4}
+.invites li.fresh{border-left:4px solid #be185d;padding-left:10px}
+.tablewrap{overflow-x:auto}
+.invitetable{width:100%;border-collapse:collapse;font-size:13px}
+.invitetable th{text-align:left;font-weight:500;color:#555;padding:6px;border-bottom:2px solid var(--ink);white-space:nowrap}
+.invitetable td{padding:6px;border-bottom:1px solid #ddd}
+.ctags .chip .link{padding:0 2px}

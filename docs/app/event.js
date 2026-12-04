@@ -68,7 +68,7 @@ function signIn() {
 function show() {
   const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
   const joinLine = () => { const [a, b] = t('evpage.join_line', { join: '\u0000' }).split('\u0000');
-    return h('p', { class: 'hint joinline' }, a, h('a', { href: '../join.html', i18n: 'evpage.join' }), b); };
+    return h('p', { class: 'hint joinline' }, a, h('a', { href: '../join.html' + (/^[0-9a-f-]{36}$/i.test(id || '') ? '?e=' + id : ''), i18n: 'evpage.join' }), b); };
   const msg = (key, retry) => root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg' }, h('p', { class: 'typed', i18n: key }),
     retry ? h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => { root.replaceChildren(h('p', { class: 'boot' }, '…')); load(); } })) : null,
     retry ? null : joinLine())));

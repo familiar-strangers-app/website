@@ -2,6 +2,9 @@
 
 Read this first in any new chat. Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
 
+## What the app is for
+Tracking how relationships start, grow and end. So by default, anything that brings people together records who brought whom in, how, through what (card code, share, event, invite, group, board) and when, without being asked. That covers sign-ups, connections, invites, groups, boards and anything new. A chain that wasn't recorded at the time can't be rebuilt later. Members never edit these records. (Tim, 5 Dec 2026.)
+
 ## Rules that never bend
 1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
@@ -15,7 +18,8 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
    - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
    - GitHub's own schedules don't fire for this repo, so Supabase starts both workflows: pg_cron jobs `live-link-check` (:07 and :37) and `weekly-usage-check` call `private.dispatch_workflow()`, using a fine-grained GitHub token in Supabase Vault (`github_dispatch_token`, Actions read and write on this repo only). The weekly usage check fails if the link check hasn't run on its timer for 2 hours, which is how an expired token shows up.
 3. **Database changes:**
-   - There are no automatic grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
+   - There are no automatic SELECT, INSERT, UPDATE or DELETE grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
+   - Until 5 Dec 2026 new tables did get TRUNCATE, REFERENCES, TRIGGER and MAINTAIN for anon and authenticated by default; `groups_2a_grants_message_source.sql` took them away and changed the default. Never grant those to anon or authenticated.
    - Members can't update `id`. Strip it from update payloads.
    - Write policies with `(select auth.uid())`, not a bare `auth.uid()`.
    - Index every foreign key.
@@ -35,7 +39,10 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
 Agreed with Tim, Dec 2026, while there are few members:
 - **Database changes are live the moment they're applied,** so each one still gets a rolled-back test first (`do $wrap$ … raise exception 'TEST …' $wrap$`). Never skip this.
 - **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching (`python3 tools/<name>_check.py`); run `stamp.py`, the full `check.sh` and the smoke test once, just before the push.
-- **One push per batch,** with one changelog entry and the support page updates together.
+- **One push per batch,** with one changelog entry.
+- **Support pages wait for step 5 (decided 5 Dec, before launch):** during the core roadmap steps, don't update the support center per batch. Instead each changelog entry's "built" section lists what changed for members, in a few lines. Step 5 ("Ready for the first wave") does one support center pass from those notes, alongside the help pictures and the translator check, with one `help_sync` run.
+- **One migration per batch where possible:** show Tim the rolled-back test and the migration together so he approves once.
+- **Member roles and boards v1 ship as one batch (decided 5 Dec):** build roles first inside it, since boards depends on them.
 - **After a push,** check the live check's file and database steps, then carry on. The browser step takes about 14 minutes, so don't wait on it; look at the result later, and Tim gets an email if it fails.
 - **Testing as a stranger in SQL:** clear the claims first (`set_config('request.jwt.claims', '{"role":"anon"}', true)` then `set local role anon`). `set local role anon` alone still leaves `auth.uid()` as whoever was set before.
 - **Grants:** some tables had table-wide grants from before the column-grant rule (anon SELECT on `events` and authenticated UPDATE on `businesses` were swapped for column lists in Dec 2026). A column `revoke` does nothing while a table-wide grant exists, so check `information_schema.role_table_grants` first.
@@ -58,6 +65,13 @@ The background doc, changelog, wireframes and public support center live in Tim'
 
 ## Roadmap
 What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with the notes below, which keep the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
+
+**Other chats:** product (roadmap), backend, and design and front end work in parallel. One roadmap (the vault's `App/Roadmap.md`, mirrored in `claude/roadmap.md`) and one status board (the Claude project doc `claude/status.md`) are the shared truth.
+- Read the status board at the start of a session, before starting a roadmap step and before every push.
+- **Decisions:** when Tim decides something in your chat, put it on the status board in the same turn, before carrying on. A decision only in one chat doesn't count.
+- **Pushes:** before pushing, pull and read the board; right after, post the commit hash and what went out in your section.
+- **Database changes:** post each applied migration in your section straight away. The database is shared and live.
+- **Who edits what:** backend owns `docs/app/app.js` and the other app modules, `supabase/` and `tools/` while it builds groups, roles and boards. Design works on the `launch-site` branch and the canvases. Anything outside your patch: ask on the board first.
 
 ## Known next steps (as of Dec 2026)
 - **Done:**

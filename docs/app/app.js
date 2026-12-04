@@ -67,7 +67,7 @@ function sidebar() {
     h('a', { href: '../', class: 'dymo' }, t('app.title')),
     h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } }, q),
     h('nav', { 'aria-label': 'Main', class: 'side-nav' },
-      item('nav.profile', 'profile', '▣'), item('nav.contacts', 'contacts', '☺'), item('nav.network', 'network', '✶'), item('nav.following', 'following', '★'),
+      item('nav.profile', 'profile', '▣'), item('nav.contacts', 'contacts', '☺'), item('nav.groups', 'groups', '◎'), item('nav.network', 'network', '✶'), item('nav.following', 'following', '★'),
       item('nav.events', 'events', '◷'), item('nav.businesses', 'businesses', '⌂'),
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
@@ -919,9 +919,340 @@ async function memberView(x) {
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
+    connected ? await contactTagsBlock(p) : null,
     h('hr', { class: 'rule' }),
     await conversationsBlock({ kind: 'member', id: p.id }),
     h('p', {}, h('a', { href: '#/contacts', i18n: 'common.back' }))));
+}
+
+// ---------- groups (roadmap step 2) ----------
+// Filter the people you already have a link to, select all results, add them to a group, invite a group to an event.
+// A business's groups are shared with its admins and team. Personal groups are yours alone.
+// Nobody found through general search can go in a group: the database only offers people linked to you or the business.
+const INVITE_MSG = () => t('groups.invite_default');
+
+// Events you can invite people to: upcoming, that you host or organize, or run by a business you admin.
+async function invitableEvents(bizId) {
+  const from = new Date().toISOString();
+  const COLS = 'id,title,translations,starts_at,timezone,business_id,host_id,cancelled';
+  const [{ data: orgs }, { data: teams }] = await Promise.all([
+    sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
+    sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
+  const orgIds = (orgs || []).map(o => o.event_id);
+  const adminBiz = (teams || []).filter(x => x.role === 'admin').map(x => x.business_id);
+  const [{ data: a }, { data: b }, { data: c }] = await Promise.all([
+    sb.from('events').select(COLS).gte('starts_at', from).eq('host_id', me.id).order('starts_at'),
+    orgIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', orgIds).order('starts_at') : { data: [] },
+    adminBiz.length ? sb.from('events').select(COLS).gte('starts_at', from).in('business_id', adminBiz).order('starts_at') : { data: [] }]);
+  const seen = new Set();
+  return [...(a || []), ...(b || []), ...(c || [])].filter(e => !e.cancelled && e.starts_at >= from && !seen.has(e.id) && seen.add(e.id))
+    .filter(e => bizId === undefined || (bizId ? e.business_id === bizId : true))
+    .sort((x, y) => x.starts_at.localeCompare(y.starts_at));
+}
+
+// The invite box: pick an event (or it's fixed), write the message, send. Looks personal to every guest.
+function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
+  const msg = h('textarea', { rows: 3, maxlength: 1000, 'aria-label': t('groups.invite_message') });
+  msg.value = INVITE_MSG();
+  const pick = eventId ? null : h('select', { 'aria-label': t('groups.invite_which') },
+    h('option', { value: '', i18n: 'groups.invite_pick' }),
+    (events || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
+  const note = h('p', { class: 'error', role: 'alert' });
+  const send = h('button', { type: 'button', class: 'btn small', i18n: 'groups.invite_send', onclick: async () => {
+    note.textContent = '';
+    const ev = eventId || (pick && pick.value);
+    if (!ev) { note.textContent = t('groups.invite_pick_first'); return; }
+    send.disabled = true;
+    const people = typeof ids === 'function' ? await ids() : ids;
+    const { data, error } = await sb.rpc('invite_to_event', { p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
+    send.disabled = false;
+    if (error) return fail(error);
+    track('invite_sent', ev);
+    flash(t('groups.invited_n', { count: data || 0 }), 'ok');
+    if (onSent) onSent(ev, data);
+  } });
+  return h('div', { class: 'newpanel invitebox' },
+    h('h2', { text: label || t('groups.invite_heading') }),
+    pick ? (events.length ? field('groups.invite_which', pick) : h('p', { class: 'hint', i18n: 'groups.invite_no_events' })) : null,
+    field('groups.invite_message', msg, 'groups.invite_message_hint'),
+    note, h('div', { class: 'btns' }, send));
+}
+
+async function groupsView(bizArg) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: teams } = await sb.from('business_members').select('business_id,role').eq('profile_id', me.id);
+  const bizIds = (teams || []).map(x => x.business_id);
+  const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] };
+  const biz = (bizs || []).find(b => b.id === bizArg) || null;
+  const bizId = biz ? biz.id : null;
+  const [{ data: groups, error }, { data: tagNames }, { data: pastEvs }] = await Promise.all([
+    sb.rpc('my_groups', { p_business: bizId }),
+    sb.rpc('my_contact_tag_names'),
+    (bizId ? sb.from('events').select('id,title,translations,starts_at,timezone').eq('business_id', bizId)
+           : sb.from('events').select('id,title,translations,starts_at,timezone').eq('host_id', me.id))
+      .lt('starts_at', new Date().toISOString()).order('starts_at', { ascending: false }).limit(60)]);
+  if (error) return fail(error);
+  const groupList = groups || [];
+  let current = null;            // the group being looked at, or null for everyone you could add
+  const sel = new Set(); let allMode = false, total = 0, cursor = null, seq = 0, shown = [];
+  const filt = { q: '', role: '', city: '', event: '', tags: new Set(), ctags: new Set() };
+
+  // Filters
+  const q = h('input', { type: 'search', maxlength: 120, placeholder: t('groups.search_ph'), 'aria-label': t('groups.search') });
+  const role = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.role'), 'aria-label': t('groups.role') });
+  const city = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.city'), 'aria-label': t('groups.city') });
+  const cameTo = h('select', { 'aria-label': t('groups.came_to') }, h('option', { value: '', i18n: 'groups.came_to_any' }),
+    (pastEvs || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
+  const chips = h('div', { class: 'chips' });
+  const drawChips = () => {
+    const interests = [...new Set(shown.flatMap(p => p.interests || []))].sort();
+    const chip = (set, name, cls) => h('button', { type: 'button', class: 'chip ' + cls + (set.has(name) ? ' on' : ''), 'aria-pressed': String(set.has(name)), text: name,
+      onclick: () => { set.has(name) ? set.delete(name) : set.add(name); load(true); } });
+    chips.replaceChildren(
+      (tagNames || []).length ? h('span', { class: 'hint', i18n: 'groups.your_tags' }) : null, ...(tagNames || []).map(n => chip(filt.ctags, n, 'mine')),
+      interests.length || filt.tags.size ? h('span', { class: 'hint', i18n: 'groups.their_tags' }) : null,
+      ...[...new Set([...interests, ...filt.tags])].map(n => chip(filt.tags, n, 'theirs')));
+  };
+  let timer = null;
+  const changed = () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300); };
+  [q, role, city].forEach(i => i.addEventListener('input', changed)); cameTo.addEventListener('change', () => load(true));
+  const args = extra => Object.assign({ p_business: bizId, q: filt.q || null, p_role: filt.role || null, p_city: filt.city || null, p_event: filt.event || null,
+    p_tags: filt.tags.size ? [...filt.tags] : null, p_contact_tags: filt.ctags.size ? [...filt.ctags] : null }, extra || {});
+
+  // Results
+  const list = h('ul', { class: 'plain grouplist' });
+  const countLine = h('p', { class: 'hint' });
+  const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load(false) });
+  const allBox = h('input', { type: 'checkbox', class: 'selall' });
+  const selLabel = h('span');
+  const selBar = h('div', { class: 'selbar' });
+  const actions = h('div', { class: 'btns' });
+  const below = h('div');
+  const drawSel = () => {
+    const n = allMode ? total : sel.size;
+    allBox.checked = allMode; allBox.indeterminate = !allMode && sel.size > 0;
+    selLabel.textContent = n ? t('groups.n_of_m', { n, m: total }) : t('groups.select_all_n', { count: total });
+    selBar.classList.toggle('on', n > 0);
+    actions.querySelectorAll('button,select').forEach(b => { if (!b.dataset.always) b.disabled = !n; });
+    list.querySelectorAll('input[data-id]').forEach(b => { b.checked = allMode || sel.has(b.dataset.id); });
+  };
+  allBox.onchange = () => { allMode = allBox.checked; sel.clear(); drawSel(); };
+  const row = p => {
+    const box = h('input', { type: 'checkbox', 'data-id': p.id, 'aria-label': t('groups.select_person', { name: fullName(p) }), checked: allMode || sel.has(p.id),
+      onchange: () => {
+        if (allMode) { allMode = false; shown.forEach(x => sel.add(x.id)); }
+        box.checked ? sel.add(p.id) : sel.delete(p.id); drawSel(); } });
+    const tags = [...(p.contact_tags || []).map(x => h('span', { class: 'chip mine', text: x })), ...(p.interests || []).slice(0, 4).map(x => h('span', { class: 'chip', text: x }))];
+    return h('li', { class: 'contact withpic grow' }, box, avatar(p), h('div', {},
+      h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })),
+      h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
+      tags.length ? h('div', {}, ...tags) : null,
+      (p.groups || []).length ? h('div', { class: 'hint', text: t('groups.in_groups', { names: p.groups.map(g => g.name).join(', ') }) }) : null));
+  };
+  const load = async reset => {
+    filt.q = q.value.trim(); filt.role = role.value.trim(); filt.city = city.value.trim(); filt.event = cameTo.value;
+    const my = ++seq; more.disabled = true;
+    const a = args({ p_group: current ? current.id : null, after_name: reset ? null : cursor.name, after_id: reset ? null : cursor.id, lim: 50 });
+    let { data, error } = await sb.rpc('group_candidates', a);
+    if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data, error } = await sb.rpc('group_candidates', a)); }
+    if (my !== seq) return;
+    more.disabled = false;
+    if (error) return fail(error);
+    if (reset) { list.replaceChildren(); shown = []; sel.clear(); allMode = false; total = data.total || 0;
+      countLine.textContent = t(current ? 'groups.count_in_group' : 'groups.count', { count: total });
+      if (!data.items.length) list.append(h('li', { class: 'typed', i18n: current ? 'groups.group_empty' : 'groups.none_match' })); }
+    shown.push(...data.items);
+    list.append(...data.items.map(row));
+    cursor = data.more ? { name: data.next_name, id: data.next_id } : null;
+    more.hidden = !data.more;
+    drawChips(); drawSel();
+  };
+  // Every id the current filters match, for actions on "select all" (paged so a big list still works)
+  const allIds = async () => {
+    if (!allMode) return [...sel];
+    const out = []; let c = null;
+    for (let i = 0; i < 20; i++) {
+      const { data, error } = await sb.rpc('group_candidates', args({ p_group: current ? current.id : null, after_name: c && c.name, after_id: c && c.id, lim: 200 }));
+      if (error) { fail(error); return out; }
+      out.push(...data.items.map(x => x.id));
+      if (!data.more) break; c = { name: data.next_name, id: data.next_id };
+    }
+    return out;
+  };
+
+  // Actions on the selection
+  const target = h('select', { 'aria-label': t('groups.add_to') },
+    groupList.filter(g => !current || g.id !== current.id).map(g => h('option', { value: g.id, text: g.name })),
+    h('option', { value: '__new', i18n: 'groups.new_group_option' }));
+  const newName = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.new_name'), 'aria-label': t('groups.new_name'), hidden: groupList.length > 0 });
+  target.onchange = () => { newName.hidden = target.value !== '__new'; if (!newName.hidden) newName.focus(); };
+  if (!groupList.length) target.value = '__new';
+  const add = h('button', { type: 'button', class: 'btn small pink', i18n: 'groups.add', onclick: async () => {
+    add.disabled = true;
+    let gid = target.value;
+    if (gid === '__new') {
+      if (!newName.value.trim()) { add.disabled = false; newName.hidden = false; newName.focus(); return flash(t('groups.name_first'), 'bad'); }
+      const { data, error } = await sb.rpc('group_save', { p_id: null, p_name: newName.value.trim(), p_business: bizId });
+      if (error) { add.disabled = false; return fail(error); }
+      gid = data; track('group_new');
+    }
+    const filtered = () => { const a = Object.assign({ p_group: gid }, args()); delete a.p_business; return a; };   // the group already says whose it is
+    const { data: n, error } = allMode && !current
+      ? await sb.rpc('group_add_filtered', filtered())
+      : await sb.rpc('group_add', { p_group: gid, p_ids: await allIds() });
+    add.disabled = false;
+    if (error) return fail(error);
+    track('group_add', String(n || 0)); flash(t('groups.added_n', { count: n || 0 }), 'ok');
+    groupsView(bizArg);
+  } });
+  const remove = h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.remove', onclick: async () => {
+    const ids = await allIds(); if (!ids.length) return;
+    if (!confirm(t('groups.remove_confirm', { count: ids.length, name: current.name }))) return;
+    const { error } = await sb.rpc('group_remove', { p_group: current.id, p_ids: ids });
+    if (error) return fail(error); track('group_remove', String(ids.length)); openGroup(current.id, true);
+  } });
+  const inviteBtn = h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.invite', onclick: async () => {
+    below.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+    const events = await invitableEvents(bizId === null ? undefined : bizId);
+    const whole = current && allMode && !filt.q && !filt.role && !filt.city && !filt.event && !filt.tags.size && !filt.ctags.size;
+    below.replaceChildren(invitePanel({ events, groupId: whole ? current.id : null, ids: whole ? null : allIds,
+      label: whole ? t('groups.invite_group', { name: current.name }) : t('groups.invite_selected'), onSent: () => below.replaceChildren() }));
+    below.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } });
+  const drawActions = () => actions.replaceChildren(target, newName, add, inviteBtn, current ? remove : null);
+
+  // Groups down the side
+  const side = h('div', { class: 'groupside' });
+  const openGroup = (id, keepFilters) => {
+    current = groupList.find(g => g.id === id) || null;
+    if (!keepFilters) { q.value = ''; role.value = ''; city.value = ''; cameTo.value = ''; filt.tags.clear(); filt.ctags.clear(); }
+    drawSide(); drawActions(); load(true);
+  };
+  const drawSide = () => side.replaceChildren(
+    h('button', { type: 'button', class: 'grp' + (current ? '' : ' on'), onclick: () => openGroup(null) }, h('span', { i18n: 'groups.everyone' })),
+    ...groupList.map(g => h('button', { type: 'button', class: 'grp' + (current && current.id === g.id ? ' on' : ''), onclick: () => openGroup(g.id) },
+      h('span', { text: g.name }), h('span', { class: 'n', text: String(g.count) }))),
+    current ? h('div', { class: 'btns' },
+      h('button', { type: 'button', class: 'link', 'data-always': '1', i18n: 'groups.rename', onclick: async () => {
+        const name = prompt(t('groups.rename_prompt'), current.name); if (!name || !name.trim()) return;
+        const { error } = await sb.rpc('group_save', { p_id: current.id, p_name: name.trim(), p_business: bizId });
+        if (error) return fail(error); current.name = name.trim(); drawSide(); } }),
+      h('button', { type: 'button', class: 'link', 'data-always': '1', i18n: 'groups.delete', onclick: async () => {
+        if (!confirm(t('groups.delete_confirm', { name: current.name }))) return;
+        const { error } = await sb.rpc('group_drop', { p_id: current.id });
+        if (error) return fail(error); track('group_delete'); groupsView(bizArg); } })) : null);
+
+  const forSel = (bizs || []).length ? h('label', { class: 'f' }, h('span', { i18n: 'groups.for' }),
+    h('select', { onchange: e => { location.hash = '#/groups' + (e.target.value ? '/' + e.target.value : ''); } },
+      h('option', { value: '', selected: !bizId, i18n: 'groups.for_me' }),
+      (bizs || []).map(b => h('option', { value: b.id, selected: b.id === bizId, text: t('groups.for_biz', { name: b.name }) })))) : null;
+
+  page(h('section', { class: 'card pinned groups' },
+    pageHead('groups.heading'),
+    h('p', { class: 'hint', i18n: bizId ? 'groups.intro_biz' : 'groups.intro' }),
+    forSel,
+    h('div', { class: 'groupcols' }, side, h('div', { class: 'groupmain' },
+      h('form', { class: 'search groupfilters', onsubmit: e => { e.preventDefault(); load(true); } },
+        h('div', { class: 'f grow' }, q), role, city, cameTo),
+      chips,
+      h('p', { class: 'hint', text: bizId ? t('groups.who_biz', { name: biz.name }) : t('groups.who_me') }),
+      h('div', { class: 'selrow' }, h('label', { class: 'ch' }, allBox, selLabel), actions),
+      countLine, list, more, below))));
+  drawSide(); drawActions(); await load(true);
+}
+
+// Invites waiting for you: who invited you, their message, the event. Never shows a group.
+async function invitesBlock() {
+  const { data } = await sb.rpc('my_invites');
+  if (!(data || []).length) return null;
+  return h('div', { class: 'invites' }, h('h2', { i18n: 'invites.heading' }),
+    h('ul', { class: 'plain' }, data.map(i => h('li', { class: 'contact' + (i.seen ? '' : ' fresh') },
+      h('p', {}, h('strong', { text: t('invites.from', { name: i.from_name || '—' }) }), i.business_name ? h('span', { class: 'hint', text: ' · ' + i.business_name }) : null),
+      i.message ? h('p', { class: 'typed pre', text: i.message }) : null,
+      h('p', {}, h('a', { href: '#/event/' + i.event_id, onclick: () => { sb.rpc('invite_opened_in_app', { p_event: i.event_id }); },
+        text: ((i.translations && i.translations[locale()] && i.translations[locale()].title) || i.title) + ' · ' + formatDate(i.starts_at, i.timezone) }))))));
+}
+
+// For hosts on an event: who's been invited and what happened, per person (Tim, 5 Dec), and the invite box.
+async function hostInvitesBlock(id, ev, biz) {
+  const [{ data: stats }, { data: people }, { data: groups }] = await Promise.all([
+    sb.rpc('event_invite_stats', { p_event: id }), sb.rpc('event_invite_people', { p_event: id }),
+    sb.rpc('my_groups', { p_business: ev.business_id || null })]);
+  if (!stats) return null;
+  const box = h('div');
+  const pick = h('select', { 'aria-label': t('groups.invite_a_group') }, h('option', { value: '', i18n: 'groups.invite_pick_group' }),
+    (groups || []).map(g => h('option', { value: g.id, text: g.name + ' (' + g.count + ')' })));
+  pick.onchange = () => box.replaceChildren(pick.value ? invitePanel({ eventId: id, groupId: pick.value,
+    label: t('groups.invite_group', { name: (groups.find(g => g.id === pick.value) || {}).name }), onSent: () => eventView(id) }) : '');
+  const yes = v => v ? '✓' : '·';
+  return h('div', { class: 'hostinvites' }, h('h2', { i18n: 'invites.host_heading' }),
+    h('p', { class: 'hint', text: t('invites.stats', { invited: stats.invited, emailed: stats.emailed, opened: stats.opened, clicked: stats.clicked,
+      app: stats.opened_in_app, going: stats.going, maybe: stats.maybe }) }),
+    stats.invited ? h('p', { class: 'hint', i18n: 'invites.opens_rough' }) : null,
+    (people || []).length ? h('div', { class: 'tablewrap' }, h('table', { class: 'invitetable' },
+      h('thead', {}, h('tr', {}, ['invites.col_name', 'invites.col_emailed', 'invites.col_opened', 'invites.col_clicked', 'invites.col_app', 'invites.col_rsvp'].map(k => h('th', { i18n: k })))),
+      h('tbody', {}, people.map(p => h('tr', {},
+        h('td', {}, h('a', { href: '#/m/' + p.handle, text: p.name })),
+        h('td', { text: p.bounced ? t('invites.bounced') : yes(p.emailed_at) }),
+        h('td', { text: p.open_count ? String(p.open_count) : '·' }),
+        h('td', { text: yes(p.clicked_at) }), h('td', { text: yes(p.app_opened_at) }),
+        h('td', { text: p.rsvp ? t('rsvp.' + p.rsvp) : '—' })))))) : null,
+    (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'groups.invite_a_group' }), pick) :
+      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/groups' + (ev.business_id ? '/' + ev.business_id : ''), i18n: 'groups.make_one' })),
+    box);
+}
+
+// Private tags you give a contact: only you see them; they work as filters on the Groups page.
+async function contactTagsBlock(p) {
+  const { data } = await sb.from('contact_tags').select('tag').eq('contact', p.id);
+  const tags = (data || []).map(x => x.tag);
+  const wrap = h('div', { class: 'ctags' });
+  const input = h('input', { type: 'text', maxlength: 40, placeholder: t('ctags.add_ph'), 'aria-label': t('ctags.add_ph') });
+  const draw = () => wrap.replaceChildren(
+    h('h2', { i18n: 'ctags.heading' }), h('p', { class: 'hint', i18n: 'ctags.hint' }),
+    h('div', {}, ...tags.map(x => h('span', { class: 'chip mine' }, x, ' ', h('button', { type: 'button', class: 'link', 'aria-label': t('ctags.remove', { tag: x }), text: '×',
+      onclick: async () => { const { error } = await sb.rpc('contact_tag_set', { p_contacts: [p.id], p_tag: x, p_on: false });
+        if (error) return fail(error); tags.splice(tags.indexOf(x), 1); draw(); } })))),
+    h('form', { class: 'search', onsubmit: async e => { e.preventDefault(); const v = input.value.trim(); if (!v) return;
+      const { error } = await sb.rpc('contact_tag_set', { p_contacts: [p.id], p_tag: v, p_on: true });
+      if (error) return fail(error); track('contact_tag'); if (!tags.some(x => x.toLowerCase() === v.toLowerCase())) tags.push(v); input.value = ''; draw(); } },
+      h('div', { class: 'f grow' }, input), h('button', { class: 'btn small', i18n: 'common.add' })));
+  draw();
+  return wrap;
+}
+
+// Settings: groups other businesses can put you in
+async function groupSettingsBlock() {
+  const [{ data: pp }, { data: inGroups }, { data: outs }] = await Promise.all([
+    sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle(),
+    sb.rpc('businesses_grouping_me'),
+    sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
+  const outIds = (outs || []).map(o => o.business_id);
+  const { data: outBiz } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
+  const box = h('input', { type: 'checkbox', checked: !pp || pp.business_groups !== false });
+  box.onchange = async () => {
+    box.disabled = true;
+    const { error } = pp ? await sb.from('profile_private').update({ business_groups: box.checked }).eq('id', me.id)
+      : await sb.from('profile_private').insert({ id: me.id, business_groups: box.checked });
+    box.disabled = false;
+    if (error) { box.checked = !box.checked; return fail(error); }
+    track('setting_business_groups_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
+  };
+  return h('div', { class: 'groupsettings' },
+    h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_groups' })),
+    h('p', { class: 'hint', i18n: 'settings.business_groups_hint' }),
+    (inGroups || []).length ? [h('h3', { class: 'label', i18n: 'settings.in_groups_of' }),
+      h('ul', { class: 'plain' }, inGroups.map(b => h('li', { class: 'person' }, h('a', { href: '#/b/' + b.handle, text: b.name }),
+        b.follows ? h('span', { class: 'chip', i18n: 'groups.you_follow' }) : null,
+        h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.take_me_out', onclick: async () => {
+          if (!confirm(t('settings.take_me_out_confirm', { name: b.name }))) return;
+          const { error } = await sb.rpc('leave_business_groups', { p_business: b.id });
+          if (error) return fail(error); track('groups_leave'); settingsView(); } }))))] : null,
+    (outBiz || []).length ? [h('h3', { class: 'label', i18n: 'settings.taken_out_of' }),
+      h('ul', { class: 'plain' }, outBiz.map(b => h('li', { class: 'person' }, h('span', { text: b.name }),
+        h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.let_back', onclick: async () => {
+          const { error } = await sb.rpc('allow_business_groups', { p_business: b.id });
+          if (error) return fail(error); settingsView(); } }))))] : null);
 }
 
 // ---------- following ----------
@@ -1606,7 +1937,9 @@ async function eventsView() {
   const q = h('input', { type: 'search', placeholder: t('events.find'), 'aria-label': t('events.find'), oninput: () => { clearTimeout(timer); timer = setTimeout(runFind, 300); } });
 
   const hasAny = upOff || myEvents.length || myGoing.length || tl.length;
+  const invites = await invitesBlock();
   sections.append(
+    ...(invites ? [invites, h('hr', { class: 'rule' })] : []),
     ...(myEvents.length || postFor.length ? [
       h('h2', { i18n: 'events.mine' }),
       myEvents.length ? h('div', { class: 'events' }, myEvents.map(evCard)) : h('p', { class: 'hint', i18n: 'events.mine_none' }),
@@ -1814,6 +2147,7 @@ async function eventView(id, mode) {
         try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
+  if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
   const mine = (rsvps || []).find(r => r.profile_id === me.id);
   const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public');
   const goingAll = (rsvps || []).filter(r => r.status === 'going');
@@ -1925,6 +2259,7 @@ async function eventView(id, mode) {
     h('p', {}, goingPublic.map(r => name(r.profile_id)).join(', ') || '—', others > 0 && !canManage ? ' ' + t('rsvp.and_others', { count: others }) : ''),
     mine?.status === 'going' || isPast ? await metList({ event_id: id }) : null,
     insights,
+    canManage && !isPast && !ev.cancelled ? await hostInvitesBlock(id, ev, biz) : null,
     canManage ? h('div', { class: 'door' }, h('h2', { i18n: 'host.door_list' }),
       h('ul', { class: 'plain' }, goingAll.map(r => h('li', { class: 'person' }, h('span', { text: name(r.profile_id) }),
         r.checked_in_at ? h('span', { class: 'chip', i18n: 'host.checked_in' }) :
@@ -2724,6 +3059,8 @@ async function settingsView() {
       toggle('pass_on', 'settings.pass_on', 'settings.pass_on_hint'),
       toggle('card_photo', 'profile.card_photo', me.avatar_path ? null : 'settings.no_photo_yet'),
       h('hr', { class: 'rule' }),
+      h('h2', { i18n: 'settings.groups' }), await groupSettingsBlock(),
+      h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
       h('div', { class: 'headrow' }, h('h2', { class: 'first', i18n: 'feedback.heading' }), h('a', { href: '#/settings/feedback', i18n: 'feedback.see_yours' })),
@@ -2806,6 +3143,7 @@ async function render() {
   const [r, arg] = route();
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
+  if (r === 'groups') return groupsView(arg);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();

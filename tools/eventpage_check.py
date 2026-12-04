@@ -45,7 +45,7 @@ with sync_playwright() as p:
         check(f'{w}: area only, with the RSVP note', 'Foro Norte, Mexico City' in txt and 'The address shows once you RSVP.' in txt)
         check(f'{w}: description shown on a public event', 'Three new acts' in txt)
         check(f'{w}: host links to the business page', pg.locator('.evhost a[href="business.html?h=northside"]').count() == 1)
-        check(f'{w}: join link', pg.locator('a[href="../join.html"]').count() == 1)
+        check(f'{w}: join link carries the event, so the sign-up records it', pg.locator('a[href^="../join.html?e="]').count() == 1)
         check(f'{w}: template drawn', pg.locator('.evlook.template canvas').count() == 1)
         px = pg.evaluate("(() => { const c = document.querySelector('.evlook canvas'); const d = c.getContext('2d').getImageData(Math.round(c.width*0.03), Math.round(c.height*0.5), 1, 1).data; return [d[0], d[1], d[2]]; })()")
         check(f'{w}: host template is white by default', px == [255, 255, 255], str(px))
