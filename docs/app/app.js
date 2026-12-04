@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261204014513';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204014513';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl } from './lib.js?v=20261204020214';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204020214';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204014513';
-import { placePicker } from './places.js?v=20261204014513';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204014513';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204014513';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204020214';
+import { placePicker } from './places.js?v=20261204020214';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204020214';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204020214';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1132,7 +1132,8 @@ function loadLeaflet() {
 function baseMap(el) {
   const L = window.L;
   const map = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([-36.85, 174.76], 3);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd',
+  const key = (window.FS_CONFIG || {}).CARTO_KEY;
+  L.tileLayer('https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png' + (key ? '?key=' + encodeURIComponent(key) : ''), { maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
   return map;
 }
