@@ -1,11 +1,11 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204020057';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204020057';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204020057';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204021259';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204021259';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204021259';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204020057';
-import { placePicker } from './places.js?v=20261204020057';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204020057';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204020057';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204021259';
+import { placePicker } from './places.js?v=20261204021259';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204021259';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204021259';
 
 const app = document.getElementById('app');
 let session = null;
@@ -404,11 +404,12 @@ async function keepAwake(on) {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('showing')) keepAwake(true); });
-window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
+window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
-// The share tools under a shown card: copy link, send, save the QR, print
+// The share tools under a shown card: copy link, send, save the QR (or an image), print
 // linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
-function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what) {
+// saveAs { key, fn } swaps Save QR for another save button (an event's Save image).
+function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what, saveAs) {
   acts = acts || ['send', 'save_qr', 'print'];
   const link = method => { track('share_' + method, what); return linkFor ? linkFor(method) : url; };
   const shown = h('span', { class: 'url', text: url });
@@ -420,7 +421,8 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what)
     h('div', { class: 'linkbox' }, shown, copy),
     h('div', { class: 'acts' },
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
-      acts.includes('save_qr') ? act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); }) : null,
+      acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
+        : act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); })) : null,
       acts.includes('print') ? act('print', printKey, () => { redraw(link('print')); window.print(); }) : null)];
 }
 function showFrame(closeHref, label, ...kids) {
@@ -489,7 +491,7 @@ function profileQrLink(card) {
 const ICONS = {
   pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
-  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4',
+  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10'
 };
 function icon(name, size) {
@@ -1170,7 +1172,8 @@ function loadLeaflet() {
 function baseMap(el) {
   const L = window.L;
   const map = L.map(el, { scrollWheelZoom: false, worldCopyJump: true }).setView([-36.85, 174.76], 3);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', { maxZoom: 19, subdomains: 'abcd',
+  const key = (window.FS_CONFIG || {}).CARTO_KEY;
+  L.tileLayer('https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png' + (key ? '?key=' + encodeURIComponent(key) : ''), { maxZoom: 19,
     attribution: '&copy; OpenStreetMap contributors &copy; CARTO' }).addTo(map);
   return map;
 }
@@ -1670,6 +1673,70 @@ function eventForm(ev, onSaved) {
     err, h('button', { class: 'btn', i18n: ev ? 'common.save' : 'events.create' }));
 }
 
+// An event shown full screen with its QR, plus a picture of it for emails and posts
+function eventCardView(ev, biz) {
+  const url = location.origin + location.pathname + '#/event/' + ev.id;
+  const canvas = qrCanvas(url, 240);
+  const place = [ev.venue, ev.city].filter(Boolean).join(', ');
+  const save = async () => {
+    try {
+      const blob = await eventImage(ev, biz, url);
+      const a = h('a', { href: URL.createObjectURL(blob), download: (titleOf(ev) || 'event').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.png' });
+      document.body.append(a); a.click(); a.remove();
+    } catch (e) { fail(e); }
+  };
+  track('share_show', 'event');
+  showFrame('#/event/' + ev.id, t('events.showing'),
+    h('section', { class: 'card pinned center showcard' },
+      h('div', { class: 'mycard-head' }, ev.poster_path ? h('img', { class: 'showthumb', src: mediaUrl(ev.poster_path), alt: '' }) : null,
+        h('div', { class: 'mycard-id' }, h('p', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }), h('h1', { class: 'profname', text: titleOf(ev) }),
+          h('p', { class: 'hint', text: [place, biz ? biz.name : null].filter(Boolean).join(' · ') }))),
+      canvas,
+      h('p', { class: 'typed small', i18n: 'events.scan' })),
+    shareTools(url, titleOf(ev), canvas, 'event-qr.png', 'biz.print_poster', null, null, 'event', { key: 'events.save_image', fn: save }));
+}
+
+// The 600px email picture, drawn at double size so it stays sharp. The whole poster sits on a black band, never cropped.
+async function eventImage(ev, biz, url) {
+  const W = 1200, P = 64;
+  try { await Promise.all([document.fonts.load('900 72px Rubik'), document.fonts.load('700 30px "IBM Plex Mono"')]); } catch (e) {}
+  const loadImg = src => new Promise(res => { if (!src) return res(null); const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  const draw = async withPoster => {
+    const poster = withPoster ? await loadImg(mediaUrl(ev.poster_path)) : null;
+    const c = document.createElement('canvas'), x = c.getContext('2d');
+    const wrap = (text, font, max) => { x.font = font; const out = []; let line = '';
+      for (const w of String(text || '').split(/\s+/)) { const tryL = line ? line + ' ' + w : w; if (x.measureText(tryL).width > max && line) { out.push(line); line = w; } else line = tryL; }
+      if (line) out.push(line); return out; };
+    const titleFont = '900 72px Rubik, sans-serif', lines = wrap(titleOf(ev), titleFont, W - P * 2);
+    const band = poster ? 840 : 0;
+    const H = band + 70 + 44 + lines.length * 78 + 50 + 44 + (biz ? 44 : 0) + 60 + 300 + P;
+    c.width = W; c.height = H;
+    x.fillStyle = '#ffffff'; x.fillRect(0, 0, W, H);
+    if (poster) {
+      x.fillStyle = '#111111'; x.fillRect(0, 0, W, band);
+      const s = Math.min((W - 80) / poster.width, (band - 80) / poster.height), pw = poster.width * s, ph = poster.height * s;
+      x.drawImage(poster, (W - pw) / 2, (band - ph) / 2, pw, ph);
+    }
+    let y = band + 70;
+    x.fillStyle = '#111111'; x.textBaseline = 'alphabetic';
+    x.font = '400 30px "IBM Plex Mono", monospace'; x.fillText(t('events.invited'), P, y); y += 44 + 34;
+    x.font = titleFont; for (const l of lines) { x.fillText(l, P, y); y += 78; }
+    y += 6; x.font = '700 32px "IBM Plex Mono", monospace'; x.fillText(formatDate(ev.starts_at, ev.timezone), P, y); y += 44;
+    x.font = '400 28px "IBM Plex Mono", monospace';
+    const place = [ev.venue, ev.city].filter(Boolean).join(', '); if (place) { x.fillText(place, P, y); y += 44; }
+    if (biz) { x.fillText(t('events.hosted_by', { name: biz.name }), P, y); y += 44; }
+    y += 10; x.setLineDash([10, 8]); x.lineWidth = 4; x.beginPath(); x.moveTo(P, y); x.lineTo(W - P, y); x.stroke(); x.setLineDash([]); y += 40;
+    const q = document.createElement('canvas'); await QRCode.toCanvas(q, url, { width: 240, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+    x.lineWidth = 4; x.strokeRect(P, y, 260, 260); x.drawImage(q, P + 10, y + 10, 240, 240);
+    const tx = P + 300; x.font = '700 34px "IBM Plex Mono", monospace'; x.fillText(t('events.scan_rsvp'), tx, y + 80);
+    x.font = '700 22px Rubik, sans-serif'; try { x.letterSpacing = '4px'; } catch (e) {} const label = 'FAMILIAR STRANGERS'; const lw = x.measureText(label).width + 48;
+    x.strokeRect(tx, y + 120, lw, 56); x.fillText(label, tx + 24, y + 157); try { x.letterSpacing = '0px'; } catch (e) {}
+    x.lineWidth = 6; x.strokeRect(3, 3, W - 6, H - 6);
+    return await new Promise((res, rej) => { try { c.toBlob(b => b ? res(b) : rej(new Error('image')), 'image/png'); } catch (e) { rej(e); } });
+  };
+  try { return await draw(!!ev.poster_path); } catch (e) { return await draw(false); }
+}
+
 async function eventView(id, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   let { data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
@@ -1685,6 +1752,7 @@ async function eventView(id, mode) {
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
+  if (mode === 'card') return eventCardView(ev, biz);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id]);
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
@@ -1781,7 +1849,9 @@ async function eventView(id, mode) {
 
   page(h('section', { class: 'card pinned' },
     h('p', { class: 'when', text: when }),
-    h('div', { class: 'headrow' }, h('h1', { text: titleOf(ev) }), canManage ? h('a', { class: 'btn small ghost', href: '#/event/' + id + '/edit', i18n: 'events.edit' }) : null),
+    h('div', { class: 'headrow' }, h('h1', { text: titleOf(ev) }), h('div', { class: 'actions' },
+      h('a', { class: 'iconbtn', href: '#/event/' + id + '/card', 'aria-label': t('card.show_share'), title: t('card.show_share') }, icon('share')),
+      canManage ? h('a', { class: 'iconbtn', href: '#/event/' + id + '/edit', 'aria-label': t('events.edit'), title: t('events.edit') }, icon('pen')) : null)),
     ev.cancelled ? h('p', { class: 'banner', i18n: 'series.cancelled_night' }) : null,
     biz ? h('p', {}, h('span', { class: 'hint', i18n: 'events.by' }), ' ', h('a', { href: '#/b/' + biz.handle, text: biz.name })) : null,
     h('p', { class: 'hint' }, t('events.organizers') + ': ', [...new Set(organizerIds)].map(name).join(', ')),

@@ -5,5 +5,8 @@
 // supabase/schema.sql), never read them. Never put the secret key here.
 window.FS_CONFIG = {
   SUPABASE_URL: 'https://wbxeqxogzdcguwahoqnp.supabase.co',
-  SUPABASE_ANON_KEY: 'sb_publishable_bQbMo-zAwUMGDaTL-6GuVQ_ALxrE7Ac'
+  SUPABASE_ANON_KEY: 'sb_publishable_bQbMo-zAwUMGDaTL-6GuVQ_ALxrE7Ac',
+  // Map tiles from CARTO (carto.com/basemaps/apikey). This key is meant to sit in the page,
+  // like the publishable key above.
+  CARTO_KEY: 'cb1_5krd_1_9a57da5098e9316e4d537d7e'
 };

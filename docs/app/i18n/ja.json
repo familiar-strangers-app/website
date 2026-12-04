@@ -614,5 +614,10 @@
  "bizpage.signin_to_follow": "ログインしてフォロー",
  "bizpage.scan_here": "別のスマホでスキャンすると{name}をフォローできます。",
  "bizpage.office_of": "{name}の一部",
- "bizpage.next_event": "次のイベント"
+ "bizpage.next_event": "次のイベント",
+ "events.showing": "イベントを表示中",
+ "events.scan": "スキャンしてイベントを見て、出欠を返信",
+ "events.save_image": "画像を保存",
+ "events.invited": "ご招待",
+ "events.scan_rsvp": "スキャンかタップで出欠を返信"
 }

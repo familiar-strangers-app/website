@@ -431,3 +431,6 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 .nextev .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 4px}
 .nextev p{margin:2px 0}
 .showmode > .hint.center{text-align:center;max-width:46ch;margin:14px auto}
+/* Showing an event */
+.showthumb{width:84px;height:105px;object-fit:contain;background:#111;border:2px solid var(--ink);flex:none}
+.headrow .actions{display:flex;gap:8px;align-items:center}

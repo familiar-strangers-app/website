@@ -614,5 +614,10 @@
  "bizpage.signin_to_follow": "Inicia sesión para seguir",
  "bizpage.scan_here": "Escanea para seguir a {name} desde otro teléfono.",
  "bizpage.office_of": "Parte de {name}",
- "bizpage.next_event": "Próximo evento"
+ "bizpage.next_event": "Próximo evento",
+ "events.showing": "Mostrando evento",
+ "events.scan": "Escanea para ver el evento y confirmar",
+ "events.save_image": "Guardar imagen",
+ "events.invited": "Te invitamos a",
+ "events.scan_rsvp": "Escanea o toca para confirmar"
 }

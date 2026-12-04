@@ -10,7 +10,7 @@ Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
 (cd docs && python3 -m http.server 8791 >/dev/null 2>&1) & SERVER=$!
 sleep 1
 fail=0
-for c in "ui_check.py 390" "ui_check.py 1280" "media_check.py 390" "lists_check.py" "edit_check.py" "typing_check.py" "faces_check.py" "places_check.py" "views_check.py" "network_check.py" "search_check.py" "paging_check.py" "settings_check.py 390" "settings_check.py 1280" "step2_check.py 390" "step2_check.py 1280" "activity_check.py" "critical_check.py"; do
+for c in "ui_check.py 390" "ui_check.py 1280" "media_check.py 390" "lists_check.py" "edit_check.py" "typing_check.py" "faces_check.py" "places_check.py" "views_check.py" "network_check.py" "search_check.py" "paging_check.py" "settings_check.py 390" "settings_check.py 1280" "step2_check.py 390" "step2_check.py 1280" "activity_check.py" "eventcard_check.py" "critical_check.py"; do
   out=$(python3 tools/$c 2>&1); last=$(echo "$out" | tail -1)
   echo "$c: $last"
   [ "$last" = "errors: []" ] || [ "$last" = "PASS []" ] || { fail=1; echo "$out" | tail -15; }
