@@ -411,3 +411,6 @@ h2.first{margin-top:0}
 /* Show more under paged lists */
 .btn.more { display: block; margin: 14px 0 6px; }
 .btn.more[hidden] { display: none; }
+/* Showing an event */
+.showthumb{width:84px;height:105px;object-fit:contain;background:#111;border:2px solid var(--ink);flex:none}
+.headrow .actions{display:flex;gap:8px;align-items:center}

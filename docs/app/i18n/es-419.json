@@ -554,5 +554,10 @@
  "common.show_more": "Ver más",
  "contacts.count_found": "{count} encontrados",
  "contacts.none_match": "Ninguno de tus contactos coincide.",
- "contacts.other_members": "Otros miembros"
+ "contacts.other_members": "Otros miembros",
+ "events.showing": "Mostrando evento",
+ "events.scan": "Escanea para ver el evento y confirmar",
+ "events.save_image": "Guardar imagen",
+ "events.invited": "Te invitamos a",
+ "events.scan_rsvp": "Escanea o toca para confirmar"
 }

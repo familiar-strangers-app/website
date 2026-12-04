@@ -554,5 +554,10 @@
  "common.show_more": "さらに表示",
  "contacts.count_found": "{count} 件",
  "contacts.none_match": "一致するコンタクトはいません。",
- "contacts.other_members": "ほかのメンバー"
+ "contacts.other_members": "ほかのメンバー",
+ "events.showing": "イベントを表示中",
+ "events.scan": "スキャンしてイベントを見て、出欠を返信",
+ "events.save_image": "画像を保存",
+ "events.invited": "ご招待",
+ "events.scan_rsvp": "スキャンかタップで出欠を返信"
 }
