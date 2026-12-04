@@ -1,11 +1,11 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204021259';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204021259';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204021259';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204025131';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204025131';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204025131';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204021259';
-import { placePicker } from './places.js?v=20261204021259';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204021259';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204021259';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204025131';
+import { placePicker } from './places.js?v=20261204025131';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204025131';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204025131';
 
 const app = document.getElementById('app');
 let session = null;
@@ -70,7 +70,7 @@ function sidebar() {
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
       h('a', { href: '#/settings', class: 'nav-item small' + (r === 'settings' ? ' on' : ''), onclick: closeDrawer },
-        h('span', { class: 'glyph', 'aria-hidden': 'true', text: '⚙' }), h('span', { i18n: 'nav.settings' })),
+        h('span', { class: 'glyph', 'aria-hidden': 'true', text: '⚙' }), h('span', { i18n: 'nav.settings' }), fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
       h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }), legalLinks()));
 }
 
@@ -97,11 +97,11 @@ function page(...kids) {
   closeDrawer();
   if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   const bar = h('div', { class: 'mbar' },
-    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer, text: '☰' }),
+    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, '☰', fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
     h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
     h('a', { href: '#/search', class: 'menu', 'aria-label': t('search.heading'), text: '⌕' }));
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: closeDrawer }),
-    h('div', { class: 'content' }, bar, h('main', { class: 'wrap' }, ...kids))));
+    h('div', { class: 'content' }, bar, h('main', { class: 'wrap' }, feedbackBanner(), ...kids))));
   app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard)));
 }
 
@@ -491,7 +491,7 @@ function profileQrLink(card) {
 const ICONS = {
   pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
-  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', check: 'M4 12l5 5L20 6', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10'
 };
 function icon(name, size) {
@@ -1207,7 +1207,7 @@ async function eventsMapView() {
   const live = (evs || []).filter(e => !e.cancelled);
   const pinned = live.filter(e => e.lat != null && e.lng != null), unpinned = live.filter(e => e.lat == null || e.lng == null);
   const mapEl = h('div', { class: 'bigmap', role: 'region', 'aria-label': t('view.map') });
-  page(h('section', { class: 'card pinned wide' }, pageHead('events.heading'),
+  page(h('section', { class: 'card pinned' }, pageHead('events.heading'),
     viewSwitch('events', 'map', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
     mapEl,
     unpinned.length ? [h('h2', { i18n: 'map.not_pinned' }), h('ul', { class: 'plain' }, unpinned.map(e => h('li', {},
@@ -1308,7 +1308,7 @@ async function networkView() {
   }
   const intros = (d.intros || []).slice().sort((a, b) => String(b.on).localeCompare(String(a.on)));
   const intro = await introducePanel(null, () => networkView());
-  page(h('section', { class: 'card pinned wide' },
+  page(h('section', { class: 'card pinned' },
     pageHead('net.heading', h('button', { type: 'button', class: 'btn small', i18n: 'net.introduce', onclick: toggle(intro) })),
     intro,
     h('p', { class: 'hint', i18n: 'net.intro_text' }),
@@ -1333,7 +1333,7 @@ async function businessNetworkView(handle) {
   for (const f of d.faced || []) links.push({ source: f.member, target: f.contact, kind: 'face', len: 80 });
   for (const i of d.intros || []) links.push({ source: i.a, target: i.b, kind: 'intro', len: 90, title: t('net.intro_title', { by: fullName(P[i.by] || {}) }) });
   const heat = h('div', { class: 'bigmap small' });
-  page(h('section', { class: 'card pinned wide' },
+  page(h('section', { class: 'card pinned' },
     h('nav', { class: 'crumbs' }, h('a', { href: '#/b/' + b.handle, text: b.name }), h('span', { text: ' › ' }), h('span', { i18n: 'net.heading' })),
     h('h1', { i18n: 'net.biz_heading' }), h('p', { class: 'hint', i18n: 'net.biz_intro' }),
     nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.biz_empty' }),
@@ -2169,7 +2169,8 @@ async function adminView(filter) {
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
+    h('h1', { i18n: 'admin.heading' }), h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' }))),
+    h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
 
@@ -2226,6 +2227,133 @@ async function commonView(x) {
       h('div', {}, h('a', { href: '#/m/' + encodeURIComponent(c.handle) }, h('strong', { text: fullName(c) })),
         c.roles || c.city ? h('div', { class: 'hint', text: [c.roles, c.city].filter(Boolean).join(' · ') }) : null))))
       : h('p', { class: 'typed', i18n: 'member.common_none' })));
+}
+
+// ---------- feedback: members send it, Tim reads it. Not a chat: replies go by email. ----------
+let fbNotice = null;   // read-by-Tim notices still to show, loaded once per visit
+async function loadFeedbackNotice() {
+  const { data } = await sb.rpc('feedback_notices');
+  fbNotice = data && data.length ? data : null;
+}
+function feedbackBanner() {
+  if (!fbNotice) return null;
+  const about = fbNotice.map(n => n.about).join(', ');
+  const bar = h('div', { class: 'fbnotice', role: 'status' },
+    h('p', {}, t('feedback.notice', { about }) + ' ', h('a', { href: '#/settings/feedback', i18n: 'feedback.see_yours' })),
+    h('button', { type: 'button', class: 'iconbtn bare', 'aria-label': t('common.close'), onclick: () => { seenFeedback(); bar.remove(); } }, icon('x', 16)));
+  return bar;
+}
+function seenFeedback() { if (!fbNotice) return; fbNotice = null; sb.rpc('feedback_notices_seen'); document.querySelectorAll('.navdot').forEach(d => d.remove()); }
+function feedbackForm(where, done) {
+  const box = h('textarea', { rows: 3, maxlength: 4000, 'aria-label': t('feedback.prompt') });
+  const note = h('p', { class: 'hint', role: 'status' });
+  const send = h('button', { type: 'submit', class: 'btn small', i18n: 'feedback.send' });
+  return h('form', { class: 'fbform', onsubmit: async e => {
+    e.preventDefault(); note.textContent = '';
+    const body = box.value.trim(); if (!body) return;
+    send.disabled = true;
+    const { error } = await sb.rpc('send_feedback', { p_body: body, p_page: where, p_locale: locale() });
+    send.disabled = false;
+    if (error) { note.textContent = /too many/.test(error.message || '') ? t('feedback.too_many') : t('common.error'); return; }
+    box.value = ''; note.textContent = t('feedback.sent'); track('feedback_send', where);
+    if (done) done();
+  } }, h('label', { class: 'f' }, h('span', { i18n: 'feedback.prompt' }), box), h('p', { class: 'hint', i18n: 'feedback.goes_to' }), send, note);
+}
+async function yourFeedbackView() {
+  seenFeedback();
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('my_feedback');
+  if (error) return fail(error);
+  const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
+  page(h('section', { class: 'card pinned' },
+    h('nav', { class: 'crumbs' }, h('a', { href: '#/settings', i18n: 'settings.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'feedback.yours' })),
+    h('h1', { i18n: 'feedback.yours' }),
+    (data || []).length ? (data || []).map(f => h('div', { class: 'fbitem' },
+      h('div', { class: 'headrow' }, f.about ? h('strong', { text: f.about }) : h('span'), h('span', { class: 'hint', text: day(f.created_at) })),
+      h('p', { class: 'pre', text: f.body }),
+      f.read_at ? h('p', { class: 'hint read' }, icon('check', 14), ' ', [t('feedback.read_by', { date: day(f.read_at) }),
+        f.others ? t(f.others === 1 ? 'feedback.others_one' : 'feedback.others', { count: f.others }) : null,
+        f.replied_at ? t('feedback.replied', { date: day(f.replied_at) }) : null].filter(Boolean).join(' · ')) : null))
+      : h('p', { class: 'typed', i18n: 'feedback.none_yet' }),
+    h('h2', { i18n: 'feedback.send_new' }),
+    feedbackForm('settings', () => yourFeedbackView())));
+}
+
+async function feedbackInboxView() {
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  const st = feedbackInboxView.state = feedbackInboxView.state || { status: 'open', source: '', tag: null };
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('admin_feedback', { p_status: st.status, p_source: st.source || null, p_tag: st.tag });
+  if (error) return fail(error);
+  const tags = data.tags || [], again = () => feedbackInboxView();
+  const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
+  const sel = (key, opts, val, on) => h('label', { class: 'f inline' }, h('span', { i18n: key }),
+    h('select', { onchange: e => on(e.target.value) }, opts.map(([v, k]) => h('option', { value: v, selected: v === val, i18n: k }))));
+  const tagRow = tg => h('button', { type: 'button', class: 'tagrow' + (st.tag === tg.id ? ' on' : ''), onclick: () => { st.tag = st.tag === tg.id ? null : tg.id; again(); } },
+    h('span', { text: tg.name }), h('span', { class: 'num', text: String(tg.members) }));
+  const features = tags.filter(x => x.kind === 'feature').sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
+  const subjects = tags.filter(x => x.kind === 'subject').sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
+  const tidy = h('details', { class: 'tidy' }, h('summary', { i18n: 'feedback.tidy_tags' }),
+    tags.map(tg => h('div', { class: 'tidyrow' }, h('span', { text: tg.name }),
+      h('select', { 'aria-label': t('feedback.tag_kind'), onchange: async e => { const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_kind: e.target.value }); if (error) return fail(error); again(); } },
+        ['feature', 'subject'].map(k => h('option', { value: k, selected: tg.kind === k, i18n: 'feedback.kind_' + k }))),
+      h('select', { 'aria-label': t('feedback.merge_into'), onchange: async e => { if (!e.target.value) return;
+          const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_merge_into: e.target.value }); if (error) return fail(error); if (st.tag === tg.id) st.tag = e.target.value; again(); } },
+        h('option', { value: '', i18n: 'feedback.merge_into' }), tags.filter(o => o.id !== tg.id).map(o => h('option', { value: o.id, text: o.name }))))));
+  const item = m => {
+    const who = m.member ? fullName(m.member) : (m.email || '—');
+    const meta = [m.member ? [m.member.roles, m.member.company].filter(Boolean).join(', ') : null,
+      m.source === 'email' ? t('feedback.by_email') : t('feedback.from_app', { page: m.page || '—' }), m.locale].filter(Boolean).join(' · ');
+    const adding = h('form', { class: 'addtag', hidden: true, onsubmit: async e => {
+      e.preventDefault(); const name = adding.querySelector('input').value.trim(); if (!name) return;
+      const { error } = await sb.rpc('admin_feedback_tag', { p_id: m.id, p_name: name, p_kind: adding.querySelector('select').value });
+      if (error) return fail(error); again(); } },
+      h('input', { list: 'fbtags', maxlength: 60, 'aria-label': t('feedback.tag_name') }),
+      h('select', { 'aria-label': t('feedback.tag_kind') }, ['feature', 'subject'].map(k => h('option', { value: k, i18n: 'feedback.kind_' + k }))),
+      h('button', { type: 'submit', class: 'btn small', i18n: 'feedback.add_tag' }));
+    const set = async args => { const { error } = await sb.rpc('admin_feedback_set', Object.assign({ p_id: m.id }, args)); if (error) return fail(error); again(); };
+    const subject = t('feedback.reply_subject');
+    const quoted = '\n\n' + m.body.split('\n').map(l => '> ' + l).join('\n');
+    return h('article', { class: 'fbmsg' + (m.read_at ? '' : ' unread') },
+      h('div', { class: 'headrow' },
+        h('div', { class: 'withpic' }, m.member ? avatar(m.member, 'sm') : null,
+          h('div', {}, m.member ? h('a', { href: '#/m/' + encodeURIComponent(m.member.handle) }, h('strong', { text: who })) : h('strong', { text: who }),
+            h('div', { class: 'hint', text: meta }))),
+        h('span', { class: 'hint' }, m.read_at ? null : [h('span', { class: 'chip new', i18n: 'feedback.new' }), ' '], day(m.created_at))),
+      h('p', { class: 'pre', text: m.body }),
+      h('div', { class: 'headrow' },
+        h('div', { class: 'tagchips' }, (m.tags || []).map(tg => h('span', { class: 'chip' + (tg.kind === 'feature' ? ' feature' : '') }, tg.name,
+            h('button', { type: 'button', class: 'x', 'aria-label': t('common.remove'), onclick: async () => {
+              const { error } = await sb.rpc('admin_feedback_tag', { p_id: m.id, p_name: tg.name, p_on: false }); if (error) return fail(error); again(); } }, '×'))),
+          h('button', { type: 'button', class: 'chip add', text: '+ ' + t('feedback.tag'), onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) adding.querySelector('input').focus(); } })),
+        h('div', { class: 'btns' },
+          h('select', { 'aria-label': t('feedback.status'), onchange: e => set({ p_status: e.target.value }) },
+            ['open', 'planned', 'done'].map(v => h('option', { value: v, selected: m.status === v, i18n: 'feedback.status_' + v }))),
+          h('button', { type: 'button', class: 'btn small' + (m.read_at ? ' ghost' : ''), onclick: () => set({ p_read: !m.read_at }) },
+            icon('check', 14), h('span', { i18n: m.read_at ? 'feedback.read_they_know' : 'feedback.mark_read' })),
+          m.email ? h('a', { class: 'btn small ghost', href: 'mailto:' + m.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(quoted),
+            onclick: () => { sb.rpc('admin_feedback_set', { p_id: m.id, p_replied: true }); } }, h('span', { i18n: 'feedback.reply' })) : null)),
+      m.replied_at ? h('p', { class: 'hint', text: t('feedback.you_replied', { date: day(m.replied_at) }) }) : null,
+      adding);
+  };
+  const tagName = st.tag && (tags.find(x => x.id === st.tag) || {}).name;
+  page(h('section', { class: 'card pinned' },
+    h('nav', { class: 'crumbs' }, h('a', { href: '#/admin', i18n: 'admin.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'feedback.inbox' })),
+    h('div', { class: 'headrow' }, h('div', {}, h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' })),
+      h('div', { class: 'btns' },
+        sel('feedback.status', [['open', 'feedback.status_open'], ['planned', 'feedback.status_planned'], ['done', 'feedback.status_done'], ['all', 'feedback.status_all']], st.status, v => { st.status = v; again(); }),
+        sel('feedback.from', [['', 'feedback.from_both'], ['app', 'feedback.from_app_only'], ['email', 'feedback.from_email_only']], st.source, v => { st.source = v; again(); }))),
+    h('datalist', { id: 'fbtags' }, tags.map(x => h('option', { value: x.name }))),
+    h('div', { class: 'fbgrid' },
+      h('aside', { class: 'fbside' },
+        h('p', { class: 'label', i18n: 'feedback.most_requested' }), h('p', { class: 'hint small', i18n: 'feedback.by_members' }),
+        features.length ? features.map(tagRow) : h('p', { class: 'hint', i18n: 'feedback.no_tags' }),
+        h('p', { class: 'label', i18n: 'feedback.other_subjects' }),
+        subjects.length ? subjects.map(tagRow) : h('p', { class: 'hint', i18n: 'feedback.no_tags' }),
+        tags.length ? tidy : null),
+      h('div', { class: 'fbmain' },
+        h('p', {}, h('strong', { text: tagName || t('feedback.status_' + st.status) }), ' · ', t(data.items.length === 1 ? 'feedback.count_one' : 'feedback.count', { count: data.items.length }), ' · ', t('feedback.new_count', { count: data.unread })),
+        data.items.length ? data.items.map(item) : h('p', { class: 'typed', i18n: 'feedback.empty' })))));
 }
 
 // ---------- settings: account, privacy, card links, delete ----------
@@ -2335,6 +2463,9 @@ async function settingsView() {
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
+      h('div', { class: 'headrow' }, h('h2', { class: 'first', i18n: 'feedback.heading' }), h('a', { href: '#/settings/feedback', i18n: 'feedback.see_yours' })),
+      feedbackForm('settings')),
+    h('section', { class: 'card pinned' },
       h('h2', { class: 'first', i18n: 'settings.delete_heading' }),
       h('p', { class: 'hint', i18n: 'settings.delete_intro' }), del));
 }
@@ -2422,9 +2553,9 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : adminView(arg);
   if (r === 'card') return cardView();
-  if (r === 'settings') return settingsView();
+  if (r === 'settings') return arg === 'feedback' ? yourFeedbackView() : settingsView();
   return profileReadView();
 }
 
@@ -2441,7 +2572,7 @@ async function render() {
   if (session) {
     await loadMe();
     if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
-    if (me) startTracking();
+    if (me) { startTracking(); await loadFeedbackNotice(); }
     await finishPendingScan();
     if (me) takeReturn();
   }

@@ -434,3 +434,34 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 /* Showing an event */
 .showthumb{width:84px;height:105px;object-fit:contain;background:#111;border:2px solid var(--ink);flex:none}
 .headrow .actions{display:flex;gap:8px;align-items:center}
+/* feedback */
+.fbnotice{display:flex;gap:8px;align-items:flex-start;border:2px solid var(--ink);background:#fdf2f8;padding:8px 6px 8px 12px;margin:0 0 14px;font-size:14px}
+.fbnotice p{margin:0;flex:1}
+.navdot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--pink-deep);margin-left:6px;vertical-align:middle}
+.mbar .menu{position:relative}.mbar .menu .navdot{position:absolute;top:6px;right:4px;margin:0;border:2px solid #fff}
+.fbitem{border:2px solid var(--ink);padding:12px 14px;margin:10px 0}
+.fbitem .pre{margin:4px 0;font-size:14px}
+.fbitem .read{display:flex;align-items:center;gap:4px;margin:4px 0 0}
+
+.fbgrid{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start;margin-top:12px}
+.fbside{flex:1 1 220px;max-width:300px;border:2px solid var(--ink);padding:10px}
+.fbside .label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:10px 0 2px}
+.fbside .label:first-child{margin-top:0}
+.tagrow{display:flex;justify-content:space-between;width:100%;min-height:38px;align-items:center;border:0;background:none;padding:0 8px;font:14px 'IBM Plex Mono',monospace;cursor:pointer;color:var(--ink);text-align:left}
+.tagrow.on{background:var(--ink);color:#fff}
+.fbmain{flex:999 1 520px;min-width:0}
+.fbmsg{border:2px solid var(--ink);padding:12px 14px;margin:10px 0}
+.fbmsg.unread{border-left:6px solid var(--pink-deep)}
+.fbmsg .pre{margin:8px 0;font-size:14px}
+.chip.new{background:#fdf2f8;border-color:var(--pink-deep)}
+.chip.feature{background:#fdf2f8}
+.chip .x{border:0;background:none;padding:0 0 0 6px;cursor:pointer;font:inherit}
+.chip.add{border-style:dashed;background:#fff;cursor:pointer;font:12px 'IBM Plex Mono',monospace}
+.tagchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.addtag{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.addtag[hidden]{display:none}
+.addtag input{flex:1 1 160px}
+.tidy{margin-top:12px;font-size:13px}
+.tidyrow{display:grid;grid-template-columns:1fr auto;gap:4px;padding:6px 0;border-bottom:1px solid #eee}
+.tidyrow span{grid-column:1/-1}
+.f.inline{margin:0}
+.fbform textarea{width:100%}
