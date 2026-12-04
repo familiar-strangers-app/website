@@ -73,13 +73,15 @@ begin
   set local role authenticated;
 {chr(10).join(lines)}
   -- actually call the things a stranger hits: your card link, with and without a face
-  declare hh text; tk uuid; fc uuid; begin
+  declare hh text; tk uuid; fc uuid; bh text; begin
     reset role;
     select handle, card_token into hh, tk from public.profiles where id = '{MEMBER}';
     select id into fc from public.work_emails where profile_id = '{MEMBER}' limit 1;
+    select handle into bh from public.businesses order by created_at limit 1;
     set local role anon;
     if public.public_card(hh, tk, null) is null then bad := bad || ' | card link (personal) empty'; else ok := ok + 1; end if;
     if fc is not null and public.public_card(hh, tk, fc) is null then bad := bad || ' | card link (face) empty'; else ok := ok + 1; end if;
+    if bh is null or public.public_business(bh) is not null then ok := ok + 1; else bad := bad || ' | business page empty'; end if;
     set local role authenticated;
   exception when others then bad := bad || ' | card link: ' || sqlerrm; end;
   -- RSVP as the member, the way the app does it: add, or change if it's already there. Rolled back with everything else.

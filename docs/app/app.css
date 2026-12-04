@@ -417,3 +417,17 @@ h2.first{margin-top:0}
 .ch.indent{padding-left:22px}
 .emailform .btn{margin-top:-8px}
 .side-foot .nav-item.small{padding:6px 10px;font-size:14px;margin-left:-10px}
+/* connections in common, passed-on cards, public business page */
+.common{display:inline-flex;align-items:center;gap:10px;margin:2px 0 12px;color:var(--ink);text-decoration:none;font-size:14px}
+.common:hover span:last-child{text-decoration:underline}
+.common .faces{display:inline-flex}
+.common .faces .avatar{width:28px;height:28px;font-size:10px;margin-left:-8px;border-width:2px;background:#fff}
+.common .faces .avatar:first-child{margin-left:0}
+ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid #eee}
+.pub .via{display:inline-block;background:var(--pink, #f5a3c7);border:2px solid var(--ink);padding:4px 10px;font-weight:700;margin:8px 0}
+.bizpub .logo.lg{margin:8px auto 4px;display:flex}
+.bizpub .about{text-align:left;max-width:52ch;margin:12px auto}
+.nextev{border:2px solid var(--ink);padding:10px 14px;margin:14px auto;max-width:420px;text-align:left}
+.nextev .label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 4px}
+.nextev p{margin:2px 0}
+.showmode > .hint.center{text-align:center;max-width:46ch;margin:14px auto}

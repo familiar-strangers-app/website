@@ -597,5 +597,22 @@
  "settings.deleting_heading": "Tu cuenta está oculta",
  "settings.deleting_body": "Nadie puede ver tu tarjeta ni encontrarte, y tu cuenta se borrará el {date}. Si cambias de opinión, consérvala y todo vuelve.",
  "settings.keep": "Conservar mi cuenta",
- "settings.kept": "Tu cuenta volvió."
+ "settings.kept": "Tu cuenta volvió.",
+ "member.common": "{count} conexiones en común",
+ "member.common_one": "1 conexión en común",
+ "member.common_heading": "Conexiones en común",
+ "member.common_with": "Tú y {name} están conectados con estas personas.",
+ "member.common_none": "Todavía no tienen conexiones en común.",
+ "member.show_card": "Mostrar la tarjeta de {name}",
+ "member.showing_card": "Mostrando la tarjeta de {name}",
+ "member.pass_scan": "Escanea para conectar con {name}. Aparecerá que {me} los presentó.",
+ "member.pass_note": "{name} permite que sus contactos pasen esta tarjeta. Solo muestra lo que está en su propia tarjeta.",
+ "member.no_pass": "Ahora no se puede pasar la tarjeta de {name}.",
+ "public.introduced_by": "Te presentó {name}",
+ "bizpage.load_failed": "No se pudo cargar esta página. El enlace está bien. Seguramente es la conexión.",
+ "bizpage.open_in_app": "Abrir en la app",
+ "bizpage.signin_to_follow": "Inicia sesión para seguir",
+ "bizpage.scan_here": "Escanea para seguir a {name} desde otro teléfono.",
+ "bizpage.office_of": "Parte de {name}",
+ "bizpage.next_event": "Próximo evento"
 }

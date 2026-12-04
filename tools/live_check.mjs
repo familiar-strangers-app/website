@@ -25,11 +25,11 @@ async function walk(path) {
   }
 }
 for (const p of ['/', '/join.html', '/terms.html', '/privacy.html', '/config.js']) await page(p);
-for (const p of ['/app/', '/app/card.html']) {
+for (const p of ['/app/', '/app/card.html', '/app/business.html']) {
   const html = await page(p);
   for (const m of html.matchAll(/src="([\w./-]+\.js(?:\?v=\w+)?)"/g)) {
     const u = m[1].startsWith('../') ? m[1].slice(2) : '/app/' + m[1].replace(/^\.\//, '');
-    if (/\/(app|card)\.js/.test(u)) await walk(u); else await page(u);
+    if (/\/(app|card|business)\.js/.test(u)) await walk(u); else await page(u);
   }
 }
 const served = [...seen].map(p => (p.match(/\?v=(\w+)/) || [])[1]).filter(Boolean);
@@ -49,6 +49,10 @@ if (url && key) {
   else console.log(`database: ${h.body.checks} checks passed`);
   const bogus = await rpc('public_card', { p_handle: 'x', p_token: '00000000-0000-4000-8000-000000000000', p_face: null });
   if (bogus.status !== 200) problems.push(`strangers can't reach card links (answered ${bogus.status})`);
+  const opened = await rpc('open_card', { p_handle: 'x', p_token: '00000000-0000-4000-8000-000000000000', p_face: null, p_tag: null });
+  if (opened.status !== 200) problems.push(`strangers can't open card links (answered ${opened.status})`);
+  const biz = await rpc('public_business', { p_handle: 'no-such-business-zz' });
+  if (biz.status !== 200) problems.push(`strangers can't open business pages (answered ${biz.status})`);
 } else problems.push('could not read config.js');
 
 console.log(`checked ${seen.size + 5} files`);

@@ -1,7 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261204013053';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261204013053';
-import { avatar, logoBox } from './media.js?v=20261204013053';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard } from './lib.js?v=20261204015030';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261204015030';
+import { avatar, logoBox } from './media.js?v=20261204015030';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -74,6 +74,7 @@ function show() {
     card.work_email ? h('p', {}, h('a', { href: 'mailto:' + card.work_email, text: card.work_email })) : null,
     chans.length ? h('p', {}, chans) : null,
     card.linkedin ? h('p', {}, h('a', { href: card.linkedin, target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
+    card.via ? h('p', { class: 'via', text: t('public.introduced_by', { name: fullName(card.via) }) }) : null,
     h('div', { class: 'btns center' },
       h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
     status,

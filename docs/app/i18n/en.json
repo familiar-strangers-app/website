@@ -597,5 +597,22 @@
   "settings.deleting_heading": "Your account is hidden",
   "settings.deleting_body": "Nobody can see your card or find you, and your account will be deleted on {date}. If you change your mind, keep it and everything comes back.",
   "settings.keep": "Keep my account",
-  "settings.kept": "Your account is back."
+  "settings.kept": "Your account is back.",
+  "member.common": "{count} connections in common",
+  "member.common_one": "1 connection in common",
+  "member.common_heading": "Connections in common",
+  "member.common_with": "You and {name} are both connected to these people.",
+  "member.common_none": "No connections in common yet.",
+  "member.show_card": "Show {name}'s card",
+  "member.showing_card": "Showing {name}'s card",
+  "member.pass_scan": "Scan to connect with {name}. It shows {me} introduced you.",
+  "member.pass_note": "{name} lets contacts pass this card on. It only shows what's on {name}'s own card.",
+  "member.no_pass": "{name}'s card can't be passed on right now.",
+  "public.introduced_by": "{name} introduced you",
+  "bizpage.load_failed": "Couldn't load this page. The link is fine. It's probably the connection.",
+  "bizpage.open_in_app": "Open in the app",
+  "bizpage.signin_to_follow": "Sign in to follow",
+  "bizpage.scan_here": "Scan to follow {name} from another phone.",
+  "bizpage.office_of": "Part of {name}",
+  "bizpage.next_event": "Next event"
 }

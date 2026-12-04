@@ -597,5 +597,22 @@
  "settings.deleting_heading": "アカウントは非表示になっています",
  "settings.deleting_body": "あなたのカードは誰にも表示されず、検索にも出ません。アカウントは{date}に削除されます。気が変わったら「アカウントを残す」を押せば、すべて元に戻ります。",
  "settings.keep": "アカウントを残す",
- "settings.kept": "アカウントが元に戻りました。"
+ "settings.kept": "アカウントが元に戻りました。",
+ "member.common": "共通のつながり {count}人",
+ "member.common_one": "共通のつながり 1人",
+ "member.common_heading": "共通のつながり",
+ "member.common_with": "あなたと{name}さんの両方がつながっている人たちです。",
+ "member.common_none": "共通のつながりはまだありません。",
+ "member.show_card": "{name}さんのカードを見せる",
+ "member.showing_card": "{name}さんのカードを表示中",
+ "member.pass_scan": "スキャンすると{name}さんとつながれます。{me}さんの紹介として表示されます。",
+ "member.pass_note": "{name}さんは、つながりのある人がこのカードを他の人に見せることを許可しています。表示されるのは{name}さんのカードの内容だけです。",
+ "member.no_pass": "{name}さんのカードは今は他の人に見せられません。",
+ "public.introduced_by": "{name}さんからの紹介",
+ "bizpage.load_failed": "このページを読み込めませんでした。リンクは問題ありません。通信状態の問題だと思われます。",
+ "bizpage.open_in_app": "アプリで開く",
+ "bizpage.signin_to_follow": "ログインしてフォロー",
+ "bizpage.scan_here": "別のスマホでスキャンすると{name}をフォローできます。",
+ "bizpage.office_of": "{name}の一部",
+ "bizpage.next_event": "次のイベント"
 }

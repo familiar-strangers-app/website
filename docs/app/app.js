@@ -1,10 +1,10 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204013053';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204013053';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204015030';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204015030';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204013053';
-import { placePicker } from './places.js?v=20261204013053';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204013053';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204013053';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204015030';
+import { placePicker } from './places.js?v=20261204015030';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204015030';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204015030';
 
 const app = document.getElementById('app');
 let session = null;
@@ -403,11 +403,12 @@ async function keepAwake(on) {
   } catch (e) {}
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && document.body.classList.contains('showing')) keepAwake(true); });
-window.addEventListener('hashchange', () => { if (!/^#\/(card|b\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
+window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
 // The share tools under a shown card: copy link, send, save the QR, print
 // linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
-function shareTools(url, title, canvas, fileName, printKey, linkFor) {
+function shareTools(url, title, canvas, fileName, printKey, linkFor, acts) {
+  acts = acts || ['send', 'save_qr', 'print'];
   const link = method => linkFor ? linkFor(method) : url;
   const shown = h('span', { class: 'url', text: url });
   const copy = h('button', { type: 'button', class: 'copy' }, icon('copy', 16), h('span', { i18n: 'card.copy_link' }));
@@ -417,9 +418,9 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor) {
   return [
     h('div', { class: 'linkbox' }, shown, copy),
     h('div', { class: 'acts' },
-      act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }),
-      act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); }),
-      act('print', printKey, () => { redraw(link('print')); window.print(); }))];
+      acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
+      acts.includes('save_qr') ? act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); }) : null,
+      acts.includes('print') ? act('print', printKey, () => { redraw(link('print')); window.print(); }) : null)];
 }
 function showFrame(closeHref, label, ...kids) {
   closeDrawer();
@@ -830,6 +831,13 @@ async function memberView(x) {
     return h('span', { text: t('net.they_introduced_you', { name: nameOf([i.person_a, i.person_b].find(z => z !== uid)) }) });
   });
   const introPanel = connected ? await introducePanel(p.id, () => memberView(x)) : null;
+  const [{ data: common }, { data: pass }] = connected
+    ? await Promise.all([sb.rpc('common_connections', { p_other: p.id, p_lim: 5 }), sb.rpc('pass_on_card', { p_other: p.id })]) : [{}, {}];
+  const mHref = '#/m/' + encodeURIComponent(p.handle);
+  const commonRow = common && common.count ? h('a', { class: 'common', href: mHref + '/common' },
+    h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
+    h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
+  const showCard = pass ? h('a', { class: 'btn small', href: mHref + '/card' }, icon('share', 16), h('span', { text: t('member.show_card', { name: p.first_name || p.handle }) })) : null;
   const connectBtn = connected ? h('span', { class: 'chip', i18n: 'member.connected' })
     : conn && conn.requester === uid ? h('span', { class: 'chip', i18n: 'contacts.requested' })
     : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
@@ -888,6 +896,8 @@ async function memberView(x) {
       const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) return fail(error);
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     h('p', { class: 'hint' }, '@' + p.handle, (folMe || []).length ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null),
+    commonRow,
+    showCard ? h('div', { class: 'btns' }, showCard) : null,
     h('div', { class: 'btns' }, connectBtn, followBtn, introPanel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(introPanel) }) : null),
     introPanel,
     p.roles || p.company || p.city || (work || []).length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
@@ -1889,7 +1899,7 @@ async function businessesView() {
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
 function businessCardView(b) {
-  const url = location.origin + location.pathname + '#/b/' + encodeURIComponent(b.handle);
+  const url = new URL('business.html?h=' + encodeURIComponent(b.handle), location.href).toString();   // the public page, open without signing in
   const canvas = qrCanvas(url, 240);
   showFrame('#/b/' + b.handle, t('biz.showing', { name: b.name }),
     h('section', { class: 'card pinned center showcard' },
@@ -2090,6 +2100,61 @@ async function adminView(filter) {
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
 
+// ---------- a contact's card, passed on; connections in common ----------
+async function profileFor(x) {
+  const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,avatar_path');
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
+    if (!error) return (data || [])[0] || null;
+    await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  return null;
+}
+async function passCardView(x) {
+  const p = await profileFor(x);
+  if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  const name = p.first_name || p.handle, back = '#/m/' + encodeURIComponent(p.handle);
+  let pass = null;
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await sb.rpc('pass_on_card', { p_other: p.id });
+    if (!error) { pass = data; break; }
+    await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  if (!pass) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
+  const card = { id: pass.card_id, code: pass.code };
+  // Each show, send and copy gets its own tag, so whoever connects through it sees you introduced them
+  const link = method => { const tag = newTag(); recordShare(card, 'pass_' + method, tag); return cardUrl(pass.handle, pass.code, null, tag); };
+  const url = link('show');
+  const canvas = qrCanvas(url, 240);
+  showFrame(back, t('member.showing_card', { name }),
+    h('section', { class: 'card pinned center showcard' },
+      h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
+        h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
+          p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+          h('p', { class: 'handle', text: '@' + p.handle }),
+          p.roles ? h('p', { class: 'typed', text: p.roles }) : null)),
+      canvas,
+      h('p', { class: 'typed small', text: t('member.pass_scan', { name, me: me.first_name || me.handle }) })),
+    shareTools(url, fullName(p), canvas, p.handle + '-card.png', 'card.print', link, ['send']),
+    h('p', { class: 'hint center', text: t('member.pass_note', { name }) }));
+}
+async function commonView(x) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const p = await profileFor(x);
+  if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  const { data, error } = await sb.rpc('common_connections', { p_other: p.id, p_lim: 500 });
+  if (error) return fail(error);
+  const people = (data && data.people) || [];
+  page(h('section', { class: 'card pinned' },
+    h('nav', { class: 'crumbs' }, h('a', { href: '#/m/' + encodeURIComponent(p.handle), text: fullName(p) }), h('span', { text: ' › ' }), h('span', { i18n: 'member.common_heading' })),
+    h('h1', { i18n: 'member.common_heading' }),
+    h('p', { class: 'hint', text: t('member.common_with', { name: p.first_name || p.handle }) }),
+    people.length ? h('ul', { class: 'plain people' }, people.map(c => h('li', { class: 'withpic' }, avatar(c, 'sm'),
+      h('div', {}, h('a', { href: '#/m/' + encodeURIComponent(c.handle) }, h('strong', { text: fullName(c) })),
+        c.roles || c.city ? h('div', { class: 'hint', text: [c.roles, c.city].filter(Boolean).join(' · ') }) : null))))
+      : h('p', { class: 'typed', i18n: 'member.common_none' })));
+}
+
 // ---------- settings: account, privacy, card links, delete ----------
 const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
 
@@ -2271,7 +2336,7 @@ async function render() {
   if (me.deleting_at) return deletingView();
   const [r, arg] = route();
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
-  if (r === 'm' && arg) return memberView(arg);
+  if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();
   if (r === 'search') return searchView(arg);
