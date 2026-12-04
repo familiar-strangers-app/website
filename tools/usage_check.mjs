@@ -21,12 +21,28 @@ const rows = [
   ['Signed in, last 30 days', String(u.monthly_active), String(u.monthly_active_limit), u.monthly_active / u.monthly_active_limit],
 ];
 const problems = rows.filter(x => x[3] >= 0.5).map(x => `${x[0]} is at ${(x[3] * 100).toFixed(0)}% of what Pro includes`);
+// The live link check is started every 30 minutes by Supabase (pg_cron job "live-link-check", GitHub token in Vault).
+// If the token expires or the job stops, nothing else would notice, so check when it last ran.
+let lastRun = 'unknown';
+try {
+  const gh = await fetch('https://api.github.com/repos/familiar-strangers-app/website/actions/workflows/live-check.yml/runs?per_page=5',
+    { headers: Object.assign({ Accept: 'application/vnd.github+json' }, process.env.GH_TOKEN ? { Authorization: 'Bearer ' + process.env.GH_TOKEN } : {}) });
+  const runs = (await gh.json()).workflow_runs || [];
+  const timed = runs.filter(x => x.event !== 'push');
+  if (!timed.length) problems.push('the live link check has no timed runs: check the Supabase job "live-link-check" and the GitHub token in Vault');
+  else {
+    const hours = (Date.now() - new Date(timed[0].created_at)) / 36e5;
+    lastRun = `${timed[0].created_at} (${hours.toFixed(1)} hours ago)`;
+    if (hours > 2) problems.push(`the live link check last ran ${hours.toFixed(0)} hours ago: the GitHub token in Supabase Vault may have expired`);
+  }
+} catch (e) { problems.push('could not ask GitHub when the live link check last ran: ' + e.message); }
 for (const q of u.slowest_queries || []) if (q.avg_ms > 1000) problems.push(`a query averages ${q.avg_ms} ms: ${q.query}`);
 const md = [`## Usage, ${new Date().toISOString().slice(0, 10)}`, `Members: ${u.members}`, '',
   '| What | Using | Pro includes | Share |', '|---|---|---|---|',
   ...rows.map(x => `| ${x[0]} | ${x[1]} | ${x[2]} | ${(x[3] * 100).toFixed(2)}% |`), '',
   '### Slowest app queries (average)', '', '| ms | calls | query |', '|---|---|---|',
   ...(u.slowest_queries || []).map(q => `| ${q.avg_ms} | ${q.calls} | \`${q.query.replace(/\|/g, '/')}\` |`), '',
+  `Live link check last started on its timer: ${lastRun}`, '',
   'Data sent out and processor use: see the Usage page in Supabase.'].join('\n');
 console.log(md);
 if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md + '\n');

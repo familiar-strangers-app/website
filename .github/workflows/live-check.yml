@@ -1,6 +1,7 @@
 name: Live link check
 # After every push (once GitHub Pages has published it) and every 30 minutes (at :13 and :43, since GitHub often skips :00 and :30):
 # card links, scan-to-connect, RSVPs and event links on the real site and database.
+# GitHub's schedule doesn't fire reliably for this repo, so Supabase starts it at :07 and :37 (pg_cron job "live-link-check").
 on:
   push:
     branches: [main]

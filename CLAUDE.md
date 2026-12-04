@@ -13,6 +13,7 @@ Read this first in any new chat. Tim runs Familiar Strangers. This repo is the w
    - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`)
    - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (`python3 tools/smoke.py | python3 tools/smoke_compact.py` gives the same checks in a shorter query). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
    - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
+   - GitHub's own schedules don't fire for this repo, so Supabase starts both workflows: pg_cron jobs `live-link-check` (:07 and :37) and `weekly-usage-check` call `private.dispatch_workflow()`, using a fine-grained GitHub token in Supabase Vault (`github_dispatch_token`, Actions read and write on this repo only). The weekly usage check fails if the link check hasn't run on its timer for 2 hours, which is how an expired token shows up.
 3. **Database changes:**
    - There are no automatic grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
    - Members can't update `id`. Strip it from update payloads.
