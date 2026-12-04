@@ -1,11 +1,12 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204025131';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204025131';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204025131';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204061854';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204061854';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261204061854';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204061854';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204025131';
-import { placePicker } from './places.js?v=20261204025131';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204025131';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204025131';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204061854';
+import { placePicker } from './places.js?v=20261204061854';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261204061854';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204061854';
 
 const app = document.getElementById('app');
 let session = null;
@@ -69,6 +70,8 @@ function sidebar() {
       item('nav.events', 'events', '◷'), item('nav.businesses', 'businesses', '⌂'),
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
+      h('a', { href: '#/help', class: 'nav-item small' + (r === 'help' ? ' on' : ''), onclick: closeDrawer },
+        h('span', { class: 'glyph', 'aria-hidden': 'true', text: '?' }), h('span', { i18n: 'nav.help' })),
       h('a', { href: '#/settings', class: 'nav-item small' + (r === 'settings' ? ' on' : ''), onclick: closeDrawer },
         h('span', { class: 'glyph', 'aria-hidden': 'true', text: '⚙' }), h('span', { i18n: 'nav.settings' }), fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
       h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }), legalLinks()));
@@ -118,6 +121,7 @@ function signInView(notice) {
       field('signin.email', email),
       h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
       h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })),
+      h('p', { class: 'hint' }, h('a', { href: '#/help/getting-started', i18n: 'help.getting_started' })),
       legalLinks()].filter(Boolean));
     form.onsubmit = async e => {
       e.preventDefault();
@@ -491,7 +495,7 @@ function profileQrLink(card) {
 const ICONS = {
   pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18',
   copy: 'M8 8h12v12H8zM16 8V4H4v12h4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
-  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', check: 'M4 12l5 5L20 6', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', check: 'M4 12l5 5L20 6', search: 'M16 16l4 4M11 17a6 6 0 1 1 0-12a6 6 0 0 1 0 12', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10'
 };
 function icon(name, size) {
@@ -988,8 +992,9 @@ async function searchView(raw) {
   page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'search.heading' }), h('p', { class: 'hint', i18n: 'search.intro' }), form, results));
   if (!q0.trim()) { input.focus(); return; }
   results.append(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('search_all', { q: q0 });
+  const [{ data, error }, helpList] = await Promise.all([sb.rpc('search_all', { q: q0 }), loadHelp()]);
   if (error) return fail(error);
+  const helps = helpMatches(helpList || [], q0).slice(0, 5);
   // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
   const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   const words = q0.split(/\s+/).filter(Boolean).map(w => [...w].map(fold).join(''));
@@ -1030,7 +1035,8 @@ async function searchView(raw) {
       e.kind === 'log' ? [' ', h('span', { class: 'chip', i18n: 'log.yours' })] : null,
       e.sub ? h('div', { class: 'hint' }, mark(e.sub)) : null))),
     group('search.businesses', bizs.map(b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
-      h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null))))
+      h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null)))),
+    group('search.help', helps.map(a => h('li', { class: 'result' }, h('a', { href: '#/help/' + a.slug }, h('strong', {}, mark(a.title))))))
   ].filter(Boolean).flat());
   if (!results.children.length) {
     results.append(h('p', { class: 'typed', text: t('search.nothing', { q: q0 }) }));
@@ -2229,6 +2235,102 @@ async function commonView(x) {
       : h('p', { class: 'typed', i18n: 'member.common_none' })));
 }
 
+// ---------- help, in the app ----------
+// Articles come from the database (synced from Obsidian), in the app's language, falling back to English.
+const HELP_SECTIONS = ['start', 'meeting', 'events', 'you', 'trust'];
+let helpCache = null;
+async function loadHelp() {
+  const loc = locale();
+  if (helpCache && helpCache.loc === loc && helpCache.signedIn === !!session) return helpCache.list;
+  let rows = null;
+  for (let i = 0; i < 3 && !rows; i++) {
+    const { data, error } = await sb.from('help_articles').select('slug,locale,title,section,position,body_md,try_href,try_label,public,draft,updated_at').in('locale', [loc, 'en']);
+    if (!error) rows = data || []; else await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  if (!rows) return null;
+  const by = {};
+  for (const a of rows) if (!by[a.slug] || a.locale === loc) by[a.slug] = a;
+  const list = Object.values(by).sort((a, b) => HELP_SECTIONS.indexOf(a.section) - HELP_SECTIONS.indexOf(b.section) || a.position - b.position);
+  list.forEach(a => { a.text = helpText(a.body_md); });
+  helpCache = { loc, signedIn: !!session, list };
+  return list;
+}
+const foldText = s => String(s || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
+function helpMatches(list, q) {
+  const words = foldText(q).split(/\s+/).filter(w => w.length > 1);
+  if (!words.length) return [];
+  return list.map(a => {
+    const title = foldText(a.title), body = foldText(a.text);
+    if (!words.every(w => title.includes(w) || body.includes(w))) return null;
+    return { a, score: words.filter(w => title.includes(w)).length * 10 + words.reduce((n, w) => n + body.split(w).length - 1, 0) };
+  }).filter(Boolean).sort((x, y) => y.score - x.score).map(x => x.a);
+}
+function helpPage(...kids) { if (me) page(...kids); else { closeDrawer(); app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); } }
+
+async function helpHomeView() {
+  helpPage(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const list = await loadHelp();
+  if (!list) return helpPage(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => helpHomeView() })));
+  const results = h('div');
+  let missedFor = '', timer = null;
+  const input = h('input', { type: 'search', placeholder: t('help.search_ph'), 'aria-label': t('help.search'), oninput: () => {
+    const q = input.value.trim(); clearTimeout(timer);
+    if (q.length < 2) { results.replaceChildren(); sections.hidden = false; return; }
+    const found = helpMatches(list, q);
+    sections.hidden = true;
+    results.replaceChildren(found.length ? h('ul', { class: 'plain helplist' }, found.map(a => h('li', {}, h('a', { class: 'helprow', href: '#/help/' + a.slug }, h('span', { text: a.title }), h('span', { 'aria-hidden': 'true', text: '›' })))))
+      : h('p', { class: 'typed', text: t('help.no_results', { q }) }));
+    // help searches that find nothing are counted, without a name, so we know what's missing
+    if (!found.length) timer = setTimeout(() => { if (q !== missedFor) { missedFor = q; sb.rpc('help_missed', { p_q: q }); } }, 1500);
+  } });
+  const sections = h('div', {}, HELP_SECTIONS.map(sec => {
+    const here = list.filter(a => a.section === sec);
+    return here.length ? [h('h2', { class: 'helpsec', i18n: 'help.sec_' + sec }),
+      here.map(a => h('a', { class: 'helprow', href: '#/help/' + a.slug }, h('span', { text: a.title }), h('span', { 'aria-hidden': 'true', text: '›' })))] : null;
+  }));
+  const card = list.find(a => a.slug === 'your-card');
+  helpPage(h('section', { class: 'card pinned help' },
+    h('h1', { i18n: 'help.heading' }),
+    h('label', { class: 'helpsearch' }, icon('search', 18), input),
+    results,
+    me && card ? h('a', { class: 'helpnew', href: '#/help/your-card' }, h('strong', { i18n: 'help.new_here' }), h('span', { class: 'hint', i18n: 'help.new_here_sub' })) : null,
+    sections,
+    me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' })),
+    h('p', { class: 'hint' }, t('help.still_stuck') + ' ', h('a', { href: 'mailto:support@familiarstrangers.org', text: 'support@familiarstrangers.org' }))));
+  input.focus();
+}
+
+async function helpArticleView(slug, anchor) {
+  helpPage(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const list = await loadHelp();
+  if (!list) return helpPage(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.load_failed' }), h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => helpArticleView(slug, anchor) })));
+  const a = list.find(x => x.slug === slug);
+  if (!a) {
+    if (!me) { rememberReturn(); return signInView(); }   // members-only article: sign in, then come back here
+    return helpPage(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'help.not_found' }), h('p', {}, h('a', { href: '#/help', i18n: 'help.heading' }))));
+  }
+  if (me) track('help_read', a.slug); else sb.rpc('help_anon_read', { p_slug: a.slug });
+  const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
+  const voted = h('p', { class: 'hint', role: 'status' });
+  const vote = yes => () => { track(yes ? 'help_helpful' : 'help_not_helpful', a.slug); yn.hidden = true; voted.textContent = t('help.thanks'); };
+  const yn = h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'help.yes', onclick: vote(true) }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'help.no', onclick: vote(false) }));
+  const fb = me ? feedbackForm('help:' + a.slug) : null;
+  if (fb) fb.hidden = true;
+  const related = list.filter(x => x.section === a.section && x.slug !== a.slug);
+  helpPage(h('section', { class: 'card pinned help' },
+    h('nav', { class: 'crumbs' }, h('a', { href: '#/help', i18n: 'help.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'help.sec_' + a.section })),
+    h('h1', { text: a.title }),
+    h('p', { class: 'hint small', text: t('help.updated', { date: day(a.updated_at) }) }),
+    a.draft ? h('p', { class: 'hint draftnote', i18n: 'help.draft_note' }) : null,
+    h('div', { class: 'helpbody' }, renderHelp(a.body_md)),
+    me && a.try_href ? h('a', { class: 'btn block trybtn', href: a.try_href, onclick: () => track('help_try', a.slug) }, h('span', { text: t('help.try', { what: a.try_label || '' }) })) : null,
+    me ? h('div', { class: 'helpvote' }, h('p', { class: 'strong', i18n: 'help.helpful' }), yn, voted,
+      h('button', { type: 'button', class: 'link', i18n: 'help.send_feedback', onclick: () => { fb.hidden = !fb.hidden; if (!fb.hidden) fb.querySelector('textarea').focus(); } }), fb) : null,
+    related.length ? h('div', { class: 'related' }, h('p', { class: 'label', i18n: 'help.related' }), related.map(x => h('p', {}, h('a', { href: '#/help/' + x.slug, text: x.title })))) : null,
+    me ? null : h('p', { class: 'hint' }, t('help.members_more') + ' ', h('a', { href: '#/', i18n: 'signin.heading' }))));
+  if (anchor) { const el = document.getElementById(anchor); if (el) el.scrollIntoView(); } else window.scrollTo(0, 0);
+}
+
 // ---------- feedback: members send it, Tim reads it. Not a chat: replies go by email. ----------
 let fbNotice = null;   // read-by-Tim notices still to show, loaded once per visit
 async function loadFeedbackNotice() {
@@ -2532,6 +2634,7 @@ function takeReturn() {
 }
 
 async function render() {
+  if (!session && route()[0] === 'help') return route()[1] ? helpArticleView(route()[1], route()[2]) : helpHomeView();
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
     const { data: ok } = await sb.rpc('am_i_approved');
@@ -2556,6 +2659,7 @@ async function render() {
   if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'settings') return arg === 'feedback' ? yourFeedbackView() : settingsView();
+  if (r === 'help') return arg ? helpArticleView(arg, route()[2]) : helpHomeView();
   return profileReadView();
 }
 
@@ -2586,7 +2690,7 @@ async function render() {
   window.addEventListener('hashchange', () => {
     if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     leaveGuard = null; lastHash = location.hash;
-    if (session && me) render();
+    if ((session && me) || !session) render();   // signed out: help pages and sign-in
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });
   window.__fsNotice = linkProblem;
