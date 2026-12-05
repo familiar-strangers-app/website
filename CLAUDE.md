@@ -59,7 +59,7 @@ The background doc, changelog, wireframes and public support center live in Tim'
   - `app.js` is the main file.
   - `lib.js` holds `h()`, `fullName` and `cardUrl`.
   - `card.js` is the public card page.
-  - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart).
+  - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).
 - `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
 - `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
 

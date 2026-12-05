@@ -594,3 +594,46 @@ button.chip{background:#fff;cursor:pointer;font:inherit;font-size:12px;min-heigh
 .invitetable th{text-align:left;font-weight:500;color:#555;padding:6px;border-bottom:2px solid var(--ink);white-space:nowrap}
 .invitetable td{padding:6px;border-bottom:1px solid #ddd}
 .ctags .chip .link{padding:0 2px}
+/* boards (step 4) */
+.navcount{display:inline-block;min-width:18px;padding:0 5px;margin-left:6px;border-radius:99px;background:var(--pink-deep);color:#fff;font-size:11px;line-height:18px;text-align:center}
+.boardlist li,.postlist li{display:block}
+.post .chip,.thread .chip{margin-right:4px}
+.chip.kind-rights{background:#fdf2f8}
+.byline{display:flex;align-items:center;gap:8px;margin:6px 0;flex-wrap:wrap}
+.byline .avatar{flex:none}
+.postfields{margin:8px 0}
+.rightsnote{border-left:3px solid var(--pink-deep);padding-left:10px;margin:10px 0}
+.replies{margin:0;padding:0}
+.reply{border-bottom:1px solid #eee;padding:12px 0}
+.reply.answer{background:#fdf2f8;border:1px solid var(--pink-deep);border-radius:8px;padding:12px}
+.replytools{align-items:center;gap:8px;margin-top:6px}
+.hiddenpost{opacity:.6}
+.askrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.askrow input{flex:1 1 200px;min-width:0}
+.notelist li.unseen{border-left:3px solid var(--pink-deep);padding-left:10px}
+.rolekey{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:10px 0 16px}
+.rolekey dt{font-weight:600}
+.rolekey dd{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.boardlist .chip{margin-left:8px}
+.iconbtn{border:1px solid var(--ink);background:#fff;border-radius:99px;min-width:34px;height:30px;padding:0 8px;cursor:pointer;font:15px/1 sans-serif}
+.iconbtn.on{background:#fdf2f8;border-color:var(--pink-deep)}
+.bellwrap{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ink);border-radius:99px;padding:2px 4px 2px 10px}
+.bellwrap.on{background:#fdf2f8;border-color:var(--pink-deep)}
+.bellwrap select{border:0;background:transparent;font:13px 'IBM Plex Mono',monospace;max-width:220px}
+.posttools,.replytools{align-items:center;flex-wrap:wrap}
+.replyhead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.personbell{font-size:12px}
+.personbell.on{color:var(--pink-deep)}
+.replies.sub{margin:10px 0 0 18px;border-left:2px solid #eee;padding-left:12px}
+.reply.nested{padding:8px 0}
+.reply.focus{outline:2px solid var(--pink-deep);outline-offset:4px;border-radius:6px}
+.subreply{margin-top:10px}
+.post.pinned{border-left:3px solid var(--pink-deep);padding-left:10px}
+.chip.tag{background:#f4f4f4}
+.tagpicker input{width:100%}
+.tagsuggest{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:6px}
+.tagsuggest .chip{cursor:pointer;background:#fff}
+.libfilters{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+.libfilters input{flex:1 1 220px;min-width:0}
+.clip{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

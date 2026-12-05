@@ -3,8 +3,8 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h } from './lib.js?v=20261204221155';
-import { t } from './i18n.js?v=20261204221155';
+import { sb, h } from './lib.js?v=20261205022325';
+import { t } from './i18n.js?v=20261205022325';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
@@ -85,9 +85,12 @@ function serialize(root) {
   return out.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-// The editor: bold, italic, list, link, plus @ and # to link people, businesses and events
-export function noteEditor(initial) {
-  const ed = h('div', { class: 'editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': t('notes.placeholder') });
+// The editor: bold, italic, list, link, plus @ and # to link people, businesses and events.
+// opts.lookup(trigger, q) swaps in a different search (boards: only that board's members, and businesses);
+// opts.triggers limits which of @ and # work.
+export function noteEditor(initial, opts = {}) {
+  const triggers = opts.triggers || '@#';
+  const ed = h('div', { class: 'editor', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true', 'data-placeholder': opts.placeholder || t('notes.placeholder') });
   ed.append(...renderNote(initial, true));
   const pop = h('div', { class: 'mentions', hidden: true });
   const tool = (label, title, fn) => h('button', { type: 'button', class: 'tool', title, 'aria-label': title,
@@ -108,7 +111,7 @@ export function noteEditor(initial) {
       }
     }),
     tool('@', t('notes.mention_person'), () => document.execCommand('insertText', false, '@')),
-    tool('#', t('notes.mention_event'), () => document.execCommand('insertText', false, '#')));
+    triggers.includes('#') ? tool('#', t('notes.mention_event'), () => document.execCommand('insertText', false, '#')) : null);
 
   // @ / # lookups
   let pending = null, timer = null, options = [];
@@ -125,6 +128,12 @@ export function noteEditor(initial) {
     close(); ed.focus();
   };
   const lookup = async (trigger, q) => {
+    if (opts.lookup) {
+      const found = await opts.lookup(trigger, q);
+      if (!pending || pending.q !== q) return;
+      options = (found || []).slice(0, 8);
+      return showOptions();
+    }
     const { data } = await sb.rpc('search_all', { q });
     if (!pending || pending.q !== q) return;
     const d = data || {};
@@ -133,6 +142,9 @@ export function noteEditor(initial) {
          ...(d.businesses || []).map(b => ({ code: 'b', id: b.id, name: b.name, sub: t('notes.business') }))]
       : (d.events || []).map(e => ({ code: e.kind === 'log' ? 'l' : 'e', id: e.id, name: e.title, sub: e.sub || '' }));
     options = options.slice(0, 8);
+    showOptions();
+  };
+  const showOptions = () => {
     pop.replaceChildren(...(options.length ? options.map(o => h('button', { type: 'button', class: 'mention-opt',
       onmousedown: e => e.preventDefault(), onclick: () => pick(o) }, h('strong', { text: o.name }), o.sub ? h('span', { class: 'hint', text: ' ' + o.sub }) : null))
       : [h('p', { class: 'hint', i18n: 'notes.no_match' })]));
@@ -145,7 +157,7 @@ export function noteEditor(initial) {
     if (!node || node.nodeType !== 3 || !ed.contains(node)) return close();
     const before = node.textContent.slice(0, sel.anchorOffset);
     const m = before.match(/(?:^|[\s (])([@#])([^@#\n ]{1,40})$/);
-    if (!m || /\s{2}/.test(m[2])) return close();
+    if (!m || /\s{2}/.test(m[2]) || !triggers.includes(m[1])) return close();
     const q = m[2].trim(); if (!q) return close();
     pending = { node, trigger: m[1], q, start: sel.anchorOffset - m[2].length - 1, end: sel.anchorOffset };
     clearTimeout(timer); timer = setTimeout(() => lookup(m[1], q), 200);
@@ -169,7 +181,7 @@ export function noteEditor(initial) {
   // Pasting keeps the words, not someone else's formatting
   ed.addEventListener('paste', e => { e.preventDefault(); document.execCommand('insertText', false, (e.clipboardData || window.clipboardData).getData('text/plain')); });
 
-  const wrap = h('div', { class: 'notebox' }, bar, ed, pop, h('p', { class: 'hint', i18n: 'notes.help' }));
+  const wrap = h('div', { class: 'notebox' }, bar, ed, pop, h('p', { class: 'hint', i18n: opts.hint || 'notes.help' }));
   wrap.value = () => serialize(ed);
   wrap.focus = () => ed.focus();
   return wrap;

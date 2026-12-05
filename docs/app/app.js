@@ -1,19 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261204221155';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261204221155';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261204221155';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261204221155';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag } from './lib.js?v=20261205022325';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205022325';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205022325';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205022325';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261204221155';
-import { placePicker } from './places.js?v=20261204221155';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS } from './poster.js?v=20261204221155';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261204221155';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261204221155';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205022325';
+import { placePicker } from './places.js?v=20261205022325';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS } from './poster.js?v=20261205022325';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205022325';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205022325';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205022325';
 
 const app = document.getElementById('app');
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
 let isAdmin = false;
+let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
 const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
@@ -58,9 +60,10 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 // Left-hand navigation, like Notion: always there on a big screen, slides out on a phone
 function sidebar() {
   const r = route()[0];
-  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', card: 'profile', '': 'profile' }[r] || r;
-  const item = (key, to, glyph) => h('a', { href: '#/' + to, class: 'nav-item' + (section === to ? ' on' : ''), onclick: closeDrawer },
-    h('span', { class: 'glyph', 'aria-hidden': 'true', text: glyph }), h('span', { i18n: key }));
+  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const item = (key, to, glyph, dot) => h('a', { href: '#/' + to, class: 'nav-item' + (section === to ? ' on' : ''), onclick: closeDrawer },
+    h('span', { class: 'glyph', 'aria-hidden': 'true', text: glyph }), h('span', { i18n: key }),
+    dot ? h('span', { class: 'navcount', text: String(dot), 'aria-label': t('notes_page.unseen', { count: dot }) }) : null);
   let q0 = ''; if (r === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
   const q = h('input', { type: 'search', value: q0, placeholder: t('search.placeholder'), 'aria-label': t('search.heading') });
   return h('aside', { class: 'side', id: 'side' },
@@ -68,6 +71,7 @@ function sidebar() {
     h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } }, q),
     h('nav', { 'aria-label': 'Main', class: 'side-nav' },
       item('nav.profile', 'profile', '▣'), item('nav.contacts', 'contacts', '☺'), item('nav.groups', 'groups', '◎'), item('nav.network', 'network', '✶'), item('nav.following', 'following', '★'),
+      item('nav.boards', 'boards', '▤'), item('nav.notes', 'notes', '◉', unseenNotes),
       item('nav.events', 'events', '◷'), item('nav.businesses', 'businesses', '⌂'),
       isAdmin ? item('nav.admin', 'admin', '⚙') : null),
     h('div', { class: 'side-foot' }, langPicker(),
@@ -101,7 +105,7 @@ function page(...kids) {
   closeDrawer();
   if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   const bar = h('div', { class: 'mbar' },
-    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, '☰', fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
+    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, '☰', fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
     h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
     h('a', { href: '#/search', class: 'menu', 'aria-label': t('search.heading'), text: '⌕' }));
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: closeDrawer }),
@@ -1119,7 +1123,25 @@ async function groupsView(bizArg) {
       label: whole ? t('groups.invite_group', { name: current.name }) : t('groups.invite_selected'), onSent: () => below.replaceChildren() }));
     below.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   } });
-  const drawActions = () => actions.replaceChildren(target, newName, add, inviteBtn, current ? remove : null);
+  // Moderators: invite the selection, or the whole group, to a board they moderate. They have to accept.
+  const modBoards = await boardsIModerate();
+  const boardBtn = modBoards.length ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.to_board', onclick: async () => {
+    const whole = current && allMode && !filt.q && !filt.role && !filt.city && !filt.event && !filt.tags.size && !filt.ctags.size;
+    const which = h('select', { 'aria-label': t('groups.to_board_which') }, modBoards.map(b => h('option', { value: b.id, text: b.name })));
+    const send = h('button', { type: 'button', class: 'btn small pink', i18n: 'boards.invite_send', onclick: async () => {
+      send.disabled = true;
+      const args = whole ? { p_board: which.value, p_ids: null, p_group: current.id, p_as_moderator: false }
+                         : { p_board: which.value, p_ids: await allIds(), p_group: null, p_as_moderator: false };
+      const { data: n, error } = await sb.rpc('board_invite', args);
+      send.disabled = false;
+      if (error) return fail(error);
+      track('board_invite', whole ? 'group' : 'people'); flash(t('boards.invited_n', { count: n || 0 }), 'ok'); below.replaceChildren();
+    } });
+    below.replaceChildren(h('div', { class: 'card' }, h('h2', { text: whole ? t('groups.to_board_group', { name: current.name }) : t('groups.to_board_selected') }),
+      field('groups.to_board_which', which), h('p', { class: 'hint', i18n: 'groups.to_board_hint' }), h('div', { class: 'btns' }, send)));
+    below.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } }) : null;
+  const drawActions = () => actions.replaceChildren(target, newName, add, inviteBtn, boardBtn, current ? remove : null);
 
   // Groups down the side
   const side = h('div', { class: 'groupside' });
@@ -2557,7 +2579,7 @@ async function adminView(filter) {
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' }))),
+    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' }))),
     h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
@@ -3131,6 +3153,24 @@ function takeReturn() {
   if (r && r.to && Date.now() - r.at < 7 * 864e5 && location.hash !== r.to) location.hash = r.to;
 }
 
+// The menu's count of unseen notes. Checked on each page, never blocking it; at most once every 30 seconds.
+let noteCheckedAt = 0;
+async function refreshNoteCount() {
+  if (Date.now() - noteCheckedAt < 30000) return;
+  noteCheckedAt = Date.now();
+  const { data, error } = await sb.rpc('my_notification_count');
+  if (error || data === unseenNotes) return;
+  setNoteCount(data || 0);
+}
+function setNoteCount(n) {
+  unseenNotes = n;
+  const side = document.getElementById('side');
+  if (side) side.querySelectorAll('a[href="#/notes"] .navcount').forEach(x => x.remove());
+  const a = side && side.querySelector('a[href="#/notes"]');
+  if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
+}
+initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
+
 async function render() {
   if (!session && route()[0] === 'help') return route()[1] ? helpArticleView(route()[1], route()[2]) : helpHomeView();
   if (!session && route()[0] === 'event' && /^[0-9a-f-]{36}$/i.test(route()[1] || '')) return location.replace('event.html?id=' + route()[1].toLowerCase());
@@ -3142,8 +3182,16 @@ async function render() {
   if (me.deleting_at) return deletingView();
   const [r, arg] = route();
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
+  refreshNoteCount();
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
   if (r === 'groups') return groupsView(arg);
+  if (r === 'boards') { const sub = route()[2];
+    if (arg === 'new') return boardFormView(null);
+    if (arg === 'library') return boardLibraryView();
+    if (!arg) return boardsView();
+    return sub === 'mod' ? boardModView(arg) : sub === 'edit' ? boardFormView(arg) : sub === 'members' ? boardMembersView(arg) : sub === 'new' ? boardNewPostView(arg) : boardView(arg, sub); }
+  if (r === 'post' && arg) return boardPostView(arg, route()[2]);
+  if (r === 'notes') return notesView();
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();
@@ -3156,7 +3204,7 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'settings') return arg === 'feedback' ? yourFeedbackView() : settingsView();
   if (r === 'help') return arg ? helpArticleView(arg, route()[2]) : helpHomeView();

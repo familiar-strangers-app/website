@@ -54,3 +54,12 @@ docs/app/i18n.js.
 - The app resizes on the phone (webp, falls back to jpeg/png), which strips location data. Croppers zoom out to fit any shape; logos and posters keep their shape.
 - `python3 tools/media_check.py 390` tries the uploads with test pictures.
 3. `python3 tools/stamp.py` before every commit, so browsers and the home-screen app load the new files instead of cached ones.
+
+## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
+Migrations `roles_boards.sql` and `roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
+- `member_roles`, `member_roles_log`: internal roles Tim gives (collective_member, super_connector, trusted_source, moderator, taste_maker, staff). Only admins read them (`admin_member_roles`, `admin_set_role`). `moderator` can create boards; `staff` moderates every board.
+- `boards` (public or private), `board_tags` and `board_tag_links` (subjects, reused by normalized name), `board_members` (role, how they joined, who brought them in, via which group, who made them moderator), `board_requests`, `board_invites`.
+- `board_posts` (kind rights, brief, job or discussion; `fields`; answer; pin; hidden), `board_replies` (`parent_id`: one level of replies to replies), `board_useful`, `board_mentions` (who mentioned whom), `board_reports`.
+- `board_bells`: a bell on a post (scope `top` or `all`), a reply, or a person in a thread. `board_favs`: saved posts and replies. Both feed `board_library()`.
+- `notifications`: in-app notes. While a reply note in a thread is unseen, more replies fold into it (`count`, `others`).
+- Screens: `docs/app/boards.js` (`#/boards`, `#/boards/<id>`, `#/post/<id>[/<reply>]`, `#/boards/library`, `#/notes`, `#/admin/roles`). Test: `tools/boards_check.py`.
