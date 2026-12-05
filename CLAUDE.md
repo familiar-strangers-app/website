@@ -13,7 +13,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - Every load or save on those paths retries before it gives up. A connection failure must never look like a dead link.
 2. **Test before every push, and again after:**
    - `python3 tools/stamp.py` (version tags, so phones fetch the new files)
-   - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`)
+   - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`). It runs three tests at a time and takes about 4 minutes; `JOBS=1 sh tools/check.sh` runs them one by one if a test looks flaky
    - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (`python3 tools/smoke.py | python3 tools/smoke_compact.py` gives the same checks in a shorter query). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
    - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
    - GitHub's own schedules don't fire for this repo, so Supabase starts both workflows: pg_cron jobs `live-link-check` (:07 and :37) and `weekly-usage-check` call `private.dispatch_workflow()`, using a fine-grained GitHub token in Supabase Vault (`github_dispatch_token`, Actions read and write on this repo only). The weekly usage check fails if the link check hasn't run on its timer for 2 hours, which is how an expired token shows up.

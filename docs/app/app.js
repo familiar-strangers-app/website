@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205081512';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205081512';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205081512';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205081512';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205184827';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205184827';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205184827';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205184827';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205081512';
-import { placePicker } from './places.js?v=20261205081512';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205081512';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205081512';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205081512';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205081512';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205184827';
+import { placePicker } from './places.js?v=20261205184827';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205184827';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205184827';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205184827';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205184827';
 
 const app = document.getElementById('app');
 let session = null;
@@ -421,7 +421,8 @@ function cardLines(face) {
     h('p', { class: 'hint small', text: shows.work_email ? face.email : t('card.email_hidden') })
   ] : [
     me.roles ? h('p', { class: 'typed', text: me.roles }) : null,
-    h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') })
+    h('p', { class: 'hint', text: [me.company, me.city].filter(Boolean).join(' · ') }),
+    shows.email && session.user && session.user.email ? h('p', { class: 'hint small', text: session.user.email }) : null
   ];
 }
 function qrCanvas(url, size) {
