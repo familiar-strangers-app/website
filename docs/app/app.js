@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205073712';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205073712';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205073712';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205073712';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205081512';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205081512';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205081512';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205081512';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205073712';
-import { placePicker } from './places.js?v=20261205073712';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205073712';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205073712';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205073712';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205073712';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205081512';
+import { placePicker } from './places.js?v=20261205081512';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205081512';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205081512';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205081512';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205081512';
 
 const app = document.getElementById('app');
 let session = null;

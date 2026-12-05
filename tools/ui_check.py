@@ -31,6 +31,10 @@ with sync_playwright() as p:
         on=pg.locator('.nav-item.on').inner_text() if pg.locator('.nav-item.on').count() else ''
         print(hsh,'|',h1,'|',on.strip())
         pg.screenshot(path=f'/tmp/k/w{W}_'+hsh.replace('#/','').replace('/','_')[:30]+'.png', full_page=True)
+    # the menu: close button only in the phone drawer; search box leaves room for its icon
+    if W >= 900:
+        if pg.locator('.side-close').is_visible(): errs.append('menu close button shows on desktop')
+        if pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.side-search input')).paddingLeft)") < 28: errs.append('menu search icon sits on the text')
     # write a conversation with a mention on Sam's page
     pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(800)
     pg.get_by_text('Add a note').click(); pg.wait_for_timeout(300)

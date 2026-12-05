@@ -769,3 +769,6 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 .posttools{flex-wrap:nowrap}
 .posttools .bellwrap select{max-width:150px}
 .bellwrap{border-radius:0}
+/* The menu's close button is only for the phone drawer; the menu's search box keeps room for its icon */
+@media (min-width: 900px){ .iconbtn.side-close{display:none} }
+.side-search input[type=search]{border:2px solid var(--ink);padding:7px 9px 7px 32px;background:#fff}
