@@ -1,0 +1,166 @@
+// The words and layout of the invite and confirm emails, in three languages (design chat's email row,
+// "Profile and card redesign" canvas). Pure functions: index.ts sends what these return, and
+// tools/emails_check.mjs renders them without sending anything.
+
+export const SITE = 'https://familiarstrangers.org';
+export const FUNCTIONS = 'https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1';
+export const FROM_ADDRESS = 'hello@familiarstrangers.org';
+export const POSTAL = 'Familiar Strangers · 64 Taniwha Street, Auckland, New Zealand';
+
+type Words = {
+  subject: (from: string, title: string) => string;
+  wrote: (from: string, biz: string | null) => string;
+  invited: (from: string, biz: string | null) => string;
+  hosted: (host: string) => string;
+  open: string;
+  address_later: string;
+  why: (sender: string) => string;
+  stop: (sender: string) => string;
+  choose: string;
+  c_subject: (what: string, sender: string) => string;
+  c_body: (what: string) => string;
+  c_yes: (what: string) => string;
+  c_ignore: string;
+  intl: string;
+};
+
+// English possessive: "Northside Records’", "Ana Ruiz’s"
+const poss = (s: string) => /s$/i.test(s) ? `${s}’` : `${s}’s`;
+
+export const WORDS: Record<string, Words> = {
+  en: {
+    subject: (from, title) => `${from} invited you to ${title}`,
+    wrote: (f, b) => b ? `${f}, ${b}, wrote:` : `${f} wrote:`,
+    invited: (f, b) => b ? `${f}, ${b}, invited you to this.` : `${f} invited you to this.`,
+    hosted: host => `Hosted by ${host}`,
+    open: 'See the event and RSVP',
+    address_later: 'The address shows once you RSVP.',
+    why: s => `You got this because you’re linked to ${s} on Familiar Strangers.`,
+    stop: s => `Stop invites from ${s}`,
+    choose: 'Choose who you hear from',
+    c_subject: (w, s) => w === 'all' ? 'Get Familiar Strangers emails again?' : w === 'news' ? `Get ${poss(s)} news again?` : `Get ${poss(s)} invites again?`,
+    c_body: w => w === 'all' ? 'Someone asked to turn Familiar Strangers emails back on for this address. Tap below and they’ll start again.'
+      : w === 'news' ? 'Someone asked to turn their news back on for this address. Tap below and it’ll start again.'
+      : 'Someone asked to turn their invites back on for this address. Tap below and they’ll start again.',
+    c_yes: w => w === 'all' ? 'Yes, send me emails again' : w === 'news' ? 'Yes, send me their news' : 'Yes, send me their invites',
+    c_ignore: 'Wasn’t you? Ignore this email and nothing changes.',
+    intl: 'en-GB',
+  },
+  ja: {
+    subject: (from, title) => `${from}さんから「${title}」への招待`,
+    wrote: (f, b) => `${b ? b + 'の' : ''}${f}さんからのメッセージ:`,
+    invited: (f, b) => `${b ? b + 'の' : ''}${f}さんがあなたを招待しました。`,
+    hosted: host => `主催:${host}`,
+    open: 'イベントを見て出欠を返す',
+    address_later: '住所は出欠を返すと表示されます。',
+    why: s => `Familiar Strangersで${s}とつながっているため、このメールが届いています。`,
+    stop: s => `${s}からの招待を止める`,
+    choose: '受け取る相手を選ぶ',
+    c_subject: (w, s) => w === 'all' ? 'Familiar Strangersのメールを再開しますか?' : w === 'news' ? `${s}のお知らせを再開しますか?` : `${s}からの招待を再開しますか?`,
+    c_body: w => w === 'all' ? 'このアドレスでFamiliar Strangersのメールを再開するよう依頼がありました。下のボタンを押すと再開します。'
+      : w === 'news' ? 'このアドレスでお知らせを再開するよう依頼がありました。下のボタンを押すと再開します。'
+      : 'このアドレスで招待を再開するよう依頼がありました。下のボタンを押すと再開します。',
+    c_yes: w => w === 'all' ? 'はい、メールを再開する' : w === 'news' ? 'はい、お知らせを受け取る' : 'はい、招待を受け取る',
+    c_ignore: '心当たりがない場合は、このメールを無視してください。何も変わりません。',
+    intl: 'ja-JP',
+  },
+  'es-419': {
+    subject: (from, title) => `${from} te invitó a ${title}`,
+    wrote: (f, b) => b ? `${f}, de ${b}, escribió:` : `${f} escribió:`,
+    invited: (f, b) => b ? `${f}, de ${b}, te invitó a esto.` : `${f} te invitó a esto.`,
+    hosted: host => `Organiza ${host}`,
+    open: 'Ver el evento y responder',
+    address_later: 'La dirección aparece cuando respondes.',
+    why: s => `Te llega porque estás conectado con ${s} en Familiar Strangers.`,
+    stop: s => `Dejar de recibir invitaciones de ${s}`,
+    choose: 'Elegir de quién recibes correos',
+    c_subject: (w, s) => w === 'all' ? '¿Volver a recibir correos de Familiar Strangers?' : w === 'news' ? `¿Volver a recibir noticias de ${s}?` : `¿Volver a recibir invitaciones de ${s}?`,
+    c_body: w => w === 'all' ? 'Alguien pidió volver a activar los correos de Familiar Strangers para esta dirección. Toca abajo y volverán a llegar.'
+      : w === 'news' ? 'Alguien pidió volver a activar sus noticias para esta dirección. Toca abajo y volverán a llegar.'
+      : 'Alguien pidió volver a activar sus invitaciones para esta dirección. Toca abajo y volverán a llegar.',
+    c_yes: w => w === 'all' ? 'Sí, quiero recibir correos otra vez' : w === 'news' ? 'Sí, quiero sus noticias' : 'Sí, quiero sus invitaciones',
+    c_ignore: '¿No fuiste tú? Ignora este correo y nada cambia.',
+    intl: 'es-419',
+  },
+};
+
+export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+// A display name that can't break the From header
+export const safeName = (s: unknown) => String(s ?? '').replace(/["<>\r\n\\]/g, '').trim().slice(0, 80);
+
+const FONT = 'font-family:Menlo,Consolas,monospace;font-size:15px;line-height:1.5;color:#111';
+const BTN = 'display:inline-block;background:#f5a3c7;border:2px solid #111;color:#111;padding:10px 16px;text-decoration:none;font-weight:bold';
+const HEAD = '<p style="margin:0 0 20px"><span style="display:inline-block;border:2px solid #111;padding:4px 10px;font-weight:bold;letter-spacing:2px;font-size:12px">FAMILIAR STRANGERS</span></p>';
+const SMALL = 'color:#555;font-size:12px;line-height:1.5';
+
+export function whenText(startsAt: string, endsAt: string | null, tz: string | null, intl: string) {
+  const zone = tz || 'Pacific/Auckland';
+  const day = new Intl.DateTimeFormat(intl, { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(startsAt));
+  // English as drawn: "7pm", "7:30pm"; other languages as their own clocks write it
+  const time = (d: string) => intl.startsWith('en')
+    ? new Intl.DateTimeFormat('en-US', { timeZone: zone, hour: 'numeric', minute: '2-digit', hour12: true }).format(new Date(d)).replace(':00', '').replace(/\s/g, '').toLowerCase()
+    : new Intl.DateTimeFormat(intl, { timeZone: zone, hour: 'numeric', minute: '2-digit' }).format(new Date(d));
+  const sameDay = (a: string, b: string) => new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(a)) === new Intl.DateTimeFormat('en-CA', { timeZone: zone }).format(new Date(b));
+  return `${day} · ${time(startsAt)}${endsAt && sameDay(startsAt, endsAt) ? '–' + time(endsAt) : ''}`;
+}
+
+export type Invite = {
+  event_id: string; email: string; locale: string; from_name: string; business: string | null; sender_name: string;
+  message: string | null; link_token: string; stop_token: string; title: string;
+  starts_at: string; ends_at: string | null; timezone: string | null; venue: string | null; city: string | null;
+};
+
+export function inviteEmail(r: Invite) {
+  const w = WORDS[r.locale] || WORDS.en;
+  const firstName = (r.from_name || '').split(/\s+/)[0] || r.from_name;
+  const eventLink = `${SITE}/app/event.html?id=${r.event_id}&i=${r.link_token}`;
+  const stopLink = `${SITE}/app/email.html?stop=${r.stop_token}`;
+  const chooseLink = `${SITE}/app/email.html?t=${r.stop_token}`;
+  const when = whenText(r.starts_at, r.ends_at, r.timezone, w.intl);
+  const where = [r.venue, r.city].filter(Boolean).join(', ');
+  const host = r.business || r.from_name;
+  const hostLine = [w.hosted(host), where].filter(Boolean).join(' · ');
+  const message = (r.message || '').trim();
+
+  const html = `<div style="${FONT};max-width:560px">${HEAD}
+<p style="margin:0 0 8px">${esc(message ? w.wrote(r.from_name, r.business) : w.invited(r.from_name, r.business))}</p>
+${message ? `<p style="margin:0 0 20px;white-space:pre-wrap">${esc(message)}</p>` : ''}
+<div style="border:2px solid #111;padding:14px 16px;margin:0 0 18px"><strong style="font-size:17px">${esc(r.title)}</strong><br>${esc(when)}<br><span style="color:#555">${esc(hostLine)}</span></div>
+<p style="margin:0 0 8px"><a href="${esc(eventLink)}" style="${BTN}">${esc(w.open)}</a></p>
+<p style="${SMALL};margin:0 0 28px">${esc(w.address_later)}</p>
+<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0 0 6px">${esc(w.why(r.sender_name))}</p>
+<p style="${SMALL};margin:0 0 6px"><a href="${esc(stopLink)}" style="color:#111">${esc(w.stop(r.sender_name))}</a> · <a href="${esc(chooseLink)}" style="color:#111">${esc(w.choose)}</a></p>
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+
+  const text = [message ? w.wrote(r.from_name, r.business) : w.invited(r.from_name, r.business), message, '', r.title, when, hostLine, '', `${w.open}: ${eventLink}`, w.address_later, '',
+    '--', w.why(r.sender_name), `${w.stop(r.sender_name)}: ${stopLink}`, `${w.choose}: ${chooseLink}`, POSTAL].filter(x => x !== null).join('\n');
+
+  return {
+    from: `${safeName(r.from_name) || 'Familiar Strangers'} via Familiar Strangers <${FROM_ADDRESS}>`,
+    to: r.email,
+    subject: w.subject(firstName, r.title),
+    html, text,
+    headers: {
+      'List-Unsubscribe': `<${FUNCTIONS}/email-stop?t=${r.stop_token}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
+}
+
+export type Confirm = { token: string; email: string; locale: string; what: string; sender: string | null };
+
+export function confirmEmail(r: Confirm) {
+  const w = WORDS[r.locale] || WORDS.en;
+  const link = `${SITE}/app/email.html?confirm=${r.token}`;
+  const subject = w.c_subject(r.what, r.sender || 'Familiar Strangers');
+  const html = `<div style="${FONT};max-width:560px">${HEAD}
+<p style="margin:0 0 12px;font-size:18px"><strong>${esc(subject)}</strong></p>
+<p style="margin:0 0 18px">${esc(w.c_body(r.what))}</p>
+<p style="margin:0 0 18px"><a href="${esc(link)}" style="${BTN}">${esc(w.c_yes(r.what))}</a></p>
+<p style="${SMALL};margin:0 0 28px">${esc(w.c_ignore)}</p>
+<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+  const text = [subject, '', w.c_body(r.what), '', `${w.c_yes(r.what)}: ${link}`, '', w.c_ignore, '', '--', POSTAL].join('\n');
+  return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject, html, text };
+}

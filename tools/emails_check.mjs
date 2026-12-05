@@ -1,0 +1,64 @@
+// Renders the invite and confirm emails in every language and checks the webhook's signature check,
+// without sending anything. Run: node --experimental-strip-types tools/emails_check.mjs
+// Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
+import { inviteEmail, confirmEmail, WORDS } from '../supabase/functions/emails/template.ts';
+import { verify } from '../supabase/functions/resend-webhook/verify.ts';
+import { createHmac } from 'node:crypto';
+import { mkdirSync, writeFileSync } from 'node:fs';
+
+const errs = [];
+const check = (name, ok, info = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  ' + info)); if (!ok) errs.push(name); };
+
+const base = {
+  event_id: '11111111-1111-4111-8111-111111111111', email: 'guest@example.invalid', from_name: 'Ana Ruiz', business: 'Northside Records',
+  sender_name: 'Northside Records', message: "I'd like to invite you to our listening night.\nBring a friend <3",
+  link_token: '22222222-2222-4222-8222-222222222222', stop_token: '33333333-3333-4333-8333-333333333333', title: 'Listening night',
+  starts_at: '2026-12-10T06:00:00Z', ends_at: '2026-12-10T09:00:00Z', timezone: 'Pacific/Auckland', venue: 'The Room', city: 'Auckland',
+};
+mkdirSync('/tmp/k', { recursive: true });
+
+for (const locale of Object.keys(WORDS)) {
+  const m = inviteEmail({ ...base, locale });
+  const w = WORDS[locale];
+  check(`${locale}: from is the person who wrote it`, m.from === 'Ana Ruiz via Familiar Strangers <hello@familiarstrangers.org>', m.from);
+  check(`${locale}: subject names the event`, m.subject.includes('Listening night') && m.subject.includes('Ana'), m.subject);
+  check(`${locale}: message escaped`, m.html.includes('Bring a friend &lt;3') && !m.html.includes('<3'));
+  check(`${locale}: event link is tracked`, m.html.includes('/app/event.html?id=' + base.event_id + '&amp;i=' + base.link_token));
+  check(`${locale}: footer stop and choose links`, m.html.includes('/app/email.html?stop=' + base.stop_token) && m.html.includes('/app/email.html?t=' + base.stop_token)
+    && m.html.includes(w.stop('Northside Records')) && m.html.includes(w.choose));
+  check(`${locale}: why and postal address`, m.html.includes(w.why('Northside Records').replace(/'/g, '&#39;')) && m.html.includes('64 Taniwha Street'));
+  check(`${locale}: one-click unsubscribe headers`, m.headers['List-Unsubscribe'] === '<https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1/email-stop?t=' + base.stop_token + '>'
+    && m.headers['List-Unsubscribe-Post'] === 'List-Unsubscribe=One-Click');
+  check(`${locale}: area only, never a street address`, m.html.includes('The Room, Auckland') && m.text.includes(w.address_later));
+  check(`${locale}: plain-text version has the links`, m.text.includes(base.link_token) && m.text.includes('stop=' + base.stop_token));
+  for (const what of ['invites', 'news', 'all']) {
+    const c = confirmEmail({ token: '44444444-4444-4444-8444-444444444444', email: 'g@example.invalid', locale, what, sender: 'Northside Records' });
+    check(`${locale}: confirm (${what})`, c.html.includes('/app/email.html?confirm=44444444-4444-4444-8444-444444444444') && c.subject.length > 5 && c.html.includes(c.subject.replace(/'/g, '&#39;')) && c.html.includes('64 Taniwha Street'), c.subject);
+  }
+  if (locale === 'en') {
+    writeFileSync('/tmp/k/email_invite.html', m.html);
+    writeFileSync('/tmp/k/email_confirm.html', confirmEmail({ token: '44444444-4444-4444-8444-444444444444', email: 'g@example.invalid', locale, what: 'invites', sender: 'Northside Records' }).html);
+  }
+}
+// English details from the drawn email
+const en = inviteEmail({ ...base, locale: 'en' });
+check('en: drawn subject', en.subject === 'Ana invited you to Listening night', en.subject);
+check('en: drawn when line', en.html.includes('Thu 10 Dec · 7pm–10pm'), en.html.match(/Thu[^<]*/)?.[0]);
+check('en: "Ana Ruiz, Northside Records, wrote:"', en.html.includes('Ana Ruiz, Northside Records, wrote:'));
+check('en: confirm subject possessive', confirmEmail({ token: 'x', email: 'x', locale: 'en', what: 'invites', sender: 'Northside Records' }).subject === 'Get Northside Records’ invites again?');
+check('en: person invite, no business', inviteEmail({ ...base, locale: 'en', business: null, sender_name: 'Ana Ruiz', message: null }).html.includes('Ana Ruiz invited you to this.'));
+check('a name can\'t break the From header', inviteEmail({ ...base, locale: 'en', from_name: 'Eve "x" <evil@x>\r\nBcc: y' }).from.startsWith('Eve x evil@xBcc: y via'));
+
+// the webhook's signature check, the Svix way
+const secretBytes = Buffer.from('a-test-secret-that-is-long-enough');
+const secret = 'whsec_' + secretBytes.toString('base64');
+const now = 1796500000, id = 'msg_1', body = '{"type":"email.opened","data":{"email_id":"e1"}}';
+const sig = createHmac('sha256', secretBytes).update(`${id}.${now}.${body}`).digest('base64');
+check('signature: a real one passes', await verify(secret, id, String(now), body, 'v1,' + sig, now));
+check('signature: one of several passes', await verify(secret, id, String(now), body, 'v1,AAAA v1,' + sig, now));
+check('signature: changed body fails', !(await verify(secret, id, String(now), body + ' ', 'v1,' + sig, now)));
+check('signature: old timestamp fails', !(await verify(secret, id, String(now), body, 'v1,' + sig, now + 600)));
+check('signature: missing fails', !(await verify(secret, id, String(now), body, '', now)));
+
+console.log('errors:', JSON.stringify(errs));
+process.exit(errs.length ? 1 : 0);

@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205204945';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205204945';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205204945';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205204945';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205220954';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205220954';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205220954';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205220954';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205204945';
-import { placePicker } from './places.js?v=20261205204945';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205204945';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205204945';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205204945';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205204945';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205220954';
+import { placePicker } from './places.js?v=20261205220954';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205220954';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205220954';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205220954';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205220954';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1260,19 +1260,44 @@ async function hostInvitesBlock(id, ev, biz) {
     (groups || []).map(g => h('option', { value: g.id, text: g.name + ' (' + g.count + ')' })));
   pick.onchange = () => box.replaceChildren(pick.value ? invitePanel({ eventId: id, groupId: pick.value,
     label: t('groups.invite_group', { name: (groups.find(g => g.id === pick.value) || {}).name }), onSent: () => eventView(id) }) : '');
-  const yes = v => v ? '✓' : '·';
+  // As drawn (design chat, "Host: invite numbers and each person"): numbers, filter chips, each person's steps.
+  const n = k => stats[k] || 0;
+  const tile = (num, key, sub) => h('div', { class: 'stat' }, h('strong', { text: num }), h('span', { i18n: key }), sub ? h('span', { class: 'hint', text: sub }) : null);
+  const list = people || [];
+  const filters = {
+    all: () => true,
+    no_reply: p => !p.rsvp,
+    going: p => p.rsvp === 'going',
+    not_opened: p => !p.open_count && !p.clicked_at && !p.app_opened_at,
+    bounced: p => p.bounced };
+  let f = 'all';
+  const rows = h('ul', { class: 'plain invitepeople' });
+  const chips = h('div', { class: 'fchips', role: 'tablist' });
+  const step = (on, key) => h('span', { class: 'step' + (on ? ' on' : ''), i18n: key });
+  const drawRows = () => {
+    chips.replaceChildren(...Object.keys(filters).filter(k => k === 'all' || k === 'no_reply' || k === 'going' || list.some(filters[k])).map(k =>
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === f), class: 'fchip' + (k === f ? ' on' : ''),
+        text: t('invites.f_' + k, { count: list.filter(filters[k]).length }), onclick: () => { f = k; drawRows(); } })));
+    const shown = list.filter(filters[f]);
+    rows.replaceChildren(...(shown.length ? shown.map(p => h('li', { class: 'inviteperson' },
+      avatar({ avatar_path: p.avatar_path, first_name: p.name }),
+      h('div', { class: 'who' }, h('a', { href: '#/m/' + p.handle, text: p.name }),
+        p.bounced ? h('div', { class: 'error', i18n: 'invites.bounced_check' })
+          : h('div', { class: 'steps' }, step(p.emailed_at, 'invites.s_emailed'), step(p.open_count, 'invites.s_opened'), step(p.clicked_at, 'invites.s_clicked'), step(p.app_opened_at, 'invites.s_app'))),
+      h('span', { class: 'pill' + (p.rsvp === 'going' ? ' on' : ''), text: p.rsvp ? t('rsvp.' + p.rsvp) : t('invites.no_reply') })))
+      : [h('li', { class: 'hint', i18n: 'invites.none_here' })]));
+  };
+  drawRows();
   return h('div', { class: 'hostinvites' }, h('h2', { i18n: 'invites.host_heading' }),
-    h('p', { class: 'hint', text: t('invites.stats', { invited: stats.invited, emailed: stats.emailed, opened: stats.opened, clicked: stats.clicked,
-      app: stats.opened_in_app, going: stats.going, maybe: stats.maybe }) }),
-    stats.invited ? h('p', { class: 'hint', i18n: 'invites.opens_rough' }) : null,
-    (people || []).length ? h('div', { class: 'tablewrap' }, h('table', { class: 'invitetable' },
-      h('thead', {}, h('tr', {}, ['invites.col_name', 'invites.col_emailed', 'invites.col_opened', 'invites.col_clicked', 'invites.col_app', 'invites.col_rsvp'].map(k => h('th', { i18n: k })))),
-      h('tbody', {}, people.map(p => h('tr', {},
-        h('td', {}, h('a', { href: '#/m/' + p.handle, text: p.name })),
-        h('td', { text: p.bounced ? t('invites.bounced') : yes(p.emailed_at) }),
-        h('td', { text: p.open_count ? String(p.open_count) : '·' }),
-        h('td', { text: yes(p.clicked_at) }), h('td', { text: yes(p.app_opened_at) }),
-        h('td', { text: p.rsvp ? t('rsvp.' + p.rsvp) : '—' })))))) : null,
+    list.length ? [
+      h('div', { class: 'stats' },
+        tile(n('invited'), 'invites.t_invited'), tile(n('emailed'), 'invites.t_emailed'),
+        tile((n('opened') ? '~' : '') + n('opened'), 'invites.t_opened', t('invites.t_opened_sub')),
+        tile(n('clicked'), 'invites.t_clicked'), tile(n('opened_in_app'), 'invites.t_app'),
+        tile(n('going'), 'invites.t_going', t('invites.t_going_sub', { maybe: n('maybe'), no: n('not_going') }))),
+      h('p', { class: 'hint', i18n: 'invites.opens_rough' }),
+      chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
+    h('h3', { class: 'label', i18n: 'invites.more' }),
     (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'groups.invite_a_group' }), pick) :
       h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/groups' + (ev.business_id ? '/' + ev.business_id : ''), i18n: 'groups.make_one' })),
     box);
@@ -1295,6 +1320,126 @@ async function contactTagsBlock(p, bare) {
       h('div', { class: 'f grow' }, input), h('button', { class: 'btn small ghost', i18n: bare ? 'ctags.add_short' : 'common.add' })));
   draw();
   return wrap;
+}
+
+// Settings → Who you hear from (design chat's email row). By kind, snooze everything, then by sender
+// (each opens the sender sheet), then "All Familiar Strangers emails". In the app nothing needs a confirm email.
+const SNOOZE_MONTHS = [1, 3, 6];
+const monthsAhead = n => { const d = new Date(); d.setMonth(d.getMonth() + n); return d; };
+// Pick 1, 3 or 6 months or a date. Returns { el, value() } where value() is a Date or null.
+function snoozePicker(onPick) {
+  let chosen = null;
+  const dateIn = h('input', { type: 'date', hidden: true, min: isoDay(new Date(Date.now() + 864e5)), 'aria-label': t('hear.pick_date'),
+    onchange: () => { if (dateIn.value) { chosen = new Date(dateIn.value + 'T09:00:00'); onPick(chosen); } } });
+  const btns = SNOOZE_MONTHS.map(n => h('button', { type: 'button', class: 'segbtn', text: t(n === 1 ? 'hear.months_one' : 'hear.months', { count: n }),
+    onclick: e => { mark(e.target); dateIn.hidden = true; chosen = monthsAhead(n); onPick(chosen); } }));
+  const other = h('button', { type: 'button', class: 'segbtn', i18n: 'hear.pick_date', onclick: e => { mark(e.target); dateIn.hidden = false; dateIn.focus(); } });
+  const mark = b => [...btns, other].forEach(x => x.classList.toggle('on', x === b));
+  return { el: h('div', { class: 'snoozepick' }, h('div', { class: 'seg segwrap' }, ...btns, other), dateIn), value: () => chosen };
+}
+
+const senderHow = s => s.how === 'follow' ? t('hear.how_follow') : s.how === 'contact' ? t('hear.how_contact')
+  : s.how === 'event' ? t('hear.how_event') : s.how === 'team' ? t('hear.how_team') : '';
+const senderKinds = s => s.news == null ? t(s.invites ? 'hear.sum_invites' : 'hear.sum_invites_off')
+  : s.invites && s.news ? t('hear.sum_both') : s.invites ? t('hear.sum_invites_only') : s.news ? t('hear.sum_news_only') : t('hear.sum_nothing');
+const senderPic = s => s.sender_kind === 'business' ? logoBox(s.picture, s.name) : avatar({ avatar_path: s.picture, first_name: s.name });
+
+// One sender: switches by kind, snooze, stop following. Nothing changes until Save.
+function senderSheet(s, done) {
+  const close = () => { dlg.remove(); document.body.classList.remove('modal-open'); };
+  const sw = (key, on) => { const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
+    return [box, h('label', { class: 'switchrow' }, h('span', { class: 'swlabel', i18n: key }), box, h('span', { class: 'sw', 'aria-hidden': 'true' }))]; };
+  const [inv, invRow] = sw('hear.invites', s.invites);
+  const [news, newsRow] = s.news == null ? [null, null] : sw('hear.news', s.news);
+  const backOn = h('p', { class: 'hint', role: 'status' });
+  let endSnooze = false;
+  const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); });
+  const note = h('p', { class: 'error', role: 'alert' });
+  const save = h('button', { type: 'button', class: 'btn', i18n: 'common.save', onclick: async () => {
+    save.disabled = true;
+    const calls = [];
+    if (inv.checked !== !!s.invites) calls.push(sb.rpc('set_sender_email', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'invites', p_on: inv.checked }));
+    if (news && news.checked !== !!s.news) calls.push(sb.rpc('set_sender_email', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'news', p_on: news.checked }));
+    if (pick.value()) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: 'snoozed', p_until: pick.value().toISOString() }));
+    else if (endSnooze) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: null }));
+    const res = await Promise.all(calls);
+    save.disabled = false;
+    if (res.some(r => r.error)) { note.textContent = t('common.error'); return; }
+    track('hear_from_sender'); flash(t('common.saved')); close(); done();
+  } });
+  const unfollow = s.follows ? h('button', { type: 'button', class: 'link danger', i18n: 'hear.stop_following', onclick: async () => {
+    if (!confirm(t('hear.stop_following_confirm', { name: s.name }))) return;
+    const { error } = await sb.from('business_follows').delete().eq('business_id', s.sender_id).eq('profile_id', me.id);
+    if (error) return fail(error);
+    track('unfollow_business', s.handle); close(); done();
+  } }) : null;
+  const dlg = h('div', { class: 'modal', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'sheet-title', onclick: e => { if (e.target === dlg) close(); } },
+    h('div', { class: 'modal-box sheet' },
+      h('div', { class: 'sheethead' }, senderPic(s), h('div', {}, h('h2', { id: 'sheet-title', class: 'first', text: s.name }),
+        h('p', { class: 'hint', text: [s.follows ? t('hear.you_follow') : senderHow(s), s.since ? t('hear.linked_since', { date: monthYear(s.since) }) : ''].filter(Boolean).join(' · ') })),
+        h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: close }, icon('x', 18))),
+      invRow, newsRow,
+      h('h3', { class: 'label', i18n: 'hear.snooze_them' }),
+      s.snoozed_until ? h('p', { class: 'hint' }, t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) + ' ',
+        h('button', { type: 'button', class: 'link', i18n: 'hear.end_snooze', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('hear.snooze_ends'); } })) : null,
+      pick.el, backOn, note,
+      h('div', { class: 'btns spread' }, unfollow, save)));
+  document.body.append(dlg); document.body.classList.add('modal-open');
+  inv.focus();
+}
+const monthYear = d => new Intl.DateTimeFormat(locale(), { month: 'short', year: 'numeric' }).format(new Date(d));
+
+async function hearFromBlock() {
+  const box = h('div', { id: 'emails', class: 'hearfrom' });
+  const draw = async () => {
+    const { data: d, error } = await sb.rpc('my_email_prefs');
+    if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
+    const kindRow = (key, sub, scope, on) => switchRow(t(key), on, async v => {
+      const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
+      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub ? t(sub) : null);
+    // snooze everything
+    const snoozed = d.snoozed_until && new Date(d.snoozed_until) > new Date();
+    const snoozeArea = h('div');
+    const openSnooze = () => {
+      const pick = snoozePicker(async dt => {
+        const { error } = await sb.rpc('set_email_snooze', { p_until: dt.toISOString() });
+        if (error) return fail(error); track('email_snooze'); flash(t('common.saved')); draw(); });
+      snoozeArea.replaceChildren(pick.el);
+    };
+    const snoozeRow = h('div', { class: 'switchrow static' }, h('span', { class: 'swlabel' }, t('hear.snooze_all'),
+        h('span', { class: 'hint', text: snoozed ? t('hear.snoozed_till', { date: dayOf(d.snoozed_until) }) : t('hear.snooze_all_hint') })),
+      snoozed ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.end_snooze', onclick: async () => {
+          const { error } = await sb.rpc('set_email_snooze', { p_until: null }); if (error) return fail(error); flash(t('common.saved')); draw(); } })
+        : h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.snooze_button', onclick: openSnooze }));
+    // senders
+    const list = h('ul', { class: 'plain senders' });
+    const drawList = f => list.replaceChildren(...d.senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
+      const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
+      const allOff = !s.invites && (s.news == null || !s.news);
+      return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => senderSheet(s, draw) },
+        senderPic(s),
+        h('span', { class: 'sendertext' }, h('strong', { text: s.name }), ' ',
+          snz ? h('span', { class: 'pill', text: snz }) : allOff ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
+          h('span', { class: 'hint', text: [senderKinds(s), senderHow(s)].filter(Boolean).join(' · ') })),
+        h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
+    }));
+    drawList('');
+    box.replaceChildren(
+      h('p', { class: 'hint', text: t('hear.emails_to', { email: me.email || '' }) }),
+      h('h3', { class: 'label', i18n: 'hear.by_kind' }),
+      kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
+      kindRow('hear.news', 'hear.news_hint', 'news', d.news),
+      h('p', { class: 'hint', i18n: 'hear.later_kinds' }),
+      snoozeRow, snoozeArea,
+      h('h3', { class: 'label', i18n: 'hear.by_sender' }),
+      d.senders.length ? [d.senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
+        : h('p', { class: 'hint', i18n: 'hear.no_senders' }),
+      h('h3', { class: 'label', i18n: 'hear.everything' }),
+      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all),
+      h('p', { class: 'hint', i18n: 'hear.sign_in_always' }));
+  };
+  await draw();
+  return box;
 }
 
 // Settings: groups other businesses can put you in
@@ -2863,6 +3008,24 @@ async function businessInboxView(b, status) {
 }
 
 // ---------- admin: the join list ----------
+// Admin → Blocked addresses: bounced or marked as spam. Nothing is sent to them until cleared.
+// Addresses come back partly hidden; Clear works by a key, so the full address never reaches the screen.
+async function adminBlockedView() {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('admin_email_blocks');
+  if (error) return page(h('section', { class: 'card pinned' }, backLink('#/admin', t('nav.admin')), h('p', { class: 'typed', i18n: 'common.error' })));
+  page(h('section', { class: 'card pinned blocked' }, backLink('#/admin', t('nav.admin')),
+    h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }),
+    !data.length ? h('p', { class: 'typed', i18n: 'blocked.none' }) : h('ul', { class: 'plain blockedlist' }, data.map(b => h('li', {},
+      h('div', {}, h('strong', { text: b.email }),
+        h('div', { class: 'hint', text: [b.reason === 'bounced' ? (b.why ? t('blocked.bounced_why', { why: b.why }) : t('blocked.bounced')) : t('blocked.spam'),
+          b.muted ? t('blocked.also_muted', { names: b.muted }) : null, dayOf(b.created_at)].filter(Boolean).join(' · ') })),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'blocked.clear', onclick: async () => {
+        if (!confirm(t('blocked.clear_confirm', { email: b.email }))) return;
+        const { error } = await sb.rpc('admin_email_block_clear', { p_key: b.key });
+        if (error) return fail(error); track('admin_block_clear'); adminBlockedView(); } }))))));
+}
+
 async function adminView(filter) {
   if (!isAdmin) { location.hash = '#/profile'; return; }
   filter = filter || 'waiting';
@@ -2905,7 +3068,7 @@ async function adminView(filter) {
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' }))),
+    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/blocked' }, h('span', { i18n: 'blocked.heading' }))),
     h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
@@ -3389,6 +3552,8 @@ async function settingsView() {
       h('h2', { i18n: 'settings.account' }), emailForm,
       h('div', { class: 'f' }, h('span', { i18n: 'lang.label' }), langPicker()),
       h('hr', { class: 'rule' }),
+      h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
+      h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.groups' }), await groupSettingsBlock(),
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
@@ -3509,10 +3674,10 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
-  if (r === 'settings') return settingsView();
+  if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });
   if (r === 'help') return arg ? helpArticleView(arg, route()[2]) : helpHomeView();
   return profileReadView();
 }
