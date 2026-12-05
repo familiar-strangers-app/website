@@ -780,3 +780,30 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 /* notes: a quiet grey line for every note, black and thicker for the pinned main note (pink is for the main action only) */
 .conv{border-left:2px solid #d4d4d4}
 .conv.pinnednote{border-left:4px solid var(--ink)}
+/* batch C: search */
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.searchpage .searchkinds{margin:12px 0 8px}
+.searchkinds .fchip .n{margin-left:6px;opacity:.7;font-size:.85em}
+.searchtools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 12px}
+.searchtools .removable{display:inline-flex;align-items:center;gap:4px}
+.searchtools .sortpick{margin-left:auto}
+.filtersheet{border:2px solid var(--ink);padding:12px 16px;margin:0 0 16px;background:#fff}
+.filtersheet .headrow{margin-bottom:4px}
+.resultgroup+.resultgroup{margin-top:8px}
+.flip{display:inline-flex;transform:rotate(180deg)}
+.results mark{background:none;color:inherit;text-decoration:underline;text-decoration-color:var(--pink-deep);text-decoration-thickness:2px;text-underline-offset:2px}
+ul.recent a{display:inline-flex;align-items:center;gap:8px}
+/* our search fields have their own clear button; hide the browser's */
+.searchfield input[type=search]::-webkit-search-cancel-button,.searchfield input[type=search]::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
+.searchkinds .fchip .n:empty{display:none}
+.mentionwarn{display:flex;gap:8px;align-items:flex-start;border-left:3px solid var(--ink);padding:6px 0 6px 10px;margin:8px 0;font-size:14px}
+/* batch C: business inbox */
+.inboxlist{margin-top:12px}
+.inboxitem{border-top:1px solid #d4d4d4;padding:14px 0}
+.inboxitem.handled{opacity:.75}
+.inboxhead{margin:0 0 6px}
+.excerpt{margin:6px 0;padding:6px 0 6px 12px;border-left:3px solid var(--ink);font-size:14px}
+.inboxnotes li{border-left:2px solid #d4d4d4;padding:2px 0 2px 10px;margin:6px 0}
+.golinks li{margin:4px 0}
+.inboxadd{flex-wrap:wrap}.inboxadd input{flex:1 1 220px;min-width:0}
+.mentionwarn svg{flex:none;margin-top:2px}

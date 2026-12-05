@@ -2,11 +2,11 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261205192118';
-import { t, formatDate } from './i18n.js?v=20261205192118';
-import { avatar } from './media.js?v=20261205192118';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205192118';
-import { track } from './activity.js?v=20261205192118';
+import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261205204945';
+import { t, formatDate } from './i18n.js?v=20261205204945';
+import { avatar } from './media.js?v=20261205204945';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205204945';
+import { track } from './activity.js?v=20261205204945';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -38,7 +38,8 @@ const rightsNote = () => h('p', { class: 'hint rightsnote' }, icon('info', 16), 
 const tagChips = tags => (tags || []).length ? h('span', { class: 'ltags' }, tags.map(x => h('span', { class: 'ltag', text: x.name }))) : null;
 // One line of details: SUBJECT · Private · 12 members · You moderate
 const detailLine = (b, membersHref) => h('div', { class: 'details' }, tagChips(b.tags),
-  ...[b.visibility === 'private' ? t('boards.private_chip') : null,
+  ...[b.business ? h('a', { href: '#/b/' + b.business.handle, text: b.business.name }) : null,
+      b.visibility === 'private' ? t('boards.private_chip') : null,
       membersHref ? h('a', { href: membersHref, text: t('boards.n_members', { count: b.members }) }) : t('boards.n_members', { count: b.members }),
       b.role === 'moderator' || b.moderator ? t('boards.you_moderate') : null]
     .filter(Boolean).flatMap((x, i) => [i || (b.tags || []).length ? h('span', { class: 'dot', text: ' · ' }) : null, typeof x === 'string' ? h('span', { text: x }) : x]));
@@ -167,12 +168,29 @@ export async function boardFormView(boardId) {
   const visHint = h('span', { class: 'hint', text: t('boards.vis_' + visibility + '_hint') });
   drawVis();
   const tags = tagPicker(b ? (b.tags || []).map(x => x.name) : []);
+  // Belongs to a business: only businesses you're an admin of (Tim, 6 Dec)
+  const { data: mine } = await sb.rpc('my_admin_businesses');
+  const curBiz = b && b.business ? b.business : null;
+  const bizOpts = (mine || []).slice();
+  if (curBiz && !bizOpts.some(x => x.id === curBiz.id)) bizOpts.unshift(curBiz);
+  const owner = bizOpts.length ? h('select', { name: 'business' }, h('option', { value: '', text: t('boards.belongs_none') }),
+    bizOpts.map(x => h('option', { value: x.id, selected: curBiz && curBiz.id === x.id, text: x.name }))) : null;
+  // someone else's business stays put: only its admins can change it
+  if (owner && curBiz && !curBiz.admin && !(mine || []).some(x => x.id === curBiz.id)) owner.disabled = true;
+  const setOwner = async id => {
+    const want = owner && !owner.disabled ? owner.value || null : undefined;
+    if (want === undefined || want === ((curBiz && curBiz.id) || null)) return true;
+    const { error } = await sb.rpc('board_set_business', { p_board: id, p_business: want });
+    if (error) { ctx.fail(error); return false; }
+    return true;
+  };
   const form = h('form', { class: 'card pinned', 'data-guard': boardId ? '#/boards/' + boardId + '/mod' : '#/boards' },
     h('h1', { i18n: boardId ? 'boards.edit' : 'boards.create' }),
     boardId ? null : h('p', { class: 'hint', i18n: 'boards.create_hint' }),
     field('boards.name', name), field('boards.description', desc),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.who_sees' }), vis, visHint),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), h('span', { class: 'hint', i18n: 'boards.tags_hint' }), tags),
+    owner ? h('label', { class: 'f' }, h('span', { i18n: 'boards.belongs_to' }), owner, h('span', { class: 'hint', i18n: 'boards.belongs_hint' })) : null,
     h('label', { class: 'ch' }, rights, h('span', { i18n: 'boards.rights_note_switch' })),
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: boardId ? 'common.save' : 'boards.create' })));
   form.onsubmit = async e => {
@@ -182,11 +200,13 @@ export async function boardFormView(boardId) {
       const { error } = await sb.rpc('board_update', { p_board: boardId, p_name: name.value.trim(), p_description: desc.value.trim(), p_rights_note: rights.checked,
         p_visibility: visibility, p_tags: tags.value() });
       btn.disabled = false; if (error) return ctx.fail(error);
+      if (!await setOwner(boardId)) return;
       ctx.flash(t('common.saved'), 'ok'); location.hash = '#/boards/' + boardId + '/mod';
     } else {
       const { data, error } = await sb.rpc('board_create', { p_name: name.value.trim(), p_description: desc.value.trim() || null, p_rights_note: rights.checked,
         p_visibility: visibility, p_tags: tags.value() });
       btn.disabled = false; if (error) return ctx.fail(error);
+      await setOwner(data);
       track('board_create'); location.hash = '#/boards/' + data + '/mod';
     }
   };
@@ -404,6 +424,7 @@ export async function boardNewPostView(boardId) {
   form.onsubmit = async e => {
     e.preventDefault();
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    if (await mentionWarned(form, boardId, body.value())) { btn.disabled = false; return; }
     const fields = {}; (FIELDS[kind] || []).forEach(k => { if (boxes[k].value.trim()) fields[k] = boxes[k].value.trim(); });
     const { data, error } = await sb.rpc('board_post_create', { p_board: boardId, p_kind: kind, p_title: title.value.trim(), p_body: body.value(), p_fields: fields });
     btn.disabled = false;
@@ -411,6 +432,23 @@ export async function boardNewPostView(boardId) {
     track('board_post', kind); location.hash = '#/post/' + data;
   };
   ctx.page(back('#/boards/' + boardId, null, b.name), form);
+}
+
+// Before posting: a business you @mention with none of its admins on this board gets a warning once
+// (Tim, 6 Dec). The first press shows it above the button; pressing again posts.
+async function mentionWarned(form, boardId, text) {
+  const ids = [...new Set([...String(text || '').matchAll(/@\[[^\]\n]{1,120}\]\(b:([0-9a-f-]{36})\)/g)].map(m => m[1]))];
+  const key = ids.sort().join(',');
+  if (!ids.length || form.dataset.warned === key) return false;
+  const { data } = await sb.rpc('board_mention_check', { p_board: boardId, p_businesses: ids });
+  const missing = data || [];
+  if (!missing.length) return false;
+  form.dataset.warned = key;
+  let note = form.querySelector('.mentionwarn');
+  if (!note) { note = h('p', { class: 'mentionwarn', role: 'alert' }); [...form.querySelectorAll('.btns')].filter(b => !b.closest('.savebar')).pop().before(note); }
+  note.replaceChildren(icon('info', 16), h('span', { text: t(missing.length === 1 ? 'boards.mention_not_here_one' : 'boards.mention_not_here', { names: missing.map(x => x.name).join(', ') }) }));
+  form.querySelector('button[type=submit]').textContent = t('boards.post_anyway');
+  return true;
 }
 
 // The @ picker on a board: its own members, and any business (Tim, 5 Dec)
@@ -464,6 +502,7 @@ export async function boardPostView(postId, focusReply) {
       e.preventDefault();
       const text = box.value(); if (!text.trim()) return box.focus();
       const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      if (await mentionWarned(form, p.board_id, text)) { btn.disabled = false; return; }
       const { error } = await sb.rpc('board_reply_create', { p_post: p.id, p_body: text, p_parent: parent || null });
       btn.disabled = false;
       if (error) return ctx.fail(error);
@@ -576,9 +615,9 @@ export async function notesView() {
   const { data, error } = await rpc('my_notifications', { lim: 60 });
   if (error) return ctx.fail(error);
   const items = data || [];
-  const link = n => n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
+  const link = n => n.kind === 'business_mention' && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
-    const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0 };
+    const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
     if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);

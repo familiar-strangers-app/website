@@ -83,8 +83,10 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8791/app/#/help/settings-and-your-account/card-links'); pg.wait_for_timeout(900)
     check('heading link lands on the heading', pg.evaluate("document.getElementById('card-links') && document.getElementById('card-links').getBoundingClientRect().top < 300"))
     # main search shows help
+    pg.evaluate("window.__MOCK.rpc.search_v2 = {counts: {people: 0, businesses: 0, events: 0, boards: 0, notes: 0, help: 1}, total: 0, results: {people: [], businesses: [], events: [], boards: [], notes: [], help: [{slug: 'privacy-who-sees-what', title: 'Privacy: who sees what'}]}}")
     pg.goto('http://localhost:8791/app/#/search/privacy'); pg.wait_for_timeout(1000)
-    check('main search includes help', pg.locator('main a[href="#/help/privacy-who-sees-what"]').count() == 1)
+    n_ = pg.locator('main a[href="#/help/privacy-who-sees-what"]').count()
+    check('main search includes help', n_ == 1, [n_, pg.evaluate("[(window.__rpcs||[]).map(r=>r.fn).join(','), document.querySelector('main').innerText.slice(0,300)]")])
     wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
     check('fits the screen', not wide)
     c.close()

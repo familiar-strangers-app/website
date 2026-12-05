@@ -128,9 +128,17 @@ with sync_playwright() as p:
     ed = pg.locator('.editor'); ed.click(); pg.keyboard.type('Ask @Be'); pg.wait_for_timeout(700)
     check('@ looks only in this board', rpcs(pg, 'board_mention_search') and rpcs(pg, 'board_mention_search')[-1]['p_board'] == BD and not rpcs(pg, 'search_all'), (rpcs(pg, 'board_mention_search'), rpcs(pg, 'search_all')))
     pg.locator('.mention-opt', has_text='Ben Ortiz').click(); pg.wait_for_timeout(100)
+    # mention a business none of whose admins are on the board: warned once, then it posts
+    pg.evaluate("window.__MOCK.rpc.board_mention_check = [{id: '%s', name: 'Northside Records'}]" % BIZ)
+    pg.keyboard.type(' and @Nor'); pg.wait_for_timeout(700)
+    pg.locator('.mention-opt', has_text='Northside Records').click(); pg.wait_for_timeout(100)
     pg.locator('button[type=submit]', has_text='Post').click(); pg.wait_for_timeout(600)
+    check('warned before posting a business that is not on the board', pg.locator('.mentionwarn', has_text='Northside Records').count() == 1 and pg.locator('.savebar .mentionwarn').count() == 0 and not rpcs(pg, 'board_post_create')
+          and rpcs(pg, 'board_mention_check') and rpcs(pg, 'board_mention_check')[-1] == {'p_board': BD, 'p_businesses': [BIZ]}, rpcs(pg, 'board_mention_check'))
+    pg.screenshot(path=f'/tmp/k/mentionwarn_{size}.png', full_page=True)
+    pg.locator('button[type=submit]', has_text='Post anyway').click(); pg.wait_for_timeout(600)
     made = rpcs(pg, 'board_post_create')
-    check('post saves kind, fields and the mention', made and made[0]['p_kind'] == 'rights' and made[0]['p_fields'] == {'song': 'Marea', 'artist': 'Vela', 'recording': 'Live at Roundhouse, 2019'} and '@[Ben Ortiz](m:' + BEN + ')' in made[0]['p_body'], made)
+    check('post saves kind, fields and the mentions', made and made[0]['p_kind'] == 'rights' and made[0]['p_fields'] == {'song': 'Marea', 'artist': 'Vela', 'recording': 'Live at Roundhouse, 2019'} and '@[Ben Ortiz](m:' + BEN + ')' in made[0]['p_body'] and '(b:' + BIZ + ')' in made[0]['p_body'], made)
     check('goes to the new thread', pg.url.endswith('#/post/' + P1), pg.url)
     c.close()
 
@@ -175,6 +183,16 @@ with sync_playwright() as p:
     pg.locator('label.f', has_text='Name').locator('input').fill('Sync rights NZ')
     pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(500)
     check('create a board', rpcs(pg, 'board_create') == [{'p_name': 'Sync rights NZ', 'p_description': None, 'p_rights_note': True, 'p_visibility': 'public', 'p_tags': []}], rpcs(pg, 'board_create'))
+    check('no business picked, none set', not rpcs(pg, 'board_set_business'))
+    # a moderator who admins a business can say the board belongs to it
+    pg.evaluate("window.__MOCK.rpc.my_admin_businesses = [{id: '%s', name: 'Northside Records', handle: 'northside'}]" % BIZ)
+    pg.goto(url + 'boards/new'); pg.wait_for_timeout(900)
+    pg.locator('label.f', has_text='Name').locator('input').fill('Northside sync desk')
+    pg.locator('label.f', has_text='Belongs to').locator('select').select_option(BIZ)
+    pg.screenshot(path=f'/tmp/k/belongsto_{size}.png', full_page=True)
+    pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(600)
+    sb_ = rpcs(pg, 'board_set_business')
+    check('belongs to a business', len(sb_) == 1 and sb_[0]['p_business'] == BIZ, sb_)
     c.close()
 
     # 6. notes for you: listed, linked, marked seen and the count cleared

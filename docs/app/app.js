@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205192118';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205192118';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205192118';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205192118';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205204945';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205204945';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205204945';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205204945';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205192118';
-import { placePicker } from './places.js?v=20261205192118';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205192118';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205192118';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205192118';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205192118';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205204945';
+import { placePicker } from './places.js?v=20261205204945';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205204945';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205204945';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205204945';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205204945';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1391,28 +1391,39 @@ async function followingView(filter) {
 }
 
 // ---------- search ----------
-async function searchView(raw) {
-  let q0 = ''; try { q0 = decodeURIComponent(raw || ''); } catch (e) { q0 = raw || ''; }
-  // Searches as you type: the address follows, so Back and a shared link still work
-  const go = v => { const next = '#/search/' + encodeURIComponent(v); if (location.hash !== next) history.replaceState(null, '', next), searchView(v); };
-  const sf = searchField(t('search.placeholder'), v => go(v), q0);
-  const input = sf.input;
-  const results = h('div', { class: 'results' });
-  const form = h('form', { class: 'search', role: 'search', onsubmit: e => { e.preventDefault(); go(input.value.trim()); } }, sf);
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'search.heading' }), h('p', { class: 'hint' }, t('search.intro') + ' ', h('a', { href: '#/help/your-network-and-search', i18n: 'common.how_it_works' })), form, results));
-  if (!q0.trim()) { input.focus(); return; }
-  results.append(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const [{ data, error }, helpList] = await Promise.all([sb.rpc('search_all', { q: q0 }), loadHelp()]);
-  if (error) return fail(error);
-  const helps = helpMatches(helpList || [], q0).slice(0, 5);
+// One search for everything (design review, Search row): kind chips with counts, filters as soon as a
+// kind is picked (so you can browse with no words), results grouped by kind in All.
+// The address holds the words, the kind and the filters, so Back and a shared link still work.
+const SEARCH_KINDS = ['people', 'businesses', 'events', 'boards', 'notes', 'help'];
+const SEARCH_FILTERS = {
+  people: [['linked', ['contact', 'following', 'met', 'offline']], ['city', 'cities'], ['met_at', 'met_at'], ['tag', 'tags'], ['talked', ['month', '3months', 'year', 'over_year', 'never']]],
+  businesses: [['city', 'cities'], ['following', ['true']], ['team', ['true']]],
+  events: [['when', ['coming', 'week', 'month', 'past']], ['city', 'cities'], ['host', 'hosts'], ['mine', ['going', 'hosting']]],
+  boards: [['board', 'boards'], ['post_kind', ['rights', 'brief', 'job', 'discussion']], ['answered', ['true', 'false']], ['yours', ['true']]],
+  notes: [['about', 'about'], ['written', ['month', '3months', 'year']]],
+  help: []
+};
+const SEARCH_SORTS = { people: ['', 'name', 'last_talked'], events: ['', 'latest'] };
+const RECENT_KEY = 'fs_recent_searches';
+const recentSearches = () => { try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch (e) { return []; } };
+const rememberSearch = q => { try { const l = [q, ...recentSearches().filter(x => x !== q)].slice(0, 8); localStorage.setItem(RECENT_KEY, JSON.stringify(l)); } catch (e) {} };
+
+async function searchView(raw, kindArg, fArg) {
+  const dec = v => { try { return decodeURIComponent(v || ''); } catch (e) { return v || ''; } };
+  const st = { q: dec(raw), kind: SEARCH_KINDS.includes(kindArg) ? kindArg : 'all', f: {}, sort: '', off: 0, items: [] };
+  try { const o = JSON.parse(dec(fArg) || '{}'); st.f = o.f || {}; st.sort = o.s || ''; } catch (e) {}
+  const hashOf = () => '#/search/' + encodeURIComponent(st.q) + (st.kind !== 'all' || Object.keys(st.f).length || st.sort
+    ? '/' + st.kind + (Object.keys(st.f).length || st.sort ? '/' + encodeURIComponent(JSON.stringify({ f: st.f, s: st.sort || undefined })) : '') : '');
+  const sync = () => { const next = hashOf(); if (location.hash !== next) history.replaceState(null, '', next); };
+
   // Matching ignores accents, case and full-width letters, like the database does, so "jose" marks "José".
   const fold = c => c.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
-  const words = q0.split(/\s+/).filter(Boolean).map(w => [...w].map(fold).join(''));
+  const words = () => st.q.split(/\s+/).filter(Boolean).map(w => [...w].map(fold).join(''));
   const mark = text => {
-    const str = String(text || ''), chars = [...str], folded = chars.map(fold), base = folded.join('');
+    const str = String(text || ''), chars = [...str], folded = chars.map(fold), base = folded.join(''), ws = words();
     const at = []; let pos = 0; for (const f of folded) { at.push(pos); pos += f.length; } at.push(pos);
     const hit = new Array(chars.length).fill(false);
-    for (const w of words) for (let i = base.indexOf(w); w && i >= 0; i = base.indexOf(w, i + 1))
+    for (const w of ws) for (let i = base.indexOf(w); w && i >= 0; i = base.indexOf(w, i + 1))
       chars.forEach((c, k) => { if (at[k] < i + w.length && at[k + 1] > i) hit[k] = true; });
     const out = []; let run = '', on = false;
     chars.forEach((c, k) => { if (hit[k] !== on) { if (run) out.push(on ? h('mark', { text: run }) : run); run = ''; on = hit[k]; } run += c; });
@@ -1421,45 +1432,157 @@ async function searchView(raw) {
   };
   const snippet = body => {
     const plain = plainNote(body).replace(/^\s*(?:[-•*]|\d+\.)\s+/gm, '').replace(/\s*\n+\s*/g, ' ');   // no list marks in a snippet
-    const i = Math.max(0, [...plain].map(fold).join('').indexOf(words[0]));
-    const s = Math.max(0, i - 60);
-    return (s ? '…' : '') + plain.slice(s, s + 200) + (plain.length > s + 200 ? '…' : '');
+    const w0 = words()[0] || '';
+    const i = Math.max(0, w0 ? [...plain].map(fold).join('').indexOf(w0) : 0);
+    const s0 = Math.max(0, i - 60);
+    return (s0 ? '…' : '') + plain.slice(s0, s0 + 200) + (plain.length > s0 + 200 ? '…' : '');
   };
-  const d = data || {};
-  const people = d.people || [], convs = d.conversations || [], evs = d.events || [], bizs = d.businesses || [];
   const order = ['member', 'offline', 'business', 'event', 'log'];
-  const convHref = c => { const l = (c.links || []).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
-  const group = (key, items) => items.length ? [h('h2', {}, t(key) + ' ', h('span', { class: 'hint', text: String(items.length) })), h('ul', { class: 'plain' }, items)] : null;
-  results.replaceChildren(...[
-    group('search.people', people.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
+  const noteHref = c => { const l = (c.links || []).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
+
+  // One row per kind of thing
+  const row = {
+    people: p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: p.kind === 'member' ? '#/m/' + p.handle : '#/person/' + p.id }, h('strong', {}, mark(p.title))),
-      p.kind === 'offline' ? [' ', h('span', { class: 'chip', i18n: 'offline.not_member' })] : p.connected ? [' ', h('span', { class: 'chip', i18n: 'member.connected' })] : null,
+      p.kind === 'offline' ? [' ', h('span', { class: 'pill', i18n: 'offline.not_member' })] : p.connected ? [' ', h('span', { class: 'pill', i18n: 'member.connected' })] : null,
       p.sub ? h('div', { class: 'hint' }, mark(p.sub)) : null,
-      p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null)))),
-    group('search.conversations', convs.map(c => { const href = convHref(c); return h('li', { class: 'result' },
-      h('div', { class: 'when', text: dayOf(c.happened_on) }),
-      href ? h('a', { href, class: 'snip' }, mark(snippet(c.body))) : h('div', {}, mark(snippet(c.body)))); })),
-    group('search.events', evs.map(e => h('li', { class: 'result' },
-      h('div', { class: 'when', text: dayOf(e.at) }),
-      h('a', { href: (e.kind === 'log' ? '#/log/' : '#/event/') + e.id }, h('strong', {}, mark(e.title))),
-      e.kind === 'log' ? [' ', h('span', { class: 'chip', i18n: 'log.yours' })] : null,
-      e.sub ? h('div', { class: 'hint' }, mark(e.sub)) : null))),
-    group('search.businesses', bizs.map(b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
-      h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null)))),
-    group('search.help', helps.map(a => h('li', { class: 'result' }, h('a', { href: '#/help/' + a.slug }, h('strong', {}, mark(a.title))))))
-  ].filter(Boolean).flat());
-  if (!results.children.length) {
-    results.append(h('p', { class: 'typed', text: t('search.nothing', { q: q0 }) }));
-    // nothing exact: show close matches (typos), from the database
-    const close = d.close || {}, cp = close.people || [], cb = close.businesses || [];
-    if (cp.length || cb.length) results.append(h('h2', { i18n: 'search.close' }), h('ul', { class: 'plain' },
-      cp.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-        h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.title })),
-        p.connected ? [' ', h('span', { class: 'chip', i18n: 'member.connected' })] : null,
-        p.sub ? h('div', { class: 'hint', text: p.sub }) : null))),
-      cb.map(b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
-        h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null)))));
+      p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null)),
+    businesses: b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
+      h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null,
+        b.team ? [' ', h('span', { class: 'pill', i18n: 'search.on_team' })] : b.following ? [' ', h('span', { class: 'pill', i18n: 'biz.following_short' })] : null)),
+    events: e => h('li', { class: 'result' }, h('div', { class: 'when', text: dayOf(e.at) }),
+      h('a', { href: (e.kind === 'log' ? '#/log/' : '#/event/') + e.id }, h('strong', {}, mark(titleOf(e)))),
+      e.kind === 'log' ? [' ', h('span', { class: 'pill', i18n: 'log.yours' })] : null,
+      e.hosting ? [' ', h('span', { class: 'pill hosting', i18n: 'events.hosting' })] : e.rsvp ? [' ', h('span', { class: 'pill', i18n: 'rsvp.' + e.rsvp })] : null,
+      e.sub ? h('div', { class: 'hint' }, mark(e.sub)) : null),
+    boards: p => h('li', { class: 'result' },
+      h('a', { href: '#/post/' + p.id }, h('strong', {}, mark(p.title))), ' ',
+      h('span', { class: 'pill', i18n: 'boards.kind_' + p.kind }), p.answered ? [' ', h('span', { class: 'pill', i18n: 'search.answered' })] : null,
+      h('div', { class: 'hint', text: [p.board, p.author, dayOf(p.created_at), t(p.replies === 1 ? 'boards.n_replies_one' : 'boards.n_replies', { count: p.replies })].filter(Boolean).join(' · ') }),
+      p.snippet ? h('div', { class: 'snip' }, mark(snippet(p.snippet))) : null),
+    notes: c => { const href = noteHref(c); return h('li', { class: 'result' },
+      h('div', { class: 'when' }, dayOf(c.happened_on), (c.links || []).filter(l => l.name).length ? ' · ' : null,
+        (c.links || []).filter(l => l.name).map((l, i) => [i ? ', ' : null, h('a', { href: refHref(KIND_CODE[l.kind], l.id), text: l.name })])),
+      href ? h('a', { href, class: 'snip' }, mark(snippet(c.body))) : h('div', {}, mark(snippet(c.body)))); },
+    help: a => h('li', { class: 'result' }, h('a', { href: '#/help/' + a.slug }, h('strong', {}, mark(a.title))))
+  };
+
+  // The shell: back, the field, the kind chips, filters, results
+  const sf = searchField(t('search.placeholder'), v => { st.q = v; st.off = 0; sync(); run(); }, st.q);
+  const chips = h('div', { class: 'chiprow searchkinds', role: 'tablist', 'aria-label': t('search.kinds') });
+  const tools = h('div', { class: 'searchtools' });
+  const sheet = h('div', { class: 'filtersheet', hidden: true });
+  const results = h('div', { class: 'results', 'aria-live': 'polite' });
+  const form = h('form', { class: 'search', role: 'search', onsubmit: e => { e.preventDefault(); st.q = sf.input.value.trim(); if (st.q) rememberSearch(st.q); sync(); run(); } }, sf);
+  page(h('a', { class: 'backlink', href: '#', onclick: e => { e.preventDefault(); if (history.length > 1) history.back(); else location.hash = '#/profile'; } }, icon('back', 18), h('span', { i18n: 'common.back' })), h('section', { class: 'card pinned searchpage' }, h('h1', { class: 'sr-only', i18n: 'search.heading' }), form, chips, tools, sheet, results));
+  sf.input.focus();
+  sf.input.addEventListener('blur', () => { if (st.q.length > 1) rememberSearch(st.q); });
+
+  const optLabel = (k, v, facets) => {
+    const list = (facets || {})[{ city: 'cities', met_at: 'met_at', tag: 'tags', host: 'hosts', board: 'boards', about: 'about' }[k]] || [];
+    const hit = list.find(x => (x && typeof x === 'object' ? String(x.id) : x) === String(v));
+    if (hit) return typeof hit === 'object' ? (hit.title || hit.name) : hit;
+    return t('search.f_' + k + '_' + v);
+  };
+  let lastFacets = null;
+  const drawChips = counts => {
+    chips.replaceChildren(...['all', ...SEARCH_KINDS].map(k => {
+      const n = k === 'all' ? null : (counts || {})[k];
+      return h('button', { type: 'button', role: 'tab', 'aria-selected': String(st.kind === k), class: 'fchip' + (st.kind === k ? ' on' : ''),
+        onclick: () => { st.kind = k; st.f = {}; st.sort = ''; st.off = 0; sheet.hidden = true; sync(); run(); } },
+        h('span', { i18n: 'search.k_' + k }), n != null && st.q.trim() ? h('span', { class: 'n', text: String(n) }) : null);
+    }));
+  };
+  const drawTools = (facets, total) => {
+    if (st.kind === 'all' || !SEARCH_FILTERS[st.kind].length) { tools.replaceChildren(); return; }
+    const chosen = Object.entries(st.f).map(([k, v]) => h('button', { type: 'button', class: 'fchip on removable', 'aria-label': t('search.remove_filter', { name: optLabel(k, v, facets) }),
+      onclick: () => { delete st.f[k]; st.off = 0; sync(); run(); } }, h('span', { text: optLabel(k, v, facets) }), icon('x', 14)));
+    const sorts = SEARCH_SORTS[st.kind];
+    tools.replaceChildren(
+      h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': String(!sheet.hidden), onclick: () => openSheet(facets) }, icon('list', 16), h('span', { i18n: 'search.filters' })),
+      ...chosen,
+      sorts ? h('label', { class: 'sortpick' }, h('span', { class: 'sr-only', i18n: 'search.sort' }),
+        h('select', { onchange: e => { st.sort = e.target.value; st.off = 0; sync(); run(); } },
+          sorts.map(v => h('option', { value: v, selected: st.sort === v, text: t('search.sort_' + (v || 'best')) })))) : null);
+  };
+  // The filter sheet: pick, see the count, then show
+  const openSheet = facets => {
+    const draft = Object.assign({}, st.f);
+    const go = h('button', { type: 'button', class: 'btn' });
+    const count = async () => {
+      go.textContent = '…';
+      const { data } = await sb.rpc('search_v2', { q: st.q, p_kind: st.kind, p_filters: draft, p_sort: st.sort || null, off: 0, lim: 1 });
+      const n = data ? data.total : 0;
+      go.textContent = t(n === 1 ? 'search.show_n_one' : 'search.show_n', { count: n, kind: t('search.k_' + st.kind).toLowerCase() });
+    };
+    const fields = SEARCH_FILTERS[st.kind].map(([k, src]) => {
+      const opts = Array.isArray(src) ? src.map(v => ({ v, label: t('search.f_' + k + '_' + v) }))
+        : ((facets || {})[src] || []).map(x => typeof x === 'object' ? { v: String(x.id), label: x.title || x.name } : { v: x, label: x });
+      if (!opts.length) return null;
+      const sel = h('select', { onchange: e => { if (e.target.value) draft[k] = e.target.value; else delete draft[k]; count(); } },
+        h('option', { value: '', text: t('search.any') }), opts.map(o => h('option', { value: o.v, selected: String(draft[k] || '') === o.v, text: o.label })));
+      return field('search.f_' + k, sel);
+    });
+    go.onclick = () => { st.f = draft; st.off = 0; sheet.hidden = true; sync(); run(); };
+    sheet.replaceChildren(h('div', { class: 'headrow' }, h('h2', { i18n: 'search.filters' }),
+        h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: () => { sheet.hidden = true; } }, icon('x', 18))),
+      ...fields.filter(Boolean),
+      h('div', { class: 'btns' }, go, h('button', { type: 'button', class: 'link', i18n: 'search.clear_filters', onclick: () => { for (const k of Object.keys(draft)) delete draft[k]; sheet.querySelectorAll('select').forEach(x => { x.value = ''; }); count(); } })));
+    sheet.hidden = false; count();
+  };
+
+  let seq = 0;
+  async function run(more) {
+    const my = ++seq;
+    if (!more) results.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+    // All with no words: recent searches, and a nudge to pick a kind to browse
+    if (st.kind === 'all' && !st.q.trim()) {
+      drawChips(null); drawTools(null, 0);
+      const rec = recentSearches();
+      results.replaceChildren(
+        rec.length ? [h('h2', { i18n: 'search.recent' }), h('ul', { class: 'plain recent' }, rec.map(q => h('li', {},
+          h('a', { href: '#/search/' + encodeURIComponent(q), onclick: e => { e.preventDefault(); st.q = q; sf.input.value = q; sync(); run(); } }, icon('search', 14), h('span', { text: q })))))] : null,
+        h('p', { class: 'hint', i18n: 'search.browse_hint' }));
+      return;
+    }
+    const { data, error } = await sb.rpc('search_v2', { q: st.q, p_kind: st.kind, p_filters: st.f, p_sort: st.sort || null, off: st.off, lim: 20 });
+    if (my !== seq) return;   // a newer search has started
+    if (error) return fail(error);
+    const d = data || {};
+    drawChips(d.counts); lastFacets = d.facets; drawTools(d.facets, d.total);
+    if (st.kind === 'all') {
+      const groups = SEARCH_KINDS.map(k => {
+        const list = (d.results || {})[k] || [], n = (d.counts || {})[k] || 0;
+        if (!list.length) return null;
+        return h('div', { class: 'resultgroup' },
+          h('div', { class: 'headrow' }, h('h2', { i18n: 'search.k_' + k }),
+            n > list.length ? h('a', { href: '#', class: 'iconlink', onclick: e => { e.preventDefault(); st.kind = k; st.off = 0; sync(); run(); } },
+              h('span', { text: t('search.all_n', { count: n }) }), h('span', { class: 'flip', 'aria-hidden': 'true' }, icon('back', 14))) : null),
+          h('ul', { class: 'plain' }, list.map(row[k])));
+      }).filter(Boolean);
+      if (groups.length) return results.replaceChildren(...groups);
+      // nothing exact: close matches (typos), from the older search
+      results.replaceChildren(h('p', { class: 'typed', text: t('search.nothing', { q: st.q }) }));
+      if (st.q.trim().length >= 3) {
+        const { data: old } = await sb.rpc('search_all', { q: st.q });
+        if (my !== seq) return;
+        const close = (old || {}).close || {}, cp = close.people || [], cb = close.businesses || [];
+        if (cp.length || cb.length) results.append(h('h2', { i18n: 'search.close' }), h('ul', { class: 'plain' }, cp.map(row.people), cb.map(row.businesses)));
+      }
+      return;
+    }
+    const list = (d.results || {})[st.kind] || [];
+    st.items = more ? st.items.concat(list) : list;
+    const moreBtn = st.items.length < (d.total || 0) ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.show_more',
+      onclick: () => { st.off = st.items.length; run(true); } }) : null;
+    results.replaceChildren(
+      h('p', { class: 'hint', text: t((d.total || 0) === 1 ? 'search.count_one' : 'search.count', { count: d.total || 0 }) }),
+      st.items.length ? h('ul', { class: 'plain' }, st.items.map(row[st.kind])) : h('p', { class: 'typed', text: st.q.trim() ? t('search.nothing', { q: st.q }) : t('search.nothing_filters') }),
+      moreBtn,
+      // a list never dead-ends: widen to everything
+      st.q.trim() && Object.keys(st.f).length ? h('p', {}, h('a', { href: '#', onclick: e => { e.preventDefault(); st.f = {}; sync(); run(); }, text: t('search.without_filters') })) : null);
   }
+  run();
 }
 
 // ---------- recurring events ----------
@@ -2543,6 +2666,11 @@ async function businessView(handle, mode) {
     sb.rpc('business_follower_count', { b: b.id })]);
   const people = await profilesById((team || []).map(m => m.profile_id));
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
+  if (mode === 'inbox') { if (isAdmin) return businessInboxView(b); location.hash = '#/b/' + b.handle; return; }
+  // Its public boards, and (for admins) how many inbox items are waiting
+  const [{ data: bizBoards }, { data: inboxInfo }] = await Promise.all([
+    sb.rpc('business_boards', { p_business: b.id }),
+    isAdmin ? sb.rpc('business_inbox', { p_business: b.id }) : { data: null }]);
   const evIdsHere = (evs || []).map(e => e.id);
   const { data: myR } = evIdsHere.length ? await sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going').in('event_id', evIdsHere) : { data: [] };
   const myRsvps = new Set((myR || []).map(r => r.event_id));
@@ -2667,7 +2795,11 @@ async function businessView(handle, mode) {
     h('ul', { class: 'plain golinks' },
       h('li', {}, coming.length
         ? h('a', { class: 'iconlink', href: '#/events/by/' + b.handle }, icon('events', 16), h('span', { text: t('biz.events_coming', { count: coming.length }) }))
-        : h('span', { class: 'hint' }, h('span', { i18n: 'biz.no_events_coming' }), (evs || []).length ? [' · ', h('a', { href: '#/events/by/' + b.handle, i18n: 'biz.see_past' })] : null))),
+        : h('span', { class: 'hint' }, h('span', { i18n: 'biz.no_events_coming' }), (evs || []).length ? [' · ', h('a', { href: '#/events/by/' + b.handle, i18n: 'biz.see_past' })] : null)),
+      (bizBoards || []).map(bd => h('li', {}, h('a', { class: 'iconlink', href: '#/boards/' + bd.id }, icon('boards', 16), h('span', { text: bd.name })),
+        h('span', { class: 'hint', text: ' · ' + t(bd.members === 1 ? 'boards.n_members_one' : 'boards.n_members', { count: bd.members }) })))),
+    isAdmin ? h('p', {}, h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
+      inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null)) : null,
 
     (offices || []).length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: (offices || []).length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
@@ -2681,6 +2813,53 @@ async function businessView(handle, mode) {
     h('h2', { i18n: 'biz.how_linked' }),
     linkedLines.length ? h('ul', { class: 'plain' }, linkedLines.map(x => h('li', { class: 'status' }, icon('check', 16), h('span', { text: x })))) : h('p', { class: 'hint', i18n: 'biz.linked_none' }),
     isAdmin ? h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' }))) : null));
+}
+
+// Wording with links inside it: t() with element values, returned as a list of text and elements
+function tParts(key, vars) {
+  const marks = {}, plain = {};
+  Object.entries(vars).forEach(([k, v], i) => { if (v && typeof v === 'object') { marks['\u0000' + i + '\u0000'] = v; plain[k] = '\u0000' + i + '\u0000'; } else plain[k] = v; });
+  return t(key, plain).split(/(\u0000\d+\u0000)/).filter(Boolean).map(x => marks[x] || x);
+}
+
+// A business's inbox (admins only): mentions on boards, later other things sent to the business.
+// Whatever one admin does shows for all of them, with their name and when (Tim, 6 Dec).
+async function businessInboxView(b, status) {
+  status = status || 'new';
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data, error } = await sb.rpc('business_inbox', { p_business: b.id, p_status: status });
+  if (error) return fail(error);
+  const d = data || {}, items = d.items || [];
+  const again = () => businessInboxView(b, status);
+  const tabs = h('div', { class: 'seg', role: 'tablist' }, ['new', 'handled'].map(k => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === status),
+    class: 'segbtn' + (k === status ? ' on' : ''), onclick: () => businessInboxView(b, k), text: t('biz.inbox_' + k + '_tab', { count: d[k] || 0 }) })));
+  const card = it => {
+    const who = it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
+    const noteIn = h('input', { type: 'text', maxlength: 2000, placeholder: t('biz.inbox_note_ph'), 'aria-label': t('biz.inbox_note_ph') });
+    return h('article', { class: 'inboxitem' + (it.handled_at ? ' handled' : '') },
+      h('p', { class: 'inboxhead' }, ...tParts('biz.inbox_mention', { name: who, board: it.board_id ? h('a', { href: '#/boards/' + it.board_id, text: it.board || '' }) : (it.board || '') }),
+        h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) })),
+      it.excerpt ? h('blockquote', { class: 'excerpt', text: it.excerpt }) : null,
+      it.can_open ? h('p', {}, h('a', { class: 'iconlink', href: '#/post/' + it.post_id + (it.reply_id ? '/' + it.reply_id : '') }, icon('reply', 16), h('span', { i18n: 'biz.inbox_open' })))
+        : h('p', { class: 'hint', i18n: 'biz.inbox_not_on_board' }),
+      (it.notes || []).length ? h('ul', { class: 'plain inboxnotes' }, it.notes.map(n => h('li', {},
+        h('span', { class: 'hint', text: [n.by, shortWhen(n.created_at)].filter(Boolean).join(' · ') }), h('div', { text: n.body })))) : null,
+      h('form', { class: 'inlineedit inboxadd', onsubmit: async e => {
+        e.preventDefault(); const v = noteIn.value.trim(); if (!v) return noteIn.focus();
+        const { error } = await sb.rpc('business_inbox_note', { p_item: it.id, p_body: v });
+        if (error) return fail(error); track('biz_inbox_note'); again(); } },
+        noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })),
+      it.handled_at
+        ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
+            h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => {
+              const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: false }); if (error) return fail(error); again(); } }))
+        : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small withicon', onclick: async () => {
+            const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: true }); if (error) return fail(error); track('biz_inbox_handled'); again(); } },
+            icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' }))));
+  };
+  page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' },
+    h('h1', { i18n: 'biz.inbox' }), h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), tabs,
+    items.length ? h('div', { class: 'inboxlist' }, items.map(card)) : h('p', { class: 'typed', i18n: status === 'new' ? 'biz.inbox_empty' : 'biz.inbox_none_handled' })));
 }
 
 // ---------- admin: the join list ----------
@@ -3321,7 +3500,7 @@ async function render() {
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();
-  if (r === 'search') return searchView(arg);
+  if (r === 'search') return searchView(arg, route()[2], route()[3]);
   if (r === 'series' && arg) return seriesView(arg);
   if (r === 'events') return arg === 'calendar' ? eventsCalendarView(route()[2]) : arg === 'map' ? eventsMapView() : arg === 'by' && route()[2] ? eventsByView(route()[2]) : eventsView();
   if (r === 'event' && arg) return eventView(arg, route()[2]);
