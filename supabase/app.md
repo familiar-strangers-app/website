@@ -37,7 +37,7 @@ docs/app/i18n.js.
 
 ## Follows, conversations, search, recurring events (Dec 2026)
 - person_follows: one-way follows. my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
-- conversations + conversation_links: private "We talked about" notes. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
+- conversations + conversation_links: private dated notes (one word for them in the app: "notes"). `conversation_links.pinned_at` marks the main note for that person, business or event; at most one per thing, set only through `note_pin(conversation, kind, target, on)` (batch B, 6 Dec 2026). The old single boxes (`contact_notes.note`, `offline_contacts.notes`) were folded into pinned notes and the app no longer writes them. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
 - search_all(q): every word must match (substring, so Japanese works). Searches people (incl. your notes, conversations, where you met, where they work), your non-members, your conversations, events, your log, businesses.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights nobody RSVP'd to; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.

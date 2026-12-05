@@ -47,6 +47,43 @@ with sync_playwright() as p:
     pg.screenshot(path=f'/tmp/k/w{W}_editor.png', full_page=True)
     pg.locator('.convform button.btn', has_text='Save').click(); pg.wait_for_timeout(600)
     print(json.dumps([w for w in pg.evaluate('window.__writes') if w['table'].startswith('conv')], indent=0)[:900])
+    # a business page is a static profile: no event list, a link out to its events, and how you're linked
+    pg.goto('http://localhost:8791/app/#/b/disco'); pg.wait_for_timeout(900)
+    bt = pg.locator('main').inner_text()
+    if 'Thursday club' in bt: errs.append('business page still lists events')
+    if 'You follow them' not in bt or "You're an admin here" not in bt: errs.append('how you are linked missing: ' + bt[-200:])
+    if pg.locator('main a[href="#/b/disco/new-event"]').count(): errs.append('business page still has its own Post an event')
+    if pg.locator('main a[href="#/events/by/disco"]').count() != 1: errs.append('no link to the business events')
+    pg.goto('http://localhost:8791/app/#/events/by/disco'); pg.wait_for_timeout(900)
+    et = pg.locator('main').inner_text()
+    if 'Events from DISCO' not in et or ('Thursday club' not in et and 'past event' not in et): errs.append('events from a business: ' + et[:160])
+    # adding a non-member with a note: the note becomes their first dated note, pinned as the main one
+    pg.goto('http://localhost:8791/app/#/person/new'); pg.wait_for_timeout(800)
+    pg.locator('label.f', has_text='Name').locator('input').fill('Ria Moana')
+    pg.locator('main textarea').fill('Runs the Loop sessions')
+    pg.locator('main form button.btn:not(.small)', has_text='Save').click(); pg.wait_for_timeout(900)
+    w = pg.evaluate('window.__writes || []')
+    oc = [x['r'] for x in w if x['table'] == 'offline_contacts' and x['op'] == 'insert']
+    cv = [x['r'] for x in w if x['table'] == 'conversations' and x['op'] == 'insert']
+    lk = [x['r'] for x in w if x['table'] == 'conversation_links' and x['op'] == 'insert']
+    pn = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'note_pin']
+    if not oc or 'notes' in oc[0]: errs.append('new contact still saves the old notes box: %r' % oc)
+    if not (cv and cv[-1]['body'] == 'Runs the Loop sessions' and lk and lk[-1]['kind'] == 'offline' and pn and pn[-1]['p_on'] is True):
+        errs.append('first note not saved as a pinned note: %r %r %r' % (cv, lk, pn))
+    if pg.locator('main .conv.pinnednote').count() != 1: errs.append('new contact page has no pinned note')
+    if pg.locator('label.f', has_text='Note').count(): errs.append('edit page still has the old notes box')
+    pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(800)
+    # the old single notes box is gone; every note is dated, and one can be pinned as the main note
+    if pg.locator('main textarea[aria-label="Note"]').count(): errs.append('old notes box still on the contact page')
+    older = pg.locator('.conv', has_text='modular synths')
+    older.locator('.moremenu > summary').click(); pg.wait_for_timeout(150)
+    older.locator('[role=menuitem]', has_text='Pin as the main note').click(); pg.wait_for_timeout(700)
+    pins = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'note_pin' and r['args']['p_kind'] == 'member']
+    if pins != [{'p_conversation':'c1','p_kind':'member','p_target':sam['id'],'p_on':True}]: errs.append('pin call: %r' % pins)
+    top = pg.locator('.conv').first
+    if 'pinnednote' not in (top.get_attribute('class') or '') or 'main note' not in top.inner_text().lower() or 'modular synths' not in top.inner_text():
+        errs.append('pinned note not on top: ' + top.inner_text()[:80])
+    if pg.locator('.conv.pinnednote').count() != 1: errs.append('more than one pinned note')
     if W<900:
         pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
         pg.screenshot(path='/tmp/k/w390_drawer.png')

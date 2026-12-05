@@ -67,7 +67,14 @@ const derived = {
   open_card() { return S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
   set_account_deleting(a) { return a.p_on ? new Date().toISOString() : null; },
-  record_share() { return null; }
+  record_share() { return null; },
+  // Pinning a note unpins the one pinned before for the same person, business or event
+  note_pin(a) {
+    const L = S.tables.conversation_links || [];
+    L.filter(l => l.kind === a.p_kind && l.target === a.p_target && l.pinned_at && (a.p_on || l.conversation_id === a.p_conversation)).forEach(l => { l.pinned_at = null; });
+    if (a.p_on) L.filter(l => l.conversation_id === a.p_conversation && l.kind === a.p_kind && l.target === a.p_target).forEach(l => { l.pinned_at = new Date().toISOString(); });
+    return null;
+  }
 };
 export function createClient() {
   return {

@@ -11,6 +11,10 @@ bsrc = open('tools/boards_check.py').read().split('errs = []')[0].replace('size 
 bns = {}; exec(bsrc, bns); bm = bns['mock'](mod=True)
 for k, v in bm['rpc'].items(): mock['rpc'].setdefault(k, v)
 mock['rpc']['my_contacts_page'] = {'items': [{'id': '00000000-0000-4000-8000-000000000002', 'kind': 'member', 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 'company': 'KCRW', 'roles': 'Radio', 'city': 'LA', 'status': 'accepted'}], 'more': False, 'total': 1}
+# Notes for the screenshots: the first one pinned as the main note, plus a newer one
+mock['tables']['conversation_links'][0]['pinned_at'] = '2026-11-21T00:00:00Z'
+mock['tables']['conversations'].append({'id': 'c2', 'owner': 'u1', 'happened_on': '2026-12-02', 'event_id': None, 'log_event_id': None, 'body': 'Coffee at Kokako. Wants an intro to the Loop team.', 'created_at': '2026-12-02'})
+mock['tables']['conversation_links'].append({'conversation_id': 'c2', 'kind': 'member', 'target': '00000000-0000-4000-8000-000000000002'})
 routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'groups', 'following', 'network', 'businesses', 'b/disco', 'events',
   'event/00000000-0000-4000-8000-0000000000e1', 'boards', 'boards/' + bns['BD'], 'post/' + bns['P1'], 'boards/' + bns['BD'] + '/new', 'boards/library', 'notes', 'search/modular', 'settings', 'admin']
 with sync_playwright() as p:

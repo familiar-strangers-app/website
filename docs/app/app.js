@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205184827';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205184827';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205184827';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205184827';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205192118';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205192118';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205192118';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205192118';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205184827';
-import { placePicker } from './places.js?v=20261205184827';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205184827';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205184827';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205184827';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205184827';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205192118';
+import { placePicker } from './places.js?v=20261205192118';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205192118';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205192118';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205192118';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205192118';
 
 const app = document.getElementById('app');
 let session = null;
@@ -745,15 +745,17 @@ async function whenPicker(c, self) {
 // Your notes about a person, business or event. Private to you.
 async function conversationsBlock(self) {
   const box = h('div', { class: 'convs' });
-  const { data: links } = await sb.from('conversation_links').select('conversation_id').eq('kind', self.kind).eq('target', self.id);
+  const { data: links } = await sb.from('conversation_links').select('conversation_id,pinned_at').eq('kind', self.kind).eq('target', self.id);
   const ids = [...new Set((links || []).map(l => l.conversation_id))];
+  const pinnedId = ((links || []).find(l => l.pinned_at) || {}).conversation_id || null;
   let { data: convs } = ids.length ? await sb.from('conversations').select('*').in('id', ids) : { data: [] };
   convs = convs || [];
   if (self.kind === 'event' || self.kind === 'log') {
     const { data: more } = await sb.from('conversations').select('*').eq(self.kind === 'event' ? 'event_id' : 'log_event_id', self.id);
     convs = convs.concat((more || []).filter(c => !ids.includes(c.id)));
   }
-  convs.sort((a, b) => String(b.happened_on).localeCompare(String(a.happened_on)) || String(b.created_at).localeCompare(String(a.created_at)));
+  // Newest first, with the pinned main note at the top.
+  convs.sort((a, b) => (b.id === pinnedId) - (a.id === pinnedId) || String(b.happened_on).localeCompare(String(a.happened_on)) || String(b.created_at).localeCompare(String(a.created_at)));
   const evIds = [...new Set(convs.map(c => c.event_id).filter(Boolean))], logIds = [...new Set(convs.map(c => c.log_event_id).filter(Boolean))];
   const [{ data: evs }, { data: logs }] = await Promise.all([
     evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
@@ -805,9 +807,22 @@ async function conversationsBlock(self) {
   const entry = c => {
     const where = c.event_id && evBy[c.event_id] ? h('a', { href: '#/event/' + c.event_id, text: evBy[c.event_id].title })
       : c.log_event_id && logBy[c.log_event_id] ? h('a', { href: '#/log/' + c.log_event_id, text: logBy[c.log_event_id].name }) : null;
-    const el = h('article', { class: 'conv' },
-      h('p', { class: 'convhead' }, h('strong', { text: dayOf(c.happened_on) }), where ? [' · ', where] : null,
-        h('button', { class: 'link', i18n: 'common.edit', onclick: async () => el.replaceWith(await convForm(c)) })),
+    const pinned = c.id === pinnedId;
+    // Pinning only applies to notes tied to this person, business or event (not ones that just mention it on an event page)
+    const pinnable = ids.includes(c.id);
+    const pin = async on => {
+      const { error } = await sb.rpc('note_pin', { p_conversation: c.id, p_kind: self.kind, p_target: self.id, p_on: on });
+      if (error) return fail(error); track(on ? 'note_pin' : 'note_unpin'); refresh(); };
+    const el = h('article', { class: 'conv' + (pinned ? ' pinnednote' : '') },
+      h('div', { class: 'convhead' },
+        h('p', {}, pinned ? h('span', { class: 'pinlabel' }, icon('pin', 14), h('span', { i18n: 'notes.main' })) : null,
+          h('strong', { text: dayOf(c.happened_on) }), where ? [' · ', where] : null),
+        moreMenu([
+          { label: t('common.edit'), icon: 'pen', onclick: async () => el.replaceWith(await convForm(c)) },
+          pinnable ? { label: t(pinned ? 'notes.unpin' : 'notes.pin'), icon: 'pin', onclick: () => pin(!pinned) } : null,
+          { label: t('common.delete'), danger: true, onclick: async () => {
+            if (!confirm(t('notes.delete_confirm'))) return;
+            const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }], t('notes.more'))),
       h('div', { class: 'note' }, renderNote(c.body)));
     return el;
   };
@@ -895,7 +910,7 @@ async function memberView(x) {
   if (connected) {
     const n = (notes || [])[0] || {};
     const saveNote = async (patch) => {
-      const row = Object.assign({ owner: uid, contact: p.id, how_met: n.how_met || null, note: n.note || null }, patch);
+      const row = Object.assign({ owner: uid, contact: p.id, how_met: n.how_met || null }, patch);
       const { error } = await sb.from('contact_notes').upsert(row);
       if (error) { fail(error); return false; }
       Object.assign(n, patch); track('note_save'); flash(t('common.saved')); return true; };
@@ -918,12 +933,9 @@ async function memberView(x) {
       m.email ? h('p', {}, h('a', { href: 'mailto:' + m.email, text: m.email })) : null,
       chans.length ? h('div', { class: 'pills' }, chans) : null,
       howWrap);
-    const note = h('textarea', { rows: 3, maxlength: 4000, value: n.note || '', 'aria-label': t('contacts.note') });
     justYou = h('div', {},
       h('h2', { i18n: 'member.just_for_you' }),
       await contactTagsBlock(p, true),
-      h('label', { class: 'f' }, h('span', { i18n: 'contacts.note' }), note),
-      h('div', { class: 'btns' }, h('button', { class: 'btn small ghost', i18n: 'common.save', onclick: () => saveNote({ note: note.value.trim() || null }) })),
       await conversationsBlock({ kind: 'member', id: p.id }),
       h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }));
   }
@@ -1862,12 +1874,21 @@ async function personView(id) {
   const form = h('form', { 'data-guard': id === 'new' ? 'back' : '#/person/' + id, onsubmit: async e => {
     e.preventDefault();
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
-      email: f.email.value.trim() || null, notes: f.notes.value.trim() || null, links: links.value() };
+      email: f.email.value.trim() || null, links: links.value() };
     const q = id === 'new' ? sb.from('offline_contacts').insert(row).select('id').single() : sb.from('offline_contacts').update(row).eq('id', id).select('id').single();
     const { data, error } = await q; if (error) return fail(error); if (id === 'new') track('contact_add');
+    // A note typed when adding someone becomes their first dated note, pinned as the main one.
+    const first = id === 'new' && f.notes.value.trim();
+    if (first) {
+      const { data: c, error: cerr } = await sb.from('conversations').insert({ owner: me.id, body: first, happened_on: isoDay(new Date()) }).select('id').single();
+      if (cerr) return fail(cerr);
+      const { error: lerr } = await sb.from('conversation_links').insert({ conversation_id: c.id, owner: me.id, kind: 'offline', target: data.id });
+      if (lerr) return fail(lerr);
+      await sb.rpc('note_pin', { p_conversation: c.id, p_kind: 'offline', p_target: data.id, p_on: true });
+    }
     flash(t('common.saved')); location.hash = '#/person/' + data.id;
   } }, field('offline.name', f.name), h('div', { class: 'row' }, field('person.company', f.company), field('person.role', f.roles)),
-    field('admin.email', f.email), links, field('contacts.note', f.notes),
+    field('admin.email', f.email), links, id === 'new' ? field('contacts.note', f.notes) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
         if (!confirm(t('offline.delete_confirm'))) return;
@@ -1893,6 +1914,42 @@ function toLocalInput(d) { const z = new Date(d.getTime() - d.getTimezoneOffset(
 // A host can add translations later: translations = { ja: { title, description }, ... }
 function titleOf(ev) { return (ev.translations?.[locale()]?.title) || ev.title; }
 function descOf(ev) { return (ev.translations?.[locale()]?.description) || ev.description; }
+
+// The label-maker date on event rows: month, day, weekday
+function dateBlock(iso, tz) {
+  const d = new Date(iso), o = tz ? { timeZone: tz } : {};
+  const part = opt => new Intl.DateTimeFormat(locale(), Object.assign({}, o, opt)).format(d);
+  return h('span', { class: 'dateblock', 'aria-hidden': 'true' }, h('span', { class: 'mon', text: part({ month: 'short' }) }), h('span', { class: 'day', text: part({ day: 'numeric' }).replace(/\D+$/, '') }), h('span', { class: 'wd', text: part({ weekday: 'short' }) }));
+}
+
+// Events from one business (the business page's "N events coming up" opens this)
+async function eventsByView(handle) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: rows, error } = await sb.from('businesses').select('id,name,handle').ilike('handle', handle).limit(1);
+  if (error) return fail(error);
+  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const from = new Date(Date.now() - 12 * 3600e3).toISOString();
+  const [{ data: evs, error: e2 }, { data: mine }] = await Promise.all([
+    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,series_id,cancelled').eq('business_id', b.id).order('starts_at'),
+    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
+  if (e2) return fail(e2);
+  const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
+  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= from));
+  const past = (evs || []).filter(e => e.starts_at < from && !e.cancelled).reverse();
+  const row = ev => h('a', { class: 'event withdate', href: '#/event/' + ev.id }, dateBlock(ev.starts_at, ev.timezone),
+    h('span', { class: 'evbody' }, h('strong', { text: titleOf(ev) }),
+      h('span', { class: 'hint', text: [formatDate(ev.starts_at, ev.timezone), ev.venue, ev.city].filter(Boolean).join(' · ') }),
+      h('span', { class: 'pills' },
+        going[ev.id] ? h('span', { class: 'pill', i18n: 'rsvp.' + going[ev.id] }) : null,
+        ev.series_id ? h('span', { class: 'pill', i18n: 'series.repeats_chip' }) : null,
+        ev.cancelled ? h('span', { class: 'pill', i18n: 'series.cancelled' }) : null)));
+  const pastBox = h('div', { class: 'events', hidden: true }, past.map(row));
+  page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' },
+    h('h1', { text: t('biz.events_from', { name: b.name }) }),
+    coming.length ? h('div', { class: 'events' }, coming.map(row)) : h('p', { class: 'hint', i18n: 'biz.no_events_coming' }),
+    past.length ? [h('p', {}, h('button', { type: 'button', class: 'link', text: t('biz.past_events', { count: past.length }),
+      onclick: e => { pastBox.hidden = !pastBox.hidden; e.currentTarget.setAttribute('aria-expanded', String(!pastBox.hidden)); } })), pastBox] : null));
+}
 
 async function eventsView() {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -1936,11 +1993,6 @@ async function eventsView() {
   const postable = {};
   await loadBizNames([...(firstPage || []), ...myEvents, ...myGoing]);
   // One card per event: a date block, the title, who and where, then pills (Hosting, your RSVP, Weekly, Cancelled)
-  const dateBlock = (iso, tz) => {
-    const d = new Date(iso), o = tz ? { timeZone: tz } : {};
-    const part = opt => new Intl.DateTimeFormat(locale(), Object.assign({}, o, opt)).format(d);
-    return h('span', { class: 'dateblock', 'aria-hidden': 'true' }, h('span', { class: 'mon', text: part({ month: 'short' }) }), h('span', { class: 'day', text: part({ day: 'numeric' }).replace(/\D+$/, '') }), h('span', { class: 'wd', text: part({ weekday: 'short' }) }));
-  };
   const evCard = ev => { const at = ev.starts_at || ev.at; return h('a', { class: 'event withdate', href: '#/event/' + ev.id },
     dateBlock(at, ev.timezone),
     h('span', { class: 'evbody' },
@@ -2557,15 +2609,15 @@ async function businessView(handle, mode) {
       follow ? h('button', { type: 'button', class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); track('unfollow_business', b.handle); businessView(handle); } }) : null,
       h('button', { type: 'button', class: 'btn small', i18n: follow ? 'common.save' : 'biz.follow', onclick: async () => { await saveFollow(); businessView(handle); } })));
   const followCtl = h('div', { class: 'menu-wrap' },
-    h('button', { type: 'button', class: 'btn small' + (follow ? ' ghost' : ''), 'aria-haspopup': 'true', onclick: e => { followMenu.hidden = !followMenu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!followMenu.hidden)); } },
-      h('span', { 'aria-hidden': 'true', text: follow ? '★ ' : '☆ ' }), h('span', { i18n: follow ? 'biz.following_short' : 'biz.follow' }), h('span', { 'aria-hidden': 'true', text: ' ▾' })),
+    h('button', { type: 'button', class: 'btn small withicon' + (follow ? ' ghost' : ''), 'aria-haspopup': 'true', onclick: e => { followMenu.hidden = !followMenu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!followMenu.hidden)); } },
+      icon('star', 16), h('span', { i18n: follow ? 'biz.following_short' : 'biz.follow' }), icon('down', 14)),
     followMenu);
 
   // team
   const teamList = h('ul', { class: 'plain' }, (team || []).sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
     return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
-      m.role === 'admin' ? h('span', { class: 'chip', i18n: 'biz.admin' }) : null,
+      m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null,
       isAdmin && m.profile_id !== me.id ? [
         h('button', { class: 'link', i18n: m.role === 'admin' ? 'biz.make_team' : 'biz.make_admin', onclick: async () => {
           const { error } = await sb.from('business_members').update({ role: m.role === 'admin' ? 'team' : 'admin' }).eq('business_id', b.id).eq('profile_id', m.profile_id);
@@ -2591,33 +2643,44 @@ async function businessView(handle, mode) {
       } }, field('biz.name', on), h('div', { class: 'row' }, field('profile.handle', oh), field('profile.city', oc)), h('button', { class: 'btn small', i18n: 'biz.add_office' })));
     }
   }
-  const now = Date.now();
-  const upcomingEv = collapseSeries((evs || []).filter(e => new Date(e.starts_at) >= now - 12 * 3600e3).reverse()), pastEv = (evs || []).filter(e => new Date(e.starts_at) < now - 12 * 3600e3);
-  const evLink = ev => h('a', { class: 'event' + (ev.poster_path ? ' hascover' : ''), href: '#/event/' + ev.id }, ev.poster_path ? h('img', { class: 'evthumb', src: mediaUrl(ev.poster_path), alt: '', loading: 'lazy' }) : null, h('span', { class: 'when', text: formatDate(ev.starts_at, ev.timezone) }), h('strong', { text: titleOf(ev) }), h('span', { class: 'hint', text: [ev.venue, ev.city].filter(Boolean).join(' · ') }), ev.series_id ? h('span', { class: 'chip', i18n: 'series.repeats_chip' }) : null);
+  // A business page is a static profile (Tim, 5 Dec): who they are, then links out to what they're up to.
+  const nowIso = new Date(Date.now() - 12 * 3600e3).toISOString();
+  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= nowIso && !e.cancelled));
+  const wentTo = (evs || []).filter(e => e.starts_at < nowIso && myRsvps.has(e.id)).length;
+  const myRole = (team || []).find(m => m.profile_id === me.id);
+  const linkedLines = [
+    follow ? t('biz.linked_follow') : null,
+    myRole ? t(myRole.role === 'admin' ? 'biz.linked_admin' : 'biz.linked_team') : null,
+    wentTo ? t('biz.linked_went', { count: wentTo }) : null].filter(Boolean);
 
   page(backLink('#/businesses', t('nav.businesses')), h('section', { class: 'card pinned' },
     parent ? h('nav', { class: 'crumbs', 'aria-label': t('biz.office_of') }, h('a', { href: '#/b/' + parent.handle, text: parent.name }), h('span', { 'aria-hidden': 'true', text: ' › ' }), h('span', { text: b.name })) : null,
-    h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'chip', i18n: 'biz.office' }) : null)),
+    h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'pill', i18n: 'biz.office' }) : null)),
       h('div', { class: 'actions' }, followCtl,
-        h('a', { class: 'iconbtn', href: '#/b/' + b.handle + '/card', 'aria-label': t('card.show_share'), title: t('card.show_share') }, icon('share')),
-        isAdmin ? h('a', { class: 'iconbtn', href: '#/b/' + b.handle + '/edit', 'aria-label': t('biz.edit'), title: t('biz.edit') }, icon('pen')) : null)),
+        h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
+        isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/edit' }, icon('pen', 16), h('span', { i18n: 'common.edit' })) : null)),
     h('p', { class: 'hint', text: ['@' + b.handle, b.city, t('biz.followers', { count: followers || 0 })].filter(Boolean).join(' · ') }),
     b.description ? h('p', { class: 'pre', text: b.description }) : null,
     linksList(b.links),
-    isAdmin ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' }))) : null,
+
+    h('h2', { i18n: 'biz.on_the_go' }),
+    h('ul', { class: 'plain golinks' },
+      h('li', {}, coming.length
+        ? h('a', { class: 'iconlink', href: '#/events/by/' + b.handle }, icon('events', 16), h('span', { text: t('biz.events_coming', { count: coming.length }) }))
+        : h('span', { class: 'hint' }, h('span', { i18n: 'biz.no_events_coming' }), (evs || []).length ? [' · ', h('a', { href: '#/events/by/' + b.handle, i18n: 'biz.see_past' })] : null))),
+
     (offices || []).length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: (offices || []).length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
         officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
       officeAdd,
       (offices || []).length ? h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, h('div', { class: 'bizrow' }, logoBox(o.logo_path || b.logo_path, o.name),
         h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null))))) : null] : null,
-    h('div', { class: 'headrow' }, h('h2', { i18n: 'events.heading' }), isAdmin ? h('a', { class: 'btn small', href: '#/b/' + b.handle + '/new-event', i18n: 'events.new' }) : null),
-    upcomingEv.length ? h('div', { class: 'events' }, upcomingEv.map(evLink)) : h('p', { class: 'hint', i18n: 'events.empty' }),
-    (evs || []).length ? [h('h2', { i18n: 'tl.heading' }), timeline((evs || []).filter(e => !e.cancelled).map(e => ({ date: e.starts_at, title: titleOf(e), href: '#/event/' + e.id,
-      sub: [e.venue, e.city].filter(Boolean).join(' · '), mine: myRsvps.has(e.id) })))] : null,
     h('div', { class: 'headrow' }, h('h2', { i18n: 'biz.team' }), teamAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) }) : null),
     teamAdd, teamList,
-    null));
+
+    h('h2', { i18n: 'biz.how_linked' }),
+    linkedLines.length ? h('ul', { class: 'plain' }, linkedLines.map(x => h('li', { class: 'status' }, icon('check', 16), h('span', { text: x })))) : h('p', { class: 'hint', i18n: 'biz.linked_none' }),
+    isAdmin ? h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' }))) : null));
 }
 
 // ---------- admin: the join list ----------
@@ -3260,7 +3323,7 @@ async function render() {
   if (r === 'network') return networkView();
   if (r === 'search') return searchView(arg);
   if (r === 'series' && arg) return seriesView(arg);
-  if (r === 'events') return arg === 'calendar' ? eventsCalendarView(route()[2]) : arg === 'map' ? eventsMapView() : eventsView();
+  if (r === 'events') return arg === 'calendar' ? eventsCalendarView(route()[2]) : arg === 'map' ? eventsMapView() : arg === 'by' && route()[2] ? eventsByView(route()[2]) : eventsView();
   if (r === 'event' && arg) return eventView(arg, route()[2]);
   if (r === 'log' && arg) return logView(arg);
   if (r === 'person' && arg) return personView(arg);

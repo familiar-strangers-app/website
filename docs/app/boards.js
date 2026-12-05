@@ -2,17 +2,18 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261205184827';
-import { t, formatDate } from './i18n.js?v=20261205184827';
-import { avatar } from './media.js?v=20261205184827';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205184827';
-import { track } from './activity.js?v=20261205184827';
+import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261205192118';
+import { t, formatDate } from './i18n.js?v=20261205192118';
+import { avatar } from './media.js?v=20261205192118';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205192118';
+import { track } from './activity.js?v=20261205192118';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
 
 const KINDS = ['rights', 'brief', 'job', 'discussion'];
-const FIELDS = { rights: ['song', 'artist', 'writers', 'territory', 'use'], brief: ['deadline', 'budget'] };
+// Rights posts keep song, artist and recording only (Tim, 5 Dec); the rest goes in the text.
+const FIELDS = { rights: ['song', 'artist', 'recording'], brief: ['deadline', 'budget'] };
 export const ROLES = ['moderator', 'staff', 'collective_member', 'super_connector', 'trusted_source', 'taste_maker'];
 const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
 const back = (href, key, text) => backLink(href, text || t(key || 'common.back'));
@@ -382,12 +383,13 @@ export async function boardNewPostView(boardId) {
   let kind = 'rights';
   const kinds = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('boards.kind') });
   const boxes = {};
-  for (const k of ['song', 'artist', 'writers', 'territory', 'use', 'deadline', 'budget']) boxes[k] = h('input', { type: 'text', maxlength: 200, name: k });
+  for (const k of ['song', 'artist', 'recording', 'deadline', 'budget']) boxes[k] = h('input', { type: 'text', maxlength: 200, name: k });
+  boxes.recording.placeholder = t('boards.f_recording_ph');
   const fieldsWrap = h('div', { class: 'postfields-edit' });
   const title = h('input', { type: 'text', required: true, maxlength: 200 });
   const body = noteEditor('', { triggers: '@', lookup: boardLookup(boardId), placeholder: t('boards.body_ph'), hint: 'boards.editor_help' });
   const drawKind = () => {
-    kinds.replaceChildren(...KINDS.map(k => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: 'segbtn' + (k === kind ? ' on' : ''), i18n: 'boards.kind_' + k,
+    kinds.replaceChildren(...KINDS.map(k => h('button', { type: 'button', role: 'radio', 'aria-checked': String(k === kind), class: 'segbtn' + (k === kind ? ' on' : ''), i18n: k === 'rights' ? 'boards.kind_pick_rights' : 'boards.kind_' + k,
       onclick: () => { kind = k; drawKind(); } })));
     fieldsWrap.replaceChildren(...(FIELDS[kind] || []).map(k => field('boards.f_' + k, boxes[k])));
     title.placeholder = t('boards.title_ph_' + kind);

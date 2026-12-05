@@ -20,7 +20,7 @@ ana = {'id':'u2','handle':'ana','name':'Ana Ruiz','roles':'Music supervisor','co
 ben = {'id':BEN,'handle':'ben','name':'Ben Ortiz','roles':'Publisher','company':None,'avatar_path':None}
 def mock(mod=True, admin=False, **kw):
     post = {'id':P1,'board_id':BD,'board':'Sync rights','rights_note':True,'kind':'rights','title':'Who has the publishing on Marea?',
-            'body':'Master is with @[Northside](b:' + BIZ + '). Ask @[Ben](m:' + BEN + ').','fields':{'song':'Marea','artist':'Vela','territory':'Worldwide'},
+            'body':'Master is with @[Northside](b:' + BIZ + '). Ask @[Ben](m:' + BEN + ').','fields':{'song':'Marea','artist':'Vela','recording':'Live at Roundhouse, 2019'},
             'created_at':'2026-12-04T08:00:00+00:00','hidden':False,'answer_reply':R1,'pinned':False,'mine':True,'moderator':mod,'bell':'all','fav':False,'bell_people':[],'author':ana,
             'replies':[{'id':R1,'parent_id':None,'body':'Koze Music since 2021.','hidden':False,'created_at':'2026-12-04T09:00:00+00:00','mine':False,'useful':2,'i_found_useful':False,'bell':False,'fav':False,'author':ben},
                        {'id':R2,'parent_id':None,'body':'Not sure, maybe ask the label.','hidden':False,'created_at':'2026-12-04T10:00:00+00:00','mine':False,'useful':0,'i_found_useful':False,'bell':False,'fav':False,'author':ana},
@@ -118,19 +118,19 @@ with sync_playwright() as p:
     # 3. a new post: kinds, the boxes for each, and the board-only @ picker
     c, pg = ctx_for(mock())
     pg.goto(url + 'boards/' + BD + '/new'); pg.wait_for_timeout(1200)
-    check('rights question is first, with its boxes', pg.locator('[role=radio][aria-checked=true]').inner_text() == 'Rights question' and pg.locator('input[name=song]').count() == 1)
+    check('ask about ownership rights is first, with song, artist and recording only', pg.locator('[role=radio][aria-checked=true]').inner_text() == 'Ask about ownership rights' and pg.locator('input[name=song]').count() == 1 and pg.locator('input[name=recording]').count() == 1 and pg.locator('input[name=writers], input[name=territory], input[name=use]').count() == 0)
     pg.locator('[role=radio]', has_text='Brief').click(); pg.wait_for_timeout(100)
     check('a brief has deadline and budget instead', pg.locator('input[name=deadline]').count() == 1 and pg.locator('input[name=song]').count() == 0)
-    pg.locator('[role=radio]', has_text='Rights question').click()
+    pg.locator('[role=radio]', has_text='Ask about ownership rights').click()
     pg.locator('label.f', has_text='Title').locator('input').fill('Who has Marea?')
-    pg.locator('input[name=song]').fill('Marea'); pg.locator('input[name=artist]').fill('Vela')
+    pg.locator('input[name=song]').fill('Marea'); pg.locator('input[name=artist]').fill('Vela'); pg.locator('input[name=recording]').fill('Live at Roundhouse, 2019')
     check('no # button in board posts', pg.locator('.toolbar .tool', has_text='#').count() == 0)
     ed = pg.locator('.editor'); ed.click(); pg.keyboard.type('Ask @Be'); pg.wait_for_timeout(700)
     check('@ looks only in this board', rpcs(pg, 'board_mention_search') and rpcs(pg, 'board_mention_search')[-1]['p_board'] == BD and not rpcs(pg, 'search_all'), (rpcs(pg, 'board_mention_search'), rpcs(pg, 'search_all')))
     pg.locator('.mention-opt', has_text='Ben Ortiz').click(); pg.wait_for_timeout(100)
     pg.locator('button[type=submit]', has_text='Post').click(); pg.wait_for_timeout(600)
     made = rpcs(pg, 'board_post_create')
-    check('post saves kind, fields and the mention', made and made[0]['p_kind'] == 'rights' and made[0]['p_fields'] == {'song': 'Marea', 'artist': 'Vela'} and '@[Ben Ortiz](m:' + BEN + ')' in made[0]['p_body'], made)
+    check('post saves kind, fields and the mention', made and made[0]['p_kind'] == 'rights' and made[0]['p_fields'] == {'song': 'Marea', 'artist': 'Vela', 'recording': 'Live at Roundhouse, 2019'} and '@[Ben Ortiz](m:' + BEN + ')' in made[0]['p_body'], made)
     check('goes to the new thread', pg.url.endswith('#/post/' + P1), pg.url)
     c.close()
 
@@ -138,7 +138,7 @@ with sync_playwright() as p:
     c, pg = ctx_for(mock(mod=False))
     pg.goto(url + 'post/' + P1); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
-    check('thread shows the fields and the rights note', 'Marea' in txt and 'Worldwide' in txt and 'not legal advice' in txt, txt[:600])
+    check('thread shows the fields and the rights note', 'Marea' in txt and 'Live at Roundhouse, 2019' in txt and 'not legal advice' in txt, txt[:600])
     check('the answer is marked and comes first', pg.locator('.reply').first.get_attribute('class').find('answer') >= 0 and 'The answer' in pg.locator('.reply').first.inner_text())
     check('mentions link to the person and the business', pg.locator('.thread a.mention[href="#/m/' + BEN + '"]').count() == 1 and pg.locator('.thread a.mention[href="#/b/' + BIZ + '"]').count() == 1)
     pg.locator('.reply').first.locator('> .replytools button', has_text='Useful').click(); pg.wait_for_timeout(500)

@@ -772,3 +772,11 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 /* The menu's close button is only for the phone drawer; the menu's search box keeps room for its icon */
 @media (min-width: 900px){ .iconbtn.side-close{display:none} }
 .side-search input[type=search]{border:2px solid var(--ink);padding:7px 9px 7px 32px;background:#fff}
+/* batch B: dated notes, one pinned as the main note */
+.conv .convhead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0}
+.conv .convhead>p{margin:0}
+.conv.pinnednote{border-left:3px solid var(--ink);padding-left:12px}
+.pinlabel{display:inline-flex;align-items:center;gap:4px;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em;margin-right:8px}
+/* notes: a quiet grey line for every note, black and thicker for the pinned main note (pink is for the main action only) */
+.conv{border-left:2px solid #d4d4d4}
+.conv.pinnednote{border-left:4px solid var(--ink)}
