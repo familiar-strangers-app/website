@@ -3,8 +3,8 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h } from './lib.js?v=20261205022325';
-import { t } from './i18n.js?v=20261205022325';
+import { sb, h, icon } from './lib.js?v=20261205073712';
+import { t } from './i18n.js?v=20261205073712';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));
@@ -98,8 +98,8 @@ export function noteEditor(initial, opts = {}) {
   const bar = h('div', { class: 'toolbar' },
     tool(h('b', { text: 'B' }), t('notes.bold'), () => document.execCommand('bold')),
     tool(h('i', { text: 'I' }), t('notes.italic'), () => document.execCommand('italic')),
-    tool('•', t('notes.list'), () => document.execCommand('insertUnorderedList')),
-    tool('↗', t('notes.link'), () => {
+    tool(icon('list', 16), t('notes.list'), () => document.execCommand('insertUnorderedList')),
+    tool(icon('link', 16), t('notes.link'), () => {
       const sel = getSelection();
       const url = (prompt(t('notes.link_prompt'), 'https://') || '').trim();
       if (!safeUrl(url) || url === 'https://') return;

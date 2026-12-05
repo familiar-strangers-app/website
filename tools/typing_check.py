@@ -13,7 +13,7 @@ with sync_playwright() as p:
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg=ctx.new_page()
     pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(900)
-    pg.get_by_text('Add a conversation').click(); pg.wait_for_timeout(400)
+    pg.get_by_text('Add a note').click(); pg.wait_for_timeout(400)
     ed=pg.locator('.editor'); ed.scroll_into_view_if_needed(); ed.tap(); pg.wait_for_timeout(300)
     print('page height', pg.evaluate('document.documentElement.scrollHeight'), 'viewport', pg.evaluate('innerHeight'))
     for ch in 'Hello there':

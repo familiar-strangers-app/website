@@ -1,10 +1,16 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261205022325';
+import { t } from './i18n.js?v=20261205073712';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
+
+// replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"
+for (const name of ['replaceChildren', 'append', 'prepend']) {
+  const orig = Element.prototype[name];
+  Element.prototype[name] = function (...kids) { return orig.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false)); };
+}
 
 // Build elements safely: text always goes in as text, never as HTML.
 export function h(tag, props, ...kids) {
@@ -119,4 +125,55 @@ export function cardUrl(handle, code, face, tag) {
 export function newTag() {
   const a = 'abcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(10));
   return Array.from(b, x => a[x % 36]).join('');
+}
+
+// One set of line icons, drawn in code (design review, 5 Dec). Star = following, bookmark = save, bell = updates.
+export const ICONS = {
+  pen: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4', share: 'M12 3v12M7 8l5-5 5 5M5 13v7h14v-7', x: 'M6 6l12 12M18 6L6 18',
+  copy: 'M8 8h12v12H8zM16 8V4H4v12h4', download: 'M12 4v11M7 10l5 5 5-5M5 20h14', print: 'M7 9V3h10v6M7 17H4v-8h16v8h-3M7 14h10v7H7z',
+  reset: 'M4 12a8 8 0 0 1 14-5.3M18 3v4h-4M20 12a8 8 0 0 1-14 5.3M6 21v-4h4', check: 'M4 12l5 5L20 6', search: 'M16 16l4 4M11 17a6 6 0 1 1 0-12a6 6 0 0 1 0 12', image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10',
+  profile: 'M3 5h18v14H3zM9 12.5a2.2 2.2 0 1 0 0-4.4a2.2 2.2 0 0 0 0 4.4M5.5 16.5c.7-1.6 2-2.3 3.5-2.3s2.8.7 3.5 2.3M15 9h3M15 13h3',
+  contacts: 'M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6M3 20c.6-3.4 3-5 6-5s5.4 1.6 6 5M16 5.2a3 3 0 0 1 0 5.6M18 15.3c1.7.7 2.7 2.2 3 4.7',
+  groups: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  boards: 'M4 4h16v12H9l-5 4z', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', events: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
+  business: 'M4 21V5l8-2v18M12 9h8v12M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2', admin: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z',
+  settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4', menu: 'M4 7h16M4 12h16M4 17h16', save: 'M6 3h12v18l-6-4-6 4z',
+  belloff: 'M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l2 2H4M10 21h4M3 3l18 18', back: 'M15 5l-7 7 7 7', more: 'M5 12h.01M12 12h.01M19 12h.01',
+  help: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01', plus: 'M12 5v14M5 12h14',
+  feedback: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', info: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M12 11v6M12 7.5h.01', down: 'M6 9l6 6 6-6',
+  link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4', reply: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 5 5v1'
+};
+export function icon(name, size) {
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), path = document.createElementNS(NS, 'path');
+  for (const [k, v] of Object.entries({ width: size || 18, height: size || 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', class: 'icon' })) svg.setAttribute(k, v);
+  path.setAttribute('d', ICONS[name] || ICONS.more); svg.append(path); return svg;
+}
+
+// Back sits top left and names where it goes ("← Contacts").
+export function backLink(href, label) {
+  return h('a', { class: 'backlink', href }, icon('back', 18), h('span', { text: label }));
+}
+// A "…" menu for the side actions. items: [{ label, icon, onclick | href, danger }]
+export function moreMenu(items, label) {
+  const d = h('details', { class: 'moremenu' });
+  const close = () => d.removeAttribute('open');
+  d.append(h('summary', { class: 'iconbtn sq', 'aria-label': label || t('common.more'), title: label || t('common.more') }, icon('more', 20)),
+    h('div', { class: 'menu-pop', role: 'menu' }, items.filter(Boolean).map(it => it.href
+      ? h('a', { href: it.href, role: 'menuitem', class: it.danger ? 'danger' : '', onclick: close }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label }))
+      : h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', onclick: e => { close(); it.onclick(e); } }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label })))));
+  document.addEventListener('click', e => { if (!d.contains(e.target)) close(); });
+  return d;
+}
+// The one search field for lists: icon inside, filters as you type, × to clear.
+export function searchField(placeholder, onInput, value) {
+  const input = h('input', { type: 'search', value: value || '', placeholder, 'aria-label': placeholder, autocomplete: 'off' });
+  const clear = h('button', { type: 'button', class: 'clear', 'aria-label': t('common.clear'), hidden: !value }, icon('x', 16));
+  let timer = null;
+  input.addEventListener('input', () => { clear.hidden = !input.value; clearTimeout(timer); timer = setTimeout(() => onInput(input.value.trim()), 250); });
+  clear.onclick = () => { input.value = ''; clear.hidden = true; onInput(''); input.focus(); };
+  const el = h('div', { class: 'searchfield' }, icon('search', 16), input, clear);
+  el.input = input;
+  return el;
 }

@@ -29,13 +29,13 @@ with sync_playwright() as p:
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         return c, pg
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
-    # send from Settings
+    # send from the feedback page (menu → Send Tim feedback)
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1100)
+    pg.goto('http://localhost:8791/app/#/feedback'); pg.wait_for_timeout(1100)
     pg.locator('.fbform textarea').fill('  Group chat would be nice  ')
     pg.locator('.fbform button[type=submit]').click(); pg.wait_for_timeout(500)
     sent = rpcs(pg, 'send_feedback')
-    check('feedback sent with the page and language', sent == [{'p_body':'Group chat would be nice','p_page':'settings','p_locale':'en'}], sent)
+    check('feedback sent with the page and language', sent == [{'p_body':'Group chat would be nice','p_page':'menu','p_locale':'en'}], sent)
     txt = pg.locator('.fbform').inner_text()
     check('says sent, thanks, and promises nothing', 'Sent, thanks.' in txt and 'reply' not in txt.lower(), txt)
     check('box clears after sending', pg.locator('.fbform textarea').input_value() == '')
@@ -87,9 +87,9 @@ with sync_playwright() as p:
     wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
     check('inbox fits the screen', not wide)
     c.close()
-    for lang, word in (('ja', 'アプリへのフィードバック'), ('es-419', 'Comentarios sobre la app')):
+    for lang, word in (('ja', 'Timにフィードバック'), ('es-419', 'Enviar comentarios a Tim')):
         c, pg = ctx_for(dict(mock(), tables=dict(mock()['tables'], profiles=[dict(me, locale=lang)])), lang)
-        pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1100)
+        pg.goto('http://localhost:8791/app/#/feedback'); pg.wait_for_timeout(1100)
         txt = pg.locator('main').inner_text()
         check(f'feedback in {lang}', word.upper() in txt.upper() and 'feedback.' not in txt, txt[-200:])
         c.close()

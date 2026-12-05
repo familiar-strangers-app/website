@@ -33,7 +33,7 @@ with sync_playwright() as p:
         pg.screenshot(path=f'/tmp/k/w{W}_'+hsh.replace('#/','').replace('/','_')[:30]+'.png', full_page=True)
     # write a conversation with a mention on Sam's page
     pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(800)
-    pg.get_by_text('Add a conversation').click(); pg.wait_for_timeout(300)
+    pg.get_by_text('Add a note').click(); pg.wait_for_timeout(300)
     ed=pg.locator('.editor'); ed.click()
     pg.keyboard.type('Chatted with @DIS'); pg.wait_for_timeout(500)
     print('popup:', pg.locator('.mentions').is_visible(), pg.locator('.mention-opt').all_inner_texts())

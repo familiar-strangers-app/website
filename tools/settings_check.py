@@ -33,10 +33,10 @@ with sync_playwright() as p:
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     tag_of = lambda u: (re.search(r'[?&]t=([a-z0-9]+)', u or '') or [None, None])[1]
 
-    # 1. profile QR: personal card's own code plus a tag, recorded as a show
+    # 1. show-my-card QR (moved off the profile): personal card's own code plus a tag, recorded as a show
     c, pg = ctx_for(mock())
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(1200)
+    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1200)
     qr = pg.evaluate('window.__qr') or ''
     check('profile QR uses the personal card code with a tag', 'k=' + PERSONAL in qr and tag_of(qr) and 'f=' not in qr, qr)
     shares = rpcs(pg, 'record_share')
@@ -49,8 +49,8 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(600)
     pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1000)
     t2 = tag_of(pg.evaluate('window.__qr'))
-    check('show view gets a fresh tag each time it opens', t1 and t2 and t1 != t2 and t1 != tag_of(qr), (t1, t2))
-    pg.locator('.linkbox .copy').click(); pg.wait_for_timeout(400)
+    check('show view gets a fresh tag each time it opens', t1 and t2 and t1 != t2, (t1, t2))
+    pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(400)
     copied = pg.evaluate('navigator.clipboard.readText()')
     pg.evaluate('navigator.share = undefined')
     pg.get_by_text('Save QR').click(); pg.wait_for_timeout(300)
@@ -71,7 +71,7 @@ with sync_playwright() as p:
     pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     check('Make a new code is gone from Edit profile', 'Make a new code' not in txt)
-    check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt and 'Settings' in txt)
+    check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt)
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1000)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
     check('profile save leaves privacy alone', upd and not any(k in upd[0] for k in ('searchable', 'card_photo', 'pass_on')), upd)
@@ -83,10 +83,13 @@ with sync_playwright() as p:
     if size < 800: pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
     pg.locator('.side-foot a[href="#/settings"]').click(); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
-    check('settings opens from the side menu', 'card links' in txt.lower() and 'privacy' in txt.lower() and 'tim@example.com' in pg.locator('main input[type=email]').input_value(), txt[:120])
-    pg.locator('input[name=pass_on]').check(); pg.wait_for_timeout(500)
+    check('settings opens from the side menu', 'card links' in txt.lower() and 'tim@example.com' in pg.locator('main input[type=email]').input_value(), txt[:120])
+    # privacy switches now live on the profile, under Who sees what
+    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(1000)
+    pg.locator('label.switchrow', has_text='Contacts can pass my card on').click(); pg.wait_for_timeout(500)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
     check('pass-on switch saves on its own', upd == [{'pass_on': True}], upd)
+    pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1000)
     # card links: nothing picked, then just the work card
     pg.get_by_role('button', name='Make new codes').click(); pg.wait_for_timeout(200)
     check('asks to pick a card', 'Pick at least one card' in pg.locator('main').inner_text())

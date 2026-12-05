@@ -2,11 +2,11 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName } from './lib.js?v=20261205022325';
-import { t, formatDate } from './i18n.js?v=20261205022325';
-import { avatar } from './media.js?v=20261205022325';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205022325';
-import { track } from './activity.js?v=20261205022325';
+import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261205073712';
+import { t, formatDate } from './i18n.js?v=20261205073712';
+import { avatar } from './media.js?v=20261205073712';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261205073712';
+import { track } from './activity.js?v=20261205073712';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -15,7 +15,7 @@ const KINDS = ['rights', 'brief', 'job', 'discussion'];
 const FIELDS = { rights: ['song', 'artist', 'writers', 'territory', 'use'], brief: ['deadline', 'budget'] };
 export const ROLES = ['moderator', 'staff', 'collective_member', 'super_connector', 'trusted_source', 'taste_maker'];
 const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
-const back = (href, key) => h('p', { class: 'back' }, h('a', { href, text: '← ' + t(key || 'common.back') }));
+const back = (href, key, text) => backLink(href, text || t(key || 'common.back'));
 
 // Loads retry once, so a blip doesn't look like an empty or missing board
 async function rpc(fn, args) {
@@ -28,35 +28,42 @@ const byline = (p, at) => h('div', { class: 'byline' }, avatar(p),
   h('span', {}, p && p.handle ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
     p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [p.roles, p.company].filter(Boolean).join(', ') }) : null,
     at ? h('span', { class: 'hint', text: ' · ' + formatDate(at) }) : null));
-const kindChip = k => h('span', { class: 'chip kind-' + k, i18n: 'boards.kind_' + k });
+const kindChip = k => h('span', { class: 'pill', i18n: 'boards.kind_' + k });
 const fieldsBlock = (kind, f) => {
   const keys = (FIELDS[kind] || []).filter(k => f && f[k]);
   return keys.length ? h('div', { class: 'postfields' }, keys.map(k => h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'boards.f_' + k }), h('span', { text: f[k] })))) : null;
 };
-const rightsNote = () => h('p', { class: 'hint rightsnote', i18n: 'boards.rights_note' });
-const tagChips = tags => (tags || []).length ? h('div', { class: 'chips' }, tags.map(x => h('span', { class: 'chip tag', text: x.name }))) : null;
+const rightsNote = () => h('p', { class: 'hint rightsnote' }, icon('info', 16), h('span', { i18n: 'boards.rights_note_short' }));
+const tagChips = tags => (tags || []).length ? h('span', { class: 'ltags' }, tags.map(x => h('span', { class: 'ltag', text: x.name }))) : null;
+// One line of details: SUBJECT · Private · 12 members · You moderate
+const detailLine = (b, membersHref) => h('div', { class: 'details' }, tagChips(b.tags),
+  ...[b.visibility === 'private' ? t('boards.private_chip') : null,
+      membersHref ? h('a', { href: membersHref, text: t('boards.n_members', { count: b.members }) }) : t('boards.n_members', { count: b.members }),
+      b.role === 'moderator' || b.moderator ? t('boards.you_moderate') : null]
+    .filter(Boolean).flatMap((x, i) => [i || (b.tags || []).length ? h('span', { class: 'dot', text: ' · ' }) : null, typeof x === 'string' ? h('span', { text: x }) : x]));
 
-// Bell and favourite buttons. The post's bell has three states: off, direct replies, everything.
-function favBtn(on, save) {
-  const b = h('button', { type: 'button', class: 'iconbtn fav' + (on ? ' on' : ''), 'aria-pressed': String(!!on), title: t(on ? 'boards.fav_off' : 'boards.fav_on'),
-    'aria-label': t(on ? 'boards.fav_off' : 'boards.fav_on'), text: on ? '★' : '☆', onclick: async () => {
-      b.disabled = true; const ok = await save(!on); b.disabled = false; if (ok) { on = !on; b.textContent = on ? '★' : '☆'; b.classList.toggle('on', on);
-        b.setAttribute('aria-pressed', String(on)); const l = t(on ? 'boards.fav_off' : 'boards.fav_on'); b.title = l; b.setAttribute('aria-label', l); } } });
-  return b;
-}
-function bellBtn(on, save) {
-  const b = h('button', { type: 'button', class: 'iconbtn bell' + (on ? ' on' : ''), 'aria-pressed': String(!!on), title: t(on ? 'boards.bell_off' : 'boards.bell_reply'),
-    'aria-label': t(on ? 'boards.bell_off' : 'boards.bell_reply'), text: on ? '🔔' : '🔕', onclick: async () => {
-      b.disabled = true; const ok = await save(!on); b.disabled = false; if (ok) { on = !on; b.textContent = on ? '🔔' : '🔕'; b.classList.toggle('on', on);
-        b.setAttribute('aria-pressed', String(on)); const l = t(on ? 'boards.bell_off' : 'boards.bell_reply'); b.title = l; b.setAttribute('aria-label', l); } } });
-  return b;
-}
+// The post's bell: a line icon with words and three settings. Save uses a bookmark.
 function postBell(scope, save) {
   const sel = h('select', { class: 'bellpick', 'aria-label': t('boards.bell_label') },
     [['', 'boards.bell_none'], ['top', 'boards.bell_top'], ['all', 'boards.bell_all']].map(([v, k]) => h('option', { value: v, selected: (scope || '') === v, i18n: k })));
-  sel.onchange = async () => { sel.disabled = true; const ok = await save(sel.value || null); sel.disabled = false; if (!ok) sel.value = scope || ''; else scope = sel.value; wrap.classList.toggle('on', !!sel.value); };
-  const wrap = h('label', { class: 'bellwrap' + (scope ? ' on' : ''), title: t('boards.bell_label') }, h('span', { 'aria-hidden': 'true', text: '🔔' }), sel);
+  const wrap = h('label', { class: 'bellwrap' + (scope ? ' on' : ''), title: t('boards.bell_label') }, icon(scope ? 'bell' : 'belloff', 16), sel);
+  sel.onchange = async () => { sel.disabled = true; const ok = await save(sel.value || null); sel.disabled = false;
+    if (!ok) sel.value = scope || ''; else { scope = sel.value; wrap.classList.toggle('on', !!scope); wrap.querySelector('svg').replaceWith(icon(scope ? 'bell' : 'belloff', 16)); } };
   return wrap;
+}
+function replyBell(on, save) {
+  const b = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-pressed': String(!!on) });
+  const draw = () => b.replaceChildren(icon(on ? 'bell' : 'belloff', 16), h('span', { i18n: on ? 'boards.bell_is_on' : 'boards.bell_is_off' }));
+  b.onclick = async () => { b.disabled = true; const ok = await save(!on); b.disabled = false; if (ok) { on = !on; b.setAttribute('aria-pressed', String(on)); draw(); } };
+  draw();
+  return b;
+}
+function saveBtn(on, save) {
+  const b = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-pressed': String(!!on) });
+  const draw = () => b.replaceChildren(icon('save', 16), h('span', { i18n: on ? 'boards.saved' : 'boards.save' }));
+  b.onclick = async () => { b.disabled = true; const ok = await save(!on); b.disabled = false; if (ok) { on = !on; b.setAttribute('aria-pressed', String(on)); draw(); } };
+  draw();
+  return b;
 }
 const call = async (fn, args) => { const { error } = await sb.rpc(fn, args); if (error) { ctx.fail(error); return false; } return true; };
 
@@ -82,49 +89,48 @@ export async function boardsView() {
           if (error) { e.target.disabled = false; return ctx.fail(error); }
           boardsView(); } })))))) : null;
 
-  const mine = h('section', { class: 'card' }, h('h2', { i18n: 'boards.yours' }),
+  const mine = h('section', { class: 'card' }, h('h2', { class: 'first', i18n: 'boards.yours' }),
     d.mine.length ? h('ul', { class: 'plain boardlist' }, d.mine.map(b => h('li', { class: 'contact' },
-      h('a', { href: '#/boards/' + b.id }, h('strong', { text: b.name })),
-      b.new ? h('span', { class: 'chip new', text: t('boards.n_new', { count: b.new }) }) : null,
-      b.role === 'moderator' ? h('span', { class: 'chip', i18n: 'boards.you_moderate' }) : null,
-      b.visibility === 'private' ? h('span', { class: 'chip', i18n: 'boards.private_chip' }) : null,
-      tagChips(b.tags),
-      h('div', { class: 'hint', text: t('boards.n_members', { count: b.members }) }),
+      h('div', { class: 'headrow' }, h('a', { href: '#/boards/' + b.id }, h('strong', { text: b.name })),
+        b.new ? h('span', { class: 'count', text: t('boards.n_new', { count: b.new }) }) : null),
+      detailLine(b),
       b.latest ? h('div', { class: 'hint', text: t('boards.latest', { title: b.latest.title }) + (b.latest.answered ? ' · ' + t('boards.answered') : '') }) : null)))
     : h('p', { class: 'typed', i18n: 'boards.none_yet' }));
 
   // Public boards you're not on: search and filter by subject
   const allTags = [...new Set(d.others.flatMap(b => (b.tags || []).map(x => x.name)))].sort((x, y) => x.localeCompare(y));
   const picked = new Set();
-  const find = h('input', { type: 'search', maxlength: 80, placeholder: t('boards.find_ph'), 'aria-label': t('boards.find') });
-  const tagRow = h('div', { class: 'chips' });
+  const find = searchField(t('boards.find_ph'), () => filterOthers());
+  const tagRow = h('div', { class: 'chiprow' });
   const otherList = h('ul', { class: 'plain boardlist' });
   const filterOthers = () => {
-    const q = find.value.trim().toLowerCase();
+    const q = find.input.value.trim().toLowerCase();
     otherList.querySelectorAll('li[data-tags]').forEach(li => {
       const tags = JSON.parse(li.dataset.tags);
       li.hidden = !([...picked].every(x => tags.includes(x)) && (!q || li.textContent.toLowerCase().includes(q)));
     });
     tagRow.querySelectorAll('button').forEach(b => { const on = picked.has(b.dataset.tag); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
   };
-  tagRow.append(...allTags.map(x => h('button', { type: 'button', class: 'chip', 'data-tag': x, 'aria-pressed': 'false', text: x,
+  tagRow.append(...allTags.map(x => h('button', { type: 'button', class: 'fchip', 'data-tag': x, 'aria-pressed': 'false', text: x,
     onclick: () => { picked.has(x) ? picked.delete(x) : picked.add(x); filterOthers(); } })));
-  find.addEventListener('input', filterOthers);
-  const others = d.others.length ? h('section', { class: 'card' }, h('h2', { i18n: 'boards.others' }),
+  const others = d.others.length ? h('section', { class: 'card' }, h('h2', { class: 'first', i18n: 'boards.others' }),
     h('p', { class: 'hint', i18n: 'boards.others_hint' }), find, allTags.length ? tagRow : null,
     otherList) : null;
   otherList.append(...d.others.map(b => {
-      const note = h('input', { type: 'text', maxlength: 500, placeholder: t('boards.ask_note_ph'), 'aria-label': t('boards.ask_note') });
+      const slot = h('div');
+      const askBtn = h('button', { class: 'btn small ghost', i18n: 'boards.ask', onclick: () => {
+        const note = h('input', { type: 'text', maxlength: 500, placeholder: t('boards.ask_note_ph'), 'aria-label': t('boards.ask_note') });
+        askBtn.hidden = true;
+        slot.replaceChildren(h('div', { class: 'askrow' }, note, h('button', { class: 'btn small', i18n: 'boards.ask_send', onclick: async e => {
+          e.target.disabled = true;
+          const { error } = await sb.rpc('board_request_join', { p_board: b.id, p_note: note.value.trim() || null });
+          if (error) { e.target.disabled = false; return ctx.fail(error); }
+          track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); boardsView(); } })));
+        note.focus(); } });
       return h('li', { class: 'contact', 'data-tags': JSON.stringify((b.tags || []).map(x => x.name)) }, h('strong', { text: b.name }),
-        tagChips(b.tags),
+        detailLine(b),
         b.description ? h('div', { class: 'hint', text: b.description }) : null,
-        h('div', { class: 'hint', text: t('boards.n_members', { count: b.members }) }),
-        b.requested ? h('p', { class: 'chip', i18n: 'boards.asked' })
-          : h('div', { class: 'askrow' }, note, h('button', { class: 'btn small', i18n: 'boards.ask', onclick: async e => {
-              e.target.disabled = true;
-              const { error } = await sb.rpc('board_request_join', { p_board: b.id, p_note: note.value.trim() || null });
-              if (error) { e.target.disabled = false; return ctx.fail(error); }
-              track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); boardsView(); } })));
+        b.requested ? h('p', { class: 'pill' }, h('span', { i18n: 'boards.asked' })) : h('div', {}, askBtn, slot));
   }));
 
   const digest = h('input', { type: 'checkbox', checked: d.digest !== false, onchange: async e => {
@@ -132,12 +138,11 @@ export async function boardsView() {
     if (error) { e.target.checked = !e.target.checked; return ctx.fail(error); }
     ctx.flash(t('common.saved'), 'ok'); } });
   const settings = h('section', { class: 'card' },
-    h('label', { class: 'check' }, digest, h('span', { i18n: 'boards.digest' })), h('p', { class: 'hint', i18n: 'boards.digest_hint' }));
+    h('label', { class: 'ch' }, digest, h('span', { i18n: 'boards.digest' })), h('p', { class: 'hint', i18n: 'boards.digest_hint' }));
 
   ctx.page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'boards.heading' }), h('p', { class: 'hint', i18n: 'boards.intro' }),
-      d.can_create ? h('p', { class: 'btns' }, h('a', { class: 'btn small pink', href: '#/boards/new', i18n: 'boards.create' })) : null,
-      h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/boards/library', i18n: 'library.heading' }),
-        h('a', { class: 'btn small ghost', href: '#/notes', i18n: 'notes_page.heading' }))),
+      h('div', { class: 'btns' }, d.can_create ? h('a', { class: 'btn small withicon', href: '#/boards/new' }, icon('plus', 16), h('span', { i18n: 'boards.create' })) : null,
+        h('a', { class: 'btn small ghost withicon', href: '#/boards/library' }, icon('save', 16), h('span', { i18n: 'library.heading' })))),
     invites, mine, others, settings);
 }
 
@@ -167,7 +172,7 @@ export async function boardFormView(boardId) {
     field('boards.name', name), field('boards.description', desc),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.who_sees' }), vis, visHint),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), h('span', { class: 'hint', i18n: 'boards.tags_hint' }), tags),
-    h('label', { class: 'check' }, rights, h('span', { i18n: 'boards.rights_note_switch' })),
+    h('label', { class: 'ch' }, rights, h('span', { i18n: 'boards.rights_note_switch' })),
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: boardId ? 'common.save' : 'boards.create' })));
   form.onsubmit = async e => {
     e.preventDefault();
@@ -237,16 +242,16 @@ export async function boardView(boardId, kind) {
         track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); boardView(boardId); } }))));
   }
   kind = KINDS.includes(kind) ? kind : null;
-  const tabs = h('div', { class: 'seg' }, [null, ...KINDS].map(k => h('a', { href: '#/boards/' + boardId + (k ? '/' + k : ''), class: 'segbtn' + (kind === k ? ' on' : ''), i18n: k ? 'boards.kinds_' + k : 'boards.all' })));
+  const tabs = h('div', { class: 'chiprow', role: 'tablist' }, [null, ...KINDS].map(k => h('a', { href: '#/boards/' + boardId + (k ? '/' + k : ''), class: 'fchip' + (kind === k ? ' on' : ''), 'aria-current': kind === k ? 'page' : null, i18n: k ? 'boards.kinds_' + k : 'boards.all' })));
   const list = h('ul', { class: 'plain postlist' });
   let cursor = null;
   const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load() });
   const row = p => h('li', { class: 'contact post' + (p.hidden ? ' hiddenpost' : '') + (p.pinned ? ' pinned' : '') },
-    h('div', {}, p.pinned ? h('span', { class: 'chip on', i18n: 'boards.pinned' }) : null, kindChip(p.kind), p.answered ? h('span', { class: 'chip on', i18n: 'boards.answered' }) : null, p.hidden ? h('span', { class: 'chip', i18n: 'boards.hidden' }) : null),
-    h('a', { href: '#/post/' + p.id }, h('strong', { text: p.title })),
+    h('div', { class: 'pills' }, p.pinned ? h('span', { class: 'pill black', i18n: 'boards.pinned' }) : null, kindChip(p.kind),
+      p.answered ? h('span', { class: 'pill on', i18n: 'boards.answered' }) : null, p.hidden ? h('span', { class: 'pill', i18n: 'boards.hidden' }) : null),
+    h('a', { class: 'posttitle', href: '#/post/' + p.id }, h('strong', { text: p.title })),
     p.kind === 'rights' && p.fields && p.fields.song ? h('div', { class: 'hint', text: [p.fields.song, p.fields.artist].filter(Boolean).join(' · ') }) : null,
-    byline(p.author, p.created_at),
-    h('div', { class: 'hint', text: t('boards.n_replies', { count: p.replies }) }));
+    h('div', { class: 'byline small' }, avatar(p.author || {}, 'sm'), h('span', { class: 'hint', text: [nameOf(p.author), formatDate(p.created_at).split(',').slice(0, 2).join(','), t('boards.n_replies', { count: p.replies })].join(' · ') })));
   const load = async () => {
     more.disabled = true;
     const { data, error } = await rpc('board_posts_page', { p_board: boardId, p_kind: kind, after_at: cursor && cursor.at, after_id: cursor && cursor.id, lim: 30 });
@@ -260,15 +265,23 @@ export async function boardView(boardId, kind) {
     more.hidden = !data.more;
   };
   const modCount = (b.requests || 0) + (b.reports || 0);
+  const leave = async () => {
+    if (!confirm(t('boards.leave_confirm', { name: b.name }))) return;
+    const { error } = await sb.rpc('board_leave', { p_board: boardId });
+    if (error) return ctx.fail(error);
+    track('board_leave'); location.hash = '#/boards'; };
   ctx.page(back('#/boards', 'boards.heading'),
     h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
-      b.visibility === 'private' ? h('span', { class: 'chip', i18n: 'boards.private_chip' }) : null, tagChips(b.tags),
+      detailLine(b, '#/boards/' + boardId + '/members'),
       b.description ? h('p', { text: b.description }) : null,
       b.rights_note ? rightsNote() : null,
-      h('p', { class: 'hint' }, h('a', { href: '#/boards/' + boardId + '/members', text: t('boards.n_members', { count: b.members }) })),
-      h('div', { class: 'btns' }, h('a', { class: 'btn small pink', href: '#/boards/' + boardId + '/new', i18n: 'boards.new_post' }),
-        b.moderator ? h('a', { class: 'btn small ghost', href: '#/boards/' + boardId + '/mod' }, h('span', { i18n: 'boards.moderate' }), modCount ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null,
-          modCount ? h('span', { class: 'sr', text: ' (' + modCount + ')' }) : null) : null)),
+      h('div', { class: 'btns actions' }, h('a', { class: 'btn small withicon', href: '#/boards/' + boardId + '/new' }, icon('plus', 16), h('span', { i18n: 'boards.new_post' })),
+        b.moderator ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16), h('span', { i18n: 'boards.moderate' }),
+          modCount ? h('span', { class: 'count', text: String(modCount) }) : null) : null,
+        moreMenu([{ label: t('boards.members_and_mods'), icon: 'contacts', href: '#/boards/' + boardId + '/members' },
+          { label: t('library.heading'), icon: 'save', href: '#/boards/library' },
+          b.moderator ? { label: t('boards.edit'), icon: 'pen', href: '#/boards/' + boardId + '/edit' } : null,
+          { label: t('boards.leave'), danger: true, onclick: leave }]))),
     h('section', { class: 'card' }, tabs, list, more));
   load();
 }
@@ -285,7 +298,7 @@ export async function boardMembersView(boardId) {
     const { error } = await sb.rpc('board_leave', { p_board: boardId });
     if (error) return ctx.fail(error);
     track('board_leave'); location.hash = '#/boards'; } });
-  ctx.page(back('#/boards/' + boardId),
+  ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.members_of', { name: b.name }) }),
       h('ul', { class: 'plain' }, (people || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
         h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name })),
@@ -343,7 +356,7 @@ export async function boardModView(boardId) {
   const invite = h('section', { class: 'card' }, h('h2', { i18n: 'boards.invite_heading' }),
     h('p', { class: 'hint', i18n: 'boards.invite_hint' }),
     (groups || []).length ? h('div', {}, field('boards.invite_group', pick),
-      h('label', { class: 'check' }, asMod, h('span', { i18n: 'boards.invite_as_mod' })),
+      h('label', { class: 'ch' }, asMod, h('span', { i18n: 'boards.invite_as_mod' })),
       h('div', { class: 'btns' }, h('button', { class: 'btn small pink', i18n: 'boards.invite_send', onclick: async e => {
         e.target.disabled = true;
         const { data: n, error } = await sb.rpc('board_invite', { p_board: boardId, p_ids: null, p_group: pick.value, p_as_moderator: asMod.checked });
@@ -353,7 +366,7 @@ export async function boardModView(boardId) {
       : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
     h('p', { class: 'hint' }, h('a', { href: '#/groups', i18n: 'boards.invite_people_link' })));
 
-  ctx.page(back('#/boards/' + boardId),
+  ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.moderating', { name: b.name }) }),
       h('div', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/boards/' + boardId + '/edit', i18n: 'boards.edit' }),
         h('a', { class: 'btn small ghost', href: '#/boards/' + boardId + '/members', i18n: 'boards.members_and_mods' }))),
@@ -395,7 +408,7 @@ export async function boardNewPostView(boardId) {
     if (error) return ctx.fail(error);
     track('board_post', kind); location.hash = '#/post/' + data;
   };
-  ctx.page(back('#/boards/' + boardId), form);
+  ctx.page(back('#/boards/' + boardId, null, b.name), form);
 }
 
 // The @ picker on a board: its own members, and any business (Tim, 5 Dec)
@@ -436,12 +449,10 @@ export async function boardPostView(postId, focusReply) {
     if (error) { e.target.disabled = false; return ctx.fail(error); }
     track('board_hide', on ? 'on' : 'off'); again();
   };
-  // A bell on a person: hear only when they write in this thread
-  const personBell = a => !a || !a.id || a.id === meId ? null : h('button', { type: 'button', class: 'link personbell' + (belledPeople.has(a.id) ? ' on' : ''),
-    'aria-pressed': String(belledPeople.has(a.id)), text: (belledPeople.has(a.id) ? '🔔 ' : '') + t(belledPeople.has(a.id) ? 'boards.person_bell_off' : 'boards.person_bell_on', { name: (a.name || '').split(' ')[0] || t('boards.someone') }),
-    onclick: async e => { e.target.disabled = true;
-      const on = !belledPeople.has(a.id);
-      if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: on })) { track('board_bell', 'person'); again(); } else e.target.disabled = false; } });
+  // A bell on a person: hear only when they write in this thread (in the "…" menu)
+  const personItem = a => !a || !a.id || a.id === meId ? null : { icon: 'contacts',
+    label: t(belledPeople.has(a.id) ? 'boards.person_bell_off' : 'boards.person_bell_on', { name: (a.name || '').split(' ')[0] || t('boards.someone') }),
+    onclick: async () => { if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: !belledPeople.has(a.id) })) { track('board_bell', 'person'); again(); } } };
   const replyBox = (parent, onDone) => {
     const box = noteEditor('', { triggers: '@', lookup: boardLookup(p.board_id), placeholder: t(parent ? 'boards.reply_to_reply_ph' : 'boards.reply_ph'), hint: 'boards.editor_help' });
     const form = h('form', { class: parent ? 'subreply' : 'card replyform' }, parent ? null : h('h2', { i18n: 'boards.your_reply' }), box,
@@ -462,50 +473,50 @@ export async function boardPostView(postId, focusReply) {
     const isAnswer = r.id === p.answer_reply;
     const kids = nested ? [] : p.replies.filter(x => x.parent_id === r.id);
     const slot = h('div');
-    const li = h('li', { id: 'r-' + r.id, class: 'reply' + (isAnswer ? ' answer' : '') + (r.hidden ? ' hiddenpost' : '') + (nested ? ' nested' : '') },
-      isAnswer ? h('p', { class: 'chip on', i18n: 'boards.the_answer' }) : null,
-      h('div', { class: 'replyhead' }, byline(r.author, r.created_at), personBell(r.author)),
+    const useful = !r.mine && !r.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-pressed': String(!!r.i_found_useful), onclick: async e => {
+        e.currentTarget.disabled = true;
+        if (await call('board_mark_useful', { p_reply: r.id, p_on: !r.i_found_useful })) { track('board_useful'); again(); } } },
+        r.i_found_useful ? icon('check', 16) : null, h('span', { text: t('boards.useful_n', { count: r.useful || 0 }) }))
+      : r.useful ? h('span', { class: 'hint', text: t('boards.n_useful', { count: r.useful }) }) : null;
+    const replyBtn = !nested && !r.hidden && !p.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: () => {
+      slot.replaceChildren(replyBox(r.id, () => slot.replaceChildren())); const ed = slot.querySelector('.editor'); if (ed) ed.focus(); } }, icon('reply', 16), h('span', { i18n: 'boards.reply_to_this' })) : null;
+    const menu = moreMenu([
+      r.hidden ? null : { icon: 'save', label: t(r.fav ? 'boards.fav_off' : 'boards.fav_on'), onclick: async () => { if (await call('board_fav', { p_post: p.id, p_reply: r.id, p_on: !r.fav })) { track('board_fav'); again(); } } },
+      r.hidden ? null : { icon: r.bell ? 'belloff' : 'bell', label: t(r.bell ? 'boards.bell_off' : 'boards.bell_reply'), onclick: async () => { if (await call('board_bell', { p_post: p.id, p_reply: r.id, p_scope: r.bell ? null : 'all' })) { track('board_bell', 'reply'); again(); } } },
+      personItem(r.author),
+      canAnswer && !r.hidden ? { icon: 'check', label: t(isAnswer ? 'boards.unmark_answer' : 'boards.mark_answer'), onclick: async () => { if (await call('board_mark_answer', { p_post: p.id, p_reply: isAnswer ? null : r.id })) { track('board_answer'); again(); } } } : null,
+      !r.mine && !p.moderator ? { icon: 'info', label: t('boards.report'), onclick: report(r.id) } : null,
+      p.moderator ? { label: t(r.hidden ? 'boards.unhide' : 'boards.hide'), danger: !r.hidden, onclick: hide(r.id, !r.hidden) } : null]);
+    return h('li', { id: 'r-' + r.id, class: 'reply' + (isAnswer ? ' answer' : '') + (r.hidden ? ' hiddenpost' : '') + (nested ? ' nested' : '') },
+      isAnswer ? h('p', { class: 'answerlabel' }, icon('check', 14), h('span', { i18n: 'boards.the_answer' })) : null,
+      byline(r.author, r.created_at),
       r.body != null ? h('div', { class: 'note' }, renderNote(r.body)) : h('p', { class: 'hint', i18n: 'boards.reply_hidden' }),
       r.hidden && r.body != null ? h('p', { class: 'hint', i18n: 'boards.hidden_mod_sees' }) : null,
-      h('div', { class: 'btns replytools' },
-        r.useful ? h('span', { class: 'hint', text: t('boards.n_useful', { count: r.useful }) }) : null,
-        !r.mine && !r.hidden ? h('button', { class: 'btn small ghost', 'aria-pressed': String(!!r.i_found_useful), i18n: r.i_found_useful ? 'boards.useful_undo' : 'boards.useful', onclick: async e => {
-          e.target.disabled = true;
-          if (await call('board_mark_useful', { p_reply: r.id, p_on: !r.i_found_useful })) { track('board_useful'); again(); } else e.target.disabled = false; } }) : null,
-        canAnswer && !r.hidden ? h('button', { class: 'btn small ghost', i18n: isAnswer ? 'boards.unmark_answer' : 'boards.mark_answer', onclick: async e => {
-          e.target.disabled = true;
-          if (await call('board_mark_answer', { p_post: p.id, p_reply: isAnswer ? null : r.id })) { track('board_answer'); again(); } else e.target.disabled = false; } }) : null,
-        !nested && !r.hidden && !p.hidden ? h('button', { class: 'link', i18n: 'boards.reply_to_this', onclick: () => {
-          slot.replaceChildren(replyBox(r.id, () => slot.replaceChildren())); const ed = slot.querySelector('.editor'); if (ed) ed.focus(); } }) : null,
-        r.hidden ? null : bellBtn(r.bell, on => call('board_bell', { p_post: p.id, p_reply: r.id, p_scope: on ? 'all' : null })),
-        r.hidden ? null : favBtn(r.fav, on => call('board_fav', { p_post: p.id, p_reply: r.id, p_on: on }).then(ok => { if (ok) track('board_fav'); return ok; })),
-        !r.mine && !p.moderator ? h('button', { class: 'link', i18n: 'boards.report', onclick: report(r.id) }) : null,
-        p.moderator ? h('button', { class: 'link', i18n: r.hidden ? 'boards.unhide' : 'boards.hide', onclick: hide(r.id, !r.hidden) }) : null),
+      h('div', { class: 'btns replytools' }, useful, replyBtn, h('span', { class: 'grow' }), menu),
       slot,
       kids.length ? h('ul', { class: 'plain replies sub' }, kids.map(k => reply(k, true))) : null);
-    return li;
   };
   const top = p.replies.filter(r => !r.parent_id || !p.replies.some(x => x.id === r.parent_id));
   const visible = p.replies.filter(r => !r.hidden).length;
-  ctx.page(back('#/boards/' + p.board_id, null),
+  ctx.page(back('#/boards/' + p.board_id, null, p.board),
     h('article', { class: 'card pinned thread' + (p.hidden ? ' hiddenpost' : '') },
       h('p', { class: 'hint' }, h('a', { href: '#/boards/' + p.board_id, text: p.board })),
-      h('div', {}, p.pinned ? h('span', { class: 'chip on', i18n: 'boards.pinned' }) : null, kindChip(p.kind), p.answer_reply ? h('span', { class: 'chip on', i18n: 'boards.answered' }) : null),
+      h('div', { class: 'pills' }, p.pinned ? h('span', { class: 'pill black', i18n: 'boards.pinned' }) : null, kindChip(p.kind), p.answer_reply ? h('span', { class: 'pill on', i18n: 'boards.answered' }) : null),
       h('h1', { text: p.title }),
-      h('div', { class: 'replyhead' }, byline(p.author, p.created_at), personBell(p.author)),
+      byline(p.author, p.created_at),
       fieldsBlock(p.kind, p.fields),
       p.body ? h('div', { class: 'note' }, renderNote(p.body)) : null,
       p.hidden ? h('p', { class: 'hint', i18n: 'boards.post_hidden_note' }) : null,
       p.rights_note ? rightsNote() : null,
       h('div', { class: 'btns posttools' },
         postBell(p.bell, scope => call('board_bell', { p_post: p.id, p_reply: null, p_scope: scope }).then(ok => { if (ok) track('board_bell', scope || 'off'); return ok; })),
-        favBtn(p.fav, on => call('board_fav', { p_post: p.id, p_reply: null, p_on: on }).then(ok => { if (ok) track('board_fav'); return ok; })),
-        p.moderator ? h('button', { class: 'btn small ghost', i18n: p.pinned ? 'boards.unpin' : 'boards.pin', onclick: async e => {
-          e.target.disabled = true;
-          if (await call('board_pin', { p_post: p.id, p_on: !p.pinned })) { track('board_pin', p.pinned ? 'off' : 'on'); again(); } else e.target.disabled = false; } }) : null,
-        !p.mine && !p.moderator ? h('button', { class: 'link', i18n: 'boards.report', onclick: report(null) }) : null,
-        p.moderator ? h('button', { class: 'link', i18n: p.hidden ? 'boards.unhide' : 'boards.hide', onclick: hide(null, !p.hidden) }) : null)),
-    h('section', { class: 'card' }, h('h2', { text: t('boards.n_replies', { count: visible }) }),
+        saveBtn(p.fav, on => call('board_fav', { p_post: p.id, p_reply: null, p_on: on }).then(ok => { if (ok) track('board_fav'); return ok; })),
+        h('span', { class: 'grow' }),
+        moreMenu([personItem(p.author),
+          p.moderator ? { icon: 'pin', label: t(p.pinned ? 'boards.unpin' : 'boards.pin'), onclick: async () => { if (await call('board_pin', { p_post: p.id, p_on: !p.pinned })) { track('board_pin', p.pinned ? 'off' : 'on'); again(); } } } : null,
+          !p.mine && !p.moderator ? { icon: 'info', label: t('boards.report'), onclick: report(null) } : null,
+          p.moderator ? { label: t(p.hidden ? 'boards.unhide' : 'boards.hide'), danger: !p.hidden, onclick: hide(null, !p.hidden) } : null]))),
+    h('section', { class: 'card' }, h('h2', { class: 'first', text: t('boards.n_replies', { count: visible }) }),
       top.length ? h('ul', { class: 'plain replies' }, top.map(r => reply(r, false))) : h('p', { class: 'hint', i18n: 'boards.no_replies' })),
     p.hidden ? null : replyBox(null));
   if (focusReply) { const el = document.getElementById('r-' + focusReply); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } }
@@ -513,7 +524,7 @@ export async function boardPostView(postId, focusReply) {
 
 // ---------- your board library: everything you've belled or favourited ----------
 export async function boardLibraryView() {
-  const q = h('input', { type: 'search', maxlength: 120, placeholder: t('library.search_ph'), 'aria-label': t('library.search') });
+  const qf = searchField(t('library.search_ph'), () => load(true)); const q = qf.input;
   const boardSel = h('select', { 'aria-label': t('library.board') }, h('option', { value: '', i18n: 'library.all_boards' }));
   const what = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('library.show') });
   let whatVal = null, off = 0, seq = 0;
@@ -527,15 +538,14 @@ export async function boardLibraryView() {
   const row = x => {
     const href = '#/post/' + x.post_id + (x.reply_id ? '/' + x.reply_id : '');
     return h('li', { class: 'contact libitem' },
-      h('div', {}, kindChip(x.kind), h('span', { class: 'chip', i18n: x.reply_id ? 'library.a_reply' : 'library.a_post' }), x.is_answer ? h('span', { class: 'chip on', i18n: 'boards.the_answer' }) : null),
-      h('a', { href }, h('strong', { text: x.title })),
+      h('div', { class: 'pills' }, kindChip(x.kind), h('span', { class: 'pill', i18n: x.reply_id ? 'library.a_reply' : 'library.a_post' }), x.is_answer ? h('span', { class: 'pill on', i18n: 'boards.the_answer' }) : null),
+      h('a', { class: 'posttitle', href }, h('strong', { text: x.title })),
       h('div', { class: 'hint', text: [x.board, x.author, formatDate(x.written_at)].filter(Boolean).join(' · ') }),
       x.text ? h('p', { class: 'typed clip', text: plainNote(x.text) }) : null,
       h('div', { class: 'btns' },
-        x.reply_id ? bellBtn(x.bell, on => call('board_bell', { p_post: x.post_id, p_reply: x.reply_id, p_scope: on ? 'all' : null }))
+        x.reply_id ? replyBell(x.bell, on => call('board_bell', { p_post: x.post_id, p_reply: x.reply_id, p_scope: on ? 'all' : null }))
                    : postBell(x.bell ? x.scope || 'all' : null, scope => call('board_bell', { p_post: x.post_id, p_reply: null, p_scope: scope })),
-        favBtn(x.fav, on => call('board_fav', { p_post: x.post_id, p_reply: x.reply_id, p_on: on })),
-        h('a', { class: 'btn small ghost', href, i18n: 'library.open' })));
+        saveBtn(x.fav, on => call('board_fav', { p_post: x.post_id, p_reply: x.reply_id, p_on: on }))));
   };
   const load = async reset => {
     const my = ++seq; if (reset) off = 0;
@@ -551,11 +561,10 @@ export async function boardLibraryView() {
     more.hidden = off >= data.total;
   };
   let timer = null;
-  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300); });
   boardSel.addEventListener('change', () => load(true));
   ctx.page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'library.heading' }),
     h('p', { class: 'hint', i18n: 'library.intro' }),
-    h('div', { class: 'libfilters' }, q, boardSel), what, count, list, more));
+    h('div', { class: 'libfilters' }, qf, boardSel), what, count, list, more));
   load(true);
 }
 

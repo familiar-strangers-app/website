@@ -141,7 +141,7 @@ with sync_playwright() as p:
         ctx = ctx_for(390, mock); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
         pg.goto(BASE + '#/event/' + EID); pg.wait_for_timeout(1500)
         tag = 'ours' if house else 'host'
-        check(f'form {tag}: event page shows the Look at the top', pg.locator('.card.withlook > .evlook').count() == 1)
+        check(f'form {tag}: event page shows the Look', pg.locator('main .card .evlook').count() == 1)
         pg.goto(BASE + '#/event/' + EID + '/edit'); pg.wait_for_timeout(1500)
         box = pg.locator('.lookbox')
         check(f'form {tag}: Look section', box.count() == 1 and 'look' in box.inner_text().lower())

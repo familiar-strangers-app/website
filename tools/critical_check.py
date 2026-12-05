@@ -31,18 +31,18 @@ with sync_playwright() as p:
     # RSVP: first tap saves; double tap saves once; a stale page (row already there) still saves
     c, pg, errs = ctx_for(mock())
     pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
-    btn = pg.locator('.rsvp-btns button').first
+    btn = pg.locator('.rsvp-seg button').first
     btn.click(); btn.click(force=True) if btn.is_enabled() else None; pg.wait_for_timeout(900)
     check('RSVP saves, double tap gives one row', rs(pg) == ['going'], str(rs(pg)))
     pg.evaluate("window.__MOCK.tables.rsvps[0].status='maybe'")   # someone changed it in another tab; this page still thinks 'going'
     pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(300); pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
     pg.evaluate("window.__MOCK.tables.rsvps.length = 0; window.__MOCK.tables.rsvps.push({event_id:'e1',profile_id:'u1',status:'going',visibility:'public'})")
-    pg.locator('.rsvp-btns button').nth(2).click(); pg.wait_for_timeout(900)
+    pg.locator('.rsvp-seg button').nth(2).click(); pg.wait_for_timeout(900)
     check('RSVP change saves when the page was out of date', rs(pg) == ['not_going'], str(rs(pg)))
     # a dropped save is retried
     pg.evaluate("window.__MOCK.tables.rsvps.length = 0; window.__failNext = 1")
     pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(300); pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
-    pg.locator('.rsvp-btns button').nth(1).click(); pg.wait_for_timeout(2500)
+    pg.locator('.rsvp-seg button').nth(1).click(); pg.wait_for_timeout(2500)
     check('RSVP retried after a dropped save', rs(pg) == ['maybe'], str(rs(pg)))
     # removed event
     pg.goto('http://localhost:8791/app/#/event/00000000-0000-4000-8000-000000000999'); pg.wait_for_timeout(900)

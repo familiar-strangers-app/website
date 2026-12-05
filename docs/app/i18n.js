@@ -29,7 +29,7 @@ export function pickLocale(saved) {
 }
 
 async function loadFile(code) {
-  const res = await fetch(new URL(`./i18n/${code}.json?v=20261205022325`, import.meta.url));
+  const res = await fetch(new URL(`./i18n/${code}.json?v=20261205073712`, import.meta.url));
   if (!res.ok) throw new Error('missing ' + code);
   return res.json();
 }
@@ -47,6 +47,8 @@ export function locale() { return current; }
 
 // t('events.going_count', { count: 3 })
 export function t(key, vars) {
+  // Plurals: a "_one" form is used when count is 1, if the language has one
+  if (vars && vars.count === 1 && (strings[key + '_one'] ?? fallback[key + '_one']) != null) key = key + '_one';
   let s = strings[key] ?? fallback[key] ?? key;
   if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
   return s;
