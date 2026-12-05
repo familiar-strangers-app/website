@@ -1,8 +1,8 @@
 // Drawing a web of people, events and businesses, with a small force layout of our own
 // (no outside library). Also city-level maps for followers and RSVPs.
-import { sb, h, fullName } from './lib.js?v=20261205220954';
-import { t } from './i18n.js?v=20261205220954';
-import { mediaUrl } from './media.js?v=20261205220954';
+import { sb, h, fullName } from './lib.js?v=20261205224546';
+import { t } from './i18n.js?v=20261205224546';
+import { mediaUrl } from './media.js?v=20261205224546';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v); (kids || []).forEach(c => c && el.append(c)); return el; };
@@ -28,10 +28,37 @@ function layout(nodes, links) {
   }
 }
 
+// The force layout spaces the dots but not their names, so names could sit on top of each other.
+// This treats each dot with its name underneath as one box and pushes overlapping boxes apart
+// (the "me" dot stays in the middle). Names are 11px monospace: about 6.6px a letter.
+export const nodeRadius = d => d.kind === 'me' || d.kind === 'business' ? 22 : d.kind === 'event' ? 9 : 15;
+export const shortLabel = l => l.length > 22 ? l.slice(0, 21) + '…' : l;
+export function spreadLabels(nodes) {
+  const box = d => { const r = nodeRadius(d); return { w: Math.max(2 * r, shortLabel(d.label || '').length * 6.6) + 8, top: -r - 2, bottom: r + 17 }; };
+  const b = nodes.map(box);
+  for (let it = 0; it < 200; it++) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) {
+      const A = nodes[i], B = nodes[j], ba = b[i], bb = b[j];
+      const ox = (ba.w + bb.w) / 2 - Math.abs(A.x - B.x);
+      const ay1 = A.y + ba.top, ay2 = A.y + ba.bottom, by1 = B.y + bb.top, by2 = B.y + bb.bottom;
+      const oy = Math.min(ay2, by2) - Math.max(ay1, by1);
+      if (ox <= 0 || oy <= 0) continue;
+      moved = true;
+      // move along the smaller overlap, split between the two (all of it on one if the other is fixed)
+      const sa = A.fixed ? 0 : B.fixed ? 1 : 0.5, sb = 1 - sa;
+      if (ox < oy) { const d = (A.x <= B.x ? -1 : 1) * (ox + 1); A.x += d * sa; B.x -= d * sb; }
+      else { const d = ((A.y + (ba.top + ba.bottom) / 2) <= (B.y + (bb.top + bb.bottom) / 2) ? -1 : 1) * (oy + 1); A.y += d * sa; B.y -= d * sb; }
+    }
+    if (!moved) break;
+  }
+}
+
 // nodes: {id, label, kind: 'me'|'person'|'team'|'event'|'business', href, avatar_path}
 // links: {source, target, kind: 'contact'|'met'|'intro'|'came'|'face'|'team'|'event', title}
 export function graph(nodes, links) {
   layout(nodes, links);
+  spreadLabels(nodes);
   const by = new Map(nodes.map(d => [d.id, d]));
   const xs = nodes.map(d => d.x), ys = nodes.map(d => d.y);
   const pad = 60, minX = Math.min(...xs) - pad, minY = Math.min(...ys) - pad, w = Math.max(...xs) - minX + pad, hh = Math.max(...ys) - minY + pad;
@@ -47,7 +74,7 @@ export function graph(nodes, links) {
     lines.append(line);
   }
   nodes.forEach((d, i) => {
-    const r = d.kind === 'me' || d.kind === 'business' ? 22 : d.kind === 'event' ? 9 : 15;
+    const r = nodeRadius(d);
     const g = s('a', { href: d.href || null, class: 'nd ' + d.kind, transform: `translate(${d.x},${d.y})` });
     g.append(s('title', {}, [document.createTextNode(d.label)]));
     if (d.kind === 'event') g.append(s('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 2 }));
@@ -57,7 +84,7 @@ export function graph(nodes, links) {
       if (url) { const id = 'av' + i; defs.append(s('clipPath', { id }, [s('circle', { r: r - 2 })])); g.append(s('image', { href: url, x: -(r - 2), y: -(r - 2), width: (r - 2) * 2, height: (r - 2) * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' })); }
       else g.append(s('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'ini' }, [document.createTextNode(initials(d.label))]));
     }
-    g.append(s('text', { 'text-anchor': 'middle', y: r + 13, class: 'lbl' }, [document.createTextNode(d.label.length > 22 ? d.label.slice(0, 21) + '…' : d.label)]));
+    g.append(s('text', { 'text-anchor': 'middle', y: r + 13, class: 'lbl' }, [document.createTextNode(shortLabel(d.label))]));
     dots.append(g);
   });
   svg.append(lines, dots);

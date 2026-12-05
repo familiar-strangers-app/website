@@ -69,7 +69,7 @@ with sync_playwright() as p:
     sheet = pg.locator('.modal .sheet')
     stxt = sheet.text_content() if sheet.count() else ''
     check('sheet opens with switches, snooze and stop following', sheet.count() == 1 and 'You follow them · linked since' in stxt and 'Snooze them' in stxt
-          and sheet.locator('label.switchrow').count() == 2 and sheet.get_by_role('button', name='Stop following').count() == 1, stxt)
+          and sheet.locator('label.switchrow').count() == 4 and 'Job opportunities' in stxt and sheet.get_by_role('button', name='Stop following').count() == 1, stxt)
     sheet.get_by_role('button', name='1 month').click(); pg.wait_for_timeout(200)
     check('back on date, still following', 'You’ll keep following them in the app.' in sheet.text_content())
     pg.screenshot(path=f'/tmp/k/hearsheet_{W}.png')
@@ -85,6 +85,23 @@ with sync_playwright() as p:
     check('a person has no news switch or stop following', sheet.locator('label.switchrow').count() == 1 and sheet.get_by_role('button', name='Stop following').count() == 0)
     sheet.get_by_role('button', name='End snooze').click(); sheet.get_by_role('button', name='Save').click(); pg.wait_for_timeout(600)
     check('end a sender snooze', rpcs(pg, 'set_hear_from')[-1] == {'p_sender_kind': 'person', 'p_sender_id': P2, 'p_kind': 'all', 'p_state': None})
+    errs.extend(pe); ctx.close()
+
+    # Following: a plain list, each business opens the same sheet (with jobs and creative)
+    ctx, pg, pe = open_page(m, '#/following')
+    row = pg.locator('.senders .senderrow', has_text='DISCO')
+    check('following: plain list, no table, no link inside the row', pg.locator('main table').count() == 0 and row.count() == 1 and row.locator('a').count() == 0, pg.locator('main').text_content()[:300])
+    check('following: says what you hear', 'Event invites, News' in row.text_content() and 'Went to Thursday club' in row.text_content(), row.text_content())
+    pg.screenshot(path=f'/tmp/k/following_{W}.png', full_page=True)
+    row.click(); pg.wait_for_timeout(500)
+    sheet = pg.locator('.modal .sheet')
+    check('following: the sheet has jobs and creative', sheet.locator('label.switchrow', has_text='Job opportunities').locator('input').is_checked()
+          and not sheet.locator('label.switchrow', has_text='Creative opportunities').locator('input').is_checked())
+    sheet.locator('label.switchrow', has_text='Creative opportunities').click()
+    sheet.get_by_role('button', name='Save').click(); pg.wait_for_timeout(700)
+    w_ = [x for x in pg.evaluate('window.__writes || []') if x['table'] == 'business_follows' and x['op'] == 'update']
+    check('following: jobs and creative save on the follow', w_ and w_[-1]['r'] == {'jobs': True, 'creative': True}, w_)
+    check('following fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
     # 3. Admin → Blocked addresses

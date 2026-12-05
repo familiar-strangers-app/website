@@ -844,3 +844,5 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 @media (max-width:520px){.hostinvites .stats{grid-template-columns:repeat(2,1fr)}}
 .sheethead h2{border:0;padding:0;font-size:20px;text-transform:none;letter-spacing:0}
 .snoozepick input[hidden]{display:none}
+.followrow.biz{display:block;padding:0}
+.senderrow .last{font-size:12px}

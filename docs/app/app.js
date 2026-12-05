@@ -1,14 +1,14 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205220954';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205220954';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261205220954';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205220954';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261205224546';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261205224546';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261205224546';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261205224546';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205220954';
-import { placePicker } from './places.js?v=20261205220954';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205220954';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261205220954';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205220954';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205220954';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261205224546';
+import { placePicker } from './places.js?v=20261205224546';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261205224546';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261205224546';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261205224546';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261205224546';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1345,12 +1345,21 @@ const senderKinds = s => s.news == null ? t(s.invites ? 'hear.sum_invites' : 'he
 const senderPic = s => s.sender_kind === 'business' ? logoBox(s.picture, s.name) : avatar({ avatar_path: s.picture, first_name: s.name });
 
 // One sender: switches by kind, snooze, stop following. Nothing changes until Save.
+async function openSenderSheet(s, done) {
+  if (s.follows && s.jobs === undefined) {
+    const { data } = await sb.from('business_follows').select('jobs,creative').eq('business_id', s.sender_id).eq('profile_id', me.id).maybeSingle();
+    s = { ...s, jobs: !!(data && data.jobs), creative: !!(data && data.creative) };
+  }
+  senderSheet(s, done);
+}
 function senderSheet(s, done) {
   const close = () => { dlg.remove(); document.body.classList.remove('modal-open'); };
   const sw = (key, on) => { const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
     return [box, h('label', { class: 'switchrow' }, h('span', { class: 'swlabel', i18n: key }), box, h('span', { class: 'sw', 'aria-hidden': 'true' }))]; };
   const [inv, invRow] = sw('hear.invites', s.invites);
   const [news, newsRow] = s.news == null ? [null, null] : sw('hear.news', s.news);
+  // a business you follow also has job and creative switches (they go with the follow, not emails yet)
+  const extra = s.follows ? [sw('biz.opt_jobs', s.jobs), sw('biz.opt_creative', s.creative)] : [];
   const backOn = h('p', { class: 'hint', role: 'status' });
   let endSnooze = false;
   const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); });
@@ -1360,6 +1369,8 @@ function senderSheet(s, done) {
     const calls = [];
     if (inv.checked !== !!s.invites) calls.push(sb.rpc('set_sender_email', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'invites', p_on: inv.checked }));
     if (news && news.checked !== !!s.news) calls.push(sb.rpc('set_sender_email', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'news', p_on: news.checked }));
+    if (extra.length && (extra[0][0].checked !== !!s.jobs || extra[1][0].checked !== !!s.creative))
+      calls.push(sb.from('business_follows').update({ jobs: extra[0][0].checked, creative: extra[1][0].checked }).eq('business_id', s.sender_id).eq('profile_id', me.id));
     if (pick.value()) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: 'snoozed', p_until: pick.value().toISOString() }));
     else if (endSnooze) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: null }));
     const res = await Promise.all(calls);
@@ -1378,7 +1389,7 @@ function senderSheet(s, done) {
       h('div', { class: 'sheethead' }, senderPic(s), h('div', {}, h('h2', { id: 'sheet-title', class: 'first', text: s.name }),
         h('p', { class: 'hint', text: [s.follows ? t('hear.you_follow') : senderHow(s), s.since ? t('hear.linked_since', { date: monthYear(s.since) }) : ''].filter(Boolean).join(' · ') })),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: close }, icon('x', 18))),
-      invRow, newsRow,
+      invRow, newsRow, extra.map(x => x[1]),
       h('h3', { class: 'label', i18n: 'hear.snooze_them' }),
       s.snoozed_until ? h('p', { class: 'hint' }, t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) + ' ',
         h('button', { type: 'button', class: 'link', i18n: 'hear.end_snooze', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('hear.snooze_ends'); } })) : null,
@@ -1416,7 +1427,7 @@ async function hearFromBlock() {
     const drawList = f => list.replaceChildren(...d.senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
       const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
       const allOff = !s.invites && (s.news == null || !s.news);
-      return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => senderSheet(s, draw) },
+      return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, draw) },
         senderPic(s),
         h('span', { class: 'sendertext' }, h('strong', { text: s.name }), ' ',
           snz ? h('span', { class: 'pill', text: snz }) : allOff ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
@@ -1488,15 +1499,25 @@ async function followingView(filter) {
       : h('a', { href: '#/event/' + x.last_ref, text: t('following.went', { name: x.last_label || '' }) });
     return h('span', {}, h('span', { class: 'when', text: dayOf(x.last_at) }), h('br'), what);
   };
-  const opts = ['event_invites', 'news', 'jobs', 'creative'];
-  const bizRow = b => h('tr', {},
-    h('td', {}, h('div', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name }))), b.city ? h('div', { class: 'hint', text: b.city }) : null,
-      h('div', { class: 'last lastinline' }, last(b))),
-    opts.map(k => h('td', { class: 'c' }, h('input', { type: 'checkbox', checked: b[k], 'aria-label': t('biz.opt_' + k) + ' · ' + b.name, onchange: async e => {
-      const { error } = await sb.from('business_follows').update({ [k]: e.target.checked }).eq('business_id', b.id).eq('profile_id', me.id);
-      if (error) { e.target.checked = !e.target.checked; return fail(error); }
-      flash(t('common.saved')); } }))),
-    h('td', { class: 'last lastcol' }, last(b)));
+  // Businesses: a plain list with what you hear from each (design review, Following). Tap one for the sender sheet.
+  let senders = new Map();
+  const loadSenders = async () => { const { data } = await sb.rpc('my_email_prefs'); senders = new Map(((data && data.senders) || []).map(x => [x.sender_id, x])); };
+  const bizRow = b => {
+    const s = { ...(senders.get(b.id) || {}), sender_kind: 'business', sender_id: b.id, name: b.name, handle: b.handle, picture: b.logo_path,
+      follows: true, jobs: !!b.jobs, creative: !!b.creative };
+    if (s.invites === undefined) { s.invites = !!b.event_invites; s.news = !!b.news; }
+    const kinds = [s.invites && t('biz.opt_event_invites'), s.news && t('biz.opt_news'), b.jobs && t('following.col_jobs'), b.creative && t('following.col_creative')].filter(Boolean);
+    const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
+    return h('li', { class: 'followrow biz' }, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, () => followingView(filter)) },
+      logoBox(b.logo_path, b.name),
+      h('span', { class: 'sendertext' }, h('strong', { text: b.name }), ' ',
+        snz ? h('span', { class: 'pill', text: snz }) : !kinds.length ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
+        h('span', { class: 'hint', text: kinds.length ? kinds.join(', ') : t('hear.sum_nothing') }),
+        b.last_at ? h('span', { class: 'hint last', text: dayOf(b.last_at) + ' · ' + (b.last_what === 'followed' ? t('following.followed')
+          : b.last_what === 'conversation' ? t('following.talked') : b.last_what === 'met' ? t('following.met', { name: b.last_label || '' })
+          : t('following.went', { name: b.last_label || '' })) }) : null),
+      h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
+  };
   const personRow = p => h('div', { class: 'followrow' },
     h('div', { class: 'withpic' }, avatar(p), h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })),
       p.follows_you ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null,
@@ -1506,7 +1527,7 @@ async function followingView(filter) {
   const section = async (kind, headKey, emptyKey) => {
     let off = 0;
     const pill = h('span', { class: 'count-pill' });
-    const body = kind === 'businesses' ? h('tbody') : h('div');
+    const body = kind === 'businesses' ? h('ul', { class: 'plain senders' }) : h('div');
     const holder = h('div');
     const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load() });
     const load = async () => {
@@ -1516,10 +1537,7 @@ async function followingView(filter) {
       if (error) return fail(error);
       if (!off) {
         pill.textContent = String(data.total || 0);
-        holder.replaceChildren(!data.items.length ? h('p', { class: 'hint', i18n: emptyKey })
-          : kind === 'businesses' ? h('div', { class: 'tablewrap' }, h('table', { class: 'grid-table' },
-              h('thead', {}, h('tr', {}, h('th', { 'aria-label': t('following.business') }), opts.map(k => h('th', { class: 'c', i18n: 'following.col_' + k })), h('th', { class: 'lastcol', i18n: 'following.last' }))), body))
-          : body);
+        holder.replaceChildren(!data.items.length ? h('p', { class: 'hint', i18n: emptyKey }) : body);
       }
       body.append(...data.items.map(kind === 'businesses' ? bizRow : personRow));
       off += data.items.length; more.hidden = !data.more;
@@ -1527,6 +1545,7 @@ async function followingView(filter) {
     await load();
     return [h('h2', {}, t(headKey), ' ', pill), holder, more];
   };
+  if (filter !== 'people') await loadSenders();
   const parts = await Promise.all([
     filter !== 'people' ? section('businesses', 'following.businesses', 'following.no_businesses') : null,
     filter !== 'businesses' ? section('people', 'following.people', 'following.no_people') : null]);
