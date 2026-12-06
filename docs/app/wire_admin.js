@@ -3,14 +3,14 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import { sb, h, backLink } from './lib.js?v=20261206012436';
-import { t, formatDate, locale } from './i18n.js?v=20261206012436';
-import { track } from './activity.js?v=20261206012436';
+import { sb, h, backLink } from './lib.js?v=20261206020518';
+import { t, formatDate, locale } from './i18n.js?v=20261206020518';
+import { track } from './activity.js?v=20261206020518';
 
 let ctx = null;   // { page, fail, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
 
-const TABS = ['unknown', 'forward', 'failed_check', 'problems', 'ignored'];
+const TABS = ['unknown', 'forward', 'failed_check', 'drafts', 'problems', 'ignored'];
 const cfg = window.FS_CONFIG || {};
 const imgUrl = p => p && /^img\/[0-9a-f-]{36}\.webp$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/wire/' + p : null;
 const when = d => formatDate(d);
@@ -52,15 +52,91 @@ export async function wirePenView(tab, before) {
     h('div', { class: 'wirepills' },
       it.images ? h('span', { class: 'pill wirepill', text: t('wire.pictures', { count: it.images }) }) : null,
       it.duplicates ? h('span', { class: 'pill wirepill warn', text: t('wire.duplicates', { count: it.duplicates }) }) : null,
-      it.plus_tag ? h('span', { class: 'pill wirepill', text: '+' + it.plus_tag }) : null),
+      it.plus_tag ? h('span', { class: 'pill wirepill', text: '+' + it.plus_tag }) : null,
+      it.promo ? h('span', { class: 'pill wirepill', i18n: 'wire.state_' + it.promo.state }) : null),
     warningsOf(it.warnings)));
   const list = items || [];
   ctx.page(h('section', { class: 'card pinned wirepen' }, backLink('#/admin', t('nav.admin')),
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
+    autoPublish(counts && counts.auto_publish),
     tabs,
     list.length ? h('ul', { class: 'plain wirelist' }, list.map(row)) : h('p', { class: 'typed', i18n: 'wire.empty_' + tab }),
     list.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire/' + tab + '/' + encodeURIComponent(list[29].received_at), i18n: 'wire.older' })) : null));
+}
+
+// The auto-publish switch (off by default): while it's on, promos from remembered senders that pass the checks
+// are published without waiting in Drafts.
+function autoPublish(on) {
+  const box = h('input', { type: 'checkbox', checked: !!on, onchange: async () => {
+    if (box.checked && !confirm(t('wire.auto_confirm'))) { box.checked = false; return; }
+    const { error } = await sb.rpc('admin_wire_set_auto_publish', { p_on: box.checked });
+    if (error) { box.checked = !box.checked; return ctx.fail(error); }
+    track('admin_wire_auto_publish');
+  } });
+  return h('label', { class: 'ch wireauto' }, box, h('span', { i18n: 'wire.auto_publish' }));
+}
+
+// Approve, reject, and which business the sender belongs to.
+function decidePanel(it, reload) {
+  const s = it.sender || {};
+  let chosen = s.business ? s.business.id : null;
+  const list = h('div', { class: 'wirebizlist' });
+  const showBiz = items => list.replaceChildren(
+    (items || []).length ? items.map(b => h('label', { class: 'ch' },
+      h('input', { type: 'radio', name: 'wirebiz', value: b.id, checked: b.id === chosen, onchange: () => { chosen = b.id; } }),
+      h('span', { text: b.name + (b.matched ? ' · ' + t('wire.biz_matched') : '') }))) : h('p', { class: 'hint', i18n: 'wire.biz_none' }),
+    h('label', { class: 'ch' }, h('input', { type: 'radio', name: 'wirebiz', value: '', checked: !chosen, onchange: () => { chosen = null; } }), h('span', { i18n: 'wire.biz_unclaimed' })));
+  const q = h('input', { type: 'search', placeholder: t('wire.biz_search'), maxlength: 80 });
+  let timer = null;
+  const find = async () => {
+    const { data } = await sb.rpc('admin_wire_business_suggest', { p_sender: s.id, p_q: q.value.trim() || null });
+    const items = data || [];
+    if (s.business && !items.some(b => b.id === s.business.id)) items.unshift(s.business);
+    showBiz(items);
+  };
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(find, 300); });
+  if (s.id) find();
+  const act = async (action, ev) => {
+    if (action === 'reject_block' && !confirm(t('wire.block_confirm', { address: s.address || '' }))) return;
+    ev.target.disabled = true;
+    const { error } = await sb.rpc('admin_wire_decide', { p_id: it.id, p_action: action, p_business: action.startsWith('approve') ? chosen : null });
+    ev.target.disabled = false;
+    if (error) return ctx.fail(error);
+    track('admin_wire_' + action); reload();
+  };
+  const c = it.can || {};
+  if (!c.reject) return null;
+  return h('div', { class: 'wiredecide' },
+    h('h2', { i18n: 'wire.decide' }),
+    c.approve ? h('div', {}, h('p', { class: 'hint', i18n: 'wire.biz_heading' }), q, list) : null,
+    it.pen === 'forward' && !c.approve ? h('p', { class: 'hint', text: t('wire.forward_waits', { address: s.address || '' }) }) : null,
+    it.pen === 'failed_check' && c.approve ? h('p', { class: 'hint', i18n: 'wire.failed_once_only' }) : null,
+    h('p', { class: 'btns' },
+      c.remember ? h('button', { type: 'button', class: 'btn small', i18n: 'wire.approve_remember', onclick: e => act('approve_remember', e) }) : null,
+      c.approve ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.approve_once', onclick: e => act('approve_once', e) }) : null,
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.reject', onclick: e => act('reject', e) }),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.reject_block', onclick: e => act('reject_block', e) })),
+    c.remember ? h('p', { class: 'hint', i18n: 'wire.remember_hint' }) : null);
+}
+
+// A promo made from this email: publish a draft, or take one down (kept, never deleted).
+function promoPanel(it, reload) {
+  const p = it.promo;
+  if (!p) return null;
+  const publish = h('button', { type: 'button', class: 'btn small', i18n: 'wire.publish', onclick: async () => {
+    const { error } = await sb.rpc('admin_wire_publish', { p_promo: p.id });
+    if (error) return ctx.fail(error); track('admin_wire_publish'); reload(); } });
+  const down = h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.take_down', onclick: async () => {
+    const why = prompt(t('wire.take_down_why'));
+    if (why === null) return;
+    const { error } = await sb.rpc('admin_wire_take_down', { p_promo: p.id, p_reason: why.trim() || '-' });
+    if (error) return ctx.fail(error); track('admin_wire_take_down'); reload(); } });
+  return h('div', { class: 'wirepromo' },
+    h('p', {}, h('span', { class: 'pill wirepill', i18n: 'wire.state_' + p.state }), ' ',
+      h('span', { class: 'hint', i18n: p.audience === 'limited' ? 'wire.audience_limited' : 'wire.audience_open' })),
+    p.taken_down_reason ? h('p', { class: 'hint', text: t('wire.taken_down_because', { why: p.taken_down_reason }) }) : null,
+    h('p', { class: 'btns' }, ['draft', 'taken_down'].includes(p.state) ? publish : null, ['published', 'unclaimed'].includes(p.state) ? down : null));
 }
 
 function runsOf(runs) {
@@ -97,7 +173,8 @@ export async function wireItemView(id) {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: it, error } = await sb.rpc('admin_wire_item', { p_id: id });
-  const back = backLink('#/admin/wire/' + (it && it.pen && it.status === 'parsed' ? it.pen : it && it.status === 'failed' ? 'problems' : it && it.status === 'ignored' ? 'ignored' : 'unknown'), t('wire.pen'));
+  const back = backLink('#/admin/wire/' + (it && it.promo && it.promo.state === 'draft' ? 'drafts' : it && it.pen && it.status === 'parsed' ? it.pen : it && it.status === 'failed' ? 'problems' : it && it.status === 'ignored' ? 'ignored' : 'unknown'), t('wire.pen'));
+  const reload = () => wireItemView(id);
   if (error || !it) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: error ? 'common.error' : 'wire.not_found' })));
   const p = it.parsed || {};
   const kv = (k, v) => v ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: k }), typeof v === 'string' ? h('span', { text: v }) : v) : null;
@@ -117,15 +194,18 @@ export async function wireItemView(id) {
       it.forward && it.forward.note ? kv('wire.their_note', it.forward.note) : null,
       kv('wire.received', when(it.received_at)),
       kv('wire.to', (it.to || []).join(', ')),
+      s && s.business ? kv('wire.sender_business', h('a', { href: '#/b/' + s.business.handle, text: s.business.name })) : null,
       s ? kv('wire.sender', t('wire.sender_line', { status: t('wire.sender_' + s.status), count: s.sends, since: day(s.first_seen_at) })) : null,
       s && s.brought_in_by ? kv('wire.brought_in', h('a', { href: '#/person/' + s.brought_in_by.id, text: s.brought_in_by.name || '?' })) : null,
       it.status === 'failed' ? kv('wire.problem_label', it.error) : null,
       it.status === 'ignored' ? kv('wire.ignored_label', it.ignored_reason) : null),
     it.status === 'parsed' ? pills(it.checks) : null,
     warningsOf(p.warnings),
+    promoPanel(it, reload),
+    decidePanel(it, reload),
     (it.duplicates || []).length ? h('div', { class: 'wiredups' }, h('p', { class: 'hint', i18n: 'wire.dups_heading' }),
       h('ul', { class: 'plain' }, it.duplicates.map(d => h('li', {}, h('a', { href: '#/admin/wire/item/' + d.id, text: `${d.subject || '?'} · ${d.from_address || ''} · ${when(d.received_at)}` }))))) : null,
-    h('p', { class: 'hint wirenote', i18n: 'wire.w1_note' }),
+    h('p', { class: 'hint wirenote', i18n: 'wire.read_note' }),
     h('div', { class: 'wirepreview' }, (p.blocks || []).length ? p.blocks.map(b => blockView(b, it.images)) : h('p', { class: 'typed', i18n: 'wire.no_blocks' })),
     p.look && (p.look.colors || []).length ? h('div', { class: 'wirelook' }, h('span', { class: 'hint', i18n: 'wire.look' }),
       [...(p.look.colors || []), p.look.button_bg].filter(c => /^#[0-9a-f]{6}$/.test(c || '')).map(c => h('span', { class: 'wireswatch', style: 'background:' + c, title: c })),

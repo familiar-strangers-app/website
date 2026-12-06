@@ -872,3 +872,15 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wirelook{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .wireswatch{display:inline-block;width:20px;height:20px;border:1px solid var(--ink)}
 .wiredups{margin-top:12px}
+/* News wire W2: deciding in the holding pen, and a business's News wire settings (plain until drawn) */
+.wireauto{margin:8px 0}
+.wiredecide,.wirepromo{border-top:1px solid #d4d4d4;margin-top:16px;padding-top:12px}
+.wirebizlist{margin:8px 0 4px}
+.wirebizlist .ch{display:flex;gap:8px;align-items:center;padding:3px 0}
+.wirebiz h3{margin:18px 0 4px;font-size:15px}
+.wiretypes{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:4px 12px;margin:8px 0}
+.wireaddrs li{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #eee}
+.wireaddrs li.off{opacity:.6}
+.wireaddr{font-size:13px;overflow-wrap:anywhere}
+.wireaddnew{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}
+.wireaddnew select{width:auto;max-width:100%}

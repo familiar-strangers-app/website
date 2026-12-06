@@ -104,6 +104,75 @@ with sync_playwright() as p:
     check('raw email: wire-admin gives a link and the browser opens it', len(signed) == 1 and 'wire-raw' in signed[0], signed)
     errs.extend(pe); ctx.close()
 
+    # W2: deciding. A new sender's email: pick the suggested business, approve and remember
+    m3 = copy.deepcopy(m)
+    it3 = copy.deepcopy(item); it3['pen'] = 'unknown'; it3['forward'] = None; it3['forwarded_by'] = None
+    it3['can'] = {'approve': True, 'remember': True, 'reject': True}; it3['promo'] = None
+    m3['rpc']['admin_wire_item'] = it3
+    m3['rpc']['admin_wire_business_suggest'] = [{'id': 'b9', 'name': 'Northside Records', 'handle': 'northside', 'matched': True}]
+    ctx, pg, pe, dialogs = open_page(b, m3, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wiredecide input[type=radio][value=b9]', timeout=5000)
+    check('decide: suggested business shown as matching', 'same email domain' in pg.locator('.wirebizlist').inner_text())
+    pg.locator('.wiredecide input[value=b9]').check()
+    pg.locator('.wiredecide button', has_text='Approve and remember').click(); pg.wait_for_timeout(500)
+    check('decide: approve and remember with the business', rpcs(pg, 'admin_wire_decide') == [{'p_id': 'w1', 'p_action': 'approve_remember', 'p_business': 'b9'}], rpcs(pg, 'admin_wire_decide'))
+    pg.screenshot(path=f'/tmp/k/wiredecide_{W}.png', full_page=True)
+    check('decide: no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
+    errs.extend(pe); ctx.close()
+
+    # a forward whose sender isn't approved yet: only reject
+    m4 = copy.deepcopy(m)
+    it4 = copy.deepcopy(item); it4['can'] = {'approve': False, 'remember': False, 'reject': True}; it4['promo'] = None
+    m4['rpc']['admin_wire_item'] = it4
+    ctx, pg, pe, dialogs = open_page(b, m4, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wiredecide', timeout=5000)
+    txt = pg.locator('.wiredecide').inner_text()
+    check('forward waits: says why, no approve buttons', 'waits until news@northside.test' in txt and pg.locator('.wiredecide button', has_text='Approve').count() == 0 and 'Reject' in txt, txt)
+    pg.locator('.wiredecide button', has_text='Reject and block').click(); pg.wait_for_timeout(400)
+    check('reject and block asks first (dismissed: nothing sent)', len(dialogs) == 1 and rpcs(pg, 'admin_wire_decide') == [], dialogs)
+    errs.extend(pe); ctx.close()
+
+    # a draft: publish
+    m5 = copy.deepcopy(m)
+    it5 = copy.deepcopy(item); it5['can'] = {'approve': False, 'remember': False, 'reject': False}; it5['promo'] = {'id': 'p1', 'state': 'draft', 'audience': 'limited', 'published_at': None, 'taken_down_reason': None}
+    m5['rpc']['admin_wire_item'] = it5
+    ctx, pg, pe, dialogs = open_page(b, m5, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wirepromo', timeout=5000)
+    check('draft: state and audience shown, no decide panel', 'Draft' in pg.locator('.wirepromo').inner_text() and 'Limited' in pg.locator('.wirepromo').inner_text() and pg.locator('.wiredecide').count() == 0)
+    check('draft: back goes to Drafts', pg.locator('main a[href="#/admin/wire/drafts"]').count() >= 1)
+    pg.locator('.wirepromo button', has_text='Publish').click(); pg.wait_for_timeout(400)
+    check('draft: publish calls the database', rpcs(pg, 'admin_wire_publish') == [{'p_promo': 'p1'}], rpcs(pg, 'admin_wire_publish'))
+    errs.extend(pe); ctx.close()
+
+    # the pen: Drafts tab and the auto-publish switch (asks first; dismissed leaves it off)
+    m6 = copy.deepcopy(m); m6['rpc']['admin_wire_counts']['drafts'] = 2; m6['rpc']['admin_wire_counts']['auto_publish'] = False
+    ctx, pg, pe, dialogs = open_page(b, m6, '#/admin/wire/drafts')
+    pg.wait_for_selector('.wireauto', timeout=5000)
+    check('drafts tab with count', 'Drafts (2)' in pg.locator('.wiretabs').inner_text() and pg.locator('.wiretabs .segbtn.on').inner_text().startswith('Drafts'))
+    pg.locator('.wireauto input').click(); pg.wait_for_timeout(300)
+    check('auto-publish asks first', len(dialogs) == 1 and rpcs(pg, 'admin_wire_set_auto_publish') == [] and not pg.locator('.wireauto input').is_checked())
+    errs.extend(pe); ctx.close()
+
+    # a business's News wire settings, on its edit page (Tim admins DISCO in ui_check's mock)
+    m7 = copy.deepcopy(m)
+    m7['rpc']['business_wire_settings'] = {'types': ['label'], 'downloads_to_network': False, 'groups': [{'id': 'g1', 'name': 'Music supervisors'}],
+        'addresses': [{'id': 'a1', 'code': 'disco-ab12', 'address': 'send-it-to+disco-ab12@in.familiarstrangers.org', 'group_id': 'g1', 'group': 'Music supervisors', 'limited': True, 'off': False}]}
+    ctx, pg, pe, dialogs = open_page(b, m7, '#/b/disco/edit')
+    pg.wait_for_selector('.wirebiz .wiretypes', timeout=5000)
+    txt = pg.locator('.wirebiz').inner_text()
+    check('biz: eleven types, label ticked', pg.locator('.wiretypes input').count() == 11 and pg.locator('.wiretypes input[value=label]').is_checked())
+    check('biz: the address and its group', 'send-it-to+disco-ab12@in.familiarstrangers.org' in txt and 'Goes to Music supervisors' in txt and 'limited' in txt)
+    pg.locator('.wiretypes input[value=publisher]').check(); pg.locator('.wirebiz button', has_text='Save').click(); pg.wait_for_timeout(400)
+    got = rpcs(pg, 'business_types_set')
+    check('biz: types saved', len(got) == 1 and sorted(got[0]['p_types']) == ['label', 'publisher'], got)
+    pg.locator('.wirebiz label', has_text='Send download links to the network').locator('input').check(); pg.wait_for_timeout(400)
+    check('biz: downloads switch saves', rpcs(pg, 'business_wire_set_downloads')[-1:] == [{'p_business': ns['biz']['id'], 'p_on': True}], rpcs(pg, 'business_wire_set_downloads'))
+    pg.locator('.wirebiz button', has_text='Make address').click(); pg.wait_for_timeout(400)
+    check('biz: new address for the group, limited', rpcs(pg, 'business_audience_address_new') == [{'p_business': ns['biz']['id'], 'p_group': 'g1', 'p_limited': True}], rpcs(pg, 'business_audience_address_new'))
+    pg.locator('.wirebiz').screenshot(path=f'/tmp/k/wirebiz_{W}.png')
+    check('biz: no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
+    errs.extend(pe); ctx.close()
+
     # not an admin
     m2 = copy.deepcopy(m); m2['rpc']['am_i_admin'] = False
     ctx, pg, pe, dialogs = open_page(b, m2, '#/admin/wire')

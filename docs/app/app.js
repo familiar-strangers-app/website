@@ -1,15 +1,16 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206012436';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206012436';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261206012436';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206012436';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206020518';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206020518';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261206020518';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206020518';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206012436';
-import { placePicker } from './places.js?v=20261206012436';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206012436';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261206012436';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206012436';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206012436';
-import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206012436';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206020518';
+import { placePicker } from './places.js?v=20261206020518';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206020518';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261206020518';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206020518';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206020518';
+import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206020518';
+import { businessWireSection } from './wire_biz.js?v=20261206020518';
 
 const app = document.getElementById('app');
 let session = null;
@@ -2859,7 +2860,8 @@ async function businessView(handle, mode) {
         h('h2', { i18n: 'biz.location' }),
         h('label', { class: 'ch' }, f.isVenue, h('span', { i18n: 'biz.is_venue' })),
         bizPlace, field('events.address', f.address), field('profile.city', f.city),
-        h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }), h('a', { class: 'btn ghost', href: '#/b/' + b.handle, i18n: 'common.cancel' })))));
+        h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }), h('a', { class: 'btn ghost', href: '#/b/' + b.handle, i18n: 'common.cancel' })))),
+      businessWireSection(b, fail, flash));
   }
   if (mode === 'new-event' && isAdmin) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.new' }), h('p', { class: 'hint', text: b.name }),
