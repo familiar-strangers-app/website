@@ -39,9 +39,6 @@
 
 <label class="f">Personal email *<span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label>
 
-<label class="f">Where do you work?<span class="hint">Optional. Company, label or "freelance".</span><input type="text" name="company" autocomplete="organization" maxlength="200"></label>
-
-<div class="row">
 <label class="f">Which city are you based in, or closest to? *
 <select name="city_choice" required>
 <option value="">Choose a city</option>
@@ -187,14 +184,10 @@
               <option value="other">Somewhere else</option>
 </select>
 </label>
-<label class="f">How did you hear about Familiar Strangers? *<span class="hint">A friend's name, an event, wherever.</span><input type="text" name="heard_about" maxlength="300" required></label>
-</div>
 
 <label class="f" id="city-other-field" hidden>Where are you based? *<span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label>
 
-<label class="f">Your roles and specialty *<span class="hint">For example: music supervisor, film and TV; radio promoter, alternative.</span><textarea name="roles" rows="3" maxlength="1000" required></textarea></label>
-
-<label class="f">LinkedIn<input type="url" name="linkedin" placeholder="https://" maxlength="300"></label>
+<label class="f">Your LinkedIn<span class="hint">Or a website or social link, so I know who you are.</span><input type="url" name="linkedin" inputmode="url" autocomplete="url" placeholder="https://" maxlength="300"></label>
 
 <hr class="rule">
 
@@ -210,8 +203,8 @@
 </div>
 
 <div class="box wide" id="thanks" hidden style="max-width: 760px">
-<p class="big" id="thanks-title">You're on the list.</p>
-<p id="thanks-body" style="margin: 12px 0 0; font-size: 15px">A real person will look over your details. We'll be in touch about the next event near you.</p>
+<p class="big" id="thanks-title">Thanks, I'm glad you're here.</p>
+<p id="thanks-body" style="margin: 12px 0 0; font-size: 15px">Familiar Strangers has been bringing people in music together since 2010. I'll be in touch soon with something new to share. Tim.</p>
 <p style="margin: 16px 0 0"><a href="./">Back to the homepage</a></p>
 </div>
 </section>
@@ -230,10 +223,8 @@
     var button = document.getElementById('submit');
     var touch = window.FS_FIRST_TOUCH || {};
 
-    // Prefill "How did you hear" from a personal invite link (?i=tim).
-    if (touch.invite && !form.heard_about.value) {
-      form.heard_about.value = 'Invited by @' + String(touch.invite).replace(/^@/, '');
-    }
+    // Who invited them, from a personal invite link (?i=tim) only. Nothing is sent otherwise.
+    var invitedBy = touch.invite ? 'Invited by @' + String(touch.invite).replace(/^@/, '').slice(0, 60) : null;
 
     function showError(msg) {
       errorBox.textContent = msg;
@@ -266,7 +257,7 @@
 
       if (val('website')) { showThanks(); return; } // bot: pretend it worked
 
-      var required = ['first_name', 'last_name', 'email', 'heard_about', 'roles'];
+      var required = ['first_name', 'last_name', 'email'];
       for (var i = 0; i < required.length; i++) {
         if (!val(required[i])) { form[required[i]].focus(); showError('Please fill in the fields marked with *.'); return; }
       }
@@ -286,17 +277,15 @@
         first_name: val('first_name'),
         last_name: val('last_name'),
         email: val('email').toLowerCase(),
-        company: val('company') || null,
         city: city(),
-        roles: val('roles'),
         linkedin: val('linkedin') || null,
         host_interest: radio('host_interest'),
         share_interest: radio('share_interest'),
         topics: topics,
         consent: true,
         consent_text: document.getElementById('consent-text').textContent.trim(),
-        invited_by: val('heard_about'),
-        heard_about: val('heard_about'),
+        invited_by: invitedBy,
+        heard_about: invitedBy,
         invite_code: touch.invite || null,
         src_card_code: touch.card || null,
         src_tag: touch.tag || null,

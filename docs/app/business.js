@@ -1,7 +1,7 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h } from './lib.js?v=20261207100545';
-import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261207100545';
-import { logoBox } from './media.js?v=20261207100545';
+import { sb, h } from './lib.js?v=20261207101159';
+import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261207101159';
+import { logoBox } from './media.js?v=20261207101159';
 
 const root = document.getElementById('app');
 const handle = (new URLSearchParams(location.search).get('h') || '').replace(/^@/, '').trim();
