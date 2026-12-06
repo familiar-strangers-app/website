@@ -1785,7 +1785,7 @@
   "notes_page.business_claim": "{name} wants to claim a sending address for {business}",
   "claimpage.sender_dead": "It has expired or was already used. The link in our email lasts 30 days. Reply to that email and we'll sort it out.",
   "claimpage.sender_claimed": "These promos already belong to a business on Familiar Strangers.",
-  "claimpage.sender_signin": "To claim, sign in to Familiar Strangers and we'll bring you back here. Not a member yet? Join the list, and once you're in, open the link in our email again.",
+  "claimpage.sender_signin": "To claim, sign in to Familiar Strangers and we'll bring you back here. New here? Create your profile, and once you're in, open the link in our email again.",
   "claimpage.sender_signin_btn": "Sign in to claim",
-  "claimpage.sender_join_btn": "Join the list"
+  "claimpage.sender_join_btn": "Create your profile"
 }
