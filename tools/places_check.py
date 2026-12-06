@@ -1,4 +1,5 @@
 # Venue/address finder on a new event, and finding members by email or business
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -10,7 +11,7 @@ photon = {'features':[{'geometry':{'coordinates':[174.76,-36.85]},'properties':{
 mock = {'session':{'user':{'id':'u1'}},'tables':{'profiles':[me],'businesses':[fs, venue],'business_members':[{'business_id':fs['id'],'profile_id':'u1','role':'admin'}],'events':[],'connections':[],'contact_notes':[],'offline_contacts':[],'met_at':[]},
   'rpc':{'am_i_admin':True,'business_follower_count':0,'contact_emails':[],'find_member':[dict(sam, matched='email')]}}
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     ctx = b.new_context(viewport={'width':390,'height':900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))

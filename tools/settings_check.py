@@ -1,6 +1,7 @@
 # Per-card codes, share tags and the Settings page.
 # Each share (show, copy, send, saved QR, print) gets its own tag; Settings makes new codes per card,
 # moves privacy out of Edit profile, changes the sign-in email, and hides or deletes the account.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, re, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -21,7 +22,7 @@ def check(name, ok, detail=''):
     if not ok: errs.append(name)
 PERSONAL = '00000000-0000-4000-8000-00000000000f'
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m, lang='en'):
         c = b.new_context(viewport={'width':size,'height':900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';window.print=()=>{window.__printed=(window.__printed||0)+1};')

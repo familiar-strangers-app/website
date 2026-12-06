@@ -2,6 +2,7 @@
 # a board, a thread (answer, found this useful, report, reply with the board-only @ picker), a new post with
 # the four kinds, the moderator's page, notes for you with the menu count, the admin roles page, and
 # "Invite to a board" on the Groups page.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -66,7 +67,7 @@ def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + f'{size}: ' + name + ('' if ok else '  ' + str(detail)[:400]))
     if not ok: errs.append(f'{size}: ' + name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m, lang='en', answer='Looks wrong'):
         c = b.new_context(viewport={'width':size,'height':900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';')

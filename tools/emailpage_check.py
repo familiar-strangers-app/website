@@ -6,6 +6,7 @@
 #  - a failed connection offers "Try again", never "this link doesn't work"
 #  - the invite email's tracked link records the click on the public event page
 # python3 tools/emailpage_check.py [width]   (needs the local server from check.sh on :8791)
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -18,7 +19,7 @@ def check(name, ok, info=''):
     if not ok: errs.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def open_page(qs, rpc, rpc_fail=0):
         ctx = b.new_context(viewport={'width': W, 'height': 900})
         ctx.add_init_script('window.__MOCK=' + json.dumps({'session': None, 'tables': {}, 'rpc': rpc}) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else ''))

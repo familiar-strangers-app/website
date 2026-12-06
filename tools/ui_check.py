@@ -1,3 +1,4 @@
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json,sys
 stub_sb=open('tools/stub-supabase.js').read()
@@ -17,7 +18,7 @@ mock={'session':{'user':{'id':'u1'}},'tables':{'profiles':[me,sam],'profile_priv
      'people':[{'id':sam['id'],'handle':'sam','first_name':'Sam','last_name':'Rivera','company':'KCRW','roles':'Radio','city':'LA','follows_you':True,'last_at':'2026-11-20','last_what':'conversation'}]}}}
 W=int(sys.argv[1]) if len(sys.argv)>1 else 390
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b=p.chromium.launch(**CHROME)
     ctx=b.new_context(viewport={'width':W,'height':900})
     ctx.add_init_script('window.__MOCK='+json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub_sb))

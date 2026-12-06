@@ -1,4 +1,5 @@
 # Event cards: the share icon on an event, the full-screen show view, and Save image making a real PNG
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -13,7 +14,7 @@ def check(name, ok, detail=''):
     print(('ok  ' if ok else 'FAIL'), name, detail)
     if not ok: fails.append(name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     for w in (390, 1280):
         ctx = b.new_context(viewport={'width':w,'height':900}, accept_downloads=True)
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock))

@@ -1,6 +1,7 @@
 # Search screen (batch C): kind chips with counts, results grouped by kind with "All N", filters that work
 # with no words, the address keeping the search, accent-insensitive highlighting, and close matches.
 # Phone size, en + ja.  python3 tools/search_check.py
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -32,7 +33,7 @@ def run(b, rpc, hsh, lang='en'):
     return ctx, pg, pe
 calls = lambda pg: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'search_v2']
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
 
     # 1. All: grouped by kind, counts on the chips, "All 4" when there are more than three
     ctx, pg, pe = run(b, {'search_v2': found}, '#/search/jose')

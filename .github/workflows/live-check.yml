@@ -28,6 +28,8 @@ jobs:
           echo "Version $V never went live"; exit 1
       - name: Files, version and database
         run: node tools/live_check.mjs
+        env:
+          OPS_CHECK_SECRET: ${{ secrets.OPS_CHECK_SECRET }}
       - name: Real browser
         run: |
           npm i --no-save playwright@1 >/dev/null

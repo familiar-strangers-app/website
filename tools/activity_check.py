@@ -1,4 +1,5 @@
 # The activity log: visits and actions go to log_activity in batches; member pages never name the member; strangers aren't logged.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -13,7 +14,7 @@ def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
     if not ok: errs.append(name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m):
         c = b.new_context(viewport={'width':390,'height':900})
         c.add_init_script('window.__MOCK=' + json.dumps(m))

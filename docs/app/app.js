@@ -1,16 +1,16 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206020518';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206020518';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261206020518';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206020518';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206164246';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206164246';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261206164246';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206164246';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206020518';
-import { placePicker } from './places.js?v=20261206020518';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206020518';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261206020518';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206020518';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206020518';
-import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206020518';
-import { businessWireSection } from './wire_biz.js?v=20261206020518';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206164246';
+import { placePicker } from './places.js?v=20261206164246';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206164246';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261206164246';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206164246';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206164246';
+import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206164246';
+import { businessWireSection } from './wire_biz.js?v=20261206164246';
 
 const app = document.getElementById('app');
 let session = null;
@@ -2299,7 +2299,7 @@ async function eventsView() {
     ...(logs || []).map(l => ({ date: l.happened_on, title: l.name, href: '#/log/' + l.id, sub: l.place, mine: true, log: true }))]
     .sort((a, b) => new Date(b.date) - new Date(a.date));
 
-  const lf = { name: h('input', { required: true, maxlength: 200 }), date: h('input', { type: 'date', required: true, value: new Date().toISOString().slice(0, 10) }), place: h('input', { maxlength: 200 }) };
+  const lf = { name: h('input', { required: true, maxlength: 200 }), date: h('input', { type: 'date', required: true, value: isoDay(new Date()) }), place: h('input', { maxlength: 200 }) };
   const logForm = panel(h('h2', { i18n: 'log.new' }),
     h('p', { class: 'hint', i18n: 'log.explain' }),
     h('form', { onsubmit: async e => {
@@ -3250,7 +3250,7 @@ async function helpArticleView(slug, anchor) {
 async function statsView() {
   if (!isAdmin) { location.hash = '#/profile'; return; }
   const st = statsView.state = statsView.state || { period: 'month', city: '' };
-  const today = new Date(), iso = d => d.toISOString().slice(0, 10);
+  const today = new Date(), iso = isoDay;   // local dates: toISOString() would start NZ's month a day early
   const ranges = {
     month: [new Date(today.getFullYear(), today.getMonth(), 1), today],
     last_month: [new Date(today.getFullYear(), today.getMonth() - 1, 1), new Date(today.getFullYear(), today.getMonth(), 0)],
