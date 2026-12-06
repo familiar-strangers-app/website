@@ -1,18 +1,19 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207100250';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207100250';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207100250';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207100250';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207101159';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207101159';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207101159';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207101159';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207100250';
-import { placePicker } from './places.js?v=20261207100250';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207100250';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207100250';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207100250';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207100250';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView } from './wire_admin.js?v=20261207100250';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207100250';
-import { businessWireSection } from './wire_biz.js?v=20261207100250';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207100250';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207101159';
+import { placePicker } from './places.js?v=20261207101159';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207101159';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207101159';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207101159';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207101159';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView } from './wire_admin.js?v=20261207101159';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207101159';
+import { businessWireSection } from './wire_biz.js?v=20261207101159';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207101159';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207101159';
 
 const app = document.getElementById('app');
 let session = null;
@@ -2967,6 +2968,8 @@ async function businessView(handle, mode) {
   // Sender stats (W5a): the business's team, or an app admin
   const onTeam = (team || []).some(m => m.profile_id === me.id) || appAdmin();
   if (mode === 'stats') return route()[3] ? wirePromoStatsView(b, route()[3], onTeam) : wireStatsView(b, onTeam);
+  // W5b: the business's promos (drafts and sent), and New promo
+  if (mode === 'promos') return wirePromosView(b, onTeam);
   // Its public boards, and (for admins) how many inbox items are waiting
   const [{ data: bizBoards }, { data: inboxInfo }, { data: onWire }] = await Promise.all([
     sb.rpc('business_boards', { p_business: b.id }),
@@ -3107,6 +3110,7 @@ async function businessView(handle, mode) {
     isAdmin || onTeam ? h('p', { class: 'btns' },
       isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
         inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null) : null,
+      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/promos' }, icon('pen', 16), h('span', { i18n: 'wedit.your_promos' })),
       h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))) : null,
 
     (offices || []).length || officeAdd ? [
@@ -3847,6 +3851,7 @@ initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () 
 initWireAdmin({ page: (...k) => page(...k), fail, isAdmin: () => isAdmin });
 initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
+initWireEditor({ page: (...k) => page(...k), fail, flash, me: () => me });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
 async function render() {
@@ -3870,7 +3875,7 @@ async function render() {
     return sub === 'mod' ? boardModView(arg) : sub === 'edit' ? boardFormView(arg) : sub === 'members' ? boardMembersView(arg) : sub === 'new' ? boardNewPostView(arg) : boardView(arg, sub); }
   if (r === 'post' && arg) return boardPostView(arg, route()[2]);
   if (r === 'notes') return notesView();
-  if (r === 'wire') return arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
+  if (r === 'wire') return arg === 'edit' ? wireEditView(route()[2], route()[3]) : arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();

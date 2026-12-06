@@ -949,3 +949,50 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .claimnotus{margin-top:24px;border-top:1px solid #ddd;padding-top:12px}
 .claimrow .kv{margin:4px 0}
 .inboxhead .avatar{vertical-align:middle}
+/* News wire W5b: the editor and builder, sender settings, members (artboards 13, 14, 21–26) */
+.wiremine li{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.wiremine li>a:first-child{flex:1 1 240px;min-width:0}
+.wiremine .hint{display:block;margin-top:2px}
+.wireedit h2{margin:24px 0 8px}
+.wireedit h3{font-size:15px;margin:16px 0 4px}
+.wireblocks{margin:8px 0;counter-reset:none}
+.wireblock{border:1px solid var(--ink);padding:10px 12px;margin:0 0 10px;min-width:0}
+.wireblockhead{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+.wireblockbtns{display:flex;gap:4px}
+.wireblockbtns .iconbtn{width:34px;height:34px;font-size:15px}
+.wireblockbtns .iconbtn[disabled]{opacity:.35;cursor:default}
+.wireblock .f{margin:6px 0}
+.wireblock .wireimg{max-height:240px;object-fit:contain;margin:4px 0 6px}
+.wireblock select{width:auto;margin-bottom:6px}
+.wirerichbar{display:flex;gap:4px;margin:0 0 4px}
+.wirerichbar .iconbtn{width:34px;height:34px}
+.wirerich{border:2px solid var(--ink);padding:8px 10px;min-height:44px;background:#fff;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.45}
+.wirerich.big{font-size:18px}
+.wirerich:focus{outline:3px solid var(--pink);outline-offset:1px}
+.wirerich a{text-decoration:underline}
+.wirediscnote{border-left:3px solid var(--pink-deep);padding:4px 0 4px 10px;margin:8px 0 0;font-size:14px}
+.wireadd{margin:12px 0}
+.wirelookbox .headrow{margin:4px 0}
+.wirelookedit{border:1px solid #d4d4d4;padding:10px 12px;margin:8px 0}
+.wirecolour{align-items:center}
+.wirecolour input[type=color]{width:44px;height:32px;padding:0;border:1px solid var(--ink);margin-left:auto;flex:none}
+.wiretags .label,.wireadd .label,.wirelabel{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:12px 0 2px}
+.wirewho .seg{margin:8px 0}
+.wirewhorow.off{opacity:.55}
+.wirecount{margin:8px 0 0}
+.wireneeds:not(:empty){border:2px dashed var(--ink);padding:10px 12px;margin:16px 0 0}
+.wireneeds ul{margin:4px 0 0;padding-left:18px}
+.wireneeds li{margin:4px 0}
+.wirefoot{margin-top:20px}
+.wirepreviewbox{border:1px solid #d4d4d4;padding:12px;margin:8px 0;min-width:0}
+.wiresheet{max-width:440px}
+.wireaddrcards li{border:1px solid var(--ink);padding:10px 12px;margin:0 0 10px;min-width:0}
+.wireaddrline{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:6px 0}
+.wireaddrcards .switchrow{border-bottom:0;padding:4px 0}
+.wireaddrcards .swlabel .hint{display:block}
+.wiredisco li>div{min-width:0}
+.wirenudge{border-left:3px solid var(--pink-deep);padding-left:10px;font-size:14px}
+.wireoff{margin:8px 0}
+.wireoff summary{cursor:pointer;font-size:14px}
+.wirenoshare{align-self:center}
+.wiregone .actions{display:flex;gap:10px;flex-wrap:wrap}
