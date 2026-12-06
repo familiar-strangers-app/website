@@ -1,11 +1,12 @@
 # Edit screens: save bar appears on change, stays at the top, and leaving asks first
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','about':{},'locale':'en','interests':[]}
 mock = {'session':{'user':{'id':'u1'}},'tables':{'profiles':[me],'profile_private':[],'businesses':[],'business_members':[]},'rpc':{'am_i_admin':True,'my_signup':None,'my_card_token':'t'}}
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     for W in (390, 1280):
         ctx = b.new_context(viewport={'width':W,'height':800})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock))

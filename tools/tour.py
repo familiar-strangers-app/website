@@ -1,5 +1,6 @@
 # Screenshots of the main screens against the stub, for design review (not a test).
 # python3 tools/tour.py [width] [outdir] [routes…]
+from chrome import CHROME
 import json, sys, os
 from playwright.sync_api import sync_playwright
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -18,7 +19,7 @@ mock['tables']['conversation_links'].append({'conversation_id': 'c2', 'kind': 'm
 routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'groups', 'following', 'network', 'businesses', 'b/disco', 'events',
   'event/00000000-0000-4000-8000-0000000000e1', 'boards', 'boards/' + bns['BD'], 'post/' + bns['P1'], 'boards/' + bns['BD'] + '/new', 'boards/library', 'notes', 'search/modular', 'settings', 'admin']
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     ctx = b.new_context(viewport={'width': W, 'height': 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=bns['stub']))

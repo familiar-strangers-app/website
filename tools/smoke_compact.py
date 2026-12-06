@@ -6,9 +6,10 @@ selects = re.findall(r"begin perform 1 from \(select (.+?) from public\.(\w+) li
 privs = re.findall(r"has_column_privilege\('authenticated', 'public\.(\w+)', '(\w+)', '(\w+)'\)", src)
 rpcs = re.findall(r"p\.proname = '(\w+)'", src)
 head, tail = src.split('\n', 3)[:3], src[src.index('  -- actually call the things a stranger hits'):]
+member = re.search(r"json_build_object\('sub', '([0-9a-f-]{36})'", src).group(1)   # whoever smoke.py was given
 esc = lambda s: s.replace("'", "''")
 out = ["do $$", "declare ok int := 0; bad text := ''; r record;", "begin",
-  "  perform set_config('request.jwt.claims', json_build_object('sub', 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb', 'role', 'authenticated')::text, true);",
+  "  perform set_config('request.jwt.claims', json_build_object('sub', '%s', 'role', 'authenticated')::text, true);" % member,
   "  set local role authenticated;",
   "  for r in select * from (values " + ",".join("('%s','%s')" % (t, esc(c)) for c, t in selects) + ") v(t, c) loop",
   "    begin execute format('select 1 from (select %s from public.%I limit 1) x', r.c, r.t); ok := ok + 1;",

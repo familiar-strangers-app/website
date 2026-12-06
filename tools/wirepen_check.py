@@ -5,6 +5,7 @@
 #    a track with its streaming and download slots, the raw-email button calling wire-admin
 #  - someone who isn't an admin is sent away
 # python3 tools/wirepen_check.py [width]
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -54,7 +55,7 @@ def open_page(b, mock, hsh):
     return ctx, pg, pe, dialogs
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     m = copy.deepcopy(base)
     m['rpc']['am_i_admin'] = True
     m['rpc']['admin_wire_counts'] = {'unknown': 2, 'forward': 1, 'failed_check': 0, 'problems': 0, 'ignored': 3, 'working': 1}

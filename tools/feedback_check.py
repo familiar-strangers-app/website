@@ -1,4 +1,5 @@
 # Feedback: members send it from Settings and see "Your feedback"; a one-time notice once Tim reads it; Tim's inbox.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -19,7 +20,7 @@ def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
     if not ok: errs.append(name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m, lang='en'):
         c = b.new_context(viewport={'width':size,'height':900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m))

@@ -3,7 +3,10 @@
 // tools/emails_check.mjs renders them without sending anything.
 
 export const SITE = 'https://familiarstrangers.org';
-export const FUNCTIONS = 'https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1';
+// This project's own address (so staging's emails link to staging), or production's when run
+// outside an edge function, as emails_check.mjs does.
+const PROJECT = (globalThis as any).Deno?.env.get('SUPABASE_URL') ?? 'https://wbxeqxogzdcguwahoqnp.supabase.co';
+export const FUNCTIONS = `${PROJECT}/functions/v1`;
 export const FROM_ADDRESS = 'hello@familiarstrangers.org';
 export const POSTAL = 'Familiar Strangers · 64 Taniwha Street, Auckland, New Zealand';
 

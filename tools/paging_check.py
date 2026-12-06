@@ -1,5 +1,6 @@
 # Contacts, Following and Events load in pages with "Show more"; Contacts has one box for your contacts and other members;
 # Events search goes to the database. Phone size, English, plus Japanese for the button.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -23,7 +24,7 @@ errs = []
 def check(cond, msg):
     if not cond: errs.append(msg)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def open_page(hsh, lang='en'):
         ctx = b.new_context(viewport={'width': 390, 'height': 844})
         m = json.loads(json.dumps(mock)); m['tables']['profiles'][0]['locale'] = lang

@@ -1,9 +1,10 @@
 # The paths that must never fail: RSVPs (double taps, stale page, a dropped save), signed-out links returning after sign-in,
 # removed events, the end-time check, and the card page on a bad connection.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
-now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 iso = lambda d: d.strftime('%Y-%m-%dT%H:%M:%SZ')
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','city':'Auckland','about':{},'locale':'en','interests':[]}
 e1 = {'id':'e1','host_id':'u2','title':'Drinks','starts_at':iso(now + datetime.timedelta(days=2)),'timezone':'Pacific/Auckland','venue':'Bar','city':'Auckland','translations':{},'links':[],'partners':[]}
@@ -17,7 +18,7 @@ def check(name, ok, detail=''):
     print(('ok  ' if ok else 'FAIL'), name, detail)
     if not ok: fails.append(name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m, w=390):
         c = b.new_context(viewport={'width':w,'height':900})
         c.add_init_script('window.__MOCK=' + json.dumps(m))

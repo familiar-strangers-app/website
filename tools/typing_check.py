@@ -1,3 +1,4 @@
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub=open('tools/stub-supabase.js').read()
@@ -5,7 +6,7 @@ me={'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','about':{
 sam={'id':'00000000-0000-4000-8000-000000000002','handle':'sam','first_name':'Sam','last_name':'Rivera'}
 mock={'session':{'user':{'id':'u1'}},'tables':{'profiles':[me,sam],'connections':[{'id':'c1','requester':'u1','addressee':sam['id'],'status':'accepted'}],'conversations':[],'conversation_links':[],'person_follows':[],'met_at':[],'business_members':[],'rsvps':[],'my_log_events':[],'contact_notes':[]},'rpc':{'am_i_admin':True,'events_together':[],'contact_emails':[],'search_all':{}}}
 with sync_playwright() as p:
-    b=p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b=p.chromium.launch(**CHROME)
     ctx=b.new_context(**p.devices['iPhone 13'])
     ctx.add_init_script('window.__MOCK='+json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))

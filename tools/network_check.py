@@ -1,8 +1,9 @@
 # Network page, introductions, business network and follower map, event RSVP chart
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
-now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 iso = lambda d: d.strftime('%Y-%m-%dT%H:%M:%SZ')
 U = lambda n: '00000000-0000-4000-8000-00000000000' + str(n)
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','city':'Auckland','about':{},'locale':'en','interests':[]}
@@ -24,7 +25,7 @@ mock = {'session':{'user':{'id':'u1'}},'tables':{'profiles':[me,sam,ana,lee],'pr
          'event_insights':ins,'can_i_manage_event':True,'introduce':'i3','events_together':[],'member_work':[]}}
 fails = []
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     for w in (390, 1280):
         ctx = b.new_context(viewport={'width':w,'height':900})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock))

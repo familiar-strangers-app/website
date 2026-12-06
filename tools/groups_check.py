@@ -1,5 +1,6 @@
 # Groups (roadmap step 2): filter, select all, add to a group, invite a group to an event,
 # invites under Events, the host's per-person invite list, private tags on a contact, and the group settings.
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -45,7 +46,7 @@ def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + f'{size}: ' + name + ('' if ok else '  ' + str(detail)[:400]))
     if not ok: errs.append(f'{size}: ' + name)
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(m, lang='en'):
         c = b.new_context(viewport={'width':size,'height':900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';')
