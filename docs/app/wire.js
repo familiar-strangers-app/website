@@ -6,8 +6,8 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261206202618';
-import { t, formatDate, locale } from './i18n.js?v=20261206202618';
+import { sb, h, icon, backLink } from './lib.js?v=20261206215353';
+import { t, formatDate, locale } from './i18n.js?v=20261206215353';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -249,10 +249,15 @@ export async function wirePromoView(id, source, share) {
     try { await navigator.clipboard.writeText(url); ctx.flash(t('wire.link_copied')); } catch (e) { window.prompt(t('wire.copy_this'), url); }
   } }, icon('share', 16), h('span', { i18n: 'wire.share' })) : null;
 
+  // W5a: "Is this yours? Claim it" on an unclaimed open promo (shown once wire_promo_sender answers)
+  const claimLink = h('span');
+  if (!p.business && p.audience === 'open') sb.rpc('wire_promo_sender', { p_promo: p.id }).then(({ data }) => {
+    if (data && /^[0-9a-f-]{36}$/i.test(data)) claimLink.replaceChildren(' ', h('a', { href: '#/wire/claim/' + data, i18n: 'wire.claim_it' }));
+  }, () => {});
   ctx.page(h('article', { class: 'card pinned wire wirepromo' }, back,
     band,
     h('div', { class: 'wirepills' }, pillsOf(p)),
-    !p.business ? h('p', { class: 'hint', text: t('wire.unclaimed_note', { name }) }) : null,
+    !p.business ? h('p', { class: 'hint' }, h('span', { text: t('wire.unclaimed_note', { name }) }), claimLink) : null,
     h('h1', { class: 'wiretitle', text: p.title || t('wire.untitled') }),
     p.summary ? h('p', { class: 'wiresummary', text: p.summary }) : null,
     h('div', { class: 'wirebody' }, blocks),

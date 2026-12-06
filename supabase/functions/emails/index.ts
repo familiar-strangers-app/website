@@ -1,8 +1,10 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { inviteEmail, confirmEmail } from './template.ts';
+import { approvalEmail, claimEmail } from './wire_template.ts';
 
 // Runs every minute from pg_cron (job `invite-emails`). Sends invite emails and confirm emails through Resend.
 // The database decides who may be emailed (private.can_email); this only sends what invite_emails_due() hands it.
+// News wire (W5a): the approval email and claim confirm emails, only once WIRE_FROM is set (the wire's own subdomain).
 // Each one is claimed before sending, so two runs never send the same email. A failed send goes back in the queue.
 async function send(key: string, payload: Record<string, unknown>) {
   const res = await fetch('https://api.resend.com/emails', {
@@ -39,5 +41,23 @@ Deno.serve(async (req) => {
     if (sent.ok) { await admin.rpc('confirm_email_sent', { p_token: r.token, p_resend_id: sent.id }); out.confirms++; }
     else { await admin.rpc('confirm_email_retry', { p_token: r.token }); out.confirms_failed++; out.errors.push(sent.error!); }
   }
-  return Response.json(out);
+
+  const wireFrom = Deno.env.get('WIRE_FROM');
+  if (!wireFrom) { (out as Record<string, unknown>).wire = 'WIRE_FROM not set'; return Response.json(out); }
+  const w = { approvals: 0, approvals_failed: 0, claims: 0, claims_failed: 0 };
+  const { data: approvals, error: e3 } = await admin.rpc('wire_approval_emails_due', { lim: 20 });
+  if (e3) out.errors.push('wire approvals: ' + e3.message);
+  for (const r of approvals || []) {
+    const sent = await send(key, approvalEmail(r, wireFrom));
+    if (sent.ok) { await admin.rpc('wire_approval_email_sent', { p_sender: r.sender_id, p_resend_id: sent.id }); w.approvals++; }
+    else { await admin.rpc('wire_approval_email_retry', { p_sender: r.sender_id }); w.approvals_failed++; out.errors.push(sent.error!); }
+  }
+  const { data: claims, error: e4 } = await admin.rpc('wire_claim_emails_due', { lim: 20 });
+  if (e4) out.errors.push('wire claims: ' + e4.message);
+  for (const r of claims || []) {
+    const sent = await send(key, claimEmail(r, wireFrom));
+    if (sent.ok) { await admin.rpc('wire_claim_email_sent', { p_claim: r.claim_id, p_resend_id: sent.id }); w.claims++; }
+    else { await admin.rpc('wire_claim_email_retry', { p_claim: r.claim_id }); w.claims_failed++; out.errors.push(sent.error!); }
+  }
+  return Response.json({ ...out, wire: w });
 });

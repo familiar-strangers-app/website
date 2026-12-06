@@ -3,6 +3,7 @@
 // Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
 import { inviteEmail, confirmEmail, WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
+import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
@@ -59,6 +60,17 @@ check('signature: one of several passes', await verify(secret, id, String(now), 
 check('signature: changed body fails', !(await verify(secret, id, String(now), body + ' ', 'v1,' + sig, now)));
 check('signature: old timestamp fails', !(await verify(secret, id, String(now), body, 'v1,' + sig, now + 600)));
 check('signature: missing fails', !(await verify(secret, id, String(now), body, '', now)));
+
+// News wire (W5a): the approval email and the claim confirm email
+const WF = 'Familiar Strangers <wire@wire.familiarstrangers.org>';
+const ap = approvalEmail({ sender_id: '44444444-4444-4444-8444-444444444444', address: 'news@northside.test', name: 'Northside <Records>', title: 'Night "Bus"', token: 'a'.repeat(64) }, WF);
+check('wire approval: from the wire, replies to support', ap.from === WF && ap.reply_to === 'support@familiarstrangers.org' && ap.to === 'news@northside.test');
+check('wire approval: subject and claim link', ap.subject === 'Your promo is on the News wire' && ap.html.includes('/app/#/wire/claim/44444444-4444-4444-8444-444444444444/' + 'a'.repeat(64)));
+check('wire approval: names escaped, terms and postal address', ap.html.includes('Northside &lt;Records&gt;') && !ap.html.includes('<Records>') && ap.html.includes('sender terms') && ap.html.includes('64 Taniwha Street'));
+const cm = claimEmail({ claim_id: 'c1', address: 'news@northside.test', business: 'DISCO', claimant: 'Sam <b>Rivera</b>', token: 'b'.repeat(64), locale: 'en' }, WF);
+check('wire claim: confirm link and who asked', cm.html.includes('/app/claim.html?t=' + 'b'.repeat(64)) && cm.text.includes('DISCO') && !cm.html.includes('<b>Rivera'), cm.text.slice(0, 200));
+check('wire claim: from the wire, replies to support', cm.from === WF && cm.reply_to === 'support@familiarstrangers.org');
+writeFileSync('/tmp/k/wire_approval_email.html', ap.html); writeFileSync('/tmp/k/wire_claim_email.html', cm.html);
 
 console.log('errors:', JSON.stringify(errs));
 process.exit(errs.length ? 1 : 0);

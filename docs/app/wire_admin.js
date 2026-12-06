@@ -3,9 +3,9 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import { sb, h, backLink } from './lib.js?v=20261206202618';
-import { t, formatDate, locale } from './i18n.js?v=20261206202618';
-import { track } from './activity.js?v=20261206202618';
+import { sb, h, backLink } from './lib.js?v=20261206215353';
+import { t, formatDate, locale } from './i18n.js?v=20261206215353';
+import { track } from './activity.js?v=20261206215353';
 
 let ctx = null;   // { page, fail, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
@@ -59,6 +59,7 @@ export async function wirePenView(tab, before) {
   ctx.page(h('section', { class: 'card pinned wirepen' }, backLink('#/admin', t('nav.admin')),
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
+    h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire/claims' }, h('span', { i18n: 'aclaims.heading' }))),
     autoPublish(counts && counts.auto_publish),
     tabs,
     list.length ? h('ul', { class: 'plain wirelist' }, list.map(row)) : h('p', { class: 'typed', i18n: 'wire.empty_' + tab }),
@@ -211,4 +212,57 @@ export async function wireItemView(id) {
       [...(p.look.colors || []), p.look.button_bg].filter(c => /^#[0-9a-f]{6}$/.test(c || '')).map(c => h('span', { class: 'wireswatch', style: 'background:' + c, title: c })),
       h('span', { class: 'hint', text: [p.look.font, p.look.button_shape ? t('wire.shape_' + p.look.button_shape) : null].filter(Boolean).join(' · ') })) : null,
     h('p', { class: 'btns' }, rawBtn)));
+}
+
+// W5a: Admin → Claims. Claims that need Tim (a domain that doesn't match the business's links, a free mail address,
+// vouching alone, or "ask Familiar Strangers"), with what's known about each, to approve or turn down.
+const CLAIM_TABS = ['needs_admin', 'waiting', 'all'];
+export async function wireClaimsView(tab) {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  tab = CLAIM_TABS.includes(tab) ? tab : 'needs_admin';
+  ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: d, error } = await sb.rpc('admin_wire_claims', { p_status: tab, p_before: null });
+  const back = backLink('#/admin/wire', t('wire.pen'));
+  if (error || !d) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
+  const reload = () => wireClaimsView(tab);
+  const tabs = h('div', { class: 'seg segwrap' }, CLAIM_TABS.map(k => h('a', { class: 'segbtn' + (k === tab ? ' on' : ''), href: '#/admin/wire/claims/' + k },
+    t('aclaims.tab_' + k) + (k === 'all' ? '' : ` (${d[k] ?? 0})`))));
+  const item = c => {
+    const s = c.sender || {}, b = c.business || {}, who = c.claimant || {};
+    const note = h('input', { type: 'text', maxlength: 1000, placeholder: t('aclaims.note_ph'), 'aria-label': t('aclaims.note_ph') });
+    const decide = yes => async ev => {
+      if (!yes && !confirm(t('aclaims.turn_down_confirm'))) return;
+      ev.target.disabled = true;
+      const { error } = await sb.rpc('admin_wire_claim_decide', { p_claim: c.id, p_yes: yes, p_note: note.value.trim() || null });
+      ev.target.disabled = false;
+      if (error) return ctx.fail(error);
+      track('admin_wire_claim', yes ? 'yes' : 'no'); reload();
+    };
+    const open = ['waiting', 'needs_admin'].includes(c.status);
+    const links = Array.isArray(b.links) ? b.links.map(l => l && safeHref(l.url)).filter(Boolean) : [];
+    return h('li', { class: 'wirerow claimrow' },
+      h('p', {}, h('strong', { text: s.name || s.domain || '?' }), ' ', h('code', { text: s.address || '' }), h('span', { class: 'hint', text: ' · ' + when(c.created_at) })),
+      h('div', { class: 'wirepills' },
+        h('span', { class: 'pill wirepill', i18n: 'aclaims.method_' + c.method }),
+        h('span', { class: 'pill wirepill ' + (c.inbox_proven_by ? 'good' : 'warn'), text: c.inbox_proven_by ? t('aclaims.proven_' + c.inbox_proven_by) : t('aclaims.not_proven') }),
+        h('span', { class: 'pill wirepill ' + (c.consent === 'yes' ? 'good' : c.consent === 'no' ? 'bad' : ''), text: c.consent ? t('aclaims.consent_' + c.consent, { name: c.consent_by || '' }) : t('aclaims.consent_none') }),
+        h('span', { class: 'pill wirepill ' + (c.domain_matches ? 'good' : 'warn'), i18n: c.domain_matches ? 'aclaims.domain_match' : 'aclaims.domain_no_match' }),
+        s.free_mail ? h('span', { class: 'pill wirepill warn', i18n: 'aclaims.free_mail' }) : null,
+        open ? null : h('span', { class: 'pill wirepill', i18n: 'aclaims.st_' + c.status })),
+      h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.for' }),
+        h('span', {}, h('a', { href: '#/b/' + b.handle, text: b.name || '?' }), h('span', { class: 'hint', text: ' · ' + t('aclaims.biz_since', { date: day(b.created_at) }) }))),
+      links.length ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.links' }),
+        h('span', {}, links.map((u, i) => [i ? ' · ' : '', h('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow', text: u.replace(/^https?:\/\//, '') })]))) : null,
+      h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.by' }), who.handle ? h('a', { href: '#/m/' + who.handle, text: who.name || '?' }) : h('span', { text: who.name || '?' })),
+      h('p', { class: 'hint', text: t(c.promos === 1 ? 'aclaims.promos_one' : 'aclaims.promos', { count: c.promos || 0 }) }),
+      c.note ? h('blockquote', { class: 'excerpt pre', text: c.note }) : null,
+      c.decided_note ? h('p', { class: 'hint', text: t('aclaims.decided_note', { note: c.decided_note }) }) : null,
+      open ? h('div', { class: 'btns' }, note,
+        h('button', { type: 'button', class: 'btn small', i18n: 'aclaims.approve', onclick: decide(true) }),
+        h('button', { type: 'button', class: 'btn small ghost', i18n: 'aclaims.turn_down', onclick: decide(false) })) : null);
+  };
+  const items = d.items || [];
+  ctx.page(h('section', { class: 'card pinned wirepen' }, back,
+    h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), tabs,
+    items.length ? h('ul', { class: 'plain wirelist' }, items.map(item)) : h('p', { class: 'typed', i18n: 'aclaims.empty_' + tab })));
 }

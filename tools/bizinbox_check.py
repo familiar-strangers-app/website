@@ -1,7 +1,7 @@
 # Business pages and the business inbox (batch C). Uses ui_check's mock (Tim admins DISCO).
 #  - the business page lists the business's public boards under "On the go", and admins get an Inbox link with a count
 #  - the inbox: a mention with who, which board and an excerpt; "not on this board" when you can't open it;
-#    Mark handled and Add note call the database; the handled tab shows who handled it
+#    Done and Add note call the database; the Done tab shows who did it (Open / Done, Tim 6 Dec)
 #  - someone who isn't an admin is sent back to the business page
 # python3 tools/bizinbox_check.py [width]
 from chrome import CHROME
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     pg.screenshot(path=f'/tmp/k/inbox_{W}.png', full_page=True)
     pg.locator('.inboxitem input').fill('Called them back'); pg.locator('.inboxitem button', has_text='Add note').click(); pg.wait_for_timeout(500)
     check('add note calls the database', rpcs(pg, 'business_inbox_note') == [{'p_item': 'i1', 'p_body': 'Called them back'}], rpcs(pg, 'business_inbox_note'))
-    pg.locator('.inboxitem button', has_text='Mark handled').click(); pg.wait_for_timeout(500)
+    pg.locator('.inboxitem button', has_text='Done').click(); pg.wait_for_timeout(500)
     check('mark handled calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i1', 'p_on': True}], rpcs(pg, 'business_inbox_handle'))
     pg.screenshot(path=f'/tmp/k/inbox_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     m2['rpc']['business_inbox'] = {'new': 0, 'handled': 1, 'items': [dict(item, can_open=True, handled_at='2026-12-06T03:00:00Z', handled_by={'name': 'Tim Bern', 'handle': 'timbern'})]}
     ctx, pg, pe = open_page(b, m2, '#/b/disco/inbox')
     check('thread link when you are on the board', pg.locator('main a[href="#/post/po1"]').count() == 1)
-    check('handled by name', 'Handled by Tim Bern' in pg.locator('main').inner_text())
+    check('handled by name', 'Done by Tim Bern' in pg.locator('main').inner_text())
     errs.extend(pe); ctx.close()
 
     # not an admin: back to the business page

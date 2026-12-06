@@ -926,3 +926,26 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wirefilters select.chip.add{min-height:28px;padding:1px 8px}
 .senderrow.static{cursor:default}
 .senderrow.static:hover strong{text-decoration:none}
+/* News wire W5a: sender stats, claiming */
+.statgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin:12px 0}
+.statgrid div{border:1px solid var(--ink);padding:8px 10px}
+.statgrid dt{font-size:12px;color:var(--muted)}
+.statgrid dd{margin:2px 0 0;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums}
+.stattable{border-collapse:collapse;width:100%;font-size:13px;min-width:520px}
+.stattable th[scope=col]{text-align:right;font-weight:500;color:var(--muted);padding:6px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+.stattable th[scope=col]:first-child,.stattable th[scope=row]{text-align:left}
+.stattable th[scope=row]{font-weight:400;padding:7px 6px;border-bottom:1px solid #ddd;vertical-align:top;min-width:150px}
+.stattable td{text-align:right;padding:7px 6px;border-bottom:1px solid #ddd;font-variant-numeric:tabular-nums;vertical-align:top}
+.stattable .statlink{word-break:break-all;font-family:'IBM Plex Mono',monospace;font-size:12px}
+.statpeople li,.statnotes li{border-top:1px solid #ddd;padding:10px 0}
+.statperson{display:flex;gap:10px;align-items:center}
+.statexports{margin-top:20px}
+.claimpromos li,.claimlist li{border-top:1px solid #ddd;padding:8px 0}
+.claimway{align-items:flex-start;margin:8px 0}
+.claimway strong,.claimway .hint{display:block}
+.claimterms{margin:8px 0 12px;font-size:14px}
+.claimterms summary{cursor:pointer;text-decoration:underline}
+.claimterms h3{font-size:14px;margin:12px 0 4px}
+.claimnotus{margin-top:24px;border-top:1px solid #ddd;padding-top:12px}
+.claimrow .kv{margin:4px 0}
+.inboxhead .avatar{vertical-align:middle}

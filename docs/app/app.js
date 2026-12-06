@@ -1,17 +1,18 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206202618';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206202618';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261206202618';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206202618';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206215353';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206215353';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261206215353';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206215353';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206202618';
-import { placePicker } from './places.js?v=20261206202618';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206202618';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261206202618';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206202618';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206202618';
-import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206202618';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261206202618';
-import { businessWireSection } from './wire_biz.js?v=20261206202618';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206215353';
+import { placePicker } from './places.js?v=20261206215353';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206215353';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261206215353';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206215353';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206215353';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView } from './wire_admin.js?v=20261206215353';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261206215353';
+import { businessWireSection } from './wire_biz.js?v=20261206215353';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261206215353';
 
 const app = document.getElementById('app');
 let session = null;
@@ -2963,6 +2964,9 @@ async function businessView(handle, mode) {
   const people = await profilesById((team || []).map(m => m.profile_id));
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
   if (mode === 'inbox') { if (isAdmin) return businessInboxView(b); location.hash = '#/b/' + b.handle; return; }
+  // Sender stats (W5a): the business's team, or an app admin
+  const onTeam = (team || []).some(m => m.profile_id === me.id) || appAdmin();
+  if (mode === 'stats') return route()[3] ? wirePromoStatsView(b, route()[3], onTeam) : wireStatsView(b, onTeam);
   // Its public boards, and (for admins) how many inbox items are waiting
   const [{ data: bizBoards }, { data: inboxInfo }, { data: onWire }] = await Promise.all([
     sb.rpc('business_boards', { p_business: b.id }),
@@ -3100,8 +3104,10 @@ async function businessView(handle, mode) {
       onWire && onWire.count ? h('li', {}, h('a', { class: 'iconlink', href: '#/wire/b/' + b.id }, icon('wire', 16), h('span', { i18n: 'biz.on_wire' })),
         h('span', { class: 'hint', text: ' · ' + t(onWire.count === 1 ? 'biz.wire_month_one' : 'biz.wire_month', { count: onWire.count })
           + (onWire.latest ? ' · ' + t('biz.wire_latest', { title: onWire.latest.title || t('wire.untitled') }) : '') })) : null),
-    isAdmin ? h('p', {}, h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
-      inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null)) : null,
+    isAdmin || onTeam ? h('p', { class: 'btns' },
+      isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
+        inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null) : null,
+      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))) : null,
 
     (offices || []).length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: (offices || []).length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
@@ -3124,44 +3130,85 @@ function tParts(key, vars) {
   return t(key, plain).split(/(\u0000\d+\u0000)/).filter(Boolean).map(x => marks[x] || x);
 }
 
-// A business's inbox (admins only): mentions on boards, later other things sent to the business.
-// Whatever one admin does shows for all of them, with their name and when (Tim, 6 Dec).
-async function businessInboxView(b, status) {
-  status = status || 'new';
+// A business's inbox (admins only): mentions on boards, and from the News wire (W5a) Say more notes and claims.
+// Whatever one admin does shows for all of them, with their name and when (Tim, 6 Dec). Open / Done (Tim, 6 Dec).
+const INBOX_KINDS = ['all', 'wire_note', 'wire_claim', 'board_mention'];
+async function businessInboxView(b, status, kind) {
+  status = status || 'new'; kind = INBOX_KINDS.includes(kind) ? kind : 'all';
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('business_inbox', { p_business: b.id, p_status: status });
+  const { data, error } = await sb.rpc('business_inbox', { p_business: b.id, p_status: status, p_kind: kind });
   if (error) return fail(error);
-  const d = data || {}, items = d.items || [];
-  const again = () => businessInboxView(b, status);
+  const d = data || {}, items = d.items || [], kinds = d.kinds || {};
+  const again = () => businessInboxView(b, status, kind);
   const tabs = h('div', { class: 'seg', role: 'tablist' }, ['new', 'handled'].map(k => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === status),
-    class: 'segbtn' + (k === status ? ' on' : ''), onclick: () => businessInboxView(b, k), text: t('biz.inbox_' + k + '_tab', { count: d[k] || 0 }) })));
-  const card = it => {
-    const who = it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
-    const noteIn = h('input', { type: 'text', maxlength: 2000, placeholder: t('biz.inbox_note_ph'), 'aria-label': t('biz.inbox_note_ph') });
-    return h('article', { class: 'inboxitem' + (it.handled_at ? ' handled' : '') },
-      h('p', { class: 'inboxhead' }, ...tParts('biz.inbox_mention', { name: who, board: it.board_id ? h('a', { href: '#/boards/' + it.board_id, text: it.board || '' }) : (it.board || '') }),
-        h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) })),
-      it.excerpt ? h('blockquote', { class: 'excerpt', text: it.excerpt }) : null,
-      it.can_open ? h('p', {}, h('a', { class: 'iconlink', href: '#/post/' + it.post_id + (it.reply_id ? '/' + it.reply_id : '') }, icon('reply', 16), h('span', { i18n: 'biz.inbox_open' })))
-        : h('p', { class: 'hint', i18n: 'biz.inbox_not_on_board' }),
-      (it.notes || []).length ? h('ul', { class: 'plain inboxnotes' }, it.notes.map(n => h('li', {},
-        h('span', { class: 'hint', text: [n.by, shortWhen(n.created_at)].filter(Boolean).join(' · ') }), h('div', { text: n.body })))) : null,
-      h('form', { class: 'inlineedit inboxadd', onsubmit: async e => {
+    class: 'segbtn' + (k === status ? ' on' : ''), onclick: () => businessInboxView(b, k, kind), text: t('biz.inbox_' + k + '_tab', { count: d[k] || 0 }) })));
+  // Kind chips; the counts are what's still open
+  const chips = h('div', { class: 'chips inboxkinds' }, INBOX_KINDS.map(k => h('button', { type: 'button', class: 'chip' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind),
+    onclick: () => businessInboxView(b, status, k),
+    text: t('biz.inbox_kind_' + k) + (k !== 'all' && kinds[k] ? ' (' + kinds[k] + ')' : '') })));
+  const who = it => it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
+  const person = it => it.from && (it.from.roles || it.from.company || it.from.city)
+    ? h('p', { class: 'hint', text: [it.from.roles, it.from.company, it.from.city].filter(Boolean).join(' · ') }) : null;
+  const notesAndDone = (it, doneBtn) => [
+    (it.notes || []).length ? h('ul', { class: 'plain inboxnotes' }, it.notes.map(n => h('li', {},
+      h('span', { class: 'hint', text: [n.by, shortWhen(n.created_at)].filter(Boolean).join(' · ') }), h('div', { text: n.body })))) : null,
+    (() => { const noteIn = h('input', { type: 'text', maxlength: 2000, placeholder: t('biz.inbox_note_ph'), 'aria-label': t('biz.inbox_note_ph') });
+      return h('form', { class: 'inlineedit inboxadd', onsubmit: async e => {
         e.preventDefault(); const v = noteIn.value.trim(); if (!v) return noteIn.focus();
         const { error } = await sb.rpc('business_inbox_note', { p_item: it.id, p_body: v });
         if (error) return fail(error); track('biz_inbox_note'); again(); } },
-        noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })),
-      it.handled_at
-        ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
-            h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => {
-              const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: false }); if (error) return fail(error); again(); } }))
-        : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small withicon', onclick: async () => {
-            const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: true }); if (error) return fail(error); track('biz_inbox_handled'); again(); } },
-            icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' }))));
-  };
+        noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })); })(),
+    it.handled_at
+      ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
+          h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => {
+            const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: false }); if (error) return fail(error); again(); } }))
+      : doneBtn === false ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
+          const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: true }); if (error) return fail(error); track('biz_inbox_handled', it.kind); again(); } },
+          icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' })))];
+  const when = it => h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) });
+  const mention = it => [
+    h('p', { class: 'inboxhead' }, ...tParts('biz.inbox_mention', { name: who(it), board: it.board_id ? h('a', { href: '#/boards/' + it.board_id, text: it.board || '' }) : (it.board || '') }), when(it)),
+    it.excerpt ? h('blockquote', { class: 'excerpt', text: it.excerpt }) : null,
+    it.can_open ? h('p', {}, h('a', { class: 'iconlink', href: '#/post/' + it.post_id + (it.reply_id ? '/' + it.reply_id : '') }, icon('reply', 16), h('span', { i18n: 'biz.inbox_open' })))
+      : h('p', { class: 'hint', i18n: 'biz.inbox_not_on_board' })];
+  // Say more: the note, which promo (and track), and whether they were into it too
+  const sayMore = it => { const n = it.note || {}, pr = it.promo || {};
+    const promoLink = pr.id ? h('a', { href: '#/b/' + b.handle + '/stats/' + pr.id, text: pr.title || t('wire.untitled') }) : h('span', { text: t('wire.untitled') });
+    return [
+      h('p', { class: 'inboxhead' }, avatar(it.from || {}), ' ', ...tParts('biz.inbox_saymore', { name: who(it), promo: promoLink }), when(it)),
+      person(it),
+      h('div', { class: 'wirepills' },
+        n.track ? h('span', { class: 'pill', text: t('biz.inbox_about_track', { track: n.track_label || t('wire.track_n', { n: n.track }) }) }) : null,
+        n.also_into_it ? h('span', { class: 'pill wirepill good', i18n: 'biz.inbox_also_into' }) : null),
+      n.hidden ? h('p', { class: 'hint', i18n: 'biz.inbox_note_hidden' }) : h('blockquote', { class: 'excerpt pre', text: n.body || it.excerpt || '' })]; };
+  // A claim: someone says the sender's address belongs to this business. Admins answer once; the answer marks it done.
+  const claim = it => { const c = it.claim || {};
+    const open = ['waiting', 'needs_admin'].includes(c.status);
+    const answer = yes => async ev => {
+      if (!yes && !confirm(t('biz.claim_not_ours_confirm'))) return;
+      ev.target.disabled = true;
+      const { data: st, error } = await sb.rpc('wire_claim_answer', { p_claim: c.id, p_yes: yes });
+      if (error) { ev.target.disabled = false; return fail(error); }
+      track('biz_claim_answer', yes ? 'yes' : 'no'); flash(t(st === 'approved' ? 'biz.claim_now_yours' : yes ? 'biz.claim_thanks' : 'biz.claim_refused')); again(); };
+    const state = c.status === 'approved' ? 'biz.claim_state_approved' : c.status === 'turned_down' ? 'biz.claim_state_turned_down' : c.status === 'withdrawn' ? 'biz.claim_state_withdrawn'
+      : c.consent === 'yes' ? (c.inbox_proven ? 'biz.claim_state_with_fs' : 'biz.claim_state_yes_waiting') : 'biz.claim_state_needs_you';
+    return [
+      h('p', { class: 'inboxhead' }, avatar(it.from || {}), ' ', ...tParts('biz.inbox_claim', { name: who(it), address: h('code', { text: c.address || '' }) }), when(it)),
+      person(it),
+      h('p', { text: t(c.promos === 1 ? 'biz.claim_promos_one' : 'biz.claim_promos', { count: c.promos || 0 }) }),
+      h('p', { class: 'status' }, icon(c.inbox_proven ? 'check' : 'bell', 16), h('span', { i18n: c.inbox_proven ? 'biz.claim_confirmed' : 'biz.claim_unconfirmed' })),
+      h('p', { class: 'hint', i18n: state }),
+      open && !c.consent ? [h('p', { class: 'hint', i18n: 'biz.claim_ask' }),
+        h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'biz.claim_yes', onclick: answer(true) }),
+          h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.claim_no', onclick: answer(false) }))] : null]; };
+  const card = it => h('article', { class: 'inboxitem kind-' + it.kind + (it.handled_at ? ' handled' : '') },
+    it.kind === 'wire_note' ? sayMore(it) : it.kind === 'wire_claim' ? claim(it) : mention(it),
+    notesAndDone(it, it.kind === 'wire_claim' && it.claim && !it.claim.consent && ['waiting', 'needs_admin'].includes(it.claim.status) ? false : true));
+  const empty = status === 'new' ? (kind === 'all' ? 'biz.inbox_empty' : 'biz.inbox_empty_kind') : 'biz.inbox_none_handled';
   page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'biz.inbox' }), h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), tabs,
-    items.length ? h('div', { class: 'inboxlist' }, items.map(card)) : h('p', { class: 'typed', i18n: status === 'new' ? 'biz.inbox_empty' : 'biz.inbox_none_handled' })));
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'biz.inbox' }), h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))),
+    h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), tabs, chips,
+    items.length ? h('div', { class: 'inboxlist' }, items.map(card)) : h('p', { class: 'typed', i18n: empty })));
 }
 
 // ---------- admin: the join list ----------
@@ -3799,6 +3846,8 @@ function setNoteCount(n) {
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
 initWireAdmin({ page: (...k) => page(...k), fail, isAdmin: () => isAdmin });
 initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
+initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
+const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
 
 async function render() {
   if (!session && route()[0] === 'help') return route()[1] ? helpArticleView(route()[1], route()[2]) : helpHomeView();
@@ -3821,7 +3870,7 @@ async function render() {
     return sub === 'mod' ? boardModView(arg) : sub === 'edit' ? boardFormView(arg) : sub === 'members' ? boardMembersView(arg) : sub === 'new' ? boardNewPostView(arg) : boardView(arg, sub); }
   if (r === 'post' && arg) return boardPostView(arg, route()[2]);
   if (r === 'notes') return notesView();
-  if (r === 'wire') return arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
+  if (r === 'wire') return arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();
@@ -3834,7 +3883,7 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
   if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });
