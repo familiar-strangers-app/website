@@ -6,14 +6,18 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261207092935';
-import { t, formatDate, locale } from './i18n.js?v=20261207092935';
+import { sb, h, icon, backLink } from './lib.js?v=20261207100545';
+import { t, formatDate, locale } from './i18n.js?v=20261207100545';
+import { mediaUrl } from './media.js?v=20261207100545';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
 
 const cfg = window.FS_CONFIG || {};
 const imgUrl = p => p && /^img\/[0-9a-f-]{36}\.webp$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/wire/' + p : null;
+// W5b: a builder promo's pictures are the business's own uploads, in the media bucket (b/<business>/<file>)
+const bizImgUrl = p => typeof p === 'string' && p.startsWith('b/') ? mediaUrl(p) : null;
+const coverUrl = c => c ? (c.path ? imgUrl(c.path) : bizImgUrl(c.media)) : null;
 const safeHref = u => typeof u === 'string' && /^(https?:|mailto:)/i.test(u) ? u : null;
 const SOURCES = ['issue', 'feed', 'business', 'search', 'link'];
 const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -56,7 +60,7 @@ function onColour(hex) {
 const colourOf = p => { const c = p.look && Array.isArray(p.look.colors) ? p.look.colors[0] : null; return onColour(c) ? '#' + c.replace('#', '') : null; };
 
 function card(c, source, opts) {
-  const cover = c.cover && imgUrl(c.cover.path);
+  const cover = coverUrl(c.cover);
   return h('li', { class: 'wirecard' + (opts && opts.big ? ' big' : '') },
     h('a', { href: '#/wire/p/' + c.id + '/' + source },
       opts && opts.label ? h('p', { class: 'wirekicker', text: opts.label }) : null,
@@ -164,7 +168,7 @@ function blockView(b, p, n, ev) {
     case 'text': return h('p', { class: 'wiretext' + (b.list ? ' list' : '') }, runsOf(b.runs, u => ev('clicked', u)));
     case 'quote': return h('blockquote', { class: 'wirequote' }, runsOf(b.runs, u => ev('clicked', u)));
     case 'divider': return h('hr');
-    case 'image': { const u = img(b.img); if (!u) return null; const im = h('img', { class: 'wireimg', src: u, alt: b.alt || '', loading: 'lazy' });
+    case 'image': { const u = b.path ? bizImgUrl(b.path) : img(b.img); if (!u) return null; const im = h('img', { class: 'wireimg', src: u, alt: b.alt || '', loading: 'lazy' });
       return safeHref(b.href) ? link(b.href, 'wireimglink', im, 'clicked', b.href) : im; }
     case 'button': return safeHref(b.href) ? h('p', {}, link(b.href, 'btn small ghost', b.label || b.href, 'clicked', b.href)) : null;
     case 'video': { const u = b.img !== undefined ? img(b.img) : null; if (!safeHref(b.url)) return null;
@@ -181,6 +185,23 @@ function blockView(b, p, n, ev) {
   }
 }
 
+// The promo's blocks as members see them; the editor's Preview uses it too (ev records nothing there)
+export function promoBlocks(p, ev) {
+  let n = 0;
+  return (p.blocks || []).map(b => blockView(b, p, b.type === 'track' ? ++n : n, ev || (() => {})));
+}
+export { colourOf, onColour };
+
+// "This promo isn't available": a limited promo names its sender (never its title or groups); anything else just says so
+async function unavailable(id, back) {
+  const { data: u } = await rpc('wire_promo_unavailable', { p_id: id });
+  const biz = u && u.limited && u.business;
+  ctx.page(h('section', { class: 'card pinned wire wiregone' }, back, h('h1', { i18n: 'wire.gone_heading' }),
+    h('p', { i18n: biz ? 'wire.gone_limited' : 'wire.gone' }),
+    h('p', { class: 'actions' }, biz && biz.handle ? h('a', { class: 'btn', href: '#/b/' + biz.handle, text: t('wire.see_biz', { name: biz.name }) }) : null,
+      h('a', { class: 'btn ghost', href: '#/wire', i18n: 'wire.back_to_wire' }))));
+}
+
 export async function wirePromoView(id, source, share) {
   if (!/^[0-9a-f-]{36}$/i.test(id || '')) { location.hash = '#/wire'; return; }
   const src = SOURCES.includes(source) ? source : 'feed';
@@ -189,10 +210,9 @@ export async function wirePromoView(id, source, share) {
   const { data: p, error } = await rpc('wire_promo', { p_id: id, p_source: src, p_share: code });
   const back = src === 'issue' ? backLink('#/wire', t('wire.my_issue')) : backLink('#/wire/everything', t('wire.everything'));
   if (error) return ctx.page(h('section', { class: 'card pinned wire' }, back, h('p', { class: 'typed', i18n: 'wire.load_failed' })));
-  if (!p) return ctx.page(h('section', { class: 'card pinned wire' }, back, h('h1', { i18n: 'wire.gone_heading' }), h('p', { i18n: 'wire.gone' })));
+  if (!p) return unavailable(id, back);
   const ev = (kind, ref) => record(p.id, kind, ref, src);
-  let n = 0;
-  const blocks = (p.blocks || []).map(b => blockView(b, p, b.type === 'track' ? ++n : n, ev));
+  const blocks = promoBlocks(p, ev);
   const tracks = (p.blocks || []).filter(b => b.type === 'track').map((b, k) => ({ n: k + 1, label: b.label || t('wire.track_n', { n: k + 1 }) }));
   const bg = colourOf(p), fg = bg ? onColour(bg) : null;
   const name = senderOf(p);
@@ -262,6 +282,6 @@ export async function wirePromoView(id, source, share) {
     p.summary ? h('p', { class: 'wiresummary', text: p.summary }) : null,
     h('div', { class: 'wirebody' }, blocks),
     p.also_from && p.also_from.length ? h('p', { class: 'hint', text: t('wire.also_from', { names: p.also_from.join(', ') }) }) : null,
-    h('div', { class: 'wireactions' }, into, notfor, sayBtn, shareBtn),
+    h('div', { class: 'wireactions' }, into, notfor, sayBtn, shareBtn || h('span', { class: 'pill wirenoshare', i18n: 'wire.not_for_sharing' })),
     sayBox));
 }
