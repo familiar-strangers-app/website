@@ -18,6 +18,9 @@
     var card = uuid.test(params.get('k') || '') ? params.get('k') : null;
     var tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
     var ev = uuid.test(params.get('e') || '') ? params.get('e') : null;
+    // The News wire: the sender and promo a visitor came from (the claim page's "Create your profile" link).
+    var ws = uuid.test(params.get('ws') || '') ? params.get('ws') : null;
+    var wp = ws && uuid.test(params.get('wp') || '') ? params.get('wp') : null;
 
     var stored = JSON.parse(localStorage.getItem(KEY) || 'null');
     if (!stored) {
@@ -35,6 +38,10 @@
     }
     if (card || ev) {
       stored.card = card; stored.tag = card ? tag : null; stored.event = ev;
+      localStorage.setItem(KEY, JSON.stringify(stored));
+    }
+    if (ws) {
+      stored.wire_sender = ws; stored.wire_promo = wp;
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
     window.FS_FIRST_TOUCH = stored;

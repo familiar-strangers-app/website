@@ -1,8 +1,8 @@
 // The activity log: visits, the pages opened in them, and what members did. Nobody sees it but Tim's stats.
 // Entries wait in a short queue and go to the database in batches, so tracking never slows the app or blocks a save.
 // Never records which member's page someone looked at, or what they searched for.
-import { sb } from './lib.js?v=20261206223925';
-import { locale } from './i18n.js?v=20261206223925';
+import { sb } from './lib.js?v=20261207092935';
+import { locale } from './i18n.js?v=20261207092935';
 
 const IDLE = 30 * 60e3;   // a visit ends after 30 minutes with nothing happening
 let on = false, queue = [], timer = null, visit = null;

@@ -192,7 +192,7 @@ with sync_playwright() as p:
     ctx, pg, pe, dl = open_page(b, ms2, f'claim.html?s={S1}&k={TOKEN}')
     txt = pg.locator('main').inner_text()
     check('sender link, signed out: name, address, promos, sign in', 'Claim Northside Records' in txt and 'news@northside.test' in txt and 'Night Bus' in txt and 'Low Tide' in txt
-          and '2 promos waiting' in txt.lower() and 'Sign in to claim' in txt, txt[:500])
+          and '2 promos waiting' in txt.lower() and 'Sign in to claim' in txt and 'Create your profile' in txt, txt[:500])
     check('the page asks with the code', rpcs(pg, 'wire_claim_preview') == [{'p_sender': S1, 'p_token': TOKEN}])
     check('sender page fits the screen', nowide(pg))
     pg.screenshot(path=f'/tmp/k/w5senderlink_{W}.png', full_page=True)
@@ -204,6 +204,16 @@ with sync_playwright() as p:
     ret = pg.evaluate("JSON.parse(localStorage.getItem('fs_return') || 'null')")
     check('Sign in keeps the way back to the claim page', (ret or {}).get('to') == f'#/wire/claim/{S1}/{TOKEN}' or '/wire/claim/' in pg.url, [ret, pg.url])
     errs.extend(pe); ctx.close()
+    # Create your profile carries the sender and the newest promo to the join form, which remembers them
+    ms4 = copy.deepcopy(ms2); ms4['rpc']['wire_claim_preview'] = dict(prev, promos=[dict(p, id=P1) for p in prev['promos']])
+    ctx, pg, pe, dl = open_page(b, ms4, f'claim.html?s={S1}&k={TOKEN}')
+    href = pg.locator('main a', has_text='Create your profile').get_attribute('href')
+    check('Create your profile carries the sender and promo', href == f'../join.html?ws={S1}&wp={P1}', href)
+    errs.extend(pe)
+    pg.goto(f'http://localhost:8791/join.html?ws={S1}&wp={P1}'); pg.wait_for_timeout(500)
+    touch = pg.evaluate("JSON.parse(localStorage.getItem('fs_first_touch') || 'null')") or {}
+    check('the join form remembers the News wire', touch.get('wire_sender') == S1 and touch.get('wire_promo') == P1, touch)
+    ctx.close()
     ms3 = copy.deepcopy(ms2); ms3['rpc']['wire_claim_preview'] = None
     ctx, pg, pe, dl = open_page(b, ms3, f'claim.html?s={S1}&k={TOKEN}')
     check('sender link, expired: says so', "This link doesn't work" in pg.locator('main').inner_text() and 'lasts 30 days' in pg.locator('main').inner_text())
