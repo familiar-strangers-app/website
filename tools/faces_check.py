@@ -1,4 +1,5 @@
 # Work emails and card faces: switch faces, QR link carries the face, add a work email with a new business
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -8,7 +9,7 @@ w1 = {'id':'00000000-0000-4000-8000-0000000000a1','profile_id':'u1','email':'tim
 mock = {'session':{'user':{'id':'u1'}},'tables':{'profiles':[me],'profile_private':[{'id':'u1','channels':{},'card_shows':{'work_email':True}}],'work_emails':[w1],'businesses':[koze],'business_members':[]},
   'rpc':{'am_i_admin':True,'my_card_token':'00000000-0000-4000-8000-00000000000f','my_signup':None}}
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     ctx = b.new_context(viewport={'width':390,'height':900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))

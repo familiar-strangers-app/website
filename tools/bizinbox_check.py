@@ -4,6 +4,7 @@
 #    Mark handled and Add note call the database; the handled tab shows who handled it
 #  - someone who isn't an admin is sent back to the business page
 # python3 tools/bizinbox_check.py [width]
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -29,7 +30,7 @@ def open_page(b, mock, hsh):
     return ctx, pg, pe
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     m = copy.deepcopy(base)
     m['rpc']['business_boards'] = [{'id': 'bd2', 'name': 'DISCO sync desk', 'description': '', 'members': 12, 'member': False, 'tags': []}]
     m['rpc']['business_inbox'] = {'new': 1, 'handled': 0, 'items': [item]}

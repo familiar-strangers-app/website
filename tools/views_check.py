@@ -1,8 +1,9 @@
 # Calendar, map and timeline views; contacts' dates; birthday on the profile
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
-now = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+now = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 iso = lambda d: d.strftime('%Y-%m-%dT%H:%M:%SZ')
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','city':'Auckland','about':{},'locale':'en','interests':[]}
 fs = {'id':'00000000-0000-4000-8000-0000000000b1','name':'Familiar Strangers','handle':'familiarstrangers','parent_id':None,'links':[]}
@@ -14,7 +15,7 @@ mock = {'session':{'user':{'id':'u1'}},'tables':{'profiles':[me],'profile_privat
   'events':[e1, e0],'rsvps':[{'event_id':'e0','profile_id':'u1','status':'going'}],'event_organizers':[],'my_log_events':[],'connections':[],'contact_notes':[],'offline_contacts':[],'met_at':[]},
   'rpc':{'am_i_admin':True,'business_follower_count':0,'my_contact_dates':dates,'contact_emails':[]}}
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     ctx = b.new_context(viewport={'width':390,'height':900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))

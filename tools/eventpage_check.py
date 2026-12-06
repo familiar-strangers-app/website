@@ -1,5 +1,6 @@
 # The public event page (/app/event.html?id=), the redirects into and out of it, and the Look section of the event form.
 # Usage: python3 tools/eventpage_check.py   (needs the local server from check.sh on :8791)
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -19,7 +20,7 @@ def check(name, ok, detail=''):
     if not ok: fails.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def ctx_for(w, mock, rpc_fail=0):
         ctx = b.new_context(viewport={'width': w, 'height': 900}, accept_downloads=True)
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else ''))

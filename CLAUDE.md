@@ -33,17 +33,20 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 5. **Words:**
    - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
    - Tone is plain, relaxed and direct, not salesy. Use sentence case for headings.
-6. **Pushing:** push to `main` when Tim asks to build or publish. He wants every change tested first.
+6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request; Tim reads and merges it, and the merge is what goes live. Open the PR when Tim asks to build or publish, and only after every test passes.
 
 ## Working fast without breaking things
 Agreed with Tim, Dec 2026, while there are few members:
 - **Database changes are live the moment they're applied,** so each one still gets a rolled-back test first (`do $wrap$ … raise exception 'TEST …' $wrap$`). Never skip this.
+  - The test lives beside the migration: `tools/rollback_tests/<name>_checks.sql`, built into one block by `python3 tools/rollback_tests/build.py <name>`.
+  - **Staging first:** once the staging branch exists (its ref is on the status board), a migration is applied there, tested for real, and only then applied to production. Staging is seeded by `supabase/seed/staging.sql`; the smoke test there runs as the seed admin: `python3 tools/smoke.py 5eed0000-0000-4000-8000-000000000001 | python3 tools/smoke_compact.py`.
+  - **Scheduled jobs never name a project's address.** pg_cron jobs call edge functions through `private.call_edge('<function>')`, which reads this project's address from the vault secret `project_url` (set by hand on each project, never in a migration). A new function called by a job must be added to `call_edge`'s list. Only production (`private.is_production()`) starts GitHub workflows.
 - **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching (`python3 tools/<name>_check.py`); run `stamp.py`, the full `check.sh` and the smoke test once, just before the push.
-- **One push per batch,** with one changelog entry.
+- **One pull request per batch,** with one changelog entry.
 - **Support pages wait for step 5 (decided 5 Dec, before launch):** during the core roadmap steps, don't update the support center per batch. Instead each changelog entry's "built" section lists what changed for members, in a few lines. Step 5 ("Ready for the first wave") does one support center pass from those notes, alongside the help pictures and the translator check, with one `help_sync` run.
 - **One migration per batch where possible:** show Tim the rolled-back test and the migration together so he approves once.
 - **Member roles and boards v1 ship as one batch (decided 5 Dec):** build roles first inside it, since boards depends on them.
-- **After a push,** check the live check's file and database steps, then carry on. The browser step takes about 14 minutes, so don't wait on it; look at the result later, and Tim gets an email if it fails.
+- **After a merge,** check the live check's file and database steps, then carry on. The browser step takes about 14 minutes, so don't wait on it; look at the result later, and Tim gets an email if it fails.
 - **Testing as a stranger in SQL:** clear the claims first (`set_config('request.jwt.claims', '{"role":"anon"}', true)` then `set local role anon`). `set local role anon` alone still leaves `auth.uid()` as whoever was set before.
 - **Grants:** some tables had table-wide grants from before the column-grant rule (anon SELECT on `events` and authenticated UPDATE on `businesses` were swapped for column lists in Dec 2026). A column `revoke` does nothing while a table-wide grant exists, so check `information_schema.role_table_grants` first.
 - Ask Tim before building only when a choice is his to make (wording he'll see, privacy, what members can do). Pick sensible defaults for the rest and list them in the changelog's "Decided".
@@ -61,17 +64,17 @@ The background doc, changelog, wireframes and public support center live in Tim'
   - `card.js` is the public card page.
   - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).
 - `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
-- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
+- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests. They run on Linux and on Tim's Mac: `tools/chrome.py` picks the browser, and keep the shell scripts to what macOS's tools support (no `xargs -d`, no `sed -i` without a suffix). On the Mac, Node 22 and `gh` are in `~/.local/bin`; the screen tests use port 8791, so don't start a second server on it while `check.sh` runs.
 
 ## Roadmap
 What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with the notes below, which keep the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
 
-**Other chats:** product (roadmap), backend, and design and front end work in parallel. One roadmap (the vault's `App/Roadmap.md`, mirrored in `claude/roadmap.md`) and one status board (the Claude project doc `claude/status.md`) are the shared truth.
+**Other sessions:** Claude Code sessions build; Claude chats in the "Familiar Strangers App" project do product (the roadmap) and design (the canvases). One roadmap (the vault's `App/Roadmap.md`, mirrored in the project's `claude/roadmap.md`) and one status board (the vault's `App/Status.md`) are the shared truth. The vault is private and this repo is public, so security details go on the board or in the changelog, never here.
 - Read the status board at the start of a session, before starting a roadmap step and before every push.
-- **Decisions:** when Tim decides something in your chat, put it on the status board in the same turn, before carrying on. A decision only in one chat doesn't count.
+- **Decisions:** when Tim decides something in your session, put it on the status board in the same turn, before carrying on. A decision only in one session doesn't count.
 - **Pushes:** before pushing, pull and read the board; right after, post the commit hash and what went out in your section.
 - **Database changes:** post each applied migration in your section straight away. The database is shared and live.
-- **Who edits what:** backend owns `docs/app/app.js` and the other app modules, `supabase/` and `tools/` while it builds groups, roles and boards. Design works on the `launch-site` branch and the canvases. Anything outside your patch: ask on the board first.
+- **Who edits what:** the backend owns `docs/app/`, `supabase/` and `tools/`. Design works on the `launch-site` branch and the canvases. If two Claude Code sessions build at once, each works on its own branch in its own git worktree, and Tim merges. Anything outside your patch: ask on the board first.
 
 ## Known next steps (as of Dec 2026)
 - **Done:**

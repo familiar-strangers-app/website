@@ -5,6 +5,7 @@
 #  - Admin → Blocked addresses: partly hidden addresses, why and when, Clear by key
 #  - #/settings/emails lands on the section (the signed-out page links there)
 # python3 tools/hearfrom_check.py [width]
+from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -27,7 +28,7 @@ def check(name, ok, info=''):
     if not ok: errs.append(name)
 
 with sync_playwright() as p:
-    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    b = p.chromium.launch(**CHROME)
     def open_page(m, hsh):
         ctx = b.new_context(viewport={'width': W, 'height': 900})
         ctx.add_init_script('window.__MOCK=' + json.dumps(m))
