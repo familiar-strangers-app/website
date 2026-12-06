@@ -21,7 +21,7 @@ export type Approval = { sender_id: string; address: string; name: string | null
 export function approvalEmail(r: Approval, from: string) {
   const name = plain(r.name) || 'there', title = plain(r.title) || 'Your promo';
   const biz = plain(r.name) || 'your business';
-  const link = `${SITE}/app/#/wire/claim/${r.sender_id}/${r.token}`;
+  const link = `${SITE}/app/claim.html?s=${r.sender_id}&k=${r.token}`;
   const subject = 'Your promo is on the News wire';
   const lines = [
     `Hi ${name},`,

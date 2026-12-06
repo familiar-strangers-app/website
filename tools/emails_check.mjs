@@ -65,7 +65,8 @@ check('signature: missing fails', !(await verify(secret, id, String(now), body, 
 const WF = 'Familiar Strangers <wire@wire.familiarstrangers.org>';
 const ap = approvalEmail({ sender_id: '44444444-4444-4444-8444-444444444444', address: 'news@northside.test', name: 'Northside <Records>', title: 'Night "Bus"', token: 'a'.repeat(64) }, WF);
 check('wire approval: from the wire, replies to support', ap.from === WF && ap.reply_to === 'support@familiarstrangers.org' && ap.to === 'news@northside.test');
-check('wire approval: subject and claim link', ap.subject === 'Your promo is on the News wire' && ap.html.includes('/app/#/wire/claim/44444444-4444-4444-8444-444444444444/' + 'a'.repeat(64)));
+check('wire approval: subject and claim link', ap.subject === 'Your promo is on the News wire' && ap.html.includes('/app/claim.html?s=44444444-4444-4444-8444-444444444444&amp;k=' + 'a'.repeat(64))
+  && ap.text.includes('/app/claim.html?s=44444444-4444-4444-8444-444444444444&k=' + 'a'.repeat(64)));
 check('wire approval: names escaped, terms and postal address', ap.html.includes('Northside &lt;Records&gt;') && !ap.html.includes('<Records>') && ap.html.includes('sender terms') && ap.html.includes('64 Taniwha Street'));
 const cm = claimEmail({ claim_id: 'c1', address: 'news@northside.test', business: 'DISCO', claimant: 'Sam <b>Rivera</b>', token: 'b'.repeat(64), locale: 'en' }, WF);
 check('wire claim: confirm link and who asked', cm.html.includes('/app/claim.html?t=' + 'b'.repeat(64)) && cm.text.includes('DISCO') && !cm.html.includes('<b>Rivera'), cm.text.slice(0, 200));

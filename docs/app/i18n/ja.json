@@ -1782,5 +1782,10 @@
  "aclaims.by": "申請者",
  "aclaims.promos_one": "1件のプロモが移ります。",
  "aclaims.promos": "{count}件のプロモが移ります。",
- "aclaims.decided_note": "メモ：{note}"
+ "aclaims.decided_note": "メモ：{note}",
+ "claimpage.sender_dead": "有効期限が切れたか、すでに使われています。メールのリンクの有効期限は30日です。そのメールに返信してもらえれば対応します。",
+ "claimpage.sender_claimed": "これらのプロモはすでにFamiliar Strangersのビジネスのものです。",
+ "claimpage.sender_signin": "申請するには、Familiar Strangersにサインインしてください。終わったらここに戻ります。まだメンバーでない場合は、リストに登録してください。参加できたら、メールのリンクをもう一度開いてください。",
+ "claimpage.sender_signin_btn": "サインインして申請",
+ "claimpage.sender_join_btn": "リストに登録"
 }

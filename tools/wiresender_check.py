@@ -10,6 +10,8 @@
 #  - Admin → Claims lists claims with their checks; Approve calls admin_wire_claim_decide
 #  - claim.html (signed out): nothing happens until Confirm; then it says what happened; a bad link says so
 #  - an unclaimed promo links to its claim page
+#  - claim.html?s=&k= (the approval email): signed out it shows the promos, Sign in keeps the way back to the claim
+#    page, "This isn't us" works without an account; signed in it goes straight to the claim page; a dead link says so
 # python3 tools/wiresender_check.py [width]
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
@@ -181,5 +183,36 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     ctx, pg, pe, dl = open_page(b, ms, 'claim.html?t=nope')
     check('a bad link says so', "This link doesn't work" in pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+
+    # claim.html?s=&k=, the approval email's link
+    prev = {'id': S1, 'name': 'Northside Records', 'domain': 'northside.test', 'address': 'news@northside.test', 'claimed': False,
+            'promos': [{'title': 'Night Bus', 'published_at': '2026-12-04T03:00:00Z'}, {'title': 'Low Tide', 'published_at': '2026-12-01T03:00:00Z'}]}
+    ms2 = copy.deepcopy(ms); ms2['rpc'].update({'wire_claim_preview': prev, 'wire_claim_not_us': True})
+    ctx, pg, pe, dl = open_page(b, ms2, f'claim.html?s={S1}&k={TOKEN}')
+    txt = pg.locator('main').inner_text()
+    check('sender link, signed out: name, address, promos, sign in', 'Claim Northside Records' in txt and 'news@northside.test' in txt and 'Night Bus' in txt and 'Low Tide' in txt
+          and '2 promos waiting' in txt.lower() and 'Sign in to claim' in txt, txt[:500])
+    check('the page asks with the code', rpcs(pg, 'wire_claim_preview') == [{'p_sender': S1, 'p_token': TOKEN}])
+    check('sender page fits the screen', nowide(pg))
+    pg.screenshot(path=f'/tmp/k/w5senderlink_{W}.png', full_page=True)
+    pg.locator('.claimnotus button').click(); pg.wait_for_timeout(500)
+    check("This isn't us works signed out", rpcs(pg, 'wire_claim_not_us') == [{'p_sender': S1, 'p_token': TOKEN}] and 'Taken down' in pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe, dl = open_page(b, ms2, f'claim.html?s={S1}&k={TOKEN}')
+    pg.locator('main button', has_text='Sign in to claim').click(); pg.wait_for_timeout(800)
+    ret = pg.evaluate("JSON.parse(localStorage.getItem('fs_return') || 'null')")
+    check('Sign in keeps the way back to the claim page', (ret or {}).get('to') == f'#/wire/claim/{S1}/{TOKEN}' or '/wire/claim/' in pg.url, [ret, pg.url])
+    errs.extend(pe); ctx.close()
+    ms3 = copy.deepcopy(ms2); ms3['rpc']['wire_claim_preview'] = None
+    ctx, pg, pe, dl = open_page(b, ms3, f'claim.html?s={S1}&k={TOKEN}')
+    check('sender link, expired: says so', "This link doesn't work" in pg.locator('main').inner_text() and 'lasts 30 days' in pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe, dl = open_page(b, ms2, f'claim.html?s={S1}&k=short')
+    check('sender link, broken code: says so without asking', "This link doesn't work" in pg.locator('main').inner_text() and not rpcs(pg, 'wire_claim_preview'))
+    errs.extend(pe); ctx.close()
+    m7 = copy.deepcopy(m4)
+    ctx, pg, pe, dl = open_page(b, m7, f'claim.html?s={S1}&k={TOKEN}')
+    check('sender link, signed in: straight to the claim page', f'#/wire/claim/{S1}/{TOKEN}' in pg.url and 'Claim Northside Records' in pg.locator('main').inner_text(), pg.url)
     errs.extend(pe); ctx.close()
 print('errors:', errs)

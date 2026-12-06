@@ -1782,5 +1782,10 @@
  "aclaims.by": "Reclamado por",
  "aclaims.promos_one": "1 promo pasaría.",
  "aclaims.promos": "{count} promos pasarían.",
- "aclaims.decided_note": "Nota: {note}"
+ "aclaims.decided_note": "Nota: {note}",
+ "claimpage.sender_dead": "Venció o ya se usó. El enlace de nuestro correo dura 30 días. Responde a ese correo y lo resolvemos.",
+ "claimpage.sender_claimed": "Estas promos ya pertenecen a un negocio en Familiar Strangers.",
+ "claimpage.sender_signin": "Para reclamarlas, inicia sesión en Familiar Strangers y te traemos de vuelta aquí. ¿Aún no eres miembro? Únete a la lista y, cuando entres, abre otra vez el enlace de nuestro correo.",
+ "claimpage.sender_signin_btn": "Inicia sesión para reclamar",
+ "claimpage.sender_join_btn": "Únete a la lista"
 }
