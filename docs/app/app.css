@@ -884,3 +884,37 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wireaddr{font-size:13px;overflow-wrap:anywhere}
 .wireaddnew{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-top:8px}
 .wireaddnew select{width:auto;max-width:100%}
+/* News wire, W3: reading (canvas artboards 1–7) */
+.wire .wirelist{margin:12px 0}
+.wirecard{border-top:1px solid #e4e4e4;padding:14px 0}
+.wirecard a{display:block;text-decoration:none;color:inherit}
+.wirecard a:hover .wiretitle{text-decoration:underline}
+.wirecard .wiretitle{display:block;font-size:17px;margin:2px 0}
+.wirecard.big .wiretitle{font-size:22px}
+.wirecard .hint{margin:4px 0 0}
+.wirecover{display:block;width:100%;height:auto;max-height:420px;object-fit:cover;border:2px solid var(--ink);margin:6px 0}
+.wirekicker{margin:0;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.wirenew{background:var(--pink);border-color:var(--ink)}
+.wireolder{margin-top:16px}
+.wireempty{border:2px dashed var(--ink);padding:16px;margin:12px 0}
+.wireempty h2{margin-top:0}
+.wireband{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;border:2px solid var(--ink);font-weight:700}
+.wireband a{text-decoration:none}
+.wireband a:hover{text-decoration:underline}
+.wirewhen{font-weight:400;font-size:13px}
+.wirepromo .wiretitle{margin:8px 0 4px;overflow-wrap:anywhere}
+.wirebody{overflow-wrap:anywhere;margin:12px 0}
+.wirebody p{margin:0 0 12px}
+.wireimg{display:block;max-width:100%;height:auto;margin:0 0 12px}
+.wiretrack{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #e4e4e4;padding:10px 0}
+.wiretrackn{font-variant-numeric:tabular-nums;color:var(--muted);min-width:1.2em}
+.wiretrackbtns{display:flex;gap:6px;margin-left:auto}
+.wiretrackbtns .btn{display:inline-flex;align-items:center;gap:6px}
+.wireactions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 8px;padding-top:12px;border-top:2px solid var(--ink)}
+.wireactions .iconbtn{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 10px;margin-left:auto}
+.wirereact[aria-pressed=true]{background:var(--ink);color:#fff}
+.wiresay{border:2px solid var(--ink);padding:12px 14px;margin:8px 0}
+.wiresay h2{margin-top:0}
+.wiresay textarea,.wiresay select{width:100%;box-sizing:border-box;margin-bottom:10px}
+.wirecheck{display:flex;align-items:center;gap:8px;margin:4px 0}
+.wirecheck input{width:20px;height:20px;flex:none}
