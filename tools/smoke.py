@@ -44,7 +44,7 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
         for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE' if m.group(2) == 'update' else 'INSERT'), set()).add(k)
         if m.group(2) == 'upsert':
             for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE'), set()).add(k)
-for m in re.finditer(r"\.rpc\('(\w+)'", src): rpcs.add(m.group(1))
+for m in re.finditer(r"\brpc\('(\w+)'", src): rpcs.add(m.group(1))   # sb.rpc('…') and the modules' retrying rpc('…') helpers
 # saves the parser can't see because the row is built first
 EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
          ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
