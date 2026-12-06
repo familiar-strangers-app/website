@@ -7,8 +7,11 @@
 --   A limited promo reaches only its groups. Members never see the route.
 -- * "Reached" means shown (in the issue, the feed, the business page or a shared link): wire_reach, one row per
 --   promo and member, written the first time it's shown.
--- * The weekly issue is worked out the first time a member opens that week, then kept (wire_issue_items), so it
---   doesn't reshuffle. Weeks start on Monday (UTC) until Tim picks the issue day.
+-- * The weekly issue comes out Monday at 6 am in the member's own time zone (design answer, 6 Dec) and holds what
+--   was published in the 7 days before. It's worked out the first time the member opens it, then kept
+--   (wire_issue_items), so it doesn't reshuffle. The time zone is profiles.timezone, set by the app through
+--   set_my_timezone(); with none set, Pacific/Auckland. My issue's cover is the promo in it the most people were
+--   into (ties: the earlier one). Everything's cover is Tim's weekly pick, in W5.
 -- * Download links leave the database only for members allowed them (private.wire_view): the business's
 --   "Send download links to the network" switch, the promo's download groups, the business's own team, admins.
 --   Everyone else gets the streaming link; download-only buttons and links are left out.
@@ -94,6 +97,25 @@ alter table public.wire_events enable row level security;
 alter table public.wire_reactions enable row level security;
 alter table public.wire_notes enable row level security;
 revoke all on public.wire_reach, public.wire_issue_items, public.wire_shares, public.wire_events, public.wire_reactions, public.wire_notes from anon, authenticated;
+
+-- The member's time zone, for the Monday issue. Not readable by other members; set only through set_my_timezone().
+alter table public.profiles add column if not exists timezone text;
+
+create or replace function public.set_my_timezone(p_tz text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare uid uuid := (select auth.uid());
+begin
+  if uid is null then raise exception 'not signed in'; end if;
+  if p_tz is null or not exists (select 1 from pg_catalog.pg_timezone_names where name = p_tz) then raise exception 'unknown time zone'; end if;
+  update public.profiles set timezone = p_tz where id = uid and timezone is distinct from p_tz;
+end $$;
+
+-- When the issue showing at p_at came out for this member: the last Monday 6 am in their time zone.
+create or replace function private.wire_issue_start(p_viewer uuid, p_at timestamptz default now()) returns timestamptz
+language sql stable security definer set search_path = '' as $$
+  with z as (select coalesce((select timezone from public.profiles where id = p_viewer), 'Pacific/Auckland') as tz)
+  select ((date_trunc('week', (p_at at time zone z.tz) - interval '6 hours') + interval '6 hours') at time zone z.tz) from z;
+$$;
 
 -- ---------- who sees what ----------
 -- How a promo reaches a member, or nothing if it doesn't. First route wins.
@@ -230,17 +252,23 @@ begin
   return out;
 end $$;
 
--- The weekly issue: worked out the first time this member opens the week, then kept. Promos published that week
--- that reach them, followed businesses and groups first, then people, newcomers, Everything; newest first within each.
+-- The weekly issue: worked out the first time this member opens it, then kept. What reached them in the 7 days
+-- before it came out: followed businesses and groups first, then people, newcomers, Everything; newest first within
+-- each. p_week (a Monday) opens an earlier issue; a later one isn't out yet, so it comes back empty.
 create or replace function public.wire_issue(p_week date default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
-declare uid uuid := (select auth.uid()); wk date := date_trunc('week', coalesce(p_week, (now() at time zone 'utc')::date))::date;
-  r record; rt record; k int := 0; seen uuid[] := '{}';
+declare uid uuid := (select auth.uid()); tz text; cur timestamptz; st timestamptz; wk date;
+  r record; k int := 0; seen uuid[] := '{}';
 begin
   if uid is null then raise exception 'not signed in'; end if;
-  if not exists (select 1 from public.wire_issue_items where profile_id = uid and week = wk) and wk <= (now() at time zone 'utc')::date then
+  tz := coalesce((select timezone from public.profiles where id = uid), 'Pacific/Auckland');
+  cur := private.wire_issue_start(uid);
+  st := case when p_week is null then cur else ((date_trunc('week', p_week::timestamp) + interval '6 hours') at time zone tz) end;
+  wk := (st at time zone tz)::date;
+  if st > cur then return jsonb_build_object('week', wk, 'cover', null, 'items', '[]'::jsonb); end if;
+  if not exists (select 1 from public.wire_issue_items where profile_id = uid and week = wk) then
     for r in select p.id, p.dup_group_id, x.via, x.via_ref from public.wire_promos p, lateral private.wire_route(p.id, uid) x
-             where p.state in ('published', 'unclaimed') and p.published_at >= wk and p.published_at < wk + 7 and x.via is not null
+             where p.state in ('published', 'unclaimed') and p.published_at >= st - interval '7 days' and p.published_at < st and x.via is not null
              order by array_position(array['business_follow', 'group', 'person_follow', 'filter', 'newcomer', 'everything'], x.via), p.published_at desc
              limit 200 loop
       continue when r.dup_group_id = any(seen);
@@ -251,9 +279,13 @@ begin
       exit when k >= 60;
     end loop;
   end if;
-  return jsonb_build_object('week', wk, 'items', coalesce((select jsonb_agg(private.wire_card(i.promo_id, uid) order by i.position)
-    from public.wire_issue_items i join public.wire_promos p on p.id = i.promo_id
-    where i.profile_id = uid and i.week = wk and p.state in ('published', 'unclaimed')), '[]'::jsonb));
+  return jsonb_build_object('week', wk,
+    'cover', (select i.promo_id from public.wire_issue_items i join public.wire_promos p on p.id = i.promo_id
+              where i.profile_id = uid and i.week = wk and p.state in ('published', 'unclaimed')
+              order by (select count(*) from public.wire_reactions x where x.promo_id = i.promo_id and x.reaction = 'into_it') desc, i.position limit 1),
+    'items', coalesce((select jsonb_agg(private.wire_card(i.promo_id, uid) order by i.position)
+      from public.wire_issue_items i join public.wire_promos p on p.id = i.promo_id
+      where i.profile_id = uid and i.week = wk and p.state in ('published', 'unclaimed')), '[]'::jsonb));
 end $$;
 
 create or replace function public.wire_react(p_promo uuid, p_reaction text)
@@ -313,6 +345,8 @@ begin
   return c;
 end $$;
 
+revoke all on function private.wire_issue_start(uuid, timestamptz), public.set_my_timezone(text) from public, anon, authenticated;
+grant execute on function public.set_my_timezone(text) to authenticated;
 revoke all on function private.wire_route(uuid, uuid), private.wire_downloads_ok(uuid, uuid), private.wire_view(uuid, uuid), private.wire_card(uuid, uuid),
   private.wire_reached(uuid, uuid, text, uuid, text) from public, anon, authenticated;
 revoke all on function public.wire_promo(uuid, text, text), public.wire_feed(timestamptz), public.wire_issue(date), public.wire_react(uuid, text),
