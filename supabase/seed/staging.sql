@@ -1,7 +1,15 @@
 -- Seed data for the staging branch (6 Dec 2026). A branch starts with the schema and no rows, and the
 -- smoke test needs a member with a card, a work face, a business, a group, a connection and an event.
 -- Run it on staging with execute_sql (as the database owner). Safe to run again: fixed ids, on conflict do nothing.
--- Never on production: it stops if production's address is set or if Tim's real account exists.
+-- Never on production: it stops if production's address is set or if any account isn't on example.test.
+--
+-- Making a new staging branch: the migration admin_screen (3 Dec) makes Tim's account an admin by its id, so
+-- a replay on an empty branch stops there. Before (or after a failed) replay, add a placeholder with that id
+-- on the branch, then rebase it:
+--   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+--   values ('00000000-0000-0000-0000-000000000000', 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb', 'authenticated', 'authenticated',
+--           'owner-placeholder@example.test', now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
+-- The earliest history row, baseline_signups, covers the signups table that was made by hand on 1 Dec.
 --
 -- Smoke test on staging, signed in as the seed admin:
 --   python3 tools/smoke.py 5eed0000-0000-4000-8000-000000000001 | python3 tools/smoke_compact.py
@@ -16,7 +24,8 @@ declare
   grp uuid := '5eed0000-0000-4000-8000-000000000201';
   ev uuid := '5eed0000-0000-4000-8000-000000000301';
 begin
-  if private.is_production() or exists (select 1 from auth.users where id = 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb') then
+  -- Real accounts never use example.test, so any other address means this isn't staging.
+  if private.is_production() or exists (select 1 from auth.users where email not like '%@example.test') then
     raise exception 'This is production. The staging seed only runs on a staging branch.';
   end if;
 
