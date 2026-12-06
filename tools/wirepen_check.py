@@ -1,0 +1,114 @@
+# News wire W1: Admin → Holding pen (plain). Uses ui_check's mock with Tim as an admin.
+#  - the admin page links to the holding pen; the pen shows counts per tab and the emails in the tab
+#  - a row: title, sender, who forwarded it, the check pills, pictures, duplicates and warnings
+#  - one email: the cleaned promo as blocks (text never becomes HTML), copied pictures from the wire bucket only,
+#    a track with its streaming and download slots, the raw-email button calling wire-admin
+#  - someone who isn't an admin is sent away
+# python3 tools/wirepen_check.py [width]
+from playwright.sync_api import sync_playwright
+import json, sys, copy
+src = open('tools/ui_check.py').read().split('W=int')[0]
+ns = {}; exec(src, ns); base = ns['mock']
+W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+stub = open('tools/stub-supabase.js').read()
+IMG = 'img/0b0c8f0e-1f2a-4c3d-9e8f-123456789abc.webp'
+checks = {'result': 'pass', 'how': 'dmarc', 'spf': 'pass', 'dkim': 'pass', 'dmarc': 'pass', 'via_forward': True}
+row = {'id': 'w1', 'received_at': '2026-12-06T03:00:00Z', 'subject': 'Fwd: Night Bus', 'title': 'Night Bus', 'summary': 'Out Friday on Northside.',
+       'from_address': 'tim@x.test', 'from_name': 'Tim', 'plus_tag': 'northside-sync-7f3k', 'status': 'parsed', 'error': None, 'ignored_reason': None,
+       'checks': checks, 'warnings': ['download_links', 'disco_check'], 'sender_address': 'news@northside.test', 'sender_name': 'Northside Records',
+       'sender_status': 'unknown', 'sender_sends': 1, 'forward': {'from_address': 'news@northside.test'}, 'forwarded_by': {'id': 'u1', 'name': 'Tim Bern'},
+       'images': 1, 'duplicates': 1, 'has_raw': True}
+item = {'id': 'w1', 'received_at': '2026-12-06T03:00:00Z', 'subject': 'Fwd: Night Bus', 'from_address': 'tim@x.test', 'from_name': 'Tim',
+        'to': ['send-it-to@in.familiarstrangers.org'], 'plus_tag': None, 'status': 'parsed', 'pen': 'forward', 'pen_state': 'waiting', 'checks': checks,
+        'forward': {'from_name': 'Northside Records', 'from_address': 'news@northside.test', 'subject': 'Night Bus', 'note': 'Worth a look'},
+        'forwarded_by': {'id': 'u1', 'name': 'Tim Bern'},
+        'sender': {'id': 's1', 'address': 'news@northside.test', 'name': 'Northside Records', 'status': 'unknown', 'sends': 1, 'first_seen_at': '2026-12-06T03:00:00Z',
+                   'brought_in_via': 'forward', 'brought_in_by': {'id': 'u1', 'name': 'Tim Bern'}},
+        'parsed': {'title': 'Night Bus', 'summary': 'Out Friday', 'warnings': ['download_links'],
+                   'look': {'colors': ['#ff3366'], 'button_bg': '#111111', 'font': 'Bebas Neue', 'button_shape': 'pill'},
+                   'blocks': [
+                       {'type': 'heading', 'level': 1, 'runs': [{'text': 'Ana Ruiz — Night Bus'}]},
+                       {'type': 'image', 'img': 0, 'alt': 'cover'},
+                       {'type': 'image', 'img': 1, 'alt': 'second'},
+                       {'type': 'text', 'runs': [{'text': 'Out Friday on '}, {'text': 'Northside', 'b': True}, {'text': '. <img src=x onerror=alert(1)> '},
+                                                 {'text': 'bad link', 'href': 'javascript:alert(1)'}, {'text': ' good', 'href': 'https://example.com/x'}]},
+                       {'type': 'track', 'label': 'Listen', 'provider': 'disco', 'stream': 'https://northside.disco.ac/p/1/x', 'download': 'https://www.dropbox.com/s/x/a.wav'},
+                       {'type': 'button', 'label': 'Pre-save', 'href': 'https://ffm.to/nightbus'},
+                       {'type': 'divider'}]},
+        'images': [{'position': 0, 'status': 'copied', 'path': IMG, 'width': 600, 'height': 400, 'error': None},
+                   {'position': 1, 'status': 'copied', 'path': 'https://evil.test/x.png', 'width': 1, 'height': 1, 'error': None}],
+        'duplicates': [{'id': 'w0', 'received_at': '2026-12-05T03:00:00Z', 'from_address': 'news@northside.test', 'subject': 'Night Bus'}], 'has_raw': True}
+errs = []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + name)
+    if not ok: errs.append(name + (' :: ' + str(info)[:300] if info else ''))
+def open_page(b, mock, hsh):
+    ctx = b.new_context(viewport={'width': W, 'height': 900})
+    ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
+    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
+    dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
+    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(500)
+    return ctx, pg, pe, dialogs
+rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path='/usr/bin/google-chrome')
+    m = copy.deepcopy(base)
+    m['rpc']['am_i_admin'] = True
+    m['rpc']['admin_wire_counts'] = {'unknown': 2, 'forward': 1, 'failed_check': 0, 'problems': 0, 'ignored': 3, 'working': 1}
+    m['rpc']['admin_wire_pen'] = [row]
+    m['rpc']['admin_wire_item'] = item
+    m['fn'] = {'wire-admin': {'url': 'https://wbxeqxogzdcguwahoqnp.supabase.co/storage/v1/object/sign/wire-raw/raw/x.eml?token=t'}}
+
+    ctx, pg, pe, dialogs = open_page(b, m, '#/admin')
+    check('admin page links to the holding pen', pg.locator('main a[href="#/admin/wire"]').count() == 1)
+    errs.extend(pe); ctx.close()
+
+    ctx, pg, pe, dialogs = open_page(b, m, '#/admin/wire/forward')
+    pg.wait_for_selector('.wirelist li', timeout=5000)
+    txt = pg.locator('main').inner_text()
+    check('tabs with counts', 'Forwards (1)' in txt and 'New senders (2)' in txt and 'Ignored (3)' in txt, txt[:300])
+    check('forward tab is selected', pg.locator('.wiretabs .segbtn.on').inner_text().startswith('Forwards'))
+    check('asked for the forward tab', rpcs(pg, 'admin_wire_pen') == [{'p_tab': 'forward', 'p_before': None}], rpcs(pg, 'admin_wire_pen'))
+    check('row: title, sender, forwarder', 'Night Bus' in txt and 'Northside Records' in txt and 'Forwarded by Tim Bern' in txt)
+    check('row: pills and warnings', 'Sender checked' in txt and 'DMARC pass' in txt and 'Through our forward' in txt and 'Has download links' in txt and 'Seen once before' in txt and '1 picture' in txt, txt)
+    check('row: still processing count', '1 still being processed' in txt)
+    check('row links to the email', pg.locator('.wirelist a[href="#/admin/wire/item/w1"]').count() == 1)
+    pg.screenshot(path=f'/tmp/k/wirepen_{W}.png', full_page=True)
+    check('no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1, pg.evaluate('document.documentElement.scrollWidth'))
+    errs.extend(pe); ctx.close()
+
+    ctx, pg, pe, dialogs = open_page(b, m, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wirepreview', timeout=5000)
+    txt = pg.locator('main').inner_text()
+    check('item: title and original sender', 'Night Bus' in pg.locator('main h1').inner_text() and 'news@northside.test' in txt and 'Worth a look' in txt)
+    check('item: brought in by', 'brought in by' in txt.lower() and pg.locator('.wiremeta a[href="#/person/u1"]').count() >= 1)
+    check('item: sender line', 'New, first send' in txt, txt)
+    check('item: markup in text stays text', '<img src=x onerror=alert(1)>' in pg.locator('.wirepreview').inner_text() and pg.locator('.wirepreview img[onerror]').count() == 0)
+    check('item: javascript link not made a link', pg.locator('.wirepreview a[href^="javascript"]').count() == 0 and pg.locator('.wirepreview a[href="https://example.com/x"]').count() == 1)
+    srcs = pg.eval_on_selector_all('.wirepreview img', 'els => els.map(e => e.getAttribute("src"))')
+    check('item: only our own copied pictures are shown', len(srcs) == 1 and srcs[0].endswith('/storage/v1/object/public/wire/' + IMG), srcs)
+    check('item: track shows both slots', pg.locator('.wiretrack a[href="https://northside.disco.ac/p/1/x"]').count() == 1 and pg.locator('.wiretrack a[href="https://www.dropbox.com/s/x/a.wav"]').count() == 1)
+    check('item: links open in a new tab without referrer', pg.locator('.wirepreview a[target=_blank][rel*=noreferrer]').count() >= 3)
+    check('item: duplicates listed', pg.locator('.wiredups a[href="#/admin/wire/item/w0"]').count() == 1)
+    check('item: suggested look', pg.locator('.wireswatch').count() == 2 and 'Bebas Neue' in txt)
+    check('item: back to the forward tab', pg.locator('main a[href="#/admin/wire/forward"]').count() >= 1)
+    pg.screenshot(path=f'/tmp/k/wireitem_{W}.png', full_page=True)
+    check('item: no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1, pg.evaluate('document.documentElement.scrollWidth'))
+    asked = pg.evaluate("(window.__rpcs || []).length")
+    signed = []
+    pg.route('**/storage/v1/object/sign/**', lambda r: (signed.append(r.request.url), r.fulfill(status=200, content_type='text/plain', body='raw')))
+    pg.locator('button', has_text='Download the raw email').click(); pg.wait_for_timeout(800)
+    check('raw email: wire-admin gives a link and the browser opens it', len(signed) == 1 and 'wire-raw' in signed[0], signed)
+    errs.extend(pe); ctx.close()
+
+    # not an admin
+    m2 = copy.deepcopy(m); m2['rpc']['am_i_admin'] = False
+    ctx, pg, pe, dialogs = open_page(b, m2, '#/admin/wire')
+    pg.wait_for_timeout(500)
+    check('non-admin is sent away', '#/admin/wire' not in pg.url and rpcs(pg, 'admin_wire_pen') == [], pg.url)
+    errs.extend(pe); ctx.close()
+    b.close()
+print('errors:', errs)

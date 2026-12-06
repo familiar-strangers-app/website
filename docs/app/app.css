@@ -846,3 +846,29 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .snoozepick input[hidden]{display:none}
 .followrow.biz{display:block;padding:0}
 .senderrow .last{font-size:12px}
+
+/* News wire, admin holding pen (W1, plain until the canvas is built) */
+.wiretabs{margin:12px 0 4px}
+.wirelist li{border-top:1px solid #e4e4e4;padding:12px 0}
+.wirelist a{display:block;text-decoration:none;color:inherit}
+.wirelist a:hover strong{text-decoration:underline}
+.wiresummary{margin:6px 0 0;color:#444}
+.wirepills{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wirepill.good{border-color:#1f7a3f;color:#1f7a3f}
+.wirepill.bad{border-color:#b3261e;color:#b3261e}
+.wirepill.warn{border-color:#a05a00;color:#a05a00}
+.wiremeta .kv{display:flex;gap:10px;flex-wrap:wrap;padding:2px 0}
+.wiremeta .kv>.hint{min-width:9em}
+.wirenote{margin-top:16px}
+.wirepreview{border:1px solid #d4d4d4;padding:16px;margin:12px 0;overflow-wrap:anywhere}
+.wirepreview p{margin:0 0 12px}
+.wiretext.list{margin-left:8px}
+.wireimg{display:block;max-width:100%;height:auto;margin:0 0 12px}
+.wireimgmissing{border:1px dashed #bbb;padding:8px}
+.wirequote{border-left:3px solid var(--ink);margin:0 0 12px;padding-left:12px}
+.wiretrack{border:1px solid var(--ink);padding:10px 12px;margin:0 0 12px}
+.wireslots>div{display:flex;gap:8px;flex-wrap:wrap;font-size:14px;margin-top:4px}
+.wireslots>div>.hint:first-child{min-width:6em}
+.wirelook{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.wireswatch{display:inline-block;width:20px;height:20px;border:1px solid var(--ink)}
+.wiredups{margin-top:12px}

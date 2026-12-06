@@ -13,7 +13,7 @@ sleep 1
 # Each check's output goes to its own file, then everything prints in the usual order.
 OUT=$(mktemp -d)
 i=0
-for c in "ui_check.py 390" "ui_check.py 1280" "media_check.py 390" "lists_check.py" "edit_check.py" "typing_check.py" "faces_check.py" "places_check.py" "views_check.py" "network_check.py" "search_check.py" "paging_check.py" "settings_check.py 390" "settings_check.py 1280" "step2_check.py 390" "step2_check.py 1280" "activity_check.py" "feedback_check.py 390" "feedback_check.py 1280" "help_check.py 390" "help_check.py 1280" "stats_check.py 1280" "stats_check.py 390" "eventcard_check.py" "eventpage_check.py" "groups_check.py 390" "groups_check.py 1280" "boards_check.py 390" "boards_check.py 1280" "bizinbox_check.py 390" "bizinbox_check.py 1280" "emailpage_check.py 390" "emailpage_check.py 1280" "hearfrom_check.py 390" "hearfrom_check.py 1280" "critical_check.py"; do i=$((i+1)); echo "$i|$c"; done > "$OUT/list"
+for c in "ui_check.py 390" "ui_check.py 1280" "media_check.py 390" "lists_check.py" "edit_check.py" "typing_check.py" "faces_check.py" "places_check.py" "views_check.py" "network_check.py" "search_check.py" "paging_check.py" "settings_check.py 390" "settings_check.py 1280" "step2_check.py 390" "step2_check.py 1280" "activity_check.py" "feedback_check.py 390" "feedback_check.py 1280" "help_check.py 390" "help_check.py 1280" "stats_check.py 1280" "stats_check.py 390" "eventcard_check.py" "eventpage_check.py" "groups_check.py 390" "groups_check.py 1280" "boards_check.py 390" "boards_check.py 1280" "bizinbox_check.py 390" "bizinbox_check.py 1280" "emailpage_check.py 390" "emailpage_check.py 1280" "hearfrom_check.py 390" "hearfrom_check.py 1280" "wirepen_check.py 390" "wirepen_check.py 1280" "critical_check.py"; do i=$((i+1)); echo "$i|$c"; done > "$OUT/list"
 cut -d'|' -f1,2 "$OUT/list" | tr '|' '\n' | xargs -d '\n' -n 2 -P "${JOBS:-3}" sh -c 'python3 tools/$1 > "'"$OUT"'/$0.log" 2>&1'
 fail=0
 while IFS='|' read -r n c; do
@@ -25,6 +25,10 @@ done < "$OUT/list"
 out=$(node --experimental-strip-types --no-warnings tools/emails_check.mjs 2>&1); last=$(echo "$out" | tail -1)
 echo "emails_check.mjs: $last"
 [ "$last" = "errors: []" ] || { fail=1; echo "$out" | tail -15; }
+# the News wire pipeline on the hostile test emails: nothing fetched or saved
+out=$(node --experimental-strip-types --no-warnings tools/wire_pipeline_check.mjs 2>&1); last=$(echo "$out" | tail -1)
+echo "wire_pipeline_check.mjs: $last"
+[ "$last" = "errors: []" ] || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 rm -rf "$OUT"
 kill $SERVER 2>/dev/null
 exit $fail
