@@ -105,6 +105,8 @@ begin
     end if;
   exception when others then bad := bad || ' | rsvp: ' || sqlerrm; end;
   -- the database's own link checks
+  -- run as the database owner: members and strangers can't call link_health() (security baseline, 6 Dec)
+  reset role;
   declare lh jsonb; begin lh := public.link_health();
     if (lh->>'ok')::boolean then ok := ok + (lh->>'checks')::int; else bad := bad || ' | ' || (lh->'problems')::text; end if;
   exception when others then bad := bad || ' | link_health: ' || sqlerrm; end;

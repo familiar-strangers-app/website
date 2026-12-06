@@ -21,3 +21,4 @@ jobs:
       - run: node tools/usage_check.mjs
         env:
           GH_TOKEN: ${{ github.token }}
+          OPS_CHECK_SECRET: ${{ secrets.OPS_CHECK_SECRET }}
