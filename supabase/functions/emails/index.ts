@@ -1,8 +1,9 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { inviteEmail, confirmEmail } from './template.ts';
+import { inviteEmail, confirmEmail, thanksEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
 
-// Runs every minute from pg_cron (job `invite-emails`). Sends invite emails and confirm emails through Resend.
+// Runs every minute from pg_cron (job `invite-emails`). Sends invite emails, confirm emails and the thank-you
+// to new sign-ups (signup_thanks_due) through Resend.
 // The database decides who may be emailed (private.can_email); this only sends what invite_emails_due() hands it.
 // News wire (W5a): the approval email and claim confirm emails, only once WIRE_FROM is set (the wire's own subdomain).
 // Each one is claimed before sending, so two runs never send the same email. A failed send goes back in the queue.
@@ -24,7 +25,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return Response.json({ skipped: 'RESEND_API_KEY not set' });
 
-  const out = { invites: 0, invites_failed: 0, confirms: 0, confirms_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
 
   const { data: invites, error: e1 } = await admin.rpc('invite_emails_due', { lim: 40 });
   if (e1) out.errors.push('invites: ' + e1.message);
@@ -40,6 +41,15 @@ Deno.serve(async (req) => {
     const sent = await send(key, confirmEmail(r));
     if (sent.ok) { await admin.rpc('confirm_email_sent', { p_token: r.token, p_resend_id: sent.id }); out.confirms++; }
     else { await admin.rpc('confirm_email_retry', { p_token: r.token }); out.confirms_failed++; out.errors.push(sent.error!); }
+  }
+
+  // the thank-you to people who just joined the list
+  const { data: thanks, error: e5 } = await admin.rpc('signup_thanks_due', { lim: 20 });
+  if (e5) out.errors.push('thanks: ' + e5.message);
+  for (const r of thanks || []) {
+    const sent = await send(key, thanksEmail(r));
+    if (sent.ok) { await admin.rpc('signup_thanks_sent', { p_signup: r.signup_id, p_resend_id: sent.id }); out.thanks++; }
+    else { await admin.rpc('signup_thanks_retry', { p_signup: r.signup_id }); out.thanks_failed++; out.errors.push(sent.error!); }
   }
 
   const wireFrom = Deno.env.get('WIRE_FROM');
