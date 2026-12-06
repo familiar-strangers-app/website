@@ -10,7 +10,7 @@ if (!url || !key) { console.error('could not read config.js'); process.exit(1); 
 let r;
 for (let i = 0; i < 3; i++) {
   // usage_report() is only reachable through the ops-check edge function, with a secret (security baseline, 6 Dec)
-  try { r = await fetch(`${url}/functions/v1/ops-check?check=usage`, { headers: { 'x-ops-secret': process.env.OPS_CHECK_SECRET || '' } }); if (r.ok) break; } catch (e) {}
+  try { r = await fetch(`${url}/functions/v1/ops-check?check=usage`, { headers: { 'x-ops-secret': (process.env.OPS_CHECK_SECRET || '').trim() } }); if (r.ok) break; } catch (e) {}
   await new Promise(s => setTimeout(s, 3000));
 }
 if (!r || !r.ok) { console.error('usage_report did not answer'); process.exit(1); }

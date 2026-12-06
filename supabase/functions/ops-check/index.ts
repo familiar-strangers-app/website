@@ -15,9 +15,9 @@ function same(a: string, b: string) {
 
 Deno.serve(async (req) => {
   const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
-  const secret = Deno.env.get('OPS_CHECK_SECRET') || '';
+  const secret = (Deno.env.get('OPS_CHECK_SECRET') || '').trim();
   if (secret.length < 24) return json({ error: 'not set up' }, 503);
-  if (!same(req.headers.get('x-ops-secret') || '', secret)) return json({ error: 'no' }, 401);
+  if (!same((req.headers.get('x-ops-secret') || '').trim(), secret)) return json({ error: 'no' }, 401);
   const check = new URL(req.url).searchParams.get('check');
   const fn = check === 'links' ? 'link_health' : check === 'usage' ? 'usage_report' : null;
   if (!fn) return json({ error: 'which check?' }, 400);

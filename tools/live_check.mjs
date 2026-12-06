@@ -48,7 +48,7 @@ if (url && key) {
   let h;
   if (!ops) h = { status: 'no OPS_CHECK_SECRET in this run', body: null };
   else try {
-    const r = await fetch(`${url}/functions/v1/ops-check?check=links`, { headers: { 'x-ops-secret': ops } });
+    const r = await fetch(`${url}/functions/v1/ops-check?check=links`, { headers: { 'x-ops-secret': ops.trim() } });
     h = { status: r.status, body: await r.json().catch(() => null) };
   } catch (e) { h = { status: 'unreachable (' + (e.cause && e.cause.code || e.message) + ')', body: null }; }
   if (h.status !== 200) problems.push(`link_health answered ${h.status}`);
