@@ -167,3 +167,29 @@ export function confirmEmail(r: Confirm) {
   const text = [subject, '', w.c_body(r.what), '', `${w.c_yes(r.what)}: ${link}`, '', w.c_ignore, '', '--', POSTAL].join('\n');
   return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject, html, text };
 }
+
+// The thank-you when someone joins the list (7 Dec 2026, Tim's words). English only, like the join form
+// (Japanese and Spanish wait for the launch website). From Familiar Strangers <hello@>, the address we ask them to save.
+export type Thanks = { signup_id: string; email: string; first_name: string };
+export const THANKS = {
+  subject: 'Thanks for joining Familiar Strangers',
+  hi: (name: string) => name ? `Hi ${name},` : 'Hi,',
+  body: 'Thanks for joining Familiar Strangers. Please add us to your address book, so our emails reach your inbox.',
+  next: 'I’ll be in touch soon with something new to share.',
+  sign: 'Tim',
+  why: 'You got this because you joined the list at familiarstrangers.org. Didn’t join? Reply to this email and we’ll take you off.',
+};
+
+export function thanksEmail(r: Thanks) {
+  const name = safeName(r.first_name).split(/\s+/)[0] || '';
+  const html = `<div style="${FONT};max-width:560px">${HEAD}
+<p style="margin:0 0 12px">${esc(THANKS.hi(name))}</p>
+<p style="margin:0 0 12px">${esc(THANKS.body)}</p>
+<p style="margin:0 0 12px">${esc(THANKS.next)}</p>
+<p style="margin:0 0 28px">${esc(THANKS.sign)}</p>
+<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0 0 6px">${esc(THANKS.why)}</p>
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+  const text = [THANKS.hi(name), '', THANKS.body, '', THANKS.next, '', THANKS.sign, '', '--', THANKS.why, POSTAL].join('\n');
+  return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: THANKS.subject, html, text };
+}

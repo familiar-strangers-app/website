@@ -1,0 +1,49 @@
+-- Checks for signup_thanks_email.sql. Nothing is sent: the edge function isn't called, and everything rolls back.
+-- declare: j jsonb; s1 uuid; s2 uuid; n int;
+  -- 1. Older sign-ups are marked done, so nobody gets a late thank-you.
+  if not exists (select 1 from public.signups where thanks_sent_at is null and created_at < now()) then ok := ok + 1;
+  else problems := problems || 'older sign-ups still queued'; end if;
+  -- 2. A stranger joins the way the form does; the job picks it up once.
+  perform set_config('request.jwt.claims', '{"role":"anon"}', true);
+  set local role anon;
+  insert into public.signups (first_name, last_name, email, city, topics, consent, consent_text, utm)
+  values ('Rb', 'Thanks', 'rb-thanks@example.com', 'Auckland', '{}', true, 'test', '{}');
+  insert into public.signups (first_name, last_name, email, city, topics, consent, consent_text, utm)
+  values ('Rb', 'Blocked', 'rb-blocked@example.com', 'Auckland', '{}', true, 'test', '{}');
+  -- a stranger can't call the job's functions or read the new columns
+  begin perform public.signup_thanks_due(5); problems := problems || 'anon ran signup_thanks_due';
+  exception when insufficient_privilege then ok := ok + 1; end;
+  reset role;
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  set local role authenticated;
+  begin perform public.signup_thanks_due(5); problems := problems || 'member ran signup_thanks_due';
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin perform thanks_sent_at from public.signups limit 1; problems := problems || 'member read thanks_sent_at';
+  exception when insufficient_privilege then ok := ok + 1; end;
+  reset role;
+  perform set_config('request.jwt.claims', null, true);
+  select id into s1 from public.signups where email = 'rb-thanks@example.com';
+  select id into s2 from public.signups where email = 'rb-blocked@example.com';
+  insert into public.email_blocks (email, reason) values ('rb-blocked@example.com', 'bounced') on conflict (email) do nothing;
+  set local role service_role;
+  j := public.signup_thanks_due(20);
+  if (select count(*) from jsonb_array_elements(j) e where e->>'email' = 'rb-thanks@example.com' and e->>'first_name' = 'Rb' and (e->>'signup_id')::uuid = s1) = 1
+  then ok := ok + 1; else problems := problems || ('due list: ' || j::text); end if;
+  if not exists (select 1 from jsonb_array_elements(j) e where e->>'email' = 'rb-blocked@example.com') then ok := ok + 1;
+  else problems := problems || 'blocked address queued'; end if;
+  -- 3. Claimed: a second run doesn't send it again.
+  j := public.signup_thanks_due(20);
+  if not exists (select 1 from jsonb_array_elements(j) e where e->>'email' in ('rb-thanks@example.com', 'rb-blocked@example.com')) then ok := ok + 1;
+  else problems := problems || 'sent twice'; end if;
+  -- 4. A failed send goes back in the queue; a sent one stays done.
+  perform public.signup_thanks_retry(s1);
+  j := public.signup_thanks_due(20);
+  if exists (select 1 from jsonb_array_elements(j) e where e->>'email' = 'rb-thanks@example.com') then ok := ok + 1;
+  else problems := problems || 'retry not re-queued'; end if;
+  perform public.signup_thanks_sent(s1, 're_test');
+  perform public.signup_thanks_retry(s1);
+  reset role;
+  if (select thanks_resend_id = 're_test' and thanks_sent_at is not null from public.signups where id = s1) then ok := ok + 1;
+  else problems := problems || 'sent email re-queued'; end if;
+  if (select thanks_resend_id from public.signups where id = s2) = 'blocked' then ok := ok + 1;
+  else problems := problems || 'blocked not marked'; end if;

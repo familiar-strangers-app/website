@@ -1,7 +1,7 @@
 // Renders the invite and confirm emails in every language and checks the webhook's signature check,
 // without sending anything. Run: node --experimental-strip-types tools/emails_check.mjs
 // Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
-import { inviteEmail, confirmEmail, WORDS } from '../supabase/functions/emails/template.ts';
+import { inviteEmail, confirmEmail, thanksEmail, WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
@@ -49,6 +49,17 @@ check('en: "Ana Ruiz, Northside Records, wrote:"', en.html.includes('Ana Ruiz, N
 check('en: confirm subject possessive', confirmEmail({ token: 'x', email: 'x', locale: 'en', what: 'invites', sender: 'Northside Records' }).subject === 'Get Northside Records’ invites again?');
 check('en: person invite, no business', inviteEmail({ ...base, locale: 'en', business: null, sender_name: 'Ana Ruiz', message: null }).html.includes('Ana Ruiz invited you to this.'));
 check('a name can\'t break the From header', inviteEmail({ ...base, locale: 'en', from_name: 'Eve "x" <evil@x>\r\nBcc: y' }).from.startsWith('Eve x evil@xBcc: y via'));
+
+// the thank-you to new sign-ups
+const th = thanksEmail({ signup_id: 'x', email: 'sam@example.invalid', first_name: 'Sam Lee' });
+check('thanks: from hello@, the address we ask them to save', th.from === 'Familiar Strangers <hello@familiarstrangers.org>', th.from);
+check('thanks: subject', th.subject === 'Thanks for joining Familiar Strangers', th.subject);
+check('thanks: Hi first name', th.html.includes('Hi Sam,') && th.text.startsWith('Hi Sam,'));
+check('thanks: address book line and Tim', th.html.includes('Please add us to your address book') && th.text.includes('\nTim\n'));
+check('thanks: postal address and why', th.html.includes('64 Taniwha Street') && th.html.includes('joined the list'));
+check('thanks: a name can\'t inject HTML', thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('Hi bEve,') || !thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('<b>Eve'));
+check('thanks: no name still reads', thanksEmail({ signup_id: 'x', email: 'x', first_name: '' }).html.includes('Hi,'));
+writeFileSync('/tmp/k/email_thanks.html', th.html);
 
 // the webhook's signature check, the Svix way
 const secretBytes = Buffer.from('a-test-secret-that-is-long-enough');
