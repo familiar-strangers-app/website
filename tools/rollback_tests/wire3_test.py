@@ -58,7 +58,8 @@ begin
      and r::text not like '%dropbox%' and r::text not like '%we.tl%' and r::text not like '%files.test%' then ok := ok + 1; else bad := bad || ('stranger view ' || left(r::text, 400)); end if;
   if r->'also_from' = '[]'::jsonb or jsonb_array_length(r->'also_from') = 1 then ok := ok + 1; else bad := bad || 'also from'::text; end if;
   -- the business turns on "Send download links to the network"
-  insert into public.wire_business_settings (business_id, downloads_to_network) values (biz, true);
+  insert into public.wire_business_settings (business_id, downloads_to_network) values (biz, true)
+    on conflict (business_id) do update set downloads_to_network = true;
   r := private.wire_view(po, x);
   if (r->>'downloads')::boolean and r::text like '%dropbox%' and jsonb_array_length(r->'blocks') = 4 then ok := ok + 1; else bad := bad || 'network downloads'::text; end if;
   delete from public.wire_business_settings where business_id = biz;
