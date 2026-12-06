@@ -6,6 +6,8 @@
 #    Into it / Not for me (pressing again takes it back), Say more, share link
 #  - a promo the member can't see says so; a dropped connection is retried, not shown as missing
 #  - a shared link records its code; signed out, the link waits for sign-in
+#  - W4: with Promos off, My issue says so and links back to the switch; a business page shows "On the News wire",
+#    which opens that business's promos (source 'business')
 # python3 tools/wire_check.py [width]
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
@@ -178,6 +180,39 @@ with sync_playwright() as p:
     ctx, pg, pe, dialogs = open_page(b, m6, f'#/wire/p/{P1}/link/abcdefghjk')
     saved = pg.evaluate("localStorage.getItem('fs_return') || ''")
     check('signed out: sign-in, link kept for after', pg.locator('input[type=email]').count() == 1 and f'#/wire/p/{P1}/link/abcdefghjk' in saved, saved)
+    errs.extend(pe); ctx.close()
+    # W4: Promos switched off
+    m7 = copy.deepcopy(m); m7['rpc']['wire_issue'] = {'week': '2026-11-30', 'cover': None, 'items': [], 'off': True}
+    ctx, pg, pe, dialogs = open_page(b, m7, '#/wire')
+    txt = pg.locator('main').inner_text()
+    check('promos off: My issue says so, links to the switch and Everything', 'My issue is off' in pg.locator('main').text_content() and pg.locator('a[href="#/settings/emails"]').count() == 1
+          and pg.locator('main a[href="#/wire/everything"]').count() >= 1, txt[:300])
+    errs.extend(pe); ctx.close()
+
+    # W4: a business page links out to its promos on the wire
+    bz = ns['biz']
+    m8 = copy.deepcopy(m); m8['rpc']['business_wire_summary'] = {'count': 3, 'latest': {'id': P1, 'title': 'Mara Quinn, Salt Lines', 'published_at': '2026-12-04T03:00:00Z'}}
+    ctx, pg, pe, dialogs = open_page(b, m8, '#/b/' + bz['handle'])
+    link = pg.locator(f'a[href="#/wire/b/{bz["id"]}"]')
+    txt = pg.locator('main').inner_text()
+    check('business page: On the News wire, count and latest', link.count() == 1 and 'On the News wire' in link.inner_text()
+          and '3 promos in the last month · latest: Mara Quinn, Salt Lines' in txt, txt[:500])
+    check('business page fits the screen', nowide(pg))
+    errs.extend(pe); ctx.close()
+    m9 = copy.deepcopy(m); m9['rpc']['business_wire_summary'] = {'count': 0, 'latest': None}
+    ctx, pg, pe, dialogs = open_page(b, m9, '#/b/' + bz['handle'])
+    check('business page: nothing on the wire, no line', pg.locator('a[href^="#/wire/b/"]').count() == 0)
+    errs.extend(pe); ctx.close()
+
+    # W4: the business's promos
+    B9 = '99999999-9999-4999-8999-999999999999'
+    m10 = copy.deepcopy(m); m10['rpc']['wire_business_promos'] = cards[:1]
+    m10.setdefault('tables', {}).setdefault('businesses', []).append({'id': B9, 'name': 'Northside Records', 'handle': 'northside'})
+    ctx, pg, pe, dialogs = open_page(b, m10, f'#/wire/b/{B9}')
+    txt = pg.locator('main').inner_text()
+    check('business promos: heading, cards, back to the business', 'On the News wire from Northside Records' in txt
+          and pg.locator(f'.wirecard a[href="#/wire/p/{P1}/business"]').count() == 1 and pg.locator('a[href="#/b/northside"]').count() >= 1, txt[:300])
+    check('business promos: asked for that business', rpcs(pg, 'wire_business_promos') == [{'p_business': B9, 'p_before': None}])
     errs.extend(pe); ctx.close()
     b.close()
 print('errors:', errs)

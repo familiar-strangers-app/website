@@ -55,7 +55,7 @@ EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles comp
          ('event_series', 'UPDATE'): 'cover_path poster_path partners look poster_line', ('businesses', 'UPDATE'): 'logo_path',
          ('offline_contacts', 'INSERT'): 'name company roles email notes links', ('offline_contacts', 'UPDATE'): 'name company roles email notes links',
          ('rsvps', 'INSERT'): 'event_id profile_id status visibility', ('met_at', 'INSERT'): 'owner member_id offline_id event_id log_event_id',
-         ('business_follows', 'INSERT'): 'business_id profile_id event_invites news jobs creative', ('business_follows', 'UPDATE'): 'event_invites news jobs creative'}
+         ('business_follows', 'INSERT'): 'business_id profile_id event_invites news jobs creative', ('business_follows', 'UPDATE'): 'business_id profile_id event_invites news jobs creative'}   # the follow upsert updates the key too
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
 
 lines = []

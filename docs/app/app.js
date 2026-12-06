@@ -1,17 +1,17 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206174621';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206174621';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261206174621';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206174621';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206202618';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206202618';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261206202618';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206202618';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206174621';
-import { placePicker } from './places.js?v=20261206174621';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206174621';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261206174621';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206174621';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206174621';
-import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206174621';
-import { initWire, wireIssueView, wireFeedView, wirePromoView, syncTimezone } from './wire.js?v=20261206174621';
-import { businessWireSection } from './wire_biz.js?v=20261206174621';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206202618';
+import { placePicker } from './places.js?v=20261206202618';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206202618';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261206202618';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206202618';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206202618';
+import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206202618';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261206202618';
+import { businessWireSection } from './wire_biz.js?v=20261206202618';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1342,27 +1342,91 @@ function snoozePicker(onPick) {
 }
 
 const senderHow = s => s.how === 'follow' ? t('hear.how_follow') : s.how === 'contact' ? t('hear.how_contact')
-  : s.how === 'event' ? t('hear.how_event') : s.how === 'team' ? t('hear.how_team') : '';
+  : s.how === 'event' ? t('hear.how_event') : s.how === 'team' ? t('hear.how_team') : s.how === 'person_follow' ? t('hear.how_person_follow') : '';
 const senderKinds = s => s.news == null ? t(s.invites ? 'hear.sum_invites' : 'hear.sum_invites_off')
   : s.invites && s.news ? t('hear.sum_both') : s.invites ? t('hear.sum_invites_only') : s.news ? t('hear.sum_news_only') : t('hear.sum_nothing');
 const senderPic = s => s.sender_kind === 'business' ? logoBox(s.picture, s.name) : avatar({ avatar_path: s.picture, first_name: s.name });
+// News wire (W4): what a sender's promos do for you, in a few words
+const promoSum = s => { const w = s.wire || {};
+  if (w.muted) return t('hear.promos_off');
+  if (s.sender_kind === 'business') return w.mode === 'filters' ? t('hear.promos_filters') : t('hear.promos_on');
+  const only = w.only_from && (w.businesses || []).find(b => b.id === w.only_from);
+  return only ? t('hear.promos_only', { name: only.name }) : t('hear.promos_on'); };
 
-// One sender: switches by kind, snooze, stop following. Nothing changes until Save.
+// Joins the email list (my_email_prefs) with the wire's (my_wire_following): one row per sender, with s.wire.
+function mergeSenders(emailSenders, wf) {
+  const key = (k, id) => k + ':' + id;
+  const out = new Map(emailSenders.map(s => [key(s.sender_kind, s.sender_id), { ...s, wire: { mode: s.follows ? 'everything' : null, muted: false } }]));
+  for (const b of (wf && wf.businesses) || []) {
+    const s = out.get(key('business', b.id));
+    if (s) s.wire = { mode: b.mode, muted: b.muted };
+    else out.set(key('business', b.id), { sender_kind: 'business', sender_id: b.id, name: b.name, handle: b.handle, picture: b.picture,
+      follows: b.follows, invites: true, news: null, how: b.follows ? 'follow' : null, wire: { mode: b.mode, muted: b.muted } });
+  }
+  for (const p of (wf && wf.people) || []) {
+    const w = { follows: p.follows, only_from: p.only_from, muted: p.muted, businesses: p.businesses || [] };
+    const s = out.get(key('person', p.id));
+    if (s) { s.wire = w; if (!s.how && p.follows) s.how = 'person_follow'; }
+    else out.set(key('person', p.id), { sender_kind: 'person', sender_id: p.id, name: p.name, handle: p.handle, picture: p.picture,
+      invites: true, news: null, how: p.follows ? 'person_follow' : null, wire: w });
+  }
+  return [...out.values()].sort((a, b) => (a.name || '').localeCompare(b.name || '', locale()));
+}
+let wireFollowing = null;   // the last my_wire_following(), for the sheets' lists of people and businesses
+
+// One sender: switches by kind, promos on the News wire, snooze, stop following. Nothing changes until Save
+// (muting one of a person's businesses saves straight away, as it's its own sender).
 async function openSenderSheet(s, done) {
-  if (s.follows && s.jobs === undefined) {
+  if (s.sender_kind === 'business' && s.follows && s.jobs === undefined) {
     const { data } = await sb.from('business_follows').select('jobs,creative').eq('business_id', s.sender_id).eq('profile_id', me.id).maybeSingle();
     s = { ...s, jobs: !!(data && data.jobs), creative: !!(data && data.creative) };
   }
+  if (!s.wire) {
+    const { data } = await sb.rpc('my_wire_following');
+    wireFollowing = data || wireFollowing;
+    s = mergeSenders([s], data).find(x => x.sender_kind === s.sender_kind && x.sender_id === s.sender_id) || s;
+  }
   senderSheet(s, done);
+}
+function promoChoices(s) {
+  const w = s.wire || {};
+  const opts = s.sender_kind === 'business'
+    ? [s.follows ? ['everything', t('hear.promos_everything')] : ['everything', t('hear.promos_on_label')], s.follows ? ['filters', t('hear.promos_through_filters')] : null, ['off', t('hear.promos_off_label')]]
+    : [['everywhere', t('hear.promos_everywhere')], ...(w.follows ? (w.businesses || []).map(b => ['only:' + b.id, t('hear.promos_only_from', { name: b.name })]) : []), ['off', t('hear.promos_off_label')]];
+  const now = w.muted ? 'off' : s.sender_kind === 'business' ? (w.mode === 'filters' ? 'filters' : 'everything') : w.only_from ? 'only:' + w.only_from : 'everywhere';
+  const name = 'promos-' + s.sender_id;
+  const el = h('div', { class: 'radios', role: 'radiogroup', 'aria-labelledby': 'promos-h' }, opts.filter(Boolean).map(([v, label]) =>
+    h('label', { class: 'radiorow' }, h('input', { type: 'radio', name, value: v, checked: v === now }), h('span', { text: label }))));
+  return { el, now, value: () => (el.querySelector('input:checked') || {}).value || now };
 }
 function senderSheet(s, done) {
   const close = () => { dlg.remove(); document.body.classList.remove('modal-open'); };
+  const isBiz = s.sender_kind === 'business';
   const sw = (key, on) => { const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on });
     return [box, h('label', { class: 'switchrow' }, h('span', { class: 'swlabel', i18n: key }), box, h('span', { class: 'sw', 'aria-hidden': 'true' }))]; };
   const [inv, invRow] = sw('hear.invites', s.invites);
   const [news, newsRow] = s.news == null ? [null, null] : sw('hear.news', s.news);
   // a business you follow also has job and creative switches (they go with the follow, not emails yet)
-  const extra = s.follows ? [sw('biz.opt_jobs', s.jobs), sw('biz.opt_creative', s.creative)] : [];
+  const extra = isBiz && s.follows ? [sw('biz.opt_jobs', s.jobs), sw('biz.opt_creative', s.creative)] : [];
+  const promos = promoChoices(s);
+  const w = s.wire || {};
+  // a business: the people you follow or muted who send from it. A person: the businesses they send from.
+  const people = isBiz ? ((wireFollowing && wireFollowing.people) || []).filter(p => (p.businesses || []).some(b => b.id === s.sender_id)) : [];
+  const bizList = h('ul', { class: 'plain senders' });
+  const drawBiz = () => bizList.replaceChildren(...(w.businesses || []).map(b => {
+    const fb = ((wireFollowing && wireFollowing.businesses) || []).find(x => x.id === b.id);
+    return h('li', { class: 'senderrow static' }, logoBox(b.picture, b.name),
+      h('span', { class: 'sendertext' }, h('strong', { text: b.name }), ' ', b.muted ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
+        h('span', { class: 'hint', text: b.follows ? t('hear.you_follow') + ' · ' + (fb && fb.mode === 'filters' ? t('hear.promos_filters') : t('hear.promos_on')) : b.muted ? t('hear.promos_off') : t('hear.promos_on') })),
+      h('button', { type: 'button', class: 'btn small ghost', text: t(b.muted ? 'hear.unmute' : 'hear.mute'), 'aria-label': t(b.muted ? 'hear.unmute_name' : 'hear.mute_name', { name: b.name }), onclick: async e => {
+        e.target.disabled = true;
+        const { error } = await sb.rpc('wire_follow_set', { p_sender_kind: 'business', p_sender_id: b.id, p_setting: b.muted ? (fb && fb.mode) || 'everything' : 'off', p_business: null, p_source: 'sheet' });
+        e.target.disabled = false;
+        if (error) return fail(error);
+        b.muted = !b.muted; if (fb) fb.muted = b.muted; track('wire_mute', b.muted ? 'on' : 'off'); flash(t('common.saved')); drawBiz();
+      } }));
+  }));
+  drawBiz();
   const backOn = h('p', { class: 'hint', role: 'status' });
   let endSnooze = false;
   const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); });
@@ -1374,6 +1438,12 @@ function senderSheet(s, done) {
     if (news && news.checked !== !!s.news) calls.push(sb.rpc('set_sender_email', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'news', p_on: news.checked }));
     if (extra.length && (extra[0][0].checked !== !!s.jobs || extra[1][0].checked !== !!s.creative))
       calls.push(sb.from('business_follows').update({ jobs: extra[0][0].checked, creative: extra[1][0].checked }).eq('business_id', s.sender_id).eq('profile_id', me.id));
+    const pv = promos.value();
+    if (pv !== promos.now) {
+      const only = pv.startsWith('only:') ? pv.slice(5) : null;
+      calls.push(sb.rpc('wire_follow_set', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_setting: only ? 'only' : pv, p_business: only, p_source: 'sheet' }));
+      track('wire_promos_' + s.sender_kind, only ? 'only' : pv);
+    }
     if (pick.value()) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: 'snoozed', p_until: pick.value().toISOString() }));
     else if (endSnooze) calls.push(sb.rpc('set_hear_from', { p_sender_kind: s.sender_kind, p_sender_id: s.sender_id, p_kind: 'all', p_state: null }));
     const res = await Promise.all(calls);
@@ -1381,7 +1451,7 @@ function senderSheet(s, done) {
     if (res.some(r => r.error)) { note.textContent = t('common.error'); return; }
     track('hear_from_sender'); flash(t('common.saved')); close(); done();
   } });
-  const unfollow = s.follows ? h('button', { type: 'button', class: 'link danger', i18n: 'hear.stop_following', onclick: async () => {
+  const unfollow = isBiz && s.follows ? h('button', { type: 'button', class: 'link danger', i18n: 'hear.stop_following', onclick: async () => {
     if (!confirm(t('hear.stop_following_confirm', { name: s.name }))) return;
     const { error } = await sb.from('business_follows').delete().eq('business_id', s.sender_id).eq('profile_id', me.id);
     if (error) return fail(error);
@@ -1393,6 +1463,15 @@ function senderSheet(s, done) {
         h('p', { class: 'hint', text: [s.follows ? t('hear.you_follow') : senderHow(s), s.since ? t('hear.linked_since', { date: monthYear(s.since) }) : ''].filter(Boolean).join(' · ') })),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: close }, icon('x', 18))),
       invRow, newsRow, extra.map(x => x[1]),
+      h('h3', { class: 'label', id: 'promos-h', text: isBiz ? t('hear.promos') : t('hear.promos_from', { name: s.name }) }),
+      h('p', { class: 'hint', i18n: 'hear.promos_in_issue' }),
+      promos.el,
+      h('p', { class: 'hint', i18n: 'hear.promos_off_hint' }),
+      people.length ? [h('h3', { class: 'label', i18n: 'hear.people_here' }), h('ul', { class: 'plain senders' }, people.map(p => h('li', { class: 'senderrow static' },
+        avatar({ avatar_path: p.picture, first_name: p.name }), h('span', { class: 'sendertext' }, h('strong', { text: p.name }), ' ',
+          p.muted ? h('span', { class: 'pill', i18n: 'hear.muted' }) : p.follows ? h('span', { class: 'hint', i18n: 'hear.following' }) : null))))] : null,
+      !isBiz && (w.businesses || []).length ? [h('h3', { class: 'label', i18n: 'hear.their_businesses' }), bizList,
+        h('p', { class: 'hint', text: t('hear.separate', { name: s.name }) })] : null,
       h('h3', { class: 'label', i18n: 'hear.snooze_them' }),
       s.snoozed_until ? h('p', { class: 'hint' }, t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) + ' ',
         h('button', { type: 'button', class: 'link', i18n: 'hear.end_snooze', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('hear.snooze_ends'); } })) : null,
@@ -1403,14 +1482,61 @@ function senderSheet(s, done) {
 }
 const monthYear = d => new Intl.DateTimeFormat(locale(), { month: 'short', year: 'numeric' }).format(new Date(d));
 
+// News wire filters (W4): sender types, genres, territories. Each change saves at once.
+function wireFiltersBlock(prefs) {
+  const box = h('div', { class: 'wirefilters' });
+  const cur = { types: [...(prefs.types || [])], genres: [...(prefs.genres || [])], territories: [...(prefs.territories || [])] };
+  const saveList = async (group, list) => {
+    const args = { p_issue_on: null, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' };
+    args['p_' + group] = list;
+    const { error } = await sb.rpc('wire_prefs_set', args);
+    if (error) { fail(error); return false; }
+    cur[group] = list; track('wire_filters', group); flash(t('common.saved')); return true;
+  };
+  const typeLabel = v => t('wirebiz.type_' + v);
+  const groupEl = (group, choices, label) => {
+    const el = h('div', { class: 'chips', role: 'group', 'aria-label': t('hear.f_' + group) });
+    const draw = () => {
+      if (group === 'types') {
+        el.replaceChildren(...choices.map(v => h('button', { type: 'button', class: 'chip' + (cur.types.includes(v) ? ' on' : ''), 'aria-pressed': String(cur.types.includes(v)), text: label(v),
+          onclick: async () => { if (await saveList('types', cur.types.includes(v) ? cur.types.filter(x => x !== v) : [...cur.types, v])) draw(); } })));
+        return;
+      }
+      const left = choices.filter(v => !cur[group].includes(v));
+      const add = h('select', { class: 'chip add', 'aria-label': t('hear.f_add', { group: t('hear.f_' + group) }), onchange: async () => {
+        const v = add.value; if (v && await saveList(group, [...cur[group], v])) draw(); } },
+        h('option', { value: '', text: t('hear.f_add_short') }), left.map(v => h('option', { value: v, text: label(v) })));
+      el.replaceChildren(...cur[group].map(v => h('span', { class: 'chip on' }, label(v),
+        h('button', { type: 'button', class: 'x', 'aria-label': t('ctags.remove', { tag: label(v) }), text: '×',
+          onclick: async () => { if (await saveList(group, cur[group].filter(x => x !== v))) draw(); } }))), left.length ? add : null);
+    };
+    draw();
+    return [h('p', { class: 'flabel', i18n: 'hear.f_' + group }), el];
+  };
+  const ch = prefs.choices || {};
+  box.replaceChildren(
+    h('h3', { class: 'label', i18n: 'hear.filters' }),
+    h('p', { class: 'hint', i18n: 'hear.filters_hint' }),
+    groupEl('types', ch.types || [], typeLabel),
+    groupEl('genres', ch.genres || [], v => v),
+    groupEl('territories', ch.territories || [], v => v));
+  return box;
+}
+
 async function hearFromBlock() {
   const box = h('div', { id: 'emails', class: 'hearfrom' });
   const draw = async () => {
-    const { data: d, error } = await sb.rpc('my_email_prefs');
+    const [{ data: d, error }, { data: wf }, { data: wp }] = await Promise.all([sb.rpc('my_email_prefs'), sb.rpc('my_wire_following'), sb.rpc('wire_prefs_get')]);
     if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
-    const kindRow = (key, sub, scope, on) => switchRow(t(key), on, async v => {
+    wireFollowing = wf || null;
+    const tag = key => h('span', { class: 'pill', i18n: key });
+    const kindRow = (key, sub, scope, on, both = true) => switchRow(both ? h('span', {}, t(key), ' ', tag('hear.email_and_app')) : t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
       if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub ? t(sub) : null);
+    // Promos on the News wire: off empties My issue, Everything stays open
+    const promosRow = wp ? switchRow(h('span', {}, t('hear.promos'), ' ', tag('hear.app_only')), wp.issue_on, async v => {
+      const { error } = await sb.rpc('wire_prefs_set', { p_issue_on: v, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' });
+      if (error) { fail(error); return false; } track('wire_issue', v ? 'on' : 'off'); return true; }, t('hear.promos_hint')) : null;
     // snooze everything
     const snoozed = d.snoozed_until && new Date(d.snoozed_until) > new Date();
     const snoozeArea = h('div');
@@ -1425,31 +1551,34 @@ async function hearFromBlock() {
       snoozed ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.end_snooze', onclick: async () => {
           const { error } = await sb.rpc('set_email_snooze', { p_until: null }); if (error) return fail(error); flash(t('common.saved')); draw(); } })
         : h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.snooze_button', onclick: openSnooze }));
-    // senders
+    // senders: the email list and the wire's, together
+    const senders = mergeSenders(d.senders || [], wf);
     const list = h('ul', { class: 'plain senders' });
-    const drawList = f => list.replaceChildren(...d.senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
+    const drawList = f => list.replaceChildren(...senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
       const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
       const allOff = !s.invites && (s.news == null || !s.news);
       return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, draw) },
         senderPic(s),
         h('span', { class: 'sendertext' }, h('strong', { text: s.name }), ' ',
-          snz ? h('span', { class: 'pill', text: snz }) : allOff ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
-          h('span', { class: 'hint', text: [senderKinds(s), senderHow(s)].filter(Boolean).join(' · ') })),
+          snz ? h('span', { class: 'pill', text: snz }) : allOff || (s.wire && s.wire.muted) ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
+          h('span', { class: 'hint', text: [senderKinds(s), promoSum(s), senderHow(s)].filter(Boolean).join(' · ') })),
         h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
     }));
     drawList('');
     box.replaceChildren(
+      h('p', { class: 'hint', i18n: 'hear.intro' }),
       h('p', { class: 'hint', text: t('hear.emails_to', { email: me.email || '' }) }),
       h('h3', { class: 'label', i18n: 'hear.by_kind' }),
       kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
       kindRow('hear.news', 'hear.news_hint', 'news', d.news),
-      h('p', { class: 'hint', i18n: 'hear.later_kinds' }),
+      promosRow,
       snoozeRow, snoozeArea,
+      wp ? wireFiltersBlock(wp) : null,
       h('h3', { class: 'label', i18n: 'hear.by_sender' }),
-      d.senders.length ? [d.senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
+      senders.length ? [senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
         : h('p', { class: 'hint', i18n: 'hear.no_senders' }),
       h('h3', { class: 'label', i18n: 'hear.everything' }),
-      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all),
+      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, false),
       h('p', { class: 'hint', i18n: 'hear.sign_in_always' }));
   };
   await draw();
@@ -2835,9 +2964,10 @@ async function businessView(handle, mode) {
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
   if (mode === 'inbox') { if (isAdmin) return businessInboxView(b); location.hash = '#/b/' + b.handle; return; }
   // Its public boards, and (for admins) how many inbox items are waiting
-  const [{ data: bizBoards }, { data: inboxInfo }] = await Promise.all([
+  const [{ data: bizBoards }, { data: inboxInfo }, { data: onWire }] = await Promise.all([
     sb.rpc('business_boards', { p_business: b.id }),
-    isAdmin ? sb.rpc('business_inbox', { p_business: b.id }) : { data: null }]);
+    isAdmin ? sb.rpc('business_inbox', { p_business: b.id }) : { data: null },
+    sb.rpc('business_wire_summary', { p_business: b.id })]);
   const evIdsHere = (evs || []).map(e => e.id);
   const { data: myR } = evIdsHere.length ? await sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going').in('event_id', evIdsHere) : { data: [] };
   const myRsvps = new Set((myR || []).map(r => r.event_id));
@@ -2965,7 +3095,11 @@ async function businessView(handle, mode) {
         ? h('a', { class: 'iconlink', href: '#/events/by/' + b.handle }, icon('events', 16), h('span', { text: t('biz.events_coming', { count: coming.length }) }))
         : h('span', { class: 'hint' }, h('span', { i18n: 'biz.no_events_coming' }), (evs || []).length ? [' · ', h('a', { href: '#/events/by/' + b.handle, i18n: 'biz.see_past' })] : null)),
       (bizBoards || []).map(bd => h('li', {}, h('a', { class: 'iconlink', href: '#/boards/' + bd.id }, icon('boards', 16), h('span', { text: bd.name })),
-        h('span', { class: 'hint', text: ' · ' + t(bd.members === 1 ? 'boards.n_members_one' : 'boards.n_members', { count: bd.members }) })))),
+        h('span', { class: 'hint', text: ' · ' + t(bd.members === 1 ? 'boards.n_members_one' : 'boards.n_members', { count: bd.members }) }))),
+      // News wire (W4): its promos that reach you this month, and the latest
+      onWire && onWire.count ? h('li', {}, h('a', { class: 'iconlink', href: '#/wire/b/' + b.id }, icon('wire', 16), h('span', { i18n: 'biz.on_wire' })),
+        h('span', { class: 'hint', text: ' · ' + t(onWire.count === 1 ? 'biz.wire_month_one' : 'biz.wire_month', { count: onWire.count })
+          + (onWire.latest ? ' · ' + t('biz.wire_latest', { title: onWire.latest.title || t('wire.untitled') }) : '') })) : null),
     isAdmin ? h('p', {}, h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
       inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null)) : null,
 
@@ -3687,7 +3821,7 @@ async function render() {
     return sub === 'mod' ? boardModView(arg) : sub === 'edit' ? boardFormView(arg) : sub === 'members' ? boardMembersView(arg) : sub === 'new' ? boardNewPostView(arg) : boardView(arg, sub); }
   if (r === 'post' && arg) return boardPostView(arg, route()[2]);
   if (r === 'notes') return notesView();
-  if (r === 'wire') return arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
+  if (r === 'wire') return arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();

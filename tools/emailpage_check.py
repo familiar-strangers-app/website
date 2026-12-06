@@ -51,7 +51,7 @@ with sync_playwright() as p:
                'invites': True, 'news': False, 'all': True}
     ctx, pg, pe = open_page('?t=' + TOK, {'email_choices': choices, 'email_choice_set': {'ok': True, 'status': 'off'}})
     txt = pg.locator('main').text_content()
-    check('choices: this sender and all emails only', 'From Northside Records' in txt and 'Event invites' in txt and 'News' in txt
+    check('choices: this sender and all emails only', 'From Northside Records' in txt and 'Event invites' in txt and 'Announcements' in txt
           and 'From Familiar Strangers' in txt and 'All emails' in txt and 'For t••@example.com' in txt, txt)
     check('choices: sign in to see everyone', pg.locator('a', has_text='To see everyone you hear from, sign in').count() == 1)
     pg.screenshot(path=f'/tmp/k/email_choices_{W}.png', full_page=True)
@@ -59,16 +59,16 @@ with sync_playwright() as p:
     check('choices: off saves at once', rpcs(pg, 'email_choice_set')[-1] == {'p_token': TOK, 'p_what': 'invites', 'p_on': False}
           and not pg.locator('label.switchrow', has_text='Event invites').locator('input').is_checked())
     pg.evaluate("window.__MOCK.rpc.email_choice_set = {ok: true, status: 'sent'}")
-    pg.locator('label.switchrow', has_text='News').click(); pg.wait_for_timeout(500)
+    pg.locator('label.switchrow', has_text='Announcements').click(); pg.wait_for_timeout(500)
     check('choices: on sends a confirm email and stays off until then', rpcs(pg, 'email_choice_set')[-1] == {'p_token': TOK, 'p_what': 'news', 'p_on': True}
-          and not pg.locator('label.switchrow', has_text='News').locator('input').is_checked()
+          and not pg.locator('label.switchrow', has_text='Announcements').locator('input').is_checked()
           and 'We’ve sent you an email' in pg.locator('main').inner_text())
     check('choices: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
     # a person (not a business) has invites only
     ctx, pg, pe = open_page('?t=' + TOK, {'email_choices': dict(choices, sender_kind='person', follows=False, sender='Ana Ruiz', news=None)})
-    check('choices: a person has no news switch', pg.locator('label.switchrow', has_text='News').count() == 0 and 'From Ana Ruiz' in pg.locator('main').text_content())
+    check('choices: a person has no news switch', pg.locator('label.switchrow', has_text='Announcements').count() == 0 and 'From Ana Ruiz' in pg.locator('main').text_content())
     errs.extend(pe); ctx.close()
 
     # 3. the confirm email's link
