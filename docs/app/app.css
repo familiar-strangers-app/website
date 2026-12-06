@@ -918,3 +918,11 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wiresay textarea,.wiresay select{width:100%;box-sizing:border-box;margin-bottom:10px}
 .wirecheck{display:flex;align-items:center;gap:8px;margin:4px 0}
 .wirecheck input{width:20px;height:20px;flex:none}
+/* W4: Who you hear from (promos, filters) and the sender sheets */
+.radios{display:flex;flex-direction:column;gap:2px;margin:4px 0}
+.radiorow{display:flex;align-items:center;gap:10px;min-height:40px;cursor:pointer}
+.radiorow input{width:18px;height:18px;accent-color:var(--ink);margin:0}
+.wirefilters .flabel{margin:10px 0 0;font-size:13px;font-weight:600}
+.wirefilters select.chip.add{min-height:28px;padding:1px 8px}
+.senderrow.static{cursor:default}
+.senderrow.static:hover strong{text-decoration:none}

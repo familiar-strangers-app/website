@@ -6,8 +6,8 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261206174621';
-import { t, formatDate, locale } from './i18n.js?v=20261206174621';
+import { sb, h, icon, backLink } from './lib.js?v=20261206202618';
+import { t, formatDate, locale } from './i18n.js?v=20261206202618';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -88,6 +88,15 @@ export async function wireIssueView(week) {
   const rest = items.filter(i => i !== cover);
   const older = h('p', { class: 'wireolder' }, h('a', { href: '#/wire/week/' + mondayBefore(data.week), i18n: 'wire.last_week' }),
     wk ? [' · ', h('a', { href: '#/wire', i18n: 'wire.this_week' })] : null);
+  if (!items.length && data.off) {
+    return ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
+      h('div', { class: 'wireempty' },
+        h('h2', { i18n: 'wire.off_heading' }),
+        h('p', { i18n: 'wire.off_body' }),
+        h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/wire/everything', i18n: 'wire.browse_everything' }),
+          h('a', { class: 'btn ghost', href: '#/settings/emails', i18n: 'wire.turn_on' }))),
+      older));
+  }
   if (!items.length) {
     return ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
       h('p', { class: 'hint', text: t('wire.issue_of', { day: dayOf(data.week) }) }),
@@ -117,6 +126,22 @@ export async function wireFeedView(before) {
     h('p', { class: 'hint', i18n: 'wire.everything_intro' }),
     data.length ? h('ul', { class: 'plain wirelist' }, data.map(c => card(c, 'feed'))) : h('p', { class: 'typed', i18n: b ? 'wire.no_older' : 'wire.feed_empty' }),
     data.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/wire/everything/' + encodeURIComponent(data[29].published_at), i18n: 'wire.older' })) : null));
+}
+
+// One business's promos that reach the member (from its page's "On the News wire"), 30 at a time.
+export async function wireBusinessView(id, before) {
+  loading();
+  if (!/^[0-9a-f-]{36}$/.test(id || '')) return failed('feed');
+  let b = null; try { b = before ? decodeURIComponent(before) : null; } catch (e) {}
+  if (b && isNaN(Date.parse(b))) b = null;
+  const [{ data, error }, { data: biz }] = await Promise.all([rpc('wire_business_promos', { p_business: id, p_before: b }),
+    sb.from('businesses').select('id,name,handle').eq('id', id).maybeSingle()]);
+  if (error || !Array.isArray(data)) return failed('feed');
+  ctx.page(biz ? backLink('#/b/' + biz.handle, biz.name) : null, h('section', { class: 'card pinned wire' },
+    h('h1', { text: biz ? t('wire.from_biz', { name: biz.name }) : t('nav.wire') }),
+    data.length ? h('ul', { class: 'plain wirelist' }, data.map(c => card(c, 'business'))) : h('p', { class: 'typed', i18n: b ? 'wire.no_older' : 'wire.biz_empty' }),
+    data.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/wire/b/' + id + '/' + encodeURIComponent(data[29].published_at), i18n: 'wire.older' })) : null,
+    h('p', {}, h('a', { href: '#/wire/everything', i18n: 'wire.browse_everything' }))));
 }
 
 // ---------- one promo ----------
