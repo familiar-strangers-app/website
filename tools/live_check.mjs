@@ -43,7 +43,14 @@ const rpc = async (fn, body) => { try {
   return { status: r.status, body: await r.json().catch(() => null) };
   } catch (e) { return { status: 'unreachable (' + (e.cause && e.cause.code || e.message) + ')', body: null }; } };
 if (url && key) {
-  const h = await rpc('link_health');
+  // link_health() is only reachable through the ops-check edge function, with a secret (security baseline, 6 Dec)
+  const ops = process.env.OPS_CHECK_SECRET;
+  let h;
+  if (!ops) h = { status: 'no OPS_CHECK_SECRET in this run', body: null };
+  else try {
+    const r = await fetch(`${url}/functions/v1/ops-check?check=links`, { headers: { 'x-ops-secret': ops } });
+    h = { status: r.status, body: await r.json().catch(() => null) };
+  } catch (e) { h = { status: 'unreachable (' + (e.cause && e.cause.code || e.message) + ')', body: null }; }
   if (h.status !== 200) problems.push(`link_health answered ${h.status}`);
   else if (!h.body.ok) problems.push(...h.body.problems.map(p => 'database: ' + p));
   else console.log(`database: ${h.body.checks} checks passed`);
