@@ -1,16 +1,17 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206164246';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206164246';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261206164246';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206164246';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261206174621';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261206174621';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261206174621';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261206174621';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206164246';
-import { placePicker } from './places.js?v=20261206164246';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206164246';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261206164246';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206164246';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206164246';
-import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206164246';
-import { businessWireSection } from './wire_biz.js?v=20261206164246';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261206174621';
+import { placePicker } from './places.js?v=20261206174621';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261206174621';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261206174621';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261206174621';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261206174621';
+import { initWireAdmin, wirePenView, wireItemView } from './wire_admin.js?v=20261206174621';
+import { initWire, wireIssueView, wireFeedView, wirePromoView, syncTimezone } from './wire.js?v=20261206174621';
+import { businessWireSection } from './wire_biz.js?v=20261206174621';
 
 const app = document.getElementById('app');
 let session = null;
@@ -79,7 +80,7 @@ function sidebar() {
       ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
       ...group('nav.g_relationships', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.following', 'following', 'star'),
         item('nav.businesses', 'businesses', 'business'), item('nav.network', 'network', 'network')),
-      ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'))),
+      ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
       item('nav.help', 'help', 'help', 0, ' small'),
       h('a', { href: '#/feedback', class: 'nav-item small' + (r === 'feedback' ? ' on' : ''), onclick: closeDrawer }, icon('feedback', 18), h('span', { i18n: 'nav.feedback' }),
@@ -3663,6 +3664,7 @@ function setNoteCount(n) {
 }
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
 initWireAdmin({ page: (...k) => page(...k), fail, isAdmin: () => isAdmin });
+initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
 
 async function render() {
   if (!session && route()[0] === 'help') return route()[1] ? helpArticleView(route()[1], route()[2]) : helpHomeView();
@@ -3685,6 +3687,7 @@ async function render() {
     return sub === 'mod' ? boardModView(arg) : sub === 'edit' ? boardFormView(arg) : sub === 'members' ? boardMembersView(arg) : sub === 'new' ? boardNewPostView(arg) : boardView(arg, sub); }
   if (r === 'post' && arg) return boardPostView(arg, route()[2]);
   if (r === 'notes') return notesView();
+  if (r === 'wire') return arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   if (r === 'following') return followingView(arg);
   if (r === 'network') return networkView();
@@ -3718,14 +3721,14 @@ async function render() {
   if (session) {
     await loadMe();
     if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
-    if (me) { startTracking(); await loadFeedbackNotice(); }
+    if (me) { startTracking(); await loadFeedbackNotice(); syncTimezone(me.id); }
     await finishPendingScan();
     if (me) takeReturn();
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     const was = !!session; session = s;
-    if (s && !was) { await loadMe(); if (me) startTracking(); await finishPendingScan(); if (me) takeReturn(); render(); }
+    if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { stopTracking(); me = priv = null; render(); }
   });
   let lastHash = location.hash;
