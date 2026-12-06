@@ -1785,7 +1785,7 @@
  "aclaims.decided_note": "メモ：{note}",
  "claimpage.sender_dead": "有効期限が切れたか、すでに使われています。メールのリンクの有効期限は30日です。そのメールに返信してもらえれば対応します。",
  "claimpage.sender_claimed": "これらのプロモはすでにFamiliar Strangersのビジネスのものです。",
- "claimpage.sender_signin": "申請するには、Familiar Strangersにサインインしてください。終わったらここに戻ります。まだメンバーでない場合は、リストに登録してください。参加できたら、メールのリンクをもう一度開いてください。",
+ "claimpage.sender_signin": "申請するには、Familiar Strangersにサインインしてください。終わったらここに戻ります。初めての方はプロフィールを作成してください。参加できたら、メールのリンクをもう一度開いてください。",
  "claimpage.sender_signin_btn": "サインインして申請",
- "claimpage.sender_join_btn": "リストに登録"
+ "claimpage.sender_join_btn": "プロフィールを作成"
 }

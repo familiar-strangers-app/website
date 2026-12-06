@@ -8,10 +8,10 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261206223925';
-import { t, formatDate, locale } from './i18n.js?v=20261206223925';
-import { track } from './activity.js?v=20261206223925';
-import { avatar } from './media.js?v=20261206223925';
+import { sb, h, icon, backLink } from './lib.js?v=20261207092935';
+import { t, formatDate, locale } from './i18n.js?v=20261207092935';
+import { track } from './activity.js?v=20261207092935';
+import { avatar } from './media.js?v=20261207092935';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireSender(c) { ctx = c; }
