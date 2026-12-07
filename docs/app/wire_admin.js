@@ -3,11 +3,12 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import { sb, h, backLink, icon } from './lib.js?v=20261207163215';
-import { t, formatDate, locale } from './i18n.js?v=20261207163215';
-import { track } from './activity.js?v=20261207163215';
-import { mediaUrl, avatar } from './media.js?v=20261207163215';
-import { ROLES } from './boards.js?v=20261207163215';
+import { sb, h, backLink, icon } from './lib.js?v=20261207180019';
+import { t, formatDate, locale } from './i18n.js?v=20261207180019';
+import { track } from './activity.js?v=20261207180019';
+import { mediaUrl, avatar } from './media.js?v=20261207180019';
+import { ROLES } from './boards.js?v=20261207180019';
+import { dataTable, statusPill, kv } from './table.js?v=20261207180019';
 
 let ctx = null;   // { page, fail, flash, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
@@ -34,41 +35,59 @@ function warningsOf(list) {
   return w.length ? h('div', { class: 'wirepills' }, w.map(x => h('span', { class: 'pill wirepill warn', i18n: 'wire.warn_' + x }))) : null;
 }
 
-export async function wirePenView(tab, before) {
+// The holding pen on the shared table part (7b PR 2): its tabs are the status chips, with counts; search, sort and
+// paging happen in admin_wire_pen_page. A row's side panel shows the summary and checks; deciding (approve and
+// remember, approve once, reject, reject and block) stays on the email's own page, which has the business match.
+export async function wirePenView(tab) {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   tab = TABS.includes(tab) ? tab : 'unknown';
   ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const [{ data: counts, error: e1 }, { data: items, error: e2 }] = await Promise.all([
-    sb.rpc('admin_wire_counts'), sb.rpc('admin_wire_pen', { p_tab: tab, p_before: before || null })]);
-  if (e1 || e2) return ctx.page(h('section', { class: 'card pinned' }, backLink('#/admin', t('nav.admin')), h('p', { class: 'typed', i18n: 'common.error' })));
-  const tabs = h('div', { class: 'seg segwrap wiretabs' }, TABS.map(k => h('a', { class: 'segbtn' + (k === tab ? ' on' : ''), href: '#/admin/wire/' + k },
-    `${t('wire.tab_' + k)} (${(counts || {})[k] ?? 0})`)));
-  const row = it => h('li', { class: 'wirerow' }, h('a', { href: '#/admin/wire/item/' + it.id },
-    h('strong', { text: it.title || it.subject || t('wire.no_subject') }),
-    h('div', { class: 'hint', text: [it.sender_name || it.from_name, it.sender_address || it.from_address, when(it.received_at)].filter(Boolean).join(' · ') }),
-    it.forwarded_by ? h('div', { class: 'hint', text: t('wire.forwarded_by', { name: it.forwarded_by.name || '?' }) }) : null,
-    it.summary ? h('p', { class: 'wiresummary', text: it.summary }) : null,
-    it.status === 'failed' ? h('p', { class: 'hint', text: t('wire.problem', { error: it.error || '?' }) }) : null,
-    it.status === 'ignored' ? h('p', { class: 'hint', text: t('wire.ignored_because', { why: it.ignored_reason || '?' }) }) : null,
-    it.status === 'parsed' ? pills(it.checks) : null,
-    h('div', { class: 'wirepills' },
-      it.images ? h('span', { class: 'pill wirepill', text: t('wire.pictures', { count: it.images }) }) : null,
-      it.duplicates ? h('span', { class: 'pill wirepill warn', text: t('wire.duplicates', { count: it.duplicates }) }) : null,
-      it.plus_tag ? h('span', { class: 'pill wirepill', text: '+' + it.plus_tag }) : null,
-      it.promo ? h('span', { class: 'pill wirepill', i18n: 'wire.state_' + it.promo.state }) : null),
-    warningsOf(it.warnings)));
-  const list = items || [];
-  ctx.page(h('section', { class: 'card pinned wirepen' }, backLink('#/admin', t('nav.admin')),
+  const { data: counts, error: e1 } = await sb.rpc('admin_wire_counts');
+  if (e1) return ctx.page(h('section', { class: 'card pinned' }, backLink('#/admin', t('nav.admin')), h('p', { class: 'typed', i18n: 'common.error' })));
+  const senderOf = it => it.sender_name || it.from_name || it.sender_address || it.from_address || '?';
+  const stateOf = it => it.status === 'failed' ? t('wire.tab_problems') : it.status === 'ignored' ? t('wire.tab_ignored')
+    : it.promo ? t('wire.state_' + it.promo.state) : t('wire.waiting');
+  const pillOf = it => statusPill(it.promo ? it.promo.state : it.status, stateOf(it), it.status === 'parsed' && it.pen_state === 'waiting' && !it.promo);
+  const came = it => it.forwarded_by ? t('wire.forwarded_by', { name: it.forwarded_by.name || '?' }) : it.forward ? t('wire.via_forward') : t('wire.came_direct');
+  const table = dataTable({
+    id: 'admin_pen', user: ctx.user && ctx.user(), status: tab,
+    statuses: TABS.map(k => ({ key: k, label: t('wire.tab_' + k) })),
+    searchLabel: t('wire.pen_search'), sort: { key: 'received_at', dir: 'desc' },
+    columns: [
+      { key: 'sender', label: t('wire.col_sender'), sort: 'sender', always: true, cell: it => h('span', {}, h('strong', { text: senderOf(it) }), h('div', { class: 'hint small', text: it.sender_address || it.from_address || '' })) },
+      { key: 'subject', label: t('wire.col_subject'), sort: 'subject', cell: it => h('span', { class: 'small', text: it.title || it.subject || t('wire.no_subject') }) },
+      { key: 'business', label: t('wire.col_business'), hidden: true, cell: it => it.promo && it.promo.business ? it.promo.business.name : '—' },
+      { key: 'checks', label: t('wire.col_checks'), cell: it => it.status === 'parsed' && it.checks ? h('span', { class: 'pill wirepill ' + (it.checks.result === 'pass' ? 'good' : it.checks.result === 'fail' ? 'bad' : ''), text: t('wire.check_' + (it.checks.result || 'unknown')) }) : '—' },
+      { key: 'came', label: t('wire.col_came'), cell: it => h('span', { class: 'small', text: came(it) }) },
+      { key: 'arrived', label: t('wire.col_arrived'), sort: 'received_at', dir: 'desc', cell: it => when(it.received_at) },
+      { key: 'status', label: t('table.status'), cell: pillOf }],
+    fetch: async q => { const { data, error } = await sb.rpc('admin_wire_pen_page', { p_tab: q.status, p_q: q.q || null, p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return Object.assign({ counts: counts || {} }, data); },
+    rowName: it => it.title || it.subject || senderOf(it),
+    actions: it => h('a', { class: 'btn small ghost', href: '#/admin/wire/item/' + it.id, onclick: e => e.stopPropagation(), i18n: it.status === 'parsed' && !it.promo ? 'wire.open_decide' : 'wire.open' }),
+    phone: it => h('div', {}, h('div', { class: 'small', text: it.title || it.subject || t('wire.no_subject') }), h('div', { class: 'hint small', text: [came(it), when(it.received_at)].join(' · ') }), pillOf(it)),
+    panel: it => h('div', { class: 'wirepanel' }, pillOf(it),
+      h('h2', { text: it.title || it.subject || t('wire.no_subject') }),
+      kv(t('wire.col_sender'), [senderOf(it), it.sender_address || it.from_address].filter(Boolean).join(' · ')),
+      kv(t('wire.col_arrived'), when(it.received_at)), kv(t('wire.col_came'), came(it)),
+      it.promo && it.promo.business ? kv(t('wire.col_business'), it.promo.business.name) : null,
+      it.summary ? h('p', { class: 'wiresummary', text: it.summary }) : null,
+      it.status === 'failed' ? h('p', { class: 'hint', text: t('wire.problem', { error: it.error || '?' }) }) : null,
+      it.status === 'ignored' ? h('p', { class: 'hint', text: t('wire.ignored_because', { why: it.ignored_reason || '?' }) }) : null,
+      it.status === 'parsed' ? pills(it.checks) : null,
+      h('div', { class: 'wirepills' },
+        it.images ? h('span', { class: 'pill wirepill', text: t('wire.pictures', { count: it.images }) }) : null,
+        it.duplicates ? h('span', { class: 'pill wirepill warn', text: t('wire.duplicates', { count: it.duplicates }) }) : null,
+        it.plus_tag ? h('span', { class: 'pill wirepill', text: '+' + it.plus_tag }) : null),
+      warningsOf(it.warnings),
+      h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/wire/item/' + it.id, i18n: it.status === 'parsed' && !it.promo ? 'wire.open_decide' : 'wire.open' }))),
+    empty: q => t(q.q ? 'table.none_match' : 'wire.empty_' + q.status) });
+  ctx.page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('wire.pen') : backLink('#/admin', t('nav.admin')),
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
-    h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/wire/claims' }, h('span', { i18n: 'aclaims.heading' })),
-      h('a', { class: 'btn small ghost', href: '#/admin/wire/cover' }, h('span', { i18n: 'cover.heading' })),
-      h('a', { class: 'btn small ghost', href: '#/admin/wire/tastemakers' }, h('span', { i18n: 'tm.heading' }))),
     autoPublish(counts && counts.auto_publish),
     weeklySwitch(counts && counts.weekly),
-    tabs,
-    list.length ? h('ul', { class: 'plain wirelist' }, list.map(row)) : h('p', { class: 'typed', i18n: 'wire.empty_' + tab }),
-    list.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire/' + tab + '/' + encodeURIComponent(list[29].received_at), i18n: 'wire.older' })) : null));
+    table));
 }
 
 // The auto-publish switch (off by default): while it's on, promos from remembered senders that pass the checks
@@ -239,18 +258,19 @@ export async function wireItemView(id) {
 
 // W5a: Admin → Claims. Claims that need Tim (a domain that doesn't match the business's links, a free mail address,
 // vouching alone, or "ask Familiar Strangers"), with what's known about each, to approve or turn down.
-const CLAIM_TABS = ['needs_admin', 'waiting', 'all'];
+const CLAIM_TABS = ['needs_admin', 'waiting', 'approved', 'turned_down', 'withdrawn', 'all'];
 export async function wireClaimsView(tab) {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   tab = CLAIM_TABS.includes(tab) ? tab : 'needs_admin';
-  ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: d, error } = await sb.rpc('admin_wire_claims', { p_status: tab, p_before: null });
-  const back = backLink('#/admin/wire', t('wire.pen'));
-  if (error || !d) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
-  const reload = () => wireClaimsView(tab);
-  const tabs = h('div', { class: 'seg segwrap' }, CLAIM_TABS.map(k => h('a', { class: 'segbtn' + (k === tab ? ' on' : ''), href: '#/admin/wire/claims/' + k },
-    t('aclaims.tab_' + k) + (k === 'all' ? '' : ` (${d[k] ?? 0})`))));
-  const item = c => {
+  const open = c => ['waiting', 'needs_admin'].includes(c.status);
+  const pillOf = c => h('div', {}, statusPill(c.status, t('aclaims.st_' + c.status), open(c)),
+    !open(c) && c.decided_at ? h('div', { class: 'hint small', text: [c.decided_by ? t('table.by', { name: c.decided_by }) : null, day(c.decided_at)].filter(Boolean).join(' · ') }) : null);
+  const proof = c => h('div', { class: 'wirepills' },
+    h('span', { class: 'pill wirepill ' + (c.inbox_proven_by ? 'good' : 'warn'), text: c.inbox_proven_by ? t('aclaims.proven_' + c.inbox_proven_by) : t('aclaims.not_proven') }),
+    h('span', { class: 'pill wirepill ' + (c.domain_matches ? 'good' : 'warn'), i18n: c.domain_matches ? 'aclaims.domain_match' : 'aclaims.domain_no_match' }),
+    (c.sender || {}).free_mail ? h('span', { class: 'pill wirepill warn', i18n: 'aclaims.free_mail' }) : null);
+  // Approving or turning down a claim can't be undone here, so it's one at a time, from the side panel.
+  const panel = (c, tctx) => {
     const s = c.sender || {}, b = c.business || {}, who = c.claimant || {};
     const note = h('input', { type: 'text', maxlength: 1000, placeholder: t('aclaims.note_ph'), 'aria-label': t('aclaims.note_ph') });
     const decide = yes => async ev => {
@@ -259,35 +279,47 @@ export async function wireClaimsView(tab) {
       const { error } = await sb.rpc('admin_wire_claim_decide', { p_claim: c.id, p_yes: yes, p_note: note.value.trim() || null });
       ev.target.disabled = false;
       if (error) return ctx.fail(error);
-      track('admin_wire_claim', yes ? 'yes' : 'no'); reload();
+      track('admin_wire_claim', yes ? 'yes' : 'no'); tctx.reload();
     };
-    const open = ['waiting', 'needs_admin'].includes(c.status);
     const links = Array.isArray(b.links) ? b.links.map(l => l && safeHref(l.url)).filter(Boolean) : [];
-    return h('li', { class: 'wirerow claimrow' },
-      h('p', {}, h('strong', { text: s.name || s.domain || '?' }), ' ', h('code', { text: s.address || '' }), h('span', { class: 'hint', text: ' · ' + when(c.created_at) })),
-      h('div', { class: 'wirepills' },
-        h('span', { class: 'pill wirepill', i18n: 'aclaims.method_' + c.method }),
-        h('span', { class: 'pill wirepill ' + (c.inbox_proven_by ? 'good' : 'warn'), text: c.inbox_proven_by ? t('aclaims.proven_' + c.inbox_proven_by) : t('aclaims.not_proven') }),
-        h('span', { class: 'pill wirepill ' + (c.consent === 'yes' ? 'good' : c.consent === 'no' ? 'bad' : ''), text: c.consent ? t('aclaims.consent_' + c.consent, { name: c.consent_by || '' }) : t('aclaims.consent_none') }),
-        h('span', { class: 'pill wirepill ' + (c.domain_matches ? 'good' : 'warn'), i18n: c.domain_matches ? 'aclaims.domain_match' : 'aclaims.domain_no_match' }),
-        s.free_mail ? h('span', { class: 'pill wirepill warn', i18n: 'aclaims.free_mail' }) : null,
-        open ? null : h('span', { class: 'pill wirepill', i18n: 'aclaims.st_' + c.status })),
-      h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.for' }),
-        h('span', {}, h('a', { href: '#/b/' + b.handle, text: b.name || '?' }), h('span', { class: 'hint', text: ' · ' + t('aclaims.biz_since', { date: day(b.created_at) }) }))),
-      links.length ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.links' }),
-        h('span', {}, links.map((u, i) => [i ? ' · ' : '', h('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow', text: u.replace(/^https?:\/\//, '') })]))) : null,
-      h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: 'aclaims.by' }), who.handle ? h('a', { href: '#/m/' + who.handle, text: who.name || '?' }) : h('span', { text: who.name || '?' })),
+    return h('div', { class: 'claimpanel' }, pillOf(c),
+      h('h2', { text: b.name || '?' }), h('div', { class: 'hint', text: t('aclaims.biz_since', { date: day(b.created_at) }) }),
+      kv(t('aclaims.col_address'), h('code', { text: s.address || '' })),
+      kv(t('aclaims.by'), who.handle ? h('a', { href: '#/m/' + who.handle, text: who.name || '?' }) : (who.name || '?')),
+      kv(t('aclaims.col_how'), t('aclaims.method_' + c.method)),
+      kv(t('aclaims.col_proof'), h('div', {}, proof(c),
+        h('span', { class: 'pill wirepill ' + (c.consent === 'yes' ? 'good' : c.consent === 'no' ? 'bad' : ''), text: c.consent ? t('aclaims.consent_' + c.consent, { name: c.consent_by || '' }) : t('aclaims.consent_none') }))),
+      links.length ? kv(t('aclaims.links'), h('span', {}, links.map((u, i) => [i ? ' · ' : '', h('a', { href: u, target: '_blank', rel: 'noopener noreferrer nofollow', text: u.replace(/^https?:\/\//, '') })]))) : null,
+      kv(t('wire.col_arrived'), when(c.created_at)),
       h('p', { class: 'hint', text: t(c.promos === 1 ? 'aclaims.promos_one' : 'aclaims.promos', { count: c.promos || 0 }) }),
       c.note ? h('blockquote', { class: 'excerpt pre', text: c.note }) : null,
       c.decided_note ? h('p', { class: 'hint', text: t('aclaims.decided_note', { note: c.decided_note }) }) : null,
-      open ? h('div', { class: 'btns' }, note,
+      open(c) ? h('div', { class: 'btns' }, note,
         h('button', { type: 'button', class: 'btn small', i18n: 'aclaims.approve', onclick: decide(true) }),
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'aclaims.turn_down', onclick: decide(false) })) : null);
+        h('button', { type: 'button', class: 'btn small danger', i18n: 'aclaims.turn_down', onclick: decide(false) })) : null,
+      open(c) && !(c.inbox_proven_by && c.domain_matches) && ctx.adminKind && ctx.adminKind() && ctx.adminKind() !== 'super'
+        ? h('p', { class: 'hint', i18n: 'aclaims.super_only' }) : null);
   };
-  const items = d.items || [];
-  ctx.page(h('section', { class: 'card pinned wirepen' }, back,
-    h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), tabs,
-    items.length ? h('ul', { class: 'plain wirelist' }, items.map(item)) : h('p', { class: 'typed', i18n: 'aclaims.empty_' + tab })));
+  const table = dataTable({
+    id: 'admin_claims', user: ctx.user && ctx.user(), status: tab,
+    statuses: CLAIM_TABS.map(k => ({ key: k, label: t('aclaims.tab_' + k) })),
+    searchLabel: t('aclaims.search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'business', label: t('aclaims.col_business'), sort: 'business', always: true, cell: c => h('strong', { text: (c.business || {}).name || '?' }) },
+      { key: 'address', label: t('aclaims.col_address'), cell: c => h('code', { class: 'small', text: (c.sender || {}).address || '' }) },
+      { key: 'by', label: t('aclaims.by'), cell: c => (c.claimant || {}).name || '?' },
+      { key: 'proof', label: t('aclaims.col_proof'), cell: proof },
+      { key: 'arrived', label: t('wire.col_arrived'), sort: 'created_at', dir: 'desc', cell: c => day(c.created_at) },
+      { key: 'status', label: t('table.status'), sort: 'status', cell: pillOf }],
+    fetch: async q => { const { data, error } = await sb.rpc('admin_wire_claims_page', { p_status: q.status, p_q: q.q || null, p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return data; },
+    rowName: c => (c.business || {}).name || '?',
+    actions: (c, tctx) => open(c) ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'aclaims.review', onclick: e => { e.stopPropagation(); tctx.open(); } }) : null,
+    phone: c => h('div', {}, h('code', { class: 'small', text: (c.sender || {}).address || '' }), h('div', { class: 'hint small', text: [(c.claimant || {}).name, day(c.created_at)].filter(Boolean).join(' · ') }), h('div', {}, proof(c), ' ', pillOf(c))),
+    panel,
+    empty: q => t(q.q ? 'table.none_match' : 'aclaims.empty_' + (['needs_admin', 'waiting'].includes(q.status) ? q.status : 'all')) });
+  ctx.page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('aclaims.heading') : backLink('#/admin/wire', t('wire.pen')),
+    h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), table));
 }
 
 // ---------- W5c: Admin → This week's cover (artboard 20) ----------

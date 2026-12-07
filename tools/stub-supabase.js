@@ -18,6 +18,20 @@ function q(table) {
   };
   return api;
 }
+// One page of a list, the way the *_page admin functions return it: { counts, total, rows }.
+function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, defSort) {
+  let x = all.slice();
+  const q = (a.p_q || '').toLowerCase().trim();
+  if (q) x = x.filter(r => text(r).toLowerCase().includes(q));
+  if (filter) x = filter(x);
+  const counts = { all: x.length }; statuses.forEach(k => { counts[k] = x.filter(r => statusOf(r) === k).length; });
+  const st = a.p_status || a.p_tab || def;
+  const list = st === 'all' || !statuses.length ? x : x.filter(r => statusOf(r) === st);
+  const key = sorts[a.p_sort] || sorts[defSort || 'created_at'] || (() => ''), dir = (a.p_dir || 'desc') === 'asc' ? 1 : -1;
+  list.sort((p, r) => String(key(p) ?? '').localeCompare(String(key(r) ?? '')) * dir);
+  const off = a.p_offset || 0, lim = a.p_limit || 50;
+  return Object.assign({ counts, total: list.length, rows: list.slice(off, off + lim) }, extra || {});
+}
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   my_contacts_page(a) {
@@ -47,6 +61,38 @@ const derived = {
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
   find_events() { return []; },
+  // Admin lists as tables (7b PR 2): worked out from the older list a test gives (admin_signups and so on), with
+  // status, search, sort and paging done here the way the database does them.
+  admin_signups_page(a) {
+    const all = (S.rpc.admin_signups || []).map(r => Object.assign({ came_via: 'website', status: r.approved ? 'approved' : r.declined_at ? 'declined' : 'waiting' }, r));
+    return pageOf(all, a, r => r.status, ['waiting', 'approved', 'declined'], 'waiting', r => [r.first_name, r.last_name, r.email, r.company, r.city, r.roles].join(' '),
+      { created_at: r => r.created_at, name: r => `${r.first_name} ${r.last_name}`.toLowerCase(), email: r => r.email, city: r => r.city || '', came_via: r => r.came_via, status: r => r.status },
+      x => { if (a.p_via) x = x.filter(r => r.came_via === a.p_via); if (a.p_city) x = x.filter(r => r.city === a.p_city); return x; },
+      { vias: [...new Set(all.map(r => r.came_via))], cities: [...new Set(all.map(r => r.city).filter(Boolean))].sort() });
+  },
+  admin_email_blocks_page(a) {
+    const all = (S.rpc.admin_email_blocks || []).map(b => Object.assign({ status: b.cleared_at ? 'cleared' : 'blocked' }, b));
+    return pageOf(all, a, b => b.status, ['blocked', 'cleared'], 'blocked', b => b.email, { created_at: b => b.created_at, reason: b => b.reason, cleared_at: b => b.cleared_at || '' });
+  },
+  admin_wire_pen_page(a) {
+    const all = S.rpc.admin_wire_pen || [];
+    const r = pageOf(all, Object.assign({}, a, { p_status: 'all' }), () => 'all', [], 'all', w => [w.subject, w.title, w.from_address, w.sender_name].join(' '),
+      { received_at: w => w.received_at, subject: w => (w.title || w.subject || '').toLowerCase(), sender: w => (w.sender_name || w.from_name || '').toLowerCase() }, null, null, 'received_at');
+    delete r.counts; return r;
+  },
+  admin_wire_claims_page(a) {
+    const c = S.rpc.admin_wire_claims || {}, all = c.items || [];
+    return pageOf(all, a, x => x.status, ['needs_admin', 'waiting', 'approved', 'turned_down', 'withdrawn'], 'needs_admin', x => [(x.business || {}).name, (x.sender || {}).address].join(' '),
+      { created_at: x => x.created_at, business: x => ((x.business || {}).name || '').toLowerCase(), status: x => x.status });
+  },
+  admin_feedback_page(a) {
+    const f = S.rpc.admin_feedback || {}, all = f.items || [];
+    const r = pageOf(all, a, m => m.status, ['open', 'planned', 'done'], 'open', m => [m.body, m.page, m.email].join(' '),
+      { created_at: m => m.created_at, from: m => m.email || '', status: m => m.status, read: m => m.read_at ? '1' : '0' },
+      x => { if (a.p_source) x = x.filter(m => m.source === a.p_source); if (a.p_tag) x = x.filter(m => (m.tags || []).some(tg => tg.id === a.p_tag)); return x; });
+    return Object.assign(r, { tags: f.tags || [], unread: f.unread ?? all.filter(m => !m.read_at).length });
+  },
+  admin_signup_decide(a) { return a.p_ids || []; },
   // Admin (7b): tests that set am_i_admin get an admin who has entered the code; S.adm overrides it.
   admin_status() { const a = !!S.rpc.am_i_admin; return Object.assign({ listed: a, unlocked: a, staff: a, backoffice: false }, S.adm || {}); },
   // Cards: personal plus one per work email, each with its own code

@@ -159,9 +159,14 @@ with sync_playwright() as p:
 
     # Admin → Claims
     ctx, pg, pe, dl = open_page(b, m, '#/admin/wire/claims')
+    pg.wait_for_selector('.dt [data-id="cl2"]', timeout=5000)
     txt = pg.locator('main').inner_text()
-    check('claims queue: address, checks, claimant, note', 'promo@gmail.com' in txt and 'Free mail' in txt and "Domain doesn't match" in txt and 'Sam Rivera' in txt and 'I run their promo' in txt, txt[:500])
-    pg.locator('.claimrow button', has_text='Approve').click(); pg.wait_for_timeout(400)
+    check('claims table: business, address, checks, claimant', 'promo@gmail.com' in txt and 'Free mail' in txt and "Domain doesn't match" in txt and 'Sam Rivera' in txt, txt[:500])
+    check('claims: Needs you first, with its count', pg.locator('.dt-chip.on').get_attribute('data-status') == 'needs_admin' and '1' in pg.locator('.dt-chip.on').inner_text())
+    check('claims: no bulk (deciding can\'t be undone)', pg.locator('.dt input.dt-tick').count() == 0)
+    pg.locator('.dt [data-id="cl2"]').get_by_role('button', name='Review').click(); pg.wait_for_timeout(300)
+    check('side panel: the note', 'I run their promo' in pg.locator('.dt-panel').inner_text())
+    pg.locator('.dt-panel button', has_text='Approve').click(); pg.wait_for_timeout(400)
     check('Approve calls admin_wire_claim_decide', rpcs(pg, 'admin_wire_claim_decide') == [{'p_claim': 'cl2', 'p_yes': True, 'p_note': None}], rpcs(pg, 'admin_wire_claim_decide'))
     check('claims queue fits the screen', nowide(pg))
     errs.extend(pe); ctx.close()
