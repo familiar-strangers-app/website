@@ -1956,6 +1956,8 @@
   "claim.withdraw": "Withdraw",
   "claim.withdraw_confirm": "Withdraw this claim?",
   "claim.not_us_h": "Not yours?",
+  "claim.signed_in_as": "Signed in as {who}.",
+  "claim.not_you": "Not you? Sign out",
   "claim.not_us_hint": "If these promos didn't come from you, we'll take them down and stop taking promos from this address.",
   "claim.not_us": "This isn't us, take these down",
   "claim.not_us_confirm": "Take these promos down and stop taking promos from this address?",

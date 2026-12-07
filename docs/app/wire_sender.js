@@ -8,10 +8,10 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261207101159';
-import { t, formatDate, locale } from './i18n.js?v=20261207101159';
-import { track } from './activity.js?v=20261207101159';
-import { avatar } from './media.js?v=20261207101159';
+import { sb, h, icon, backLink } from './lib.js?v=20261207131920';
+import { t, formatDate, locale } from './i18n.js?v=20261207131920';
+import { track } from './activity.js?v=20261207131920';
+import { avatar } from './media.js?v=20261207131920';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireSender(c) { ctx = c; }
@@ -38,6 +38,18 @@ const claimError = e => { const m = (e && e.message) || ''; const k = CLAIM_ERRO
 // The sender terms, short, as in App/News wire sender terms.md section 2
 const termsBox = () => h('details', { class: 'claimterms' }, h('summary', { i18n: 'claim.terms_link' }),
   ['agree', 'what', 'downloads', 'limited', 'down', 'forwards'].map(k => [h('h3', { i18n: 'claim.terms_' + k + '_h' }), h('p', { i18n: 'claim.terms_' + k })]));
+
+// Who's claiming: the link may open on a shared computer, signed in as someone else. "Not you?" signs out and goes to
+// the signed-out claim page for the same link (or the sign-in page when there's no code), so the right person can carry on.
+function whoLine(me, sender, tk) {
+  if (!me) return null;
+  const who = me.handle ? '@' + me.handle : [me.first_name, me.last_name].filter(Boolean).join(' ');
+  return h('p', { class: 'hint claimwho' }, h('span', { text: t('claim.signed_in_as', { who }) }), ' ',
+    h('button', { type: 'button', class: 'link', i18n: 'claim.not_you', onclick: async () => {
+      try { await sb.auth.signOut(); } catch (e) {}
+      location.replace(tk ? 'claim.html?s=' + sender + '&k=' + tk : './');
+    } }));
+}
 
 export async function wireClaimView(sender, token) {
   if (!UUID.test(sender || '')) { location.hash = '#/wire'; return; }
@@ -131,6 +143,7 @@ export async function wireClaimView(sender, token) {
 
   ctx.page(h('section', { class: 'card pinned claim' }, back,
     h('h1', { text: t('claim.heading', { name }) }),
+    whoLine(me, sender, tk),
     h('p', { class: 'hint', text: [d.domain, d.token_ok && d.address ? d.address : null].filter(Boolean).join(' · ') }),
     h('p', { i18n: 'claim.intro' }),
     tk && !d.token_ok ? h('p', { class: 'typed', i18n: 'claim.link_expired' }) : null,

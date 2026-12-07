@@ -1957,6 +1957,8 @@
  "claim.withdraw": "Retirar",
  "claim.withdraw_confirm": "¿Retirar este reclamo?",
  "claim.not_us_h": "¿No es tuyo?",
+ "claim.signed_in_as": "Sesión iniciada como {who}.",
+ "claim.not_you": "¿No eres tú? Cerrar sesión",
  "claim.not_us_hint": "Si estas promos no las enviaste tú, las retiramos y dejamos de aceptar promos de esta dirección.",
  "claim.not_us": "No somos nosotros, retírenlas",
  "claim.not_us_confirm": "¿Retirar estas promos y dejar de aceptar promos de esta dirección?",
