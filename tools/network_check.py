@@ -1,4 +1,4 @@
-# Network page, introductions, business network and follower map, event RSVP chart
+# Contacts › Web (was the Network page; #/network still lands there), introductions, business network and follower map, event RSVP chart
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
 import json, datetime
@@ -35,8 +35,9 @@ with sync_playwright() as p:
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto('http://localhost:8791/app/#/network'); pg.wait_for_selector('svg.web .nd')
         n, ln, tl = pg.locator('svg.web .nd').count(), pg.locator('svg.web .ln').count(), pg.locator('.timeline .tl-item').count()
-        print(w, 'network nodes:', n, '| lines:', ln, '| intro trail:', tl, '| nav item:', pg.locator('a[href="#/network"]').count())
-        if n != 5 or tl != 2: fails.append('network')
+        # the web shows your contacts (Sam, Ana) around you; Lee only came up in an introduction, so he's in the trail, not a dot
+        print(w, 'web nodes:', n, '| lines:', ln, '| intro trail:', tl, '| landed on:', pg.evaluate('location.hash'))
+        if n != 3 or tl != 2 or pg.evaluate('location.hash') != '#/contacts/web': fails.append('network')
         pg.screenshot(path=f'/tmp/k/net_{w}.png', full_page=True)
         pg.locator('button', has_text='Introduce').first.click()
         sels = pg.locator('.newpanel select'); sels.nth(0).select_option(U(2)); sels.nth(1).select_option(U(3))
@@ -63,9 +64,10 @@ with sync_playwright() as p:
         pg.screenshot(path=f'/tmp/k/ins_{w}.png', full_page=True)
         # a crowded web: 40 contacts with long names. No two names may overlap.
         crowd = [{'id':'00000000-0000-4000-8000-0000000c%04d' % i,'handle':'p%d' % i,'first_name':'Person%02d' % i,'last_name':'Longsurname-%d' % i,'city':'Auckland'} for i in range(40)]
-        cnet = dict(net, people=[me] + crowd, contacts=[c['id'] for c in crowd], met=[], intros=[], events=[])
-        pg.evaluate('n => { window.__MOCK.rpc.my_network = n; }', cnet)
-        pg.goto('http://localhost:8791/app/#/network'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
+        rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'groups':[]} for c in crowd]
+        ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'groups':[]}}
+        pg.evaluate('n => { window.__MOCK.rpc.my_contacts_table = n; }', ctab)
+        pg.goto('http://localhost:8791/app/#/contacts/web'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
         over = pg.evaluate('''() => { const r = [...document.querySelectorAll('svg.web .nd')].map(g => { const b = g.querySelector('.lbl').getBBox(), m = g.transform.baseVal.consolidate().matrix; return {x: b.x + m.e, y: b.y + m.f, w: b.width, h: b.height}; });
           let n = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], c = r[j];
             if (a.x < c.x + c.w - 1 && c.x < a.x + a.w - 1 && a.y < c.y + c.h - 1 && c.y < a.y + a.h - 1) n++; } return [r.length, n]; }''')

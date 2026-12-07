@@ -1,21 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207185505';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207185505';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207185505';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207185505';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207194339';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207194339';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207194339';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207194339';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207185505';
-import { placePicker } from './places.js?v=20261207185505';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207185505';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207185505';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207185505';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207185505';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207185505';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207185505';
-import { businessWireSection } from './wire_biz.js?v=20261207185505';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207185505';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207185505';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207185505';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207185505';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207194339';
+import { placePicker } from './places.js?v=20261207194339';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207194339';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207194339';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207194339';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207194339';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207194339';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207194339';
+import { businessWireSection } from './wire_biz.js?v=20261207194339';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207194339';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207194339';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207194339';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207194339';
 
 const app = document.getElementById('app');
 let session = null;
@@ -848,10 +848,9 @@ async function memberView(x) {
   if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
-  const [{ data: conns }, { data: fol }, { data: folMe }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
+  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
     sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]),
-    sb.from('person_follows').select('followed').eq('follower', uid).eq('followed', p.id),
-    sb.from('person_follows').select('follower').eq('follower', p.id).eq('followed', uid),
+    sb.from('saved_contacts').select('member').eq('owner', uid).eq('member', p.id).is('removed_at', null),
     sb.rpc('contact_emails'),
     sb.from('contact_notes').select('*').eq('contact', p.id),
     sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id),
@@ -860,7 +859,7 @@ async function memberView(x) {
     sb.rpc('member_work', { p_profile: p.id })]);
   const conn = (conns || [])[0];
   const connected = conn && conn.status === 'accepted';
-  const following = (fol || []).length > 0;
+  const saved = (savedRow || []).length > 0;   // in your contacts without a connection (7c: members are contacts, not followed)
   const bizIds = (work || []).map(w => w.business_id);
   const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
   const [{ data: bizs }, { data: evs }, { data: logs }] = await Promise.all([
@@ -886,20 +885,20 @@ async function memberView(x) {
   const commonRow = common && common.count ? h('a', { class: 'common', href: mHref + '/common' },
     h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
     h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
-  const theyFollow = (folMe || []).length > 0;
   const showCard = pass ? h('a', { class: 'btn small ghost withicon', href: mHref + '/card' }, icon('share', 16), h('span', { i18n: 'member.pass_on' })) : null;
-  const doFollow = async () => {
-    const { error } = following ? await sb.from('person_follows').delete().eq('follower', uid).eq('followed', p.id)
-      : await sb.from('person_follows').insert({ follower: uid, followed: p.id });
-    if (error) return fail(error); track(following ? 'unfollow_person' : 'follow_person'); memberView(x); };
+  const doSave = async () => {
+    const { error } = saved ? await sb.rpc('contact_unsave', { p_member: p.id })
+      : await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
+    if (error) return fail(error); track(saved ? 'contact_unsave' : 'contact_save', 'member_page');
+    if (!saved) flash(t('member.saved_now'), 'ok'); memberView(x); };
   const doRemove = async () => {
     if (!confirm(t('member.remove_confirm'))) return;
     const { error } = await sb.from('connections').delete().eq('id', conn.id);
     if (error) return fail(error); track('connect_remove'); memberView(x); };
   // Status as words with a tick; the one main action is Connect when you aren't yet
-  const statusLine = connected || conn && conn.requester === uid || theyFollow
-    ? h('p', { class: 'status' }, connected ? icon('check', 16) : null,
-        h('span', { text: [connected ? t('member.connected') : conn && conn.requester === uid ? t('contacts.requested') : null, theyFollow ? t('following.follows_you') : null].filter(Boolean).join(' · ') })) : null;
+  const statusLine = connected || conn && conn.requester === uid || saved
+    ? h('p', { class: 'status' }, connected || saved ? icon('check', 16) : null,
+        h('span', { text: [connected ? t('member.connected') : saved ? t('member.saved') : null, !connected && conn && conn.requester === uid ? t('contacts.requested') : null].filter(Boolean).join(' · ') })) : null;
   const connectBtn = connected || (conn && conn.requester === uid) ? null
     : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', conn.id);
@@ -910,9 +909,9 @@ async function memberView(x) {
   const m = (emails || []).find(e => e.id === p.id) || {};
   const more = moreMenu([
     connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
-    following ? { label: t('member.unfollow'), icon: 'star', onclick: doFollow } : null,
+    saved && !connected ? { label: t('member.unsave'), icon: 'x', onclick: doSave } : null,
     connected ? { label: t('member.remove_contact'), danger: true, onclick: doRemove } : null]);
-  const hasMore = connected || following;
+  const hasMore = connected || saved;
 
   let details = null, justYou = null;
   if (connected) {
@@ -973,7 +972,7 @@ async function memberView(x) {
     h('div', { class: 'btns actions' }, connectBtn,
       introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
       showCard,
-      following ? null : h('button', { class: 'btn small ghost withicon', onclick: doFollow }, icon('star', 16), h('span', { i18n: 'member.follow' })),
+      saved || connected ? null : h('button', { class: 'btn small ghost withicon savecontact', onclick: doSave }, icon('plus', 16), h('span', { i18n: 'member.save' })),
       hasMore ? more : null),
     introPanel,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
@@ -1628,73 +1627,6 @@ async function groupSettingsBlock() {
           if (error) return fail(error); settingsView(); } }))))] : null);
 }
 
-// ---------- following ----------
-async function followingView(filter) {
-  filter = ['businesses', 'people'].includes(filter) ? filter : 'all';
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const last = x => {
-    if (!x.last_at) return '—';
-    const what = x.last_what === 'followed' ? t('following.followed')
-      : x.last_what === 'conversation' ? t('following.talked')
-      : x.last_what === 'met' ? t('following.met', { name: x.last_label || '' })
-      : h('a', { href: '#/event/' + x.last_ref, text: t('following.went', { name: x.last_label || '' }) });
-    return h('span', {}, h('span', { class: 'when', text: dayOf(x.last_at) }), h('br'), what);
-  };
-  // Businesses: a plain list with what you hear from each (design review, Following). Tap one for the sender sheet.
-  let senders = new Map();
-  const loadSenders = async () => { const { data } = await sb.rpc('my_email_prefs'); senders = new Map(((data && data.senders) || []).map(x => [x.sender_id, x])); };
-  const bizRow = b => {
-    const s = { ...(senders.get(b.id) || {}), sender_kind: 'business', sender_id: b.id, name: b.name, handle: b.handle, picture: b.logo_path,
-      follows: true, jobs: !!b.jobs, creative: !!b.creative };
-    if (s.invites === undefined) { s.invites = !!b.event_invites; s.news = !!b.news; }
-    const kinds = [s.invites && t('biz.opt_event_invites'), s.news && t('biz.opt_news'), b.jobs && t('following.col_jobs'), b.creative && t('following.col_creative')].filter(Boolean);
-    const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
-    return h('li', { class: 'followrow biz' }, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, () => followingView(filter)) },
-      logoBox(b.logo_path, b.name),
-      h('span', { class: 'sendertext' }, h('strong', { text: b.name }), ' ',
-        snz ? h('span', { class: 'pill', text: snz }) : !kinds.length ? h('span', { class: 'pill', i18n: 'hear.muted' }) : null,
-        h('span', { class: 'hint', text: kinds.length ? kinds.join(', ') : t('hear.sum_nothing') }),
-        b.last_at ? h('span', { class: 'hint last', text: dayOf(b.last_at) + ' · ' + (b.last_what === 'followed' ? t('following.followed')
-          : b.last_what === 'conversation' ? t('following.talked') : b.last_what === 'met' ? t('following.met', { name: b.last_label || '' })
-          : t('following.went', { name: b.last_label || '' })) }) : null),
-      h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
-  };
-  const personRow = p => h('div', { class: 'followrow' },
-    h('div', { class: 'withpic' }, avatar(p), h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })),
-      p.follows_you ? [' ', h('span', { class: 'chip', i18n: 'following.follows_you' })] : null,
-      h('div', { class: 'hint', text: [p.company, p.roles, p.city].filter(Boolean).join(' · ') }))),
-    h('div', { class: 'last' }, last(p)));
-  // Each section loads 50 at a time, most recent activity first.
-  const section = async (kind, headKey, emptyKey) => {
-    let off = 0;
-    const pill = h('span', { class: 'count-pill' });
-    const body = kind === 'businesses' ? h('ul', { class: 'plain senders' }) : h('div');
-    const holder = h('div');
-    const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load() });
-    const load = async () => {
-      more.disabled = true;
-      const { data, error } = await sb.rpc('my_following_page', { section: kind, lim: 50, off });
-      more.disabled = false;
-      if (error) return fail(error);
-      if (!off) {
-        pill.textContent = String(data.total || 0);
-        holder.replaceChildren(!data.items.length ? h('p', { class: 'hint', i18n: emptyKey }) : body);
-      }
-      body.append(...data.items.map(kind === 'businesses' ? bizRow : personRow));
-      off += data.items.length; more.hidden = !data.more;
-    };
-    await load();
-    return [h('h2', {}, t(headKey), ' ', pill), holder, more];
-  };
-  if (filter !== 'people') await loadSenders();
-  const parts = await Promise.all([
-    filter !== 'people' ? section('businesses', 'following.businesses', 'following.no_businesses') : null,
-    filter !== 'businesses' ? section('people', 'following.people', 'following.no_people') : null]);
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'following.heading' }),
-    h('p', { class: 'hint' }, t('following.intro') + ' ', h('a', { href: '#/contacts', i18n: 'nav.contacts' })),
-    ...parts.filter(Boolean)));
-}
-
 // ---------- search ----------
 // One search for everything (design review, Search row): kind chips with counts, filters as soon as a
 // kind is picked (so you can browse with no words), results grouped by kind in All.
@@ -2099,7 +2031,7 @@ async function contactDatesView(monthArg) {
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    viewSwitch('contacts', 'dates', [['', 'view.people'], ['dates', 'view.dates']]),
+    viewSwitch('contacts', 'dates', [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']]),
     h('p', { class: 'hint', i18n: 'dates.intro' }),
     h('h2', { i18n: 'dates.coming_up' }),
     upcoming.length ? h('ul', { class: 'plain' }, upcoming.map(x => row(x.mo, x.on))) : h('p', { class: 'hint', i18n: 'dates.none_soon' }),
@@ -2135,35 +2067,6 @@ function introLine(i, P, meId) {
     h('div', { class: 'tl-body' }, h('span', { class: 'when', text: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(i.on + 'T12:00')) }), ' ', ...text, i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null));
 }
 
-async function networkView() {
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('my_network'); if (error) return fail(error);
-  const d = data || {}, meId = d.me;
-  const P = Object.fromEntries((d.people || []).map(p => [p.id, p]));
-  const nodes = [], links = [], seen = new Set();
-  const add = n => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
-  add({ id: meId, label: t('net.you'), kind: 'me', href: '#/profile', avatar_path: (P[meId] || {}).avatar_path, fixed: true });
-  for (const p of d.people || []) if (p.id !== meId) add({ id: p.id, label: fullName(p), kind: 'person', href: '#/m/' + p.handle, avatar_path: p.avatar_path });
-  for (const c of d.contacts || []) links.push({ source: meId, target: c, kind: 'contact', len: 130 });
-  for (const e of d.events || []) add({ id: 'e:' + e.id, label: e.title, kind: 'event', href: (e.log ? '#/log/' : '#/event/') + e.id });
-  for (const m of d.met || []) links.push({ source: 'e:' + m.event, target: m.person, kind: 'met', len: 55 });
-  for (const i of d.intros || []) {
-    links.push({ source: i.a, target: i.b, kind: 'intro', len: 90, title: t('net.intro_title', { by: i.by === meId ? t('net.you') : fullName(P[i.by] || {}) }) });
-    if (i.by !== meId) { links.push({ source: i.by, target: i.a, kind: 'intro-by', len: 100 }); links.push({ source: i.by, target: i.b, kind: 'intro-by', len: 100 }); }
-  }
-  const intros = (d.intros || []).slice().sort((a, b) => String(b.on).localeCompare(String(a.on)));
-  const intro = await introducePanel(null, () => networkView());
-  page(h('section', { class: 'card pinned' },
-    pageHead('net.heading', h('button', { type: 'button', class: 'btn small', i18n: 'net.introduce', onclick: toggle(intro) })),
-    intro,
-    h('p', { class: 'hint', i18n: 'net.intro_text' }),
-    nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.empty' }),
-    h('p', { class: 'legend hint' }, h('span', { class: 'lg' }, h('span', { class: 'key k-me' }), t('net.key_you')), h('span', { class: 'lg' }, h('span', { class: 'key k-person' }), t('net.key_people')),
-      h('span', { class: 'lg' }, h('span', { class: 'key k-event' }), t('net.key_events')), h('span', { class: 'lg' }, h('span', { class: 'key k-intro' }), t('net.key_intros'))),
-    h('h2', { i18n: 'net.trail' }),
-    intros.length ? h('ol', { class: 'timeline' }, intros.map(i => introLine(i, P, meId))) : h('p', { class: 'hint', i18n: 'net.no_intros' })));
-}
-
 async function businessNetworkView(handle) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
@@ -2191,7 +2094,72 @@ async function businessNetworkView(handle) {
 }
 
 // ---------- contacts ----------
-async function contactsView() {
+// Contacts as a table and a web (7c PR 2; brief "Your network", sections 2 and 3). Everyone you know, in three kinds:
+// connected, on the app (members you've saved, or with a connection request waiting) and not on the app (your own
+// contacts). One database call, my_contacts_table(), gives the chips' counts and one page of rows; search, filters,
+// sort and paging happen there. Column choices are kept on the server, so they follow you between devices.
+const KINDS = ['connected', 'on_app', 'not_on_app'];
+const kindDot = k => ({ connected: 'solid', on_app: 'open', not_on_app: 'dashed' })[k] || 'open';
+const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + kindDot(k), 'aria-hidden': 'true' }), h('span', { i18n: 'ct.kind_' + k }));
+const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
+async function rpcTry(fn, args) {
+  let r = await sb.rpc(fn, args);
+  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
+  return r;
+}
+// A small chooser for the selection bar: pick one from a list (a group, an event), with an optional "new" choice.
+function chooseOne(titleKey, options, okKey, extra) {
+  return new Promise(done => {
+    const sel = h('select', { 'aria-label': t(titleKey) }, options.map(([v, label]) => h('option', { value: v, text: label })),
+      extra ? h('option', { value: '__new', text: extra }) : null);
+    const dlg = h('dialog', { class: 'chooser' }, h('form', { method: 'dialog' },
+      h('h2', { i18n: titleKey }), sel,
+      h('div', { class: 'btns' }, h('button', { class: 'btn small', value: 'ok', i18n: okKey }), h('button', { class: 'btn small ghost', value: 'cancel', i18n: 'common.cancel' }))));
+    dlg.addEventListener('close', () => { const v = dlg.returnValue === 'ok' ? sel.value : null; dlg.remove(); done(v); });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    sel.focus();
+  });
+}
+async function addToGroup(rows) {
+  const ids = rows.map(r => r.id);
+  const { data: groups } = await sb.rpc('my_groups', { p_business: null });
+  let gid = await chooseOne('ct.pick_group', (groups || []).map(g => [g.id, g.name]), 'ct.add', t('ct.new_group_option'));
+  if (!gid) return;
+  let name = ((groups || []).find(g => g.id === gid) || {}).name;
+  if (gid === '__new') {
+    name = (prompt(t('groups.new_name')) || '').trim(); if (!name) return;
+    const { data, error } = await sb.rpc('group_save', { p_id: null, p_name: name, p_business: null });
+    if (error) return fail(error); gid = data;
+  }
+  const { data: n, error } = await sb.rpc('group_add', { p_group: gid, p_ids: ids });
+  if (error) return fail(error);
+  track('contacts_add_group'); flash(t('ct.added_to_group', { count: n ?? ids.length, name }), 'ok');
+}
+async function inviteToEvent(rows) {
+  const ids = rows.map(r => r.id), from = new Date().toISOString();
+  const [{ data: hosted }, { data: orgs }] = await Promise.all([
+    sb.from('events').select('id,title,translations,starts_at,timezone').eq('host_id', me.id).gte('starts_at', from).order('starts_at'),
+    sb.from('event_organizers').select('event_id').eq('profile_id', me.id)]);
+  const orgIds = (orgs || []).map(o => o.event_id).filter(id => !(hosted || []).some(e => e.id === id));
+  const { data: organized } = orgIds.length ? await sb.from('events').select('id,title,translations,starts_at,timezone').in('id', orgIds).gte('starts_at', from).order('starts_at') : { data: [] };
+  const evs = [...(hosted || []), ...(organized || [])].filter(e => !e.cancelled);
+  if (!evs.length) { flash(t('ct.no_events')); return; }
+  const id = await chooseOne('ct.pick_event', evs.map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]), 'ct.invite');
+  if (!id) return;
+  const { data: n, error } = await sb.rpc('invite_to_event', { p_event: id, p_ids: ids });
+  if (error) return fail(error);
+  track('contacts_invite'); flash(t('ct.invited', { count: n ?? ids.length }), 'ok');
+}
+
+// The head shared by the table and the web: title, + Add someone, a line on who's here, and the view switch
+function contactsHead(view) {
+  return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
+    h('p', { class: 'hint' }, t('ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
+    viewSwitch('contacts', view, [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']])];
+}
+
+async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
   // Small, always-short lists first: requests waiting for you and introductions.
@@ -2200,12 +2168,13 @@ async function contactsView() {
     sb.rpc('intros_for_me')]);
   if (error) return fail(error);
   const reqBy = await profilesById((incoming || []).map(c => c.requester));
+  let table = null;
   const reqList = (incoming || []).map(c => {
     const p = reqBy[c.requester]; if (!p) return null;
     return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
       h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
-        if (error) return fail(error); track('connect_accept'); contactsView(); } }));
+        if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } }));
   }).filter(Boolean);
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
@@ -2214,46 +2183,14 @@ async function contactsView() {
       const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
       if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
 
-  const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
-  const metLinks = c => (c.met || []).map(m => h('a', { href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id, text: m.kind === 'event' ? titleOf(m) : m.title }));
-  const card = c => {
-    const metHere = metLinks(c);
-    const met = metHere.length ? h('p', { class: 'hint' }, t('contacts.met_at') + ' ', ...joinNodes(metHere)) : null;
-    if (c.kind === 'offline') return h('div', { class: 'contact' }, h('a', { href: '#/person/' + c.id }, h('strong', { text: c.name })), ' ',
-      h('span', { class: 'hint', text: [c.roles, c.company].filter(Boolean).join(' · ') }), ' ', h('span', { class: 'chip', i18n: 'offline.not_member' }), met);
-    return h('div', { class: 'contact withpic' }, avatar(c), h('div', {}, h('a', { href: '#/m/' + c.handle }, h('strong', { text: fullName(c) })), c.aka ? h('span', { class: 'hint', text: ' (' + c.aka + ')' }) : null, ' ',
-      h('span', { class: 'hint', text: [c.roles, c.city].filter(Boolean).join(' · ') }), met));
-  };
-
-  // Your contacts: one A–Z list, members and non-members together, 50 at a time, searched by the database.
-  const list = h('div', { class: 'contact-list' });
-  const countLine = h('p', { class: 'hint' });
-  const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load(false) });
+  // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
-  let cursor = null, query = '', seq = 0;
-  const load = async reset => {
-    const my = ++seq; more.disabled = true;
-    const args = { q: query || null, after_name: reset ? null : cursor.name, after_id: reset ? null : cursor.id, lim: 50 };
-    let { data, error } = await sb.rpc('my_contacts_page', args);
-    if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data, error } = await sb.rpc('my_contacts_page', args)); }
-    if (my !== seq) return;
-    more.disabled = false;
-    if (error) return fail(error);
-    if (reset) {
-      list.replaceChildren();
-      countLine.textContent = t(query ? 'contacts.count_found' : 'contacts.count', { count: data.total || 0 });
-      if (!data.items.length) list.append(h('p', { class: query ? 'hint' : 'typed', i18n: query ? 'contacts.none_match' : 'contacts.empty' }));
-    }
-    list.append(...data.items.map(card));
-    cursor = data.more ? { name: data.next_name, id: data.next_id } : null;
-    more.hidden = !data.more;
-  };
-  // Other members you could connect with: same box, shown under your own contacts.
+  let lastQ = '';
   const findOthers = async q => {
     others.replaceChildren();
     if (q.length < 2) return;
     const { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
-    if (q !== query) return;
+    if (q !== lastQ) return;
     const rows = data || [], ids = rows.map(p => p.id);
     const [{ data: out }, { data: inn }] = ids.length ? await Promise.all([
       sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
@@ -2265,23 +2202,119 @@ async function contactsView() {
     others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-        h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-          const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-          if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); } }))))));
+      h('div', { class: 'btns' },
+        status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
+          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
+            const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
+            if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
+        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
+          const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
+          if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
   };
-  const search = searchField(t('contacts.search_ph'), v => { if (v === query) return; query = v; load(true); findOthers(v); });
-  search.input.maxLength = 120;
-  const searchForm = h('form', { class: 'search', role: 'search', onsubmit: e => e.preventDefault() }, search);
 
-  page(h('section', { class: 'card pinned' },
-    pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    viewSwitch('contacts', '', [['', 'view.people'], ['dates', 'view.dates']]),
-    searchForm, countLine,
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
+    h('span', { class: 'ct-who' },
+      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      r.request ? h('span', { class: 'pill small', i18n: r.request === 'received' ? 'ct.request_received' : 'contacts.requested' }) : null,
+      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+  const columns = [
+    { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+    { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+    { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
+    { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
+    { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '—' },
+    { key: 'groups', label: t('ct.col_groups'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('span', { class: 'pill small', text: g.name }))) : '—' },
+    { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) : m.title).join(', ') : '—') },
+    { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
+    { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
+  table = dataTable({
+    id: 'contacts', user: uid,
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...KINDS.map(k => ({ key: k, label: t('ct.chip_' + k) }))],
+    status: KINDS.includes(kindArg) ? kindArg : 'all',
+    filters: [
+      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
+      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+    searchLabel: t('contacts.search_ph'),
+    columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
+    rowName: r => r.name,
+    fetch: async s => {
+      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      return error ? null : data;
+    },
+    loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
+    savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    bulk: [
+      { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => r.kind === 'connected', run: addToGroup },
+      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind === 'connected', run: inviteToEvent }],
+    empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
+    onData: () => {
+      const s = table && table.state; if (!s) return;
+      const want = '#/contacts' + (s.status && s.status !== 'all' ? '/' + s.status : '');
+      if (location.hash !== want) history.replaceState(null, '', want);
+      if (s.q !== lastQ) { lastQ = s.q; findOthers(s.q); }
+    }
+  });
+  page(h('section', { class: 'card pinned contacts7c' },
+    ...contactsHead(''),
     reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
-    list, more, others));
-  await load(true);
+    table, others));
+}
+
+// The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
+async function contactsWebView(byArg) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: net, error } = await rpcTry('my_network'); if (error) return fail(error);
+  const d = net || {}, meId = me.id;
+  const P = Object.fromEntries((d.people || []).map(p => [p.id, p]));
+  let kind = 'all', by = ['event', 'city'].includes(byArg) ? byArg : 'people', data = null;
+  const chips = h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') });
+  const bySeg = h('div', { class: 'seg small webby', role: 'group' });
+  const box = h('div', { class: 'webbox' });
+  const drawChips = () => {
+    const counts = (data && data.counts) || {};
+    chips.replaceChildren(...['all', ...KINDS].map(k => h('button', { type: 'button', class: 'chip dt-chip' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind), 'data-status': k,
+      onclick: () => { if (kind === k) return; kind = k; load(); } }, t('ct.chip_' + k), counts[k] != null ? h('span', { class: 'num', text: ' ' + counts[k] }) : null)));
+    bySeg.replaceChildren(...['people', 'event', 'city'].map(k => h('button', { type: 'button', class: 'segbtn' + (by === k ? ' on' : ''), 'aria-pressed': String(by === k), 'data-by': k, i18n: 'ct.by_' + k,
+      onclick: () => { if (by === k) return; by = k; history.replaceState(null, '', '#/contacts/web' + (k === 'people' ? '' : '/' + k)); drawWeb(); drawChips(); } })));
+  };
+  const drawWeb = () => {
+    const rows = (data && data.rows) || [];
+    const nodes = [], links = [], seen = new Set();
+    const add = n => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
+    add({ id: meId, label: t('net.you'), kind: 'me', href: '#/profile', avatar_path: me.avatar_path, fixed: true });
+    for (const r of rows) {
+      add({ id: r.id, label: r.name, kind: r.kind, href: contactHref(r), avatar_path: r.avatar_path });
+      links.push({ source: meId, target: r.id, kind: r.kind === 'connected' ? 'contact' : r.kind === 'on_app' ? 'saved' : 'offline', len: 130 });
+      if (by === 'event') for (const m of r.met || []) { add({ id: 'e:' + m.id, label: m.kind === 'event' ? titleOf(m) : m.title, kind: 'event', href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id }); links.push({ source: 'e:' + m.id, target: r.id, kind: 'met', len: 55 }); }
+      if (by === 'city' && r.city) { add({ id: 'c:' + r.city.toLowerCase(), label: r.city, kind: 'city' }); links.push({ source: 'c:' + r.city.toLowerCase(), target: r.id, kind: 'met', len: 55 }); }
+    }
+    for (const i of d.intros || []) {
+      if (!seen.has(i.a) || !seen.has(i.b)) continue;
+      links.push({ source: i.a, target: i.b, kind: 'intro', len: 90, title: t('net.intro_title', { by: i.by === meId ? t('net.you') : fullName(P[i.by] || {}) }) });
+    }
+    const key = (cls, label) => h('span', { class: 'lg' }, h('span', { class: 'key ' + cls }), label);
+    box.replaceChildren(nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.empty' }),
+      h('p', { class: 'legend hint' }, key('k-me', t('net.key_you')), key('k-connected', t('ct.key_connected')), key('k-on_app', t('ct.key_on_app')), key('k-not_on_app', t('ct.key_not_on_app')),
+        by === 'event' ? key('k-event', t('net.key_events')) : by === 'city' ? key('k-city', t('ct.key_cities')) : null, key('k-intro', t('net.key_intros'))));
+  };
+  const load = async () => {
+    const { data: got, error } = await rpcTry('my_contacts_table', { p_kind: kind, p_q: null, p_filters: {}, p_sort: 'name', p_dir: 'asc', p_limit: 300, p_offset: 0 });
+    if (error) return fail(error);
+    data = got; drawChips(); drawWeb();
+  };
+  const intros = (d.intros || []).slice().sort((a, b) => String(b.on).localeCompare(String(a.on)));
+  const intro = await introducePanel(null, () => contactsWebView(by));
+  page(h('section', { class: 'card pinned contacts7c' },
+    ...contactsHead('web'),
+    h('div', { class: 'webtools' }, chips, bySeg),
+    box,
+    h('div', { class: 'pagehead' }, h('h2', { i18n: 'net.trail' }), h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(intro) }))),
+    intro,
+    intros.length ? h('ol', { class: 'timeline' }, intros.map(i => introLine(i, P, meId))) : h('p', { class: 'hint', i18n: 'net.no_intros' })));
+  await load();
 }
 
 // Someone who isn't a member: private record
@@ -3995,7 +4028,7 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
-  if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();
+  if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : arg === 'web' ? contactsWebView(route()[2]) : contactsView(arg);
   if (r === 'groups') return groupsView(arg);
   if (r === 'boards') { const sub = route()[2];
     if (arg === 'new') return boardFormView(null);
@@ -4006,8 +4039,9 @@ async function render() {
   if (r === 'notes') return notesView();
   if (r === 'wire') return arg === 'edit' ? wireEditView(route()[2], route()[3]) : arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
-  if (r === 'following') { if (arg === 'businesses') { location.replace('#/businesses/following'); return; } return followingView(arg); }   // businesses you follow live in Businesses now (7c)
-  if (r === 'network') return networkView();
+  // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
+  if (r === 'following') { location.replace(arg === 'businesses' ? '#/businesses/following' : '#/contacts/on_app'); return; }
+  if (r === 'network') { location.replace('#/contacts/web'); return; }
   if (r === 'search') return searchView(arg, route()[2], route()[3]);
   if (r === 'series' && arg) return seriesView(arg);
   if (r === 'events') return arg === 'calendar' ? eventsCalendarView(route()[2]) : arg === 'map' ? eventsMapView() : arg === 'by' && route()[2] ? eventsByView(route()[2]) : eventsView();

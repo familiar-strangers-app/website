@@ -1,8 +1,8 @@
 // Drawing a web of people, events and businesses, with a small force layout of our own
 // (no outside library). Also city-level maps for followers and RSVPs.
-import { sb, h, fullName } from './lib.js?v=20261207185505';
-import { t } from './i18n.js?v=20261207185505';
-import { mediaUrl } from './media.js?v=20261207185505';
+import { sb, h, fullName } from './lib.js?v=20261207194339';
+import { t } from './i18n.js?v=20261207194339';
+import { mediaUrl } from './media.js?v=20261207194339';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v); (kids || []).forEach(c => c && el.append(c)); return el; };
@@ -31,7 +31,7 @@ function layout(nodes, links) {
 // The force layout spaces the dots but not their names, so names could sit on top of each other.
 // This treats each dot with its name underneath as one box and pushes overlapping boxes apart
 // (the "me" dot stays in the middle). Names are 11px monospace: about 6.6px a letter.
-export const nodeRadius = d => d.kind === 'me' || d.kind === 'business' ? 22 : d.kind === 'event' ? 9 : 15;
+export const nodeRadius = d => d.kind === 'me' || d.kind === 'business' ? 22 : d.kind === 'event' ? 9 : d.kind === 'city' ? 11 : 15;
 export const shortLabel = l => l.length > 22 ? l.slice(0, 21) + '…' : l;
 export function spreadLabels(nodes) {
   const box = d => { const r = nodeRadius(d); return { w: Math.max(2 * r, shortLabel(d.label || '').length * 6.6) + 8, top: -r - 2, bottom: r + 17 }; };
@@ -54,7 +54,7 @@ export function spreadLabels(nodes) {
   }
 }
 
-// nodes: {id, label, kind: 'me'|'person'|'team'|'event'|'business', href, avatar_path}
+// nodes: {id, label, kind: 'me'|'person'|'team'|'event'|'business'|'connected'|'on_app'|'not_on_app'|'city', href, avatar_path}
 // links: {source, target, kind: 'contact'|'met'|'intro'|'came'|'face'|'team'|'event', title}
 export function graph(nodes, links) {
   layout(nodes, links);
@@ -77,7 +77,7 @@ export function graph(nodes, links) {
     const r = nodeRadius(d);
     const g = s('a', { href: d.href || null, class: 'nd ' + d.kind, transform: `translate(${d.x},${d.y})` });
     g.append(s('title', {}, [document.createTextNode(d.label)]));
-    if (d.kind === 'event') g.append(s('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 2 }));
+    if (d.kind === 'event' || d.kind === 'city') g.append(s('rect', { x: -r, y: -r, width: r * 2, height: r * 2, rx: 2 }));
     else {
       g.append(s('circle', { r }));
       const url = mediaUrl(d.avatar_path);

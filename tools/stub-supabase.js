@@ -4,7 +4,7 @@ function q(table) {
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = {
     select() { return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
-    in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, gte() { return api; },
+    in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
@@ -50,6 +50,53 @@ const derived = {
     const start = a.after_id ? items.findIndex(x => x.id === a.after_id) + 1 : 0, lim = a.lim || 50, page = items.slice(start, start + lim), last = page[page.length - 1];
     return { items: page, more: start + lim < items.length, next_name: last && last.name, next_id: last && last.id, total: a.after_id ? null : items.length };
   },
+  // Contacts as a table (7c PR 2): the same kinds, email rules, filters, sort and paging as my_contacts_table().
+  my_contacts_table(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
+    const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
+    const priv = Object.fromEntries((T.profile_private || []).map(p => [p.id, p]));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.owner === uid && !g.business_id).map(g => [g.id, g]));
+    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name }));
+    const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
+      ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
+      : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
+    const m = {};
+    for (const c of T.connections || []) {
+      if (c.requester !== uid && c.addressee !== uid) continue;
+      const pid = c.requester === uid ? c.addressee : c.requester, x = m[pid] = m[pid] || { pid, connected: false, pending: false, sent: false, since: c.accepted_at || c.created_at };
+      if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
+    }
+    for (const s of T.saved_contacts || []) if (s.owner === uid && !s.removed_at) m[s.member] = m[s.member] || { pid: s.member, connected: false, pending: false, sent: false, since: s.created_at };
+    let rows = Object.values(m).filter(x => prof[x.pid] && !prof[x.pid].deleting_at).map(x => {
+      const p = prof[x.pid], pv = priv[p.id] || {}, shows = !!(pv.card_shows || {}).email, note = (T.contact_notes || []).find(n => n.owner === uid && n.contact === p.id);
+      return { kind: x.connected ? 'connected' : 'on_app', id: p.id, handle: p.handle, first_name: p.first_name, last_name: p.last_name, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
+        aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null, business: p.business || p.company || null, business_handle: p.business_handle || null,
+        email: x.connected || shows ? (p.email || null) : null, email_hidden: !x.connected && !shows,
+        phone: x.connected ? ((pv.channels || {}).whatsapp || (pv.channels || {}).signal || null) : null, how_met: x.connected && note ? note.how_met : null,
+        added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id) };
+    }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
+      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: [], met: met(o.id) })));
+    const f = a.p_filters || {};
+    const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const q = (a.p_q || '').toLowerCase().trim();
+    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.roles, r.city, r.business, r.aka].join(' ').toLowerCase().includes(w)));
+    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
+    if (f.group) rows = rows.filter(r => r.groups.some(g => g.id === f.group));
+    if (f.event) rows = rows.filter(r => r.met.some(x => x.id === f.event));
+    const counts = { all: rows.length }; ['connected', 'on_app', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => r.kind === k).length; });
+    const kind = a.p_kind || 'all', list = kind === 'all' ? rows : rows.filter(r => r.kind === kind);
+    const order = { connected: '1', on_app: '2', not_on_app: '3' }, key = { kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase(),
+      city: r => (r.city || '').toLowerCase(), added: r => r.added || '', name: r => r.name.toLowerCase() }[a.p_sort] || (r => r.name.toLowerCase());
+    const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
+    list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
+    const off = a.p_offset || 0, lim = a.p_limit || 50;
+    return { counts, total: list.length, rows: list.slice(off, off + lim), facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })) } };
+  },
+  contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
+    if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
+  contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
+  my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
+  set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
   my_following_page(a) {
     const f = S.rpc.my_following || {}, all = (a.section === 'people' ? f.people : f.businesses) || [], off = a.off || 0, lim = a.lim || 50;
     return { items: all.slice(off, off + lim), more: all.length > off + lim, total: all.length };

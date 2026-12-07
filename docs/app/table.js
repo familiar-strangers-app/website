@@ -8,27 +8,46 @@
 //   * clicking a row opens a side panel (desktop) or a full-screen sheet (phone); on a phone rows stack with their buttons.
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // and returns { counts, total, rows }. Everything is drawn with h(), so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20261207185505';
-import { t } from './i18n.js?v=20261207185505';
+import { h, icon } from './lib.js?v=20261207194339';
+import { t } from './i18n.js?v=20261207194339';
 
 const memory = {};    // per table id: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
 
-function savedCols(key, cols) {
-  try { const v = JSON.parse(localStorage.getItem(key) || 'null'); if (Array.isArray(v)) return new Set(v.filter(k => cols.some(c => c.key === k))); } catch (e) { /* ignore */ }
-  return new Set(cols.filter(c => c.hidden).map(c => c.key));
+// Column choices: which are hidden, their order and widths. Kept on this device, or on the server when the screen
+// gives loadPrefs / savePrefs (Contacts, 7c). An older saved choice was just the list of hidden columns.
+const defaultPrefs = cols => ({ hidden: cols.filter(c => c.hidden).map(c => c.key), order: [], widths: {} });
+function savedPrefs(key, cols) {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || 'null');
+    if (Array.isArray(v)) return { hidden: v, order: [], widths: {} };
+    if (v && typeof v === 'object') return { hidden: v.hidden || [], order: v.order || [], widths: v.widths || {} };
+  } catch (e) { /* ignore */ }
+  return defaultPrefs(cols);
 }
 
 // opts: { id, user, statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
 //   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }],
-//   empty: status => text, onData: data => {} }
+//   empty: status => text, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
+//   tools: node (shown on the right of the row with search) }
 export function dataTable(o) {
   const st = memory[o.id] = memory[o.id] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
   const colKey = 'fs_cols:' + o.id + ':' + (o.user || '');
-  let hidden = savedCols(colKey, o.columns);
+  let prefs = o.loadPrefs ? defaultPrefs(o.columns) : savedPrefs(colKey, o.columns);
+  const known = k => o.columns.some(c => c.key === k);
+  let hidden = new Set(prefs.hidden.filter(known)), order = prefs.order.filter(known), widths = Object.assign({}, prefs.widths);
+  const savePrefs = () => {
+    const p = { hidden: [...hidden], order, widths };
+    if (o.savePrefs) o.savePrefs(p); else { try { localStorage.setItem(colKey, JSON.stringify(p)); } catch (err) { /* ignore */ } }
+  };
+  if (o.loadPrefs) o.loadPrefs().then(p => {
+    if (!p || typeof p !== 'object' || !Object.keys(p).length) return;
+    hidden = new Set((p.hidden || []).filter(known)); order = (p.order || []).filter(known); widths = Object.assign({}, p.widths || {});
+    if (rows.length) draw();
+  }).catch(() => { /* keep the defaults */ });
   let rows = [], total = 0, data = null, offset = 0, busy = false, openId = null;
   const picked = new Map();
   const size = o.pageSize || 50;
@@ -58,12 +77,38 @@ export function dataTable(o) {
 
   const toggle = (btn, menu) => () => { const open = menu.hidden; root.querySelectorAll('.dt-menu').forEach(m => { m.hidden = true; }); menu.hidden = !open; btn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
   colsBtn.addEventListener('click', toggle(colsBtn, colsMenu));
+  // the columns in their chosen order; a column that can't be hidden stays first
+  const ordered = () => {
+    const pos = k => { const i = order.indexOf(k); return i < 0 ? 1000 + o.columns.findIndex(c => c.key === k) : i; };
+    return o.columns.slice().sort((a, b) => (b.always ? 1 : 0) - (a.always ? 1 : 0) || pos(a.key) - pos(b.key));
+  };
+  const moveCol = (key, before) => {
+    const keys = ordered().filter(c => !c.always).map(c => c.key).filter(k => k !== key);
+    const at = before ? keys.indexOf(before) : keys.length;
+    keys.splice(at < 0 ? keys.length : at, 0, key);
+    order = keys; savePrefs(); draw();
+  };
+  let dragKey = null;
   function drawColsMenu() {
-    colsMenu.replaceChildren(...o.columns.filter(c => !c.always).map(c => h('label', { class: 'dt-menuitem' },
-      h('input', { type: 'checkbox', checked: !hidden.has(c.key), onchange: e => {
-        if (e.target.checked) hidden.delete(c.key); else hidden.add(c.key);
-        try { localStorage.setItem(colKey, JSON.stringify([...hidden])); } catch (err) { /* ignore */ }
-        draw(); } }), ' ', c.label)));
+    const items = ordered().filter(c => !c.always).map((c, i, all) => {
+      const item = h('div', { class: 'dt-menuitem dt-colitem', 'data-col': c.key, draggable: o.reorder ? 'true' : null },
+        o.reorder ? h('span', { class: 'dt-grip', 'aria-hidden': 'true', text: '⋮⋮' }) : null,
+        h('label', {}, h('input', { type: 'checkbox', checked: !hidden.has(c.key), onchange: e => {
+          if (e.target.checked) hidden.delete(c.key); else hidden.add(c.key);
+          savePrefs(); draw(); } }), ' ', c.label),
+        o.reorder && i > 0 ? h('button', { type: 'button', class: 'dt-up', 'aria-label': t('table.move_up', { name: c.label }), text: '↑',
+          onclick: () => moveCol(c.key, all[i - 1].key) }) : null);
+      if (o.reorder) {
+        item.addEventListener('dragstart', e => { dragKey = c.key; item.classList.add('dragging'); if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', c.key); } });
+        item.addEventListener('dragend', () => { dragKey = null; item.classList.remove('dragging'); });
+        item.addEventListener('dragover', e => { if (dragKey && dragKey !== c.key) { e.preventDefault(); item.classList.add('over'); } });
+        item.addEventListener('dragleave', () => item.classList.remove('over'));
+        item.addEventListener('drop', e => { e.preventDefault(); item.classList.remove('over'); if (dragKey && dragKey !== c.key) moveCol(dragKey, c.key); });
+      }
+      return item;
+    });
+    colsMenu.replaceChildren(...items, o.reorder || o.resize ? h('button', { type: 'button', class: 'link dt-reset', i18n: 'table.reset', onclick: () => {
+      const d = defaultPrefs(o.columns); hidden = new Set(d.hidden); order = []; widths = {}; savePrefs(); draw(); } }) : null);
   }
 
   function drawChips() {
@@ -88,7 +133,7 @@ export function dataTable(o) {
   }
 
   const idOf = r => o.rowId ? o.rowId(r) : r.id;
-  const visible = () => o.columns.filter(c => c.always || !hidden.has(c.key));
+  const visible = () => ordered().filter(c => c.always || !hidden.has(c.key));
   const bulkFor = r => (o.bulk || []).some(b => !b.applies || b.applies(r));
 
   function tick(r) {
@@ -101,13 +146,30 @@ export function dataTable(o) {
   }
   function markRows() { body.querySelectorAll('[data-id]').forEach(el => el.classList.toggle('picked', picked.has(el.getAttribute('data-id')))); }
 
+  // drag a heading's right edge to change the column's width
+  function sized(th, c) {
+    if (widths[c.key]) th.style.width = th.style.minWidth = widths[c.key] + 'px';
+    if (!o.resize) return th;
+    const grip = h('span', { class: 'dt-resize', 'aria-hidden': 'true', 'data-resize': c.key });
+    grip.addEventListener('pointerdown', e => {
+      e.preventDefault(); e.stopPropagation();
+      const x0 = e.clientX, w0 = th.getBoundingClientRect().width;
+      grip.setPointerCapture && grip.setPointerCapture(e.pointerId);
+      const move = ev => { const w = Math.max(60, Math.min(600, Math.round(w0 + ev.clientX - x0))); th.style.width = th.style.minWidth = w + 'px'; widths[c.key] = w; };
+      const up = () => { grip.removeEventListener('pointermove', move); grip.removeEventListener('pointerup', up); savePrefs(); };
+      grip.addEventListener('pointermove', move); grip.addEventListener('pointerup', up);
+    });
+    grip.addEventListener('click', e => e.stopPropagation());
+    th.append(grip); th.classList.add('dt-sized');
+    return th;
+  }
   function sortHead(c) {
-    if (!c.sort) return h('th', { scope: 'col', text: c.label });
+    if (!c.sort) return sized(h('th', { scope: 'col', text: c.label }), c);
     const on = st.sort === c.sort;
-    return h('th', { scope: 'col', 'aria-sort': on ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
+    return sized(h('th', { scope: 'col', 'aria-sort': on ? (st.dir === 'asc' ? 'ascending' : 'descending') : 'none' },
       h('button', { type: 'button', class: 'dt-sort' + (on ? ' on' : ''), 'data-sort': c.sort, onclick: () => {
         if (on) st.dir = st.dir === 'asc' ? 'desc' : 'asc'; else { st.sort = c.sort; st.dir = c.dir || 'asc'; }
-        load(true); } }, c.label, ' ', h('span', { class: 'dt-arrow', 'aria-hidden': 'true', text: on ? (st.dir === 'asc' ? '↑' : '↓') : '↕' })));
+        load(true); } }, c.label, ' ', h('span', { class: 'dt-arrow', 'aria-hidden': 'true', text: on ? (st.dir === 'asc' ? '↑' : '↓') : '↕' }))), c);
   }
 
   function rowActions(r) { const a = o.actions ? o.actions(r, ctxFor(r)) : null; return a && [].concat(a).filter(Boolean).length ? h('div', { class: 'dt-actions' }, a) : null; }
@@ -198,9 +260,10 @@ export function dataTable(o) {
 
   root.append(chips,
     h('div', { class: 'dt-tools' }, h('label', { class: 'dt-searchwrap' }, icon('search', 16), search),
-      h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
+      o.tools || null, h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
     bar, body, more, panel);
   root.reload = () => load(false);
+  root.state = st;
   load(true);
   return root;
 }

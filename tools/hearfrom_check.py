@@ -152,22 +152,7 @@ with sync_playwright() as p:
     check('w4: sheet fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
-    # Following: a plain list, each business opens the same sheet (with jobs and creative)
-    ctx, pg, pe = open_page(m, '#/following')
-    row = pg.locator('.senders .senderrow', has_text='DISCO')
-    check('following: plain list, no table, no link inside the row', pg.locator('main table').count() == 0 and row.count() == 1 and row.locator('a').count() == 0, pg.locator('main').text_content()[:300])
-    check('following: says what you hear', 'Event invites, Announcements' in row.text_content() and 'Went to Thursday club' in row.text_content(), row.text_content())
-    pg.screenshot(path=f'/tmp/k/following_{W}.png', full_page=True)
-    row.click(); pg.wait_for_timeout(500)
-    sheet = pg.locator('.modal .sheet')
-    check('following: the sheet has jobs and creative', sheet.locator('label.switchrow', has_text='Job opportunities').locator('input').is_checked()
-          and not sheet.locator('label.switchrow', has_text='Creative opportunities').locator('input').is_checked())
-    sheet.locator('label.switchrow', has_text='Creative opportunities').click()
-    sheet.get_by_role('button', name='Save').click(); pg.wait_for_timeout(700)
-    w_ = [x for x in pg.evaluate('window.__writes || []') if x['table'] == 'business_follows' and x['op'] == 'update']
-    check('following: jobs and creative save on the follow', w_ and w_[-1]['r'] == {'jobs': True, 'creative': True}, w_)
-    check('following fits the screen', not wide(pg))
-    errs.extend(pe); ctx.close()
+    # (The old Following page is gone (7c): a business's switches, jobs and creative included, are on its page; yournetwork_check covers them.)
 
     # 3. Admin → Blocked addresses
     ctx, pg, pe = open_page(m, '#/admin/blocked')

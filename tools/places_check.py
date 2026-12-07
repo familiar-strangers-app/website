@@ -32,7 +32,7 @@ with sync_playwright() as p:
     ins = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'events' and w['op'] == 'insert']
     print('event saved with map point:', bool(ins and ins[0].get('lat') is not None))
     pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_timeout(900)
-    pg.locator('main form.search input').fill('sam@kcrw.com'); pg.locator('main form.search button').click(); pg.wait_for_timeout(500)
+    pg.locator('main .dt-search').fill('sam@kcrw.com'); pg.wait_for_timeout(900)
     print('found:', pg.locator('.found li').count())
     print('errors:', errs)
     b.close()
