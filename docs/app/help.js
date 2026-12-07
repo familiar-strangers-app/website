@@ -1,7 +1,7 @@
 // Help articles: turns the Markdown written in Obsidian into page elements, without innerHTML.
 // Handles what the support pages use: headings, paragraphs, lists (one level of nesting), tables,
 // **bold**, `code`, [text](url) and Obsidian links [[Page#Heading|text]], which open that article.
-import { h } from './lib.js?v=20261207211328';
+import { h } from './lib.js?v=20261207215614';
 
 // The same rule as tools/help_sync.py, so a page name becomes the article's address
 export const helpSlug = name => String(name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '');

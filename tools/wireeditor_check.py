@@ -67,7 +67,7 @@ rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if 
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 def mk(**rpc):
     m = copy.deepcopy(base)
-    m['rpc'].update({'business_boards': [], 'business_inbox': {'new': 0, 'handled': 0, 'kinds': {}, 'items': []}, 'business_wire_summary': None,
+    m['rpc'].update({'business_boards': [], 'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []}, 'business_wire_summary': None,
                      'wire_my_promos': mine, 'wire_promo_new': P2, 'wire_promo_edit': promo, 'wire_promo_save': {'needs': promo['needs']},
                      'wire_audience_count': {'followers': 214, 'groups': {G1: 18}, 'total': 226}, 'wire_promo_publish': {'published': False, 'needs': promo['needs']}})
     m['rpc'].update(rpc)

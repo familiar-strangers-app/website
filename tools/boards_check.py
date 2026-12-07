@@ -42,7 +42,9 @@ def mock(mod=True, admin=False, **kw):
                 'board_post':post,
                 'board_mention_search':{'people':[{'id':BEN,'name':'Ben Ortiz','sub':'Publisher'}],'businesses':[{'id':BIZ,'name':'Northside Records'}]},
                 'board_post_create':P1,'board_reply_create':R2,'board_invite':3,'board_invite_answer':BD2,'board_create':BD,
-                'board_requests':[{'id':'rq1','note':'I clear sync for TV','created_at':'2026-12-04T08:00:00+00:00','profile_id':'u3','handle':'cat','name':'Cat Lee','roles':'Clearance','company':None,'city':'Auckland','avatar_path':None}],
+                'board_requests_page':{'counts':{'waiting':1,'approved':1,'turned_down':0,'all':2},'total':2,'rows':[
+                    {'id':'rq1','note':'I clear sync for TV','created_at':'2026-12-04T08:00:00+00:00','status':'waiting','decided_at':None,'decided_by':None,'profile_id':'u3','handle':'cat','name':'Cat Lee','roles':'Clearance','company':None,'city':'Auckland','avatar_path':None},
+                    {'id':'rq2','note':None,'created_at':'2026-12-03T08:00:00+00:00','status':'approved','decided_at':'2026-12-03T09:00:00+00:00','decided_by':{'name':'Tim Bern','handle':'timbern'},'profile_id':'u4','handle':'dev','name':'Dev Shah','roles':'Editor','company':None,'city':'Wellington','avatar_path':None}]},
                 'board_reports_list':[{'id':'rp1','post_id':P1,'reply_id':R2,'reason':'Not sure this is right','created_at':'2026-12-04T11:00:00+00:00','title':'Who has the publishing on Marea?','text':'Not sure, maybe ask the label.','reporter':'Dev Shah'}],
                 'board_members_list':[{'profile_id':'u1','handle':'timbern','name':'Tim Bern','roles':'Connector','company':None,'avatar_path':None,'moderator':True},
                                       {'profile_id':BEN,'handle':'ben','name':'Ben Ortiz','roles':'Publisher','company':None,'avatar_path':None,'moderator':False}],
@@ -170,8 +172,23 @@ with sync_playwright() as p:
     pg.goto(url + 'boards/' + BD + '/mod'); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
     check('shows who asked, with their note', 'Cat Lee' in txt and 'I clear sync for TV' in txt, txt[:500])
-    pg.locator('button', has_text='Let them in').click(); pg.wait_for_timeout(500)
+    check('requests ask the paged reader for waiting ones', (rpcs(pg, 'board_requests_page') or [{}])[0] == {'p_board': BD, 'p_status': 'waiting', 'p_q': None, 'p_sort': 'created_at', 'p_dir': 'desc', 'p_limit': 50, 'p_offset': 0},
+          rpcs(pg, 'board_requests_page'))
+    check('status chips: Waiting, Let in, Turned down, All', [pg.locator(f'.boardreqs .dt-chip[data-status="{k}"]').count() for k in ['waiting', 'approved', 'turned_down', 'all']] == [1, 1, 1, 1])
+    done = pg.locator('.boardreqs [data-id="rq2"]').inner_text()
+    check('a decided row says who let them in', 'Let in' in done and 'by Tim Bern' in done, done)
+    check('a decided row has no tick box and no buttons', pg.locator('.boardreqs [data-id="rq2"] input.dt-tick').count() == 0 and pg.locator('.boardreqs [data-id="rq2"] .dt-actions').count() == 0)
+    check("No thanks can't be undone: red outline", pg.locator('.boardreqs [data-id="rq1"] .dt-actions button.danger', has_text='No thanks').count() == 1)
+    pg.evaluate('window.confirm = () => false')
+    pg.locator('.boardreqs [data-id="rq1"] button', has_text='No thanks').click(); pg.wait_for_timeout(300)
+    check('No thanks asks first; cancelling does nothing', rpcs(pg, 'board_decide') == [], rpcs(pg, 'board_decide'))
+    pg.locator('.boardreqs [data-id="rq1"] .dt-tick').check(); pg.wait_for_timeout(200)
+    check('bulk bar: Let 1 in, and no bulk No thanks', pg.locator('.boardreqs .dt-bar [data-bulk]').all_inner_texts() == ['Let 1 in'], pg.locator('.boardreqs .dt-bar').inner_text())
+    pg.locator('.boardreqs .dt-bar [data-bulk="approve"]').click(); pg.wait_for_timeout(500)
     check('approve', rpcs(pg, 'board_decide') == [{'p_request': 'rq1', 'p_approve': True}], rpcs(pg, 'board_decide'))
+    pg.locator('.boardreqs .dt-search').fill('cat'); pg.wait_for_timeout(700)
+    check('request search goes to the database', rpcs(pg, 'board_requests_page')[-1].get('p_q') == 'cat', rpcs(pg, 'board_requests_page')[-1])
+    check('moderator page fits the screen', not wide(pg))
     pg.locator('button', has_text='Hide').first.click(); pg.wait_for_timeout(500)
     check('hiding a reported reply', rpcs(pg, 'board_hide') == [{'p_post': P1, 'p_reply': R2, 'p_hide': True, 'p_reason': 'Not sure this is right'}], rpcs(pg, 'board_hide'))
     pg.locator('label.ch', has_text='as moderators').locator('input').check()

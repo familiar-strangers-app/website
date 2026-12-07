@@ -1,7 +1,8 @@
 # News wire W5a: for senders. Uses ui_check's mock (Tim admins DISCO).
-#  - the business inbox: Open / Done, kind chips (All, Say more, Claims, Mentions) ask the database for that kind;
-#    a Say more card shows the person, their profile line, the promo (linked to its stats), the track and "Also into it";
-#    a claim card shows the address and whether it's confirmed, and "Yes, they're ours" calls wire_claim_answer
+#  - the business inbox (a table since 7c PR 4): the kind filter asks the database for that kind; a Say more row's panel
+#    shows the person, their profile line, the promo (linked to its stats), the track and "Also into it"; a claim's panel
+#    shows the address and whether it's confirmed, and "Yes, they're ours" calls wire_claim_answer; a claim nobody has
+#    answered has no Done and no tick box
 #  - sender stats: 30 / 90 days / All time, totals, "Sent to N followers", a row per promo; the CSV exports download a file
 #    with a header row and no member emails; one promo: routes, tracks, links, who was into it, notes, Not for me as a count
 #  - the claim page: promos waiting, pick a business, the terms tick box is required, the claim calls wire_claim_start;
@@ -32,7 +33,7 @@ note_item = {'id': 'i2', 'kind': 'wire_note', 'created_at': '2026-12-06T04:00:00
 claim_item = {'id': 'i3', 'kind': 'wire_claim', 'created_at': '2026-12-06T05:00:00Z', 'excerpt': None, 'from': dict(person, name='Sam Rivera', handle='sam'),
               'claim': {'id': 'cl1', 'status': 'waiting', 'address': 'news@disco.ac', 'inbox_proven': False, 'consent': None, 'promos': 3},
               'handled_at': None, 'handled_by': None, 'notes': []}
-inbox = {'new': 2, 'handled': 0, 'kinds': {'wire_note': 1, 'wire_claim': 1, 'board_mention': 0}, 'items': [note_item, claim_item]}
+inbox = {'counts': {'open': 2, 'done': 0, 'all': 2}, 'total': 2, 'kinds': {'wire_note': 1, 'wire_claim': 1}, 'rows': [note_item, claim_item]}
 nums = {'reached': 120, 'opened': 80, 'played': 40, 'downloaded': 9, 'clicked': 12, 'shared': 3, 'into_it': 21, 'not_for_me': 4, 'notes': 2}
 stats = {'total': 1, 'followers': 150, 'totals': dict(nums, promos=1),
          'rows': [dict(nums, id=P1, title='Night Bus', published_at='2026-12-04T03:00:00Z', state='published', audience='open', followers=150, before_claim=False, groups=[])]}
@@ -71,27 +72,40 @@ nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     m = copy.deepcopy(base)
-    m['rpc'].update({'business_inbox': inbox, 'business_boards': [], 'wire_sender_stats': stats, 'wire_promo_stats': pstats, 'wire_promo_people': into,
+    m['rpc'].update({'business_inbox_page': inbox, 'business_boards': [], 'wire_sender_stats': stats, 'wire_promo_stats': pstats, 'wire_promo_people': into,
                      'wire_stats_export': export, 'wire_claim_page': page, 'wire_claim_start': {'id': 'cl9', 'status': 'waiting'}, 'wire_claim_answer': 'waiting',
                      'admin_wire_claims': aclaims, 'admin_wire_claim_decide': 'approved'})
 
     # the inbox
     ctx, pg, pe, dl = open_page(b, m, '#/b/disco/inbox')
+    pg.wait_for_selector('.dt [data-id]', timeout=5000); pg.wait_for_timeout(300)
     txt = pg.locator('main').inner_text()
-    check('Open / Done tabs', 'Open (2)' in txt and 'Done (0)' in txt, txt[:200])
-    check('kind chips with open counts', all(x in txt for x in ['All', 'Say more (1)', 'Claims (1)', 'Mentions']))
-    check('Say more: who, profile line, promo and track', 'Ana Ruiz said more about Night Bus' in txt and 'Music supervisor · Loop Sync' in txt and 'About Night Bus (instrumental)' in txt, txt[:500])
-    check('Say more: also into it, the note, promo links to its stats', 'Also into it' in txt and 'cleared for TV' in txt and pg.locator(f'main a[href="#/b/disco/stats/{P1}"]').count() == 1)
-    check('claim: address, promos, waiting for the confirm link', 'news@disco.ac' in txt and '3 promos would move' in txt and 'Waiting for the confirm link' in txt, txt)
-    check('no Done button on a claim nobody answered', pg.locator('.kind-wire_claim .btns button', has_text='Done').count() == 0)
+    check('rows: Say more and Claim, with what they are about', 'Say more' in pg.locator('.dt [data-id="i2"]').inner_text() and 'Night Bus' in pg.locator('.dt [data-id="i2"]').inner_text()
+          and 'news@disco.ac' in pg.locator('.dt [data-id="i3"]').inner_text(), txt[:400])
+    check('a claim nobody answered: no Done and no tick box, an Answer button instead', pg.locator('.dt [data-id="i3"] input.dt-tick').count() == 0
+          and pg.locator('.dt [data-id="i3"] .dt-actions button').all_inner_texts() == ['Answer'], pg.locator('.dt [data-id="i3"]').inner_text())
     check('inbox fits the screen', nowide(pg))
     pg.screenshot(path=f'/tmp/k/w5inbox_{W}.png', full_page=True)
-    pg.locator('.kind-wire_claim button', has_text="Yes, they're ours").click(); pg.wait_for_timeout(500)
+    pg.locator('.dt [data-id="i2"] .dt-open').click(); pg.wait_for_timeout(300)
+    ptxt = pg.locator('.dt-panel').inner_text()
+    check('Say more: who, profile line, promo and track', 'Ana Ruiz said more about Night Bus' in ptxt and 'Music supervisor · Loop Sync' in ptxt and 'About Night Bus (instrumental)' in ptxt, ptxt[:500])
+    check('Say more: also into it, the note, promo links to its stats', 'Also into it' in ptxt and 'cleared for TV' in ptxt and pg.locator(f'.dt-panel a[href="#/b/disco/stats/{P1}"]').count() == 1)
+    pg.locator('.dt-panel .btns button', has_text='Done').click(); pg.wait_for_timeout(400)
+    check('Done on a note calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i2', 'p_on': True}], rpcs(pg, 'business_inbox_handle'))
+    pg.locator('.dt-close').click(); pg.wait_for_timeout(200)
+    pg.locator('.dt [data-id="i3"] .dt-actions button', has_text='Answer').click(); pg.wait_for_timeout(300)
+    ptxt = pg.locator('.dt-panel').inner_text()
+    check('claim: address, promos, waiting for the confirm link', 'news@disco.ac' in ptxt and '3 promos would move' in ptxt and 'Waiting for the confirm link' in ptxt, ptxt)
+    check('no Done button on a claim nobody answered', pg.locator('.dt-panel .btns button', has_text='Done').count() == 0)
+    check("Not ours can't be undone: red outline", pg.locator('.dt-panel button.danger').count() == 1)
+    pg.locator('.dt-panel button', has_text="Yes, they're ours").click(); pg.wait_for_timeout(500)
     check("Yes, they're ours calls wire_claim_answer", rpcs(pg, 'wire_claim_answer') == [{'p_claim': 'cl1', 'p_yes': True}], rpcs(pg, 'wire_claim_answer'))
-    pg.locator('.inboxkinds button', has_text='Say more').click(); pg.wait_for_timeout(500)
-    check('a kind chip asks for that kind', rpcs(pg, 'business_inbox')[-1] == {'p_business': biz['id'], 'p_status': 'new', 'p_kind': 'wire_note'}, rpcs(pg, 'business_inbox')[-1])
-    pg.locator('.kind-wire_note button', has_text='Done').click(); pg.wait_for_timeout(400)
-    check('Done on a note calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i2', 'p_on': True}])
+    if pg.locator('.dt-close').count(): pg.locator('.dt-close').click(); pg.wait_for_timeout(200)
+    pg.click('.dt-filter[data-filter="kind"]'); pg.wait_for_timeout(200)
+    menu = pg.locator('.dt-filter[data-filter="kind"] + .dt-menu')
+    check('kind filter lists what is there', menu.locator('.dt-menuitem').all_inner_texts() == ['Any', 'Say more (1)', 'Claims (1)'], menu.locator('.dt-menuitem').all_inner_texts())
+    menu.locator('.dt-menuitem', has_text='Say more').click(); pg.wait_for_timeout(500)
+    check('a kind asks the database for that kind', rpcs(pg, 'business_inbox_page')[-1].get('p_kind') == 'wire_note' and rpcs(pg, 'business_inbox_page')[-1].get('p_status') == 'open', rpcs(pg, 'business_inbox_page')[-1])
     errs.extend(pe); ctx.close()
 
     # sender stats
