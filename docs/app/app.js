@@ -1,21 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207211328';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207211328';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207211328';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207211328';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207215614';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207215614';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207215614';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207215614';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207211328';
-import { placePicker } from './places.js?v=20261207211328';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207211328';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207211328';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207211328';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207211328';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207211328';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207211328';
-import { businessWireSection } from './wire_biz.js?v=20261207211328';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207211328';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207211328';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207211328';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207211328';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207215614';
+import { placePicker } from './places.js?v=20261207215614';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207215614';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207215614';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207215614';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207215614';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207215614';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207215614';
+import { businessWireSection } from './wire_biz.js?v=20261207215614';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207215614';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207215614';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207215614';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207215614';
 
 const app = document.getElementById('app');
 let session = null;
@@ -3034,7 +3034,7 @@ async function businessView(handle, mode) {
   // Its public boards, and (for admins) how many inbox items are waiting
   const [{ data: bizBoards }, { data: inboxInfo }, { data: onWire }] = await Promise.all([
     sb.rpc('business_boards', { p_business: b.id }),
-    isAdmin ? sb.rpc('business_inbox', { p_business: b.id }) : { data: null },
+    isAdmin ? sb.rpc('business_inbox_page', { p_business: b.id, p_status: 'open', p_limit: 1 }) : { data: null },
     sb.rpc('business_wire_summary', { p_business: b.id })]);
   const evIdsHere = (evs || []).map(e => e.id);
   const { data: myR } = evIdsHere.length ? await sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going').in('event_id', evIdsHere) : { data: [] };
@@ -3200,7 +3200,7 @@ async function businessView(handle, mode) {
           + (onWire.latest ? ' · ' + t('biz.wire_latest', { title: onWire.latest.title || t('wire.untitled') }) : '') })) : null),
     isAdmin || onTeam ? h('p', { class: 'btns' },
       isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
-        inboxInfo && inboxInfo.new ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.new }) }) : null) : null,
+        inboxInfo && inboxInfo.counts && inboxInfo.counts.open ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.counts.open }) }) : null) : null,
       h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/promos' }, icon('pen', 16), h('span', { i18n: 'wedit.your_promos' })),
       h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))) : null,
 
@@ -3227,24 +3227,21 @@ function tParts(key, vars) {
 
 // A business's inbox (admins only): mentions on boards, and from the News wire (W5a) Say more notes and claims.
 // Whatever one admin does shows for all of them, with their name and when (Tim, 6 Dec). Open / Done (Tim, 6 Dec).
-const INBOX_KINDS = ['all', 'wire_note', 'wire_claim', 'board_mention'];
-async function businessInboxView(b, status, kind) {
-  status = status || 'new'; kind = INBOX_KINDS.includes(kind) ? kind : 'all';
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('business_inbox', { p_business: b.id, p_status: status, p_kind: kind });
-  if (error) return fail(error);
-  const d = data || {}, items = d.items || [], kinds = d.kinds || {};
-  const again = () => businessInboxView(b, status, kind);
-  const tabs = h('div', { class: 'seg', role: 'tablist' }, ['new', 'handled'].map(k => h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === status),
-    class: 'segbtn' + (k === status ? ' on' : ''), onclick: () => businessInboxView(b, k, kind), text: t('biz.inbox_' + k + '_tab', { count: d[k] || 0 }) })));
-  // Kind chips; the counts are what's still open
-  const chips = h('div', { class: 'chips inboxkinds' }, INBOX_KINDS.map(k => h('button', { type: 'button', class: 'chip' + (k === kind ? ' on' : ''), 'aria-pressed': String(k === kind),
-    onclick: () => businessInboxView(b, status, k),
-    text: t('biz.inbox_kind_' + k) + (k !== 'all' && kinds[k] ? ' (' + kinds[k] + ')' : '') })));
+// A table since 7c PR 4 (canvas "Approvals as tables"): paged, sorted and searched in the database
+// (business_inbox_page). Done runs in bulk and can be undone (Reopen); a claim that still needs an answer is answered
+// in its panel, never in bulk.
+const INBOX_KINDS = ['wire_note', 'wire_claim', 'board_mention'];
+const claimWaiting = it => it.kind === 'wire_claim' && it.claim && !it.claim.consent && ['waiting', 'needs_admin'].includes(it.claim.status);
+async function inboxHandle(items, on) {
+  for (const it of items) { const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: on }); if (error) { fail(error); return false; } }
+  if (on) track('biz_inbox_handled', items.length === 1 ? items[0].kind : String(items.length));
+  return true;
+}
+function businessInboxView(b) {
   const who = it => it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
   const person = it => it.from && (it.from.roles || it.from.company || it.from.city)
     ? h('p', { class: 'hint', text: [it.from.roles, it.from.company, it.from.city].filter(Boolean).join(' · ') }) : null;
-  const notesAndDone = (it, doneBtn) => [
+  const notesAndDone = (it, again) => [
     (it.notes || []).length ? h('ul', { class: 'plain inboxnotes' }, it.notes.map(n => h('li', {},
       h('span', { class: 'hint', text: [n.by, shortWhen(n.created_at)].filter(Boolean).join(' · ') }), h('div', { text: n.body })))) : null,
     (() => { const noteIn = h('input', { type: 'text', maxlength: 2000, placeholder: t('biz.inbox_note_ph'), 'aria-label': t('biz.inbox_note_ph') });
@@ -3255,10 +3252,8 @@ async function businessInboxView(b, status, kind) {
         noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })); })(),
     it.handled_at
       ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
-          h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => {
-            const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: false }); if (error) return fail(error); again(); } }))
-      : doneBtn === false ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
-          const { error } = await sb.rpc('business_inbox_handle', { p_item: it.id, p_on: true }); if (error) return fail(error); track('biz_inbox_handled', it.kind); again(); } },
+          h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => { if (await inboxHandle([it], false)) again(); } }))
+      : claimWaiting(it) ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => { if (await inboxHandle([it], true)) again(); } },
           icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' })))];
   const when = it => h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) });
   const mention = it => [
@@ -3277,7 +3272,9 @@ async function businessInboxView(b, status, kind) {
         n.also_into_it ? h('span', { class: 'pill wirepill good', i18n: 'biz.inbox_also_into' }) : null),
       n.hidden ? h('p', { class: 'hint', i18n: 'biz.inbox_note_hidden' }) : h('blockquote', { class: 'excerpt pre', text: n.body || it.excerpt || '' })]; };
   // A claim: someone says the sender's address belongs to this business. Admins answer once; the answer marks it done.
-  const claim = it => { const c = it.claim || {};
+  const claimState = c => c.status === 'approved' ? 'biz.claim_state_approved' : c.status === 'turned_down' ? 'biz.claim_state_turned_down' : c.status === 'withdrawn' ? 'biz.claim_state_withdrawn'
+    : c.consent === 'yes' ? (c.inbox_proven ? 'biz.claim_state_with_fs' : 'biz.claim_state_yes_waiting') : 'biz.claim_state_needs_you';
+  const claim = (it, again) => { const c = it.claim || {};
     const open = ['waiting', 'needs_admin'].includes(c.status);
     const answer = yes => async ev => {
       if (!yes && !confirm(t('biz.claim_not_ours_confirm'))) return;
@@ -3285,25 +3282,55 @@ async function businessInboxView(b, status, kind) {
       const { data: st, error } = await sb.rpc('wire_claim_answer', { p_claim: c.id, p_yes: yes });
       if (error) { ev.target.disabled = false; return fail(error); }
       track('biz_claim_answer', yes ? 'yes' : 'no'); flash(t(st === 'approved' ? 'biz.claim_now_yours' : yes ? 'biz.claim_thanks' : 'biz.claim_refused')); again(); };
-    const state = c.status === 'approved' ? 'biz.claim_state_approved' : c.status === 'turned_down' ? 'biz.claim_state_turned_down' : c.status === 'withdrawn' ? 'biz.claim_state_withdrawn'
-      : c.consent === 'yes' ? (c.inbox_proven ? 'biz.claim_state_with_fs' : 'biz.claim_state_yes_waiting') : 'biz.claim_state_needs_you';
     return [
       h('p', { class: 'inboxhead' }, avatar(it.from || {}), ' ', ...tParts('biz.inbox_claim', { name: who(it), address: h('code', { text: c.address || '' }) }), when(it)),
       person(it),
       h('p', { text: t(c.promos === 1 ? 'biz.claim_promos_one' : 'biz.claim_promos', { count: c.promos || 0 }) }),
       h('p', { class: 'status' }, icon(c.inbox_proven ? 'check' : 'bell', 16), h('span', { i18n: c.inbox_proven ? 'biz.claim_confirmed' : 'biz.claim_unconfirmed' })),
-      h('p', { class: 'hint', i18n: state }),
+      h('p', { class: 'hint', i18n: claimState(c) }),
       open && !c.consent ? [h('p', { class: 'hint', i18n: 'biz.claim_ask' }),
+        // "Not ours" can't be undone, so it's a red outline (7b rule)
         h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'biz.claim_yes', onclick: answer(true) }),
-          h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.claim_no', onclick: answer(false) }))] : null]; };
-  const card = it => h('article', { class: 'inboxitem kind-' + it.kind + (it.handled_at ? ' handled' : '') },
-    it.kind === 'wire_note' ? sayMore(it) : it.kind === 'wire_claim' ? claim(it) : mention(it),
-    notesAndDone(it, it.kind === 'wire_claim' && it.claim && !it.claim.consent && ['waiting', 'needs_admin'].includes(it.claim.status) ? false : true));
-  const empty = status === 'new' ? (kind === 'all' ? 'biz.inbox_empty' : 'biz.inbox_empty_kind') : 'biz.inbox_none_handled';
-  page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' },
+          h('button', { type: 'button', class: 'btn small danger', i18n: 'biz.claim_no', onclick: answer(false) }))] : null]; };
+  // The table's cells
+  const about = it => it.kind === 'wire_claim' ? h('code', { text: (it.claim && it.claim.address) || '' })
+    : it.kind === 'wire_note' ? ((it.promo && it.promo.title) || t('wire.untitled')) : (it.board || '—');
+  const says = it => it.kind === 'wire_claim' ? h('span', { class: 'hint', i18n: claimState(it.claim || {}) })
+    : it.kind === 'wire_note' && it.note && it.note.hidden ? h('span', { class: 'hint', i18n: 'biz.inbox_note_hidden' })
+    : h('span', { class: 'clip', text: (it.kind === 'wire_note' && it.note && it.note.body) || it.excerpt || '' });
+  const pill = it => statusPill(it.handled_at ? 'done' : 'open', t('biz.inbox_st_' + (it.handled_at ? 'done' : 'open')), !it.handled_at);
+  const statusCell = it => h('div', {}, pill(it), it.handled_at ? decidedLine(it.handled_by && it.handled_by.name, it.handled_at) : null);
+  const table = dataTable({
+    id: 'biz_inbox:' + b.id, user: session && session.user.id,
+    statuses: ['open', 'done', 'all'].map(k => ({ key: k, label: t(k === 'all' ? 'admin.all' : 'biz.inbox_st_' + k) })),
+    filters: [{ key: 'kind', label: t('biz.inbox_col_kind'), options: d => INBOX_KINDS.filter(k => (d.kinds || {})[k]).map(k => [k, t('biz.inbox_kind_' + k) + ' (' + d.kinds[k] + ')']) }],
+    searchLabel: t('biz.inbox_search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'from', label: t('biz.inbox_col_from'), sort: 'from', always: true, cell: it => h('span', { class: 'withpic' }, avatar(it.from || {}), h('strong', { text: (it.from && it.from.name) || t('boards.someone') })) },
+      { key: 'kind', label: t('biz.inbox_col_kind'), sort: 'kind', cell: it => t('biz.inbox_k_' + it.kind) },
+      { key: 'about', label: t('biz.inbox_col_about'), cell: about },
+      { key: 'says', label: t('biz.inbox_col_says'), cell: says },
+      { key: 'received', label: t('biz.inbox_col_received'), sort: 'created_at', dir: 'desc', cell: it => shortDay(it.created_at) },
+      { key: 'status', label: t('table.status'), sort: 'status', cell: statusCell }],
+    fetch: async q => {
+      const { data, error } = await sb.rpc('business_inbox_page', { p_business: b.id, p_status: q.status, p_kind: q.filters.kind || null, p_q: q.q || null,
+        p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return data; },
+    rowName: it => (it.from && it.from.name) || t('boards.someone'),
+    bulk: [{ key: 'done', primary: true, label: n => t('biz.inbox_done_n', { count: n }), applies: it => !it.handled_at && !claimWaiting(it), run: rs => inboxHandle(rs, true) }],
+    actions: (it, ctx) => it.handled_at
+      ? h('button', { type: 'button', class: 'linkbtn', i18n: 'biz.inbox_unhandle', onclick: async e => { e.stopPropagation(); e.target.disabled = true; if (await inboxHandle([it], false)) ctx.reload(); else e.target.disabled = false; } })
+      : claimWaiting(it) ? h('button', { type: 'button', class: 'btn small', i18n: 'biz.inbox_answer', onclick: e => { e.stopPropagation(); ctx.open(); } })
+      : h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.inbox_mark_handled', onclick: async e => { e.stopPropagation(); e.target.disabled = true; if (await inboxHandle([it], true)) ctx.reload(); else e.target.disabled = false; } }),
+    phone: it => h('div', {}, h('div', { class: 'hint', text: [t('biz.inbox_k_' + it.kind), shortDay(it.created_at)].join(' · ') }), h('div', { class: 'small' }, about(it)),
+      it.handled_at ? statusCell(it) : null),
+    panel: (it, ctx) => h('article', { class: 'inboxitem kind-' + it.kind + (it.handled_at ? ' handled' : '') }, pill(it),
+      it.kind === 'wire_note' ? sayMore(it) : it.kind === 'wire_claim' ? claim(it, ctx.reload) : mention(it),
+      notesAndDone(it, ctx.reload)),
+    empty: q => t(q.q ? 'table.none_match' : q.status === 'open' ? (q.filters.kind ? 'biz.inbox_empty_kind' : 'biz.inbox_empty') : q.status === 'done' ? 'biz.inbox_none_handled' : 'table.empty') });
+  page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned wide bizinbox' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'biz.inbox' }), h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))),
-    h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), tabs, chips,
-    items.length ? h('div', { class: 'inboxlist' }, items.map(card)) : h('p', { class: 'typed', i18n: empty })));
+    h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), table));
 }
 
 // ---------- admin: the join list ----------

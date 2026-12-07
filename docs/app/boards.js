@@ -2,11 +2,12 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261207211328';
-import { t, formatDate } from './i18n.js?v=20261207211328';
-import { avatar } from './media.js?v=20261207211328';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261207211328';
-import { track } from './activity.js?v=20261207211328';
+import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261207215614';
+import { t, formatDate } from './i18n.js?v=20261207215614';
+import { avatar } from './media.js?v=20261207215614';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261207215614';
+import { track } from './activity.js?v=20261207215614';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207215614';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -339,20 +340,56 @@ export async function boardModView(boardId) {
   const { data: b, error } = await rpc('board_view', { p_board: boardId });
   if (error) return ctx.fail(error);
   if (!b || !b.moderator) { location.hash = '#/boards/' + boardId; return; }
-  const [{ data: reqs }, { data: reports }, { data: groups }] = await Promise.all([
-    rpc('board_requests', { p_board: boardId }), rpc('board_reports_list', { p_board: boardId }), rpc('my_groups', { p_business: null })]);
+  const [{ data: reports }, { data: groups }] = await Promise.all([
+    rpc('board_reports_list', { p_board: boardId }), rpc('my_groups', { p_business: null })]);
 
-  const requests = h('section', { class: 'card' }, h('h2', { i18n: 'boards.requests' }),
-    (reqs || []).length ? h('ul', { class: 'plain' }, reqs.map(r => h('li', { class: 'contact withpic grow' }, avatar(r),
-      h('div', {}, h('a', { href: '#/m/' + r.handle }, h('strong', { text: r.name })),
-        h('div', { class: 'hint', text: [r.roles, r.company, r.city].filter(Boolean).join(' · ') }),
-        r.note ? h('p', { class: 'typed', text: '“' + r.note + '”' }) : null),
-      h('div', { class: 'btns' }, ...[true, false].map(ok => h('button', { class: 'btn small' + (ok ? '' : ' ghost'), i18n: ok ? 'boards.approve' : 'boards.decline', onclick: async e => {
-        e.target.disabled = true;
-        const { error } = await sb.rpc('board_decide', { p_request: r.id, p_approve: ok });
-        if (error) { e.target.disabled = false; return ctx.fail(error); }
-        track('board_decide', ok ? 'yes' : 'no'); boardModView(boardId); } }))))))
-    : h('p', { class: 'hint', i18n: 'boards.no_requests' }));
+  // Asking to join, as a table (7c PR 4): waiting first; approved and turned-down rows stay with who decided and
+  // when. Letting people in runs in bulk; turning down can't be undone, so it's one at a time with a red outline.
+  const shortDay = d => new Intl.DateTimeFormat(document.documentElement.lang || undefined, { day: 'numeric', month: 'short' }).format(new Date(d));
+  const decided = r => r.decided_at ? h('div', { class: 'hint small', text: [r.decided_by && r.decided_by.name ? t('table.by', { name: r.decided_by.name }) : null, shortDay(r.decided_at)].filter(Boolean).join(' · ') }) : null;
+  const pill = r => statusPill(r.status, t('boards.req_st_' + r.status), r.status === 'waiting');
+  const decide = async (rs, ok) => {
+    for (const r of rs) { const { error } = await sb.rpc('board_decide', { p_request: r.id, p_approve: ok }); if (error) { ctx.fail(error); return false; } }
+    track('board_decide', ok ? (rs.length === 1 ? 'yes' : String(rs.length)) : 'no');
+    if (ok && rs.length > 1) ctx.flash(t('boards.let_in_n', { count: rs.length }), 'ok');
+    return true;
+  };
+  const act = (r, c) => r.status !== 'waiting' ? null : [
+    h('button', { type: 'button', class: 'btn small', i18n: 'boards.approve', onclick: async e => { e.stopPropagation(); e.target.disabled = true; if (await decide([r], true)) c.reload(); else e.target.disabled = false; } }),
+    h('button', { type: 'button', class: 'btn small danger', i18n: 'boards.decline', onclick: async e => {
+      e.stopPropagation(); if (!confirm(t('boards.decline_confirm', { name: r.name }))) return;
+      e.target.disabled = true; if (await decide([r], false)) c.reload(); else e.target.disabled = false; } })];
+  const meId = ctx.me && ctx.me() && ctx.me().id;
+  const requests = h('section', { class: 'card wide boardreqs' }, h('h2', { i18n: 'boards.requests' }), dataTable({
+    id: 'board_requests:' + boardId, user: meId,
+    statuses: ['waiting', 'approved', 'turned_down', 'all'].map(k => ({ key: k, label: t(k === 'all' ? 'admin.all' : 'boards.req_st_' + k) })),
+    searchLabel: t('boards.req_search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'name', label: t('ct.col_name'), sort: 'name', always: true, cell: r => h('span', { class: 'withpic' }, avatar(r), h('strong', { text: r.name })) },
+      { key: 'role', label: t('ct.col_role'), cell: r => r.roles || '—' },
+      { key: 'business', label: t('ct.col_business'), cell: r => r.company || '—' },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
+      { key: 'note', label: t('boards.req_col_note'), cell: r => r.note ? h('span', { class: 'clip', text: r.note }) : '—' },
+      { key: 'asked', label: t('boards.req_col_asked'), sort: 'created_at', dir: 'desc', cell: r => shortDay(r.created_at) },
+      { key: 'status', label: t('table.status'), sort: 'status', cell: r => h('div', {}, pill(r), decided(r)) }],
+    fetch: async q => {
+      const { data, error } = await rpc('board_requests_page', { p_board: boardId, p_status: q.status, p_q: q.q || null, p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return data; },
+    rowName: r => r.name,
+    bulk: [{ key: 'approve', primary: true, label: n => t('boards.approve_n', { count: n }), applies: r => r.status === 'waiting', run: rs => decide(rs, true) }],
+    actions: act,
+    phone: r => h('div', {}, h('div', { class: 'hint', text: [r.roles, r.company, r.city].filter(Boolean).join(' · ') }),
+      r.note ? h('p', { class: 'typed', text: '“' + r.note + '”' }) : null,
+      r.status !== 'waiting' ? h('div', {}, pill(r), decided(r)) : null),
+    panel: (r, c) => h('div', {}, pill(r),
+      h('h2', { class: 'h2' }, r.handle ? h('a', { href: '#/m/' + r.handle, text: r.name }) : r.name),
+      h('div', { class: 'hint', text: [r.roles, r.company, r.city].filter(Boolean).join(' · ') }),
+      r.note ? h('p', { class: 'typed', text: '“' + r.note + '”' }) : null,
+      tkv(t('boards.req_col_asked'), formatDate(r.created_at)),
+      r.decided_at ? tkv(t('boards.req_decided'), [r.decided_by && r.decided_by.name, formatDate(r.decided_at)].filter(Boolean).join(' · ')) : null,
+      r.status === 'waiting' ? h('div', { class: 'btns' }, act(r, c)) : null,
+      r.status === 'waiting' ? h('p', { class: 'hint', i18n: 'boards.decide_hint' }) : null),
+    empty: q => t(q.q ? 'table.none_match' : q.status === 'waiting' ? 'boards.no_requests' : 'table.empty') }));
 
   const reportList = h('section', { class: 'card' }, h('h2', { i18n: 'boards.reports' }),
     (reports || []).length ? h('ul', { class: 'plain' }, reports.map(r => h('li', { class: 'contact' },

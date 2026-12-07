@@ -1,7 +1,8 @@
 # Business pages and the business inbox (batch C). Uses ui_check's mock (Tim admins DISCO).
 #  - the business page lists the business's public boards under "On the go", and admins get an Inbox link with a count
-#  - the inbox: a mention with who, which board and an excerpt; "not on this board" when you can't open it;
-#    Done and Add note call the database; the Done tab shows who did it (Open / Done, Tim 6 Dec)
+#  - the inbox, a table since 7c PR 4 (business_inbox_page): Open / Done / All chips with counts, a row per item;
+#    the side panel has the mention with who, which board and an excerpt, "not on this board" when you can't open it,
+#    Add note; Done (row, panel or in bulk) calls the database; a done row shows who did it, with Reopen
 #  - someone who isn't an admin is sent back to the business page
 # python3 tools/bizinbox_check.py [width]
 from chrome import CHROME
@@ -33,7 +34,8 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     m = copy.deepcopy(base)
     m['rpc']['business_boards'] = [{'id': 'bd2', 'name': 'DISCO sync desk', 'description': '', 'members': 12, 'member': False, 'tags': []}]
-    m['rpc']['business_inbox'] = {'new': 1, 'handled': 0, 'items': [item]}
+    pg1 = lambda rows, counts: {'counts': counts, 'total': len(rows), 'kinds': {'board_mention': len(rows)}, 'rows': rows}
+    m['rpc']['business_inbox_page'] = pg1([item], {'open': 1, 'done': 0, 'all': 1})
 
     # the business page
     ctx, pg, pe = open_page(b, m, '#/b/disco')
@@ -44,32 +46,56 @@ with sync_playwright() as p:
 
     # the inbox
     ctx, pg, pe = open_page(b, m, '#/b/disco/inbox')
+    pg.wait_for_selector('.dt [data-id], .dt-empty', timeout=5000); pg.wait_for_timeout(300)
     txt = pg.locator('main').inner_text()
-    check('mention shows who and which board', 'Ana Ruiz' in txt and 'Sync rights' in txt, txt[:200])
-    check('excerpt shown', pg.locator('.excerpt', has_text='Does @DISCO control Marea?').count() == 1)
-    check('not on the board: says so, no thread link', 'not on this board' in txt and pg.locator('main a[href^="#/post/"]').count() == 0)
-    check('notes from other admins shown with their name', 'Sent them our rate card' in txt and 'Tim Bern' in txt)
+    check('asks the paged reader for open items, newest first', (rpcs(pg, 'business_inbox_page') or [{}])[-1] == {'p_business': biz['id'], 'p_status': 'open', 'p_kind': None, 'p_q': None,
+          'p_sort': 'created_at', 'p_dir': 'desc', 'p_limit': 50, 'p_offset': 0}, rpcs(pg, 'business_inbox_page'))
+    check('status chips with counts', pg.locator('.dt-chip[data-status="open"]').inner_text().replace('\n', ' ').strip() == 'Open 1' and pg.locator('.dt-chip[data-status="done"]').count() == 1
+          and pg.locator('.dt-chip[data-status="all"]').count() == 1, pg.locator('.dt-chips').inner_text())
+    row = pg.locator('.dt [data-id="i1"]')
+    check('a row: who, what and which board', all(x in row.inner_text() for x in ['Ana Ruiz', 'Mention', 'Sync rights']), row.inner_text())
+    check('kind filter offers what is there', pg.locator('.dt-filter[data-filter="kind"]').count() == 1)
     pg.screenshot(path=f'/tmp/k/inbox_{W}.png', full_page=True)
-    pg.locator('.inboxitem input').fill('Called them back'); pg.locator('.inboxitem button', has_text='Add note').click(); pg.wait_for_timeout(500)
+    row.locator('.dt-open').click(); pg.wait_for_timeout(300)
+    pn = pg.locator('.dt-panel')
+    ptxt = pn.inner_text()
+    check('panel: who and which board', 'Ana Ruiz' in ptxt and 'Sync rights' in ptxt, ptxt[:200])
+    check('panel: excerpt shown', pn.locator('.excerpt', has_text='Does @DISCO control Marea?').count() == 1)
+    check('not on the board: says so, no thread link', 'not on this board' in ptxt and pn.locator('a[href^="#/post/"]').count() == 0)
+    check('notes from other admins shown with their name', 'Sent them our rate card' in ptxt and 'Tim Bern' in ptxt)
+    pn.locator('input').fill('Called them back'); pn.locator('button', has_text='Add note').click(); pg.wait_for_timeout(500)
     check('add note calls the database', rpcs(pg, 'business_inbox_note') == [{'p_item': 'i1', 'p_body': 'Called them back'}], rpcs(pg, 'business_inbox_note'))
-    pg.locator('.inboxitem button', has_text='Done').click(); pg.wait_for_timeout(500)
-    check('mark handled calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i1', 'p_on': True}], rpcs(pg, 'business_inbox_handle'))
-    pg.screenshot(path=f'/tmp/k/inbox_{W}.png', full_page=True)
+    pg.locator('.dt-panel .btns button', has_text='Done').click(); pg.wait_for_timeout(500)
+    check('mark done calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i1', 'p_on': True}], rpcs(pg, 'business_inbox_handle'))
+    pg.locator('.dt-close').click(); pg.wait_for_timeout(200)
+    pg.locator('.dt [data-id="i1"] .dt-tick').check(); pg.wait_for_timeout(200)
+    check('bulk bar: Mark 1 done', pg.locator('.dt-bar [data-bulk="done"]').inner_text() == 'Mark 1 done', pg.locator('.dt-bar').inner_text())
+    pg.locator('.dt-bar [data-bulk="done"]').click(); pg.wait_for_timeout(500)
+    check('bulk Done calls the database', rpcs(pg, 'business_inbox_handle')[-1] == {'p_item': 'i1', 'p_on': True}, rpcs(pg, 'business_inbox_handle'))
+    pg.locator('.dt-search').fill('marea'); pg.wait_for_timeout(700)
+    check('search goes to the database', rpcs(pg, 'business_inbox_page')[-1].get('p_q') == 'marea', rpcs(pg, 'business_inbox_page')[-1])
     errs.extend(pe); ctx.close()
 
-    # handled, and on the board: the thread link and who handled it
+    # done, and on the board: the thread link, who did it, Reopen
     m2 = copy.deepcopy(m)
-    m2['rpc']['business_inbox'] = {'new': 0, 'handled': 1, 'items': [dict(item, can_open=True, handled_at='2026-12-06T03:00:00Z', handled_by={'name': 'Tim Bern', 'handle': 'timbern'})]}
+    m2['rpc']['business_inbox_page'] = pg1([dict(item, can_open=True, handled_at='2026-12-06T03:00:00Z', handled_by={'name': 'Tim Bern', 'handle': 'timbern'})], {'open': 0, 'done': 1, 'all': 1})
     ctx, pg, pe = open_page(b, m2, '#/b/disco/inbox')
-    check('thread link when you are on the board', pg.locator('main a[href="#/post/po1"]').count() == 1)
-    check('handled by name', 'Done by Tim Bern' in pg.locator('main').inner_text())
+    pg.wait_for_selector('.dt [data-id]', timeout=5000); pg.wait_for_timeout(300)
+    row = pg.locator('.dt [data-id="i1"]')
+    check('done row: Done, by who', 'Done' in row.inner_text() and 'by Tim Bern' in row.inner_text(), row.inner_text())
+    check('done rows have no tick box', row.locator('input.dt-tick').count() == 0)
+    row.locator('button', has_text='Reopen').click(); pg.wait_for_timeout(500)
+    check('Reopen calls the database', rpcs(pg, 'business_inbox_handle') == [{'p_item': 'i1', 'p_on': False}], rpcs(pg, 'business_inbox_handle'))
+    pg.locator('.dt [data-id="i1"] .dt-open').click(); pg.wait_for_timeout(300)
+    check('thread link when you are on the board', pg.locator('.dt-panel a[href="#/post/po1"]').count() == 1)
+    check('handled by name', 'Done by Tim Bern' in pg.locator('.dt-panel').inner_text())
     errs.extend(pe); ctx.close()
 
     # not an admin: back to the business page
     m3 = copy.deepcopy(m)
     m3['tables']['business_members'] = []
     ctx, pg, pe = open_page(b, m3, '#/b/disco/inbox')
-    check('non-admins are sent to the business page', pg.url.endswith('#/b/disco') and not rpcs(pg, 'business_inbox'), pg.url)
+    check('non-admins are sent to the business page', pg.url.endswith('#/b/disco') and not rpcs(pg, 'business_inbox_page'), pg.url)
     check('no Inbox link for non-admins', pg.locator('main a[href="#/b/disco/inbox"]').count() == 0)
     errs.extend(pe); ctx.close()
 print('errors:', errs)
