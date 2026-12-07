@@ -1,14 +1,15 @@
 // News wire, batch W3: reading the wire (canvas "Magazine view concepts", artboards 1–7).
 //  - My issue: comes out Monday 6 am in the member's time zone and stays the same once opened (wire_issue).
 //    Its cover is the promo in it the most people were into.
-//  - Everything: every promo that reaches them, newest first, 30 at a time (wire_feed).
+//  - Everything: every promo that reaches them, newest first, 30 at a time (wire_feed), led by this week's cover
+//    (Tim's pick, wire_cover_now, W5c) when it reaches them.
 //  - One promo (wire_promo): the sender's colours, its blocks, the player links, Into it / Not for me,
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261207131920';
-import { t, formatDate, locale } from './i18n.js?v=20261207131920';
-import { mediaUrl } from './media.js?v=20261207131920';
+import { sb, h, icon, backLink } from './lib.js?v=20261207142042';
+import { t, formatDate, locale } from './i18n.js?v=20261207142042';
+import { mediaUrl } from './media.js?v=20261207142042';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -124,11 +125,17 @@ export async function wireFeedView(before) {
   loading();
   let b = null; try { b = before ? decodeURIComponent(before) : null; } catch (e) {}
   if (b && isNaN(Date.parse(b))) b = null;
-  const { data, error } = await rpc('wire_feed', { p_before: b });
+  // W5c: this week's cover (Tim's pick) leads the first page, only if it reaches this member anyway
+  const [{ data, error }, cov] = await Promise.all([rpc('wire_feed', { p_before: b }),
+    b ? Promise.resolve({ data: null }) : sb.rpc('wire_cover_now').then(r => r, () => ({ data: null }))]);
   if (error || !Array.isArray(data)) return failed('feed');
+  const cover = cov && !cov.error && cov.data && cov.data.promo ? cov.data : null;
+  const rest = cover ? data.filter(c => c.id !== cover.promo.id) : data;
   ctx.page(h('section', { class: 'card pinned wire' }, head('feed'),
     h('p', { class: 'hint', i18n: 'wire.everything_intro' }),
-    data.length ? h('ul', { class: 'plain wirelist' }, data.map(c => card(c, 'feed'))) : h('p', { class: 'typed', i18n: b ? 'wire.no_older' : 'wire.feed_empty' }),
+    cover ? h('ul', { class: 'plain wirelist' }, card(cover.promo, 'feed', { big: true, label: t('wire.cover_week') })) : null,
+    cover && cover.line ? h('p', { class: 'wirecoverline', text: '“' + cover.line + '”' }) : null,
+    rest.length ? h('ul', { class: 'plain wirelist' }, rest.map(c => card(c, 'feed'))) : cover ? null : h('p', { class: 'typed', i18n: b ? 'wire.no_older' : 'wire.feed_empty' }),
     data.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/wire/everything/' + encodeURIComponent(data[29].published_at), i18n: 'wire.older' })) : null));
 }
 

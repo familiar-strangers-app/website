@@ -996,3 +996,24 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wireoff summary{cursor:pointer;font-size:14px}
 .wirenoshare{align-self:center}
 .wiregone .actions{display:flex;gap:10px;flex-wrap:wrap}
+/* News wire W5c: Admin → This week's cover, Admin → Taste makers, Everything's cover line */
+.coverlist li{border-bottom:1px solid #ddd}
+.coverpick{display:flex;align-items:center;gap:12px;padding:10px 0;cursor:pointer;min-height:44px}
+.coverpick input{accent-color:var(--pink-deep);width:18px;height:18px;flex:none;margin:0}
+.coverpick .grow{flex:1;min-width:0}
+.coverthumb{width:40px;height:40px;object-fit:cover;border:2px solid var(--ink);flex:none;box-sizing:border-box}
+.coverthumb.blank{display:flex;align-items:center;justify-content:center;font:700 12px Rubik,sans-serif;background:#f3f3f3}
+.coverfind{margin:12px 0}
+.coverfind summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+.coverfind .row{display:flex;gap:8px;align-items:center}
+.coverfind .row input{flex:1;min-width:0}
+.coverform label[for=coverline]{display:block;margin-top:16px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.covernow{border:2px solid var(--ink);padding:10px 12px}
+.wirecoverline{margin:-4px 0 16px;font-style:italic}
+.tmtable{width:100%;border-collapse:collapse;font-size:13px}
+.tmtable th{text-align:right;padding:6px 4px;border-bottom:2px solid var(--ink);font-size:12px}
+.tmtable td{text-align:right;padding:7px 4px;border-bottom:1px solid #ddd;vertical-align:top}
+.tmtable th:first-child,.tmtable td:first-child{text-align:left}
+.tmtable td .link{font:inherit;text-align:left;padding:0}
+.tmdetail{border:2px solid var(--ink);padding:12px;margin-top:16px}
+.tmdetail .lbl{color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 4px}

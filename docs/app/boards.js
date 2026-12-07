@@ -2,11 +2,11 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261207131920';
-import { t, formatDate } from './i18n.js?v=20261207131920';
-import { avatar } from './media.js?v=20261207131920';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261207131920';
-import { track } from './activity.js?v=20261207131920';
+import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261207142042';
+import { t, formatDate } from './i18n.js?v=20261207142042';
+import { avatar } from './media.js?v=20261207142042';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261207142042';
+import { track } from './activity.js?v=20261207142042';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -615,7 +615,7 @@ export async function notesView() {
   const { data, error } = await rpc('my_notifications', { lim: 60 });
   if (error) return ctx.fail(error);
   const items = data || [];
-  const link = n => (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
+  const link = n => n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
     const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
     if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);

@@ -3,11 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import { sb, h, backLink } from './lib.js?v=20261207131920';
-import { t, formatDate, locale } from './i18n.js?v=20261207131920';
-import { track } from './activity.js?v=20261207131920';
+import { sb, h, backLink, icon } from './lib.js?v=20261207142042';
+import { t, formatDate, locale } from './i18n.js?v=20261207142042';
+import { track } from './activity.js?v=20261207142042';
+import { mediaUrl, avatar } from './media.js?v=20261207142042';
+import { ROLES } from './boards.js?v=20261207142042';
 
-let ctx = null;   // { page, fail, isAdmin } from app.js
+let ctx = null;   // { page, fail, flash, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
 
 const TABS = ['unknown', 'forward', 'failed_check', 'drafts', 'problems', 'ignored'];
@@ -59,7 +61,9 @@ export async function wirePenView(tab, before) {
   ctx.page(h('section', { class: 'card pinned wirepen' }, backLink('#/admin', t('nav.admin')),
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
-    h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire/claims' }, h('span', { i18n: 'aclaims.heading' }))),
+    h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/wire/claims' }, h('span', { i18n: 'aclaims.heading' })),
+      h('a', { class: 'btn small ghost', href: '#/admin/wire/cover' }, h('span', { i18n: 'cover.heading' })),
+      h('a', { class: 'btn small ghost', href: '#/admin/wire/tastemakers' }, h('span', { i18n: 'tm.heading' }))),
     autoPublish(counts && counts.auto_publish),
     tabs,
     list.length ? h('ul', { class: 'plain wirelist' }, list.map(row)) : h('p', { class: 'typed', i18n: 'wire.empty_' + tab }),
@@ -265,4 +269,170 @@ export async function wireClaimsView(tab) {
   ctx.page(h('section', { class: 'card pinned wirepen' }, back,
     h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), tabs,
     items.length ? h('ul', { class: 'plain wirelist' }, items.map(item)) : h('p', { class: 'typed', i18n: 'aclaims.empty_' + tab })));
+}
+
+// ---------- W5c: Admin → This week's cover (artboard 20) ----------
+// The promo shown big at the top of Everything from Monday (Auckland). Reminders come Saturday 10 am and Sunday 6 pm;
+// if nothing is picked by Sunday 11:59 pm, the one most people were into goes up (the database does that).
+const COVER_SORTS = ['into_it', 'newest', 'newcomers'];
+const longDay = d => new Intl.DateTimeFormat(locale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(d + 'T12:00:00'));
+const thumbOf = p => { const c = p && p.cover; return c ? (c.path ? imgUrl(c.path) : mediaUrl(c.media)) : null; };
+const senderOf = p => (p.business && p.business.name) || p.sender_name || '?';
+
+export async function wireCoverView(sort) {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  sort = COVER_SORTS.includes(sort) ? sort : 'into_it';
+  ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const { data: d, error } = await sb.rpc('admin_wire_cover', { p_sort: sort, p_q: null });
+  const back = backLink('#/admin', t('nav.admin'));
+  if (error || !d) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: 'common.error' }),
+    h('p', {}, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.try_again', onclick: () => wireCoverView(sort) }))));
+  let picked = d.next && d.next.promo ? d.next.promo.id : d.auto_id || null;
+  const autoId = d.next ? null : d.auto_id;
+  const radios = [];
+  const item = p => {
+    const r = h('input', { type: 'radio', name: 'cover', value: p.id, checked: p.id === picked, onchange: () => { picked = p.id; msg.textContent = ''; } });
+    radios.push(r);
+    const img = thumbOf(p);
+    return h('li', {}, h('label', { class: 'coverpick' }, r,
+      img ? h('img', { class: 'coverthumb', src: img, alt: '', loading: 'lazy' }) : h('span', { class: 'coverthumb blank', 'aria-hidden': 'true', text: senderOf(p).slice(0, 2).toUpperCase() }),
+      h('span', { class: 'grow' }, h('strong', { text: p.title || t('wire.untitled') }),
+        h('span', { class: 'hint', text: ' ' + [senderOf(p), p.newcomer ? t('cover.new') : null, p.unclaimed ? t('cover.unclaimed') : null,
+          t('cover.into_it', { count: p.into_it || 0 })].filter(Boolean).join(' · ') })),
+      p.id === autoId ? h('span', { class: 'pill', i18n: 'cover.auto' }) : null));
+  };
+  const cands = d.candidates || [];
+  const list = h('ul', { class: 'plain coverlist' }, cands.map(item));
+  // Find another promo: open, live promos from the last 90 days, by title
+  const found = h('ul', { class: 'plain coverlist' });
+  const q = h('input', { type: 'search', maxlength: 80, placeholder: t('cover.find_ph'), 'aria-label': t('cover.find') });
+  const find = async e => {
+    e.preventDefault();
+    if (!q.value.trim()) return;
+    const { data: r, error: fe } = await sb.rpc('admin_wire_cover', { p_sort: sort, p_q: q.value.trim() });
+    if (fe) return ctx.fail(fe);
+    const res = (r && r.results) || [];
+    found.replaceChildren(...(res.length ? res.map(item) : [h('li', { class: 'hint', i18n: 'cover.find_none' })]));
+  };
+  const line = h('input', { type: 'text', id: 'coverline', maxlength: 200, value: (d.next && d.next.line) || '' });
+  const msg = h('p', { class: 'typed', role: 'status' });
+  const save = h('button', { type: 'submit', class: 'btn', i18n: 'cover.set' });
+  const form = h('form', { class: 'coverform', onsubmit: async e => {
+    e.preventDefault(); msg.textContent = '';
+    if (!picked) { msg.textContent = t('cover.pick_one'); return; }
+    save.disabled = true;
+    const { error: se } = await sb.rpc('admin_wire_cover_set', { p_week: d.week, p_promo: picked, p_line: line.value.trim() || null });
+    save.disabled = false;
+    if (se) return ctx.fail(se);
+    track('admin_wire_cover_set'); ctx.flash(t('cover.saved')); wireCoverView(sort);
+  } },
+    h('h2', { i18n: 'cover.from_week' }),
+    h('div', { class: 'chips' }, COVER_SORTS.map(k => h('a', { class: 'chip' + (k === sort ? ' on' : ''), href: '#/admin/wire/cover/' + k, 'aria-current': k === sort ? 'true' : null, i18n: 'cover.sort_' + k }))),
+    cands.length ? list : h('p', { class: 'typed', i18n: sort === 'newcomers' ? 'cover.none_new' : 'cover.none' }),
+    h('details', { class: 'coverfind' }, h('summary', { i18n: 'cover.find' }),
+      h('div', { class: 'row' }, q, h('button', { type: 'button', class: 'btn small ghost', i18n: 'cover.find_go', onclick: find })), found),
+    h('label', { for: 'coverline', i18n: 'cover.line' }), line, h('p', { class: 'hint', i18n: 'cover.line_hint' }),
+    msg, h('p', { class: 'btns' }, save, h('a', { href: '#/admin/wire/covers', i18n: 'cover.past' })));
+  q.addEventListener('keydown', e => { if (e.key === 'Enter') find(e); });
+  const showing = c => c && c.promo ? h('div', { class: 'covernow' },
+    h('p', {}, h('strong', { text: c.promo.title || t('wire.untitled') }), h('span', { class: 'hint', text: ' · ' + senderOf(c.promo) })),
+    c.line ? h('p', { class: 'hint', text: '“' + c.line + '”' }) : null,
+    h('p', { class: 'hint', text: c.automatic ? t('cover.automatic') : t('cover.picked_by', { name: c.picked_by || '?' }) })) : h('p', { class: 'hint', i18n: 'cover.now_none' });
+  ctx.page(h('section', { class: 'card pinned wirecoverpage' }, back,
+    h('h1', { i18n: 'cover.heading' }),
+    h('p', { text: t('cover.intro', { day: longDay(d.week) }) }),
+    d.next ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t(d.next.automatic ? 'cover.next_auto' : 'cover.next_set', { title: (d.next.promo && d.next.promo.title) || t('wire.untitled') }) }))
+      : [h('p', {}, h('strong', { i18n: 'cover.deadline' })), h('p', { class: 'hint', i18n: 'cover.deadline_hint' })],
+    h('p', { class: 'hint', i18n: 'cover.reminders' }),
+    form,
+    h('h2', { i18n: 'cover.now' }), showing(d.current)));
+}
+
+// Past covers, newest first
+export async function wireCoversPastView() {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const back = backLink('#/admin/wire/cover', t('cover.heading'));
+  const list = h('ul', { class: 'plain wirelist' });
+  const more = h('p', { hidden: true });
+  let last = null;
+  const load = async () => {
+    const { data, error } = await sb.rpc('admin_wire_covers_past', { p_before: last });
+    if (error) return ctx.fail(error);
+    const rows = data || [];
+    list.append(...rows.map(c => h('li', { class: 'wirerow' },
+      h('p', { class: 'hint', text: t('cover.week_of', { day: longDay(c.week) }) }),
+      h('a', { href: '#/wire/p/' + c.promo.id + '/feed' }, h('strong', { text: c.promo.title || t('wire.untitled') })),
+      h('span', { class: 'hint', text: ' · ' + senderOf(c.promo) + ' · ' + t('cover.into_it', { count: c.promo.into_it || 0 }) }),
+      c.line ? h('p', { class: 'hint', text: '“' + c.line + '”' }) : null,
+      h('p', { class: 'hint', text: c.automatic ? t('cover.automatic') : t('cover.picked_by', { name: c.picked_by || '?' }) }))));
+    if (!rows.length && !last) list.append(h('li', { class: 'typed', i18n: 'cover.past_none' }));
+    last = rows.length ? rows[rows.length - 1].week : last;
+    more.hidden = rows.length < 20;
+  };
+  more.append(h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.older', onclick: load }));
+  ctx.page(h('section', { class: 'card pinned' }, back, h('h1', { i18n: 'cover.past' }), list, more));
+  load();
+}
+
+// ---------- W5c: Admin → Taste makers ----------
+// Members ranked by promos that reach them and how many they react to, over 30 or 90 days. Tagging uses the same
+// roles as Admin → Member roles. Roles stay internal.
+const TM_FILTERS = ['untagged', 'taste_makers', 'all'];
+export async function tasteMakersView(daysArg, filterArg) {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  const days = daysArg === '30' ? 30 : 90;
+  const filter = TM_FILTERS.includes(filterArg) ? filterArg : 'untagged';
+  ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const back = backLink('#/admin', t('nav.admin'));
+  const get = off => sb.rpc('admin_taste_makers', { p_days: days, p_filter: filter, p_sort: 'reach', p_dir: 'desc', p_limit: 50, p_offset: off });
+  const { data: d, error } = await get(0);
+  if (error || !d) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
+  const rows = [...(d.rows || [])];
+  const href = (dd, f) => '#/admin/wire/tastemakers/' + dd + '/' + f;
+  const detail = h('div', { class: 'tmdetail' }, h('p', { class: 'hint', i18n: 'tm.pick' }));
+  const show = p => {
+    const tags = (p.top || []).length ? ' · ' + t('tm.top', { tags: p.top.join(', ') }) : '';
+    const chips = h('div', { class: 'chips' });
+    const draw = () => chips.replaceChildren(...ROLES.map(r => {
+      const on = (p.member_roles || []).includes(r);
+      return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), i18n: 'roles.' + r, onclick: async e => {
+        e.target.disabled = true;
+        const { error: re } = await sb.rpc('admin_set_role', { p_profile: p.id, p_role: r, p_on: !on });
+        e.target.disabled = false;
+        if (re) return ctx.fail(re);
+        p.member_roles = on ? p.member_roles.filter(x => x !== r) : [...(p.member_roles || []), r];
+        track('admin_tastemaker_role', r); draw();
+      } });
+    }));
+    draw();
+    detail.replaceChildren(
+      h('div', { class: 'contact withpic grow' }, avatar(p),
+        h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
+          h('div', { class: 'hint', text: (p.rate == null ? '' : t('tm.rate', { rate: p.rate })) + tags }))),
+      h('p', { class: 'lbl', i18n: 'tm.roles' }), chips, h('p', { class: 'hint', i18n: 'tm.roles_hint' }));
+    detail.scrollIntoView({ block: 'nearest' });
+  };
+  const tr = p => h('tr', {},
+    h('td', {}, h('button', { type: 'button', class: 'link', onclick: () => show(p) }, h('strong', { text: p.name || p.handle })), p.line ? h('div', { class: 'hint', text: p.line }) : null),
+    h('td', { text: String(p.reach) }), h('td', { text: String(p.reacted) }), h('td', { text: String(p.notes) }));
+  const body = h('tbody', {}, rows.map(tr));
+  const more = h('p', { hidden: rows.length >= (d.total || 0) }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'tm.more', onclick: async e => {
+    e.target.disabled = true;
+    const { data: m, error: me } = await get(rows.length);
+    e.target.disabled = false;
+    if (me) return ctx.fail(me);
+    const add = (m && m.rows) || [];
+    rows.push(...add); body.append(...add.map(tr));
+    more.hidden = !add.length || rows.length >= (m.total || 0);
+  } }));
+  const seg = h('div', { class: 'seg' }, [30, 90].map(n => h('a', { class: 'segbtn' + (n === days ? ' on' : ''), href: href(n, filter), text: t('tm.days', { count: n }) })));
+  const chips = h('div', { class: 'chips' }, TM_FILTERS.map(f => h('a', { class: 'chip' + (f === filter ? ' on' : ''), href: href(days, f),
+    text: f === 'all' ? t('tm.all') : t('tm.' + f, { count: f === 'untagged' ? d.untagged || 0 : d.taste_makers || 0 }) })));
+  ctx.page(h('section', { class: 'card pinned tastemakers' }, back,
+    h('h1', { i18n: 'tm.heading' }), h('p', { class: 'hint', i18n: 'tm.intro' }), seg, chips,
+    rows.length ? h('div', { class: 'tablewrap' }, h('table', { class: 'tmtable' },
+      h('thead', {}, h('tr', {}, ['tm.member', 'tm.reach', 'tm.reacted', 'tm.notes'].map(k => h('th', { scope: 'col', i18n: k })))), body))
+      : h('p', { class: 'typed', i18n: 'tm.none' }),
+    more, detail));
 }
