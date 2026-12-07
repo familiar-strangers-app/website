@@ -71,7 +71,7 @@ begin
   select * into v from private.wire_route(pl, tim);
   if v.via = 'group' and v.via_ref = grp then ok := ok + 1; else bad := bad || 'group route'::text; end if;
 
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   begin perform public.set_my_timezone('Mars/Olympus'); bad := bad || 'bad time zone accepted'::text; exception when others then ok := ok + 1; end;
   r := public.wire_feed(null);

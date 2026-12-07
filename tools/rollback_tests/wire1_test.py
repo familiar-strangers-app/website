@@ -106,7 +106,7 @@ begin
 
   -- 9. the holding pen, as Tim (admin)
   v2 := (select id from public.wire_inbound where resend_id = 're_test_1');
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.admin_wire_counts();
   if (r->>'unknown')::int >= 1 and (r->>'forward')::int >= 1 and (r->>'failed_check')::int >= 1 and (r->>'ignored')::int >= 2 then ok := ok + 1; else bad := bad || ('counts ' || r::text); end if;

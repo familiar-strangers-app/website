@@ -78,7 +78,7 @@ begin
   then ok := ok + 1; else bad := bad || 'claim in the inbox and Updates'::text; end if;
 
   -- tim, an admin of A, says yes: the domain matches A's website, so it goes through
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.business_inbox(a, 'new', 'wire_claim');
   if jsonb_array_length(r->'items') = 1 and r->'items'->0->'claim'->>'address' = 'news@w5.test' and (r->'items'->0->'claim'->>'inbox_proven')::boolean then ok := ok + 1; else bad := bad || ('inbox claim ' || left(r::text, 300)); end if;
@@ -100,7 +100,7 @@ begin
   perform public.wire_event(u1, 'played', '1', 'feed');
   perform public.wire_event(u1, 'clicked', 'https://x.test/kit', 'feed');
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.business_inbox(a, 'new', 'wire_note');
   if jsonb_array_length(r->'items') = 2 and (r->'kinds'->>'wire_note')::int = 2
@@ -148,7 +148,7 @@ begin
   if not (r->>'ok')::boolean then ok := ok + 1; else bad := bad || 'confirm link worked twice'::text; end if;
   begin perform public.wire_claim_page(s3, null); bad := bad || 'stranger opened a claim page'::text; exception when insufficient_privilege then ok := ok + 1; end;
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.admin_wire_claims('needs_admin', null);
   if exists (select 1 from jsonb_array_elements(r->'items') e where (e->>'id')::uuid = cl and not (e->>'domain_matches')::boolean and e->>'inbox_proven_by' = 'email') then ok := ok + 1; else bad := bad || 'admin queue'::text; end if;
@@ -170,7 +170,7 @@ begin
   r := public.wire_claim_start(s4, a, 'business', true, null, null);
   cl := (r->>'id')::uuid;
   reset role;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   x := public.wire_claim_answer(cl, true);
   if x = 'needs_admin' then ok := ok + 1; else bad := bad || ('vouch only ' || x); end if;

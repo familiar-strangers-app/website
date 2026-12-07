@@ -33,7 +33,7 @@ begin
   i3 := public.wire_inbound_record('t2_3', array['send-it-to@in.familiarstrangers.org'], 'spoof@big.test', 'Real', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i3, jsonb_build_object('from_address', 'spoof@big.test', 'checks', '{"result":"fail"}'::jsonb, 'parsed', parsed, 'text_hash', 'h3'));
 
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   -- a forward waits for its sender
   begin perform public.admin_wire_decide(i2, 'approve_once', null); bad := bad || 'forward approved too early'::text; exception when others then if sqlerrm like '%waits%' then ok := ok + 1; else bad := bad || ('forward: ' || sqlerrm); end if; end;
@@ -88,7 +88,7 @@ begin
   -- someone else's sender using that code gets nothing from it
   i7 := public.wire_inbound_record('t2_7', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'other@else.test', 'Sneaky', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i7, jsonb_build_object('from_address', 'other@else.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h7'));
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.admin_wire_decide(i7, 'approve_once', null);
   reset role;
