@@ -35,7 +35,7 @@ with sync_playwright() as p:
     m = copy.deepcopy(base); m['rpc']['am_i_admin'] = True; m['adm'] = {'unlocked': False}; m['rpc']['admin_signups'] = []
     ctx, pg, pe = open_page(b, m, '#/admin')
     check('locked: asks for the code', pg.locator('#lock-code').count() == 1 and not admin_page(pg))
-    check('locked: no admin data asked for', rpcs(pg, 'admin_signups') == [])
+    check('locked: no admin data asked for', rpcs(pg, 'admin_signups') == [] and rpcs(pg, 'admin_signups_page') == [])
     check('locked: Admin still in the menu', pg.locator('#side a[href="#/admin"]').count() == 1)
     pg.fill('#lock-code', '000000'); pg.click('#lock-form button[type=submit]'); pg.wait_for_timeout(400)
     check('wrong code: says so, stays locked', pg.locator('[role=alert]:not([hidden])').count() == 1 and not admin_page(pg))

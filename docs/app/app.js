@@ -1,20 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207163215';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207163215';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207163215';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207163215';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207180019';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207180019';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207180019';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207180019';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207163215';
-import { placePicker } from './places.js?v=20261207163215';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207163215';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207163215';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207163215';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207163215';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207163215';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207163215';
-import { businessWireSection } from './wire_biz.js?v=20261207163215';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207163215';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207163215';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207163215';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207180019';
+import { placePicker } from './places.js?v=20261207180019';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207180019';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207180019';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207180019';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207180019';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207180019';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207180019';
+import { businessWireSection } from './wire_biz.js?v=20261207180019';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207180019';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207180019';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207180019';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207180019';
 
 const app = document.getElementById('app');
 let session = null;
@@ -3218,69 +3219,141 @@ async function businessInboxView(b, status, kind) {
 }
 
 // ---------- admin: the join list ----------
-// Admin → Blocked addresses: bounced or marked as spam. Nothing is sent to them until cleared.
-// Addresses come back partly hidden; Clear works by a key, so the full address never reaches the screen.
+// The Admin menu's row of buttons, shared by the admin screens built on the table part.
+function adminNav(cur) {
+  const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
+  return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
+    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
+    b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
+}
+const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+const shortDay = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
+// "by Tim · 4 Dec" under a done row's status
+const decidedLine = (by, at) => at ? h('div', { class: 'hint small', text: [by ? t('table.by', { name: by }) : null, shortDay(at)].filter(Boolean).join(' · ') }) : null;
+
+// Admin → Blocked addresses: bounced or marked as spam. Nothing is sent to them until cleared (super admin only;
+// it can't be undone from here, so it's a red outline and never runs in bulk). Addresses come back partly hidden;
+// Clear works by a key, so the full address never reaches the screen.
 async function adminBlockedView() {
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('admin_email_blocks');
-  if (error) return page(h('section', { class: 'card pinned' }, backLink('#/admin', t('nav.admin')), h('p', { class: 'typed', i18n: 'common.error' })));
-  page(h('section', { class: 'card pinned blocked' }, backLink('#/admin', t('nav.admin')),
-    h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }),
-    !data.length ? h('p', { class: 'typed', i18n: 'blocked.none' }) : h('ul', { class: 'plain blockedlist' }, data.map(b => h('li', {},
-      h('div', {}, h('strong', { text: b.email }),
-        h('div', { class: 'hint', text: [b.reason === 'bounced' ? (b.why ? t('blocked.bounced_why', { why: b.why }) : t('blocked.bounced')) : t('blocked.spam'),
-          b.muted ? t('blocked.also_muted', { names: b.muted }) : null, dayOf(b.created_at)].filter(Boolean).join(' · ') })),
-      h('button', { type: 'button', class: 'btn small ghost', i18n: 'blocked.clear', onclick: async () => {
-        if (!confirm(t('blocked.clear_confirm', { email: b.email }))) return;
-        const { error } = await sb.rpc('admin_email_block_clear', { p_key: b.key });
-        if (error) return fail(error); track('admin_block_clear'); adminBlockedView(); } }))))));
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  const clear = (b, ctx) => (adm.kind && adm.kind !== 'super') ? null : h('button', { type: 'button', class: 'btn small danger', i18n: 'blocked.clear', onclick: async e => {
+    e.stopPropagation();
+    if (!confirm(t('blocked.clear_confirm', { email: b.email }))) return;
+    const { error } = await sb.rpc('admin_email_block_clear', { p_key: b.key });
+    if (error) return fail(error); track('admin_block_clear'); ctx.close(); ctx.reload(); } });
+  const why = b => b.reason === 'bounced' ? (b.why ? t('blocked.bounced_why', { why: b.why }) : t('blocked.bounced')) : t('blocked.spam');
+  const table = dataTable({
+    id: 'admin_blocked', user: session && session.user.id,
+    statuses: [{ key: 'blocked', label: t('blocked.st_blocked') }, { key: 'cleared', label: t('blocked.st_cleared') }, { key: 'all', label: t('admin.all') }],
+    searchLabel: t('blocked.search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'email', label: t('blocked.col_address'), always: true, cell: b => h('strong', { text: b.email }) },
+      { key: 'why', label: t('blocked.col_why'), sort: 'reason', cell: b => h('span', {}, why(b), b.muted ? h('div', { class: 'hint small', text: t('blocked.also_muted', { names: b.muted }) }) : null) },
+      { key: 'when', label: t('blocked.col_when'), sort: 'created_at', dir: 'desc', cell: b => shortDay(b.created_at) },
+      { key: 'status', label: t('table.status'), cell: b => h('div', {}, statusPill(b.status, t('blocked.st_' + b.status), b.status === 'blocked'), decidedLine(b.cleared_by, b.cleared_at)) }],
+    fetch: async q => { const { data, error } = await sb.rpc('admin_email_blocks_page', { p_status: q.status, p_q: q.q || null, p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset }); if (error) throw error; return data; },
+    rowId: b => b.key, rowName: b => b.email,
+    actions: (b, ctx) => b.status === 'blocked' ? clear(b, ctx) : null,
+    phone: b => h('div', { class: 'hint', text: [why(b), shortDay(b.created_at)].join(' · ') }),
+    panel: (b, ctx) => h('div', {}, statusPill(b.status, t('blocked.st_' + b.status), b.status === 'blocked'),
+      h('h2', { class: 'h2', text: b.email }),
+      tkv(t('blocked.col_why'), why(b)), tkv(t('blocked.col_when'), dayTime(b.created_at)),
+      b.muted ? tkv(t('blocked.muted'), b.muted) : null,
+      b.cleared_at ? tkv(t('blocked.st_cleared'), [b.cleared_by, dayTime(b.cleared_at)].filter(Boolean).join(' · ')) : null,
+      b.status === 'blocked' ? h('div', { class: 'btns' }, clear(b, ctx)) : null,
+      b.status === 'blocked' ? h('p', { class: 'hint', i18n: (adm.kind && adm.kind !== 'super') ? 'blocked.super_only' : 'blocked.clear_hint' }) : null),
+    empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
+  page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
+    h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
 }
 
-async function adminView(filter) {
+// Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay
+// with who decided and when, and can be undone (an approval only until they've joined). Approving sends the welcome
+// email; declining sends nothing. Each row says how they came in; a card link that brought 20 or more sign-ups in a
+// week shows HELD (the spam watch).
+const JOIN_STATUSES = ['waiting', 'approved', 'declined', 'all'];
+const VIAS = ['website', 'card', 'share', 'event', 'invite_link', 'news_wire'];
+function cameThrough(r) {
+  const who = r.brought_by && r.brought_by.name;
+  return h('span', { class: 'came' }, t('admin.via_' + (VIAS.includes(r.came_via) ? r.came_via : 'website'), { name: who || '?', event: (r.event && r.event.title) || '?' }),
+    r.held ? h('span', { class: 'tag held', title: t('admin.held_hint', { count: r.card_week }), i18n: 'admin.held' }) : null);
+}
+async function sendWelcome(id) {
+  const { data, error } = await sb.functions.invoke('welcome', { body: { signup_id: id } });
+  return !error && data && data.ok;
+}
+async function decideSignups(ids, decision) {
+  const { data, error } = await sb.rpc('admin_signup_decide', { p_ids: ids, p_decision: decision });
+  if (error) { fail(error.message && error.message.includes('already joined') ? t('admin.undo_joined') : error); return false; }
+  const changed = data || [];
+  track('admin_signup_' + decision, String(changed.length));
+  if (decision === 'approve') {
+    let sent = 0;
+    for (const id of changed) if (await sendWelcome(id)) sent++;
+    flash(changed.length === 1 ? t(sent ? 'admin.approved_sent' : 'admin.approved_not_sent') : t('admin.approved_many', { count: changed.length, sent }), sent === changed.length ? 'ok' : null);
+  } else if (decision === 'decline') flash(t(changed.length === 1 ? 'admin.declined_flash' : 'admin.declined_many', { count: changed.length }));
+  else flash(t('admin.undone_flash'));
+  return true;
+}
+
+async function adminView(arg) {
   if (!isAdmin) { location.hash = '#/profile'; return; }
-  filter = filter || 'waiting';
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: got, error } = await sb.rpc('admin_signups');
-  if (error) return fail(error);
-  const data = got || [];
-  const rows = data.filter(r => filter === 'all' || (filter === 'waiting' ? !r.approved : r.approved));
-  const counts = { waiting: data.filter(r => !r.approved).length, approved: data.filter(r => r.approved).length, all: data.length };
-  const tabs = h('div', { class: 'seg' }, ['waiting', 'approved', 'all'].map(f =>
-    h('a', { class: 'segbtn' + (f === filter ? ' on' : ''), href: '#/admin/' + f }, `${t('admin.' + f)} (${counts[f]})`)));
-  const item = r => {
-    const kv = (k, v) => v ? h('div', { class: 'kv' }, h('span', { class: 'hint', i18n: k }), h('span', { text: Array.isArray(v) ? v.join(', ') : v })) : null;
-    const status = r.has_card ? t('admin.has_card', { handle: r.handle }) : (r.approved ? t('admin.approved_no_card') : t('admin.waiting_one'));
-    return h('details', { class: 'contact' },
-      h('summary', {}, h('strong', { text: `${r.first_name} ${r.last_name}` }), ' ',
-        h('span', { class: 'hint', text: [r.city, formatDate(r.created_at)].filter(Boolean).join(' · ') }), ' ',
-        h('span', { class: 'chip', text: status })),
-      kv('admin.email', r.email), kv('profile.work_email', r.work_email), kv('person.company', r.company),
-      kv('person.role', r.roles), kv('profile.linkedin', r.linkedin), kv('admin.heard', r.heard_about),
-      kv('admin.host', r.host_interest && t('admin.host_' + r.host_interest)), kv('admin.share', r.share_interest && t('admin.share_' + r.share_interest)), kv('admin.topics', r.topics),
-      r.approved ? h('p', { class: 'hint', text: r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent') }) : null,
-      h('div', { class: 'btns' }, r.approved
-        ? [h('button', { class: 'btn small ghost', i18n: 'admin.unapprove', onclick: () => setApproved(r.id, false) }),
-           r.has_card ? null : h('button', { class: 'btn small ghost', i18n: 'admin.resend', onclick: async e => {
-             e.target.disabled = true;
-             flash(t(await sendWelcome(r.id) ? 'admin.resent' : 'admin.approved_not_sent'));
-             adminView(filter); } })]
-        : h('button', { class: 'btn small', i18n: 'admin.approve', onclick: () => setApproved(r.id, true) })));
+  const statusLabel = r => t('admin.st_' + r.status);
+  const pill = r => statusPill(r.status, statusLabel(r), r.status === 'waiting');
+  const act = (r, ctx) => {
+    const go = (decision, ev) => async e => { if (ev) ev(e); e.stopPropagation(); e.target.disabled = true; if (await decideSignups([r.id], decision)) ctx.reload(); else e.target.disabled = false; };
+    if (r.status === 'waiting') return [h('button', { type: 'button', class: 'btn small', i18n: 'admin.approve', onclick: go('approve') }),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'admin.decline', onclick: go('decline') })];
+    if (r.status === 'approved' && r.has_card) return h('span', { class: 'hint small', text: t('admin.joined', { handle: r.handle }) });
+    return h('button', { type: 'button', class: 'linkbtn', i18n: 'admin.undo', onclick: go('undo') });
   };
-  async function sendWelcome(id) {
-    const { data, error } = await sb.functions.invoke('welcome', { body: { signup_id: id } });
-    return !error && data && data.ok;
-  }
-  async function setApproved(id, val) {
-    const { error } = await sb.rpc('admin_set_approved', { p_signup: id, p_approved: val });
-    if (error) return fail(error);
-    if (val) flash(t(await sendWelcome(id) ? 'admin.approved_sent' : 'admin.approved_not_sent'), 'ok');
-    else flash(t('admin.unapproved_flash'));
-    adminView(filter);
-  }
-  page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/blocked' }, h('span', { i18n: 'blocked.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/wire' }, h('span', { i18n: 'wire.pen' })), h('a', { class: 'btn small ghost', href: '#/admin/wire/cover' }, h('span', { i18n: 'cover.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/wire/tastemakers' }, h('span', { i18n: 'tm.heading' }))),
-    h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
-    rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
+  const table = dataTable({
+    id: 'admin_joins', user: session && session.user.id, status: JOIN_STATUSES.includes(arg) ? arg : null,
+    statuses: JOIN_STATUSES.map(k => ({ key: k, label: t('admin.' + k) })),
+    filters: [
+      { key: 'via', label: t('admin.col_came'), options: d => (d.vias || []).filter(v => VIAS.includes(v)).map(v => [v, t('admin.via_short_' + v)]) },
+      { key: 'city', label: t('admin.col_city'), options: d => (d.cities || []).map(c => [c, c]) }],
+    searchLabel: t('admin.search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'name', label: t('admin.col_name'), sort: 'name', always: true, cell: r => h('span', { class: 'withpic' }, h('span', { class: 'av sm', 'aria-hidden': 'true', text: ((r.first_name || '?')[0] + (r.last_name || '')[0] || '').toUpperCase() }), h('strong', { text: `${r.first_name} ${r.last_name}` })) },
+      { key: 'email', label: t('admin.email'), sort: 'email', cell: r => h('span', { class: 'small', text: r.email }) },
+      { key: 'city', label: t('admin.col_city'), sort: 'city', cell: r => r.city || '—' },
+      { key: 'role', label: t('person.role'), cell: r => r.roles || '—' },
+      { key: 'business', label: t('admin.col_business'), cell: r => r.company || '—' },
+      { key: 'came', label: t('admin.col_came'), sort: 'came_via', cell: cameThrough },
+      { key: 'heard', label: t('admin.heard'), hidden: true, cell: r => h('span', { class: 'hint', text: r.heard_about || '—' }) },
+      { key: 'signed', label: t('admin.col_signed'), sort: 'created_at', dir: 'desc', cell: r => shortDay(r.created_at) },
+      { key: 'status', label: t('table.status'), sort: 'status', cell: r => h('div', {}, pill(r), r.status !== 'waiting' ? decidedLine(r.decided_by, r.decided_at) : null) }],
+    fetch: async q => {
+      const { data, error } = await sb.rpc('admin_signups_page', { p_status: q.status, p_q: q.q || null, p_via: q.filters.via || null, p_city: q.filters.city || null,
+        p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return data; },
+    rowName: r => `${r.first_name} ${r.last_name}`,
+    bulk: [
+      { key: 'approve', primary: true, label: n => t('admin.approve_n', { count: n }), applies: r => r.status === 'waiting', run: rs => decideSignups(rs.map(r => r.id), 'approve') },
+      { key: 'decline', label: n => t('admin.decline_n', { count: n }), applies: r => r.status === 'waiting', run: rs => decideSignups(rs.map(r => r.id), 'decline') }],
+    actions: act,
+    phone: r => h('div', {}, h('div', { class: 'hint', text: [r.roles, r.company, r.city].filter(Boolean).join(' · ') }),
+      h('div', { class: 'hint small' }, cameThrough(r), ' · ', shortDay(r.created_at)), r.status !== 'waiting' ? h('div', {}, pill(r), decidedLine(r.decided_by, r.decided_at)) : null),
+    panel: (r, ctx) => h('div', { class: 'joinpanel' }, pill(r),
+      h('h2', { class: 'h2', text: `${r.first_name} ${r.last_name}` }),
+      h('div', { class: 'hint', text: [r.roles, r.company].filter(Boolean).join(' · ') }),
+      tkv(t('admin.col_signed'), h('span', {}, dayTime(r.created_at), ' · ', cameThrough(r))),
+      tkv(t('admin.email'), r.email), tkv(t('profile.work_email'), r.work_email), tkv(t('admin.col_city'), r.city),
+      r.linkedin ? tkv(t('admin.link'), /^https?:\/\//i.test(r.linkedin) ? h('a', { href: r.linkedin, target: '_blank', rel: 'noopener noreferrer nofollow', text: r.linkedin.replace(/^https?:\/\//i, '') }) : r.linkedin) : null,
+      tkv(t('admin.heard'), r.heard_about),
+      tkv(t('admin.host'), r.host_interest && t('admin.host_' + r.host_interest)), tkv(t('admin.share'), r.share_interest && t('admin.share_' + r.share_interest)),
+      tkv(t('admin.topics'), (r.topics || []).length ? r.topics.join(', ') : null),
+      r.status !== 'waiting' && r.decided_at ? tkv(t('admin.decided'), [r.decided_by, dayTime(r.decided_at)].filter(Boolean).join(' · ')) : null,
+      r.status === 'approved' ? tkv(t('admin.welcome'), r.has_card ? t('admin.has_card', { handle: r.handle }) : r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent')) : null,
+      h('div', { class: 'btns' }, act(r, ctx),
+        r.status === 'approved' && !r.has_card ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'admin.resend', onclick: async e => {
+          e.target.disabled = true; flash(t(await sendWelcome(r.id) ? 'admin.resent' : 'admin.approved_not_sent')); ctx.reload(); } }) : null),
+      r.status === 'waiting' ? h('p', { class: 'hint', i18n: 'admin.decide_hint' }) : null),
+    empty: q => t(q.q || Object.keys(q.filters).length ? 'table.none_match' : q.status === 'waiting' ? 'admin.empty_waiting' : 'admin.empty') });
+  page(h('section', { class: 'card pinned wide' }, adminNav('admin.heading'),
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'admin.heading' }), h('span', { class: 'tag', i18n: 'admin.two_factor_tag' })),
+    h('p', { class: 'hint', i18n: 'admin.intro' }), table));
 }
 
 // ---------- a contact's card, passed on; connections in common ----------
@@ -3597,29 +3670,27 @@ async function yourFeedbackView(justSent) {
       : h('p', { class: 'typed', i18n: 'feedback.none_yet' })));
 }
 
+// Admin → Feedback, on the shared table part: Open first, then Planned and Done. The side panel holds the message,
+// its tags, the status, Mark as read (the member then sees "Tim read your feedback") and Reply by email. Tags rank
+// the most-requested features by number of members (the Tag filter lists them in that order).
 async function feedbackInboxView() {
   if (!isAdmin) { location.hash = '#/profile'; return; }
-  const st = feedbackInboxView.state = feedbackInboxView.state || { status: 'open', source: '', tag: null };
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data, error } = await sb.rpc('admin_feedback', { p_status: st.status, p_source: st.source || null, p_tag: st.tag });
-  if (error) return fail(error);
-  const tags = data.tags || [], again = () => feedbackInboxView();
+  let tags = [];
   const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
-  const sel = (key, opts, val, on) => h('label', { class: 'f inline' }, h('span', { i18n: key }),
-    h('select', { onchange: e => on(e.target.value) }, opts.map(([v, k]) => h('option', { value: v, selected: v === val, i18n: k }))));
-  const tagRow = tg => h('button', { type: 'button', class: 'tagrow' + (st.tag === tg.id ? ' on' : ''), onclick: () => { st.tag = st.tag === tg.id ? null : tg.id; again(); } },
-    h('span', { text: tg.name }), h('span', { class: 'num', text: String(tg.members) }));
-  const features = tags.filter(x => x.kind === 'feature').sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
-  const subjects = tags.filter(x => x.kind === 'subject').sort((a, b) => b.members - a.members || a.name.localeCompare(b.name));
-  const tidy = h('details', { class: 'tidy' }, h('summary', { i18n: 'feedback.tidy_tags' }),
+  const whoOf = m => m.member ? fullName(m.member) : (m.email || '—');
+  const setFb = async (id, args) => { const { error } = await sb.rpc('admin_feedback_set', Object.assign({ p_id: id }, args)); if (error) { fail(error); return false; } return true; };
+  const tidyBox = h('div', { class: 'tidybox' });
+  const drawTidy = () => tidyBox.replaceChildren(tags.length ? h('details', { class: 'tidy' }, h('summary', { i18n: 'feedback.tidy_tags' }),
     tags.map(tg => h('div', { class: 'tidyrow' }, h('span', { text: tg.name }),
-      h('select', { 'aria-label': t('feedback.tag_kind'), onchange: async e => { const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_kind: e.target.value }); if (error) return fail(error); again(); } },
+      h('select', { 'aria-label': t('feedback.tag_kind'), onchange: async e => { const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_kind: e.target.value }); if (error) return fail(error); table.reload(); } },
         ['feature', 'subject'].map(k => h('option', { value: k, selected: tg.kind === k, i18n: 'feedback.kind_' + k }))),
       h('select', { 'aria-label': t('feedback.merge_into'), onchange: async e => { if (!e.target.value) return;
-          const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_merge_into: e.target.value }); if (error) return fail(error); if (st.tag === tg.id) st.tag = e.target.value; again(); } },
-        h('option', { value: '', i18n: 'feedback.merge_into' }), tags.filter(o => o.id !== tg.id).map(o => h('option', { value: o.id, text: o.name }))))));
-  const item = m => {
-    const who = m.member ? fullName(m.member) : (m.email || '—');
+          const { error } = await sb.rpc('admin_feedback_tag_edit', { p_tag: tg.id, p_merge_into: e.target.value }); if (error) return fail(error); table.reload(); } },
+        h('option', { value: '', i18n: 'feedback.merge_into' }), tags.filter(o => o.id !== tg.id).map(o => h('option', { value: o.id, text: o.name })))))) : '');
+  const ranked = () => [...tags].sort((a, b) => (a.kind === b.kind ? 0 : a.kind === 'feature' ? -1 : 1) || b.members - a.members || a.name.localeCompare(b.name));
+  const statusOf = m => h('div', {}, statusPill(m.status, t('feedback.status_' + m.status), m.status === 'open'), m.read_at ? null : [' ', h('span', { class: 'chip new', i18n: 'feedback.new' })]);
+  const panel = (m, ctx) => {
+    const again = () => ctx.reload();
     const meta = [m.member ? [m.member.roles, m.member.company].filter(Boolean).join(', ') : null,
       m.source === 'email' ? t('feedback.by_email') : t('feedback.from_app', { page: m.page || '—' }), m.locale].filter(Boolean).join(' · ');
     const adding = h('form', { class: 'addtag', hidden: true, onsubmit: async e => {
@@ -3629,49 +3700,55 @@ async function feedbackInboxView() {
       h('input', { list: 'fbtags', maxlength: 60, 'aria-label': t('feedback.tag_name') }),
       h('select', { 'aria-label': t('feedback.tag_kind') }, ['feature', 'subject'].map(k => h('option', { value: k, i18n: 'feedback.kind_' + k }))),
       h('button', { type: 'submit', class: 'btn small', i18n: 'feedback.add_tag' }));
-    const set = async args => { const { error } = await sb.rpc('admin_feedback_set', Object.assign({ p_id: m.id }, args)); if (error) return fail(error); again(); };
-    const subject = t('feedback.reply_subject');
     const quoted = '\n\n' + m.body.split('\n').map(l => '> ' + l).join('\n');
-    return h('article', { class: 'fbmsg' + (m.read_at ? '' : ' unread') },
-      h('div', { class: 'headrow' },
-        h('div', { class: 'withpic' }, m.member ? avatar(m.member, 'sm') : null,
-          h('div', {}, m.member ? h('a', { href: '#/m/' + encodeURIComponent(m.member.handle) }, h('strong', { text: who })) : h('strong', { text: who }),
-            h('div', { class: 'hint', text: meta }))),
-        h('span', { class: 'hint' }, m.read_at ? null : [h('span', { class: 'chip new', i18n: 'feedback.new' }), ' '], day(m.created_at))),
+    return h('article', { class: 'fbmsg' + (m.read_at ? '' : ' unread') }, statusOf(m),
+      h('div', { class: 'withpic', style: 'margin-top:12px' }, m.member ? avatar(m.member, 'sm') : null,
+        h('div', {}, m.member ? h('a', { href: '#/m/' + encodeURIComponent(m.member.handle) }, h('strong', { text: whoOf(m) })) : h('strong', { text: whoOf(m) }),
+          h('div', { class: 'hint', text: meta }))),
+      tkv(t('feedback.col_sent'), dayTime(m.created_at)),
       h('p', { class: 'pre', text: m.body }),
-      h('div', { class: 'headrow' },
-        h('div', { class: 'tagchips' }, (m.tags || []).map(tg => h('span', { class: 'chip' + (tg.kind === 'feature' ? ' feature' : '') }, tg.name,
-            h('button', { type: 'button', class: 'x', 'aria-label': t('common.remove'), onclick: async () => {
-              const { error } = await sb.rpc('admin_feedback_tag', { p_id: m.id, p_name: tg.name, p_on: false }); if (error) return fail(error); again(); } }, '×'))),
-          h('button', { type: 'button', class: 'chip add', text: '+ ' + t('feedback.tag'), onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) adding.querySelector('input').focus(); } })),
-        h('div', { class: 'btns' },
-          h('select', { 'aria-label': t('feedback.status'), onchange: e => set({ p_status: e.target.value }) },
-            ['open', 'planned', 'done'].map(v => h('option', { value: v, selected: m.status === v, i18n: 'feedback.status_' + v }))),
-          h('button', { type: 'button', class: 'btn small' + (m.read_at ? ' ghost' : ''), onclick: () => set({ p_read: !m.read_at }) },
-            icon('check', 14), h('span', { i18n: m.read_at ? 'feedback.read_they_know' : 'feedback.mark_read' })),
-          m.email ? h('a', { class: 'btn small ghost', href: 'mailto:' + m.email + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(quoted),
-            onclick: () => { sb.rpc('admin_feedback_set', { p_id: m.id, p_replied: true }); } }, h('span', { i18n: 'feedback.reply' })) : null)),
-      m.replied_at ? h('p', { class: 'hint', text: t('feedback.you_replied', { date: day(m.replied_at) }) }) : null,
-      adding);
-  };
-  const tagName = st.tag && (tags.find(x => x.id === st.tag) || {}).name;
-  page(h('section', { class: 'card pinned' },
-    h('nav', { class: 'crumbs' }, h('a', { href: '#/admin', i18n: 'admin.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'feedback.inbox' })),
-    h('div', { class: 'headrow' }, h('div', {}, h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' })),
+      h('div', { class: 'tagchips' }, (m.tags || []).map(tg => h('span', { class: 'chip' + (tg.kind === 'feature' ? ' feature' : '') }, tg.name,
+          h('button', { type: 'button', class: 'x', 'aria-label': t('common.remove'), onclick: async () => {
+            const { error } = await sb.rpc('admin_feedback_tag', { p_id: m.id, p_name: tg.name, p_on: false }); if (error) return fail(error); again(); } }, '×'))),
+        h('button', { type: 'button', class: 'chip add', text: '+ ' + t('feedback.tag'), onclick: () => { adding.hidden = !adding.hidden; if (!adding.hidden) adding.querySelector('input').focus(); } })),
+      adding,
       h('div', { class: 'btns' },
-        sel('feedback.status', [['open', 'feedback.status_open'], ['planned', 'feedback.status_planned'], ['done', 'feedback.status_done'], ['all', 'feedback.status_all']], st.status, v => { st.status = v; again(); }),
-        sel('feedback.from', [['', 'feedback.from_both'], ['app', 'feedback.from_app_only'], ['email', 'feedback.from_email_only']], st.source, v => { st.source = v; again(); }))),
-    h('datalist', { id: 'fbtags' }, tags.map(x => h('option', { value: x.name }))),
-    h('div', { class: 'fbgrid' },
-      h('aside', { class: 'fbside' },
-        h('p', { class: 'label', i18n: 'feedback.most_requested' }), h('p', { class: 'hint small', i18n: 'feedback.by_members' }),
-        features.length ? features.map(tagRow) : h('p', { class: 'hint', i18n: 'feedback.no_tags' }),
-        h('p', { class: 'label', i18n: 'feedback.other_subjects' }),
-        subjects.length ? subjects.map(tagRow) : h('p', { class: 'hint', i18n: 'feedback.no_tags' }),
-        tags.length ? tidy : null),
-      h('div', { class: 'fbmain' },
-        h('p', {}, h('strong', { text: tagName || t('feedback.status_' + st.status) }), ' · ', t(data.items.length === 1 ? 'feedback.count_one' : 'feedback.count', { count: data.items.length }), ' · ', t('feedback.new_count', { count: data.unread })),
-        data.items.length ? data.items.map(item) : h('p', { class: 'typed', i18n: 'feedback.empty' })))));
+        h('select', { 'aria-label': t('feedback.status'), onchange: async e => { if (await setFb(m.id, { p_status: e.target.value })) again(); } },
+          ['open', 'planned', 'done'].map(v => h('option', { value: v, selected: m.status === v, i18n: 'feedback.status_' + v }))),
+        h('button', { type: 'button', class: 'btn small' + (m.read_at ? ' ghost' : ''), onclick: async () => { if (await setFb(m.id, { p_read: !m.read_at })) again(); } },
+          icon('check', 14), h('span', { i18n: m.read_at ? 'feedback.read_they_know' : 'feedback.mark_read' })),
+        m.email ? h('a', { class: 'btn small ghost', href: 'mailto:' + m.email + '?subject=' + encodeURIComponent(t('feedback.reply_subject')) + '&body=' + encodeURIComponent(quoted),
+          onclick: () => { sb.rpc('admin_feedback_set', { p_id: m.id, p_replied: true }); } }, h('span', { i18n: 'feedback.reply' })) : null),
+      m.replied_at ? h('p', { class: 'hint', text: t('feedback.you_replied', { date: day(m.replied_at) }) }) : null);
+  };
+  const datalist = h('datalist', { id: 'fbtags' });
+  const table = dataTable({
+    id: 'admin_feedback', user: session && session.user.id,
+    statuses: ['open', 'planned', 'done', 'all'].map(k => ({ key: k, label: t('feedback.status_' + k) })),
+    filters: [
+      { key: 'source', label: t('feedback.from'), options: () => [['app', t('feedback.from_app_only')], ['email', t('feedback.from_email_only')]] },
+      { key: 'tag', label: t('feedback.col_tag'), options: () => ranked().map(tg => [tg.id, `${tg.name} (${tg.members})`]) }],
+    searchLabel: t('feedback.search'), sort: { key: 'created_at', dir: 'desc' },
+    columns: [
+      { key: 'from', label: t('feedback.from'), sort: 'from', always: true, cell: m => h('strong', { text: whoOf(m) }) },
+      { key: 'page', label: t('feedback.col_page'), cell: m => h('span', { class: 'small', text: m.source === 'email' ? t('feedback.by_email') : (m.page || '—') }) },
+      { key: 'message', label: t('feedback.col_message'), cell: m => h('span', { class: 'small', text: m.body.length > 90 ? m.body.slice(0, 88) + '…' : m.body }) },
+      { key: 'tags', label: t('feedback.col_tag'), hidden: true, cell: m => (m.tags || []).map(tg => h('span', { class: 'chip' + (tg.kind === 'feature' ? ' feature' : ''), text: tg.name })) },
+      { key: 'sent', label: t('feedback.col_sent'), sort: 'created_at', dir: 'desc', cell: m => day(m.created_at) },
+      { key: 'status', label: t('table.status'), sort: 'read', dir: 'asc', cell: statusOf }],
+    fetch: async q => {
+      const { data, error } = await sb.rpc('admin_feedback_page', { p_status: q.status, p_source: q.filters.source || null, p_tag: q.filters.tag || null,
+        p_q: q.q || null, p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
+      if (error) throw error; return data; },
+    onData: d => { tags = d.tags || []; datalist.replaceChildren(...tags.map(x => h('option', { value: x.name }))); drawTidy(); },
+    rowName: whoOf,
+    bulk: [{ key: 'read', primary: true, label: n => t('feedback.mark_read_n', { count: n }), applies: m => !m.read_at,
+      run: async ms => { for (const m of ms) if (!await setFb(m.id, { p_read: true })) return; flash(t('feedback.marked_read', { count: ms.length }), 'ok'); } }],
+    phone: m => h('div', {}, h('div', { class: 'hint small', text: m.body.length > 90 ? m.body.slice(0, 88) + '…' : m.body }), h('div', { class: 'hint small', text: day(m.created_at) }), statusOf(m)),
+    panel,
+    empty: q => t(q.q || Object.keys(q.filters).length ? 'table.none_match' : 'feedback.empty') });
+  page(h('section', { class: 'card pinned wide' }, adminNav('feedback.inbox'),
+    h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' }), datalist, table, tidyBox));
 }
 
 // ---------- settings: account, privacy, card links, delete ----------
@@ -3850,7 +3927,7 @@ function setNoteCount(n) {
   if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
 }
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
-initWireAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin });
+initWireAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind });
 initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireEditor({ page: (...k) => page(...k), fail, flash, me: () => me });
