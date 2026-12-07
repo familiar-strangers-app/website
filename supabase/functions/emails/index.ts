@@ -1,11 +1,12 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { inviteEmail, confirmEmail, thanksEmail } from './template.ts';
+import { inviteEmail, confirmEmail, thanksEmail, coverReminderEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
 
 // Runs every minute from pg_cron (job `invite-emails`). Sends invite emails, confirm emails and the thank-you
 // to new sign-ups (signup_thanks_due) through Resend.
 // The database decides who may be emailed (private.can_email); this only sends what invite_emails_due() hands it.
 // News wire (W5a): the approval email and claim confirm emails, only once WIRE_FROM is set (the wire's own subdomain).
+// News wire (W5c): reminders to admins to pick Monday's cover (wire_cover_reminders_due), from hello@.
 // Each one is claimed before sending, so two runs never send the same email. A failed send goes back in the queue.
 async function send(key: string, payload: Record<string, unknown>) {
   const res = await fetch('https://api.resend.com/emails', {
@@ -25,7 +26,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return Response.json({ skipped: 'RESEND_API_KEY not set' });
 
-  const out = { invites: 0, invites_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
 
   const { data: invites, error: e1 } = await admin.rpc('invite_emails_due', { lim: 40 });
   if (e1) out.errors.push('invites: ' + e1.message);
@@ -50,6 +51,15 @@ Deno.serve(async (req) => {
     const sent = await send(key, thanksEmail(r));
     if (sent.ok) { await admin.rpc('signup_thanks_sent', { p_signup: r.signup_id, p_resend_id: sent.id }); out.thanks++; }
     else { await admin.rpc('signup_thanks_retry', { p_signup: r.signup_id }); out.thanks_failed++; out.errors.push(sent.error!); }
+  }
+
+  // News wire W5c: reminders to pick Monday's cover, to admins (skipped once it's picked)
+  const { data: covers, error: e6 } = await admin.rpc('wire_cover_reminders_due', { lim: 20 });
+  if (e6) out.errors.push('cover reminders: ' + e6.message);
+  for (const r of covers || []) {
+    const sent = await send(key, coverReminderEmail(r));
+    if (sent.ok) { await admin.rpc('wire_cover_reminder_sent', { p_week: r.week, p_kind: r.kind, p_profile: r.profile_id, p_resend_id: sent.id }); out.covers++; }
+    else { await admin.rpc('wire_cover_reminder_retry', { p_week: r.week, p_kind: r.kind, p_profile: r.profile_id }); out.covers_failed++; out.errors.push(sent.error!); }
   }
 
   const wireFrom = Deno.env.get('WIRE_FROM');

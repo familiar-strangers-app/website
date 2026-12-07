@@ -1,7 +1,7 @@
 // Renders the invite and confirm emails in every language and checks the webhook's signature check,
 // without sending anything. Run: node --experimental-strip-types tools/emails_check.mjs
 // Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
-import { inviteEmail, confirmEmail, thanksEmail, WORDS } from '../supabase/functions/emails/template.ts';
+import { inviteEmail, confirmEmail, thanksEmail, coverReminderEmail, WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
@@ -60,6 +60,16 @@ check('thanks: postal address and why', th.html.includes('64 Taniwha Street') &&
 check('thanks: a name can\'t inject HTML', thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('Hi bEve,') || !thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('<b>Eve'));
 check('thanks: no name still reads', thanksEmail({ signup_id: 'x', email: 'x', first_name: '' }).html.includes('Hi,'));
 writeFileSync('/tmp/k/email_thanks.html', th.html);
+
+// News wire (W5c): the reminder to pick Monday's cover, to admins
+const cv = coverReminderEmail({ week: '2026-12-14', kind: 'saturday', profile_id: 'x', email: 'tim@example.invalid', first_name: 'Tim', deadline: '2026-12-13T11:00:00Z' });
+check('cover: from hello@, to the admin', cv.from === 'Familiar Strangers <hello@familiarstrangers.org>' && cv.to === 'tim@example.invalid', cv.from);
+check('cover: Saturday subject, then a last call on Sunday', cv.subject === 'Pick Monday’s News wire cover'
+  && coverReminderEmail({ week: '2026-12-14', kind: 'sunday', profile_id: 'x', email: 'x', first_name: null, deadline: '' }).subject.startsWith('Last call'));
+check('cover: links to Admin → This week\'s cover', cv.html.includes('https://familiarstrangers.org/app/#/admin/wire/cover') && cv.text.includes('/app/#/admin/wire/cover'));
+check('cover: says what happens if nothing is picked', cv.text.includes('11:59 pm (Auckland)') && cv.text.includes('most people were into'));
+check('cover: a name can\'t inject HTML', !coverReminderEmail({ week: 'w', kind: 'saturday', profile_id: 'x', email: 'x', first_name: '<b>Eve', deadline: '' }).html.includes('<b>Eve'));
+writeFileSync('/tmp/k/email_cover.html', cv.html);
 
 // the webhook's signature check, the Svix way
 const secretBytes = Buffer.from('a-test-secret-that-is-long-enough');

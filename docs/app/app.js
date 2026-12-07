@@ -1,19 +1,19 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207101159';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207101159';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207101159';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207101159';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207135831';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207135831';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207135831';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207135831';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207101159';
-import { placePicker } from './places.js?v=20261207101159';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207101159';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207101159';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207101159';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207101159';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView } from './wire_admin.js?v=20261207101159';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207101159';
-import { businessWireSection } from './wire_biz.js?v=20261207101159';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207101159';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207101159';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207135831';
+import { placePicker } from './places.js?v=20261207135831';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207135831';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207135831';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207135831';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207135831';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207135831';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207135831';
+import { businessWireSection } from './wire_biz.js?v=20261207135831';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207135831';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207135831';
 
 const app = document.getElementById('app');
 let session = null;
@@ -3276,7 +3276,7 @@ async function adminView(filter) {
     adminView(filter);
   }
   page(h('section', { class: 'card pinned' },
-    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/blocked' }, h('span', { i18n: 'blocked.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/wire' }, h('span', { i18n: 'wire.pen' }))),
+    h('h1', { i18n: 'admin.heading' }), h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/admin/stats' }, h('span', { i18n: 'stats.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/feedback' }, h('span', { i18n: 'feedback.inbox' })), h('a', { class: 'btn small ghost', href: '#/admin/roles' }, h('span', { i18n: 'roles.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/blocked' }, h('span', { i18n: 'blocked.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/wire' }, h('span', { i18n: 'wire.pen' })), h('a', { class: 'btn small ghost', href: '#/admin/wire/cover' }, h('span', { i18n: 'cover.heading' })), h('a', { class: 'btn small ghost', href: '#/admin/wire/tastemakers' }, h('span', { i18n: 'tm.heading' }))),
     h('p', { class: 'hint', i18n: 'admin.intro' }), tabs,
     rows.length ? rows.map(item) : h('p', { class: 'typed', i18n: 'admin.empty' })));
 }
@@ -3848,7 +3848,7 @@ function setNoteCount(n) {
   if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
 }
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
-initWireAdmin({ page: (...k) => page(...k), fail, isAdmin: () => isAdmin });
+initWireAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin });
 initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireEditor({ page: (...k) => page(...k), fail, flash, me: () => me });
@@ -3888,7 +3888,7 @@ async function render() {
   if (r === 'businesses') return businessesView();
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
   if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });
