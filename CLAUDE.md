@@ -116,3 +116,19 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
      - Members still see the street address in the app without RSVPing. Tim decided (4 Dec) that's fine; don't build the members-RSVP-first version unless he asks.
   6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
+
+## Agent skills
+
+These files live in `agents/` at the repo root, not the skills' default `docs/agents/`, because `docs/` is the live website. For the same reason ADRs go in `adr/`, not `docs/adr/`.
+
+### Issue tracker
+
+Issues and specs are markdown files in the vault at `App/Tickets/<feature>/`, never GitHub issues (the repo is public). See `agents/issue-tracker.md`.
+
+### Triage labels
+
+The five default names (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), written as a `Status:` line in each issue file. See `agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` and `adr/` at the repo root, created only when needed. See `agents/domain.md`.
