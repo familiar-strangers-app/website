@@ -3,11 +3,11 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import { sb, h, backLink, icon } from './lib.js?v=20261207160002';
-import { t, formatDate, locale } from './i18n.js?v=20261207160002';
-import { track } from './activity.js?v=20261207160002';
-import { mediaUrl, avatar } from './media.js?v=20261207160002';
-import { ROLES } from './boards.js?v=20261207160002';
+import { sb, h, backLink, icon } from './lib.js?v=20261207163215';
+import { t, formatDate, locale } from './i18n.js?v=20261207163215';
+import { track } from './activity.js?v=20261207163215';
+import { mediaUrl, avatar } from './media.js?v=20261207163215';
+import { ROLES } from './boards.js?v=20261207163215';
 
 let ctx = null;   // { page, fail, flash, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
@@ -65,6 +65,7 @@ export async function wirePenView(tab, before) {
       h('a', { class: 'btn small ghost', href: '#/admin/wire/cover' }, h('span', { i18n: 'cover.heading' })),
       h('a', { class: 'btn small ghost', href: '#/admin/wire/tastemakers' }, h('span', { i18n: 'tm.heading' }))),
     autoPublish(counts && counts.auto_publish),
+    weeklySwitch(counts && counts.weekly),
     tabs,
     list.length ? h('ul', { class: 'plain wirelist' }, list.map(row)) : h('p', { class: 'typed', i18n: 'wire.empty_' + tab }),
     list.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire/' + tab + '/' + encodeURIComponent(list[29].received_at), i18n: 'wire.older' })) : null));
@@ -80,6 +81,24 @@ function autoPublish(on) {
     track('admin_wire_auto_publish');
   } });
   return h('label', { class: 'ch wireauto' }, box, h('span', { i18n: 'wire.auto_publish' }));
+}
+
+// The weekly issue switch (off by default; super admin only, the database refuses anyone else). On: this week's
+// cover and its Saturday and Sunday reminders, starting next Monday. Off: no pick, no reminders, no cover in Everything.
+function weeklySwitch(w) {
+  w = w || {};
+  const note = h('p', { class: 'hint' });
+  const show = v => note.replaceChildren(
+    h('span', { text: v.on && v.from ? t('wire.weekly_from', { day: day(v.from + 'T12:00:00') }) : t('wire.weekly_off') }),
+    v.at ? h('span', { text: ' ' + t('wire.weekly_changed', { name: v.by || '?', when: when(v.at) }) }) : null);
+  const box = h('input', { type: 'checkbox', id: 'wire-weekly', checked: !!w.on, onchange: async () => {
+    if (box.checked && !confirm(t('wire.weekly_confirm'))) { box.checked = false; return; }
+    const { data, error } = await sb.rpc('admin_wire_set_weekly', { p_on: box.checked });
+    if (error) { box.checked = !box.checked; return ctx.fail(error); }
+    show(data || {}); track('admin_wire_weekly');
+  } });
+  show(w);
+  return h('div', { class: 'wireweekly' }, h('label', { class: 'ch' }, box, h('span', { i18n: 'wire.weekly' })), note);
 }
 
 // Approve, reject, and which business the sender belongs to.
@@ -287,6 +306,9 @@ export async function wireCoverView(sort) {
   const back = backLink('#/admin', t('nav.admin'));
   if (error || !d) return ctx.page(h('section', { class: 'card pinned' }, back, h('p', { class: 'typed', i18n: 'common.error' }),
     h('p', {}, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.try_again', onclick: () => wireCoverView(sort) }))));
+  if (d.weekly && !d.weekly.on) return ctx.page(h('section', { class: 'card pinned wirecoverpage' }, back,
+    h('h1', { i18n: 'cover.heading' }), h('p', { class: 'typed', i18n: 'cover.off' }), h('p', { class: 'hint', i18n: 'cover.off_hint' }),
+    h('p', {}, h('a', { class: 'btn small ghost', href: '#/admin/wire', i18n: 'cover.off_link' }))));
   let picked = d.next && d.next.promo ? d.next.promo.id : d.auto_id || null;
   const autoId = d.next ? null : d.auto_id;
   const radios = [];

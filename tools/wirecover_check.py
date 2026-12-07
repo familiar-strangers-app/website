@@ -3,6 +3,7 @@
 #  - Set as cover sends the week, the promo and the optional line; past covers say who picked them
 #  - Everything leads with this week's cover and its line, and doesn't show it twice
 #  - Updates links a cover reminder to the cover page
+#  - Weekly issue switch in the holding pen (off by default); the cover page says when it's off
 #  - Taste makers: 30 / 90 days, Not tagged yet first, a member's detail with role chips that save at once
 # python3 tools/wirecover_check.py [width]
 from chrome import CHROME
@@ -24,7 +25,7 @@ cands = [promo(P1, 'Ana Ruiz — Night Bus', 12, cover={'path': IMG, 'width': 60
          promo(P2, 'Winter cues', 7, business=None, sender_name='Kōen Promotion', unclaimed=True)]
 cover_data = {'week': '2026-12-07', 'deadline': '2026-12-13T10:59:00Z', 'current': {'week': '2026-11-30', 'line': 'Late-night radio staple.', 'automatic': False,
               'picked_by': 'Tim Bern', 'picked_at': '2026-11-29T01:00:00Z', 'promo': promo(P3, 'Stems for the team', 4)},
-              'next': None, 'auto_id': P1, 'candidates': cands, 'results': []}
+              'next': None, 'auto_id': P1, 'candidates': cands, 'results': [], 'weekly': {'on': True, 'from': '2026-11-30', 'at': '2026-11-25T01:00:00Z', 'by': 'Familiar Strangers'}}
 tms = {'total': 2, 'untagged': 2, 'taste_makers': 1, 'rows': [
     {'id': U1, 'handle': 'mika', 'name': 'Mika Sato', 'line': 'Music supervisor', 'avatar_path': None, 'reach': 40, 'reacted': 22, 'into_it': 18, 'notes': 5, 'rate': 55,
      'member_roles': [], 'top': ['indie', 'night']},
@@ -164,6 +165,30 @@ with sync_playwright() as p:
     pg.locator('main button', has_text='More').click(); pg.wait_for_timeout(300)
     check('tm: More asks from the next offset', rpcs(pg, 'admin_taste_makers')[-1]['p_offset'] == 2, rpcs(pg, 'admin_taste_makers'))
     errs.extend(pe); ctx.close()
+
+    # The weekly issue switch: off by default, next to auto-publish; turning it on asks first and shows from when
+    mw = copy.deepcopy(m)
+    mw['rpc']['admin_wire_counts'] = {'unknown': 0, 'forward': 0, 'failed_check': 0, 'drafts': 0, 'problems': 0, 'ignored': 0, 'working': 0,
+                                      'auto_publish': False, 'weekly': {'on': False, 'from': None, 'at': None, 'by': None}}
+    mw['rpc']['admin_wire_pen'] = []
+    mw['rpc']['admin_wire_set_weekly'] = {'on': True, 'from': '2026-12-14', 'at': '2026-12-07T09:00:00Z', 'by': 'Familiar Strangers'}
+    ctx, pg, pe = open_page(b, mw, '#/admin/wire')
+    box = pg.locator('#wire-weekly')
+    check('pen: weekly switch shows, off', box.count() == 1 and not box.is_checked() and 'Off' in pg.locator('.wireweekly').inner_text())
+    asked = []; pg.on('dialog', lambda d: (asked.append(d.message), d.accept()))
+    box.click(); pg.wait_for_timeout(400)
+    check('pen: turning on asks first and saves', len(asked) == 1 and rpcs(pg, 'admin_wire_set_weekly') == [{'p_on': True}], rpcs(pg, 'admin_wire_set_weekly'))
+    check('pen: says from next Monday and who changed it', '14' in pg.locator('.wireweekly').inner_text() and 'Familiar Strangers' in pg.locator('.wireweekly').inner_text())
+    check('pen: fits the screen', nowide(pg))
+    check('pen: no page errors', not pe, pe)
+    ctx.close()
+    # The cover page while the weekly issue is off: no picker, a way to the switch
+    mo = copy.deepcopy(m); mo['rpc']['admin_wire_cover'] = dict(cover_data, weekly={'on': False, 'from': None, 'at': None, 'by': None})
+    ctx, pg, pe = open_page(b, mo, '#/admin/wire/cover')
+    check('cover off: says so, no picker', pg.locator('.coverform').count() == 0 and pg.locator('a[href="#/admin/wire"]').count() >= 1
+          and 'off' in pg.locator('.wirecoverpage').inner_text().lower())
+    check('cover off: no page errors', not pe, pe)
+    ctx.close()
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)
