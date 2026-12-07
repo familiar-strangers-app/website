@@ -1957,6 +1957,8 @@
  "claim.withdraw": "取り下げる",
  "claim.withdraw_confirm": "この申請を取り下げますか？",
  "claim.not_us_h": "あなたのものではありませんか？",
+ "claim.signed_in_as": "{who} としてサインイン中です。",
+ "claim.not_you": "別の人ですか？ サインアウト",
  "claim.not_us_hint": "これらのプロモをあなたが送っていない場合、取り下げて、このアドレスからのプロモを受け付けないようにします。",
  "claim.not_us": "うちのではありません。取り下げてください",
  "claim.not_us_confirm": "これらのプロモを取り下げ、このアドレスからのプロモを受け付けないようにしますか？",

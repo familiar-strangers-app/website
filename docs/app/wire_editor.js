@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261207135831';
-import { t, formatDate } from './i18n.js?v=20261207135831';
-import { track } from './activity.js?v=20261207135831';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261207135831';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261207135831';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261207135831';
+import { sb, h, icon, backLink } from './lib.js?v=20261207142042';
+import { t, formatDate } from './i18n.js?v=20261207142042';
+import { track } from './activity.js?v=20261207142042';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261207142042';
+import { promoBlocks, colourOf, onColour } from './wire.js?v=20261207142042';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261207142042';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireEditor(c) { ctx = c; }

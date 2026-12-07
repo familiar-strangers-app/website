@@ -11,7 +11,8 @@
 #  - claim.html (signed out): nothing happens until Confirm; then it says what happened; a bad link says so
 #  - an unclaimed promo links to its claim page
 #  - claim.html?s=&k= (the approval email): signed out it shows the promos, Sign in keeps the way back to the claim
-#    page, "This isn't us" works without an account; signed in it goes straight to the claim page; a dead link says so
+#    page, "This isn't us" works without an account; signed in it goes straight to the claim page, which says who's
+#    signed in, and "Not you?" signs out and opens the signed-out page for the same link; a dead link says so
 # python3 tools/wiresender_check.py [width]
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
@@ -224,5 +225,10 @@ with sync_playwright() as p:
     m7 = copy.deepcopy(m4)
     ctx, pg, pe, dl = open_page(b, m7, f'claim.html?s={S1}&k={TOKEN}')
     check('sender link, signed in: straight to the claim page', f'#/wire/claim/{S1}/{TOKEN}' in pg.url and 'Claim Northside Records' in pg.locator('main').inner_text(), pg.url)
+    who = pg.locator('.claimwho')
+    check('the claim page says who is signed in', who.count() == 1 and 'Signed in as @' in who.inner_text() and 'Not you? Sign out' in who.inner_text(), who.all_inner_texts())
+    went = []; pg.on('framenavigated', lambda f: went.append(f.url))
+    who.locator('button').click(); pg.wait_for_timeout(800)
+    check('Not you? signs out and opens the signed-out claim page for the same link', any(f'claim.html?s={S1}&k={TOKEN}' in u for u in went), went)
     errs.extend(pe); ctx.close()
 print('errors:', errs)
