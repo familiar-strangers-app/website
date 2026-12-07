@@ -25,6 +25,10 @@ type Words = {
   c_yes: (what: string) => string;
   c_ignore: string;
   intl: string;
+  g_hi: (name: string) => string;
+  g_why: (from: string) => string;
+  g_no_account: string;
+  g_stop_all: string;
 };
 
 // English possessive: "Northside Records’", "Ana Ruiz’s"
@@ -48,6 +52,10 @@ export const WORDS: Record<string, Words> = {
     c_yes: w => w === 'all' ? 'Yes, send me emails again' : w === 'news' ? 'Yes, send me their news' : 'Yes, send me their invites',
     c_ignore: 'Wasn’t you? Ignore this email and nothing changes.',
     intl: 'en-GB',
+    g_hi: n => n ? `Hi ${n},` : 'Hi,',
+    g_why: f => `You got this because ${f} has you in their contacts on Familiar Strangers, an invite-only app for meeting people through events. You’re not signed up, and you don’t need to be to answer.`,
+    g_no_account: 'You can answer without an account.',
+    g_stop_all: 'Stop all emails from Familiar Strangers',
   },
   ja: {
     subject: (from, title) => `${from}さんから「${title}」への招待`,
@@ -66,6 +74,10 @@ export const WORDS: Record<string, Words> = {
     c_yes: w => w === 'all' ? 'はい、メールを再開する' : w === 'news' ? 'はい、お知らせを受け取る' : 'はい、招待を受け取る',
     c_ignore: '心当たりがない場合は、このメールを無視してください。何も変わりません。',
     intl: 'ja-JP',
+    g_hi: n => n ? `${n}さん` : 'こんにちは',
+    g_why: f => `${f}さんがFamiliar Strangers(イベントを通じて人とつながる招待制アプリ)の連絡先にあなたを登録しているため、このメールが届いています。登録は不要で、そのまま出欠を返せます。`,
+    g_no_account: 'アカウントなしで出欠を返せます。',
+    g_stop_all: 'Familiar Strangersからのメールをすべて止める',
   },
   'es-419': {
     subject: (from, title) => `${from} te invitó a ${title}`,
@@ -84,6 +96,10 @@ export const WORDS: Record<string, Words> = {
     c_yes: w => w === 'all' ? 'Sí, quiero recibir correos otra vez' : w === 'news' ? 'Sí, quiero sus noticias' : 'Sí, quiero sus invitaciones',
     c_ignore: '¿No fuiste tú? Ignora este correo y nada cambia.',
     intl: 'es-419',
+    g_hi: n => n ? `Hola, ${n}:` : 'Hola:',
+    g_why: f => `Te llega porque ${f} te tiene en sus contactos de Familiar Strangers, una app solo por invitación para conocer gente a través de eventos. No tienes cuenta y no la necesitas para responder.`,
+    g_no_account: 'Puedes responder sin crear una cuenta.',
+    g_stop_all: 'Dejar de recibir todos los correos de Familiar Strangers',
   },
 };
 
@@ -138,6 +154,52 @@ ${message ? `<p style="margin:0 0 20px;white-space:pre-wrap">${esc(message)}</p>
 
   const text = [message ? w.wrote(r.from_name, r.business) : w.invited(r.from_name, r.business), message, '', r.title, when, hostLine, '', `${w.open}: ${eventLink}`, w.address_later, '',
     '--', w.why(r.sender_name), `${w.stop(r.sender_name)}: ${stopLink}`, `${w.choose}: ${chooseLink}`, POSTAL].filter(x => x !== null).join('\n');
+
+  return {
+    from: `${safeName(r.from_name) || 'Familiar Strangers'} via Familiar Strangers <${FROM_ADDRESS}>`,
+    to: r.email,
+    subject: w.subject(firstName, r.title),
+    html, text,
+    headers: {
+      'List-Unsubscribe': `<${FUNCTIONS}/email-stop?t=${r.stop_token}>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
+}
+
+// 7c PR 3: an invite to someone who isn't on the app, from a member's own contacts (guest_invite_emails_due).
+// The link lets them RSVP without an account (event.html?id=&g=). Two footer links: stop invites from this
+// member or business, or stop every Familiar Strangers email to this address. No "choose" link: they have no settings.
+export type GuestInvite = Omit<Invite, 'stop_token'> & { guest_invite_id: string; first_name: string | null; stop_token: string; stop_all_token: string };
+
+export function guestInviteEmail(r: GuestInvite) {
+  const w = WORDS[r.locale] || WORDS.en;
+  const firstName = (r.from_name || '').split(/\s+/)[0] || r.from_name;
+  const guestName = safeName(r.first_name).split(/\s+/)[0] || '';
+  const eventLink = `${SITE}/app/event.html?id=${r.event_id}&g=${r.link_token}`;
+  const stopLink = `${SITE}/app/email.html?stop=${r.stop_token}`;
+  const stopAllLink = `${SITE}/app/email.html?stop=${r.stop_all_token}`;
+  const when = whenText(r.starts_at, r.ends_at, r.timezone, w.intl);
+  const where = [r.venue, r.city].filter(Boolean).join(', ');
+  const host = r.business || r.from_name;
+  const hostLine = [w.hosted(host), where].filter(Boolean).join(' · ');
+  const message = (r.message || '').trim();
+  const lead = message ? w.wrote(r.from_name, r.business) : w.invited(r.from_name, r.business);
+
+  const html = `<div style="${FONT};max-width:560px">${HEAD}
+<p style="margin:0 0 12px">${esc(w.g_hi(guestName))}</p>
+<p style="margin:0 0 8px">${esc(lead)}</p>
+${message ? `<p style="margin:0 0 20px;white-space:pre-wrap">${esc(message)}</p>` : ''}
+<div style="border:2px solid #111;padding:14px 16px;margin:0 0 18px"><strong style="font-size:17px">${esc(r.title)}</strong><br>${esc(when)}<br><span style="color:#555">${esc(hostLine)}</span></div>
+<p style="margin:0 0 8px"><a href="${esc(eventLink)}" style="${BTN}">${esc(w.open)}</a></p>
+<p style="${SMALL};margin:0 0 28px">${esc(w.g_no_account)} ${esc(w.address_later)}</p>
+<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0 0 6px">${esc(w.g_why(r.from_name))}</p>
+<p style="${SMALL};margin:0 0 6px"><a href="${esc(stopLink)}" style="color:#111">${esc(w.stop(r.sender_name))}</a> · <a href="${esc(stopAllLink)}" style="color:#111">${esc(w.g_stop_all)}</a></p>
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+
+  const text = [w.g_hi(guestName), '', lead, message, '', r.title, when, hostLine, '', `${w.open}: ${eventLink}`, `${w.g_no_account} ${w.address_later}`, '',
+    '--', w.g_why(r.from_name), `${w.stop(r.sender_name)}: ${stopLink}`, `${w.g_stop_all}: ${stopAllLink}`, POSTAL].join('\n');
 
   return {
     from: `${safeName(r.from_name) || 'Familiar Strangers'} via Familiar Strangers <${FROM_ADDRESS}>`,

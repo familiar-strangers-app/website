@@ -1,15 +1,20 @@
 // An event's public page: what someone sees after scanning an event QR or opening a shared event link. Works without signing in.
 // Strangers see the area only (venue and city); the street address is for people who've RSVPed. Members-only events
 // show strangers a short version. Signed-in members go straight to the event in the app.
-import { sb, h } from './lib.js?v=20261207194339';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261207194339';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261207194339';
+import { sb, h } from './lib.js?v=20261207204019';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261207204019';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261207204019';
 
 const root = document.getElementById('app');
-const id = (new URLSearchParams(location.search).get('id') || '').trim().toLowerCase();
-const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const params = new URLSearchParams(location.search);
+const id = (params.get('id') || '').trim().toLowerCase();
+const validId = UUID.test(id);
+// g: an invite to someone who isn't on the app (7c PR 3). It lets them answer without an account.
+const g = (params.get('g') || '').trim().toLowerCase();
+const validG = validId && UUID.test(g);
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
-let ev = null, loadFailed = false;
+let ev = null, loadFailed = false, guest = null, saving = false, saveFailed = false;
 
 function langPicker() {
   return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
@@ -65,17 +70,58 @@ function signIn() {
   location.href = './';
 }
 
+// A guest's answer: going or maybe brings back the street address (the database decides), not going hides it again
+function applyGuest() {
+  if (!ev || !guest) return;
+  ev.address = guest.address || null;
+  if (guest.description && !ev.description) ev.description = guest.description;
+}
+function guestHello() {
+  const from = guest.from_name || '';
+  return h('div', { class: 'guesthi' },
+    h('p', { class: 'invited', text: guest.first_name ? t('guest.hi', { name: guest.first_name, from }) : t('guest.hi_noname', { from }) }),
+    guest.message ? h('p', { class: 'pre guestmsg', text: guest.message }) : null);
+}
+function guestAnswer() {
+  if (!guest.can_rsvp) return h('p', { class: 'hint guestclosed', i18n: 'guest.closed' });
+  const opt = (v, key) => h('button', { type: 'button', class: 'btn' + (guest.rsvp === v ? ' on' : ' ghost'), 'data-rsvp': v,
+    'aria-pressed': String(guest.rsvp === v), disabled: saving, i18n: key, onclick: () => answer(v) });
+  return h('div', { class: 'guestrsvp' },
+    h('p', { class: 'evq', i18n: 'guest.question' }),
+    h('div', { class: 'btns' }, opt('going', 'rsvp.going'), opt('maybe', 'rsvp.maybe'), opt('not_going', 'rsvp.not_going')),
+    saveFailed ? h('p', { class: 'err', role: 'alert', i18n: 'guest.save_failed' })
+      : guest.rsvp ? h('p', { class: 'hint guestsaved', role: 'status', text: t('guest.saved_' + guest.rsvp, { from: guest.from_name || '' }) })
+      : h('p', { class: 'hint', i18n: 'guest.no_account' }));
+}
+async function answer(v) {
+  if (saving) return;
+  saving = true; saveFailed = false; show();
+  let res = null;
+  // three tries, so a dropped connection never loses an answer without saying so
+  for (let i = 0; i < 3; i++) {
+    const { data, error } = await sb.rpc('guest_rsvp', { p_token: g, p_status: v });
+    if (!error) { res = data; break; }
+    await new Promise(r => setTimeout(r, 800 * (i + 1)));
+  }
+  saving = false;
+  if (res && res.ok) { guest = res; applyGuest(); }
+  else if (res && res.why === 'closed') guest.can_rsvp = false;
+  else saveFailed = true;
+  show();
+}
+
 function show() {
   const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
   const joinLine = () => { const [a, b] = t('evpage.join_line', { join: '\u0000' }).split('\u0000');
-    return h('p', { class: 'hint joinline' }, a, h('a', { href: '../join.html' + (/^[0-9a-f-]{36}$/i.test(id || '') ? '?e=' + id : ''), i18n: 'evpage.join' }), b); };
+    const q = validId ? '?e=' + id + (guest ? '&g=' + g : '') : '';
+    return h('p', { class: 'hint joinline' }, a, h('a', { href: '../join.html' + q, i18n: 'evpage.join' }), b); };
   const msg = (key, retry) => root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg' }, h('p', { class: 'typed', i18n: key }),
     retry ? h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => { root.replaceChildren(h('p', { class: 'boot' }, '…')); load(); } })) : null,
     retry ? null : joinLine())));
   if (!ev && loadFailed) return msg('evpage.load_failed', true);
   if (!ev) return msg('evpage.removed');
 
-  const short = ev.members_only && !ev.signed_in;          // members-only, seen by a stranger
+  const short = ev.members_only && !ev.signed_in && !guest; // members-only, seen by a stranger (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
   const info = { ev, host, house: !!ev.house, url: pageUrl() };
@@ -88,7 +134,7 @@ function show() {
   const desc = short ? null : descOf(ev);
   const details = h('div', { class: 'evdetails' },
     ev.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : ev.over ? h('p', { class: 'banner', i18n: 'evpage.finished' }) : null,
-    h('p', { class: 'invited', i18n: 'events.invited' }),
+    guest ? guestHello() : h('p', { class: 'invited', i18n: 'events.invited' }),
     h('h1', { class: 'evtitle', text: titleOf(ev) }),
     h('p', { class: 'evwhen', text: whenText() }),
     ev.address ? h('p', { class: 'evwhere', text: [ev.venue, ev.address, ev.city].filter(Boolean).join(', ') })
@@ -96,8 +142,9 @@ function show() {
     host.name ? h('p', { class: 'evhost' }, withName('events.hosted_by', hostNode)) : null,
     short ? h('p', { class: 'typed', i18n: 'evpage.members_only' }) : null,
     desc ? h('p', { class: 'pre about', text: desc }) : null,
+    guest && !ended ? guestAnswer() : null,
     ended ? null : h('div', { class: 'evbtns' },
-      h('button', { class: 'btn', type: 'button', i18n: 'evpage.signin_rsvp', onclick: signIn }),
+      guest ? null : h('button', { class: 'btn', type: 'button', i18n: 'evpage.signin_rsvp', onclick: signIn }),
       short ? null : h('button', { class: 'btn ghost', type: 'button', onclick: addToCalendar }, calIcon(), h('span', { i18n: 'evpage.add_calendar' }))),
     joinLine());
   section.replaceChildren(posterEl, details);
@@ -115,6 +162,15 @@ async function load() {
       loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
     }
   }
+  // a guest link: who invited them, their answer so far. A link that doesn't match just shows the public page.
+  if (ev && validG) {
+    for (let i = 0; i < 3; i++) {
+      const { data, error } = await sb.rpc('guest_invite_view', { p_token: g });
+      if (!error) { guest = data && data.event_id === id ? data : null; break; }
+      await new Promise(r => setTimeout(r, 800 * (i + 1)));
+    }
+    applyGuest();
+  }
   show();
 }
 
@@ -123,11 +179,12 @@ async function load() {
   let session = null;
   try { ({ data: { session } } = await sb.auth.getSession()); } catch (e) {}
   // from an invite email: mark the click on that invite (our own tracked link), signed in or not
-  const inv = (new URLSearchParams(location.search).get('i') || '').trim().toLowerCase();
-  if (validId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(inv)) {
+  const inv = (params.get('i') || '').trim().toLowerCase();
+  if (validId && UUID.test(inv)) {
     try { await sb.rpc('invite_clicked', { p_token: inv }); } catch (e) {}
   }
-  // members go straight to the event in the app, where they can RSVP
-  if (session && validId) { location.replace('./#/event/' + id); return; }
+  if (validG) { try { await sb.rpc('invite_clicked', { p_token: g }); } catch (e) {} }
+  // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without an account)
+  if (session && validId && !validG) { location.replace('./#/event/' + id); return; }
   await load();
 })();

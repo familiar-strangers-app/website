@@ -1,11 +1,12 @@
 // The pages links in our emails open, signed out (design chat's email row):
-//   ?stop=<token>     one click from "Stop invites from …": stops them and says so, with "Get their invites again"
+//   ?stop=<token>     one click from "Stop invites from …": stops them and says so, with "Get their invites again".
+//                     For someone not on the app (a guest invite) it's final: one sender, or every email from us.
 //   ?t=<token>        "Choose who you hear from": that sender's switches and "All emails" only, never the full list
 //                     (emails get forwarded). Off is at once; back on sends a confirm email first.
 //   ?confirm=<token>  the link in that confirm email
 // Every load retries, so a slow connection never looks like a dead link.
-import { sb, h } from './lib.js?v=20261207194339';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261207194339';
+import { sb, h } from './lib.js?v=20261207204019';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261207204019';
 
 const root = document.getElementById('app');
 const q = new URLSearchParams(location.search);
@@ -42,6 +43,10 @@ async function stopPage() {
   if (r.failed) return failed();
   if (!r.data || !r.data.ok) return deadLink();
   const sender = r.data.sender || '';
+  // someone who isn't on the app (an email invite from a member's contacts): no settings to choose, just say what stopped
+  if (r.data.guest) return page(h('h1', { i18n: 'emailpage.done' }),
+    h('p', { class: 'typed big', text: r.data.all ? t('guest.stopped_all') : t('guest.stopped_one', { sender }) }),
+    h('p', { class: 'hint', i18n: 'guest.stop_mistake' }));
   const note = h('p', { class: 'typed', role: 'status' });
   const again = h('button', { type: 'button', class: 'btn', i18n: 'emailpage.get_again', onclick: async () => {
     again.disabled = true;
