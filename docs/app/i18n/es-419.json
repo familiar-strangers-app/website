@@ -2071,5 +2071,19 @@
  "tm.none": "Todavía no le llegaron promos a nadie en este período.",
  "tm.more": "Más",
  "wire.cover_week": "La portada de esta semana",
- "notes_page.wire_cover_due": "Elige la portada del lunes del News wire"
+ "notes_page.wire_cover_due": "Elige la portada del lunes del News wire",
+ "lock.heading": "Admin está bloqueado",
+ "lock.intro": "Escribe el código de 6 dígitos de tu app de autenticación para abrir Admin. Lo vuelve a pedir después de 30 minutos sin usar Admin.",
+ "lock.code": "Código de tu app de autenticación",
+ "lock.open": "Abrir Admin",
+ "lock.wrong": "Ese código no funcionó. Revisa la hora de tu teléfono y prueba con el código más nuevo.",
+ "lock.setup_heading": "Configura tu app de autenticación",
+ "lock.setup_intro": "Admin necesita un código de una app de autenticación en tu teléfono. Escanea este código QR con la app y escribe el código de 6 dígitos que muestra.",
+ "lock.qr_alt": "Código QR para tu app de autenticación",
+ "lock.secret": "O escribe esta clave en la app:",
+ "lock.print_note": "Imprime esta página ahora y guárdala en un lugar seguro y sin conexión, con tus otros códigos de respaldo. Si pierdes el teléfono, escanéala en uno nuevo. Nadie más debería verla.",
+ "lock.print": "Imprimir esta página",
+ "lock.setup_done": "Comprobar el código y abrir Admin",
+ "lock.switch_office": "Cambiar a la cuenta de la oficina",
+ "lock.switch_member": "Cambiar a mi perfil"
 }

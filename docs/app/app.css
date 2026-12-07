@@ -1017,3 +1017,7 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .tmtable td .link{font:inherit;text-align:left;padding:0}
 .tmdetail{border:2px solid var(--ink);padding:12px;margin-top:16px}
 .tmdetail .lbl{color:var(--muted);font-size:11px;letter-spacing:.08em;text-transform:uppercase;margin:12px 0 4px}
+/* Admin lock (7b): the authenticator set-up prints cleanly, with only the QR and the key */
+.lock-qr{display:block;width:200px;height:200px;margin:12px 0;background:#fff}
+.lock-secret{font-family:ui-monospace,Menlo,monospace;font-size:15px;letter-spacing:.08em;word-break:break-all;user-select:all}
+@media print{body:has(.lock-setup) .side,body:has(.lock-setup) .topbar,.noprint{display:none!important}}

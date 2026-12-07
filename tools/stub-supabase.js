@@ -47,6 +47,8 @@ const derived = {
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
   find_events() { return []; },
+  // Admin (7b): tests that set am_i_admin get an admin who has entered the code; S.adm overrides it.
+  admin_status() { const a = !!S.rpc.am_i_admin; return Object.assign({ listed: a, unlocked: a, staff: a, backoffice: false }, S.adm || {}); },
   // Cards: personal plus one per work email, each with its own code
   my_cards() {
     if (!S.cards) {
@@ -82,6 +84,21 @@ export function createClient() {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
       onAuthStateChange: () => ({ data: { subscription: {} } }),
       signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({}),
+      // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
+      mfa: {
+        listFactors: () => { const v = (S.mfa && S.mfa.verified) ?? true, f = v ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [];
+          return Promise.resolve({ data: { totp: f, all: f }, error: null }); },
+        getAuthenticatorAssuranceLevel: () => Promise.resolve({ data: { currentLevel: S.adm && S.adm.unlocked === false ? 'aal1' : 'aal2', nextLevel: 'aal2',
+          currentAuthenticationMethods: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - ((S.mfa && S.mfa.ageSec) || 0) }] }, error: null }),
+        enroll: () => { (window.__rpcs = window.__rpcs || []).push({ fn: 'mfa:enroll' });
+          return Promise.resolve({ data: { id: 'f-new', totp: { qr_code: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"/>', secret: 'JBSWY3DPEHPK3PXP', uri: 'otpauth://totp/x' } }, error: null }); },
+        unenroll: () => Promise.resolve({ data: {}, error: null }),
+        challengeAndVerify: (a) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'mfa:verify', args: a });
+          if (a.code !== '123456') return Promise.resolve({ data: null, error: { message: 'Invalid TOTP code entered' } });
+          S.adm = Object.assign({}, S.adm, { unlocked: true }); if (S.mfa) S.mfa.ageSec = 0;
+          return Promise.resolve({ data: {}, error: null }); }
+      },
+      setSession: (x) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'auth:setSession' }); return Promise.resolve({ data: {}, error: null }); },
       updateUser: (u) => { (window.__writes = window.__writes || []).push({ table: 'auth', op: 'updateUser', r: u }); return Promise.resolve({ data: {}, error: null }); }
     },
     from: q,

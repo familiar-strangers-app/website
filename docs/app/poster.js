@@ -4,9 +4,9 @@
 // With no poster: our template. Pink or black for our own events (businesses with is_house);
 // other hosts pick a background, a highlight and whether their logo shows. Text turns black or white to stay readable.
 // Designs: canvas "Profile and card redesign", boards ImgSide, ImgBand, ImgTall, PosterPink, PosterBlack, PosterHostBW, PosterHostColour.
-import { h } from './lib.js?v=20261207142042';
-import { t, locale } from './i18n.js?v=20261207142042';
-import { mediaUrl } from './media.js?v=20261207142042';
+import { h } from './lib.js?v=20261207153414';
+import { t, locale } from './i18n.js?v=20261207153414';
+import { mediaUrl } from './media.js?v=20261207153414';
 
 export const PINK = '#f9a8d4';
 const INK = '#111111', WHITE = '#ffffff';

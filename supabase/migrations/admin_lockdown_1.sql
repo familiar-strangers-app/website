@@ -29,6 +29,7 @@ language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'listed', exists (select 1 from private.admins where user_id = (select auth.uid())),
     'unlocked', private.is_admin(),
+    'staff', private.is_staff(),
     'backoffice', coalesce((select p.backoffice from public.profiles p where p.id = (select auth.uid())), false));
 $$;
 revoke all on function public.admin_status() from public, anon;
