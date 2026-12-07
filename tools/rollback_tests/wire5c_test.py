@@ -90,7 +90,7 @@ begin
 
   -- picking, as an admin: this week or next only, open live promos only, line up to 200 characters
   insert into public.wire_promos (sender_id, business_id, state, title, audience, published_at) values (s1, a, 'published', 'This week', 'open', now() - interval '1 minute') returning id into p6;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   j := public.admin_wire_cover_set(cur + 7, p6, '  Good timing for summer briefs.  ');
   if (j->'promo'->>'id')::uuid = p6 and j->>'line' = 'Good timing for summer briefs.' and not (j->>'automatic')::boolean and j->>'picked_by' is not null then ok := ok + 1; else bad := bad || ('set: ' || j)::text; end if;
@@ -113,7 +113,7 @@ begin
   reset role;
   if exists (select 1 from public.wire_reach where promo_id = p6 and profile_id = tim and shown_in = 'feed') then ok := ok + 1; else bad := bad || 'cover not counted as reach'::text; end if;
   update public.wire_promos set state = 'taken_down', taken_down_at = now() where id = p6;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   if public.wire_cover_now() is null then ok := ok + 1; else bad := bad || 'taken-down cover still shows'::text; end if;
 

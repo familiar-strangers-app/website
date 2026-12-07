@@ -1,25 +1,27 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207142042';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207142042';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207142042';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207142042';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207160002';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207160002';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207160002';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207160002';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207142042';
-import { placePicker } from './places.js?v=20261207142042';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207142042';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207142042';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207142042';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207142042';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207142042';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207142042';
-import { businessWireSection } from './wire_biz.js?v=20261207142042';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207142042';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207142042';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207160002';
+import { placePicker } from './places.js?v=20261207160002';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207160002';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207160002';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207160002';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207160002';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207160002';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207160002';
+import { businessWireSection } from './wire_biz.js?v=20261207160002';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207160002';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207160002';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207160002';
 
 const app = document.getElementById('app');
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
-let isAdmin = false;
+let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
+let adm = { listed: false, unlocked: false, staff: false, backoffice: false };   // admin_status(): on the list, code entered, staff, office account
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
@@ -78,18 +80,18 @@ function sidebar() {
       h('button', { type: 'button', class: 'iconbtn sq side-close', 'aria-label': t('common.close'), onclick: closeDrawer }, icon('x', 18))),
     h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
       icon('search', 16), q),
-    h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
+    adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
       ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
       ...group('nav.g_relationships', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.following', 'following', 'star'),
         item('nav.businesses', 'businesses', 'business'), item('nav.network', 'network', 'network')),
       ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
       item('nav.help', 'help', 'help', 0, ' small'),
-      h('a', { href: '#/feedback', class: 'nav-item small' + (r === 'feedback' ? ' on' : ''), onclick: closeDrawer }, icon('feedback', 18), h('span', { i18n: 'nav.feedback' }),
+      adm.backoffice ? null : h('a', { href: '#/feedback', class: 'nav-item small' + (r === 'feedback' ? ' on' : ''), onclick: closeDrawer }, icon('feedback', 18), h('span', { i18n: 'nav.feedback' }),
         fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
-      item('nav.settings', 'settings', 'settings', 0, ' small'),
-      isAdmin ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
-      h('div', { class: 'side-meta' }, langPicker(), h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })),
+      adm.backoffice ? null : item('nav.settings', 'settings', 'settings', 0, ' small'),
+      adm.listed && !adm.backoffice ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
+      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })),
       legalLinks()));
 }
 
@@ -3803,7 +3805,7 @@ async function loadMe() {
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
   if (r1.error) throw r1.error;
   me = r1.data; priv = r2.data; myCards = null;
-  if (me) { const [{ data: adm }] = await Promise.all([sb.rpc('am_i_admin'), loadMyWork()]); isAdmin = !!adm; }
+  if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
 }
 
 async function finishPendingScan() {
@@ -3864,6 +3866,12 @@ async function render() {
   }
   if (me.deleting_at) return deletingView();
   const [r, arg] = route();
+  if (adm.backoffice && r !== 'admin' && r !== 'help') { location.hash = '#/admin'; return; }   // the office account is back office only
+  if (r === 'admin') {   // Admin needs the authenticator code, and asks again after 30 minutes idle
+    if (!adm.listed) { location.hash = '#/profile'; return; }
+    if (!adm.unlocked || await adminIdle()) return lockView(page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); });
+    adminTouched();
+  }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
   if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : contactsView();

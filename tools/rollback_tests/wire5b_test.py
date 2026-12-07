@@ -60,7 +60,7 @@ begin
   reset role;
 
   -- tim builds one from scratch (his claims only, so the checks can read the tables; grants are checked above)
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   p1 := public.wire_promo_new(a);
   r := public.wire_promo_edit(p1);
   if r->>'state' = 'draft' and r->>'came_in_as' = 'builder' and r->'needs' @> '[{"kind": "title"}, {"kind": "content"}]'
@@ -193,7 +193,7 @@ begin
   if r->'cover'->>'media' like 'b/' || a || '/%' then ok := ok + 1; else bad := bad || ('builder cover ' || coalesce((r->'cover')::text, 'null')); end if;
 
   -- the business takes it down; then it can't be edited
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   perform public.wire_promo_withdraw(p2, null);
   failed := false; begin perform public.wire_promo_save(p2, '{"title": "back"}'); exception when others then failed := true; end;

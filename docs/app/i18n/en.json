@@ -2071,5 +2071,19 @@
   "tm.none": "No one has had promos reach them in this time yet.",
   "tm.more": "More",
   "wire.cover_week": "This week’s cover",
-  "notes_page.wire_cover_due": "Pick Monday’s cover for the News wire"
+  "notes_page.wire_cover_due": "Pick Monday’s cover for the News wire",
+  "lock.heading": "Admin is locked",
+  "lock.intro": "Enter the 6-digit code from your authenticator app to open Admin. It asks again after 30 minutes without using Admin.",
+  "lock.code": "Code from your authenticator app",
+  "lock.open": "Open Admin",
+  "lock.wrong": "That code didn’t work. Check the time on your phone and try the newest code.",
+  "lock.setup_heading": "Set up your authenticator app",
+  "lock.setup_intro": "Admin needs a code from an authenticator app on your phone. Scan this QR code with the app, then type the 6-digit code it shows.",
+  "lock.qr_alt": "QR code for your authenticator app",
+  "lock.secret": "Or type this key into the app:",
+  "lock.print_note": "Print this page now and keep it somewhere safe and offline, with your other backup codes. If you lose your phone, scan it into a new one. Nobody else should see it.",
+  "lock.print": "Print this page",
+  "lock.setup_done": "Check the code and open Admin",
+  "lock.switch_office": "Switch to the office account",
+  "lock.switch_member": "Switch to my profile"
 }

@@ -20,7 +20,7 @@ begin
   if has_function_privilege('authenticated', 'public.wire_promo_sender(uuid)', 'execute') and not has_function_privilege('anon', 'public.wire_promo_sender(uuid)', 'execute')
   then ok := ok + 1; else bad := bad || 'grants'::text; end if;
 
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   x := public.wire_promo_sender(u1);
   if x = s1 then ok := ok + 1; else bad := bad || 'open unclaimed promo'::text; end if;
@@ -31,7 +31,7 @@ begin
   reset role;
 
   update public.wire_senders set status = 'blocked' where id = s1;
-  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   x := public.wire_promo_sender(u1);
   if x is null then ok := ok + 1; else bad := bad || 'blocked sender'::text; end if;
