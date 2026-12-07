@@ -1,21 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField } from './lib.js?v=20261207180019';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207180019';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207180019';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207180019';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207185505';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207185505';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207185505';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207185505';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207180019';
-import { placePicker } from './places.js?v=20261207180019';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207180019';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207180019';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207180019';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207180019';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207180019';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207180019';
-import { businessWireSection } from './wire_biz.js?v=20261207180019';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207180019';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207180019';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207180019';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207180019';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207185505';
+import { placePicker } from './places.js?v=20261207185505';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207185505';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207185505';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207185505';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207185505';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207185505';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207185505';
+import { businessWireSection } from './wire_biz.js?v=20261207185505';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207185505';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207185505';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207185505';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207185505';
 
 const app = document.getElementById('app');
 let session = null;
@@ -66,10 +66,11 @@ const openDrawer = () => document.body.classList.add('drawer');
 const closeDrawer = () => document.body.classList.remove('drawer');
 
 // Left-hand navigation, like Notion: always there on a big screen, slides out on a phone.
-// Grouped: You, Relationships, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec).
+// Grouped: You, Your network, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec;
+// Your network: Contacts, Groups, Businesses, 7 Dec). Network and Following left the menu; their pages light up Contacts.
 function sidebar() {
   const r = route()[0];
-  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
     icon(ic, 18), h('span', { i18n: key }),
     count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
@@ -83,8 +84,7 @@ function sidebar() {
       icon('search', 16), q),
     adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
       ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
-      ...group('nav.g_relationships', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.following', 'following', 'star'),
-        item('nav.businesses', 'businesses', 'business'), item('nav.network', 'network', 'network')),
+      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.businesses', 'businesses', 'business')),
       ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
       item('nav.help', 'help', 'help', 0, ' small'),
@@ -1232,7 +1232,11 @@ async function groupsView(bizArg) {
       (bizs || []).map(b => h('option', { value: b.id, selected: b.id === bizId, text: t('groups.for_biz', { name: b.name }) })))) : null;
 
   page(h('section', { class: 'card pinned groups' },
-    pageHead('groups.heading'),
+    pageHead('groups.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
+      const name = prompt(t('groups.new_name')); if (!name || !name.trim()) return;
+      const { error } = await sb.rpc('group_save', { p_id: null, p_name: name.trim(), p_business: bizId });
+      if (error) return fail(error); track('group_new'); flash(t('groups.created', { name: name.trim() }), 'ok'); groupsView(bizArg); } },
+      icon('plus', 16), h('span', { i18n: 'groups.new' }))),
     h('p', { class: 'hint' }, t(bizId ? 'groups.intro_biz' : 'groups.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
     forSel,
     h('div', { class: 'groupcols' }, side, h('div', { class: 'groupmain' },
@@ -2094,7 +2098,7 @@ async function contactDatesView(monthArg) {
   }
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' },
-    pageHead('contacts.heading', h('a', { class: 'btn small', href: '#/person/new', i18n: 'offline.add_short' })),
+    pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
     viewSwitch('contacts', 'dates', [['', 'view.people'], ['dates', 'view.dates']]),
     h('p', { class: 'hint', i18n: 'dates.intro' }),
     h('h2', { i18n: 'dates.coming_up' }),
@@ -2875,45 +2879,57 @@ async function logView(id) {
 }
 
 // ---------- businesses ----------
-async function businessesView() {
+// Businesses (7c): one list with chips All / Following / Yours. Your role (Admin or Team) and Following sit on the right
+// of each row, the same way every time. #/businesses/following and #/businesses/yours open on their chip.
+async function businessesView(which) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const [{ data: all, error }, { data: myTeams }] = await Promise.all([
+  const [{ data: all, error }, { data: myTeams }, { data: follows }] = await Promise.all([
     sb.from('businesses').select('id,name,handle,city,parent_id,logo_path').order('name'),
-    sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
+    sb.from('business_members').select('business_id,role').eq('profile_id', me.id),
+    sb.from('business_follows').select('business_id').eq('profile_id', me.id)]);
   if (error) return fail(error);
   const adminOf = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
   const roleOf = Object.fromEntries((myTeams || []).map(x => [x.business_id, x.role]));
-  const mine = all.filter(b => roleOf[b.id]).sort((a, b) => (a.parent_id ? 1 : 0) - (b.parent_id ? 1 : 0) || a.name.localeCompare(b.name));
-  const mains = all.filter(b => !b.parent_id), kids = id => all.filter(b => b.parent_id === id);
+  const followed = new Set((follows || []).map(x => x.business_id));
   const byId = Object.fromEntries(all.map(b => [b.id, b]));
-  const chip = b => roleOf[b.id] ? h('span', { class: 'chip', i18n: roleOf[b.id] === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null;
-  const row = (b, withChip) => h('div', { class: 'bizrow' }, logoBox(b.logo_path || (byId[b.parent_id] || {}).logo_path, b.name),
-    h('div', { class: 'bizname' }, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })), b.city ? h('span', { class: 'hint', text: b.city }) : null), withChip ? chip(b) : null);
-  // A main business with its offices folded underneath
-  const tree = (list, withChip) => h('ul', { class: 'plain biztree' }, list.map(({ main, offices }) => {
-    const li = h('li', { class: 'bizitem' }, row(main, withChip));
-    if (offices.length) li.append(h('details', { class: 'offices' },
-      h('summary', { text: t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) }),
-      h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, row(o, withChip))))));
-    return li;
-  }));
-  const allTree = mains.map(m => ({ main: m, offices: kids(m.id) }));
-  const myMains = [...new Set(mine.map(b => b.parent_id || b.id))].map(id => byId[id]).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
-  const myTree = myMains.map(m => ({ main: m, offices: kids(m.id).filter(k => roleOf[k.id] || roleOf[m.id]) }));
-  const none = h('p', { class: 'hint', i18n: 'biz.none_match', hidden: true });
-  const q = h('input', { type: 'search', placeholder: t('biz.search'), 'aria-label': t('biz.search'), oninput: () => {
-    const s = q.value.toLowerCase().trim(); let any = false;
-    for (const li of [...myList.children, ...list.children]) {
-      const mainHit = !s || li.querySelector('.bizrow').textContent.toLowerCase().includes(s);
-      const offs = [...li.querySelectorAll('li.office')];
-      let kidHit = false;
-      offs.forEach(o => { const hit = !s || mainHit || o.textContent.toLowerCase().includes(s); o.hidden = !hit; if (s && !mainHit && hit) kidHit = true; });
-      const d = li.querySelector('details'); if (d && s) d.open = kidHit || d.open;
-      li.hidden = !(mainHit || kidHit); if (!li.hidden) any = true;
-    }
-    none.hidden = !s || any; } });
-  const list = tree(allTree, false);
-  const myList = tree(myTree, true);
+  const kids = id => all.filter(b => b.parent_id === id);
+  let chip = ['following', 'yours'].includes(which) ? which : 'all', qv = '';
+  const pills = b => h('span', { class: 'bizpills' },
+    roleOf[b.id] ? h('span', { class: 'pill', i18n: roleOf[b.id] === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null,
+    followed.has(b.id) ? h('span', { class: 'pill following' }, star(true, 11), h('span', { i18n: 'biz.following_pill' })) : null);
+  const row = b => h('div', { class: 'bizrow' }, logoBox(b.logo_path || (byId[b.parent_id] || {}).logo_path, b.name),
+    h('div', { class: 'bizname' }, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })),
+      b.city || b.parent_id ? h('span', { class: 'hint', text: [b.parent_id && byId[b.parent_id] ? byId[b.parent_id].name : null, b.city].filter(Boolean).join(' · ') }) : null),
+    pills(b));
+  const inChip = b => chip === 'all' || (chip === 'following' ? followed.has(b.id) : !!roleOf[b.id]);
+  const hit = b => !qv || [b.name, b.handle, b.city].join(' ').toLowerCase().includes(qv);
+  const list = h('ul', { class: 'plain biztree' });
+  const none = h('p', { class: 'hint' });
+  const chips = h('div', { class: 'bizchips', role: 'group', 'aria-label': t('biz.heading') });
+  const count = k => k === 'all' ? all.length : k === 'following' ? all.filter(b => followed.has(b.id)).length : all.filter(b => roleOf[b.id]).length;
+  const draw = () => {
+    chips.replaceChildren(...['all', 'following', 'yours'].map(k => h('button', { type: 'button', class: 'chip dt-chip' + (chip === k ? ' on' : ''), 'data-chip': k, 'aria-pressed': String(chip === k),
+      onclick: () => { chip = k; history.replaceState(null, '', '#/businesses' + (k === 'all' ? '' : '/' + k)); draw(); } },
+      k === 'following' ? star(true, 12) : null, h('span', { text: t('biz.chip_' + k) }), h('span', { class: 'num', text: ' ' + count(k) }))));
+    // All: main businesses with their offices folded underneath. Following and Yours: just the ones that match.
+    const items = [];
+    if (chip === 'all') {
+      for (const m of all.filter(b => !b.parent_id)) {
+        const offs = kids(m.id).filter(hit), mainHit = hit(m);
+        if (!mainHit && !offs.length) continue;
+        const li = h('li', { class: 'bizitem' }, row(m));
+        const shown = mainHit ? kids(m.id) : offs;
+        if (shown.length) li.append(h('details', { class: 'offices', open: !mainHit && offs.length > 0 },
+          h('summary', { text: t(shown.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: shown.length }) }),
+          h('ul', { class: 'plain' }, shown.map(o => h('li', { class: 'office' }, row(o))))));
+        items.push(li);
+      }
+    } else for (const b of all.filter(b => inChip(b) && hit(b))) items.push(h('li', { class: 'bizitem' }, row(b)));
+    list.replaceChildren(...items);
+    none.hidden = items.length > 0;
+    none.textContent = qv ? t('biz.none_match') : chip === 'following' ? t('biz.none_following') : chip === 'yours' ? t('biz.mine_none') : t('biz.empty');
+  };
+  const q = searchField(t('biz.search'), v => { qv = v.toLowerCase(); draw(); });
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
@@ -2929,13 +2945,11 @@ async function businessesView() {
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
   page(h('section', { class: 'card pinned' },
-    pageHead('biz.heading', h('button', { type: 'button', class: 'btn small', i18n: 'biz.create_short', onclick: toggle(create) })),
+    pageHead('biz.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
     create,
-    all.length ? h('div', { class: 'f topsearch' }, q) : null, none,
-    h('h2', { i18n: 'biz.mine' }),
-    mine.length ? myList : h('p', { class: 'hint', i18n: 'biz.mine_none' }),
-    h('h2', { i18n: 'biz.all' }), h('p', { class: 'hint', i18n: 'biz.intro' }),
-    all.length ? list : h('p', { class: 'typed', i18n: 'biz.empty' })));
+    h('p', { class: 'hint', i18n: 'biz.intro' }),
+    all.length ? h('form', { class: 'search topsearch', role: 'search', onsubmit: e => e.preventDefault() }, q) : null, chips, list, none));
+  draw();
 }
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
@@ -3032,22 +3046,52 @@ async function businessView(handle, mode) {
       h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.cancel' }))));
   }
 
-  // follow and "hear from"
-  const opts = ['event_invites', 'news', 'jobs', 'creative'];
-  const boxes = Object.fromEntries(opts.map(k => [k, h('input', { type: 'checkbox', checked: follow ? follow[k] : k === 'event_invites' })]));
-  const saveFollow = async () => {
-    const row = Object.assign({ business_id: b.id, profile_id: me.id }, Object.fromEntries(opts.map(k => [k, boxes[k].checked])));
-    const { error } = await sb.from('business_follows').upsert(row); if (error) return fail(error); track(follow ? 'follow_business_change' : 'follow_business', b.handle); flash(t('common.saved'));
+  // Follow and "what you hear from" (7c, canvas "Business page: pink star, menu closes outside"). Follow is one tap; the
+  // Following button stays outlined with the star filled deep pink, and opens switches that save straight away, with
+  // Stop following in red at the bottom. The menu closes on a tap outside and with Escape.
+  const swRow = (key, on, onchange, hintKey) => { const box = h('input', { type: 'checkbox', role: 'switch', checked: !!on, onchange });
+    return h('label', { class: 'switchrow' }, h('span', { class: 'swlabel' }, h('span', { i18n: key }), hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null), box, h('span', { class: 'sw', 'aria-hidden': 'true' })); };
+  const setCols = async (cols, box) => {
+    box.disabled = true;
+    const { error } = await sb.from('business_follows').update(cols).eq('business_id', b.id).eq('profile_id', me.id);
+    box.disabled = false;
+    if (error) { box.checked = !box.checked; return fail(error); }
+    Object.assign(follow, cols); track('follow_business_change', b.handle); flash(t('common.saved'));
   };
-  const followMenu = h('div', { class: 'menu-pop', hidden: true },
-    h('p', { class: 'hint', i18n: 'biz.hear_from' }), opts.map(k => h('label', { class: 'ch' }, boxes[k], h('span', { i18n: 'biz.opt_' + k }))),
-    h('div', { class: 'btns' },
-      follow ? h('button', { type: 'button', class: 'link', i18n: 'biz.unfollow', onclick: async () => { await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id); track('unfollow_business', b.handle); businessView(handle); } }) : null,
-      h('button', { type: 'button', class: 'btn small', i18n: follow ? 'common.save' : 'biz.follow', onclick: async () => { await saveFollow(); businessView(handle); } })));
-  const followCtl = h('div', { class: 'menu-wrap' },
-    h('button', { type: 'button', class: 'btn small withicon' + (follow ? ' ghost' : ''), 'aria-haspopup': 'true', onclick: e => { followMenu.hidden = !followMenu.hidden; e.currentTarget.setAttribute('aria-expanded', String(!followMenu.hidden)); } },
-      icon('star', 16), h('span', { i18n: follow ? 'biz.following_short' : 'biz.follow' }), icon('down', 14)),
-    followMenu);
+  const followMenu = h('div', { class: 'menu-pop followmenu', role: 'menu' });
+  let promosOn = null;
+  const drawFollowMenu = () => followMenu.replaceChildren(
+    h('p', { class: 'lbl', text: t('biz.hear_from_name', { name: b.name }) }),
+    swRow('biz.sw_invites', follow.event_invites, e => setCols({ event_invites: e.target.checked }, e.target)),
+    swRow('biz.sw_news', follow.news, e => setCols({ news: e.target.checked }, e.target)),
+    promosOn === null ? null : swRow('biz.sw_promos', promosOn, async e => {
+      const box = e.target; box.disabled = true;
+      const { error } = await sb.rpc('wire_follow_set', { p_sender_kind: 'business', p_sender_id: b.id, p_setting: box.checked ? (follow.promos || 'everything') : 'off', p_business: null, p_source: 'business_page' });
+      box.disabled = false;
+      if (error) { box.checked = !box.checked; return fail(error); }
+      promosOn = box.checked; track('wire_promos_business', box.checked ? 'on' : 'off'); flash(t('common.saved')); }, 'biz.sw_promos_hint'),
+    swRow('biz.sw_jobs', follow.jobs || follow.creative, e => setCols({ jobs: e.target.checked, creative: e.target.checked }, e.target)),
+    h('button', { type: 'button', class: 'link stopfollow', i18n: 'hear.stop_following', onclick: async () => {
+      const { error } = await sb.from('business_follows').delete().eq('business_id', b.id).eq('profile_id', me.id);
+      if (error) return fail(error); track('unfollow_business', b.handle); businessView(handle); } }));
+  const loadPromos = async () => {
+    if (promosOn !== null) return;
+    const { data } = await sb.rpc('my_wire_following');
+    const row = ((data && data.businesses) || []).find(x => x.id === b.id);
+    promosOn = !(row && row.muted); drawFollowMenu();
+  };
+  let followCtl;
+  if (follow) {
+    drawFollowMenu();
+    followCtl = dropdown(h('button', { type: 'button', class: 'btn small ghost withicon followbtn' }, star(true, 16), h('span', { i18n: 'biz.following_short' }), icon('down', 14)), followMenu, loadPromos);
+  } else {
+    followCtl = h('button', { type: 'button', class: 'btn small ghost withicon followbtn', onclick: async e => {
+      e.currentTarget.disabled = true;
+      const { error } = await sb.from('business_follows').upsert({ business_id: b.id, profile_id: me.id, event_invites: true, news: false, jobs: false, creative: false });
+      if (error) { e.currentTarget.disabled = false; return fail(error); }
+      track('follow_business', b.handle); flash(t('biz.followed_now', { name: b.name }), 'ok'); businessView(handle);
+    } }, star(false, 16), h('span', { i18n: 'biz.follow' }));
+  }
 
   // team
   const teamList = h('ul', { class: 'plain' }, (team || []).sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
@@ -3962,7 +4006,7 @@ async function render() {
   if (r === 'notes') return notesView();
   if (r === 'wire') return arg === 'edit' ? wireEditView(route()[2], route()[3]) : arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
-  if (r === 'following') return followingView(arg);
+  if (r === 'following') { if (arg === 'businesses') { location.replace('#/businesses/following'); return; } return followingView(arg); }   // businesses you follow live in Businesses now (7c)
   if (r === 'network') return networkView();
   if (r === 'search') return searchView(arg, route()[2], route()[3]);
   if (r === 'series' && arg) return seriesView(arg);
@@ -3970,7 +4014,7 @@ async function render() {
   if (r === 'event' && arg) return eventView(arg, route()[2]);
   if (r === 'log' && arg) return logView(arg);
   if (r === 'person' && arg) return personView(arg);
-  if (r === 'businesses') return businessesView();
+  if (r === 'businesses') return businessesView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
   if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);

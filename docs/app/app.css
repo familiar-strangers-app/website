@@ -1084,3 +1084,20 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .adminnav{margin-top:0}
 .adminnav .btn.on{background:var(--ink);color:#fff}
 .came{font-size:12px}
+/* App-wide rules (7c, canvas "Rules: on marks, views, create buttons"). On and selected marks are deep pink; the button
+   around them stays outlined. Choosing a view or filter stays black. Pink fill is only for the one main action. */
+input[type=checkbox]{accent-color:var(--pink-deep)}
+.icon.onmark{fill:var(--pink-deep);color:var(--pink-deep)}
+.switchrow input:checked+.sw{background:var(--pink-deep);border-color:var(--pink-deep)}
+.bellwrap.on{background:#fff;border-color:var(--ink)}
+.bellwrap.on .icon{color:var(--pink-deep)}
+.menu-wrap{position:relative;display:inline-block}
+/* Businesses list (7c): role and Following sit on the right, the same way on every row */
+.bizchips{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0 4px}
+.bizchips .dt-chip{display:inline-flex;align-items:center;gap:5px}
+.bizrow .bizpills{display:flex;gap:6px;flex:none;margin-left:auto;align-items:center}
+.bizpills .pill{display:inline-flex;align-items:center;gap:4px}
+/* The business page's Following menu: switches that save straight away, Stop following in red at the bottom */
+.followmenu{min-width:280px;padding:12px 14px}
+.followmenu .switchrow{padding:8px 0}
+.followmenu .stopfollow{display:block;margin-top:10px;color:#b91c1c}

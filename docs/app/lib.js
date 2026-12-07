@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261207180019';
+import { t } from './i18n.js?v=20261207185505';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -155,6 +155,16 @@ export function icon(name, size) {
 export function backLink(href, label) {
   return h('a', { class: 'backlink', href }, icon('back', 18), h('span', { text: label }));
 }
+// Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go
+// when the menu leaves the page. close() is called with no arguments.
+export function closeOutside(el, isOpen, close) {
+  const onClick = e => { if (isOpen() && !el.contains(e.target)) close(); };
+  const onKey = e => { if (e.key === 'Escape' && isOpen()) { close(); const s = el.querySelector('summary,[aria-haspopup]'); if (s) s.focus(); } };
+  document.addEventListener('click', onClick, true);
+  document.addEventListener('keydown', onKey);
+  const gone = new MutationObserver(() => { if (!el.isConnected) { document.removeEventListener('click', onClick, true); document.removeEventListener('keydown', onKey); gone.disconnect(); } });
+  setTimeout(() => { if (el.isConnected) gone.observe(document.body, { childList: true, subtree: true }); }, 0);
+}
 // A "…" menu for the side actions. items: [{ label, icon, onclick | href, danger }]
 export function moreMenu(items, label) {
   const d = h('details', { class: 'moremenu' });
@@ -163,9 +173,21 @@ export function moreMenu(items, label) {
     h('div', { class: 'menu-pop', role: 'menu' }, items.filter(Boolean).map(it => it.href
       ? h('a', { href: it.href, role: 'menuitem', class: it.danger ? 'danger' : '', onclick: close }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label }))
       : h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', onclick: e => { close(); it.onclick(e); } }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label })))));
-  document.addEventListener('click', e => { if (!d.contains(e.target)) close(); });
+  closeOutside(d, () => d.open, close);
   return d;
 }
+// A button that opens a menu under it: closes outside and with Escape. Returns the wrapper; wrap.close() shuts it.
+export function dropdown(btn, menu, onOpen) {
+  const wrap = h('div', { class: 'menu-wrap' }, btn, menu);
+  menu.hidden = true; btn.setAttribute('aria-haspopup', 'true'); btn.setAttribute('aria-expanded', 'false');
+  const close = () => { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', () => { const open = menu.hidden; menu.hidden = !open; btn.setAttribute('aria-expanded', String(open)); if (open && onOpen) onOpen(); });
+  closeOutside(wrap, () => !menu.hidden, close);
+  wrap.close = close;
+  return wrap;
+}
+// A star that is filled deep pink when on (following); the button around it stays outlined.
+export function star(on, size) { const s = icon('star', size || 16); if (on) s.classList.add('onmark'); return s; }
 // The one search field for lists: icon inside, filters as you type, × to clear.
 export function searchField(placeholder, onInput, value) {
   const input = h('input', { type: 'search', value: value || '', placeholder, 'aria-label': placeholder, autocomplete: 'off' });
