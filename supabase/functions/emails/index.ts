@@ -1,8 +1,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { inviteEmail, confirmEmail, thanksEmail, coverReminderEmail } from './template.ts';
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
 
-// Runs every minute from pg_cron (job `invite-emails`). Sends invite emails, confirm emails and the thank-you
+// Runs every minute from pg_cron (job `invite-emails`). Sends invite emails (members, and contacts not on the app), confirm emails and the thank-you
 // to new sign-ups (signup_thanks_due) through Resend.
 // The database decides who may be emailed (private.can_email); this only sends what invite_emails_due() hands it.
 // News wire (W5a): the approval email and claim confirm emails, only once WIRE_FROM is set (the wire's own subdomain).
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return Response.json({ skipped: 'RESEND_API_KEY not set' });
 
-  const out = { invites: 0, invites_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
 
   const { data: invites, error: e1 } = await admin.rpc('invite_emails_due', { lim: 40 });
   if (e1) out.errors.push('invites: ' + e1.message);
@@ -34,6 +34,15 @@ Deno.serve(async (req) => {
     const sent = await send(key, inviteEmail(r));
     if (sent.ok) { await admin.rpc('invite_email_sent', { p_event: r.event_id, p_profile: r.profile_id, p_resend_id: sent.id }); out.invites++; }
     else { await admin.rpc('invite_email_retry', { p_event: r.event_id, p_profile: r.profile_id }); out.invites_failed++; out.errors.push(sent.error!); }
+  }
+
+  // 7c PR 3: invites to a member's own contacts who aren't on the app (RSVP without an account)
+  const { data: guests, error: e7 } = await admin.rpc('guest_invite_emails_due', { lim: 40 });
+  if (e7) out.errors.push('guest invites: ' + e7.message);
+  for (const r of guests || []) {
+    const sent = await send(key, guestInviteEmail(r));
+    if (sent.ok) { await admin.rpc('guest_invite_email_sent', { p_id: r.guest_invite_id, p_resend_id: sent.id }); out.guests++; }
+    else { await admin.rpc('guest_invite_email_retry', { p_id: r.guest_invite_id }); out.guests_failed++; out.errors.push(sent.error!); }
   }
 
   const { data: confirms, error: e2 } = await admin.rpc('confirm_emails_due', { lim: 40 });

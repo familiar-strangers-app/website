@@ -1,21 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207194339';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207194339';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261207194339';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207194339';
+import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261207211328';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261207211328';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261207211328';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261207211328';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207194339';
-import { placePicker } from './places.js?v=20261207194339';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207194339';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261207194339';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207194339';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207194339';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207194339';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207194339';
-import { businessWireSection } from './wire_biz.js?v=20261207194339';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207194339';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207194339';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207194339';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207194339';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261207211328';
+import { placePicker } from './places.js?v=20261207211328';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261207211328';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261207211328';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261207211328';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261207211328';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261207211328';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261207211328';
+import { businessWireSection } from './wire_biz.js?v=20261207211328';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261207211328';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261207211328';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261207211328';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261207211328';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1102,15 +1102,20 @@ async function groupsView(bizArg) {
     list.querySelectorAll('input[data-id]').forEach(b => { b.checked = allMode || sel.has(b.dataset.id); });
   };
   allBox.onchange = () => { allMode = allBox.checked; sel.clear(); drawSel(); };
+  // A row: members (connected, or on the app) and your own contacts who aren't on the app. Invites reach those by
+  // email only, so a contact with no address says so.
   const row = p => {
-    const box = h('input', { type: 'checkbox', 'data-id': p.id, 'aria-label': t('groups.select_person', { name: fullName(p) }), checked: allMode || sel.has(p.id),
+    const off = p.kind === 'not_on_app', name = off ? (p.name || '—') : fullName(p);
+    const box = h('input', { type: 'checkbox', 'data-id': p.id, 'aria-label': t('groups.select_person', { name }), checked: allMode || sel.has(p.id),
       onchange: () => {
         if (allMode) { allMode = false; shown.forEach(x => sel.add(x.id)); }
         box.checked ? sel.add(p.id) : sel.delete(p.id); drawSel(); } });
     const tags = [...(p.contact_tags || []).map(x => h('span', { class: 'pill' }, x, h('span', { class: 'yours', text: ' · ' + t('groups.yours') }))), ...(p.interests || []).slice(0, 4).map(x => h('span', { class: 'pill', text: x }))];
-    return h('li', { class: 'contact withpic grow' }, box, avatar(p), h('div', {},
-      h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })),
-      h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
+    return h('li', { class: 'contact withpic grow', 'data-kind': p.kind || null }, box, avatar(off ? { name: p.name } : p), h('div', {},
+      h('a', { href: off ? '#/person/' + p.id : '#/m/' + p.handle }, h('strong', { text: name })),
+      p.kind ? kindCell(p.kind) : null,
+      h('div', { class: 'hint', text: [p.roles, off ? p.company : p.city].filter(Boolean).join(' · ') }),
+      off ? h('div', { class: 'hint invitehow' + (p.has_email ? '' : ' warn'), i18n: p.has_email ? 'groups.email_only' : 'groups.no_email' }) : null,
       tags.length ? h('div', {}, ...tags) : null,
       (p.groups || []).length ? h('div', { class: 'hint', text: t('groups.in_groups', { names: p.groups.map(g => g.name).join(', ') }) }) : null));
   };
@@ -1290,11 +1295,15 @@ async function hostInvitesBlock(id, ev, biz) {
       h('button', { type: 'button', role: 'tab', 'aria-selected': String(k === f), class: 'fchip' + (k === f ? ' on' : ''),
         text: t('invites.f_' + k, { count: list.filter(filters[k]).length }), onclick: () => { f = k; drawRows(); } })));
     const shown = list.filter(filters[f]);
-    rows.replaceChildren(...(shown.length ? shown.map(p => h('li', { class: 'inviteperson' },
-      avatar({ avatar_path: p.avatar_path, first_name: p.name }),
-      h('div', { class: 'who' }, h('a', { href: '#/m/' + p.handle, text: p.name }),
+    // a guest (someone not on the app, invited by email from the host's contacts) has no page to link to and no app step;
+    // only the contact's owner ever sees their address, so it isn't here
+    rows.replaceChildren(...(shown.length ? shown.map(p => h('li', { class: 'inviteperson' + (p.guest ? ' guest' : '') },
+      avatar(p.guest ? { name: p.name } : { avatar_path: p.avatar_path, first_name: p.name }),
+      h('div', { class: 'who' }, p.guest ? h('span', {}, h('span', { text: p.name }), ' ', h('span', { class: 'pill small', i18n: 'ct.kind_not_on_app' }))
+          : h('a', { href: '#/m/' + p.handle, text: p.name }),
         p.bounced ? h('div', { class: 'error', i18n: 'invites.bounced_check' })
-          : h('div', { class: 'steps' }, step(p.emailed_at, 'invites.s_emailed'), step(p.open_count, 'invites.s_opened'), step(p.clicked_at, 'invites.s_clicked'), step(p.app_opened_at, 'invites.s_app'))),
+          : h('div', { class: 'steps' }, step(p.emailed_at, 'invites.s_emailed'), step(p.open_count, 'invites.s_opened'), step(p.clicked_at, 'invites.s_clicked'),
+              p.guest ? null : step(p.app_opened_at, 'invites.s_app'))),
       h('span', { class: 'pill' + (p.rsvp === 'going' ? ' on' : ''), text: p.rsvp ? t('rsvp.' + p.rsvp) : t('invites.no_reply') })))
       : [h('li', { class: 'hint', i18n: 'invites.none_here' })]));
   };
@@ -2246,8 +2255,10 @@ async function contactsView(kindArg) {
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
     phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
     bulk: [
-      { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => r.kind === 'connected', run: addToGroup },
-      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind === 'connected', run: inviteToEvent }],
+      // groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by email, so a
+      // contact needs an address
+      { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup },
+      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(), run: inviteToEvent }],
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
       const s = table && table.state; if (!s) return;
@@ -3318,7 +3329,8 @@ async function adminBlockedView() {
     if (!confirm(t('blocked.clear_confirm', { email: b.email }))) return;
     const { error } = await sb.rpc('admin_email_block_clear', { p_key: b.key });
     if (error) return fail(error); track('admin_block_clear'); ctx.close(); ctx.reload(); } });
-  const why = b => b.reason === 'bounced' ? (b.why ? t('blocked.bounced_why', { why: b.why }) : t('blocked.bounced')) : t('blocked.spam');
+  const why = b => b.reason === 'bounced' ? (b.why ? t('blocked.bounced_why', { why: b.why }) : t('blocked.bounced'))
+    : b.reason === 'unsubscribed' ? t('blocked.unsubscribed') : t('blocked.spam');
   const table = dataTable({
     id: 'admin_blocked', user: session && session.user.id,
     statuses: [{ key: 'blocked', label: t('blocked.st_blocked') }, { key: 'cleared', label: t('blocked.st_cleared') }, { key: 'all', label: t('admin.all') }],
@@ -3349,7 +3361,7 @@ async function adminBlockedView() {
 // email; declining sends nothing. Each row says how they came in; a card link that brought 20 or more sign-ups in a
 // week shows HELD (the spam watch).
 const JOIN_STATUSES = ['waiting', 'approved', 'declined', 'all'];
-const VIAS = ['website', 'card', 'share', 'event', 'invite_link', 'news_wire'];
+const VIAS = ['website', 'card', 'share', 'event', 'event_invite', 'invite_link', 'news_wire'];
 function cameThrough(r) {
   const who = r.brought_by && r.brought_by.name;
   return h('span', { class: 'came' }, t('admin.via_' + (VIAS.includes(r.came_via) ? r.came_via : 'website'), { name: who || '?', event: (r.event && r.event.title) || '?' }),

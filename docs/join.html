@@ -298,6 +298,8 @@
         utm: touch.utm || {},
         language: (navigator.language || '').slice(0, 20) || null
       };
+      // came from an email invite to someone not on the app: the database works out who invited them
+      if (touch.guest_invite) row.src_invite = touch.guest_invite;
 
       var cfg = window.FS_CONFIG || {};
       if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.indexOf('YOUR-PROJECT') !== -1) {

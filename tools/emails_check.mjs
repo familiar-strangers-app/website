@@ -1,13 +1,14 @@
 // Renders the invite and confirm emails in every language and checks the webhook's signature check,
 // without sending anything. Run: node --experimental-strip-types tools/emails_check.mjs
 // Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
-import { inviteEmail, confirmEmail, thanksEmail, coverReminderEmail, WORDS } from '../supabase/functions/emails/template.ts';
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
 import { mkdirSync, writeFileSync } from 'node:fs';
 
 const errs = [];
+const esc4 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const check = (name, ok, info = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  ' + info)); if (!ok) errs.push(name); };
 
 const base = {
@@ -49,6 +50,27 @@ check('en: "Ana Ruiz, Northside Records, wrote:"', en.html.includes('Ana Ruiz, N
 check('en: confirm subject possessive', confirmEmail({ token: 'x', email: 'x', locale: 'en', what: 'invites', sender: 'Northside Records' }).subject === 'Get Northside Records’ invites again?');
 check('en: person invite, no business', inviteEmail({ ...base, locale: 'en', business: null, sender_name: 'Ana Ruiz', message: null }).html.includes('Ana Ruiz invited you to this.'));
 check('a name can\'t break the From header', inviteEmail({ ...base, locale: 'en', from_name: 'Eve "x" <evil@x>\r\nBcc: y' }).from.startsWith('Eve x evil@xBcc: y via'));
+
+// 7c PR 3: the invite to a contact who isn't on the app
+const gbase = { ...base, business: null, sender_name: 'Ana Ruiz', guest_invite_id: 'g1', first_name: 'Olga',
+  stop_all_token: '55555555-5555-4555-8555-555555555555' };
+for (const locale of Object.keys(WORDS)) {
+  const w = WORDS[locale];
+  const g = guestInviteEmail({ ...gbase, locale });
+  check(`${locale}: guest link lets them answer without an account`, g.html.includes('/app/event.html?id=' + base.event_id + '&amp;g=' + base.link_token)
+    && g.text.includes('&g=' + base.link_token) && !g.html.includes('&amp;i='));
+  check(`${locale}: guest footer stops this person, or everything`, g.html.includes('/app/email.html?stop=' + base.stop_token) && g.html.includes('/app/email.html?stop=' + gbase.stop_all_token)
+    && g.html.includes(esc4(w.stop('Ana Ruiz'))) && g.html.includes(esc4(w.g_stop_all)) && !g.html.includes('/app/email.html?t='));
+  check(`${locale}: guest why line and greeting`, g.html.includes(esc4(w.g_why('Ana Ruiz'))) && g.html.includes(esc4(w.g_hi('Olga'))) && g.html.includes('64 Taniwha Street'));
+  check(`${locale}: guest one-click unsubscribe stops this person`, g.headers['List-Unsubscribe'] === '<https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1/email-stop?t=' + base.stop_token + '>');
+  check(`${locale}: guest email has no street address`, g.html.includes('The Room, Auckland') && g.text.includes(w.address_later));
+}
+const gen = guestInviteEmail({ ...gbase, locale: 'en' });
+check('en: guest subject', gen.subject === 'Ana invited you to Listening night', gen.subject);
+check('en: guest "Hi Olga,"', gen.text.startsWith('Hi Olga,'));
+check('guest: no name still reads', guestInviteEmail({ ...gbase, locale: 'en', first_name: null }).text.startsWith('Hi,'));
+check('guest: a name can\'t inject HTML', !guestInviteEmail({ ...gbase, locale: 'en', first_name: '<b>Eve' }).html.includes('<b>Eve'));
+writeFileSync('/tmp/k/email_guest_invite.html', gen.html);
 
 // the thank-you to new sign-ups
 const th = thanksEmail({ signup_id: 'x', email: 'sam@example.invalid', first_name: 'Sam Lee' });

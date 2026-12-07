@@ -18,6 +18,8 @@
     var card = uuid.test(params.get('k') || '') ? params.get('k') : null;
     var tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
     var ev = uuid.test(params.get('e') || '') ? params.get('e') : null;
+    // An email invite to someone not on the app (event.html?g=): the database turns it into who invited them.
+    var gi = ev && uuid.test(params.get('g') || '') ? params.get('g') : null;
     // The News wire: the sender and promo a visitor came from (the claim page's "Create your profile" link).
     var ws = uuid.test(params.get('ws') || '') ? params.get('ws') : null;
     var wp = ws && uuid.test(params.get('wp') || '') ? params.get('wp') : null;
@@ -37,7 +39,7 @@
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
     if (card || ev) {
-      stored.card = card; stored.tag = card ? tag : null; stored.event = ev;
+      stored.card = card; stored.tag = card ? tag : null; stored.event = ev; stored.guest_invite = gi;
       localStorage.setItem(KEY, JSON.stringify(stored));
     }
     if (ws) {
