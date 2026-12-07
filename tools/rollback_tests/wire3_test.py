@@ -75,7 +75,8 @@ begin
   set local role authenticated;
   begin perform public.set_my_timezone('Mars/Olympus'); bad := bad || 'bad time zone accepted'::text; exception when others then ok := ok + 1; end;
   r := public.wire_feed(null);
-  if jsonb_array_length(r) = 3 and r->0->>'id' = pdup::text or (jsonb_array_length(r) = 3 and not r::text like '%Draft one%') then ok := ok + 1; else bad := bad || ('feed ' || left(r::text, 300)); end if;
+  -- count only this test's promos: the live database may hold real ones
+  if (select count(*) from jsonb_array_elements(r) e where (e->>'id')::uuid in (po, pl, pu, pdup, pd)) = 3 and r::text not like '%Draft one%' then ok := ok + 1; else bad := bad || ('feed ' || left(r::text, 300)); end if;
   if r::text not like '%Draft one%' and not (r::text like '%Open one%' and r::text like '%Same as open%') then ok := ok + 1; else bad := bad || 'feed duplicates or drafts'::text; end if;
   r := public.wire_issue(null);
   n := jsonb_array_length(r->'items');
@@ -122,4 +123,5 @@ begin
   raise exception 'TEST ok=% problems=%', ok, case when cardinality(bad) = 0 then 'none' else array_to_string(bad, ' | ') end;
 end
 """
-print("do $wrap$\n" + tests.replace("MIGRATION", mig) + "$wrap$;")
+import sys  # --no-migration: checks only, against what is live
+print("do $wrap$\n" + (tests.replace("  execute $mig$ MIGRATION $mig$;\n", "") if '--no-migration' in sys.argv else tests.replace("MIGRATION", mig)) + "$wrap$;")
