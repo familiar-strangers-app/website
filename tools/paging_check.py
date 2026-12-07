@@ -1,4 +1,4 @@
-# Contacts, Following and Events load in pages with "Show more"; Contacts has one box for your contacts and other members;
+# Contacts and Events load in pages with "Show more"; Contacts has one box for your contacts and other members;
 # Events search goes to the database. Phone size, English, plus Japanese for the button.
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
@@ -38,33 +38,29 @@ with sync_playwright() as p:
     more = lambda pg: pg.locator('button.more:visible')
     # Contacts
     ctx, pg, pe = open_page('#/contacts')
-    cards = lambda: pg.locator('.contact-list .contact').count()
-    n1 = cards(); count = pg.locator('main').inner_text()
-    print('contacts first page:', n1, '| count line has 150:', '150 contacts' in count)
-    check(n1 == 50, 'contacts first page %d' % n1); check('150 contacts' in count, 'contacts count')
-    first_names = pg.locator('.contact-list .contact strong').all_inner_texts()[:3]
-    print('first three A–Z:', first_names); check(first_names[0].startswith('Aroha'), 'A–Z order')
-    more(pg).click(); pg.wait_for_timeout(500); n2 = cards()
-    more(pg).click(); pg.wait_for_timeout(500); n3 = cards()
-    print('after Show more:', n2, n3, '| button hidden at end:', more(pg).count() == 0)
-    check(n2 == 100 and n3 == 150, 'contacts paging %d %d' % (n2, n3)); check(more(pg).count() == 0, 'contacts button stays')
-    check(pg.locator('.contact-list .chip').count() == 30, 'non-member tags')
-    ids = pg.evaluate("[...document.querySelectorAll('.contact-list .contact a')].map(a => a.getAttribute('href'))")
+    # Contacts is a table (7c): 50 at a time from my_contacts_table, A to Z, with Show more
+    cards = lambda: pg.locator('.dt .dt-prow').count()
+    tmore = lambda: pg.locator('.dt-more button:visible')
+    n1 = cards(); count = pg.locator('.dt-more').inner_text()
+    print('contacts first page:', n1, '| count line:', count)
+    check(n1 == 50, 'contacts first page %d' % n1); check('150' in count, 'contacts count')
+    first_names = pg.locator('.dt .dt-prow .ct-who strong').all_inner_texts()[:3]
+    print('first three A–Z:', first_names); check(first_names and first_names[0].startswith('Aroha'), 'A–Z order')
+    tmore().click(); pg.wait_for_timeout(500); n2 = cards()
+    tmore().click(); pg.wait_for_timeout(500); n3 = cards()
+    print('after Show more:', n2, n3, '| button hidden at end:', tmore().count() == 0)
+    check(n2 == 100 and n3 == 150, 'contacts paging %d %d' % (n2, n3)); check(tmore().count() == 0, 'contacts button stays')
+    check(pg.locator('.dt .dt-prow .kdot.dashed').count() == 30, 'not on the app marked')
+    ids = pg.evaluate("[...document.querySelectorAll('.dt .dt-prow')].map(a => a.getAttribute('data-id'))")
     check(len(ids) == len(set(ids)) == 150, 'contacts duplicates')
     pg.screenshot(path='/tmp/k/paging_contacts.png')
-    pg.locator('main input[type=search]').fill('zed offline 1'); pg.wait_for_timeout(900)
+    pg.locator('main .dt-search').fill('zed offline 1'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     print('filter "zed offline 1":', cards(), 'cards |', 'found' in txt, '| other members shown:', 'other members' in txt.lower(), '| Nova:', 'Nova Newbie' in txt, '| connected Aroha not offered:', txt.count('Aroha Person 001') == 0)
     check(cards() == 12, 'filter count %d' % cards())  # zed + offline + 1: Offline 01, 10-19 and 21; check('other members' in txt.lower() and 'Nova Newbie' in txt, 'other members'); check('Aroha Person 001' not in txt, 'connected shown as other')
     pg.screenshot(path='/tmp/k/paging_contacts_search.png', full_page=True)
     errs.extend(pe); ctx.close()
-    # Following
-    ctx, pg, pe = open_page('#/following/people')
-    rows = lambda: pg.locator('.followrow').count()
-    f1 = rows(); more(pg).click(); pg.wait_for_timeout(500); f2 = rows()
-    print('following people:', f1, f2, '| pill 60:', pg.locator('.count-pill').first.inner_text())
-    check(f1 == 50 and f2 == 60, 'following paging %d %d' % (f1, f2)); check(more(pg).count() == 0, 'following button stays')
-    errs.extend(pe); ctx.close()
+    # (Following people is gone (7c): saved members are On the app in Contacts; contacts7c_check covers that.)
     # Events
     ctx, pg, pe = open_page('#/events')
     evs = lambda: pg.locator('main .events .event').count()
@@ -82,6 +78,6 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     # Japanese button text
     ctx, pg, pe = open_page('#/contacts', 'ja')
-    print('ja button:', more(pg).inner_text()); check(more(pg).inner_text() == 'さらに表示', 'ja show more')
+    jb = pg.locator('.dt-more button:visible'); print('ja button:', jb.inner_text()); check(jb.inner_text() == 'もっと見る', 'ja show more')
     errs.extend(pe); ctx.close()
 print('errors:', errs)
