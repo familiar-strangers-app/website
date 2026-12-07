@@ -21,6 +21,41 @@ language sql stable security definer set search_path = '' as $$
                    and (a ->> 'timestamp')::bigint > extract(epoch from now())::bigint - 12 * 3600);
 $$;
 
+-- 1b. Admin types (Tim, 7 Dec): super admin (the office account) and staff admin (day-to-day, on their own member account).
+--     A type is a name plus a list of what it can do, so more types (support, customer success, ...) are rows, not code.
+--     Every admin function still needs is_admin() (list + code); super-only actions also ask admin_can('<what>').
+create table private.admin_kinds (
+  kind text primary key check (kind ~ '^[a-z_]{2,30}$'),
+  label text not null
+);
+alter table private.admin_kinds enable row level security;
+insert into private.admin_kinds (kind, label) values ('super', 'Super admin'), ('staff', 'Staff admin');
+create table private.admin_kind_can (
+  kind text not null references private.admin_kinds (kind) on delete cascade,
+  can text not null,              -- '*' means everything
+  primary key (kind, can)
+);
+alter table private.admin_kind_can enable row level security;
+insert into private.admin_kind_can (kind, can) values ('super', '*'),
+  ('staff', 'signups'), ('staff', 'wire'), ('staff', 'claims'), ('staff', 'boards'), ('staff', 'roles'), ('staff', 'feedback'),
+  ('staff', 'adoption'), ('staff', 'stats'), ('staff', 'block'), ('staff', 'photos'), ('staff', 'export_one');
+-- Super only, by leaving them off staff: admins, staff_level, export_all, settings, unblock, accounts, claims_failed, money, audit.
+alter table private.admins add column kind text not null default 'staff' references private.admin_kinds (kind);
+create index admins_kind on private.admins (kind);
+update private.admins set kind = 'super';   -- whoever is admin today keeps everything until the office account takes over
+
+create or replace function private.admin_can(p_what text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_admin() and exists (
+    select 1 from private.admins a join private.admin_kind_can c on c.kind = a.kind
+    where a.user_id = (select auth.uid()) and c.can in (p_what, '*'));
+$$;
+create or replace function private.is_super_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_admin() and exists (select 1 from private.admins where user_id = (select auth.uid()) and kind = 'super');
+$$;
+revoke all on function private.admin_can(text), private.is_super_admin() from public, anon, authenticated;
+
 -- 2. What the app needs to know about you ---------------------------------------------------------
 alter table public.profiles add column backoffice boolean not null default false;
 
@@ -30,6 +65,7 @@ language sql stable security definer set search_path = '' as $$
     'listed', exists (select 1 from private.admins where user_id = (select auth.uid())),
     'unlocked', private.is_admin(),
     'staff', private.is_staff(),
+    'kind', (select kind from private.admins where user_id = (select auth.uid())),
     'backoffice', coalesce((select p.backoffice from public.profiles p where p.id = (select auth.uid())), false));
 $$;
 revoke all on function public.admin_status() from public, anon;
@@ -60,7 +96,7 @@ revoke all on function private.admin_audit_add(text, jsonb) from public, anon, a
 create or replace function public.admin_audit(p_before timestamptz default null, p_limit int default 100) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not private.is_admin() then raise exception 'not allowed'; end if;
+  if not private.admin_can('audit') then raise exception 'not allowed'; end if;
   return coalesce((select jsonb_agg(jsonb_build_object('at', a.at, 'action', a.action, 'args', a.args,
            'actor', jsonb_build_object('id', a.actor, 'first_name', p.first_name, 'last_name', p.last_name)) order by a.at desc)
     from (select * from private.admin_audit where p_before is null or at < p_before
@@ -306,7 +342,65 @@ begin
   insert into public.profiles (id, handle, first_name, last_name, backoffice, searchable, locale)
   values (p_new, 'fs_office_' || substr(replace(p_new::text, '-', ''), 1, 8), 'Familiar', 'Strangers', true, false, 'en')
   on conflict (id) do nothing;
-  insert into private.admins (user_id) values (p_new) on conflict do nothing;
+  insert into private.admins (user_id, kind) values (p_new, 'super') on conflict (user_id) do update set kind = 'super';
   if p_old is not null and p_old <> p_new then delete from private.admins where user_id = p_old; end if;
 end $$;
 revoke all on function private.make_backoffice_admin(uuid, uuid) from public, anon, authenticated;
+
+-- 6. Super admin only, gated in front of the existing functions (moved to private unchanged, as above).
+alter function public.admin_wire_set_auto_publish(boolean) rename to admin_wire_set_auto_publish_inner;
+alter function public.admin_wire_set_auto_publish_inner(boolean) set schema private;
+alter function public.admin_email_block_clear(text) rename to admin_email_block_clear_inner;
+alter function public.admin_email_block_clear_inner(text) set schema private;
+alter function public.admin_set_role(uuid, text, boolean) rename to admin_set_role_inner;
+alter function public.admin_set_role_inner(uuid, text, boolean) set schema private;
+alter function public.admin_wire_claim_decide(uuid, boolean, text) rename to admin_wire_claim_decide_inner;
+alter function public.admin_wire_claim_decide_inner(uuid, boolean, text) set schema private;
+revoke all on function private.admin_wire_set_auto_publish_inner(boolean), private.admin_email_block_clear_inner(text),
+  private.admin_set_role_inner(uuid, text, boolean), private.admin_wire_claim_decide_inner(uuid, boolean, text) from public, anon, authenticated;
+
+create function public.admin_wire_set_auto_publish(p_on boolean) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not private.admin_can('settings') then raise exception 'super admin only'; end if;
+  perform private.admin_wire_set_auto_publish_inner(p_on);
+end $$;
+
+-- Unblocking reverses someone's stop or a spam complaint.
+create function public.admin_email_block_clear(p_key text) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not private.admin_can('unblock') then raise exception 'super admin only'; end if;
+  perform private.admin_email_block_clear_inner(p_key);
+end $$;
+
+-- Staff admins give out moderator, taste maker and the like; only a super admin gives or takes the staff level.
+create function public.admin_set_role(p_profile uuid, p_role text, p_on boolean) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if not private.admin_can('roles') then raise exception 'admins only'; end if;
+  if p_role = 'staff' and not private.admin_can('staff_level') then raise exception 'super admin only'; end if;
+  perform private.admin_set_role_inner(p_profile, p_role, p_on);
+end $$;
+
+-- Any admin can turn a claim down. Approving one whose checks failed (inbox not proven, or the domain
+-- doesn't match the business) is super admin only.
+create function public.admin_wire_claim_decide(p_claim uuid, p_yes boolean, p_note text default null) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare c public.wire_claims; dom text;
+begin
+  if not private.admin_can('claims') then raise exception 'admins only'; end if;
+  if p_yes and not private.admin_can('claims_failed') then
+    select * into c from public.wire_claims where id = p_claim;
+    select domain into dom from public.wire_senders where id = c.sender_id;
+    if c.inbox_proven_at is null or not private.wire_domain_matches(dom, c.business_id) then
+      raise exception 'super admin only: this claim failed the checks';
+    end if;
+  end if;
+  return private.admin_wire_claim_decide_inner(p_claim, p_yes, p_note);
+end $$;
+
+revoke all on function public.admin_wire_set_auto_publish(boolean), public.admin_email_block_clear(text),
+  public.admin_set_role(uuid, text, boolean), public.admin_wire_claim_decide(uuid, boolean, text) from public, anon;
+grant execute on function public.admin_wire_set_auto_publish(boolean), public.admin_email_block_clear(text),
+  public.admin_set_role(uuid, text, boolean), public.admin_wire_claim_decide(uuid, boolean, text) to authenticated;

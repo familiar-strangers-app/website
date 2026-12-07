@@ -1,8 +1,8 @@
 // Step 7b: the lock in front of Admin, and the switch between your member profile and the office account.
 // The database decides who is admin (on the list, and an authenticator code entered in the last 12 hours);
 // this screen asks for the code, sets the authenticator up the first time, and asks again after 30 minutes idle.
-import { sb, h, field } from './lib.js?v=20261207153414';
-import { t } from './i18n.js?v=20261207153414';
+import { sb, h, field } from './lib.js?v=20261207160002';
+import { t } from './i18n.js?v=20261207160002';
 
 const IDLE = 30 * 60 * 1000;
 const SEEN = 'fs_admin_seen';          // last time Admin was used in this tab
@@ -96,8 +96,10 @@ export async function switchAccount(kind) {   // kind: what this account is ('of
 
 // The menu line: "Switch to the office account" or "Switch to my profile".
 export function switchItem(status, onclick) {
-  const office = !!status.backoffice;
-  if (!office && !status.staff && !status.listed && !otherAccount()) return null;
+  // The office account can always go back to a profile. Anyone else sees the switch only on a device where the
+  // office account has already signed in, so no member's menu hints that it exists.
+  const office = !!status.backoffice, other = otherAccount();
+  if (!office && !(other && other.kind === 'office')) return null;
   return h('button', { class: 'link', id: 'switch-account', onclick: () => (onclick || switchAccount)(office ? 'office' : 'member'),
     i18n: office ? 'lock.switch_member' : 'lock.switch_office' });
 }

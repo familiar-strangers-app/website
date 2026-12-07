@@ -89,10 +89,19 @@ with sync_playwright() as p:
     check('office: no page errors', not pe, pe)
     ctx.close()
 
-    # 6. A staff member (your own account after the move) can switch to the office account
+    # 6. A staff-level member or a staff admin on their own account: no hint of the office account on a fresh device...
     m6 = copy.deepcopy(base); m6['rpc']['am_i_admin'] = False; m6['adm'] = {'staff': True}
     ctx, pg, pe = open_page(b, m6, '#/profile')
-    check('staff: switch to the office account', pg.locator('#switch-account').count() == 1 and 'office' in pg.locator('#switch-account').inner_text().lower())
+    check('staff level: no switch line on a fresh device', pg.locator('#switch-account').count() == 0)
+    ctx.close()
+    m6b = copy.deepcopy(base); m6b['rpc']['am_i_admin'] = True; m6b['adm'] = {'listed': True, 'kind': 'staff'}; m6b['rpc']['admin_signups'] = []
+    ctx, pg, pe = open_page(b, m6b, '#/profile')
+    check('staff admin: Admin in the menu, no switch line', pg.locator('#side a[href="#/admin"]').count() == 1 and pg.locator('#switch-account').count() == 0)
+    ctx.close()
+    # ...but once the office account has signed in on this device, its profile can switch back to it
+    ctx, pg, pe = open_page(b, m6, '#/profile',
+        "localStorage.setItem('fs_other_session', JSON.stringify({kind: 'office', access_token: 'a', refresh_token: 'r'}));")
+    check('after the office signed in here: switch to the office account', pg.locator('#switch-account').count() == 1 and 'office' in pg.locator('#switch-account').inner_text().lower())
     ctx.close()
     b.close()
 print('errors:', errs)

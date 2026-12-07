@@ -1,5 +1,5 @@
 -- Checks for admin_lockdown_1.sql. Acts as the current admin, a member and a made-up office account; everything rolls back.
--- declare: tim uuid; mem uuid; bo uuid; j jsonb; n int; n2 int; c_aal1 text; c_ok text; c_old text; c_otp text; c_mem text; bo_handle text; bo_email text := 'lockdown-office@example.test';
+-- declare: sa uuid; sl uuid; fn record; res text; c_sa text; c_sl text; tim uuid; mem uuid; bo uuid; j jsonb; n int; n2 int; c_aal1 text; c_ok text; c_old text; c_otp text; c_mem text; bo_handle text; bo_email text := 'lockdown-office@example.test';
   select user_id into tim from private.admins order by user_id limit 1;
   select p.id into mem from public.profiles p where p.id <> tim and not exists (select 1 from private.admins a where a.user_id = p.id) and p.deleting_at is null limit 1;
   c_aal1 := json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal1', 'amr', json_build_array(json_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text;
@@ -100,3 +100,53 @@
   begin insert into public.business_members (business_id, profile_id, role) select id, bo, 'member' from public.businesses limit 1;
     problems := problems || 'office account added to a business team';
   exception when others then ok := ok + 1; end;
+
+  -- 5. Admin types. Before the move, today's admin is a super admin and can read the audit log.
+  --    (The move above made the office account super; check that, then add a staff admin and a staff-level member.)
+  if (select kind from private.admins where user_id = bo) = 'super' then ok := ok + 1; else problems := problems || 'office account not super'; end if;
+  -- two throwaway members (staging may have no spare ones)
+  sa := gen_random_uuid(); sl := gen_random_uuid();
+  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  values ('00000000-0000-0000-0000-000000000000', sa, 'authenticated', 'authenticated', 'lockdown-staff-admin@example.test', now(), '{}', '{}', now(), now()),
+         ('00000000-0000-0000-0000-000000000000', sl, 'authenticated', 'authenticated', 'lockdown-staff-level@example.test', now(), '{}', '{}', now(), now());
+  insert into public.profiles (id, handle, first_name, last_name, searchable, locale)
+  values (sa, 'lockdown_sa_' || substr(replace(sa::text, '-', ''), 1, 8), 'Staff', 'Admin', false, 'en'),
+         (sl, 'lockdown_sl_' || substr(replace(sl::text, '-', ''), 1, 8), 'Staff', 'Level', false, 'en')
+  on conflict (id) do nothing;
+  insert into private.admins (user_id, kind) values (sa, 'staff');
+  insert into public.member_roles (profile_id, role, granted_by) values (sl, 'staff', tim) on conflict do nothing;
+  c_sa := json_build_object('sub', sa, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
+  c_sl := json_build_object('sub', sl, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
+  -- staff admin: the day-to-day works
+  perform set_config('request.jwt.claims', c_sa, true); set local role authenticated;
+  begin
+    perform public.admin_signups(); perform public.admin_feedback(); perform public.admin_wire_pen('drafts'); perform public.admin_taste_makers();
+    perform public.admin_set_role(mem, 'moderator', true); perform public.admin_set_role(mem, 'moderator', false);
+    if public.am_i_admin() and (public.admin_status()->>'kind') = 'staff' then ok := ok + 1; else problems := problems || 'staff admin status wrong'; end if;
+  exception when others then problems := problems || ('staff admin refused the day-to-day: ' || sqlerrm); end;
+  -- ...but not the super admin's things
+  begin perform public.admin_audit(); problems := problems || 'staff admin read the audit log'; exception when others then ok := ok + 1; end;
+  begin perform public.admin_wire_set_auto_publish(true); problems := problems || 'staff admin changed auto-publish'; exception when others then ok := ok + 1; end;
+  begin perform public.admin_email_block_clear('nobody@example.test'); problems := problems || 'staff admin unblocked'; exception when others then ok := ok + 1; end;
+  begin perform public.admin_set_role(mem, 'staff', true); problems := problems || 'staff admin gave the staff level'; exception when others then ok := ok + 1; end;
+  reset role;
+  if not private.is_super_admin() then ok := ok + 1; else problems := problems || 'is_super_admin true with no session'; end if;
+  -- super admin (the office account, with a code) can
+  perform set_config('request.jwt.claims', json_build_object('sub', bo, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
+  set local role authenticated;
+  begin perform public.admin_audit(); perform public.admin_set_role(mem, 'staff', true); perform public.admin_set_role(mem, 'staff', false); ok := ok + 1;
+  exception when others then problems := problems || ('super admin refused: ' || sqlerrm); end;
+  reset role;
+  -- the staff level (board moderation) never reaches Admin data: every admin function refuses or returns nothing
+  perform set_config('request.jwt.claims', c_sl, true); set local role authenticated;
+  for fn in select p.proname, p.proretset, (select string_agg('null::' || format_type(t, null), ', ') from unnest(p.proargtypes::oid[]) t) args
+            from pg_proc p where p.pronamespace = 'public'::regnamespace and (p.proname like 'admin\_%' or p.proname = 'am_i_admin') and p.proname <> 'admin_status' loop
+    begin
+      if fn.proretset then execute format('select count(*)::text from public.%I(%s)', fn.proname, coalesce(fn.args, '')) into res;
+      else execute format('select public.%I(%s)::text', fn.proname, coalesce(fn.args, '')) into res; end if;
+      if res is null or res in ('0', 'false', '[]', '{}', '') then ok := ok + 1;
+      else problems := problems || ('staff level reached ' || fn.proname || ': ' || left(res, 60)); end if;
+    exception when others then ok := ok + 1; end;
+  end loop;
+  reset role;
+  perform set_config('request.jwt.claims', null, true);
