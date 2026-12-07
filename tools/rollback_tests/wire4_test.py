@@ -23,7 +23,8 @@ begin
   -- two fresh businesses, both with tim on the team, so real promos never count
   insert into public.businesses (name, handle, created_by) values ('W4 Test One', 'w4testa' || substr(md5(random()::text), 1, 6), tim) returning id into biz;
   insert into public.businesses (name, handle, created_by) values ('W4 Test Two', 'w4testb' || substr(md5(random()::text), 1, 6), tim) returning id into biz2;
-  insert into public.business_members (business_id, profile_id, role) values (biz, tim, 'admin'), (biz2, tim, 'admin');
+  insert into public.business_members (business_id, profile_id, role) values (biz, tim, 'admin'), (biz2, tim, 'admin')
+    on conflict (business_id, profile_id) do update set role = 'admin';  -- making a business may already add its creator
   insert into public.wire_senders (address, domain, profile_id, business_id, status) values ('w4test@w4.test', 'w4.test', tim, biz, 'remembered') returning id into snd;
   -- the member starts with no follows, mutes, filters or kept issues
   delete from public.business_follows where profile_id = v; delete from public.person_follows where follower = v;

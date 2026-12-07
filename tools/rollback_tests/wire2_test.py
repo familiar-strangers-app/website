@@ -94,16 +94,19 @@ begin
   reset role;
   if (select audience from public.wire_promos where id = (r->>'promo')::uuid) = 'open' and not exists (select 1 from public.wire_promo_groups where promo_id = (r->>'promo')::uuid) then ok := ok + 1; else bad := bad || 'code used by a stranger'::text; end if;
 
+  select id into p1 from public.wire_promos where inbound_id = i4;  -- read before acting as a member, who can't read the table
+  select id into i6 from public.wire_senders where address = 'news@northside.test';
+  select left(name, 3) into e from public.businesses where id = biz;
   set local role authenticated;
   r := public.admin_wire_counts();
   if (r->>'drafts')::int >= 2 then ok := ok + 1; else bad := bad || ('counts ' || r::text); end if;
   r := public.admin_wire_pen('drafts', null);
   if exists (select 1 from jsonb_array_elements(r) x where x->>'id' = i4::text) then ok := ok + 1; else bad := bad || 'drafts tab'::text; end if;
-  perform public.admin_wire_publish((select id from public.wire_promos where inbound_id = i4));
+  perform public.admin_wire_publish(p1);
   perform public.admin_wire_take_down(p2, 'Asked by the label');
   perform public.admin_wire_set_auto_publish(true);
   if (public.admin_wire_settings()->>'auto_publish')::boolean then ok := ok + 1; else bad := bad || 'auto publish'::text; end if;
-  r := public.admin_wire_business_suggest((select id from public.wire_senders where address = 'news@northside.test'), (select left(name, 3) from public.businesses where id = biz));
+  r := public.admin_wire_business_suggest(i6, e);
   if jsonb_array_length(r) >= 1 then ok := ok + 1; else bad := bad || 'suggest'::text; end if;
   -- reject and block
   r := public.admin_wire_decide(i5, 'reject_block', null);
@@ -132,4 +135,5 @@ begin
   raise exception 'TEST ok=% problems=%', ok, case when cardinality(bad) = 0 then 'none' else array_to_string(bad, ' | ') end;
 end
 """
-print("do $wrap$\n" + tests.replace("MIGRATION", mig) + "$wrap$;")
+import sys  # --no-migration: checks only, against what is live
+print("do $wrap$\n" + (tests.replace("  execute $mig$ MIGRATION $mig$;\n", "") if '--no-migration' in sys.argv else tests.replace("MIGRATION", mig)) + "$wrap$;")

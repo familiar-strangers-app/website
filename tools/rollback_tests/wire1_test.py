@@ -136,4 +136,5 @@ begin
   raise exception 'TEST ok=% problems=%', ok, case when cardinality(bad) = 0 then 'none' else array_to_string(bad, ' | ') end;
 end
 """
-print("do $wrap$\n" + tests.replace("begin\n  -- helper", "begin\n  execute $mig$" + mig + "$mig$;\n  -- helper", 1) + "$wrap$;")
+if '--no-migration' in sys.argv: print("do $wrap$\n" + tests + "$wrap$;")  # checks only, against what is live
+else: print("do $wrap$\n" + tests.replace("begin\n  -- helper", "begin\n  execute $mig$" + mig + "$mig$;\n  -- helper", 1) + "$wrap$;")
