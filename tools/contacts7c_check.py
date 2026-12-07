@@ -113,7 +113,8 @@ with sync_playwright() as p:
         check('Reset puts the columns back', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Groups'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
         pg.keyboard.press('Escape')
         # ticks and the black bar
-        check('only connected contacts can be ticked for now', row(sam['id']).locator('input.dt-tick').count() == 1 and row(ANA['id']).locator('input.dt-tick').count() == 0)
+        # 7c PR 3: groups take every kind, so every row can be ticked
+        check('every kind of contact can be ticked', row(sam['id']).locator('input.dt-tick').count() == 1 and row(ANA['id']).locator('input.dt-tick').count() == 1)
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
         check('ticked row is light pink', pg.evaluate("getComputedStyle(document.querySelector('.dt-table tr.picked')).backgroundColor") == PINK)
         bar = pg.locator('.dt-bar')
