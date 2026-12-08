@@ -20,7 +20,7 @@ with sync_playwright() as p:
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto(BASE + '/app/#/businesses'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/contacts/businesses'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     print('object text shown:', '[object' in txt)
     print('headings:', pg.locator('main h2').all_inner_texts())

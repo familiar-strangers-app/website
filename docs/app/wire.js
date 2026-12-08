@@ -109,7 +109,7 @@ export async function wireIssueView(week) {
         h('h2', { i18n: wk ? 'wire.empty_old' : 'wire.empty_heading' }),
         wk ? null : h('p', { i18n: 'wire.empty_body' }),
         h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/wire/everything', i18n: 'wire.browse_everything' }),
-          h('a', { class: 'btn ghost', href: '#/businesses', i18n: 'wire.find_senders' }))),
+          h('a', { class: 'btn ghost', href: '#/contacts/businesses', i18n: 'wire.find_senders' }))),
       older));
   }
   ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),

@@ -67,7 +67,7 @@ with sync_playwright() as p:
 
     # 1. Groups: all three kinds, how each is reached, and a contact added by its own id
     c, pg = ctx_for(app_mock())
-    pg.goto(BASE + '#/groups'); pg.wait_for_timeout(1300)
+    pg.goto(BASE + '#/contacts/groups'); pg.wait_for_timeout(1300)
     rows = pg.locator('.grouplist li')
     check('all three kinds listed', rows.count() == 4 and pg.locator('.grouplist li[data-kind="not_on_app"]').count() == 2, rows.count())
     olga = pg.locator('.grouplist li[data-kind="not_on_app"]', has_text='Olga Ruiz')

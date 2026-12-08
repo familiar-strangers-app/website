@@ -237,7 +237,7 @@ with sync_playwright() as p:
 
     # 8. Groups page: invite to a board, for moderators only
     c, pg = ctx_for(mock())
-    pg.goto(url + 'groups'); pg.wait_for_timeout(1400)
+    pg.goto(url + 'contacts/groups'); pg.wait_for_timeout(1400)
     pg.locator('.selall').check(); pg.wait_for_timeout(200)
     pg.locator('.selrow button', has_text='Invite to a board').click(); pg.wait_for_timeout(300)
     pg.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(800)
@@ -245,7 +245,7 @@ with sync_playwright() as p:
     check('invite the selection to a board', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] == ['u2'] and inv[0]['p_group'] is None, inv)
     c.close()
     c, pg = ctx_for(mock(mod=False))
-    pg.goto(url + 'groups'); pg.wait_for_timeout(1400)
+    pg.goto(url + 'contacts/groups'); pg.wait_for_timeout(1400)
     check('no board invite for non-moderators', pg.locator('.selrow button', has_text='Invite to a board').count() == 0)
     c.close()
 

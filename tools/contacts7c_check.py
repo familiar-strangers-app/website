@@ -8,7 +8,7 @@
 # python3 tools/contacts7c_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import json, sys, copy
+import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -70,7 +70,8 @@ with sync_playwright() as p:
     chips = [' '.join(x.split()) for x in pg.locator('.dt-chips .dt-chip').all_inner_texts()]
     check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
-    check('Table / Web / Birthdays switch', [x.strip() for x in pg.locator('.seg .segbtn').all_inner_texts()] == ['Table', 'Web', 'Birthdays and dates'])
+    bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
+    check('views bar: People, Businesses, Groups, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Groups', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
     check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
     if not PHONE:
         check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Groups'], heads(pg))

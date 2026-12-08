@@ -67,10 +67,11 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 
 // Left-hand navigation, like Notion: always there on a big screen, slides out on a phone.
 // Grouped: You, Your network, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec;
-// Your network: Contacts, Groups, Businesses, 7 Dec). Network and Following left the menu; their pages light up Contacts.
+// Your network: one item, Contacts, 8 Dec; Groups and Businesses are its views). Every page about your contacts, groups
+// and businesses lights up Contacts.
 function sidebar() {
   const r = route()[0];
-  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const section = { b: 'contacts', groups: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
     icon(ic, 18), h('span', { i18n: key }),
     count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
@@ -84,7 +85,7 @@ function sidebar() {
       icon('search', 16), q),
     adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
       ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
-      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.businesses', 'businesses', 'business')),
+      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts')),
       ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
       item('nav.help', 'help', 'help', 0, ' small'),
@@ -1231,16 +1232,17 @@ async function groupsView(bizArg) {
         if (error) return fail(error); track('group_delete'); groupsView(bizArg); } })) : null].filter(Boolean));
 
   const forSel = (bizs || []).length ? h('label', { class: 'f' }, h('span', { i18n: 'groups.for' }),
-    h('select', { onchange: e => { location.hash = '#/groups' + (e.target.value ? '/' + e.target.value : ''); } },
+    h('select', { onchange: e => { location.hash = '#/contacts/groups' + (e.target.value ? '/' + e.target.value : ''); } },
       h('option', { value: '', selected: !bizId, i18n: 'groups.for_me' }),
       (bizs || []).map(b => h('option', { value: b.id, selected: b.id === bizId, text: t('groups.for_biz', { name: b.name }) })))) : null;
 
   page(h('section', { class: 'card pinned groups' },
-    pageHead('groups.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
+    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
       const name = prompt(t('groups.new_name')); if (!name || !name.trim()) return;
       const { error } = await sb.rpc('group_save', { p_id: null, p_name: name.trim(), p_business: bizId });
       if (error) return fail(error); track('group_new'); flash(t('groups.created', { name: name.trim() }), 'ok'); groupsView(bizArg); } },
       icon('plus', 16), h('span', { i18n: 'groups.new' }))),
+    contactsBar('groups'),
     h('p', { class: 'hint' }, t(bizId ? 'groups.intro_biz' : 'groups.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
     forSel,
     h('div', { class: 'groupcols' }, side, h('div', { class: 'groupmain' },
@@ -1319,7 +1321,7 @@ async function hostInvitesBlock(id, ev, biz) {
       chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
     h('h3', { class: 'label', i18n: 'invites.more' }),
     (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'groups.invite_a_group' }), pick) :
-      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/groups' + (ev.business_id ? '/' + ev.business_id : ''), i18n: 'groups.make_one' })),
+      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/contacts/groups' + (ev.business_id ? '/' + ev.business_id : ''), i18n: 'groups.make_one' })),
     box);
 }
 
@@ -2040,7 +2042,7 @@ async function contactDatesView(monthArg) {
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    viewSwitch('contacts', 'dates', [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']]),
+    contactsBar('dates'),
     h('p', { class: 'hint', i18n: 'dates.intro' }),
     h('h2', { i18n: 'dates.coming_up' }),
     upcoming.length ? h('ul', { class: 'plain' }, upcoming.map(x => row(x.mo, x.on))) : h('p', { class: 'hint', i18n: 'dates.none_soon' }),
@@ -2161,11 +2163,26 @@ async function inviteToEvent(rows) {
   track('contacts_invite'); flash(t('ct.invited', { count: n ?? ids.length }), 'ok');
 }
 
-// The head shared by the table and the web: title, + Add someone, a line on who's here, and the view switch
+// Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
+// segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, groupsView,
+// contactsWebView, contactDatesView), so a later step can replace one without touching the others.
+// Groups carries a count of every group you can use, personal and business; it fills in once known.
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.groups'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+let groupCount = null;
+function contactsBar(current) {
+  const n = h('span', { class: 'num', text: groupCount == null ? '' : ' ' + groupCount });
+  sb.from('groups').select('id').then(({ data, error }) => {   // the database only returns groups you can use
+    if (error || !data) return; groupCount = data.length; n.textContent = ' ' + groupCount; }, () => {});
+  return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
+    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
+      h('span', { i18n: label }), key === 'groups' ? n : null)));
+}
+
+// The head shared by the table and the web: title, + Add someone, a line on who's here, and the views bar
 function contactsHead(view) {
   return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    h('p', { class: 'hint' }, t('ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
-    viewSwitch('contacts', view, [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']])];
+    contactsBar(view),
+    h('p', { class: 'hint' }, t('ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
 }
 
 async function contactsView(kindArg) {
@@ -2924,7 +2941,8 @@ async function logView(id) {
 
 // ---------- businesses ----------
 // Businesses (7c): one list with chips All / Following / Yours. Your role (Admin or Team) and Following sit on the right
-// of each row, the same way every time. #/businesses/following and #/businesses/yours open on their chip.
+// of each row, the same way every time. A view of Contacts (8 Dec): #/contacts/businesses/following and /yours open on
+// their chip.
 async function businessesView(which) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const [{ data: all, error }, { data: myTeams }, { data: follows }] = await Promise.all([
@@ -2953,7 +2971,7 @@ async function businessesView(which) {
   const count = k => k === 'all' ? all.length : k === 'following' ? all.filter(b => followed.has(b.id)).length : all.filter(b => roleOf[b.id]).length;
   const draw = () => {
     chips.replaceChildren(...['all', 'following', 'yours'].map(k => h('button', { type: 'button', class: 'chip dt-chip' + (chip === k ? ' on' : ''), 'data-chip': k, 'aria-pressed': String(chip === k),
-      onclick: () => { chip = k; history.replaceState(null, '', '#/businesses' + (k === 'all' ? '' : '/' + k)); draw(); } },
+      onclick: () => { chip = k; history.replaceState(null, '', '#/contacts/businesses' + (k === 'all' ? '' : '/' + k)); draw(); } },
       k === 'following' ? star(true, 12) : null, h('span', { text: t('biz.chip_' + k) }), h('span', { class: 'num', text: ' ' + count(k) }))));
     // All: main businesses with their offices folded underneath. Following and Yours: just the ones that match.
     const items = [];
@@ -2989,7 +3007,8 @@ async function businessesView(which) {
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
   page(h('section', { class: 'card pinned' },
-    pageHead('biz.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
+    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
+    contactsBar('businesses'),
     create,
     h('p', { class: 'hint', i18n: 'biz.intro' }),
     all.length ? h('form', { class: 'search topsearch', role: 'search', onsubmit: e => e.preventDefault() }, q) : null, chips, list, none));
@@ -3177,7 +3196,7 @@ async function businessView(handle, mode) {
     myRole ? t(myRole.role === 'admin' ? 'biz.linked_admin' : 'biz.linked_team') : null,
     wentTo ? t('biz.linked_went', { count: wentTo }) : null].filter(Boolean);
 
-  page(backLink('#/businesses', t('nav.businesses')), h('section', { class: 'card pinned' },
+  page(backLink('#/contacts/businesses', t('nav.businesses')), h('section', { class: 'card pinned' },
     parent ? h('nav', { class: 'crumbs', 'aria-label': t('biz.office_of') }, h('a', { href: '#/b/' + parent.handle, text: parent.name }), h('span', { 'aria-hidden': 'true', text: ' › ' }), h('span', { text: b.name })) : null,
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'pill', i18n: 'biz.office' }) : null)),
       h('div', { class: 'actions' }, followCtl,
@@ -4067,8 +4086,11 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
-  if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : arg === 'web' ? contactsWebView(route()[2]) : contactsView(arg);
-  if (r === 'groups') return groupsView(arg);
+  if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
+    return arg === 'businesses' ? businessesView(sub) : arg === 'groups' ? groupsView(sub) : arg === 'web' ? contactsWebView(sub) : arg === 'dates' ? contactDatesView(sub) : contactsView(arg); }
+  // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
+  if (r === 'groups') { location.replace('#/contacts/groups' + (arg ? '/' + arg : '')); return; }
+  if (r === 'businesses') { location.replace('#/contacts/businesses' + (arg ? '/' + arg : '')); return; }
   if (r === 'boards') { const sub = route()[2];
     if (arg === 'new') return boardFormView(null);
     if (arg === 'library') return boardLibraryView();
@@ -4079,7 +4101,7 @@ async function render() {
   if (r === 'wire') return arg === 'edit' ? wireEditView(route()[2], route()[3]) : arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
-  if (r === 'following') { location.replace(arg === 'businesses' ? '#/businesses/following' : '#/contacts/on_app'); return; }
+  if (r === 'following') { location.replace(arg === 'businesses' ? '#/contacts/businesses/following' : '#/contacts/on_app'); return; }
   if (r === 'network') { location.replace('#/contacts/web'); return; }
   if (r === 'search') return searchView(arg, route()[2], route()[3]);
   if (r === 'series' && arg) return seriesView(arg);
@@ -4087,7 +4109,6 @@ async function render() {
   if (r === 'event' && arg) return eventView(arg, route()[2]);
   if (r === 'log' && arg) return logView(arg);
   if (r === 'person' && arg) return personView(arg);
-  if (r === 'businesses') return businessesView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
   if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
