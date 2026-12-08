@@ -41,6 +41,8 @@ newevent_check.py 390
 newevent_check.py 1280
 bizcontacts_check.py 390
 bizcontacts_check.py 1280
+biznotes_check.py 390
+biznotes_check.py 1280
 emailpage_check.py 390
 emailpage_check.py 1280
 hearfrom_check.py 390

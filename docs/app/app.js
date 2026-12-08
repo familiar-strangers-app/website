@@ -3697,6 +3697,76 @@ async function bizcRead(args) {
   if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('business_contacts_table', args); }
   return r;
 }
+// Business notes (ticket 14): what a business's team writes about one of its contacts, for its admins and team only.
+// An app dialog from the person's row: their notes newest first (date, text, writer), one line on who can read them, and
+// an add box (text, a date that starts at today and can be set back). It stays open after Save and after Delete, and
+// changed() reloads the table's rows so the count follows. `person` is the row's id when it opened: for a guest known
+// only through an invite, the first note gives the row a new id, but the database still finds them by the old one, so
+// the dialog keeps working, and the table never holds on to it (it reloads). Note text is never tracked, put in the URL
+// or kept on the device.
+async function bizNotesDialog(b, r, { changed, returnTo }) {
+  track('biz_notes_open');
+  const person = r.id, today = isoDay(new Date());
+  const list = h('div', { class: 'bizn-list', 'aria-live': 'polite' });
+  const ta = r.left ? null : h('textarea', { rows: 4, maxlength: 2000 });
+  const day = r.left ? null : h('input', { type: 'date', value: today, max: today });
+  let ui = null;
+  const closeBtn = h('button', { type: 'button', class: 'btn small ghost bizn-close', i18n: 'common.close',
+    onclick: e => { if (!(ui && ui.busy())) e.currentTarget.closest('dialog').close(); } });
+  const del = async n => {
+    const ok = await appDialog({ title: t('bizn.delete_q'), body: h('p', { i18n: 'bizn.delete_body' }), ok: t('common.delete'), danger: true, cls: 'bizndel',
+      returnTo: () => ta || closeBtn,
+      submit: async () => {
+        const { error } = await sb.rpc('business_note_delete', { p_note: n.id });
+        if (error) { console.error(error); return error.code === '42501' ? 'bizn.delete_not_allowed' : 'bizn.delete_failed'; }
+        return true;
+      } });
+    if (!ok) return;
+    track('biz_note_delete');
+    await load(); await changed();
+  };
+  // a failed load says so with Try again; "No notes yet" only after a load that worked
+  async function load() {
+    let { data, error } = await sb.rpc('business_notes_list', { p_business: b.id, p_person: person });
+    if (error && error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); ({ data, error } = await sb.rpc('business_notes_list', { p_business: b.id, p_person: person })); }
+    if (error) {
+      console.error(error);
+      const refused = error.code === '42501';
+      list.replaceChildren(h('div', { class: 'bizn-failed', role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'bizn.not_allowed' : 'bizn.load_failed' }),
+        refused ? null : h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load })));
+      return;
+    }
+    const notes = data || [];
+    list.replaceChildren(notes.length ? h('ul', { class: 'plain bizn-items' }, notes.map(n => h('li', { class: 'bizn-item' },
+      h('p', { class: 'hint bizn-head' }, h('span', { text: dayOf(n.noted_on + 'T12:00:00') + ' · ' + (n.author_name || t('bizn.former_member')) }),
+        n.can_delete ? h('button', { type: 'button', class: 'link bizn-del', i18n: 'common.delete', onclick: () => del(n) }) : null),
+      h('div', { class: 'bizn-body', text: n.body })))) : h('p', { class: 'hint bizn-none', i18n: 'bizn.none' }));
+  }
+  list.append(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const add = r.left ? h('p', { class: 'typed bizn-leftline', text: t('bizn.left', { business: b.name }) })
+    : h('div', { class: 'bizn-add' }, field('bizn.note', ta), field('bizn.date', day));
+  await appDialog({ title: t('bizn.title', { name: r.name }), cls: 'biznotes' + (r.left ? ' bizn-isleft' : ''), returnTo,
+    body: [h('p', { class: 'hint bizn-who', text: t('bizn.who', { business: b.name }) }), list, add],
+    ok: t(r.left ? 'common.close' : 'bizn.save'), cancel: false, buttons: r.left ? [] : [closeBtn],
+    opened: x => { ui = x; load(); },
+    submit: async () => {
+      if (r.left) return true;
+      const body = ta.value.trim();
+      if (!body) { ta.focus(); return 'bizn.empty'; }
+      if ([...body].length > 2000) return 'bizn.length';
+      const { error } = await sb.rpc('business_note_add', { p_business: b.id, p_person: person, p_body: body, p_noted_on: day.value || null });
+      if (error) {
+        console.error(error);
+        return { P0002: 'bizn.not_on_list', P0001: 'bizn.left_error', 22023: 'bizn.length', 42501: 'bizn.not_allowed' }[error.code] || 'bizn.save_failed';
+      }
+      track('biz_note_add');
+      ta.value = ''; ta.dispatchEvent(new Event('input')); day.value = today;
+      await load(); await changed();
+      ta.focus();
+      return null;   // stays open, for another note
+    } });
+}
+
 // role: 'admin' or 'team'. Only admins can take people off the list (ticket 13).
 async function businessContactsView(b, role) {
   const at = '#/b/' + b.handle;
@@ -3775,11 +3845,19 @@ async function businessContactsView(b, role) {
       r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
-  // Notes (ticket 14 makes this open the business's notes about them; for now, how many there are)
-  const notesCell = r => h('span', { class: 'bizc-notes', text: String(r.notes || 0) });
-  // Row actions: Take off the list (admins only). Nothing on the list can be edited: the records are the database's.
-  const rowActions = role === 'admin' ? (r, ctx) => [!removable(r) ? null : h('button', { type: 'button', class: 'btn small ghost bizc-remove', i18n: 'bizc.remove',
-    onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } })] : null;
+  // Business notes (ticket 14): the count opens them, and so does the Notes row action (the way in on a phone, and
+  // for a first note). Afterwards focus goes back to the same button on that row, or the heading if the row's id changed.
+  const openNotes = (r, cls) => bizNotesDialog(b, r, { changed: () => table.reload(),
+    returnTo: () => { const row = [...table.querySelectorAll('[data-id]')].find(x => x.getAttribute('data-id') === r.id); return (row && row.querySelector('.' + cls)) || title; } });
+  const notesLabel = r => t('bizn.title', { name: r.name }) + ' (' + (r.notes || 0) + ')';
+  const notesCell = r => h('button', { type: 'button', class: 'link bizc-notes', 'aria-label': notesLabel(r), text: String(r.notes || 0), onclick: () => openNotes(r, 'bizc-notes') });
+  // Row actions: Notes, and Take off the list (admins only). Nothing on the list can be edited: the records are the
+  // database's.
+  const rowActions = (r, ctx) => [
+    h('button', { type: 'button', class: 'btn small ghost bizc-notesbtn', 'aria-label': notesLabel(r), onclick: () => openNotes(r, 'bizc-notesbtn') },
+      h('span', { i18n: 'bizc.col_notes' }), h('span', { class: 'num', text: ' ' + (r.notes || 0) })),
+    role === 'admin' && removable(r) ? h('button', { type: 'button', class: 'btn small ghost bizc-remove', i18n: 'bizc.remove',
+      onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } }) : null];
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) }))],
