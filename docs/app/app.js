@@ -3618,6 +3618,7 @@ async function bizcRead(args) {
   if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('business_contacts_table', args); }
   return r;
 }
+// role: 'admin' or 'team'. Nothing differs yet; ticket 13's "Take off the list" is for admins only.
 async function businessContactsView(b, role) {
   const at = '#/b/' + b.handle;
   track('biz_contacts_open');
