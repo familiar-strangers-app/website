@@ -1,5 +1,5 @@
 # Calendar, map and timeline views; contacts' dates; birthday on the profile
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
@@ -23,19 +23,19 @@ with sync_playwright() as p:
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     ctx.route('https://unpkg.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(900)
     print('timeline items:', pg.locator('.timeline .tl-item').count(), '| marked as went:', pg.locator('.timeline .tl-item.mine').count())
-    pg.goto('http://localhost:8791/app/#/events/calendar'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events/calendar'); pg.wait_for_timeout(900)
     print('calendar days:', pg.locator('.cal-cell:not(.empty)').count(), '| events on it:', pg.locator('.cal-ev').count())
     pg.screenshot(path='/tmp/k/v_cal.png', full_page=True)
-    pg.goto('http://localhost:8791/app/#/events/map'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events/map'); pg.wait_for_timeout(900)
     print('map view:', pg.locator('.bigmap').count())
-    pg.goto('http://localhost:8791/app/#/contacts/dates'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/contacts/dates'); pg.wait_for_timeout(900)
     print('coming up:', pg.locator('main ul.plain li').count())
     pg.screenshot(path='/tmp/k/v_dates.png', full_page=True)
-    pg.goto('http://localhost:8791/app/#/b/familiarstrangers'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/b/familiarstrangers'); pg.wait_for_timeout(900)
     print('business timeline:', pg.locator('.timeline .tl-item').count())
-    pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
     pg.locator('select[aria-label="Day"]').select_option('12'); pg.locator('select[aria-label="Month"]').select_option('3')
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(900)
     up = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private']

@@ -1,5 +1,5 @@
 # Upload pictures through the real croppers against test data
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -23,7 +23,7 @@ with sync_playwright() as p:
     ctx.route('**/storage/v1/object/public/media/**', lambda r: r.fulfill(path='/tmp/k/' + ('logo.png' if r.request.url.endswith('.png') else 'poster.jpg' if r.request.url.endswith('p.jpg') else 'wide.jpg')))
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
     # profile photo through the round cropper
-    pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
     pg.locator('.imgfield input[type=file]').first.set_input_files('/tmp/k/wide.jpg'); pg.wait_for_timeout(700)
     print('cropper open:', pg.locator('.modal .crop-frame.round').is_visible())
     pg.locator('.zoomrow input').fill('0'); pg.wait_for_timeout(200)
@@ -32,11 +32,11 @@ with sync_playwright() as p:
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(800)
     print('uploads:', [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'storage'])
     for hsh in ['#/event/' + eid, '#/event/' + eid + '/edit', '#/b/disco', '#/b/disco/edit', '#/profile', '#/events']:
-        pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_timeout(1000)
+        pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(1000)
         pg.screenshot(path=f'/tmp/k/m{W}_' + hsh.replace('#/', '').replace('/', '_')[:60] + '.png', full_page=True)
         print(hsh, 'ok')
     # sponsor logo with a different shape, keeping its shape
-    pg.goto('http://localhost:8791/app/#/event/' + eid + '/edit'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/event/' + eid + '/edit'); pg.wait_for_timeout(900)
     pg.locator('.partner-row .imgfield input[type=file]').last.set_input_files('/tmp/k/logo.png'); pg.wait_for_timeout(600)
     pg.locator('form button.btn', has_text='Save').last.click(); pg.wait_for_timeout(900)
     print('uploads:', [w['r']['type'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'storage'])

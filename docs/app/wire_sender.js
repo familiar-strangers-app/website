@@ -8,10 +8,10 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261208120848';
-import { t, formatDate, locale } from './i18n.js?v=20261208120848';
-import { track } from './activity.js?v=20261208120848';
-import { avatar } from './media.js?v=20261208120848';
+import { sb, h, icon, backLink } from './lib.js?v=20261209084801';
+import { t, formatDate, locale } from './i18n.js?v=20261209084801';
+import { track } from './activity.js?v=20261209084801';
+import { avatar } from './media.js?v=20261209084801';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireSender(c) { ctx = c; }
@@ -88,7 +88,7 @@ export async function wireClaimView(sender, token) {
     ? h('div', { class: 'claimbiz' }, bizRows.map(b => h('label', { class: 'ch' },
         h('input', { type: 'radio', name: 'claimbiz', value: b.id, checked: b.id === bizId, onchange: () => { bizId = b.id; drawWays(); drawTerms(); } }),
         h('span', { text: b.name + (roleOf(b.id) === 'admin' ? ' · ' + t('biz.admin') : '') }))))
-    : h('p', { class: 'hint' }, h('span', { i18n: 'claim.no_business' }), ' ', h('a', { href: '#/businesses', i18n: 'claim.make_business' }));
+    : h('p', { class: 'hint' }, h('span', { i18n: 'claim.no_business' }), ' ', h('a', { href: '#/contacts/businesses', i18n: 'claim.make_business' }));
   let way = tk && d.token_ok ? 'token' : 'email';
   const ways = h('div', { class: 'claimways' });
   const note = h('textarea', { id: 'claimnote', rows: 3, maxlength: 1000, placeholder: t('claim.note_ph') });

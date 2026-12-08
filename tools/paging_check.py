@@ -1,6 +1,6 @@
 # Contacts and Events load in pages with "Show more"; Contacts has one box for your contacts and other members;
 # Events search goes to the database. Phone size, English, plus Japanese for the button.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -33,7 +33,7 @@ with sync_playwright() as p:
         ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
-        pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_timeout(1000)
+        pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(1000)
         return ctx, pg, pe
     more = lambda pg: pg.locator('button.more:visible')
     # Contacts

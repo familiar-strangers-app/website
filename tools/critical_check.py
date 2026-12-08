@@ -1,6 +1,6 @@
 # The paths that must never fail: RSVPs (double taps, stale page, a dropped save), signed-out links returning after sign-in,
 # removed events, the end-time check, and the card page on a bad connection.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
@@ -31,26 +31,26 @@ with sync_playwright() as p:
 
     # RSVP: first tap saves; double tap saves once; a stale page (row already there) still saves
     c, pg, errs = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_timeout(900)
     btn = pg.locator('.rsvp-seg button').first
     btn.click(); btn.click(force=True) if btn.is_enabled() else None; pg.wait_for_timeout(900)
     check('RSVP saves, double tap gives one row', rs(pg) == ['going'], str(rs(pg)))
     pg.evaluate("window.__MOCK.tables.rsvps[0].status='maybe'")   # someone changed it in another tab; this page still thinks 'going'
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(300); pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(300); pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_timeout(900)
     pg.evaluate("window.__MOCK.tables.rsvps.length = 0; window.__MOCK.tables.rsvps.push({event_id:'e1',profile_id:'u1',status:'going',visibility:'public'})")
     pg.locator('.rsvp-seg button').nth(2).click(); pg.wait_for_timeout(900)
     check('RSVP change saves when the page was out of date', rs(pg) == ['not_going'], str(rs(pg)))
     # a dropped save is retried
     pg.evaluate("window.__MOCK.tables.rsvps.length = 0; window.__failNext = 1")
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(300); pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(300); pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_timeout(900)
     pg.locator('.rsvp-seg button').nth(1).click(); pg.wait_for_timeout(2500)
     check('RSVP retried after a dropped save', rs(pg) == ['maybe'], str(rs(pg)))
     # removed event
-    pg.goto('http://localhost:8791/app/#/event/00000000-0000-4000-8000-000000000999'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/event/00000000-0000-4000-8000-000000000999'); pg.wait_for_timeout(900)
     check('removed event says so', "isn't here anymore" in pg.locator('main').inner_text())
     # end time: nothing said while picking, moving the start carries the end, save is stopped with the message by the end field
     pg.evaluate("window.__MOCK.tables.businesses.push({id:'00000000-0000-4000-8000-0000000000b1',name:'FS',handle:'fs',parent_id:null,links:[]}); window.__MOCK.tables.business_members.push({business_id:'00000000-0000-4000-8000-0000000000b1',profile_id:'u1',role:'admin'})")
-    pg.goto('http://localhost:8791/app/#/b/fs/new-event'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/b/fs/new-event'); pg.wait_for_timeout(1200)
     st, en = pg.locator('input[type=datetime-local]').nth(0), pg.locator('input[type=datetime-local]').nth(1)
     if st.count():
         s0, e0 = st.input_value(), en.input_value()
@@ -66,7 +66,7 @@ with sync_playwright() as p:
 
     # signed out: an event link comes back after sign-in
     c, pg, errs = ctx_for(mock(session=None))
-    pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_timeout(900)
     ret = pg.evaluate("localStorage.getItem('fs_return')")
     check('signed-out event link is remembered', ret is not None and '#/event/e1' in ret, str(ret))
     c.close()
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     m = mock(session=None); m['rpc']['public_event'] = {'id': U, 'title': 'Drinks', 'starts_at': '2030-01-01T07:00:00Z', 'timezone': 'Pacific/Auckland', 'venue': 'The bar', 'city': 'Auckland',
         'members_only': True, 'cancelled': False, 'over': False, 'look': {}, 'host': {'name': 'FS', 'handle': 'fs', 'business': True}, 'house': True, 'signed_in': False}
     c, pg, errs = ctx_for(m)
-    pg.goto('http://localhost:8791/app/#/event/' + U); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/event/' + U); pg.wait_for_timeout(1500)
     check('signed-out event link opens the public page', pg.url.endswith('/app/event.html?id=' + U) and 'Drinks' in pg.locator('main').inner_text(), pg.url)
     pg.locator('.evbtns .btn').first.click(); pg.wait_for_timeout(1200)
     ret = pg.evaluate("localStorage.getItem('fs_return')")
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     check('no page errors (public event)', not errs, str(errs)); c.close()
     c, pg, errs = ctx_for(mock())
     pg.add_init_script("localStorage.setItem('fs_return', JSON.stringify({to:'#/event/e1', at: Date.now()}))")
-    pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/'); pg.wait_for_timeout(1200)
     check('after sign-in you land on the event', pg.url.endswith('#/event/e1') and 'Drinks' in pg.locator('main').inner_text(), pg.url)
     c.close()
 
@@ -91,7 +91,7 @@ with sync_playwright() as p:
     for fail_n, want_kept in ((1, False), (9, True)):
         c, pg, errs = ctx_for(mock())
         pg.add_init_script("localStorage.setItem('fs_pending_card', JSON.stringify({h:'sam',k:'00000000-0000-4000-8000-000000000002',f:null})); window.__rpcFail = %d" % fail_n)
-        pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(5000)
+        pg.goto(BASE + '/app/'); pg.wait_for_timeout(5000)
         kept = pg.evaluate("localStorage.getItem('fs_pending_card')") is not None
         tried = sum(1 for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'connect_by_card')
         check(f'pending scan with {fail_n} failure(s): ' + ('kept for next time' if want_kept else 'added'), kept == want_kept and tried >= (2 if want_kept else 1), f'kept={kept} tries={tried}')
@@ -100,12 +100,12 @@ with sync_playwright() as p:
     # card page: a connection blip is retried, never shown as a dead link
     c, pg, errs = ctx_for(mock(session=None, rpc={'public_card':{'handle':'timbern','first_name':'Tim','last_name':'Bern','channels':{}}}))
     pg.add_init_script("window.__rpcFail = 2")
-    pg.goto('http://localhost:8791/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(4000)
+    pg.goto(BASE + '/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(4000)
     check('card loads after two failed tries', 'Tim Bern' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:80])
     c.close()
     c, pg, errs = ctx_for(mock(session=None))
     pg.add_init_script("window.__rpcFail = 9")
-    pg.goto('http://localhost:8791/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(6000)
+    pg.goto(BASE + '/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(6000)
     t = pg.locator('main').inner_text()
     check('no connection: says the link is fine, not dead', 'link is fine' in t and "doesn't work" not in t, t[:80])
     c.close()

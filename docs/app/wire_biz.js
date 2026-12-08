@@ -8,9 +8,9 @@
 //    (the old one stops at once), Turn off, and Add an address
 //  - your look: colours, font and button shape, kept once and used by every promo
 // Everything goes through the business_* and wire_* functions, which check the member's role in this business.
-import { sb, h } from './lib.js?v=20261208120848';
-import { t, formatDate } from './i18n.js?v=20261208120848';
-import { track } from './activity.js?v=20261208120848';
+import { sb, h, hintFor } from './lib.js?v=20261209084801';
+import { t, formatDate } from './i18n.js?v=20261209084801';
+import { track } from './activity.js?v=20261209084801';
 
 export const BUSINESS_TYPES = ['label', 'publisher', 'distributor', 'management', 'agency', 'promoter', 'studio', 'venue', 'media', 'music_supervisor', 'artist'];
 const SHAPES = ['square', 'rounded', 'pill'];
@@ -50,7 +50,7 @@ export function lookEditor(businessId, look, onSaved, onCancel, fail) {
     track('wire_look'); onSaved(data);
   } });
   return h('div', { class: 'wirelookedit' }, c1.el, c2.el, bb.el, bt.el,
-    h('label', { class: 'f' }, h('span', { i18n: 'wirelook.font' }), h('span', { class: 'hint', i18n: 'wirelook.font_hint' }), font),
+    (l => h('label', { class: 'f' }, l, font, hintFor(font, 'wirelook.font_hint', l)))(h('span', { i18n: 'wirelook.font' })),
     h('p', { class: 'label', i18n: 'wirelook.shape' }), shape,
     h('div', { class: 'btns' }, save, onCancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: onCancel }) : null));
 }
@@ -134,7 +134,7 @@ export function businessWireSection(b, fail, flash) {
       h('label', { class: 'f', for: 'wiremain' }, h('span', { i18n: 'wirebiz.main_type' }), main),
       h('p', { class: 'label', i18n: 'wirebiz.also' }), others,
       h('p', { class: 'hint', i18n: 'wirebiz.types_hint' }), h('p', {}, saveTypes),
-      h('p', { class: 'wirenudge' }, h('span', { i18n: 'wirebiz.separate' }), ' ', h('a', { href: '#/businesses', i18n: 'wirebiz.make_page' })),
+      h('p', { class: 'wirenudge' }, h('span', { i18n: 'wirebiz.separate' }), ' ', h('a', { href: '#/contacts/businesses', i18n: 'wirebiz.make_page' })),
       h('h3', { i18n: 'wirebiz.downloads' }),
       h('label', { class: 'switchrow' }, h('span', { class: 'swlabel', i18n: 'wirebiz.downloads_switch' }), dl, h('span', { class: 'sw', 'aria-hidden': 'true' })),
       h('p', { class: 'hint', i18n: 'wirebiz.downloads_hint' }),
@@ -144,7 +144,7 @@ export function businessWireSection(b, fail, flash) {
       live.length ? h('ul', { class: 'plain wireaddrcards' }, live.map(addr)) : null,
       groups.length
         ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_group' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
-        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/groups/' + b.id, i18n: 'wirebiz.make_group' })),
+        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/contacts/groups', i18n: 'wirebiz.make_group' })),
       dead.length ? h('details', { class: 'wireoff' }, h('summary', { text: t('wirebiz.switched_off_n', { count: dead.length }) }),
         h('ul', { class: 'plain wireaddrs' }, dead.map(a => h('li', { class: 'off' }, h('code', { class: 'wireaddr', text: a.address }),
           h('span', { class: 'hint', text: t('wirebiz.group_is', { group: a.group || '?' }) }))))) : null,

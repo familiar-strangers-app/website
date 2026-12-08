@@ -1,9 +1,9 @@
 # The waiting-list form (/join.html): the short version (7 Dec 2026). What it asks, what it sends, the thank-you.
-# The POST to Supabase is caught, never sent. Usage: python3 tools/join_check.py [width]  (needs the local server on :8791)
-from chrome import CHROME
+# The POST to Supabase is caught, never sent. Usage: python3 tools/join_check.py [width]  (needs the local server on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import json, os, sys
-BASE = 'http://localhost:%s/' % os.environ.get('PORT', '8791')
+BASE = ROOT + '/'
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 fails = []
 def check(name, ok, detail=''):

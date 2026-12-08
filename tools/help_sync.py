@@ -19,10 +19,10 @@ ARTICLES = [
     ('Your network and search', 'meeting', 5, '#/network', ('Open your network', 'ネットワークを開く', 'Abrir tu red'), False),
     ('Events and your event log', 'events', 1, '#/events', ('Open events', 'イベントを開く', 'Abrir eventos'), False),
     ('RSVPs, series and regulars', 'events', 2, '#/events', ('Open events', 'イベントを開く', 'Abrir eventos'), False),
-    ('Running events', 'events', 3, '#/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
+    ('Running events', 'events', 3, '#/contacts/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
     ('Your profile', 'you', 1, '#/profile/edit', ('Edit your profile', 'プロフィールを編集', 'Editar tu perfil'), False),
     ('Settings and your account', 'you', 2, '#/settings', ('Open Settings', '設定を開く', 'Abrir Ajustes'), False),
-    ('Businesses and offices', 'you', 3, '#/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
+    ('Businesses and offices', 'you', 3, '#/contacts/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
     ('Privacy, who sees what', 'trust', 1, '#/settings', ('Open Settings', '設定を開く', 'Abrir Ajustes'), True),
     ('Troubleshooting and questions', 'trust', 2, None, None, False),
 ]

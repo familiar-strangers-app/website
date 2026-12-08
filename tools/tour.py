@@ -1,6 +1,6 @@
 # Screenshots of the main screens against the stub, for design review (not a test).
 # python3 tools/tour.py [width] [outdir] [routes…]
-from chrome import CHROME
+from chrome import CHROME, BASE
 import json, sys, os
 from playwright.sync_api import sync_playwright
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -16,7 +16,7 @@ mock['rpc']['my_contacts_page'] = {'items': [{'id': '00000000-0000-4000-8000-000
 mock['tables']['conversation_links'][0]['pinned_at'] = '2026-11-21T00:00:00Z'
 mock['tables']['conversations'].append({'id': 'c2', 'owner': 'u1', 'happened_on': '2026-12-02', 'event_id': None, 'log_event_id': None, 'body': 'Coffee at Kokako. Wants an intro to the Loop team.', 'created_at': '2026-12-02'})
 mock['tables']['conversation_links'].append({'conversation_id': 'c2', 'kind': 'member', 'target': '00000000-0000-4000-8000-000000000002'})
-routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'groups', 'following', 'network', 'businesses', 'b/disco', 'events',
+routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'contacts/groups', 'following', 'network', 'contacts/businesses', 'b/disco', 'events',
   'event/00000000-0000-4000-8000-0000000000e1', 'boards', 'boards/' + bns['BD'], 'post/' + bns['P1'], 'boards/' + bns['BD'] + '/new', 'boards/library', 'notes', 'search/modular', 'settings', 'admin']
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -28,13 +28,13 @@ with sync_playwright() as p:
     ctx.route('https://unpkg.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append((pg.url.split('#')[-1], str(e), (e.stack or '')[:300]))); pg.on('dialog', lambda d: d.dismiss())
     for r in routes:
-        pg.goto('http://localhost:8791/app/#/' + r); pg.wait_for_timeout(1100)
+        pg.goto(BASE + '/app/#/' + r); pg.wait_for_timeout(1100)
         wide = pg.evaluate('document.documentElement.scrollWidth')
         name = r.replace('/', '_')[:40]
         pg.screenshot(path=f'{OUT}/{W}_{name}.png', full_page=True)
         print(r, '| width', wide)
     if W < 600:
-        pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(900)
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
         pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(400)
         pg.screenshot(path=f'{OUT}/{W}_menu.png')
     print('errors:', errs)

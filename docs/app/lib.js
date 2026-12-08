@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261208120848';
+import { t } from './i18n.js?v=20261209084801';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -50,11 +50,31 @@ export function withCounter(input) {
   return out;
 }
 
+// A hint that sits below its field and is read out with it (aria-describedby).
+// Hints always go below, so two fields side by side keep their inputs level.
+// Pass the field's label text when the hint sits inside the <label>, so the hint is read
+// once as the description and not again as part of the field's name.
+let hintSeq = 0;
+export function hintFor(control, hintKey, labelText, tag = 'span') {
+  const id = 'fh' + (++hintSeq);
+  if (control && control.setAttribute) {
+    control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
+    if (labelText && !control.hasAttribute('aria-labelledby')) {
+      if (!labelText.id) labelText.id = id + 'l';
+      control.setAttribute('aria-labelledby', labelText.id);
+    }
+  }
+  return h(tag, { class: 'hint', id, i18n: hintKey });
+}
+
+// One labelled field: label, then the control, then its counter and hint.
 export function field(labelKey, input, hintKey) {
   const inner = input.tagName ? input : null;
-  const target = inner && ['INPUT', 'TEXTAREA'].includes(inner.tagName) ? inner : (inner && inner.querySelector('input'));
-  return h('label', { class: 'f' }, h('span', { i18n: labelKey }),
-    hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null, input, target ? withCounter(target) : null);
+  const control = inner && (['INPUT', 'TEXTAREA', 'SELECT'].includes(inner.tagName) ? inner : inner.querySelector('input, textarea, select'));
+  const counted = inner && (['INPUT', 'TEXTAREA'].includes(inner.tagName) ? inner : inner.querySelector('input'));
+  const label = h('span', { i18n: labelKey });
+  return h('label', { class: 'f' }, label,
+    input, counted ? withCounter(counted) : null, hintKey ? hintFor(control, hintKey, label) : null);
 }
 
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];
@@ -154,6 +174,49 @@ export function icon(name, size) {
 // Back sits top left and names where it goes ("← Contacts").
 export function backLink(href, label) {
   return h('a', { class: 'backlink', href }, icon('back', 18), h('span', { text: label }));
+}
+// An app dialog, never a browser pop-up: a title, what goes inside, OK and Cancel. `submit` runs on OK and returns
+// true to close, or an i18n key to show in the dialog and stay open. A second OK while one is running does nothing,
+// and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before; after OK, or
+// if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
+// For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
+// showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
+// OK is running).
+let dlgSeq = 0;
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened }) {
+  const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
+  return new Promise(done => {
+    let okd = false, busy = false;
+    const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+    const say = key => { msg.textContent = key ? t(key) : ''; msg.hidden = !key; };
+    const okBtn = h('button', { type: 'submit', class: 'btn small ' + (danger ? 'danger' : 'pink'), text: ok });
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (busy) return;
+      busy = true; okBtn.setAttribute('aria-busy', 'true'); msg.hidden = true;
+      let r;
+      try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
+      busy = false; okBtn.removeAttribute('aria-busy');
+      if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
+    } }, h('h2', { id, text: title }), body, msg,
+      h('div', { class: 'btns' }, okBtn, ...(buttons || []), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } })));
+    const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
+    // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
+    // second Escape even when the first was refused
+    dlg.addEventListener('keydown', e => { if (busy && e.key === 'Escape') e.preventDefault(); });
+    dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
+    dlg.addEventListener('close', () => {
+      dlg.remove();
+      const to = typeof returnTo === 'function' ? returnTo() : returnTo;   // after OK, returnTo (the opener may be redrawn away)
+      const back = okd && to ? to : opener && opener.isConnected && !opener.disabled ? opener : to;
+      if (back && back.focus) back.focus();
+      done(okd);
+    });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    ([...dlg.querySelectorAll('input:not([type=hidden]),select,textarea')].find(el => el.getClientRects().length) || okBtn).focus();
+    if (opened) opened({ ok: okBtn, say, busy: () => busy });
+  });
 }
 // Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go
 // when the menu leaves the page. close() is called with no arguments.

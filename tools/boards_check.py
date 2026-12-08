@@ -1,8 +1,8 @@
 # Member roles and boards v1 (roadmap steps 3 and 4): the boards list (invites, ask to join, digest switch),
 # a board, a thread (answer, found this useful, report, reply with the board-only @ picker), a new post with
 # the four kinds, the moderator's page, notes for you with the menu count, the admin roles page, and
-# "Invite to a board" on the Groups page.
-from chrome import CHROME
+# "Invite to a board" on a group's page.
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -83,7 +83,7 @@ with sync_playwright() as p:
         pg.locator(scope + ' > .replytools .moremenu > summary').click(); pg.wait_for_timeout(150)
         pg.locator(scope + ' > .replytools [role=menuitem]', has_text=text).click()
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
-    url = 'http://localhost:8791/app/#/'
+    url = BASE + '/app/#/'
 
     # 1. the boards list
     c, pg = ctx_for(mock())
@@ -114,6 +114,9 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('board shows its posts and the rights note', 'Who has the publishing on Marea?' in txt and 'not legal advice' in txt and 'Answered' in txt, txt[:500])
     check('no moderate button for a member', pg.locator('a[href="#/boards/' + BD + '/mod"]').count() == 0)
+    pg.locator('.actions .moremenu > summary').click(); pg.wait_for_timeout(150)
+    check('no Moderator tools in the menu for a member', pg.locator('.actions [role=menuitem]', has_text='Moderator tools').count() == 0, pg.locator('.actions .menu-pop').inner_text())
+    pg.keyboard.press('Escape')
     pg.locator('.chiprow a', has_text='Briefs').click(); pg.wait_for_timeout(800)
     check('kind tabs filter', rpcs(pg, 'board_posts_page')[-1].get('p_kind') == 'brief', rpcs(pg, 'board_posts_page')[-1])
     c.close()
@@ -168,8 +171,13 @@ with sync_playwright() as p:
     # 5. the moderator's page: requests, reports, invite a group; members and moderators
     c, pg = ctx_for(mock())
     pg.goto(url + 'boards/' + BD); pg.wait_for_timeout(1100)
-    check('moderators see Moderate with a count', pg.locator('a[href="#/boards/' + BD + '/mod"] .count').count() == 1)
-    pg.goto(url + 'boards/' + BD + '/mod'); pg.wait_for_timeout(1300)
+    rev = pg.locator('.actions > a.btn[href="#/boards/' + BD + '/mod"]')
+    check('with 2 waiting, a button says 2 to review', rev.count() == 1 and rev.inner_text().strip() == '2 to review', rev.all_inner_texts())
+    pg.locator('.actions .moremenu > summary').click(); pg.wait_for_timeout(150)
+    check('Moderator tools is in the menu', pg.locator('.actions a[role=menuitem][href="#/boards/' + BD + '/mod"]', has_text='Moderator tools').count() == 1)
+    pg.keyboard.press('Escape')
+    rev.click(); pg.wait_for_timeout(1300)
+    check('the review button opens the moderation screen', pg.url.endswith('#/boards/' + BD + '/mod') and pg.locator('h1', has_text='Moderating').count() == 1, pg.url)
     txt = pg.locator('main').inner_text()
     check('shows who asked, with their note', 'Cat Lee' in txt and 'I clear sync for TV' in txt, txt[:500])
     check('requests ask the paged reader for waiting ones', (rpcs(pg, 'board_requests_page') or [{}])[0] == {'p_board': BD, 'p_status': 'waiting', 'p_q': None, 'p_sort': 'created_at', 'p_dir': 'desc', 'p_limit': 50, 'p_offset': 0},
@@ -213,6 +221,18 @@ with sync_playwright() as p:
     check('belongs to a business', len(sb_) == 1 and sb_[0]['p_business'] == BIZ, sb_)
     c.close()
 
+    # 5b. the review button: none with nothing waiting, "1 to review" for one; Moderator tools stays in the menu
+    for waiting, want in [(0, None), (1, '1 to review')]:
+        bv = dict(mock()['rpc']['board_view'], requests=waiting, reports=0)
+        c, pg = ctx_for(mock(rpc={'board_view': bv}))
+        pg.goto(url + 'boards/' + BD); pg.wait_for_timeout(1100)
+        rev = pg.locator('.actions > a.btn[href="#/boards/' + BD + '/mod"]')
+        if want: check('one waiting says 1 to review', rev.count() == 1 and rev.inner_text().strip() == want, rev.all_inner_texts())
+        else: check('nothing waiting: no moderation button among the main buttons', rev.count() == 0 and pg.locator('.actions > .btn').count() == 1, pg.locator('.actions').inner_text())
+        pg.locator('.actions .moremenu > summary').click(); pg.wait_for_timeout(150)
+        check(f'Moderator tools is in the menu ({waiting} waiting)', pg.locator('.actions a[role=menuitem][href="#/boards/' + BD + '/mod"]', has_text='Moderator tools').count() == 1)
+        c.close()
+
     # 6. notes for you: listed, linked, marked seen and the count cleared
     c, pg = ctx_for(mock())
     pg.goto(url + 'notes'); pg.wait_for_timeout(1300)
@@ -235,18 +255,24 @@ with sync_playwright() as p:
     check('members can\'t open the roles page', not rpcs(pg, 'admin_member_roles') and pg.url.endswith('#/profile'), pg.url)
     c.close()
 
-    # 8. Groups page: invite to a board, for moderators only
-    c, pg = ctx_for(mock())
-    pg.goto(url + 'groups'); pg.wait_for_timeout(1400)
-    pg.locator('.selall').check(); pg.wait_for_timeout(200)
-    pg.locator('.selrow button', has_text='Invite to a board').click(); pg.wait_for_timeout(300)
-    pg.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(800)
+    # 8. A group's page (ticket 07): invite to a board, for moderators only
+    def with_group(m):
+        m['tables']['profiles'] = m['tables']['profiles'] + [{'id':'u2','handle':'ana','first_name':'Ana','last_name':'Ruiz','roles':'Music supervisor','city':'Auckland','avatar_path':None}]
+        m['tables']['groups'] = [{'id':G1,'owner':'u1','business_id':None,'name':'Rights people'}]
+        m['tables']['group_members'] = [{'group_id':G1,'profile_id':'u2','offline_id':None}]
+        return m
+    c, pg = ctx_for(with_group(mock()))
+    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.appdialog button', has_text='Send invites').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'board_invite')
-    check('invite the selection to a board', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] == ['u2'] and inv[0]['p_group'] is None, inv)
+    check('invite the whole group to a board, through the group', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_group'] == G1, inv)
     c.close()
-    c, pg = ctx_for(mock(mod=False))
-    pg.goto(url + 'groups'); pg.wait_for_timeout(1400)
-    check('no board invite for non-moderators', pg.locator('.selrow button', has_text='Invite to a board').count() == 0)
+    c, pg = ctx_for(with_group(mock(mod=False)))
+    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    check('no board invite for non-moderators', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="takeout"]').count() == 1)
     c.close()
 
     # 9. Tim's additions: tags and privacy, pins, bells, favourites, replies to replies, person bell, library, folded notes

@@ -8,7 +8,7 @@
 #  - the side panel (a sheet on a phone) with the details; menus close on an outside tap and on Escape
 #  - no sideways scrolling; a staff admin sees the same list
 # python3 tools/admintables_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -44,7 +44,7 @@ def open_page(b, m, hsh, ctx=None):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section', timeout=8000)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000)
     pg.wait_for_selector('.dt [data-id], .dt-empty', timeout=5000); pg.wait_for_timeout(300)
     return ctx, pg, pe
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
@@ -200,7 +200,7 @@ with sync_playwright() as p:
     ctx.add_init_script('window.__MOCK=' + json.dumps(m))
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
-    pg = ctx.new_page(); pg.goto('http://localhost:8791/app/#/admin'); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(600)
+    pg = ctx.new_page(); pg.goto(BASE + '/app/#/admin'); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(600)
     check('not admin: no join list asked for', rpcs(pg, 'admin_signups_page') == [] and pg.locator('.dt').count() == 0)
     ctx.close()
     b.close()

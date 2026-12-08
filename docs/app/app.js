@@ -1,21 +1,21 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261208120848';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261208120848';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261208120848';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261208120848';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog } from './lib.js?v=20261209084801';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261209084801';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261209084801';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261209084801';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261208120848';
-import { placePicker } from './places.js?v=20261208120848';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261208120848';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261208120848';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261208120848';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, boardLibraryView } from './boards.js?v=20261208120848';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261208120848';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261208120848';
-import { businessWireSection } from './wire_biz.js?v=20261208120848';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261208120848';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261208120848';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261208120848';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261208120848';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261209084801';
+import { placePicker } from './places.js?v=20261209084801';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261209084801';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261209084801';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261209084801';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261209084801';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261209084801';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261209084801';
+import { businessWireSection } from './wire_biz.js?v=20261209084801';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261209084801';
+import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261209084801';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209084801';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209084801';
 
 const app = document.getElementById('app');
 let session = null;
@@ -67,10 +67,11 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 
 // Left-hand navigation, like Notion: always there on a big screen, slides out on a phone.
 // Grouped: You, Your network, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec;
-// Your network: Contacts, Groups, Businesses, 7 Dec). Network and Following left the menu; their pages light up Contacts.
+// Your network: one item, Contacts, 8 Dec; Groups and Businesses are its views). Every page about your contacts, groups
+// and businesses lights up Contacts.
 function sidebar() {
   const r = route()[0];
-  const section = { b: 'businesses', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const section = { b: 'contacts', groups: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
     icon(ic, 18), h('span', { i18n: key }),
     count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
@@ -84,7 +85,7 @@ function sidebar() {
       icon('search', 16), q),
     adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
       ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
-      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.groups', 'groups', 'groups'), item('nav.businesses', 'businesses', 'business')),
+      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts')),
       ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
       item('nav.help', 'help', 'help', 0, ' small'),
@@ -97,7 +98,9 @@ function sidebar() {
 }
 
 // Edit screens: once something changes, Save and Cancel stay pinned at the top,
-// and leaving without saving asks first.
+// and leaving without saving asks first. A form fires 'saved' once its save has gone
+// through, so a slow save never counts as unsaved; page() drops the guard of the screen
+// it replaces, so a screen shown without a hash change can't inherit it.
 let leaveGuard = null;
 function editBar(form, cancel) {
   let dirty = false, saving = false;
@@ -111,12 +114,14 @@ function editBar(form, cancel) {
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
   form.addEventListener('submit', () => { saving = true; setTimeout(() => { saving = false; }, 8000); }, true);
+  form.addEventListener('saved', () => { dirty = false; bar.hidden = true; });
   leaveGuard = () => dirty && !saving;
   return bar;
 }
 
 function page(...kids) {
   closeDrawer();
+  leaveGuard = null;
   if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   const bar = h('div', { class: 'mbar' },
     h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
@@ -353,6 +358,7 @@ function profileView(first) {
       birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
     btn.disabled = false;
     if (e2) return fail(e2);
+    form.dispatchEvent(new Event('saved'));
     await loadMe();
     if (first) { startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
     flash(t('common.saved'));
@@ -369,7 +375,7 @@ function profileView(first) {
     h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
     field('profile.roles', f.roles, 'profile.roles_hint'),
     field('profile.linkedin', f.linkedin),
-    h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_day' }), bDay), h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_month' }), bMonth)), h('p', { class: 'hint', i18n: 'profile.birthday_hint' })),
+    h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_day' }), bDay), h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_month' }), bMonth)), (hint => (bMonth.setAttribute('aria-describedby', hint.id), hint))(hintFor(bDay, 'profile.birthday_hint', null, 'p'))),
     workBox,
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
@@ -613,21 +619,77 @@ async function workEmailsEditor() {
   const bizs = bizList || [];
   const byId = Object.fromEntries(bizs.map(b => [b.id, b]));
   const listId = 'bizlist';
+  const dl = h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name })));
+  const known = name => bizs.find(b => b.name.toLowerCase() === name.toLowerCase());
+  // A new business page, with a free handle made from its name; you become its admin.
+  // One make per name at a time: Save and "Make the page" share the same pending insert.
+  const making = {};
+  const unanswered = {};
+  const makeBusiness = (name, uid) => {
+    const key = name.toLowerCase();
+    if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
+    return making[key];
+  };
+  const makeOne = async (name, uid) => {
+    const key = name.toLowerCase();
+    let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+    if (base.length < 2) base = 'business';
+    let handle = base, n = 1, made = null;
+    while (!made && n < 30) {
+      const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
+      if (!error) made = data;
+      else if (error.code === '23505') {
+        // Taken. Only if an earlier try of ours for this name failed without an answer (so it may
+        // have gone through) do we use the page of this very name; otherwise it's someone else's
+        // business that happens to share the name, and ours gets the next handle.
+        const { data: same } = unanswered[key] ? await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle() : { data: null };
+        if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
+      } else { unanswered[key] = true; throw error; }
+    }
+    if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
+    return made;
+  };
   const wrap = h('div', { class: 'workrows' });
   const addRow = r => {
     r = r || {};
     const email = h('input', { type: 'email', maxlength: 200, value: r.email || '', placeholder: 'you@company.com' });
     const biz = h('input', { maxlength: 120, list: listId, autocomplete: 'off', value: r.business_id && byId[r.business_id] ? byId[r.business_id].name : '', placeholder: t('work.business_ph') });
     const title = h('input', { maxlength: 120, value: r.title || '', placeholder: t('work.title_ph') });
+    // A name that isn't listed: offer to make its page right here, so you stay on the edit screen
+    // with everything you've typed. (In first-time setup there's no profile to own it yet, so the
+    // page is made when you save, as before.)
+    // The offer's text is updated in place and the name read at click time, so a click that
+    // also ends an edit of the name (blur fires 'change') still lands on the same button.
+    const offerText = h('p', { class: 'hint' });
+    const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
+      const name = biz.value.trim();
+      if (!me || !name) return;
+      btn.disabled = true;
+      try {
+        const made = await makeBusiness(name, me.id);
+        btn.disabled = false;
+        if (!made) return fail(new Error('no free handle for ' + name));
+        showOffer(); flash(t('work.created', { name: made.name }), 'ok');
+      } catch (x) { btn.disabled = false; fail(x); }
+    } });
+    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, btn);
+    const showOffer = () => {
+      const name = biz.value.trim();
+      if (!me || !name || known(name)) { offer.hidden = true; return; }
+      offerText.textContent = t('work.create_confirm', { name });
+      offer.hidden = false;
+    };
+    biz.addEventListener('change', showOffer);
     const row = h('div', { class: 'workrow' }, field('work.email', email),
       h('div', { class: 'row' }, field('work.business', biz, 'work.business_hint'), field('work.title', title)),
+      offer,
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
     row.read = () => ({ id: r.id, email: email.value.trim(), title: title.value.trim() || null, bizName: biz.value.trim() });
     wrap.append(row);
   };
   (rows || []).forEach(addRow);
   const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name }))), wrap,
+    dl, wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
   el.save = async uid => {
@@ -635,17 +697,13 @@ async function workEmailsEditor() {
     for (const [i, w] of want.entries()) {
       let business_id = null;
       if (w.bizName) {
-        const found = bizs.find(b => b.name.toLowerCase() === w.bizName.toLowerCase());
+        const pending = making[w.bizName.toLowerCase()];
+        if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
+        const found = known(w.bizName);
         if (found) business_id = found.id;
         else if (confirm(t('work.create_confirm', { name: w.bizName }))) {
-          let base = w.bizName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-          if (base.length < 2) base = 'business';
-          let handle = base, n = 1, made = null;
-          while (!made && n < 30) {
-            const { data, error } = await sb.from('businesses').insert({ name: w.bizName, handle, created_by: uid }).select('id,name,handle').single();
-            if (!error) made = data; else if (error.code === '23505') handle = base + '_' + (++n); else throw error;
-          }
-          if (made) { bizs.push(made); business_id = made.id; }
+          const made = await makeBusiness(w.bizName, uid);
+          if (made) business_id = made.id;
         }
       }
       const rec = { email: w.email, title: w.title, business_id, position: i };
@@ -989,25 +1047,28 @@ async function memberView(x) {
     justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
 }
 
-// ---------- groups (roadmap step 2) ----------
-// Filter the people you already have a link to, select all results, add them to a group, invite a group to an event.
+// ---------- inviting to events (roadmap step 2) ----------
 // A business's groups are shared with its admins and team. Personal groups are yours alone.
 // Nobody found through general search can go in a group: the database only offers people linked to you or the business.
 const INVITE_MSG = () => t('groups.invite_default');
 
 // Events you can invite people to: upcoming, that you host or organize, or run by a business you admin.
+// null if it couldn't be checked (never the same as "no events").
 async function invitableEvents(bizId) {
   const from = new Date().toISOString();
   const COLS = 'id,title,translations,starts_at,timezone,business_id,host_id,cancelled';
-  const [{ data: orgs }, { data: teams }] = await Promise.all([
+  const [r1, r2] = await Promise.all([
     sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
     sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
-  const orgIds = (orgs || []).map(o => o.event_id);
-  const adminBiz = (teams || []).filter(x => x.role === 'admin').map(x => x.business_id);
-  const [{ data: a }, { data: b }, { data: c }] = await Promise.all([
+  if (r1.error || r2.error) { console.error(r1.error || r2.error); return null; }
+  const orgIds = (r1.data || []).map(o => o.event_id);
+  const adminBiz = (r2.data || []).filter(x => x.role === 'admin').map(x => x.business_id);
+  const got = await Promise.all([
     sb.from('events').select(COLS).gte('starts_at', from).eq('host_id', me.id).order('starts_at'),
     orgIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', orgIds).order('starts_at') : { data: [] },
     adminBiz.length ? sb.from('events').select(COLS).gte('starts_at', from).in('business_id', adminBiz).order('starts_at') : { data: [] }]);
+  if (got.some(r => r.error)) { console.error(got.find(r => r.error).error); return null; }
+  const [{ data: a }, { data: b }, { data: c }] = got;
   const seen = new Set();
   return [...(a || []), ...(b || []), ...(c || [])].filter(e => !e.cancelled && e.starts_at >= from && !seen.has(e.id) && seen.add(e.id))
     .filter(e => bizId === undefined || (bizId ? e.business_id === bizId : true))
@@ -1040,217 +1101,6 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     pick ? (events.length ? field('groups.invite_which', pick) : h('p', { class: 'hint', i18n: 'groups.invite_no_events' })) : null,
     field('groups.invite_message', msg, 'groups.invite_message_hint'),
     note, h('div', { class: 'btns' }, send));
-}
-
-async function groupsView(bizArg) {
-  page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: teams } = await sb.from('business_members').select('business_id,role').eq('profile_id', me.id);
-  const bizIds = (teams || []).map(x => x.business_id);
-  const { data: bizs } = bizIds.length ? await sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] };
-  const biz = (bizs || []).find(b => b.id === bizArg) || null;
-  const bizId = biz ? biz.id : null;
-  const [{ data: groups, error }, { data: tagNames }, { data: pastEvs }] = await Promise.all([
-    sb.rpc('my_groups', { p_business: bizId }),
-    sb.rpc('my_contact_tag_names'),
-    (bizId ? sb.from('events').select('id,title,translations,starts_at,timezone').eq('business_id', bizId)
-           : sb.from('events').select('id,title,translations,starts_at,timezone').eq('host_id', me.id))
-      .lt('starts_at', new Date().toISOString()).order('starts_at', { ascending: false }).limit(60)]);
-  if (error) return fail(error);
-  const groupList = groups || [];
-  let current = null;            // the group being looked at, or null for everyone you could add
-  const sel = new Set(); let allMode = false, total = 0, cursor = null, seq = 0, shown = [];
-  const filt = { q: '', role: '', city: '', event: '', tags: new Set(), ctags: new Set() };
-
-  // Filters
-  const q = h('input', { type: 'search', maxlength: 120, placeholder: t('groups.search_ph'), 'aria-label': t('groups.search') });
-  const role = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.role'), 'aria-label': t('groups.role') });
-  const city = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.city'), 'aria-label': t('groups.city') });
-  const cameTo = h('select', { 'aria-label': t('groups.came_to') }, h('option', { value: '', i18n: 'groups.came_to_any' }),
-    (pastEvs || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
-  const chips = h('div', { class: 'chips' });
-  const drawChips = () => {
-    const interests = [...new Set(shown.flatMap(p => p.interests || []))].sort();
-    const chip = (set, name, cls) => h('button', { type: 'button', class: 'chip ' + cls + (set.has(name) ? ' on' : ''), 'aria-pressed': String(set.has(name)), text: name,
-      onclick: () => { set.has(name) ? set.delete(name) : set.add(name); load(true); } });
-    chips.replaceChildren(
-      (tagNames || []).length ? h('span', { class: 'hint', i18n: 'groups.your_tags' }) : null, ...(tagNames || []).map(n => chip(filt.ctags, n, 'mine')),
-      interests.length || filt.tags.size ? h('span', { class: 'hint', i18n: 'groups.their_tags' }) : null,
-      ...[...new Set([...interests, ...filt.tags])].map(n => chip(filt.tags, n, 'theirs')));
-  };
-  let timer = null;
-  const changed = () => { clearTimeout(timer); timer = setTimeout(() => load(true), 300); };
-  [q, role, city].forEach(i => i.addEventListener('input', changed)); cameTo.addEventListener('change', () => load(true));
-  const args = extra => Object.assign({ p_business: bizId, q: filt.q || null, p_role: filt.role || null, p_city: filt.city || null, p_event: filt.event || null,
-    p_tags: filt.tags.size ? [...filt.tags] : null, p_contact_tags: filt.ctags.size ? [...filt.ctags] : null }, extra || {});
-
-  // Results
-  const list = h('ul', { class: 'plain grouplist' });
-  const countLine = h('p', { class: 'hint' });
-  const more = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: () => load(false) });
-  const allBox = h('input', { type: 'checkbox', class: 'selall' });
-  const selLabel = h('span');
-  const selBar = h('div', { class: 'selbar' });
-  const actions = h('div', { class: 'btns' });
-  const below = h('div');
-  const drawSel = () => {
-    const n = allMode ? total : sel.size;
-    allBox.checked = allMode; allBox.indeterminate = !allMode && sel.size > 0;
-    selLabel.textContent = n ? t('groups.n_of_m', { n, m: total }) : t('groups.select_all_n', { count: total });
-    selBar.classList.toggle('on', n > 0);
-    actions.hidden = !n;   // the bulk bar shows once someone is picked
-    actions.querySelectorAll('button,select').forEach(b => { if (!b.dataset.always) b.disabled = !n; });
-    list.querySelectorAll('input[data-id]').forEach(b => { b.checked = allMode || sel.has(b.dataset.id); });
-  };
-  allBox.onchange = () => { allMode = allBox.checked; sel.clear(); drawSel(); };
-  // A row: members (connected, or on the app) and your own contacts who aren't on the app. Invites reach those by
-  // email only, so a contact with no address says so.
-  const row = p => {
-    const off = p.kind === 'not_on_app', name = off ? (p.name || '—') : fullName(p);
-    const box = h('input', { type: 'checkbox', 'data-id': p.id, 'aria-label': t('groups.select_person', { name }), checked: allMode || sel.has(p.id),
-      onchange: () => {
-        if (allMode) { allMode = false; shown.forEach(x => sel.add(x.id)); }
-        box.checked ? sel.add(p.id) : sel.delete(p.id); drawSel(); } });
-    const tags = [...(p.contact_tags || []).map(x => h('span', { class: 'pill' }, x, h('span', { class: 'yours', text: ' · ' + t('groups.yours') }))), ...(p.interests || []).slice(0, 4).map(x => h('span', { class: 'pill', text: x }))];
-    return h('li', { class: 'contact withpic grow', 'data-kind': p.kind || null }, box, avatar(off ? { name: p.name } : p), h('div', {},
-      h('a', { href: off ? '#/person/' + p.id : '#/m/' + p.handle }, h('strong', { text: name })),
-      p.kind ? kindCell(p.kind) : null,
-      h('div', { class: 'hint', text: [p.roles, off ? p.company : p.city].filter(Boolean).join(' · ') }),
-      off ? h('div', { class: 'hint invitehow' + (p.has_email ? '' : ' warn'), i18n: p.has_email ? 'groups.email_only' : 'groups.no_email' }) : null,
-      tags.length ? h('div', {}, ...tags) : null,
-      (p.groups || []).length ? h('div', { class: 'hint', text: t('groups.in_groups', { names: p.groups.map(g => g.name).join(', ') }) }) : null));
-  };
-  const load = async reset => {
-    filt.q = q.value.trim(); filt.role = role.value.trim(); filt.city = city.value.trim(); filt.event = cameTo.value;
-    const my = ++seq; more.disabled = true;
-    const a = args({ p_group: current ? current.id : null, after_name: reset ? null : cursor.name, after_id: reset ? null : cursor.id, lim: 50 });
-    let { data, error } = await sb.rpc('group_candidates', a);
-    if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data, error } = await sb.rpc('group_candidates', a)); }
-    if (my !== seq) return;
-    more.disabled = false;
-    if (error) return fail(error);
-    if (reset) { list.replaceChildren(); shown = []; sel.clear(); allMode = false; total = data.total || 0;
-      countLine.textContent = t(current ? 'groups.count_in_group' : 'groups.count', { count: total });
-      if (!data.items.length) list.append(h('li', { class: 'typed', i18n: current ? 'groups.group_empty' : 'groups.none_match' })); }
-    shown.push(...data.items);
-    list.append(...data.items.map(row));
-    cursor = data.more ? { name: data.next_name, id: data.next_id } : null;
-    more.hidden = !data.more;
-    drawChips(); drawSel();
-  };
-  // Every id the current filters match, for actions on "select all" (paged so a big list still works)
-  const allIds = async () => {
-    if (!allMode) return [...sel];
-    const out = []; let c = null;
-    for (let i = 0; i < 20; i++) {
-      const { data, error } = await sb.rpc('group_candidates', args({ p_group: current ? current.id : null, after_name: c && c.name, after_id: c && c.id, lim: 200 }));
-      if (error) { fail(error); return out; }
-      out.push(...data.items.map(x => x.id));
-      if (!data.more) break; c = { name: data.next_name, id: data.next_id };
-    }
-    return out;
-  };
-
-  // Actions on the selection
-  const target = h('select', { 'aria-label': t('groups.add_to') },
-    groupList.filter(g => !current || g.id !== current.id).map(g => h('option', { value: g.id, text: g.name })),
-    h('option', { value: '__new', i18n: 'groups.new_group_option' }));
-  const newName = h('input', { type: 'text', maxlength: 80, placeholder: t('groups.new_name'), 'aria-label': t('groups.new_name'), hidden: groupList.length > 0 });
-  target.onchange = () => { newName.hidden = target.value !== '__new'; if (!newName.hidden) newName.focus(); };
-  if (!groupList.length) target.value = '__new';
-  const add = h('button', { type: 'button', class: 'btn small pink', i18n: 'groups.add', onclick: async () => {
-    add.disabled = true;
-    let gid = target.value;
-    if (gid === '__new') {
-      if (!newName.value.trim()) { add.disabled = false; newName.hidden = false; newName.focus(); return flash(t('groups.name_first'), 'bad'); }
-      const { data, error } = await sb.rpc('group_save', { p_id: null, p_name: newName.value.trim(), p_business: bizId });
-      if (error) { add.disabled = false; return fail(error); }
-      gid = data; track('group_new');
-    }
-    const filtered = () => { const a = Object.assign({ p_group: gid }, args()); delete a.p_business; return a; };   // the group already says whose it is
-    const { data: n, error } = allMode && !current
-      ? await sb.rpc('group_add_filtered', filtered())
-      : await sb.rpc('group_add', { p_group: gid, p_ids: await allIds() });
-    add.disabled = false;
-    if (error) return fail(error);
-    track('group_add', String(n || 0)); flash(t('groups.added_n', { count: n || 0 }), 'ok');
-    groupsView(bizArg);
-  } });
-  const remove = h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.remove', onclick: async () => {
-    const ids = await allIds(); if (!ids.length) return;
-    if (!confirm(t('groups.remove_confirm', { count: ids.length, name: current.name }))) return;
-    const { error } = await sb.rpc('group_remove', { p_group: current.id, p_ids: ids });
-    if (error) return fail(error); track('group_remove', String(ids.length)); openGroup(current.id, true);
-  } });
-  const inviteBtn = h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.invite', onclick: async () => {
-    below.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
-    const events = await invitableEvents(bizId === null ? undefined : bizId);
-    const whole = current && allMode && !filt.q && !filt.role && !filt.city && !filt.event && !filt.tags.size && !filt.ctags.size;
-    below.replaceChildren(invitePanel({ events, groupId: whole ? current.id : null, ids: whole ? null : allIds,
-      label: whole ? t('groups.invite_group', { name: current.name }) : t('groups.invite_selected'), onSent: () => below.replaceChildren() }));
-    below.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } });
-  // Moderators: invite the selection, or the whole group, to a board they moderate. They have to accept.
-  const modBoards = await boardsIModerate();
-  const boardBtn = modBoards.length ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'groups.to_board', onclick: async () => {
-    const whole = current && allMode && !filt.q && !filt.role && !filt.city && !filt.event && !filt.tags.size && !filt.ctags.size;
-    const which = h('select', { 'aria-label': t('groups.to_board_which') }, modBoards.map(b => h('option', { value: b.id, text: b.name })));
-    const send = h('button', { type: 'button', class: 'btn small pink', i18n: 'boards.invite_send', onclick: async () => {
-      send.disabled = true;
-      const args = whole ? { p_board: which.value, p_ids: null, p_group: current.id, p_as_moderator: false }
-                         : { p_board: which.value, p_ids: await allIds(), p_group: null, p_as_moderator: false };
-      const { data: n, error } = await sb.rpc('board_invite', args);
-      send.disabled = false;
-      if (error) return fail(error);
-      track('board_invite', whole ? 'group' : 'people'); flash(t('boards.invited_n', { count: n || 0 }), 'ok'); below.replaceChildren();
-    } });
-    below.replaceChildren(h('div', { class: 'card' }, h('h2', { text: whole ? t('groups.to_board_group', { name: current.name }) : t('groups.to_board_selected') }),
-      field('groups.to_board_which', which), h('p', { class: 'hint', i18n: 'groups.to_board_hint' }), h('div', { class: 'btns' }, send)));
-    below.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-  } }) : null;
-  const drawActions = () => { actions.replaceChildren(...[target, newName, add, inviteBtn, boardBtn, current ? remove : null].filter(Boolean)); drawSel(); };
-
-  // Groups down the side
-  const side = h('div', { class: 'groupside' });
-  const openGroup = (id, keepFilters) => {
-    current = groupList.find(g => g.id === id) || null;
-    if (!keepFilters) { q.value = ''; role.value = ''; city.value = ''; cameTo.value = ''; filt.tags.clear(); filt.ctags.clear(); }
-    drawSide(); drawActions(); load(true);
-  };
-  const drawSide = () => side.replaceChildren(...[
-    h('button', { type: 'button', class: 'grp' + (current ? '' : ' on'), onclick: () => openGroup(null) }, h('span', { i18n: 'groups.everyone' })),
-    ...groupList.map(g => h('button', { type: 'button', class: 'grp' + (current && current.id === g.id ? ' on' : ''), onclick: () => openGroup(g.id) },
-      h('span', { text: g.name }), h('span', { class: 'n', text: String(g.count) }))),
-    current ? h('div', { class: 'btns' },
-      h('button', { type: 'button', class: 'link', 'data-always': '1', i18n: 'groups.rename', onclick: async () => {
-        const name = prompt(t('groups.rename_prompt'), current.name); if (!name || !name.trim()) return;
-        const { error } = await sb.rpc('group_save', { p_id: current.id, p_name: name.trim(), p_business: bizId });
-        if (error) return fail(error); current.name = name.trim(); drawSide(); } }),
-      h('button', { type: 'button', class: 'link', 'data-always': '1', i18n: 'groups.delete', onclick: async () => {
-        if (!confirm(t('groups.delete_confirm', { name: current.name }))) return;
-        const { error } = await sb.rpc('group_drop', { p_id: current.id });
-        if (error) return fail(error); track('group_delete'); groupsView(bizArg); } })) : null].filter(Boolean));
-
-  const forSel = (bizs || []).length ? h('label', { class: 'f' }, h('span', { i18n: 'groups.for' }),
-    h('select', { onchange: e => { location.hash = '#/groups' + (e.target.value ? '/' + e.target.value : ''); } },
-      h('option', { value: '', selected: !bizId, i18n: 'groups.for_me' }),
-      (bizs || []).map(b => h('option', { value: b.id, selected: b.id === bizId, text: t('groups.for_biz', { name: b.name }) })))) : null;
-
-  page(h('section', { class: 'card pinned groups' },
-    pageHead('groups.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
-      const name = prompt(t('groups.new_name')); if (!name || !name.trim()) return;
-      const { error } = await sb.rpc('group_save', { p_id: null, p_name: name.trim(), p_business: bizId });
-      if (error) return fail(error); track('group_new'); flash(t('groups.created', { name: name.trim() }), 'ok'); groupsView(bizArg); } },
-      icon('plus', 16), h('span', { i18n: 'groups.new' }))),
-    h('p', { class: 'hint' }, t(bizId ? 'groups.intro_biz' : 'groups.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
-    forSel,
-    h('div', { class: 'groupcols' }, side, h('div', { class: 'groupmain' },
-      h('form', { class: 'search groupfilters', onsubmit: e => { e.preventDefault(); load(true); } },
-        h('div', { class: 'f grow' }, q), role, city, cameTo),
-      chips,
-      h('p', { class: 'hint', text: bizId ? t('groups.who_biz', { name: biz.name }) : t('groups.who_me') }),
-      h('div', { class: 'selrow' }, h('label', { class: 'ch' }, allBox, selLabel), actions),
-      countLine, list, more, below))));
-  drawSide(); drawActions(); await load(true);
 }
 
 // Invites waiting for you: who invited you, their message, the event. Never shows a group.
@@ -1319,7 +1169,7 @@ async function hostInvitesBlock(id, ev, biz) {
       chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
     h('h3', { class: 'label', i18n: 'invites.more' }),
     (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'groups.invite_a_group' }), pick) :
-      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/groups' + (ev.business_id ? '/' + ev.business_id : ''), i18n: 'groups.make_one' })),
+      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/contacts/groups', i18n: 'groups.make_one' })),
     box);
 }
 
@@ -2040,7 +1890,7 @@ async function contactDatesView(monthArg) {
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' },
     pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    viewSwitch('contacts', 'dates', [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']]),
+    contactsBar('dates'),
     h('p', { class: 'hint', i18n: 'dates.intro' }),
     h('h2', { i18n: 'dates.coming_up' }),
     upcoming.length ? h('ul', { class: 'plain' }, upcoming.map(x => row(x.mo, x.on))) : h('p', { class: 'hint', i18n: 'dates.none_soon' }),
@@ -2116,61 +1966,425 @@ async function rpcTry(fn, args) {
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
-// A small chooser for the selection bar: pick one from a list (a group, an event), with an optional "new" choice.
-function chooseOne(titleKey, options, okKey, extra) {
-  return new Promise(done => {
-    const sel = h('select', { 'aria-label': t(titleKey) }, options.map(([v, label]) => h('option', { value: v, text: label })),
-      extra ? h('option', { value: '__new', text: extra }) : null);
-    const dlg = h('dialog', { class: 'chooser' }, h('form', { method: 'dialog' },
-      h('h2', { i18n: titleKey }), sel,
-      h('div', { class: 'btns' }, h('button', { class: 'btn small', value: 'ok', i18n: okKey }), h('button', { class: 'btn small ghost', value: 'cancel', i18n: 'common.cancel' }))));
-    dlg.addEventListener('close', () => { const v = dlg.returnValue === 'ok' ? sel.value : null; dlg.remove(); done(v); });
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    sel.focus();
-  });
+// Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
+// business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
+// never, undefined if the database doesn't say yet). The one loader for the Groups table and Add to a group.
+// { groups, failed }: failed means some couldn't be loaded, or your businesses couldn't be checked (what did load is
+// still there), so it never looks like "no groups".
+async function loadGroups() {
+  const teams = await myTeamBusinesses();
+  const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...(teams || []).map(b => rpcTry('my_groups', { p_business: b.id }))]);
+  if (parts.some(r => r.error)) console.error(parts.filter(r => r.error).map(r => r.error));
+  const bizName = Object.fromEntries((teams || []).map(b => [b.id, b.name]));
+  const groups = parts.flatMap((r, i) => r.error ? [] : (r.data || []).map(g => {
+    const biz = g.business_id || (i ? teams[i - 1].id : null);
+    return { id: g.id, name: g.name || '', business_id: biz, owner: biz ? (bizName[biz] || '—') : t('groups.owner_me'), count: g.count || 0,
+      last: 'last_invited' in g ? g.last_invited || null : undefined };
+  }).sort((a, b) => a.name.localeCompare(b.name)));
+  return { groups, failed: teams === null || parts.some(r => r.error) };
 }
+// Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
+// goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
+// Resolves the chosen group { id, name, business_id, owner }, '__new', or null if cancelled.
+async function pickGroupDialog() {
+  let chosen = null, radios = [], list = [], ui = null, closed = false;
+  const box = h('fieldset', { class: 'pk-list' }, h('p', { class: 'hint', i18n: 'common.loading' }));
+  const team = h('p', { class: 'hint pg-team', hidden: true });
+  const msg = h('div', { class: 'pg-failed', role: 'alert', hidden: true });
+  const picked = () => { const r = radios.find(x => x.checked); return r ? (r.value === '__new' ? '__new' : list.find(g => g.id === r.value)) : null; };
+  const onPick = () => {
+    const g = picked();
+    team.hidden = !(g && g !== '__new' && g.business_id);
+    if (!team.hidden) team.textContent = t('ct.team_will_see', { name: g.owner });
+    if (ui) ui.ok.textContent = t(g === '__new' ? 'groups.next' : 'ct.add');
+  };
+  const load = async () => {
+    msg.hidden = true;
+    box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+    const { groups, failed } = await loadGroups();
+    if (closed) return;
+    list = groups;
+    const was = (radios.find(x => x.checked) || {}).value;
+    const opt = (value, label, hint) => {
+      const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
+      radios.push(r);
+      return h('label', { class: 'owneropt' }, r, h('span', {}, h('strong', { text: label }), hint ? h('span', { class: 'hint', text: hint }) : null));
+    };
+    radios = [];
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'ct.pick_group' }),
+      ...groups.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_group_option')));
+    (radios.find(r => r.value === was) || radios[0]).checked = true;
+    if (failed) {
+      msg.replaceChildren(h('p', { class: 'typed', i18n: groups.length ? 'groups.some_failed' : 'groups.load_failed' }),
+        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }));
+      msg.hidden = false;
+    }
+    onPick();
+    radios.find(r => r.checked).focus();
+  };
+  const ok = await appDialog({ title: t('ct.pick_group'), body: [box, team, msg], ok: t('ct.add'), cls: 'pickone pickgroup',
+    submit: () => { const g = picked(); if (!g) return null; chosen = g; return true; },
+    opened: x => { ui = x; load(); } });
+  closed = true;
+  return ok ? chosen : null;
+}
+// Before people go into a group made on the spot for a business, the member sees who else will see them and says yes
+// (a group picked from the list showed the same line in the picker). Resolves true to go on.
+const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.name }), ok: t('ct.add'), cls: 'pickone teamsees',
+  body: h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }) });
+// Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
+// when nothing was added, so the selection stays. A business's group never holds people not on the app (the database
+// skips them), so the message says how many went in and why the rest didn't.
 async function addToGroup(rows) {
   const ids = rows.map(r => r.id);
-  const { data: groups } = await sb.rpc('my_groups', { p_business: null });
-  let gid = await chooseOne('ct.pick_group', (groups || []).map(g => [g.id, g.name]), 'ct.add', t('ct.new_group_option'));
-  if (!gid) return;
-  let name = ((groups || []).find(g => g.id === gid) || {}).name;
-  if (gid === '__new') {
-    name = (prompt(t('groups.new_name')) || '').trim(); if (!name) return;
-    const { data, error } = await sb.rpc('group_save', { p_id: null, p_name: name, p_business: null });
-    if (error) return fail(error); gid = data;
+  let g = await pickGroupDialog();
+  if (g === '__new') {
+    g = await newGroupDialog();   // counts the new group in the views bar itself
+    if (g && g.business_id && !await teamSeesDialog(g)) { flash(t('ct.made_empty', { name: g.name })); return 'cancel'; }
   }
-  const { data: n, error } = await sb.rpc('group_add', { p_group: gid, p_ids: ids });
-  if (error) return fail(error);
-  track('contacts_add_group'); flash(t('ct.added_to_group', { count: n ?? ids.length, name }), 'ok');
-}
-async function inviteToEvent(rows) {
-  const ids = rows.map(r => r.id), from = new Date().toISOString();
-  const [{ data: hosted }, { data: orgs }] = await Promise.all([
-    sb.from('events').select('id,title,translations,starts_at,timezone').eq('host_id', me.id).gte('starts_at', from).order('starts_at'),
-    sb.from('event_organizers').select('event_id').eq('profile_id', me.id)]);
-  const orgIds = (orgs || []).map(o => o.event_id).filter(id => !(hosted || []).some(e => e.id === id));
-  const { data: organized } = orgIds.length ? await sb.from('events').select('id,title,translations,starts_at,timezone').in('id', orgIds).gte('starts_at', from).order('starts_at') : { data: [] };
-  const evs = [...(hosted || []), ...(organized || [])].filter(e => !e.cancelled);
-  if (!evs.length) { flash(t('ct.no_events')); return; }
-  const id = await chooseOne('ct.pick_event', evs.map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]), 'ct.invite');
-  if (!id) return;
-  const { data: n, error } = await sb.rpc('invite_to_event', { p_event: id, p_ids: ids });
-  if (error) return fail(error);
-  track('contacts_invite'); flash(t('ct.invited', { count: n ?? ids.length }), 'ok');
+  if (!g) return 'cancel';
+  const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
+  if (error) { fail(error); return 'cancel'; }
+  track('contacts_add_group', g.business_id ? 'business' : 'personal');
+  const left = g.business_id ? rows.filter(r => r.kind === 'not_on_app').length : 0;
+  flash(t('ct.added_to_group', { count: n ?? ids.length - left, name: g.name }) + (left ? ' ' + t('ct.biz_group_members_only') : ''), 'ok');
 }
 
-// The head shared by the table and the web: title, + Add someone, a line on who's here, and the view switch
-function contactsHead(view) {
-  return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
-    h('p', { class: 'hint' }, t('ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
-    viewSwitch('contacts', view, [['', 'view.table'], ['web', 'view.web'], ['dates', 'view.dates']])];
+// Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
+// segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, groupsTableView,
+// contactsWebView, contactDatesView), so a later step can replace one without touching the others.
+// Groups carries a count of every group you can use, personal and business; it fills in once known, and if the count
+// can't be had the bar works without it.
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.groups'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+let groupCount = null;
+const showGroupCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="groups"] .num')]
+  .forEach(n => { n.textContent = groupCount == null ? '' : ' ' + groupCount; });
+// A count only, no rows: the database only lets you see groups you can use
+const refreshGroupCount = () => sb.from('groups').select('id', { count: 'exact', head: true })
+  .then(({ count, error }) => { if (!error && typeof count === 'number') groupCount = count; }, () => {});
+// After making or deleting a group: change the number at once, then check it with the database
+function groupCountChanged(by) {
+  if (groupCount != null) groupCount = Math.max(0, groupCount + by);
+  showGroupCount(); refreshGroupCount().then(() => showGroupCount());
+}
+function contactsBar(current) {
+  const n = h('span', { class: 'num', text: groupCount == null ? '' : ' ' + groupCount });
+  refreshGroupCount().then(() => showGroupCount(n));
+  return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
+    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
+      h('span', { i18n: label }), key === 'groups' ? n : null)));
+}
+
+// The head shared by People, Groups and the web: title, + Add someone, + New group, a line on who's here, and the views bar
+function contactsHead(view, onGroup) {
+  return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' })),
+      newGroupButton(onGroup || (g => flash(t('groups.made', { name: g.name }), 'ok')))),
+    contactsBar(view),
+    h('p', { class: 'hint' }, t(view === 'groups' ? 'groups.intro' : 'ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
+}
+
+// ---------- groups: making one, and the Groups view ----------
+// The businesses you're on the team of (admin or team), A to Z: the owners a new group can have besides you.
+// Each lookup is tried twice; null means it couldn't be checked, which is never the same as "no businesses".
+async function myTeamBusinesses() {
+  const twice = async make => { let r = await make(); if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); } return r; };
+  const { data: teams, error } = await twice(() => sb.from('business_members').select('business_id').eq('profile_id', me.id));
+  if (error || !teams) { console.error(error); return null; }
+  const ids = [...new Set(teams.map(x => x.business_id))];
+  if (!ids.length) return [];
+  const { data, error: e2 } = await twice(() => sb.from('businesses').select('id,name').in('id', ids));
+  if (e2 || !data) { console.error(e2); return null; }
+  return data.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+// A group's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
+const groupHref = g => '#/contacts/group/' + g.id;
+
+// Making a group (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
+// business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the group is made, so it's
+// asked here and nowhere else. The database records who made it (group_save). Resolves with the new group
+// { id, name, business_id, owner } or null if cancelled, so a picker (Add to a group, ticket 08) can call it and use
+// the group straight away. The Groups count in the views bar goes up at once.
+// If your businesses can't be checked, nothing is saved (it might belong to a business): the dialog says so and
+// checks again when you go on.
+async function newGroupDialog() {
+  let teams = await myTeamBusinesses();
+  let made = null, owners = [], radios = [], ui = null, step = 1;
+  const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
+  const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
+  const step2 = h('fieldset', { class: 'ng-step ng-owners', hidden: true });
+  const fillOwners = () => {
+    owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
+      ...(teams || []).map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
+    radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
+    step2.replaceChildren(h('legend', { i18n: 'groups.whose' }),
+      ...owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
+      h('p', { class: 'hint', i18n: 'groups.owner_fixed' }));
+  };
+  fillOwners();
+  const asks = () => !!(teams && teams.length);   // step 2 only for someone on a business's team
+  const show = n => {
+    step = n; step1.hidden = n !== 1; step2.hidden = n !== 2; back.hidden = n !== 2; ui.say(null);
+    ui.ok.textContent = t(n === 1 && teams && !teams.length ? 'groups.make' : n === 1 ? 'groups.next' : 'groups.make');
+    (n === 1 ? name : radios.find(r => r.checked)).focus();
+  };
+  const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => { if (!ui.busy()) show(1); } });
+  // OK runs one step at a time; while it runs, a second OK, Cancel and Escape do nothing (appDialog), so a group that
+  // is being saved is always handed back
+  const submit = async () => {
+    const nm = name.value.trim();
+    if (!nm) { show(1); return 'groups.name_needed'; }
+    if (teams === null) {   // couldn't check your businesses yet: check again before going on
+      teams = await myTeamBusinesses();
+      if (teams === null) return 'groups.teams_failed';
+      fillOwners();
+    }
+    if (asks() && step !== 2) { show(2); return null; }
+    const biz = (radios.find(r => r.checked) || {}).value || null;
+    const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
+    if (error || !id) { console.error(error); return 'common.error'; }
+    track('group_new', biz ? 'business' : 'personal');
+    made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('groups.owner_me') };
+    groupCountChanged(1);
+    return true;
+  };
+  const ok = await appDialog({ title: t('groups.new'), body: [step1, step2], ok: t('groups.next'), cls: 'newgroup', buttons: [back], submit,
+    opened: x => { ui = x; show(1); if (teams === null) ui.say('groups.teams_failed'); } });
+  return ok ? made : null;
+}
+
+// The "+ New group" button: opens the dialog, then hands the new group to `then`. Focus comes back to the button
+// (it isn't disabled while open, which would drop focus; a second click while open does nothing).
+function newGroupButton(then) {
+  let open = false;
+  return h('button', { type: 'button', class: 'btn small ghost withicon ng-open', onclick: async e => {
+    const btn = e.currentTarget; if (open) return; open = true;
+    let g = null;
+    try { g = await newGroupDialog(); } finally { open = false; }
+    if (btn.isConnected) btn.focus();
+    if (g && then) then(g);
+  } }, icon('plus', 16), h('span', { i18n: 'groups.new' }));
+}
+
+// The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
+// Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
+// made with the group, or a dash; blank while the database doesn't say). A name opens the group. The owner is shown,
+// never offered to change.
+// A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
+// state shows only when every load worked and found nothing.
+async function groupsTableView(focusNew) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(true); };
+  const done = section => {
+    page(section);
+    if (focusNew) { const b = document.querySelector('main .pagehead .ng-open'); if (b) b.focus(); }
+  };
+  const retryLine = key => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView() }));
+  const { groups: all, failed } = await loadGroups();
+  if (!all.length) {
+    return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
+      failed ? retryLine('groups.load_failed')
+        : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
+  }
+  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
+  const table = dataTable({
+    id: 'groups', user: me.id,
+    searchLabel: t('groups.search_groups'),
+    columns: [
+      { key: 'name', label: t('groups.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
+      { key: 'owner', label: t('groups.col_owner'), sort: 'owner', cell: g => g.owner },
+      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) },
+      { key: 'last', label: t('groups.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last === undefined ? '' : g.last ? dayOf(g.last) : '—' }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: g => g.name,
+    phone: g => h('span', { class: 'hint g-sub', text: [g.owner, t('groups.n_people', { count: g.count }), g.last ? t('groups.last_invited_on', { date: dayOf(g.last) }) : null].filter(Boolean).join(' · ') }),
+    empty: () => t('groups.no_match'),
+    fetch: async s => {
+      const words = (s.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const key = by[s.sort] || by.name, dir = s.dir === 'desc' ? -1 : 1;
+      const rows = all.filter(g => words.every(w => (g.name + ' ' + g.owner).toLowerCase().includes(w)))
+        .sort((a, b) => { const x = key(a), y = key(b); return ((x < y ? -1 : x > y ? 1 : 0) * dir) || a.name.localeCompare(b.name); });
+      return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
+    }
+  });
+  done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), failed ? retryLine('groups.some_failed') : null, table));
+}
+
+// ---------- a group's own page (ticket 07) ----------
+// Its name, its owner and its people, in the same table as Contacts. Rename and Delete sit in the head; Take out,
+// Invite to an event and Invite to a board act on the people you tick. An invite button is left out when there's
+// nothing to invite to (if that couldn't be checked, it stays, and its dialog checks again).
+// A business group shows everyone in it, including people a colleague added who aren't your contacts, so the people
+// are read from the group itself (the database lets you read a group's members only if you can edit the group), not
+// from your own contacts. A failed load never looks like an empty group: it says so, with Try again.
+async function readTwice(make) {
+  let r = await make();
+  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); }
+  return r;
+}
+const inChunks = (ids, n = 100) => { const out = []; for (let i = 0; i < ids.length; i += n) out.push(ids.slice(i, i + n)); return out; };
+// Everyone in a group, as rows for the table, or null if any part couldn't be loaded
+async function groupPeople(gid) {
+  const gm = await readTwice(() => sb.from('group_members').select('profile_id,offline_id').eq('group_id', gid));
+  if (gm.error || !gm.data) { console.error(gm.error); return null; }
+  const pids = [...new Set(gm.data.map(x => x.profile_id).filter(Boolean))], oids = [...new Set(gm.data.map(x => x.offline_id).filter(Boolean))];
+  const [profs, conns, offs] = await Promise.all([
+    Promise.all(inChunks(pids).map(c => readTwice(() => sb.from('profiles').select('id,handle,first_name,last_name,roles,city,company,avatar_path').in('id', c)))),
+    Promise.all(inChunks(pids).flatMap(c => [
+      readTwice(() => sb.from('connections').select('requester,addressee').eq('status', 'accepted').eq('requester', me.id).in('addressee', c)),
+      readTwice(() => sb.from('connections').select('requester,addressee').eq('status', 'accepted').eq('addressee', me.id).in('requester', c))])),
+    Promise.all(inChunks(oids).map(c => readTwice(() => sb.from('offline_contacts').select('id,name,roles,company,email').in('id', c))))]);
+  const bad = [...profs, ...conns, ...offs].find(r => r.error || !r.data);
+  if (bad) { console.error(bad.error); return null; }
+  const linked = new Set(conns.flatMap(r => r.data.map(c => c.requester === me.id ? c.addressee : c.requester)));
+  return profs.flatMap(r => r.data).map(p => ({ id: p.id, kind: linked.has(p.id) ? 'connected' : 'on_app', handle: p.handle, first_name: p.first_name,
+      last_name: p.last_name, name: fullName(p), roles: p.roles || null, city: p.city || null, company: p.company || null, avatar_path: p.avatar_path || null }))
+    .concat(offs.flatMap(r => r.data).map(o => ({ id: o.id, kind: 'not_on_app', name: o.name || '', roles: o.roles || null, city: null,
+      company: o.company || null, has_email: !!(o.email || '').trim() })));
+}
+
+// The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
+// guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
+// Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
+async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo }) {
+  let list = events;
+  const pick = h('select', {});
+  const fill = () => pick.replaceChildren(...(list || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
+  const msg = h('textarea', { rows: 3, maxlength: 1000 });
+  msg.value = INVITE_MSG();
+  const evBox = field('groups.invite_which', pick), status = h('p', { class: 'hint' });
+  const show = () => { const some = !!(list && list.length); evBox.hidden = !some; status.hidden = some; status.textContent = t(list ? 'groups.invite_no_events' : 'group.events_failed'); };
+  fill(); show();
+  let n = null;
+  const ok = await appDialog({
+    title: group ? t('groups.invite_group', { name: groupName }) : t('groups.invite_selected'),
+    body: [evBox, status, field('groups.invite_message', msg, 'groups.invite_message_hint')], ok: t('groups.invite_send'), cls: 'inviteev', returnTo,
+    submit: async () => {
+      if (!list) { list = await invitableEvents(bizId); fill(); show(); return null; }
+      if (!pick.value) return 'groups.invite_pick_first';
+      const { data, error } = await sb.rpc('invite_to_event', { p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
+      if (error) { console.error(error); return 'common.error'; }
+      n = data || 0;
+      track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }), 'ok');
+      return true;
+    } });
+  return ok ? n : 'cancel';
+}
+
+async function groupPageView(gid) {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const back = backLink('#/contacts/groups', t('view.groups'));
+  const retryLine = () => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'group.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupPageView(gid) }));
+  const valid = /^[0-9a-f-]{36}$/i.test(gid || '');
+  const gr = valid ? await readTwice(() => sb.from('groups').select('id,name,business_id,owner').eq('id', gid).maybeSingle()) : { data: null };
+  if (gr.error) { console.error(gr.error); return page(back, h('section', { class: 'card pinned grouppage' }, retryLine())); }
+  if (!gr.data) {   // deleted, or not a group you can use
+    return page(back, h('section', { class: 'card pinned grouppage' }, h('p', { class: 'typed', i18n: 'group.gone' }),
+      h('p', {}, h('a', { href: '#/contacts/groups', i18n: 'group.to_groups' }))));
+  }
+  const g = gr.data;
+  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id),
+    g.business_id ? readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()) : null,
+    invitableEvents(g.business_id || undefined), boardsIModerate()]);
+  let all = people || [];
+  const ownerName = g.business_id ? ((biz && biz.data && biz.data.name) || '—') : t('groups.owner_me');
+
+  const title = h('h1', { text: g.name, tabindex: '-1' });
+  const countText = h('span', {});
+  const drawCount = () => { countText.textContent = people ? ' · ' + t('groups.n_people', { count: all.length }) : ''; };
+  drawCount();
+  const rename = () => {
+    const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off', value: g.name });
+    return appDialog({ title: t('group.rename_title'), body: field('groups.name_label', name), ok: t('common.save'),
+      submit: async () => {
+        const nm = name.value.trim();
+        if (!nm) return 'groups.name_needed';
+        if (nm === g.name) return true;
+        const { error } = await sb.rpc('group_save', { p_id: g.id, p_name: nm, p_business: g.business_id || null });
+        if (error) { console.error(error); return 'common.error'; }
+        g.name = nm; title.textContent = nm; track('group_rename'); flash(t('common.saved'), 'ok');
+        return true;
+      } });
+  };
+  const drop = async () => {
+    const done = await appDialog({ title: t('groups.delete'), body: h('p', { text: t(g.business_id ? 'group.delete_biz' : 'groups.delete_confirm', { name: g.name }) }), ok: t('groups.delete'), danger: true,
+      submit: async () => {
+        const { error } = await sb.rpc('group_drop', { p_id: g.id });
+        if (error) { console.error(error); return 'common.error'; }
+        return true;
+      } });
+    if (!done) return;
+    track('group_delete'); groupCountChanged(-1); flash(t('group.deleted', { name: g.name }), 'ok');
+    location.hash = '#/contacts/groups';
+  };
+  const head = [h('div', { class: 'pagehead' }, title, h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn small ghost g-rename', i18n: 'groups.rename', onclick: rename }),
+      h('button', { type: 'button', class: 'btn small danger g-delete', i18n: 'groups.delete', onclick: drop }))),
+    h('p', { class: 'hint g-owner' }, h('span', { text: t('group.owner', { name: ownerName }) }), countText),
+    g.business_id ? h('p', { class: 'hint', i18n: 'groups.owner_biz_hint' }) : null];
+  if (!people) return page(back, h('section', { class: 'card pinned grouppage' }, ...head, retryLine()));
+
+  // Whole group or some of it: when everyone in the group who can get it is ticked, the group itself is invited, so
+  // the invite records which group it came through.
+  const whole = (rows, can) => rows.length === all.filter(can).length;
+  const canEvent = r => r.kind !== 'not_on_app' || !!r.has_email, canBoard = r => r.kind !== 'not_on_app';
+  const takeOut = async rows => {
+    const ids = rows.map(r => r.id);
+    const done = await appDialog({ title: t('group.take_out_title', { count: ids.length, name: g.name }), body: h('p', { class: 'hint', i18n: 'group.take_out_body' }),
+      ok: t('group.take_out'), returnTo: () => title,
+      submit: async () => {
+        const { error } = await sb.rpc('group_remove', { p_group: g.id, p_ids: ids });
+        if (error) { console.error(error); return 'common.error'; }
+        return true;
+      } });
+    if (!done) return 'cancel';
+    all = all.filter(r => !ids.includes(r.id)); drawCount();
+    track('group_remove', String(ids.length)); flash(t('group.taken_out', { count: ids.length }), 'ok');
+  };
+  const bulk = [{ key: 'takeout', label: () => t('group.take_out'), run: takeOut }];
+  if (events === null || events.length) bulk.push({ key: 'invite', label: () => t('groups.invite'), applies: canEvent,
+    run: rows => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+  if (boards === null || boards.length) bulk.push({ key: 'board', label: () => t('groups.to_board'), applies: canBoard,
+    run: rows => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
+    h('span', { class: 'ct-who' },
+      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      h('span', { class: 'sub hint', text: [r.roles, r.company].filter(Boolean).join(' · ') }),
+      r.kind === 'not_on_app' ? h('span', { class: 'sub hint invitehow' + (r.has_email ? '' : ' warn'), i18n: r.has_email ? 'groups.email_only' : 'groups.no_email' }) : null));
+  const order = { connected: 1, on_app: 2, not_on_app: 3 };
+  const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
+  const table = dataTable({
+    id: 'group', user: me.id, pageSize: Math.max(50, all.length),
+    searchLabel: t('group.search'),
+    columns: [
+      { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+      { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+      { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: r => r.name,
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    bulk,
+    empty: s => s.q ? t('group.none_match') : t('groups.group_empty'),
+    fetch: async s => {
+      const words = (s.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const key = by[s.sort] || by.name, dir = s.dir === 'desc' ? -1 : 1;
+      const rows = all.filter(r => words.every(w => [r.name, r.roles, r.company, r.city].join(' ').toLowerCase().includes(w)))
+        .sort((a, b) => { const x = key(a), y = key(b); return ((x < y ? -1 : x > y ? 1 : 0) * dir) || a.name.localeCompare(b.name); });
+      return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
+    }
+  });
+  page(back, h('section', { class: 'card pinned grouppage' }, ...head, table,
+    all.length ? null : h('p', { class: 'hint g-howto' }, t('group.how_to_add') + ' ', h('a', { href: '#/contacts', i18n: 'view.people' }))));
 }
 
 async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
+  // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
+  const eventsAsk = invitableEvents(), boardsAsk = boardsIModerate();
   // Small, always-short lists first: requests waiting for you and introductions.
   const [{ data: incoming, error }, { data: intros }] = await Promise.all([
     sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
@@ -2233,17 +2447,37 @@ async function contactsView(kindArg) {
     { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
     { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
     { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '—' },
-    { key: 'groups', label: t('ct.col_groups'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('span', { class: 'pill small', text: g.name }))) : '—' },
+    { key: 'groups', label: t('ct.col_groups'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : '—' },
     { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) : m.title).join(', ') : '—') },
     { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
     { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
+  // The bar's actions. Groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
+  // email, so a contact needs an address; boards are for members only, and each person has to accept.
+  // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
+  // something to invite to; if that couldn't be checked (null), they're offered and the dialog says so.
+  let events, modBoards;
+  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
+  const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
+    run: rows => inviteToEventDialog({ events, ids: rows.map(r => r.id) }) };
+  const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
+    run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) };
+  const offer = list => list === null || !!(list && list.length);
+  const bulk = [];
+  const setBulk = () => {
+    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
+    if (table) table.bulkChanged();
+  };
+  setBulk();
   table = dataTable({
     id: 'contacts', user: uid,
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...KINDS.map(k => ({ key: k, label: t('ct.chip_' + k) }))],
     status: KINDS.includes(kindArg) ? kindArg : 'all',
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
-      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) },
+      // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
     searchLabel: t('contacts.search_ph'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
@@ -2254,11 +2488,7 @@ async function contactsView(kindArg) {
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
     phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
-    bulk: [
-      // groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by email, so a
-      // contact needs an address
-      { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup },
-      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(), run: inviteToEvent }],
+    bulk,
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
       const s = table && table.state; if (!s) return;
@@ -2272,6 +2502,8 @@ async function contactsView(kindArg) {
     reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
     table, others));
+  eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
+  boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
@@ -2923,57 +3155,91 @@ async function logView(id) {
 }
 
 // ---------- businesses ----------
-// Businesses (7c): one list with chips All / Following / Yours. Your role (Admin or Team) and Following sit on the right
-// of each row, the same way every time. #/businesses/following and #/businesses/yours open on their chip.
+// Businesses (ticket 05): a view of Contacts drawn with the shared table part, like People: Name, Part of, City, Your role,
+// Following; chips All / Following / Yours with counts. #/contacts/businesses/following and /yours open on their chip.
+// Every business you can see comes in one query, so sorting, search and counts happen here, not on the server.
+// Offices stay findable under their main business: sorted by name, an office comes straight after its main business,
+// and searching a business's name finds its offices too. A row opens the business's page.
+// Each load is tried twice. A failed load never looks like "none": if the businesses themselves can't be loaded, a
+// line and Try again; if which ones you follow or work at can't be, every business still shows, with the line, and
+// Following or Yours shows no count and no "none" text.
 async function businessesView(which) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const [{ data: all, error }, { data: myTeams }, { data: follows }] = await Promise.all([
-    sb.from('businesses').select('id,name,handle,city,parent_id,logo_path').order('name'),
-    sb.from('business_members').select('business_id,role').eq('profile_id', me.id),
-    sb.from('business_follows').select('business_id').eq('profile_id', me.id)]);
-  if (error) return fail(error);
+  const [{ data: all, error }, { data: myTeams, error: teamsErr }, { data: follows, error: followsErr }] = await Promise.all([
+    readTwice(() => sb.from('businesses').select('id,name,handle,city,parent_id,logo_path').order('name')),
+    readTwice(() => sb.from('business_members').select('business_id,role').eq('profile_id', me.id)),
+    readTwice(() => sb.from('business_follows').select('business_id').eq('profile_id', me.id))]);
+  [error, teamsErr, followsErr].filter(Boolean).forEach(e => console.error(e));
+  const retryLine = key => h('div', { class: 'bizfailed groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessesView(which) }));
+  if (error || !all) {
+    return page(h('section', { class: 'card pinned' }, pageHead('contacts.heading'), contactsBar('businesses'), retryLine('biz.load_failed')));
+  }
+  const unknown = { yours: !!teamsErr, following: !!followsErr };   // chips whose list couldn't be loaded
   const adminOf = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
   const roleOf = Object.fromEntries((myTeams || []).map(x => [x.business_id, x.role]));
   const followed = new Set((follows || []).map(x => x.business_id));
   const byId = Object.fromEntries(all.map(b => [b.id, b]));
-  const kids = id => all.filter(b => b.parent_id === id);
-  let chip = ['following', 'yours'].includes(which) ? which : 'all', qv = '';
-  const pills = b => h('span', { class: 'bizpills' },
-    roleOf[b.id] ? h('span', { class: 'pill', i18n: roleOf[b.id] === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null,
-    followed.has(b.id) ? h('span', { class: 'pill following' }, star(true, 11), h('span', { i18n: 'biz.following_pill' })) : null);
-  const row = b => h('div', { class: 'bizrow' }, logoBox(b.logo_path || (byId[b.parent_id] || {}).logo_path, b.name),
-    h('div', { class: 'bizname' }, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })),
-      b.city || b.parent_id ? h('span', { class: 'hint', text: [b.parent_id && byId[b.parent_id] ? byId[b.parent_id].name : null, b.city].filter(Boolean).join(' · ') }) : null),
-    pills(b));
-  const inChip = b => chip === 'all' || (chip === 'following' ? followed.has(b.id) : !!roleOf[b.id]);
-  const hit = b => !qv || [b.name, b.handle, b.city].join(' ').toLowerCase().includes(qv);
-  const list = h('ul', { class: 'plain biztree' });
-  const none = h('p', { class: 'hint' });
-  const chips = h('div', { class: 'bizchips', role: 'group', 'aria-label': t('biz.heading') });
-  const count = k => k === 'all' ? all.length : k === 'following' ? all.filter(b => followed.has(b.id)).length : all.filter(b => roleOf[b.id]).length;
-  const draw = () => {
-    chips.replaceChildren(...['all', 'following', 'yours'].map(k => h('button', { type: 'button', class: 'chip dt-chip' + (chip === k ? ' on' : ''), 'data-chip': k, 'aria-pressed': String(chip === k),
-      onclick: () => { chip = k; history.replaceState(null, '', '#/businesses' + (k === 'all' ? '' : '/' + k)); draw(); } },
-      k === 'following' ? star(true, 12) : null, h('span', { text: t('biz.chip_' + k) }), h('span', { class: 'num', text: ' ' + count(k) }))));
-    // All: main businesses with their offices folded underneath. Following and Yours: just the ones that match.
-    const items = [];
-    if (chip === 'all') {
-      for (const m of all.filter(b => !b.parent_id)) {
-        const offs = kids(m.id).filter(hit), mainHit = hit(m);
-        if (!mainHit && !offs.length) continue;
-        const li = h('li', { class: 'bizitem' }, row(m));
-        const shown = mainHit ? kids(m.id) : offs;
-        if (shown.length) li.append(h('details', { class: 'offices', open: !mainHit && offs.length > 0 },
-          h('summary', { text: t(shown.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: shown.length }) }),
-          h('ul', { class: 'plain' }, shown.map(o => h('li', { class: 'office' }, row(o))))));
-        items.push(li);
-      }
-    } else for (const b of all.filter(b => inChip(b) && hit(b))) items.push(h('li', { class: 'bizitem' }, row(b)));
-    list.replaceChildren(...items);
-    none.hidden = items.length > 0;
-    none.textContent = qv ? t('biz.none_match') : chip === 'following' ? t('biz.none_following') : chip === 'yours' ? t('biz.mine_none') : t('biz.empty');
+  const parentOf = b => (b.parent_id && byId[b.parent_id]) || null;
+  const rowsAll = all.map(b => ({ id: b.id, name: b.name, handle: b.handle, city: b.city || '', logo_path: b.logo_path || (parentOf(b) || {}).logo_path,
+    parent: parentOf(b) ? parentOf(b).name : '', parent_handle: parentOf(b) ? parentOf(b).handle : null,
+    role: roleOf[b.id] || null, following: followed.has(b.id) }));
+  const low = v => String(v || '').toLowerCase();
+  const inChip = (r, k) => k === 'all' || (k === 'following' ? r.following : !!r.role);
+  const hit = (r, q) => !q || low([r.name, r.handle, r.city, r.parent].join(' ')).includes(q);
+  // what each heading sorts by; the first value is the column itself (empty sorts last either way), the rest break ties
+  const sortVal = {
+    name: r => [low(r.parent || r.name), r.parent ? 1 : 0, low(r.name)],
+    parent: r => [low(r.parent), low(r.name)], city: r => [low(r.city), low(r.name)],
+    role: r => [r.role === 'admin' ? 'a' : r.role ? 'b' : '', low(r.name)], following: r => [r.following ? 'a' : '', low(r.name)] };
+  const cmp = (key, dir) => (x, y) => {
+    const a = sortVal[key](x), b = sortVal[key](y);
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      if (i === 0 && (a[i] === '' || b[i] === '')) return a[i] === '' ? 1 : -1;
+      return (a[i] < b[i] ? -1 : 1) * (dir === 'desc' && i === 0 ? -1 : 1);
+    }
+    return 0;
   };
-  const q = searchField(t('biz.search'), v => { qv = v.toLowerCase(); draw(); });
+  const rolePill = r => r.role ? h('span', { class: 'pill small', i18n: r.role === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null;
+  const followPill = r => r.following ? h('span', { class: 'pill small following' }, star(true, 11), h('span', { i18n: 'biz.following_pill' })) : null;
+  const nameCell = r => h('span', { class: 'ct-name bz-name' }, logoBox(r.logo_path, r.name),
+    h('span', { class: 'ct-who' }, h('a', { href: '#/b/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name })),
+      r.parent ? h('span', { class: 'sub hint', text: t('biz.part_of', { name: r.parent }) }) : null));
+  const columns = [
+    { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+    { key: 'parent', label: t('biz.parent'), sort: 'parent', cell: r => r.parent_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.parent_handle), text: r.parent }) : '—' },
+    { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
+    { key: 'role', label: t('biz.col_role'), sort: 'role', cell: r => rolePill(r) || '—' },
+    { key: 'following', label: t('biz.chip_following'), sort: 'following', cell: r => followPill(r) || '—' }];
+  const table = dataTable({
+    id: 'businesses', user: me.id,
+    statuses: [{ key: 'all', label: t('biz.chip_all') },
+      { key: 'following', label: h('span', { class: 'withstar' }, star(true, 12), ' ', t('biz.chip_following')) },
+      { key: 'yours', label: t('biz.chip_yours') }],
+    status: ['following', 'yours'].includes(which) ? which : 'all',
+    searchLabel: t('biz.search'),
+    columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
+    rowName: r => r.name,
+    fetch: async s => {
+      const q = low(s.q), rows = rowsAll.filter(r => hit(r, q) && inChip(r, s.status)).sort(cmp(sortVal[s.sort] ? s.sort : 'name', s.dir));
+      const counts = Object.fromEntries(['all', 'following', 'yours'].map(k => [k, unknown[k] ? null : rowsAll.filter(r => inChip(r, k)).length]));
+      return { counts, total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
+    },
+    phone: r => h('span', { class: 'ct-side' }, rolePill(r), followPill(r), r.city ? h('span', { class: 'hint', text: r.city }) : null),
+    empty: s => unknown[s.status] ? t('biz.some_failed') : s.q ? t('biz.none_match') : s.status === 'following' ? t('biz.none_following') : s.status === 'yours' ? t('biz.mine_none') : t('biz.empty'),
+    onData: () => {
+      const s = table && table.state; if (!s) return;
+      const want = '#/contacts/businesses' + (s.status && s.status !== 'all' ? '/' + s.status : '');
+      if (location.hash !== want) history.replaceState(null, '', want);
+    }
+  });
+  // a tap anywhere on a row (not on a link or button in it) opens the business's page
+  table.addEventListener('click', e => {
+    if (e.target.closest('a,button,input,select,label,.dt-menu')) return;
+    const el = e.target.closest('tr[data-id], li.dt-prow[data-id]'); const b = el && byId[el.getAttribute('data-id')];
+    if (b) location.hash = '#/b/' + b.handle;
+  });
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
@@ -2989,11 +3255,12 @@ async function businessesView(which) {
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
   page(h('section', { class: 'card pinned' },
-    pageHead('biz.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
+    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
+    contactsBar('businesses'),
     create,
     h('p', { class: 'hint', i18n: 'biz.intro' }),
-    all.length ? h('form', { class: 'search topsearch', role: 'search', onsubmit: e => e.preventDefault() }, q) : null, chips, list, none));
-  draw();
+    teamsErr || followsErr ? retryLine('biz.some_failed') : null,
+    table));
 }
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
@@ -3177,7 +3444,7 @@ async function businessView(handle, mode) {
     myRole ? t(myRole.role === 'admin' ? 'biz.linked_admin' : 'biz.linked_team') : null,
     wentTo ? t('biz.linked_went', { count: wentTo }) : null].filter(Boolean);
 
-  page(backLink('#/businesses', t('nav.businesses')), h('section', { class: 'card pinned' },
+  page(backLink('#/contacts/businesses', t('nav.businesses')), h('section', { class: 'card pinned' },
     parent ? h('nav', { class: 'crumbs', 'aria-label': t('biz.office_of') }, h('a', { href: '#/b/' + parent.handle, text: parent.name }), h('span', { 'aria-hidden': 'true', text: ' › ' }), h('span', { text: b.name })) : null,
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'pill', i18n: 'biz.office' }) : null)),
       h('div', { class: 'actions' }, followCtl,
@@ -4067,8 +4334,15 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
-  if (r === 'contacts') return arg === 'dates' ? contactDatesView(route()[2]) : arg === 'web' ? contactsWebView(route()[2]) : contactsView(arg);
-  if (r === 'groups') return groupsView(arg);
+  if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
+    if (arg === 'group') return groupPageView(sub);
+    // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the
+    // Groups table, a group on its own page
+    if (arg === 'groups' && sub) { location.replace(route()[3] ? '#/contacts/group/' + route()[3] : '#/contacts/groups'); return; }
+    return arg === 'businesses' ? businessesView(sub) : arg === 'groups' ? groupsTableView() : arg === 'web' ? contactsWebView(sub) : arg === 'dates' ? contactDatesView(sub) : contactsView(arg); }
+  // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
+  if (r === 'groups') { location.replace(route()[2] ? '#/contacts/group/' + route()[2] : '#/contacts/groups'); return; }
+  if (r === 'businesses') { location.replace('#/contacts/businesses' + (arg ? '/' + arg : '')); return; }
   if (r === 'boards') { const sub = route()[2];
     if (arg === 'new') return boardFormView(null);
     if (arg === 'library') return boardLibraryView();
@@ -4079,7 +4353,7 @@ async function render() {
   if (r === 'wire') return arg === 'edit' ? wireEditView(route()[2], route()[3]) : arg === 'claim' ? wireClaimView(route()[2], route()[3]) : arg === 'p' ? wirePromoView(route()[2], route()[3], route()[4]) : arg === 'b' ? wireBusinessView(route()[2], route()[3]) : arg === 'everything' ? wireFeedView(route()[2]) : wireIssueView(arg === 'week' ? route()[2] : null);
   if (r === 'm' && arg) return route()[2] === 'card' ? passCardView(arg) : route()[2] === 'common' ? commonView(arg) : memberView(arg);
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
-  if (r === 'following') { location.replace(arg === 'businesses' ? '#/businesses/following' : '#/contacts/on_app'); return; }
+  if (r === 'following') { location.replace(arg === 'businesses' ? '#/contacts/businesses/following' : '#/contacts/on_app'); return; }
   if (r === 'network') { location.replace('#/contacts/web'); return; }
   if (r === 'search') return searchView(arg, route()[2], route()[3]);
   if (r === 'series' && arg) return seriesView(arg);
@@ -4087,7 +4361,6 @@ async function render() {
   if (r === 'event' && arg) return eventView(arg, route()[2]);
   if (r === 'log' && arg) return logView(arg);
   if (r === 'person' && arg) return personView(arg);
-  if (r === 'businesses') return businessesView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
   if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);

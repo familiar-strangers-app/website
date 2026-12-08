@@ -6,9 +6,9 @@
 #  - the Web view: same people and chips, By event and By city; old links (#/network, #/following) land here
 #  - a member page: Save to contacts / In your contacts / Remove from contacts; saving from search
 # python3 tools/contacts7c_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import json, sys, copy
+import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -54,7 +54,7 @@ def open_page(b, m, hsh):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(hsh + ': ' + str(e)))
     pg.on('dialog', lambda d: d.accept('New crew') if d.type == 'prompt' else d.accept())
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]
@@ -70,7 +70,8 @@ with sync_playwright() as p:
     chips = [' '.join(x.split()) for x in pg.locator('.dt-chips .dt-chip').all_inner_texts()]
     check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
-    check('Table / Web / Birthdays switch', [x.strip() for x in pg.locator('.seg .segbtn').all_inner_texts()] == ['Table', 'Web', 'Birthdays and dates'])
+    bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
+    check('views bar: People, Businesses, Groups, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Groups', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
     check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
     if not PHONE:
         check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Groups'], heads(pg))
@@ -119,19 +120,16 @@ with sync_playwright() as p:
         check('ticked row is light pink', pg.evaluate("getComputedStyle(document.querySelector('.dt-table tr.picked')).backgroundColor") == PINK)
         bar = pg.locator('.dt-bar')
         check('black bar: 1 selected, Add to a group, Invite to an event', bar.is_visible() and '1 selected' in bar.inner_text() and bar.locator('[data-bulk="group"]').count() == 1 and bar.locator('[data-bulk="invite"]').count() == 1)
-        bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.chooser[open]')
-        pg.select_option('dialog.chooser select', GRP['id']); pg.click('dialog.chooser button[value="ok"]'); pg.wait_for_timeout(400)
+        # the group picker in full (business groups, New group, cancel, failed loads) is groupactions_check.py
+        bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+        pg.locator('dialog.pickgroup[open] .owneropt', has_text='Friends').first.click(); pg.click('dialog.pickgroup[open] button[type="submit"]'); pg.wait_for_timeout(400)
         check('Add to a group adds the ticked people', last(pg, 'group_add') == {'p_group': GRP['id'], 'p_ids': [sam['id']]}, rpcs(pg, 'group_add'))
-        row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
-        bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.chooser[open]')
-        pg.select_option('dialog.chooser select', '__new'); pg.click('dialog.chooser button[value="ok"]'); pg.wait_for_timeout(400)
-        check('or a new group, made on the spot', (last(pg, 'group_save') or {}).get('p_name') == 'New crew' and len(rpcs(pg, 'group_add')) == 2, rpcs(pg, 'group_save'))
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
         bar.locator('[data-bulk="invite"]').click(); pg.wait_for_selector('dialog.chooser[open]')
         opts = pg.locator('dialog.chooser option').all_inner_texts()
         check('Invite lists your coming events', len(opts) == 1 and opts[0].startswith('Thursday club'), opts)
-        pg.click('dialog.chooser button[value="ok"]'); pg.wait_for_timeout(400)
-        check('Invite to an event sends the invites', last(pg, 'invite_to_event') == {'p_event': ev['id'], 'p_ids': [sam['id']]}, rpcs(pg, 'invite_to_event'))
+        pg.click('dialog.chooser button[type="submit"]'); pg.wait_for_timeout(400)
+        check('Invite to an event sends the invites, with the message', last(pg, 'invite_to_event') == {'p_event': ev['id'], 'p_group': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_to_event'))
     # chips and the address
     pg.click('.dt-chip[data-status="on_app"]'); pg.wait_for_timeout(300)
     check('On the app: saved and waiting members', sorted(names(pg)) == ['Ana Ko', 'Lee Park'] and pg.evaluate('location.hash') == '#/contacts/on_app', names(pg))

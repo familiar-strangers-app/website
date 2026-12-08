@@ -2,12 +2,12 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261208120848';
-import { t, formatDate } from './i18n.js?v=20261208120848';
-import { avatar } from './media.js?v=20261208120848';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261208120848';
-import { track } from './activity.js?v=20261208120848';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261208120848';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261209084801';
+import { t, formatDate } from './i18n.js?v=20261209084801';
+import { avatar } from './media.js?v=20261209084801';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261209084801';
+import { track } from './activity.js?v=20261209084801';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209084801';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -190,8 +190,8 @@ export async function boardFormView(boardId) {
     boardId ? null : h('p', { class: 'hint', i18n: 'boards.create_hint' }),
     field('boards.name', name), field('boards.description', desc),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.who_sees' }), vis, visHint),
-    h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), h('span', { class: 'hint', i18n: 'boards.tags_hint' }), tags),
-    owner ? h('label', { class: 'f' }, h('span', { i18n: 'boards.belongs_to' }), owner, h('span', { class: 'hint', i18n: 'boards.belongs_hint' })) : null,
+    h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), tags, hintFor(tags.querySelector('input'), 'boards.tags_hint')),
+    owner ? (l => h('label', { class: 'f' }, l, owner, hintFor(owner, 'boards.belongs_hint', l)))(h('span', { i18n: 'boards.belongs_to' })) : null,
     h('label', { class: 'ch' }, rights, h('span', { i18n: 'boards.rights_note_switch' })),
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: boardId ? 'common.save' : 'boards.create' })));
   form.onsubmit = async e => {
@@ -298,10 +298,12 @@ export async function boardView(boardId, kind) {
       b.description ? h('p', { text: b.description }) : null,
       b.rights_note ? rightsNote() : null,
       h('div', { class: 'btns actions' }, h('a', { class: 'btn small withicon', href: '#/boards/' + boardId + '/new' }, icon('plus', 16), h('span', { i18n: 'boards.new_post' })),
-        b.moderator ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16), h('span', { i18n: 'boards.moderate' }),
-          modCount ? h('span', { class: 'count', text: String(modCount) }) : null) : null,
+        // A button only when something is waiting, saying what; the tools themselves live in the ⋯ menu
+        b.moderator && modCount ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16),
+          h('span', { text: t('boards.n_to_review', { count: modCount }) })) : null,
         moreMenu([{ label: t('boards.members_and_mods'), icon: 'contacts', href: '#/boards/' + boardId + '/members' },
           { label: t('library.heading'), icon: 'save', href: '#/boards/library' },
+          b.moderator ? { label: t('boards.mod_tools'), icon: 'admin', href: '#/boards/' + boardId + '/mod' } : null,
           b.moderator ? { label: t('boards.edit'), icon: 'pen', href: '#/boards/' + boardId + '/edit' } : null,
           { label: t('boards.leave'), danger: true, onclick: leave }]))),
     h('section', { class: 'card' }, tabs, list, more));
@@ -422,7 +424,7 @@ export async function boardModView(boardId) {
         if (error) return ctx.fail(error);
         track('board_invite', 'group'); ctx.flash(t('boards.invited_n', { count: n || 0 }), 'ok'); } })))
       : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
-    h('p', { class: 'hint' }, h('a', { href: '#/groups', i18n: 'boards.invite_people_link' })));
+    h('p', { class: 'hint' }, h('a', { href: '#/contacts/groups', i18n: 'boards.invite_people_link' })));
 
   ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.moderating', { name: b.name }) }),
@@ -455,7 +457,7 @@ export async function boardNewPostView(boardId) {
   const form = h('form', { class: 'card pinned', 'data-guard': '#/boards/' + boardId },
     h('h1', { i18n: 'boards.new_post' }), h('p', { class: 'hint', text: b.name }),
     field('boards.kind', kinds), field('boards.title', title), fieldsWrap,
-    h('div', { class: 'f' }, h('span', { i18n: 'boards.body' }), h('span', { class: 'hint', i18n: 'boards.mention_hint' }), body),
+    h('div', { class: 'f' }, h('span', { i18n: 'boards.body' }), body, hintFor(body.querySelector('[contenteditable]'), 'boards.mention_hint')),
     b.rights_note ? rightsNote() : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'boards.post' })));
   form.onsubmit = async e => {
@@ -700,8 +702,47 @@ export async function adminRolesView() {
   load();
 }
 
-// ---------- for the Groups page: boards you moderate ----------
+// ---------- inviting people to a board you moderate (a group's page, and People) ----------
+// Boards you moderate, A to Z. Tried twice; null means it couldn't be checked, which is never the same as "none".
 export async function boardsIModerate() {
-  const { data } = await sb.rpc('my_boards');
-  return ((data && data.mine) || []).filter(b => b.role === 'moderator');
+  let r = await sb.rpc('my_boards');
+  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_boards'); }
+  if (r.error || !r.data) { console.error(r.error); return null; }
+  return (r.data.mine || []).filter(b => b.role === 'moderator').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+// The one Invite to a board dialog (a group's page and People's bulk bar): pick a board you moderate, send. Each person
+// gets an invite and joins only if they accept (board_invite records who invited them). Give `group` (its id) when the
+// whole group is invited, so the invite records which group it came through; otherwise `ids`, members only (people not
+// on the app can't join a board). `boards` can be passed if already loaded; if they couldn't be checked, the dialog
+// says so and OK checks again. Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar
+// then keeps the selection).
+export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo }) {
+  let list = boards || await boardsIModerate(), radios = [];
+  const box = h('fieldset', { class: 'pk-list' });
+  const fill = () => {
+    radios = (list || []).map((b, i) => h('input', { type: 'radio', name: 'pk-board', value: b.id, checked: i === 0 }));
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'groups.to_board_which' }),
+      ...(list || []).map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name })))));
+  };
+  const hint = h('p', { class: 'hint', i18n: 'groups.to_board_hint' });
+  const sayNone = h('p', { class: 'hint' });
+  const show = () => { const some = !!(list && list.length); box.hidden = hint.hidden = !some; sayNone.hidden = some; sayNone.textContent = t(list ? 'boards.no_mod_boards' : 'boards.mod_load_failed'); };
+  fill(); show();
+  let n = null;
+  const ok = await appDialog({
+    title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
+    body: [box, hint, sayNone], ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
+    submit: async () => {
+      if (!list) { list = await boardsIModerate(); fill(); show(); const r = radios[0]; if (r) r.focus(); return null; }
+      const r = radios.find(x => x.checked);
+      if (!r) return 'boards.no_mod_boards';
+      const { data, error } = await sb.rpc('board_invite', group ? { p_board: r.value, p_ids: null, p_group: group, p_as_moderator: false }
+                                                                : { p_board: r.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
+      if (error) { console.error(error); return 'common.error'; }
+      n = data || 0;
+      track('board_invite', group ? 'group' : 'people');
+      ctx.flash(t('boards.invited_n', { count: n }), 'ok');
+      return true;
+    } });
+  return ok ? n : 'cancel';
 }

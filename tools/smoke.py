@@ -104,6 +104,16 @@ begin
       if st = 'maybe' then ok := ok + 1; else bad := bad || ' | rsvp not kept'; end if;
     end if;
   exception when others then bad := bad || ' | rsvp: ' || sqlerrm; end;
+  -- People filters and Last invited (ticket 09), as the member: they run and answer in the shape the app reads
+  declare j jsonb; rl text; ev uuid; begin
+    j := public.my_contacts_table('all', null, '{{}}', 'name', 'asc', 5, 0);
+    if jsonb_typeof(j -> 'facets' -> 'roles') = 'array' and jsonb_typeof(j -> 'facets' -> 'attended') = 'array' then ok := ok + 1; else bad := bad || ' | contacts: no role or events-attended facets'; end if;
+    rl := j -> 'facets' -> 'roles' ->> 0; ev := (j -> 'facets' -> 'attended' -> 0 ->> 'id')::uuid;
+    j := public.my_contacts_table('all', null, jsonb_strip_nulls(jsonb_build_object('role', rl, 'attended', ev, 'city', 'Nowhere')), 'name', 'asc', 5, 0);
+    if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | contacts filters'; end if;
+    j := public.my_groups(null);
+    if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | groups: no last invited'; end if;
+  exception when others then bad := bad || ' | people filters: ' || sqlerrm; end;
   -- the database's own link checks
   -- run as the database owner: members and strangers can't call link_health() (security baseline, 6 Dec)
   reset role;

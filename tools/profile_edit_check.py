@@ -1,0 +1,134 @@
+# Profile editing (ticket 01): adding a business mid-edit keeps you on the edit screen with what
+# you'd typed, and the "unsaved changes" warning only shows when something really is unsaved.
+# Usage: python3 tools/profile_edit_check.py [390|1280]
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, sys
+stub = open('tools/stub-supabase.js').read()
+me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','about':{},'locale':'en','interests':[]}
+biz = {'id':'b1','name':'Old Label','handle':'old_label'}
+def mock(profile):
+    return {'session':{'user':{'id':'u1'}},
+            'tables':{'profiles':[me] if profile else [],'profile_private':[],'businesses':[biz],'business_members':[],
+                      'work_emails':[{'id':'w1','profile_id':'u1','email':'tim@old.com','title':None,'business_id':'b1','position':0}] if profile else []},
+            'rpc':{'am_i_admin':False,'am_i_approved':True,'my_signup':None,'my_card_token':'t'}}
+widths = [int(a) for a in sys.argv[1:]] or [390, 1280]
+errs = []
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    def open_ctx(W, profile):
+        ctx = b.new_context(viewport={'width':W,'height':800})
+        ctx.add_init_script('window.__MOCK=' + json.dumps(mock(profile)))
+        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: {e}'))
+        pg.clock.install()   # so the test can jump past the save bar's timers
+        dialogs = []
+        def on_dialog(d): dialogs.append(d.message); d.dismiss()
+        pg.on('dialog', on_dialog)
+        return ctx, pg, dialogs
+    def writes(pg, table, op): return [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == table and w['op'] == op]
+    def check(W, ok, what):
+        if not ok: errs.append(f'{W}: {what}')
+
+    for W in widths:
+        # 1. Adding a business mid-edit: stay on the edit screen, keep what was typed
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
+        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
+        check(W, not pg.locator('.savebar').is_visible(), 'save bar showed before anything changed')
+        pg.locator('input[name=city]').fill('Tokyo')
+        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+        row = pg.locator('.workrow').nth(1)
+        row.locator('input[type=email]').fill('tim@acme.com')
+        row.locator('input[list]').fill('Acme Records')
+        row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
+        offer = row.locator('.bizoffer')
+        check(W, offer.is_visible(), 'no offer to make the new business page')
+        check(W, 'Acme Records' in (offer.inner_text() if offer.count() else ''), 'offer does not name the business')
+        if offer.count(): offer.locator('button').click()
+        pg.wait_for_timeout(600)
+        made = writes(pg, 'businesses', 'insert')
+        check(W, len(made) == 1 and made[0].get('name') == 'Acme Records' and made[0].get('created_by') == 'u1', f'business not made right: {made}')
+        check(W, pg.url.endswith('#/profile/edit'), f'left the edit screen: {pg.url}')
+        check(W, pg.locator('input[name=city]').input_value() == 'Tokyo', 'city typed before adding the business was lost')
+        check(W, row.locator('input[type=email]').input_value() == 'tim@acme.com', 'work email typed before adding the business was lost')
+        check(W, row.locator('input[list]').input_value() == 'Acme Records', 'business name lost')
+        check(W, not offer.is_visible(), 'offer still showing after the page was made')
+        check(W, pg.locator('.savebar').is_visible(), 'save bar hid although the profile is still unsaved')
+        check(W, not dialogs, f'browser pop-up used: {dialogs}')
+        # the profile is saved only now, linked to the new business, without asking again
+        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(900)
+        bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Acme Records') || {}).id")
+        we = writes(pg, 'work_emails', 'insert')
+        check(W, any(w.get('email') == 'tim@acme.com' and w.get('business_id') == bid for w in we), f'work email not linked to the new business: {we}')
+        check(W, len(writes(pg, 'businesses', 'insert')) == 1, 'business made twice')
+        check(W, pg.url.endswith('#/profile'), f'save did not go to the profile: {pg.url}')
+        check(W, not dialogs, f'warning or pop-up on saving: {dialogs}')
+        # 2. From the saved profile, nothing changed: opening Edit or a business shows no warning,
+        # however long the save took
+        pg.clock.fast_forward(10000); pg.wait_for_timeout(200)
+        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile/edit'), 'Edit did not open')
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
+        pg.locator('main a[href="#/b/old_label"]').first.click(); pg.wait_for_timeout(900)
+        check(W, '#/b/old_label' in pg.url, 'business did not open')
+        check(W, not dialogs, f'warning with nothing changed: {dialogs}')
+        # 3. The warning still shows when a field has changed and you try to leave
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.locator('input[name=city]').fill('Osaka')
+        pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(400)
+        check(W, len(dialogs) == 1 and 'Leave without saving' in dialogs[0], f'no warning when leaving a changed form: {dialogs}')
+        check(W, pg.url.endswith('#/profile/edit'), 'left the changed form after saying stay')
+        ctx.close()
+
+        # 5. Save pressed while "Make the page" is still waiting on the database: one business, not two
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.evaluate("window.__slow = { businesses: 3000 }")
+        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+        row = pg.locator('.workrow').nth(1)
+        row.locator('input[type=email]').fill('tim@slow.com')
+        row.locator('input[list]').fill('Slow Records'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
+        row.locator('.bizoffer button').click(); pg.wait_for_timeout(100)
+        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(200)
+        pg.clock.run_for(4000); pg.wait_for_timeout(900)
+        made = writes(pg, 'businesses', 'insert')
+        check(W, len(made) == 1, f'slow make then Save: {len(made)} businesses inserted, want 1')
+        bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Slow Records') || {}).id")
+        we = writes(pg, 'work_emails', 'insert')
+        check(W, any(w.get('email') == 'tim@slow.com' and w.get('business_id') == bid for w in we), f'slow make then Save: work email not linked: {we}')
+        check(W, not dialogs, f'slow make then Save: pop-up shown: {dialogs}')
+        ctx.close()
+
+        # 6. Change the name after the offer shows, then click "Make the page" straight away: the click
+        # still counts, and makes the page under the new name
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+        row = pg.locator('.workrow').nth(1)
+        row.locator('input[list]').fill('Acme'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
+        row.locator('input[list]').fill('Acme Two')
+        row.locator('.bizoffer button').click(); pg.wait_for_timeout(600)
+        made = writes(pg, 'businesses', 'insert')
+        check(W, [m.get('name') for m in made] == ['Acme Two'], f'click after renaming: inserted {[m.get("name") for m in made]}, want [Acme Two]')
+        check(W, not row.locator('.bizoffer').is_visible(), 'click after renaming: offer still showing')
+        ctx.close()
+
+        # 4. First-time setup: after saving, the "you're set" screen and the profile don't warn
+        ctx, pg, dialogs = open_ctx(W, False)
+        pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
+        pg.locator('input[name=first_name]').fill('Tim')
+        pg.locator('input[name=handle]').fill('timbern')
+        pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(900)
+        check(W, pg.locator('a', has_text='See my card').count() == 1, 'setup did not finish')
+        pg.clock.fast_forward(10000); pg.wait_for_timeout(200)
+        pg.locator('a', has_text='See my card').click(); pg.wait_for_timeout(900)
+        pg.locator('main a[href="#/profile/edit"]').first.click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile/edit'), 'Edit did not open after setup')
+        check(W, not dialogs, f'warning after setup with nothing changed: {dialogs}')
+        pg.screenshot(path=f'/tmp/k/profile_edit{W}.png')
+        ctx.close()
+    b.close()
+print('errors:', errs)

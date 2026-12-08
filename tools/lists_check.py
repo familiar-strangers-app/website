@@ -1,5 +1,5 @@
 # Businesses and events lists: "mine" first, then search that filters
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -20,16 +20,16 @@ with sync_playwright() as p:
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-    pg.goto('http://localhost:8791/app/#/businesses'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/contacts/businesses'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     print('object text shown:', '[object' in txt)
     print('headings:', pg.locator('main h2').all_inner_texts())
-    pg.locator('main input[type=search]').fill('disco'); pg.wait_for_timeout(200)
-    print('visible after "disco":', [l for l in pg.locator('main ul.biztree').last.locator(':scope > li:visible').all_inner_texts()])
-    pg.locator('main input[type=search]').fill('auck'); pg.wait_for_timeout(200)
-    print('office found by search:', pg.locator('main ul.biztree').last.locator('li.office:visible').count() == 1)
+    pg.locator('main input[type=search]').fill('disco'); pg.wait_for_timeout(600)
+    print('visible after "disco":', pg.locator('main [data-table="businesses"] .bz-name strong').all_inner_texts())
+    pg.locator('main input[type=search]').fill('auck'); pg.wait_for_timeout(600)
+    print('office found by search:', pg.locator('main [data-table="businesses"] .bz-name strong').all_inner_texts() == ['Familiar Strangers Auckland'])
     pg.screenshot(path='/tmp/k/l_biz.png', full_page=True)
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(900)
     print('headings:', pg.locator('main h2').all_inner_texts())
     pg.screenshot(path='/tmp/k/l_ev.png', full_page=True)
     print('errors:', errs)

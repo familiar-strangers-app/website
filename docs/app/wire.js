@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261208120848';
-import { t, formatDate, locale } from './i18n.js?v=20261208120848';
-import { mediaUrl } from './media.js?v=20261208120848';
+import { sb, h, icon, backLink } from './lib.js?v=20261209084801';
+import { t, formatDate, locale } from './i18n.js?v=20261209084801';
+import { mediaUrl } from './media.js?v=20261209084801';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -109,7 +109,7 @@ export async function wireIssueView(week) {
         h('h2', { i18n: wk ? 'wire.empty_old' : 'wire.empty_heading' }),
         wk ? null : h('p', { i18n: 'wire.empty_body' }),
         h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/wire/everything', i18n: 'wire.browse_everything' }),
-          h('a', { class: 'btn ghost', href: '#/businesses', i18n: 'wire.find_senders' }))),
+          h('a', { class: 'btn ghost', href: '#/contacts/businesses', i18n: 'wire.find_senders' }))),
       older));
   }
   ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
