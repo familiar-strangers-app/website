@@ -8,7 +8,7 @@
 //    (the old one stops at once), Turn off, and Add an address
 //  - your look: colours, font and button shape, kept once and used by every promo
 // Everything goes through the business_* and wire_* functions, which check the member's role in this business.
-import { sb, h } from './lib.js?v=20261208120848';
+import { sb, h, hintFor } from './lib.js?v=20261208120848';
 import { t, formatDate } from './i18n.js?v=20261208120848';
 import { track } from './activity.js?v=20261208120848';
 
@@ -50,7 +50,7 @@ export function lookEditor(businessId, look, onSaved, onCancel, fail) {
     track('wire_look'); onSaved(data);
   } });
   return h('div', { class: 'wirelookedit' }, c1.el, c2.el, bb.el, bt.el,
-    h('label', { class: 'f' }, h('span', { i18n: 'wirelook.font' }), h('span', { class: 'hint', i18n: 'wirelook.font_hint' }), font),
+    (l => h('label', { class: 'f' }, l, font, hintFor(font, 'wirelook.font_hint', l)))(h('span', { i18n: 'wirelook.font' })),
     h('p', { class: 'label', i18n: 'wirelook.shape' }), shape,
     h('div', { class: 'btns' }, save, onCancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: onCancel }) : null));
 }
