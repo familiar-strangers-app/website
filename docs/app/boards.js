@@ -298,10 +298,12 @@ export async function boardView(boardId, kind) {
       b.description ? h('p', { text: b.description }) : null,
       b.rights_note ? rightsNote() : null,
       h('div', { class: 'btns actions' }, h('a', { class: 'btn small withicon', href: '#/boards/' + boardId + '/new' }, icon('plus', 16), h('span', { i18n: 'boards.new_post' })),
-        b.moderator ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16), h('span', { i18n: 'boards.moderate' }),
-          modCount ? h('span', { class: 'count', text: String(modCount) }) : null) : null,
+        // A button only when something is waiting, saying what; the tools themselves live in the ⋯ menu
+        b.moderator && modCount ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16),
+          h('span', { text: t('boards.n_to_review', { count: modCount }) })) : null,
         moreMenu([{ label: t('boards.members_and_mods'), icon: 'contacts', href: '#/boards/' + boardId + '/members' },
           { label: t('library.heading'), icon: 'save', href: '#/boards/library' },
+          b.moderator ? { label: t('boards.mod_tools'), icon: 'admin', href: '#/boards/' + boardId + '/mod' } : null,
           b.moderator ? { label: t('boards.edit'), icon: 'pen', href: '#/boards/' + boardId + '/edit' } : null,
           { label: t('boards.leave'), danger: true, onclick: leave }]))),
     h('section', { class: 'card' }, tabs, list, more));
