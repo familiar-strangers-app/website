@@ -39,6 +39,9 @@ with sync_playwright() as p:
     check('free call buttons open the calendar booking page', all(h == 'https://calendar.app.google/n2KaV16V1zVeLG5w5' for h in pg.eval_on_selector_all('a[data-book="intro"]', 'els => els.map(a => a.getAttribute("href"))')))
     check('mentoring is booked by email', all(h.startswith('mailto:tim@familiarstrangers.org') for h in pg.eval_on_selector_all('a[data-book="mentoring"]', 'els => els.map(a => a.getAttribute("href"))')))
     check('says calls start mid-January, twice', pg.get_by_text('taking calls from mid-January').count() == 2)
+    row = pg.evaluate("""() => { const b = e => e.getBoundingClientRect(); const x = b(document.querySelector('header .brand')), y = b(document.querySelector('header .btn')); return Math.abs((x.top + x.bottom) / 2 - (y.top + y.bottom) / 2) < 8 }""")
+    check('header button sits beside the brand, not under it', row)
+    check('first call button is on one line', pg.evaluate("() => document.querySelector('main .top a.btn').getBoundingClientRect().height < 56"))
     check('email shown', pg.locator('a[href="mailto:tim@familiarstrangers.org"]').count() >= 1)
     for h in sorted(set(h for h in hrefs if not h.startswith(('mailto:', 'https://')))):
         try: code = urllib.request.urlopen(BASE + 'tim/' + h).status
