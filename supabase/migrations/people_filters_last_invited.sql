@@ -6,10 +6,13 @@
 --       - Role: the main role on the profile and the role on each business link (work_emails.title) for members; the
 --         role you typed for your own contacts not on the app. A field like "A&R, sync" counts as two roles. The
 --         `roles` facet lists every role among your contacts (matching ignores case).
---       - Events attended: only what you could already see. Someone counts for an event that has started if they
---         RSVPed going or were checked in, and either you went too and their RSVP is public, or you run the event (a
---         host already sees every RSVP). Where you recorded meeting someone at an event (met_at) counts too: that
---         record is yours. Anonymous RSVPs stay hidden from other guests. The `attended` facet lists those events.
+--       - Events attended: only what you could already see. Someone counts for an event that has started and wasn't
+--         cancelled if they RSVPed going or were checked in, and either you went too (going or checked in) and their
+--         RSVP is public, or you run the event (a host already sees every RSVP). Where you recorded meeting someone at
+--         an event (met_at) counts too: that record is yours. Anonymous RSVPs stay hidden from other guests. The
+--         `attended` facet lists those events.
+--     Business groups you're on the team of now show in People too (the Groups column, the group filter and its
+--     facet), each with its `business_id` (null for your own). Rows are still only your own contacts.
 --   * my_groups: each group gains `last_invited`, the latest time it was used to invite people to an event (members
 --     or people not on the app) or to a board. Null if never. Who may see a group is unchanged: your own, and a
 --     business's groups only for its team.
@@ -83,20 +86,32 @@ begin
     select 'not_on_app', o.id, o.name, null, null, null, null, o.roles, null, null,
       o.company, null, o.email, false, null, null, o.created_at, null, private.role_terms(o.roles)
     from offline_contacts o where o.owner = uid),
-  -- Who went to what, as far as you can already see it: events that have started, where they RSVPed going or were
-  -- checked in, and either you went too and their RSVP is public, or you run the event. Plus your own met_at records.
+  -- Events whose guest list you can already see, built first so contacts' RSVPs are only read for these: events that
+  -- have started and weren't cancelled, that you went to (going or checked in) or run. "Run" is decided by
+  -- private.can_manage_event, asked only of events you host, co-host or belong to the business of.
+  my_events as (
+    select e.id, true as runs from events e
+    where e.starts_at <= now() and not coalesce(e.cancelled, false)
+      and (e.host_id = uid
+           or e.id in (select eo.event_id from event_organizers eo where eo.profile_id = uid)
+           or e.business_id in (select bm.business_id from business_members bm where bm.profile_id = uid))
+      and private.can_manage_event(e.id)
+    union all
+    select e.id, false from rsvps mine join events e on e.id = mine.event_id
+    where mine.profile_id = uid and (mine.status = 'going' or mine.checked_in_at is not null)
+      and e.starts_at <= now() and not coalesce(e.cancelled, false)),
+  seen_events as (select id, bool_or(runs) as runs from my_events group by id),
+  -- Who went to what, as far as you can already see it: they RSVPed going or were checked in, and their RSVP is public
+  -- or you run the event (a host already sees every RSVP). Plus your own met_at records at events not cancelled.
   attended as (
     select r.profile_id as pid, r.event_id
-    from rsvps r join events e on e.id = r.event_id and e.starts_at <= now()
+    from seen_events se join rsvps r on r.event_id = se.id
     where r.profile_id in (select pid from members)
       and (r.status = 'going' or r.checked_in_at is not null)
-      and ((r.visibility = 'public'
-            and exists (select 1 from rsvps mine where mine.event_id = r.event_id and mine.profile_id = uid
-                        and (mine.status = 'going' or mine.checked_in_at is not null)))
-           or private.can_manage_event(r.event_id))
+      and (se.runs or r.visibility = 'public')
     union
-    select coalesce(m.member_id, m.offline_id), m.event_id from met_at m
-    where m.owner = uid and m.event_id is not null and coalesce(m.member_id, m.offline_id) is not null),
+    select coalesce(m.member_id, m.offline_id), m.event_id from met_at m join events e on e.id = m.event_id and not coalesce(e.cancelled, false)
+    where m.owner = uid and coalesce(m.member_id, m.offline_id) is not null),
   searched as (
     select * from people x
     where coalesce(array_length(words, 1), 0) = 0
@@ -108,7 +123,9 @@ begin
     select * from searched x
     where (f_city is null or lower(x.city) = lower(f_city))
       and (f_group is null or exists (select 1 from group_members gm join groups g on g.id = gm.group_id
-                                      where gm.group_id = f_group and g.owner = uid and (gm.profile_id = x.id or gm.offline_id = x.id)))
+                                      where gm.group_id = f_group and (gm.profile_id = x.id or gm.offline_id = x.id)
+                                        and ((g.owner = uid and g.business_id is null)
+                                             or (g.business_id is not null and private.is_business_staff(g.business_id)))))
       and (f_event is null or exists (select 1 from met_at m where m.owner = uid and (m.member_id = x.id or m.offline_id = x.id)
                                       and (m.event_id = f_event or m.log_event_id = f_event)))
       and (f_role is null or exists (select 1 from unnest(x.role_terms) as rt(t) where lower(rt.t) = lower(f_role)))
@@ -139,9 +156,11 @@ begin
         'aka', x.aka, 'roles', x.roles, 'city', x.city, 'avatar_path', x.avatar_path,
         'business', x.business, 'business_handle', x.business_handle,
         'email', x.email, 'email_hidden', x.email_hidden, 'phone', x.phone, 'how_met', x.how_met, 'added', x.added, 'request', x.request,
-        'groups', (select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) order by g.name)
+        'groups', (select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'business_id', g.business_id) order by g.name, g.id)
                    from group_members gm join groups g on g.id = gm.group_id
-                   where (gm.profile_id = x.id or gm.offline_id = x.id) and g.owner = uid and g.business_id is null),
+                   where (gm.profile_id = x.id or gm.offline_id = x.id)
+                     and ((g.owner = uid and g.business_id is null)
+                          or (g.business_id is not null and private.is_business_staff(g.business_id)))),
         'met', (select jsonb_agg(jsonb_build_object('kind', case when m.event_id is not null then 'event' else 'log' end,
                   'id', coalesce(m.event_id, m.log_event_id), 'title', coalesce(e.title, l.name), 'translations', e.translations,
                   'on', coalesce(e.starts_at::date, l.happened_on))
@@ -151,10 +170,11 @@ begin
       order by x.rn) from page x), '[]'::jsonb),
     'facets', jsonb_build_object(
       'cities', coalesce((select jsonb_agg(c order by lower(c)) from (select distinct city as c from searched where city is not null and city <> '') z), '[]'::jsonb),
-      'groups', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) order by g.name)
-                          from groups g where g.owner = uid and g.business_id is null), '[]'::jsonb),
+      'groups', coalesce((select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name, 'business_id', g.business_id) order by g.name, g.id)
+                          from groups g where (g.owner = uid and g.business_id is null)
+                                           or (g.business_id is not null and private.is_business_staff(g.business_id))), '[]'::jsonb),
       'roles', coalesce((select jsonb_agg(r order by lower(r))
-                         from (select min(rt.t) as r from searched x, unnest(x.role_terms) as rt(t) group by lower(rt.t) limit 300) z), '[]'::jsonb),
+                         from (select min(rt.t) as r from searched x, unnest(x.role_terms) as rt(t) group by lower(rt.t) order by lower(min(rt.t)) limit 300) z), '[]'::jsonb),
       'attended', coalesce((select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'translations', e.translations,
                               'starts_at', e.starts_at, 'timezone', e.timezone) order by e.starts_at desc, e.id)
                             from events e where e.id in (select a.event_id from attended a join searched x on x.id = a.pid)), '[]'::jsonb))

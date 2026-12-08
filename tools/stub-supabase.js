@@ -60,8 +60,10 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
     const priv = Object.fromEntries((T.profile_private || []).map(p => [p.id, p]));
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.owner === uid && !g.business_id).map(g => [g.id, g]));
-    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name }));
+    // your own groups, and (ticket 09 review) the groups of businesses you're on the team of
+    const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
       ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
@@ -112,7 +114,7 @@ const derived = {
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
     const off = a.p_offset || 0, lim = a.p_limit || 50;
     return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; delete x._went; return x; }),
-      facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })), roles, attended } };
+      facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
   },
   // Groups from the fake groups table when a test doesn't give my_groups / group_save directly
   my_groups(a) { const uid = S.session && S.session.user.id, T = S.tables;

@@ -3,7 +3,11 @@
 -- hidden unless you run the event, events you weren't at left out, events still to come left out), that they combine
 -- with city, group and each other, that a member sees only their own contacts through them, and Last invited on
 -- groups: a personal group, a business group seen by its team, and never by someone outside the business.
--- declare: a uuid; b uuid; c uuid; d uuid; e uuid; x uuid; biz uuid; off_id uuid; grp uuid; g2 uuid; bg uuid; bd uuid; ev1 uuid; ev2 uuid; ev3 uuid; ev4 uuid; ca text; cx text; j jsonb; ids text[];
+-- Review round: checked in counts; your own maybe or not going shows nothing; a contact's maybe isn't attended; a
+-- business admin and a co-host see who went (can_manage_event); cancelled events never count; business groups you're on
+-- the team of show in People (column, filter, facet), never to someone outside the business, and never another
+-- member's personal group.
+-- declare: a uuid; b uuid; c uuid; d uuid; e uuid; x uuid; biz uuid; biz2 uuid; off_id uuid; grp uuid; g2 uuid; bg uuid; gx uuid; bd uuid; ev1 uuid; ev2 uuid; ev3 uuid; ev4 uuid; ev5 uuid; ev6 uuid; ev7 uuid; ev8 uuid; ev9 uuid; evc uuid; ca text; cx text; j jsonb; ids text[];
   -- a (the one looking); b connected; c saved; d connected; e no link to a; x someone else, outside the business
   a := gen_random_uuid(); b := gen_random_uuid(); c := gen_random_uuid(); d := gen_random_uuid(); e := gen_random_uuid(); x := gen_random_uuid();
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
@@ -30,18 +34,41 @@
   insert into public.groups (owner, name, created_by) values (a, 'Zz09 crew', a) returning id into grp;
   insert into public.groups (owner, name, created_by) values (a, 'Zz09 never', a) returning id into g2;
   insert into public.groups (owner, business_id, name, created_by) values (null, biz, 'Zz09 label list', c) returning id into bg;
-  insert into public.group_members (group_id, profile_id, added_by) values (grp, b, a), (grp, d, a);
+  insert into public.group_members (group_id, profile_id, added_by) values (grp, b, a), (grp, d, a), (bg, b, c);
+  -- x's own personal group, with b in it: a must never see it
+  insert into public.groups (owner, name, created_by) values (x, 'Zz09 x private', x) returning id into gx;
+  insert into public.group_members (group_id, profile_id, added_by) values (gx, b, x);
+  -- a second business, Bea's, where a is an admin
+  insert into public.businesses (name, handle, created_by) values ('Zz09 Two', 'zz09t' || substr(md5(random()::text), 1, 6), b) returning id into biz2;
+  insert into public.business_members (business_id, profile_id, role) values (biz2, a, 'admin') on conflict do nothing;
   -- ev1: past, a went. b public going, d anonymous going, e public going (not a's contact). a met Olga there.
-  -- ev2: past, a hosts it but didn't RSVP. d anonymous going.
+  -- ev1 also: c RSVPed maybe but was checked in.
+  -- ev2: past, a hosts it but didn't RSVP. d anonymous going, b public going (x wasn't there: x never sees it).
   -- ev3: still to come. b going.   ev4: past, a wasn't there and doesn't run it. b public going.
+  -- ev5: a went, d only maybe.   ev6: a maybe, b going.   ev7: a not going, b going.   evc: cancelled; a and b went.
+  -- ev8: biz2's event (a is its admin), d anonymous going.   ev9: Cal's, a co-hosts it, b anonymous going.
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (x, 'Zz09 showcase', now() - interval '10 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev1;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (a, 'Zz09 my night', now() - interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev2;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (x, 'Zz09 coming', now() + interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev3;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (x, 'Zz09 elsewhere', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Rome') returning id into ev4;
   insert into public.rsvps (event_id, profile_id, status, visibility) values
     (ev1, a, 'going', 'public'), (ev1, b, 'going', 'public'), (ev1, d, 'going', 'anonymous'), (ev1, e, 'going', 'public'),
-    (ev2, d, 'going', 'anonymous'), (ev3, a, 'going', 'public'), (ev3, b, 'going', 'public'), (ev4, b, 'going', 'public');
-  insert into public.met_at (owner, offline_id, event_id, source) values (a, off_id, ev1, 'manual');
+    (ev2, d, 'going', 'anonymous'), (ev2, b, 'going', 'public'), (ev3, a, 'going', 'public'), (ev3, b, 'going', 'public'), (ev4, b, 'going', 'public');
+  insert into public.rsvps (event_id, profile_id, status, visibility, checked_in_at) values (ev1, c, 'maybe', 'public', now() - interval '10 days');
+  insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 five', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev5;
+  insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 six', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev6;
+  insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 seven', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev7;
+  insert into public.events (host_id, title, starts_at, timezone, venue, city, cancelled) values (c, 'Zz09 called off', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima', true) returning id into evc;
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (b, biz2, 'Zz09 label night', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev8;
+  insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 co-hosted', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev9;
+  insert into public.event_organizers (event_id, profile_id) values (ev9, a);
+  insert into public.rsvps (event_id, profile_id, status, visibility) values
+    (ev5, a, 'going', 'public'), (ev5, d, 'maybe', 'public'),
+    (ev6, a, 'maybe', 'public'), (ev6, b, 'going', 'public'),
+    (ev7, a, 'not_going', 'public'), (ev7, b, 'going', 'public'),
+    (evc, a, 'going', 'public'), (evc, b, 'going', 'public'),
+    (ev8, d, 'going', 'anonymous'), (ev9, b, 'going', 'anonymous');
+  insert into public.met_at (owner, offline_id, event_id, source) values (a, off_id, ev1, 'manual'), (a, off_id, evc, 'manual');
   -- invites: the crew group to an event (3 days ago, by guest invite 6 days ago) and to a board (1 day ago); the label list to an event
   insert into public.boards (slug, name, created_by) values ('zz09-' || substr(md5(random()::text), 1, 8), 'Zz09 board', a) returning id into bd;
   insert into public.event_invites (event_id, profile_id, invited_by, group_id, created_at) values (ev3, b, a, grp, now() - interval '3 days');
@@ -71,9 +98,10 @@
   else problems := problems || ('contacts ' || (j ->> 'total')); end if;
   if j -> 'facets' -> 'roles' = '["A&R","DJ","Host","Producer","Sync"]'::jsonb or j -> 'facets' -> 'roles' = '["A&R","DJ","Host","Producer","sync"]'::jsonb
   then ok := ok + 1; else problems := problems || ('roles facet ' || (j -> 'facets' -> 'roles')::text); end if;
-  -- events attended: ev1 (went) and ev2 (runs it); never the one to come, never one a wasn't at
+  -- events attended: ev1 (went), ev2 (hosts), ev8 (business admin), ev9 (co-host); never the one to come, one a wasn't
+  -- at, one where only a maybe came (ev5), where a was only maybe or not going (ev6, ev7), or a cancelled one (evc)
   select array_agg(v ->> 'id' order by v ->> 'id') into ids from jsonb_array_elements(j -> 'facets' -> 'attended') v;
-  if ids = (select array_agg(z::text order by z::text) from unnest(array[ev1, ev2]) z) then ok := ok + 1;
+  if ids = (select array_agg(z::text order by z::text) from unnest(array[ev1, ev2, ev8, ev9]) z) then ok := ok + 1;
   else problems := problems || ('attended facet ' || (j -> 'facets' -> 'attended')::text); end if;
 
   -- 3. role: profile roles split, a business link's role, your own contact's role; any case
@@ -88,18 +116,33 @@
   -- 4. events attended: what a could already see
   j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev1), 'name', 'asc', 50, 0);
   select array_agg(r ->> 'name' order by r ->> 'name') into ids from jsonb_array_elements(j -> 'rows') r;
-  if ids = array['Bea Zz09qa', 'Olga Zz09qa'] then ok := ok + 1;   -- d's RSVP is anonymous; e isn't a's contact
+  -- Cal RSVPed maybe but was checked in; d's RSVP is anonymous; e isn't a's contact
+  if ids = array['Bea Zz09qa', 'Cal Zz09qa', 'Olga Zz09qa'] then ok := ok + 1;
   else problems := problems || ('attended ev1 ' || coalesce(ids::text, 'none')); end if;
   j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev2), 'name', 'asc', 50, 0);
-  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = d::text then ok := ok + 1;   -- a runs it, so sees the anonymous RSVP
-  else problems := problems || 'attended at your own event'::text; end if;
+  select array_agg(r ->> 'name' order by r ->> 'name') into ids from jsonb_array_elements(j -> 'rows') r;
+  if ids = array['Bea Zz09qa', 'Dee Zz09qa'] then ok := ok + 1;   -- a runs it, so sees the anonymous RSVP
+  else problems := problems || ('attended at your own event ' || coalesce(ids::text, 'none')); end if;
   if (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev3), 'name', 'asc', 50, 0) ->> 'total')::int = 0
      and (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev4), 'name', 'asc', 50, 0) ->> 'total')::int = 0
   then ok := ok + 1; else problems := problems || 'attended counts an event to come or one you weren''t at'::text; end if;
+  if (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev5), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+  then ok := ok + 1; else problems := problems || 'a maybe counted as attended'::text; end if;
+  if (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev6), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+     and (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev7), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+  then ok := ok + 1; else problems := problems || 'you were only maybe or not going, yet saw who went'::text; end if;
+  if (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', evc), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+  then ok := ok + 1; else problems := problems || 'a cancelled event counted (RSVP or met there)'::text; end if;
+  j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev8), 'name', 'asc', 50, 0);
+  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = d::text then ok := ok + 1;
+  else problems := problems || 'a business admin doesn''t see who went to its event'::text; end if;
+  j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev9), 'name', 'asc', 50, 0);
+  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = b::text then ok := ok + 1;
+  else problems := problems || 'a co-host doesn''t see who went'::text; end if;
 
   -- 5. they combine with each other, city, group, search and the kind chips
   j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev1, 'role', 'sync'), 'name', 'asc', 50, 0);
-  if (j ->> 'total')::int = 2 then ok := ok + 1; else problems := problems || ('role and attended ' || (j ->> 'total')); end if;
+  if (j ->> 'total')::int = 3 then ok := ok + 1; else problems := problems || ('role and attended ' || (j ->> 'total')); end if;
   j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('attended', ev1, 'role', 'sync', 'city', 'lima'), 'name', 'asc', 50, 0);
   if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = b::text then ok := ok + 1; else problems := problems || 'with city'::text; end if;
   j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('role', 'sync', 'group', grp), 'name', 'asc', 50, 0);
@@ -139,6 +182,33 @@
   else problems := problems || ('x attended ' || coalesce(ids::text, 'none')); end if;
   if public.my_groups(biz) = '[]'::jsonb and not public.my_groups(null) @> jsonb_build_array(jsonb_build_object('id', grp))
   then ok := ok + 1; else problems := problems || 'someone outside the business sees its groups'::text; end if;
+  -- x's events attended: ev1 and ev4 (x runs them); never ev2, where b went but x wasn't
+  j := public.my_contacts_table('all', 'zz09qa', '{}', 'name', 'asc', 50, 0);
+  select array_agg(v ->> 'id' order by v ->> 'id') into ids from jsonb_array_elements(j -> 'facets' -> 'attended') v;
+  if ids = (select array_agg(z::text order by z::text) from unnest(array[ev1, ev4]) z) then ok := ok + 1;
+  else problems := problems || ('x attended facet ' || (j -> 'facets' -> 'attended')::text); end if;
+  -- x shares b with a, but sees only x's own group on b: not the label list (not on its team), not a's crew
+  if (select r -> 'groups' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = b::text) = jsonb_build_array(jsonb_build_object('id', gx, 'name', 'Zz09 x private', 'business_id', null))
+     and not (j -> 'facets' -> 'groups') @> jsonb_build_array(jsonb_build_object('id', bg))
+     and (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('group', bg), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+     and (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('group', grp), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+  then ok := ok + 1; else problems := problems || ('x sees a business or someone else''s group ' || (j -> 'facets' -> 'groups')::text); end if;
+
+  -- 9. business groups in People: a, on the label's team, sees the label list on b (column, filter, facet), with its
+  --    business; never x's personal group
+  perform set_config('request.jwt.claims', ca, true);
+  j := public.my_contacts_table('all', 'zz09qa', '{}', 'name', 'asc', 50, 0);
+  if (select r -> 'groups' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = b::text)
+       @> jsonb_build_array(jsonb_build_object('id', bg, 'business_id', biz), jsonb_build_object('id', grp, 'business_id', null))
+     and not (select r -> 'groups' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = b::text) @> jsonb_build_array(jsonb_build_object('id', gx))
+  then ok := ok + 1; else problems := problems || ('groups column ' || coalesce((select r -> 'groups' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = b::text)::text, 'none')); end if;
+  if (j -> 'facets' -> 'groups') @> jsonb_build_array(jsonb_build_object('id', bg, 'business_id', biz), jsonb_build_object('id', grp), jsonb_build_object('id', g2))
+     and not (j -> 'facets' -> 'groups') @> jsonb_build_array(jsonb_build_object('id', gx))
+  then ok := ok + 1; else problems := problems || ('groups facet ' || (j -> 'facets' -> 'groups')::text); end if;
+  j := public.my_contacts_table('all', 'zz09qa', jsonb_build_object('group', bg), 'name', 'asc', 50, 0);
+  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = b::text
+     and (public.my_contacts_table('all', 'zz09qa', jsonb_build_object('group', gx), 'name', 'asc', 50, 0) ->> 'total')::int = 0
+  then ok := ok + 1; else problems := problems || 'business group filter'::text; end if;
   reset role;
 
   -- 8. a stranger can call neither
