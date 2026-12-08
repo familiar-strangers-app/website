@@ -429,6 +429,8 @@
  "work.title": "そこでの役割",
  "work.title_ph": "例：シンク担当",
  "work.create_confirm": "「{name}」のビジネスページはまだありません。作成しますか？ あなたが管理者になります。",
+ "work.create_button": "ページを作成",
+ "work.created": "「{name}」のページを作成しました。あなたが管理者です。",
  "work.no_business": "ビジネス未リンク",
  "card.faces": "表示するカード",
  "card.face_personal": "個人",

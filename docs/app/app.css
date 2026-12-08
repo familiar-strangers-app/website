@@ -279,6 +279,7 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .face.on{background:var(--ink);color:#fff}
 .faceline{display:inline-flex;align-items:center;gap:8px;margin:6px 0}
 .workrow{border:2px solid #ddd;padding:10px 12px;margin:8px 0}
+.bizoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.bizoffer[hidden]{display:none}.bizoffer .hint{margin:0;flex:1 1 220px}
 .kv.work .label .withpic{align-items:center;gap:8px}
 .kv.work .logo{width:28px;height:28px}
 .face .logo{color:var(--ink)}

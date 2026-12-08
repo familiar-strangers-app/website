@@ -97,7 +97,9 @@ function sidebar() {
 }
 
 // Edit screens: once something changes, Save and Cancel stay pinned at the top,
-// and leaving without saving asks first.
+// and leaving without saving asks first. A form fires 'saved' once its save has gone
+// through, so a slow save never counts as unsaved; page() drops the guard of the screen
+// it replaces, so a screen shown without a hash change can't inherit it.
 let leaveGuard = null;
 function editBar(form, cancel) {
   let dirty = false, saving = false;
@@ -111,12 +113,14 @@ function editBar(form, cancel) {
   form.addEventListener('input', mark);
   form.addEventListener('change', mark);
   form.addEventListener('submit', () => { saving = true; setTimeout(() => { saving = false; }, 8000); }, true);
+  form.addEventListener('saved', () => { dirty = false; bar.hidden = true; });
   leaveGuard = () => dirty && !saving;
   return bar;
 }
 
 function page(...kids) {
   closeDrawer();
+  leaveGuard = null;
   if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   const bar = h('div', { class: 'mbar' },
     h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
@@ -353,6 +357,7 @@ function profileView(first) {
       birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
     btn.disabled = false;
     if (e2) return fail(e2);
+    form.dispatchEvent(new Event('saved'));
     await loadMe();
     if (first) { startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
     flash(t('common.saved'));
@@ -613,21 +618,73 @@ async function workEmailsEditor() {
   const bizs = bizList || [];
   const byId = Object.fromEntries(bizs.map(b => [b.id, b]));
   const listId = 'bizlist';
+  const dl = h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name })));
+  const known = name => bizs.find(b => b.name.toLowerCase() === name.toLowerCase());
+  // A new business page, with a free handle made from its name; you become its admin.
+  // One make per name at a time: Save and "Make the page" share the same pending insert.
+  const making = {};
+  const makeBusiness = (name, uid) => {
+    const key = name.toLowerCase();
+    if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
+    return making[key];
+  };
+  const makeOne = async (name, uid) => {
+    let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
+    if (base.length < 2) base = 'business';
+    let handle = base, n = 1, made = null;
+    while (!made && n < 30) {
+      const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
+      if (!error) made = data;
+      else if (error.code === '23505') {
+        // Taken: if it's a page of this very name (an earlier try whose reply was lost), use it rather than make a second
+        const { data: same } = await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle();
+        if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
+      } else throw error;
+    }
+    if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
+    return made;
+  };
   const wrap = h('div', { class: 'workrows' });
   const addRow = r => {
     r = r || {};
     const email = h('input', { type: 'email', maxlength: 200, value: r.email || '', placeholder: 'you@company.com' });
     const biz = h('input', { maxlength: 120, list: listId, autocomplete: 'off', value: r.business_id && byId[r.business_id] ? byId[r.business_id].name : '', placeholder: t('work.business_ph') });
     const title = h('input', { maxlength: 120, value: r.title || '', placeholder: t('work.title_ph') });
+    // A name that isn't listed: offer to make its page right here, so you stay on the edit screen
+    // with everything you've typed. (In first-time setup there's no profile to own it yet, so the
+    // page is made when you save, as before.)
+    // The offer's text is updated in place and the name read at click time, so a click that
+    // also ends an edit of the name (blur fires 'change') still lands on the same button.
+    const offerText = h('p', { class: 'hint' });
+    const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
+      const name = biz.value.trim();
+      if (!me || !name) return;
+      btn.disabled = true;
+      try {
+        const made = await makeBusiness(name, me.id);
+        btn.disabled = false;
+        if (!made) return fail(new Error('no free handle for ' + name));
+        showOffer(); flash(t('work.created', { name: made.name }), 'ok');
+      } catch (x) { btn.disabled = false; fail(x); }
+    } });
+    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, btn);
+    const showOffer = () => {
+      const name = biz.value.trim();
+      if (!me || !name || known(name)) { offer.hidden = true; return; }
+      offerText.textContent = t('work.create_confirm', { name });
+      offer.hidden = false;
+    };
+    biz.addEventListener('change', showOffer);
     const row = h('div', { class: 'workrow' }, field('work.email', email),
       h('div', { class: 'row' }, field('work.business', biz, 'work.business_hint'), field('work.title', title)),
+      offer,
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
     row.read = () => ({ id: r.id, email: email.value.trim(), title: title.value.trim() || null, bizName: biz.value.trim() });
     wrap.append(row);
   };
   (rows || []).forEach(addRow);
   const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name }))), wrap,
+    dl, wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
   el.save = async uid => {
@@ -635,17 +692,13 @@ async function workEmailsEditor() {
     for (const [i, w] of want.entries()) {
       let business_id = null;
       if (w.bizName) {
-        const found = bizs.find(b => b.name.toLowerCase() === w.bizName.toLowerCase());
+        const pending = making[w.bizName.toLowerCase()];
+        if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
+        const found = known(w.bizName);
         if (found) business_id = found.id;
         else if (confirm(t('work.create_confirm', { name: w.bizName }))) {
-          let base = w.bizName.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-          if (base.length < 2) base = 'business';
-          let handle = base, n = 1, made = null;
-          while (!made && n < 30) {
-            const { data, error } = await sb.from('businesses').insert({ name: w.bizName, handle, created_by: uid }).select('id,name,handle').single();
-            if (!error) made = data; else if (error.code === '23505') handle = base + '_' + (++n); else throw error;
-          }
-          if (made) { bizs.push(made); business_id = made.id; }
+          const made = await makeBusiness(w.bizName, uid);
+          if (made) business_id = made.id;
         }
       }
       const rec = { email: w.email, title: w.title, business_id, position: i };
