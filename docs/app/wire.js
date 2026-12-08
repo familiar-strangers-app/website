@@ -78,7 +78,8 @@ function tabs(on) {
     h('a', { class: 'segbtn' + (on === 'issue' ? ' on' : ''), href: '#/wire', role: 'tab', 'aria-selected': String(on === 'issue'), i18n: 'wire.my_issue' }),
     h('a', { class: 'segbtn' + (on === 'feed' ? ' on' : ''), href: '#/wire/everything', role: 'tab', 'aria-selected': String(on === 'feed'), i18n: 'wire.everything' }));
 }
-const head = on => [h('h1', { i18n: 'nav.wire' }), tabs(on)];
+// "+ New promo" for everyone (ticket 11): app.js hands in the button, which finds or asks which business, or explains
+const head = on => [ctx.newPromo ? h('div', { class: 'headrow' }, h('h1', { i18n: 'nav.wire' }), ctx.newPromo()) : h('h1', { i18n: 'nav.wire' }), tabs(on)];
 const failed = on => ctx.page(h('section', { class: 'card pinned wire' }, head(on), h('p', { class: 'typed', i18n: 'wire.load_failed' }),
   h('p', {}, h('button', { class: 'btn small ghost', type: 'button', onclick: () => window.dispatchEvent(new HashChangeEvent('hashchange')), i18n: 'wire.try_again' }))));
 
