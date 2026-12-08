@@ -110,6 +110,24 @@ body.drawer{overflow:hidden}
 .nav-item{display:flex;gap:10px;align-items:center;padding:8px 10px;text-decoration:none;font-weight:500;border:2px solid transparent}
 .nav-item:hover{background:#f2f2f2;color:var(--ink)}
 .nav-item.on{background:var(--ink);color:#fff}
+/* My businesses in the menu (ticket 10): each business, its sections when open, a small "+" */
+.navbiz{display:flex;flex-direction:column;gap:1px}
+.navbiz-item.open{border-color:var(--ink)}
+.navbiz-sub{display:flex;flex-direction:column;margin:2px 0 4px 28px}
+.navbiz-sub a{padding:5px 10px;font-size:14px;text-decoration:none;border-left:2px solid #ddd}
+.navbiz-sub a:hover{background:#f2f2f2;color:var(--ink)}
+.navbiz-sub a.on{border-left-color:var(--ink);font-weight:700}
+.navbiz-foot{display:flex;align-items:center;gap:8px;padding:2px 10px 4px 38px}
+.navbiz-more{font-size:13px}
+.navbiz-plus{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-left:auto;border:2px solid var(--ink);color:var(--ink);text-decoration:none}
+.navbiz-plus:hover{background:var(--pink);color:var(--ink)}
+.navbiz-failed{font-size:13px;color:var(--muted);margin:4px 10px}
+/* A business's dashboard (ticket 10): one tile per section */
+.dash{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:16px}
+.dash-tile{border:2px solid var(--ink);padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.card .dash-tile h2{margin:0 0 4px}
+.dash-tile .hint{margin:0}
+.dash-tile .btns{margin:auto 0 0;padding-top:8px}
 .glyph{width:18px;text-align:center;flex:none}
 .side-foot{margin-top:auto;display:flex;flex-direction:column;gap:2px;align-items:stretch;padding-top:12px;border-top:2px solid var(--ink)}
 .mbar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:#fff;border-bottom:2px solid var(--ink)}

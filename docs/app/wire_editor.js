@@ -71,7 +71,7 @@ export async function wirePromosView(b, onTeam) {
     if (error || !isUuid(data)) return ctx.flash(failMsg(error), 'bad');
     track('wire_promo_new'); location.hash = '#/wire/edit/' + data;
   } }, icon('plus', 16), h('span', { i18n: 'wedit.new' }));
-  ctx.page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned wire' },
+  ctx.page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned wire' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'wedit.your_promos' }), newBtn),
     h('p', { class: 'hint', i18n: 'wedit.or_email' }),
     h('div', { class: 'seg', role: 'tablist' }, tab('draft', 'wedit.drafts'), tab('published', 'wedit.on_wire')),

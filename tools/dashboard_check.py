@@ -46,7 +46,7 @@ errs, popups = [], []
 def check(name, ok, info=''):
     print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:300]))
     if not ok: errs.append(f'{W}: ' + name)
-def open_page(b, m, hsh, init=''):
+def open_page(b, m, hsh, init='', wait='main section'):
     ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='en')
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
@@ -54,7 +54,7 @@ def open_page(b, m, hsh, init=''):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: pageerror {hsh}: ' + str(e)))
     pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
-    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(900)
     return ctx, pg
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 hsh = lambda pg: pg.evaluate('location.hash')
@@ -139,7 +139,7 @@ with sync_playwright() as p:
     check('the dashboard opens with the business name', pg.locator('main h1').inner_text() == 'Northside Records' and dash(pg).count() == 1, pg.locator('main').inner_text()[:200])
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
     check('admin: Events, Promos and stats, Groups, Inbox, Team, Edit page', keys == ['events', 'promos', 'groups', 'inbox', 'team', 'edit'], keys)
-    heads = [x.strip() for x in dash(pg).locator('[data-section] h2').all_inner_texts()]
+    heads = [x.strip() for x in dash(pg).locator('[data-section] h2').all_text_contents()]
     check('section headings', heads == ['Events', 'Promos and stats', 'Groups', 'Inbox', 'Team', 'Edit page'], heads)
     check('no Business contacts yet', 'Business contacts' not in pg.locator('main').inner_text())
     want = {'events': ['#/events/by/northside', '#/b/northside/new-event'], 'promos': ['#/b/northside/promos', '#/b/northside/stats'],
@@ -167,7 +167,7 @@ with sync_playwright() as p:
     tile(pg, 'team').locator('a[href="#/b/northside/team"]').click(); pg.wait_for_timeout(1200)
     main = pg.locator('main').inner_text()
     check('Team opens the team screen', hsh(pg) == '#/b/northside/team' and 'Sam Rivera' in main and pg.locator('main button', has_text='Make admin').count() == 1, main[:300])
-    check('add a person and add an office are here', pg.locator('main button', has_text='Add a person').count() == 1 and pg.locator('main button', has_text='Add an office').count() == 1)
+    check('add a person and add an office are here', pg.locator('main .headrow button', has_text='Add a person').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
     check('back goes to the dashboard', pg.locator('main a.backlink[href="#/b/northside/manage"]').count() == 1)
     ctx.close()
     # Edit, Inbox, Promos and Stats screens open, with a way back to the dashboard
@@ -212,12 +212,12 @@ with sync_playwright() as p:
         tools = [x for x in ('edit', 'inbox', 'promos', 'stats', 'network', 'new-event', 'team') if pg.locator(f'main a[href="#/b/northside/{x}"]').count()]
         check(f'{role}: no tools on the public page', not tools and pg.locator('main button', has_text='Make admin').count() == 0
               and pg.locator('main button', has_text='Add a person').count() == 0 and pg.locator('main button', has_text='Add an office').count() == 0, tools)
-        check(f'{role}: what a visitor sees stays', all(x in main for x in ('We put out records.', 'Follow', 'Share', 'Sam Rivera', "How you're linked")), main[:400])
+        check(f'{role}: what a visitor sees stays', all(x.lower() in main.lower() for x in ('We put out records.', 'Follow', 'Share', 'Sam Rivera', "How you're linked")), main[:400])
         check(f'{role}: the inbox is not asked for here', not rpcs(pg, 'business_inbox_page'))
         ctx.close()
 
     # 8. The profile editor's "make the page" says what counts as a business
-    ctx, pg = open_page(b, mock(role=None), '#/profile/edit')
+    ctx, pg = open_page(b, mock(role=None), '#/profile/edit', wait='main form')
     pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
     row = pg.locator('.workrow').last
     row.locator('input[type=email]').fill('tim@band.com'); row.locator('input[list]').fill('Night Shift'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)

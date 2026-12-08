@@ -227,7 +227,7 @@ export async function wireStatsView(b, canSee) {
   let offset = 0, rows = [];
   const redraw = () => wireStatsView(b, canSee);
   const { data: d, error } = await rpc('wire_sender_stats', { p_business: b.id, p_from: fromOf(range), p_to: null, p_sort: 'published_at', p_dir: 'desc', p_limit: 20, p_offset: 0, p_filters: {} });
-  const back = backLink('#/b/' + b.handle, b.name);
+  const back = backLink('#/b/' + b.handle + '/manage', b.name);
   if (error) return ctx.page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
   rows = d.rows || [];
   const body = h('tbody');

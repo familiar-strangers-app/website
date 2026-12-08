@@ -71,7 +71,7 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 // and businesses lights up Contacts.
 function sidebar() {
   const r = route()[0];
-  const section = { b: 'contacts', groups: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const section = openBiz() ? null : { b: 'contacts', groups: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
     icon(ic, 18), h('span', { i18n: key }),
     count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
@@ -84,7 +84,7 @@ function sidebar() {
     h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
       icon('search', 16), q),
     adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
-      ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), item('nav.notes', 'notes', 'bell', unseenNotes)),
+      ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('nav.notes', 'notes', 'bell', unseenNotes)),
       ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts')),
       ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
     h('div', { class: 'side-foot' },
@@ -95,6 +95,77 @@ function sidebar() {
       adm.listed && !adm.backoffice ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
       h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })),
       legalLinks()));
+}
+
+// My businesses (ticket 10): under Profile, each business you're an admin or team member of, by name, opening its
+// dashboard (#/b/<handle>/manage). More than BIZ_FOLD fold behind "N more"; the one you have open always shows, with its
+// sections under it. A small "+" adds another; with none, a full "+ Add a business" line. If the lookup fails the menu
+// says so with Try again, never a wrong list or "+ Add a business" as if you had none. myBiz: undefined until the
+// first lookup answers, null if it couldn't be checked, else the list (myTeamBusinesses). Checked again at most once a
+// minute, and straight away after it failed or after you made a business (myBizAt = 0).
+const BIZ_FOLD = 3;
+// Business contacts (ticket 12) gets a section on the dashboard and in the menu. It stays out until it's built: set
+// this to true and fill in its tile in businessDashboardView.
+const SHOW_BIZ_CONTACTS = false;
+const ADD_BIZ = '#/contacts/businesses/new';
+const BIZ_TOOLS = ['manage', 'inbox', 'stats', 'promos', 'new-event', 'edit', 'team', 'network'];
+let myBiz, myBizAt = 0, myBizLoading = null, bizUnfolded = false;
+function refreshMyBiz() {
+  if (!myBizLoading) myBizLoading = myTeamBusinesses().then(list => {
+    myBiz = list; myBizAt = Date.now(); myBizLoading = null;
+    const el = document.querySelector('#side .navbiz'); if (el) el.replaceWith(navBiz());
+  });
+  return myBizLoading;
+}
+// A business's sections, for its dashboard and the menu: only those this member may use. Inbox, Team and Edit page
+// are for admins. `modes` are the #/b/<handle>/<mode> screens that light the section in the menu.
+function bizSections(b) {
+  const admin = b.role === 'admin', at = '#/b/' + b.handle;
+  return [
+    { key: 'events', label: 'dash.events', href: '#/events/by/' + b.handle, modes: ['new-event'] },
+    { key: 'promos', label: 'dash.promos', href: at + '/promos', modes: ['promos', 'stats'] },
+    { key: 'groups', label: 'dash.groups', href: '#/contacts/groups/of/' + b.id, modes: [] },
+    SHOW_BIZ_CONTACTS ? { key: 'contacts', label: 'dash.contacts', href: at + '/contacts', modes: ['contacts'] } : null,
+    admin ? { key: 'inbox', label: 'biz.inbox', href: at + '/inbox', modes: ['inbox'] } : null,
+    admin ? { key: 'team', label: 'dash.team', href: at + '/team', modes: ['team', 'network'] } : null,
+    admin ? { key: 'edit', label: 'biz.edit', href: at + '/edit', modes: ['edit'] } : null].filter(Boolean);
+}
+// The business of yours whose dashboard, tools or groups are open, if any: { b, mode }
+function openBiz() {
+  if (!myBiz) return null;
+  const [r, arg, sub, id] = route();
+  if (r === 'b' && arg && BIZ_TOOLS.includes(sub)) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === arg.toLowerCase()); return b ? { b, mode: sub } : null; }
+  if (r === 'contacts' && arg === 'groups' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'groups' } : null; }
+  return null;
+}
+function navBiz() {
+  const wrap = h('div', { class: 'navbiz' });
+  if (myBiz === undefined) return wrap;
+  if (myBiz === null) {
+    wrap.append(h('p', { class: 'navbiz-failed', role: 'alert' }, h('span', { i18n: 'nav.biz_failed' }), ' ',
+      h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: () => refreshMyBiz() })));
+    return wrap;
+  }
+  if (!myBiz.length) {
+    wrap.append(h('a', { href: ADD_BIZ, class: 'nav-item navbiz-add', onclick: closeDrawer }, icon('plus', 18), h('span', { i18n: 'nav.add_business' })));
+    return wrap;
+  }
+  const open = openBiz();
+  const many = myBiz.length > BIZ_FOLD;
+  const shown = many && !bizUnfolded ? myBiz.filter((b, i) => i < BIZ_FOLD || (open && open.b === b)) : myBiz;
+  shown.forEach(b => {
+    const here = open && open.b === b;
+    wrap.append(h('a', { href: '#/b/' + b.handle + '/manage', class: 'nav-item navbiz-item' + (here && open.mode === 'manage' ? ' on' : here ? ' open' : ''), onclick: closeDrawer },
+      icon('business', 18), h('span', { text: b.name })));
+    if (here) wrap.append(h('div', { class: 'navbiz-sub' }, bizSections(b).map(s =>
+      h('a', { href: s.href, class: s.key === open.mode || s.modes.includes(open.mode) ? 'on' : '', 'aria-current': s.key === open.mode || s.modes.includes(open.mode) ? 'page' : null, onclick: closeDrawer, i18n: s.label }))));
+  });
+  wrap.append(h('div', { class: 'navbiz-foot' },
+    many ? h('button', { type: 'button', class: 'link navbiz-more', 'aria-expanded': bizUnfolded ? 'true' : 'false',
+      text: bizUnfolded ? t('nav.biz_fewer') : t('nav.biz_more', { count: myBiz.length - shown.length }),
+      onclick: () => { bizUnfolded = !bizUnfolded; const el = document.querySelector('#side .navbiz'); if (el) { el.replaceWith(navBiz()); const m = document.querySelector('#side .navbiz-more'); if (m) m.focus(); } } }) : null,
+    h('a', { href: ADD_BIZ, class: 'navbiz-plus', 'aria-label': t('nav.add_business'), title: t('nav.add_business'), onclick: closeDrawer }, icon('plus', 16))));
+  return wrap;
 }
 
 // Edit screens: once something changes, Save and Cancel stay pinned at the top,
@@ -669,10 +740,10 @@ async function workEmailsEditor() {
         const made = await makeBusiness(name, me.id);
         btn.disabled = false;
         if (!made) return fail(new Error('no free handle for ' + name));
-        showOffer(); flash(t('work.created', { name: made.name }), 'ok');
+        myBizAt = 0; showOffer(); flash(t('work.created', { name: made.name }), 'ok');
       } catch (x) { btn.disabled = false; fail(x); }
     } });
-    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, btn);
+    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, h('p', { class: 'hint', i18n: 'biz.what_counts' }), btn);
     const showOffer = () => {
       const name = biz.value.trim();
       if (!me || !name || known(name)) { offer.hidden = true; return; }
@@ -1981,7 +2052,7 @@ async function loadGroups() {
     return { id: g.id, name: g.name || '', business_id: biz, owner: biz ? (bizName[biz] || '—') : t('groups.owner_me'), count: g.count || 0,
       last: 'last_invited' in g ? g.last_invited || null : undefined };
   }).sort((a, b) => a.name.localeCompare(b.name)));
-  return { groups, failed: teams === null || parts.some(r => r.error) };
+  return { groups, teams, failed: teams === null || parts.some(r => r.error) };
 }
 // Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
 // goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
@@ -2084,17 +2155,19 @@ function contactsHead(view, onGroup) {
 }
 
 // ---------- groups: making one, and the Groups view ----------
-// The businesses you're on the team of (admin or team), A to Z: the owners a new group can have besides you.
+// The businesses you're on the team of (admin or team), A to Z: My businesses in the menu, and the owners a new group
+// can have besides you. Each: id, name, handle, logo_path, role ('admin' or 'team').
 // Each lookup is tried twice; null means it couldn't be checked, which is never the same as "no businesses".
 async function myTeamBusinesses() {
   const twice = async make => { let r = await make(); if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); } return r; };
-  const { data: teams, error } = await twice(() => sb.from('business_members').select('business_id').eq('profile_id', me.id));
+  const { data: teams, error } = await twice(() => sb.from('business_members').select('business_id,role').eq('profile_id', me.id));
   if (error || !teams) { console.error(error); return null; }
   const ids = [...new Set(teams.map(x => x.business_id))];
   if (!ids.length) return [];
-  const { data, error: e2 } = await twice(() => sb.from('businesses').select('id,name').in('id', ids));
+  const { data, error: e2 } = await twice(() => sb.from('businesses').select('id,name,handle,logo_path').in('id', ids));
   if (e2 || !data) { console.error(e2); return null; }
-  return data.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const roleOf = {}; teams.forEach(x => { if (roleOf[x.business_id] !== 'admin') roleOf[x.business_id] = x.role; });
+  return data.map(b => Object.assign({}, b, { role: roleOf[b.id] || 'team' })).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 }
 // A group's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
 const groupHref = g => '#/contacts/group/' + g.id;
@@ -2171,20 +2244,30 @@ function newGroupButton(then) {
 // never offered to change.
 // A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
-async function groupsTableView(focusNew) {
+// With `owner` (a business's id, from its dashboard: #/contacts/groups/of/<id>), only that business's groups, with a
+// line saying so and a link to all of them.
+async function groupsTableView(focusNew, owner) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(true); };
+  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(true, owner); };
   const done = section => {
     page(section);
     if (focusNew) { const b = document.querySelector('main .pagehead .ng-open'); if (b) b.focus(); }
   };
   const retryLine = key => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
-    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView() }));
-  const { groups: all, failed } = await loadGroups();
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView(false, owner) }));
+  const { groups: every, teams, failed } = await loadGroups();
+  let ownerName = null;
+  if (owner) {
+    const biz = (teams || []).find(x => x.id === owner);
+    if (teams && !biz) { location.replace('#/contacts/groups'); return; }   // not one of yours: all your groups
+    ownerName = biz ? biz.name : null;
+  }
+  const all = owner ? every.filter(g => g.business_id === owner) : every;
+  const ofLine = ownerName ? h('p', { class: 'hint groupsof' }, t('groups.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/groups', i18n: 'groups.show_all' })) : null;
   if (!all.length) {
-    return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
-      failed ? retryLine('groups.load_failed')
-        : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
+    return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), ofLine,
+      failed ? retryLine(every.length ? 'groups.some_failed' : 'groups.load_failed')
+        : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', text: ownerName ? t('groups.none_of', { name: ownerName }) : t('groups.empty') }), newGroupButton(made))));
   }
   const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
@@ -2207,7 +2290,7 @@ async function groupsTableView(focusNew) {
       return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
     }
   });
-  done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), failed ? retryLine('groups.some_failed') : null, table));
+  done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), ofLine, failed ? retryLine('groups.some_failed') : null, table));
 }
 
 // ---------- a group's own page (ticket 07) ----------
@@ -3250,8 +3333,9 @@ async function businessesView(which) {
       if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { err.textContent = t('profile.handle_invalid'); return; }
       const { error } = await sb.from('businesses').insert({ name: f.name.value.trim(), handle, city: f.city.value.trim() || null, parent_id: f.parent.value || null, created_by: me.id });
       if (error) { if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; } return fail(error); }
-      location.hash = '#/b/' + handle;
-    } }, field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
+      myBizAt = 0; track('business_new');   // you're its admin: My businesses checks again
+      location.hash = '#/b/' + handle + '/manage';
+    } }, h('p', { class: 'hint', i18n: 'biz.what_counts' }), field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
   page(h('section', { class: 'card pinned' },
@@ -3261,6 +3345,7 @@ async function businessesView(which) {
     h('p', { class: 'hint', i18n: 'biz.intro' }),
     teamsErr || followsErr ? retryLine('biz.some_failed') : null,
     table));
+  if (which === 'new') toggle(create)();   // "+ Add a business" in the menu opens the form
 }
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
@@ -3292,16 +3377,23 @@ async function businessView(handle, mode) {
     sb.rpc('business_follower_count', { b: b.id })]);
   const people = await profilesById((team || []).map(m => m.profile_id));
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
-  if (mode === 'inbox') { if (isAdmin) return businessInboxView(b); location.hash = '#/b/' + b.handle; return; }
+  const myRole = (team || []).find(m => m.profile_id === me.id);
+  // The tools live on the dashboard (ticket 10). Admin-only screens send the rest of the team to the dashboard, and the
+  // dashboard sends anyone outside the team to the public page; old links to each tool keep working.
+  if ((mode === 'manage' && !myRole) || (['inbox', 'edit', 'team', 'new-event'].includes(mode) && !isAdmin)) {
+    location.replace('#/b/' + b.handle + (myRole ? '/manage' : '')); return;
+  }
+  if (mode === 'manage') return businessDashboardView(b, isAdmin ? 'admin' : 'team', team || [], evs || []);
+  if (mode === 'team') return businessTeamView(b, team || [], people, offices || [], handle);
+  if (mode === 'inbox') return businessInboxView(b);
   // Sender stats (W5a): the business's team, or an app admin
   const onTeam = (team || []).some(m => m.profile_id === me.id) || appAdmin();
   if (mode === 'stats') return route()[3] ? wirePromoStatsView(b, route()[3], onTeam) : wireStatsView(b, onTeam);
   // W5b: the business's promos (drafts and sent), and New promo
   if (mode === 'promos') return wirePromosView(b, onTeam);
-  // Its public boards, and (for admins) how many inbox items are waiting
-  const [{ data: bizBoards }, { data: inboxInfo }, { data: onWire }] = await Promise.all([
+  // Its public boards, and what it has on the News wire
+  const [{ data: bizBoards }, { data: onWire }] = await Promise.all([
     sb.rpc('business_boards', { p_business: b.id }),
-    isAdmin ? sb.rpc('business_inbox_page', { p_business: b.id, p_status: 'open', p_limit: 1 }) : { data: null },
     sb.rpc('business_wire_summary', { p_business: b.id })]);
   const evIdsHere = (evs || []).map(e => e.id);
   const { data: myR } = evIdsHere.length ? await sb.from('rsvps').select('event_id').eq('profile_id', me.id).eq('status', 'going').in('event_id', evIdsHere) : { data: [] };
@@ -3314,8 +3406,8 @@ async function businessView(handle, mode) {
     const links = linksEditor(b.links);
     const bizPlace = placePicker({ address: f.address, city: f.city, initial: { lat: b.lat, lng: b.lng }, withVenues: false });
     const logo = imageField({ label: 'biz.logo', path: b.logo_path, mode: 'fit', max: 800, keepAlpha: true, shape: 'logo', hint: 'biz.logo_hint' });
-    return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.edit' }),
-      h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
+    return page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' }, h('h1', { i18n: 'biz.edit' }),
+      h('form', { 'data-guard': '#/b/' + b.handle + '/manage', onsubmit: async e => {
         e.preventDefault();
         let logo_path; try { logo_path = await logo.commit('b', b.id); } catch (x) { return fail(x); }
         const pv = bizPlace.value();
@@ -3326,7 +3418,7 @@ async function businessView(handle, mode) {
         h('h2', { i18n: 'biz.location' }),
         h('label', { class: 'ch' }, f.isVenue, h('span', { i18n: 'biz.is_venue' })),
         bizPlace, field('events.address', f.address), field('profile.city', f.city),
-        h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }), h('a', { class: 'btn ghost', href: '#/b/' + b.handle, i18n: 'common.cancel' })))),
+        h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }), h('a', { class: 'btn ghost', href: '#/b/' + b.handle + '/manage', i18n: 'common.cancel' })))),
       businessWireSection(b, fail, flash));
   }
   if (mode === 'new-event' && isAdmin) {
@@ -3354,7 +3446,7 @@ async function businessView(handle, mode) {
 
         const { data, error } = await sb.from('events').insert(Object.assign(row, { host_id: me.id, business_id: b.id })).select('id').single();
         if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }, b),
-      h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.cancel' }))));
+      h('p', {}, h('a', { href: '#/b/' + b.handle + '/manage', i18n: 'common.cancel' }))));
   }
 
   // Follow and "what you hear from" (7c, canvas "Business page: pink star, menu closes outside"). Follow is one tap; the
@@ -3404,41 +3496,16 @@ async function businessView(handle, mode) {
     } }, star(false, 16), h('span', { i18n: 'biz.follow' }));
   }
 
-  // team
-  const teamList = h('ul', { class: 'plain' }, (team || []).sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
+  // The team, as anyone sees it; changing it is on the Team screen (businessTeamView)
+  const teamList = h('ul', { class: 'plain' }, (team || []).slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
     return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
-      m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null,
-      isAdmin && m.profile_id !== me.id ? [
-        h('button', { class: 'link', i18n: m.role === 'admin' ? 'biz.make_team' : 'biz.make_admin', onclick: async () => {
-          const { error } = await sb.from('business_members').update({ role: m.role === 'admin' ? 'team' : 'admin' }).eq('business_id', b.id).eq('profile_id', m.profile_id);
-          if (error) return fail(error); businessView(handle); } }),
-        h('button', { class: 'link', i18n: 'common.remove', onclick: async () => {
-          await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id); businessView(handle); } })] : null);
+      m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null);
   }));
-  let teamAdd = null, officeAdd = null;
-  if (isAdmin) {
-    const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
-    teamAdd = panel(h('form', { onsubmit: async e => {
-      e.preventDefault(); const p = await profileByHandle(th.value); if (!p) return flash(t('contacts.no_match'), 'bad');
-      const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
-      if (error && error.code !== '23505') return fail(error); businessView(handle);
-    } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
-    if (!b.parent_id) {
-      const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
-      officeAdd = panel(h('form', { onsubmit: async e => {
-        e.preventDefault(); const hd = cleanHandle(oh.value);
-        const { error } = await sb.from('businesses').insert({ name: on.value.trim(), handle: hd, city: oc.value.trim() || null, parent_id: b.id, created_by: me.id });
-        if (error) { if (error.code === '23505') return flash(t('profile.handle_taken'), 'bad'); return fail(error); }
-        location.hash = '#/b/' + hd;
-      } }, field('biz.name', on), h('div', { class: 'row' }, field('profile.handle', oh), field('profile.city', oc)), h('button', { class: 'btn small', i18n: 'biz.add_office' })));
-    }
-  }
   // A business page is a static profile (Tim, 5 Dec): who they are, then links out to what they're up to.
   const nowIso = new Date(Date.now() - 12 * 3600e3).toISOString();
   const coming = collapseSeries((evs || []).filter(e => e.starts_at >= nowIso && !e.cancelled));
   const wentTo = (evs || []).filter(e => e.starts_at < nowIso && myRsvps.has(e.id)).length;
-  const myRole = (team || []).find(m => m.profile_id === me.id);
   const linkedLines = [
     follow ? t('biz.linked_follow') : null,
     myRole ? t(myRole.role === 'admin' ? 'biz.linked_admin' : 'biz.linked_team') : null,
@@ -3449,7 +3516,7 @@ async function businessView(handle, mode) {
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path || (parent && parent.logo_path), b.name, 'lg'), h('div', {}, h('h1', { text: b.name }), parent ? h('span', { class: 'pill', i18n: 'biz.office' }) : null)),
       h('div', { class: 'actions' }, followCtl,
         h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
-        isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/edit' }, icon('pen', 16), h('span', { i18n: 'common.edit' })) : null)),
+        myRole ? h('a', { class: 'btn small withicon', href: '#/b/' + b.handle + '/manage' }, icon('settings', 16), h('span', { i18n: 'biz.manage' })) : null)),
     h('p', { class: 'hint', text: ['@' + b.handle, b.city, t('biz.followers', { count: followers || 0 })].filter(Boolean).join(' · ') }),
     b.description ? h('p', { class: 'pre', text: b.description }) : null,
     linksList(b.links),
@@ -3465,24 +3532,85 @@ async function businessView(handle, mode) {
       onWire && onWire.count ? h('li', {}, h('a', { class: 'iconlink', href: '#/wire/b/' + b.id }, icon('wire', 16), h('span', { i18n: 'biz.on_wire' })),
         h('span', { class: 'hint', text: ' · ' + t(onWire.count === 1 ? 'biz.wire_month_one' : 'biz.wire_month', { count: onWire.count })
           + (onWire.latest ? ' · ' + t('biz.wire_latest', { title: onWire.latest.title || t('wire.untitled') }) : '') })) : null),
-    isAdmin || onTeam ? h('p', { class: 'btns' },
-      isAdmin ? h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/inbox' }, icon('bell', 16), h('span', { i18n: 'biz.inbox' }),
-        inboxInfo && inboxInfo.counts && inboxInfo.counts.open ? h('span', { class: 'count', text: t('biz.inbox_new', { count: inboxInfo.counts.open }) }) : null) : null,
-      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/promos' }, icon('pen', 16), h('span', { i18n: 'wedit.your_promos' })),
-      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))) : null,
 
-    (offices || []).length || officeAdd ? [
-      h('div', { class: 'headrow' }, h('h2', { text: (offices || []).length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
-        officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
-      officeAdd,
-      (offices || []).length ? h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, h('div', { class: 'bizrow' }, logoBox(o.logo_path || b.logo_path, o.name),
-        h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null))))) : null] : null,
-    h('div', { class: 'headrow' }, h('h2', { i18n: 'biz.team' }), teamAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) }) : null),
-    teamAdd, teamList,
+    (offices || []).length ? [h('h2', { text: t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) }), officeList(b, offices)] : null,
+    h('h2', { i18n: 'biz.team' }), teamList,
 
     h('h2', { i18n: 'biz.how_linked' }),
-    linkedLines.length ? h('ul', { class: 'plain' }, linkedLines.map(x => h('li', { class: 'status' }, icon('check', 16), h('span', { text: x })))) : h('p', { class: 'hint', i18n: 'biz.linked_none' }),
-    isAdmin ? h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' }))) : null));
+    linkedLines.length ? h('ul', { class: 'plain' }, linkedLines.map(x => h('li', { class: 'status' }, icon('check', 16), h('span', { text: x })))) : h('p', { class: 'hint', i18n: 'biz.linked_none' })));
+}
+
+const officeList = (b, offices) => h('ul', { class: 'plain' }, offices.map(o => h('li', { class: 'office' }, h('div', { class: 'bizrow' }, logoBox(o.logo_path || b.logo_path, o.name),
+  h('div', { class: 'bizname' }, h('a', { href: '#/b/' + o.handle }, h('strong', { text: o.name })), o.city ? h('span', { class: 'hint', text: o.city }) : null)))));
+
+// A business's dashboard (ticket 10), #/b/<handle>/manage: for its admins and team. One tile per section they may use
+// (bizSections, the same list as the menu), each opening the existing screen. Only admins get Inbox, Team and Edit page.
+async function businessDashboardView(b, role, team, evs) {
+  const admin = role === 'admin', at = '#/b/' + b.handle;
+  const { data: inbox, error: inboxErr } = admin ? await sb.rpc('business_inbox_page', { p_business: b.id, p_status: 'open', p_limit: 1 }) : { data: null, error: null };
+  if (inboxErr) console.error(inboxErr);
+  const nowIso = new Date(Date.now() - 12 * 3600e3).toISOString();
+  const coming = collapseSeries(evs.filter(e => e.starts_at >= nowIso && !e.cancelled)).length;
+  const open = inbox && inbox.counts ? inbox.counts.open : null;   // null: couldn't tell, so it says nothing about how many
+  const go = (href, ic, key) => h('a', { class: 'btn small ghost withicon', href }, icon(ic, 16), h('span', { i18n: key }));
+  const tile = (s, hint, ...links) => h('section', { class: 'dash-tile', 'data-section': s.key }, h('h2', { i18n: s.label }),
+    hint ? h('p', { class: 'hint', text: hint }) : null, h('p', { class: 'btns' }, ...links.filter(Boolean)));
+  const tiles = {
+    events: s => tile(s, coming ? t(coming === 1 ? 'biz.events_coming_one' : 'biz.events_coming', { count: coming }) : t('biz.no_events_coming'),
+      go(s.href, 'events', 'dash.see_events'), admin ? go(at + '/new-event', 'plus', 'events.new') : null),
+    promos: s => tile(s, t('dash.promos_hint'), go(at + '/promos', 'pen', 'wedit.your_promos'), go(at + '/stats', 'wire', 'sstats.heading')),
+    groups: s => tile(s, t('groups.owner_biz_hint'), go(s.href, 'groups', 'dash.see_groups')),
+    // Business contacts (ticket 12) fills this in; it shows only once SHOW_BIZ_CONTACTS is on
+    contacts: s => tile(s, t('dash.contacts_hint'), go(s.href, 'contacts', 'dash.see_contacts')),
+    inbox: s => tile(s, open == null ? null : open ? t('biz.inbox_new', { count: open }) : t('dash.inbox_clear'), go(s.href, 'bell', 'dash.open_inbox')),
+    team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team'), go(at + '/network', 'network', 'net.heading')),
+    edit: s => tile(s, t('dash.edit_hint'), go(s.href, 'pen', 'dash.edit_link')) };
+  page(h('section', { class: 'card pinned wide' },
+    h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path, b.name, 'lg'),
+        h('div', {}, h('h1', { text: b.name }), h('p', { class: 'hint', text: t(admin ? 'biz.linked_admin' : 'biz.linked_team') + ' · ' + t('dash.only_team') }))),
+      h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })))),
+    h('div', { class: 'dash' }, bizSections(Object.assign({}, b, { role })).map(s => tiles[s.key](s)))));
+}
+
+// A business's team (admins only, from its dashboard): who's on it, Make admin, Remove and Add a person, and its offices
+// with Add an office. These used to sit on the public page.
+function businessTeamView(b, team, people, offices, handle) {
+  const again = () => businessView(handle, 'team');
+  const teamList = h('ul', { class: 'plain' }, team.slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
+    const p = people[m.profile_id]; if (!p) return null;
+    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
+      m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null,
+      m.profile_id !== me.id ? [
+        h('button', { class: 'link', i18n: m.role === 'admin' ? 'biz.make_team' : 'biz.make_admin', onclick: async () => {
+          const { error } = await sb.from('business_members').update({ role: m.role === 'admin' ? 'team' : 'admin' }).eq('business_id', b.id).eq('profile_id', m.profile_id);
+          if (error) return fail(error); again(); } }),
+        h('button', { class: 'link', i18n: 'common.remove', onclick: async () => {
+          await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id); again(); } })] : null);
+  }));
+  const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
+  const teamAdd = panel(h('form', { onsubmit: async e => {
+    e.preventDefault(); const p = await profileByHandle(th.value); if (!p) return flash(t('contacts.no_match'), 'bad');
+    const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
+    if (error && error.code !== '23505') return fail(error); again();
+  } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
+  let officeAdd = null;
+  if (!b.parent_id) {
+    const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
+    officeAdd = panel(h('form', { onsubmit: async e => {
+      e.preventDefault(); const hd = cleanHandle(oh.value);
+      const { error } = await sb.from('businesses').insert({ name: on.value.trim(), handle: hd, city: oc.value.trim() || null, parent_id: b.id, created_by: me.id });
+      if (error) { if (error.code === '23505') return flash(t('profile.handle_taken'), 'bad'); return fail(error); }
+      myBizAt = 0; location.hash = '#/b/' + hd;
+    } }, field('biz.name', on), h('div', { class: 'row' }, field('profile.handle', oh), field('profile.city', oc)), h('button', { class: 'btn small', i18n: 'biz.add_office' })));
+  }
+  page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' },
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'dash.team' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) })),
+    teamAdd, teamList,
+    offices.length || officeAdd ? [
+      h('div', { class: 'headrow' }, h('h2', { text: offices.length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
+        officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
+      officeAdd, offices.length ? officeList(b, offices) : null] : null,
+    h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' })))));
 }
 
 // Wording with links inside it: t() with element values, returned as a list of text and elements
@@ -3595,7 +3723,7 @@ function businessInboxView(b) {
       it.kind === 'wire_note' ? sayMore(it) : it.kind === 'wire_claim' ? claim(it, ctx.reload) : mention(it),
       notesAndDone(it, ctx.reload)),
     empty: q => t(q.q ? 'table.none_match' : q.status === 'open' ? (q.filters.kind ? 'biz.inbox_empty_kind' : 'biz.inbox_empty') : q.status === 'done' ? 'biz.inbox_none_handled' : 'table.empty') });
-  page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned wide bizinbox' },
+  page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned wide bizinbox' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'biz.inbox' }), h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))),
     h('p', { class: 'hint', i18n: 'biz.inbox_hint' }), table));
 }
@@ -4264,7 +4392,7 @@ async function loadMe() {
     sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
   if (r1.error) throw r1.error;
-  me = r1.data; priv = r2.data; myCards = null;
+  me = r1.data; priv = r2.data; myCards = null; myBiz = undefined; myBizAt = 0;
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
 }
 
@@ -4334,10 +4462,12 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
+  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
   if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
     if (arg === 'group') return groupPageView(sub);
     // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the
     // Groups table, a group on its own page
+    if (arg === 'groups' && sub === 'of') return groupsTableView(false, route()[3]);   // one business's groups (its dashboard)
     if (arg === 'groups' && sub) { location.replace(route()[3] ? '#/contacts/group/' + route()[3] : '#/contacts/groups'); return; }
     return arg === 'businesses' ? businessesView(sub) : arg === 'groups' ? groupsTableView() : arg === 'web' ? contactsWebView(sub) : arg === 'dates' ? contactDatesView(sub) : contactsView(arg); }
   // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them

@@ -75,9 +75,9 @@ def mk(**rpc):
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # the business page and Your promos
-    ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco')
-    check('business page links to Your promos', pg.locator('main a[href="#/b/disco/promos"]', has_text='Your promos').count() == 1)
+    # the business's dashboard (ticket 10; the public page no longer carries the tools) and Your promos
+    ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco/manage')
+    check('dashboard links to Your promos', pg.locator('main a[href="#/b/disco/promos"]', has_text='Your promos').count() == 1)
     errs.extend(pe); ctx.close()
     ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco/promos')
     txt = pg.locator('main').inner_text()

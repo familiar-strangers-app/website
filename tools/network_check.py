@@ -52,7 +52,8 @@ with sync_playwright() as p:
         txt = pg.locator('main').inner_text()
         print(w, 'contacts intros for you:', 'Introductions for you' in txt, 'Sam Rivera introduced you to' in txt)
         if 'Sam Rivera introduced you to' not in txt: fails.append('contacts intros')
-        pg.goto(BASE + '/app/#/b/familiarstrangers'); pg.wait_for_selector('a[href="#/b/familiarstrangers/network"]')
+        # the business's Network is on its dashboard now (ticket 10), in the Team section
+        pg.goto(BASE + '/app/#/b/familiarstrangers/manage'); pg.wait_for_selector('main .dash [data-section="team"] a[href="#/b/familiarstrangers/network"]')
         print(w, 'business Network button:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
         pg.goto(BASE + '/app/#/b/familiarstrangers/network'); pg.wait_for_selector('svg.web .nd')
         print(w, 'business web nodes:', pg.locator('svg.web .nd').count(), '| cities listed:', pg.locator('.citylist li').count())
