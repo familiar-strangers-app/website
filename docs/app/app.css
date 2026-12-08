@@ -543,7 +543,6 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 /* 7c PR 3: a guest (not on the app) answering from their email invite */
 .evpub .guesthi .guestmsg{border-left:4px solid var(--pink);padding:2px 0 2px 12px;margin:6px 0 12px}
 .evpub .guestrsvp{margin:14px 0 4px}.evpub .guestrsvp .evq{font-weight:700;margin:0 0 8px}
-.grouplist .invitehow.warn{color:var(--pink-deep)}
 .evlook{display:flex;justify-content:center;border-bottom:2px solid var(--ink)}
 .evlook.withposter{background:var(--ink);padding:16px}
 .evlook.withposter img{display:block;max-width:100%;max-height:70vh;width:auto;height:auto;border:2px solid #fff}
@@ -575,26 +574,9 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 @media print{body.showing .printposter{display:block;width:100%;max-height:96vh;object-fit:contain;margin:0 auto}body.showing .showmode:has(.printposter) .showcard{display:none!important}}
 @media (min-width:600px){.card.withlook>.evlook{margin:0 -40px 22px}}
 .lookbox input[type=color]{width:72px;height:40px;padding:2px;border:2px solid var(--ink);background:#fff;cursor:pointer}
-/* Groups */
-.groupcols{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
-.groupside{flex:1 1 200px;max-width:260px;border:2px solid var(--ink);padding:6px}
-.groupside .grp{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:44px;padding:0 10px;border:0;background:none;font:inherit;text-align:left;color:var(--ink);cursor:pointer}
-.groupside .grp.on{background:var(--ink);color:#fff}
-.groupside .grp .n{font-variant-numeric:tabular-nums}
-.groupside .btns{padding:6px 10px}
-.groupmain{flex:999 1 520px;min-width:0}
-.groupfilters{flex-wrap:wrap}
-.groupfilters input,.groupfilters select{min-height:44px}
 .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
 button.chip{background:#fff;cursor:pointer;font:inherit;font-size:12px;min-height:28px}
 .chip.on{background:#fdf2f8;border-color:#be185d}
-.chip.mine{border-style:dashed}
-.selrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;border:2px solid var(--ink);padding:8px 12px;margin:10px 0;min-height:56px}
-.selrow:has(.selbar.on),.selrow.on{background:#fdf2f8}
-.selrow .ch{font-weight:700}
-.selrow .btns{margin:0}
-.grouplist li.contact{align-items:center}
-.grouplist input[type=checkbox]{width:20px;height:20px;flex:none}
 .btn.pink{background:#f9a8d4}
 .invites li.fresh{border-left:4px solid #be185d;padding-left:10px}
 .tablewrap{overflow-x:auto}
@@ -744,22 +726,16 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 .byline{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px}
 .byline.small{display:flex}
 .evpage .evlook{margin:16px 0}
-.pill .yours{color:var(--muted)}
 .linkbox{min-height:44px}
 .event .pill,.event .pills{align-self:flex-start}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .legend>*{white-space:nowrap}
 .legend .key{margin-left:0}
 .legend .lg{display:inline-flex;align-items:center;gap:4px}.legend .key{margin:0}
-/* batch A layout fixes: switches wrap instead of running off the card; groups filters stack on phones; room under tags */
+/* batch A layout fixes: switches wrap instead of running off the card; room under tags */
 .seg{flex-wrap:wrap;padding-top:2px}
 .seg>.segbtn{margin-top:-2px}
 .ctags{margin-bottom:18px}
-@media (max-width:600px){
-  .groupfilters{display:grid;grid-template-columns:1fr 1fr;gap:8px;align-items:end}
-  .groupfilters>.grow,.groupfilters>select{grid-column:1/-1}
-  .groupfilters input{min-width:0;width:100%}
-}
 .seg{padding-left:2px}
 .seg>.segbtn:first-child{margin-left:-2px}
 /* post bell: short words, the bell itself lights up when on; tools stay on one line */
@@ -1145,6 +1121,15 @@ dialog.pickone .pg-failed{display:flex;align-items:center;gap:12px;flex-wrap:wra
 .g-sub{display:block;margin-top:2px}
 .groupsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.groupsfailed p{margin:0}
 .groupsempty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.groupsempty p{margin:0}
+/* app dialogs (lib.js appDialog), and a group's own page (ticket 07) */
+dialog.appdialog{width:min(440px,92vw);box-sizing:border-box}
+dialog.appdialog .f{display:block}dialog.appdialog input[type=text],dialog.appdialog textarea{width:100%;box-sizing:border-box}
+dialog.appdialog .warn{color:var(--pink-deep);margin:8px 0 0}
+dialog.appdialog [hidden]{display:none!important}
+dialog.appdialog .count{margin-right:8px}
+.grouppage .g-owner{margin-top:0}
+.grouppage .invitehow{display:block}.grouppage .invitehow.warn{color:var(--pink-deep)}
+a.pill.grouppill{text-decoration:none;color:inherit}a.pill.grouppill:hover{border-color:var(--pink-deep)}
 .webtools{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .webtools .webby{margin-top:14px}
 .web .nd.connected circle{fill:var(--ink)}.web .nd.connected .ini{fill:#fff}

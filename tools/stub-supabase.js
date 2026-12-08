@@ -126,6 +126,11 @@ const derived = {
     if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
     T.groups.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
+  // A group's page (ticket 07): take people out, delete the group
+  group_remove(a) { const T = S.tables, before = (T.group_members || []).length;
+    T.group_members = (T.group_members || []).filter(m => !(m.group_id === a.p_group && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
+    return before - T.group_members.length; },
+  group_drop(a) { const T = S.tables; T.groups = (T.groups || []).filter(g => g.id !== a.p_id); T.group_members = (T.group_members || []).filter(m => m.group_id !== a.p_id); return null; },
   // Adds members (and, to a personal group, your own contacts not on the app); answers how many went in
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {

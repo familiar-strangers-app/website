@@ -79,13 +79,12 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     # old links land on the matching view, and the old address is replaced, not kept in history
     BIZ = biz['id']
-    for old, want, extra in (('#/groups', '#/contacts/groups', None), ('#/groups/' + BIZ, '#/contacts/groups/' + BIZ, 'biz'),
+    for old, want, extra in (('#/groups', '#/contacts/groups', None), ('#/groups/' + BIZ, '#/contacts/groups', None),
                              ('#/businesses', '#/contacts/businesses', 'all'), ('#/businesses/following', '#/contacts/businesses/following', 'following'),
                              ('#/businesses/yours', '#/contacts/businesses/yours', 'yours'), ('#/following/businesses', '#/contacts/businesses/following', 'following')):
         ctx, pg, pe = open_page(b, mock(), old)
         ok = pg.evaluate('location.hash') == want and navon(pg) == 'Contacts'
-        if extra == 'biz': ok = ok and pg.evaluate("[...document.querySelectorAll('main select')].some(s => s.value === '" + BIZ + "')") and rpcs(pg, 'my_groups')[-1] == {'p_business': BIZ}
-        elif extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
+        if extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
         else: ok = ok and pg.locator('main .groupsempty').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
         # followed from inside the app, Back skips the old address
@@ -208,8 +207,8 @@ with sync_playwright() as p:
     dlg.locator('input[type=text]').fill('Music supervisors'); dlg.locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
     dlg.locator('button', has_text='Make group').click(); pg.wait_for_timeout(700)
     check('New group asks for a name and saves it', rpcs(pg, 'group_save')[:1] == [{'p_id': None, 'p_name': 'Music supervisors', 'p_business': None}], rpcs(pg, 'group_save'))
-    pg.goto(BASE + '/app/#/contacts/groups/me'); pg.wait_for_timeout(1000)
-    check('tick boxes are deep pink', pg.evaluate("getComputedStyle(document.querySelector('input[type=checkbox]')).accentColor") == PINK)
+    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1000)
+    check('tick boxes are deep pink', pg.evaluate("getComputedStyle(document.querySelector('main input[type=checkbox]')).accentColor") == PINK)
     errs.extend(pe); ctx.close()
     ctx, pg, pe = open_page(b, mock(), '#/m/sam')
     mm = pg.locator('details.moremenu').first

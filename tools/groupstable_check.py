@@ -93,8 +93,8 @@ with sync_playwright() as p:
     pg.locator('.dt-search').fill('north'); pg.wait_for_timeout(700)
     check('search finds a group by name', [r.split(' ')[0] for r in rowtext(pg)] == ['Northside'], rowtext(pg))
     pg.locator('.dt-search').fill(''); pg.wait_for_timeout(700)
-    check('a group name opens the group', pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/groups/{BIZ}/{G3}"]').count() == 1
-          and pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/groups/me/{G1}"]').count() == 1)
+    check('a group name opens the group', pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/group/{G3}"]').count() == 1
+          and pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/group/{G1}"]').count() == 1)
     check('nothing offers to change an owner', pg.locator('main input[type=radio]').count() == 0 and pg.locator('main select').count() == pg.locator('main .dt-phonesort select').count())
     pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(300)
     check('step 1 is the name only', dlg(pg).locator('input[type=radio]:visible').count() == 0 and dlg(pg).locator('button', has_text='Next').count() == 1)
@@ -153,9 +153,9 @@ with sync_playwright() as p:
     check('count failed: Groups still opens the table', pg.evaluate('location.hash') == '#/contacts/groups' and len(rowtext(pg)) == 3, rowtext(pg))
     ctx.close()
 
-    # 6. The old group screen is still reachable from a row
+    # 6. The old group screen's address for a group lands on that group's page (ticket 07)
     ctx, pg = open_page(b, mock(), f'#/contacts/groups/me/{G1}')
-    check('the old screen opens with that group', pg.locator('.groupside .grp.on', has_text='Showcase regulars').count() == 1)
+    check('an old group address opens that group\'s page', pg.evaluate('location.hash') == f'#/contacts/group/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars')
     ctx.close()
 
     # 7. One owner's groups fail to load: the others still show, with a line and Try again; never the empty state
