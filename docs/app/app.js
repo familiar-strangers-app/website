@@ -13,7 +13,7 @@ import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261209084801';
 import { businessWireSection } from './wire_biz.js?v=20261209084801';
 import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261209084801';
-import { initWireEditor, wireEditView, wirePromosView } from './wire_editor.js?v=20261209084801';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261209084801';
 import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209084801';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209084801';
 
@@ -2173,6 +2173,76 @@ async function myTeamBusinesses() {
   const roleOf = {}; teams.forEach(x => { if (roleOf[x.business_id] !== 'admin') roleOf[x.business_id] = x.role; });
   return data.map(b => Object.assign({}, b, { role: roleOf[b.id] || 'team' })).sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 }
+// "+ New event" and "+ New promo" for everyone (ticket 11). Events are run by a business, and so are promos, so the
+// button finds which business: one you may use goes straight to its form; several, an app dialog asks which; none,
+// it says why and offers to add one, then brings you back to the form for the business you made. Only admins post
+// events (a team member who is admin of none is told so, with no detour); anyone on the team may write a promo.
+// If your businesses can't be checked it says so with Try again, never that you have none.
+// The way back (the detour) is remembered like the return after sign-in, under its own key, so a reload part way
+// through keeps it: { kind, who, at }. It's used once, dropped when you leave the businesses area without making one,
+// and ignored if it's over an hour old or someone else's, so it never takes over a later, unrelated business.
+const DETOUR = 'fs_after_biz', DETOUR_AGE = 3600e3;
+const dropDetour = () => { try { localStorage.removeItem(DETOUR); } catch (e) {} };
+function peekDetour() {
+  let d = null; try { d = JSON.parse(localStorage.getItem(DETOUR) || 'null'); } catch (e) {}
+  if (!d) return null;
+  if (!me || d.who !== me.id || !['event', 'promo'].includes(d.kind) || !(Date.now() - d.at < DETOUR_AGE)) { dropDetour(); return null; }
+  return d;
+}
+// Where a business you just made sends you: the form the detour was for, else its dashboard
+async function afterNewBusiness(handle) {
+  const d = peekDetour(); dropDetour();
+  if (d && d.kind === 'event') { track('biz_detour_done', 'event'); location.hash = '#/b/' + handle + '/new-event'; return; }
+  if (d && d.kind === 'promo') {
+    track('biz_detour_done', 'promo');
+    const { data: nb } = await readTwice(() => sb.from('businesses').select('id,handle').eq('handle', handle).maybeSingle());
+    if (nb && nb.id && await startPromo(nb)) return;
+    location.hash = '#/b/' + handle + '/promos'; return;   // New promo is there
+  }
+  location.hash = '#/b/' + handle + '/manage';
+}
+function startButton(kind) {
+  let open = false;
+  const label = kind === 'event' ? 'events.new' : 'wedit.new';
+  return h('button', { type: 'button', class: 'btn small withicon startbiz', 'data-kind': kind, onclick: async () => {
+    if (open) return; open = true;
+    try { await startForBusiness(kind); } finally { open = false; }
+  } }, icon('plus', 16), h('span', { i18n: label }));
+}
+async function startForBusiness(kind) {
+  const isEvent = kind === 'event', title = t(isEvent ? 'events.new' : 'wedit.new');
+  const say = key => h('p', { class: 'typed', text: key });
+  let teams = await myTeamBusinesses();
+  if (teams === null) {
+    const ok = await appDialog({ title, body: say(t('events.biz_check_failed')), ok: t('common.try_again'), cls: 'startbiz startfailed',
+      submit: async () => { teams = await myTeamBusinesses(); return teams === null ? 'events.biz_check_failed_again' : true; } });
+    if (!ok) return;
+  }
+  const can = isEvent ? teams.filter(b => b.role === 'admin') : teams;
+  const go = b => isEvent ? (location.hash = '#/b/' + b.handle + '/new-event') : startPromo(b);
+  if (can.length === 1) return go(can[0]);
+  if (can.length > 1) {
+    let chosen = null;
+    const radios = can.map((b, i) => h('input', { type: 'radio', name: 'sb-biz', value: b.id, checked: i === 0 }));
+    const box = h('fieldset', { class: 'pk-list' }, h('legend', { class: 'sr', text: t(isEvent ? 'events.post_which' : 'wedit.promo_which') }),
+      ...can.map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name }), h('span', { class: 'hint', text: '@' + b.handle })))));
+    const ok = await appDialog({ title: t(isEvent ? 'events.post_which' : 'wedit.promo_which'), body: box, ok: t('groups.next'), cls: 'pickone startbiz',
+      submit: () => { const r = radios.find(x => x.checked); chosen = r && can.find(b => b.id === r.value); return chosen ? true : null; } });
+    if (ok && chosen) return go(chosen);
+    return;
+  }
+  if (teams.length) {   // events only: on a team, admin of none
+    await appDialog({ title, cancel: false, ok: t('common.close'), cls: 'startbiz startadmin',
+      body: say(teams.length === 1 ? t('events.admin_posts_one', { name: teams[0].name }) : t('events.admin_posts')) });
+    return;
+  }
+  const ok = await appDialog({ title, body: say(t(isEvent ? 'events.no_biz' : 'wedit.no_biz')), ok: t('nav.add_business'), cls: 'startbiz startnone' });
+  if (!ok) return;
+  try { localStorage.setItem(DETOUR, JSON.stringify({ kind, who: me.id, at: Date.now() })); } catch (e) {}
+  track('biz_detour', kind);
+  location.hash = ADD_BIZ;
+}
+
 // A group's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
 const groupHref = g => '#/contacts/group/' + g.id;
 
@@ -2776,12 +2846,11 @@ async function eventsView() {
   const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)));
   const bizName = {};
   const loadBizNames = async evs => {
-    const ids = [...new Set(evs.map(e => e.business_id).concat(adminBiz).filter(id => id && !(id in bizName)))];
+    const ids = [...new Set(evs.map(e => e.business_id).filter(id => id && !(id in bizName)))];
     if (!ids.length) return;
     const { data } = await sb.from('businesses').select('id,name,handle').in('id', ids);
-    (data || []).forEach(b => { bizName[b.id] = b.name; postable[b.id] = b; });
+    (data || []).forEach(b => { bizName[b.id] = b.name; });
   };
-  const postable = {};
   await loadBizNames([...(firstPage || []), ...myEvents, ...myGoing]);
   // One card per event: a date block, the title, who and where, then pills (Hosting, your RSVP, Weekly, Cancelled)
   const evCard = ev => { const at = ev.starts_at || ev.at; return h('a', { class: 'event withdate', href: '#/event/' + ev.id },
@@ -2827,11 +2896,8 @@ async function eventsView() {
   const addUpcoming = rows => { upOff += rows.length; list.append(...firstOfSeries(rows).map(evCard)); moreUp.hidden = rows.length < PAGE; };
   addUpcoming(firstPage || []);
 
-  const postFor = adminBiz.map(id => postable[id]).filter(Boolean);
-  const postPanel = postFor.length > 1 ? panel(h('h2', { i18n: 'events.post_which' }),
-    h('div', { class: 'btns' }, postFor.map(b => h('a', { class: 'btn small ghost', href: '#/b/' + b.handle + '/new-event', text: b.name })))) : null;
-  const postBtn = postFor.length === 1 ? h('a', { class: 'btn small withicon', href: '#/b/' + postFor[0].handle + '/new-event' }, icon('plus', 16), h('span', { i18n: 'events.new' }))
-    : postFor.length > 1 ? h('button', { type: 'button', class: 'btn small withicon', onclick: toggle(postPanel) }, icon('plus', 16), h('span', { i18n: 'events.new' })) : null;
+  // "+ New event" for everyone (ticket 11): it finds which business, or explains
+  const postBtn = startButton('event');
 
   // Find an event: searched by the database across every event and your own log.
   const none = h('p', { class: 'hint', i18n: 'events.none_match', hidden: true });
@@ -2865,7 +2931,6 @@ async function eventsView() {
     h('h2', { i18n: 'events.coming_up' }),
     yours.length ? ownList : null,
     upOff ? list : (yours.length ? null : h('p', { class: 'typed', i18n: 'events.empty' })), moreUp,
-    postFor.length ? '' : h('p', { class: 'hint', i18n: 'events.posted_by_business' }),
     h('h2', { i18n: 'events.past' }),
     h('p', { class: 'hint', text: t('events.past_line', { count: wentThisYear }) }),
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': 'false', onclick: e => {
@@ -2877,7 +2942,6 @@ async function eventsView() {
   const search = searchField(t('events.find'), () => runFind());
   page(h('section', { class: 'card pinned' },
     pageHead('events.heading', postBtn),
-    postPanel,
     viewSwitch('events', '', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
     hasAny ? h('div', { class: 'topsearch' }, search) : null, none, found, sections));
 }
@@ -3331,6 +3395,9 @@ async function businessesView(which) {
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
   let making = false;
+  // On the way to a new event or promo (ticket 11): say where making it leads, and keep the form open after a reload
+  const detour = peekDetour();
+  const detourLine = detour ? h('p', { class: 'typed detourline', i18n: detour.kind === 'event' ? 'biz.then_event' : 'biz.then_promo' }) : null;
   const create = panel(h('h2', { i18n: 'biz.create' }),
     h('form', { onsubmit: async e => {
       e.preventDefault(); if (making) return; err.textContent = '';
@@ -3340,18 +3407,18 @@ async function businessesView(which) {
       const { error } = await sb.from('businesses').insert({ name: f.name.value.trim(), handle, city: f.city.value.trim() || null, parent_id: f.parent.value || null, created_by: me.id });
       if (error) { making = false; btn.disabled = false; if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; } return fail(error); }
       myBizAt = 0; track('business_new');   // you're its admin: My businesses checks again
-      location.hash = '#/b/' + handle + '/manage';
-    } }, h('p', { class: 'hint', i18n: 'biz.what_counts' }), field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
+      await afterNewBusiness(handle);   // its dashboard, or the event or promo form you came from (ticket 11)
+    } }, detourLine, h('p', { class: 'hint', i18n: 'biz.what_counts' }), field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
       h('div', { class: 'row' }, field('profile.city', f.city), field('biz.parent', f.parent, 'biz.parent_hint')), err,
       h('button', { class: 'btn', i18n: 'biz.create_button' })));
   page(h('section', { class: 'card pinned' },
-    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(create) }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
+    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: () => { toggle(create)(); if (create.hidden) dropDetour(); } }, icon('plus', 16), h('span', { i18n: 'biz.create_short' }))),
     contactsBar('businesses'),
     create,
     h('p', { class: 'hint', i18n: 'biz.intro' }),
     teamsErr || followsErr ? retryLine('biz.some_failed') : null,
     table));
-  if (which === 'new') toggle(create)();   // "+ Add a business" in the menu opens the form
+  if (which === 'new' || detour) toggle(create)();   // "+ Add a business" in the menu opens the form, as does a detour
 }
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
@@ -4398,7 +4465,7 @@ async function deleteAccountNow(btn) {
   const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
   if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
   flash(t('settings.deleted'));
-  try { ['fs_face', 'fs_pending_card', 'fs_return'].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { ['fs_face', 'fs_pending_card', 'fs_return', DETOUR].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   await sb.auth.signOut();
 }
 
@@ -4472,7 +4539,7 @@ function setNoteCount(n) {
 }
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
 initWireAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind });
-initWire({ page: (...k) => page(...k), fail, flash, me: () => me });
+initWire({ page: (...k) => page(...k), fail, flash, me: () => me, newPromo: () => startButton('promo') });
 initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireEditor({ page: (...k) => page(...k), fail, flash, me: () => me });
 const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of that business)
@@ -4495,7 +4562,8 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
-  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
+  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();
+  if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)   // My businesses in the menu, never blocking the page
   if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
     if (arg === 'group') return groupPageView(sub);
     // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the
