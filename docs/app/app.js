@@ -620,16 +620,28 @@ async function workEmailsEditor() {
   const listId = 'bizlist';
   const dl = h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name })));
   const known = name => bizs.find(b => b.name.toLowerCase() === name.toLowerCase());
-  // A new business page, with a free handle made from its name; you become its admin
-  const makeBusiness = async (name, uid) => {
+  // A new business page, with a free handle made from its name; you become its admin.
+  // One make per name at a time: Save and "Make the page" share the same pending insert.
+  const making = {};
+  const makeBusiness = (name, uid) => {
+    const key = name.toLowerCase();
+    if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
+    return making[key];
+  };
+  const makeOne = async (name, uid) => {
     let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
     if (base.length < 2) base = 'business';
     let handle = base, n = 1, made = null;
     while (!made && n < 30) {
       const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
-      if (!error) made = data; else if (error.code === '23505') handle = base + '_' + (++n); else throw error;
+      if (!error) made = data;
+      else if (error.code === '23505') {
+        // Taken: if it's a page of this very name (an earlier try whose reply was lost), use it rather than make a second
+        const { data: same } = await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle();
+        if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
+      } else throw error;
     }
-    if (made) { bizs.push(made); dl.append(h('option', { value: made.name })); }
+    if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
     return made;
   };
   const wrap = h('div', { class: 'workrows' });
@@ -641,19 +653,25 @@ async function workEmailsEditor() {
     // A name that isn't listed: offer to make its page right here, so you stay on the edit screen
     // with everything you've typed. (In first-time setup there's no profile to own it yet, so the
     // page is made when you save, as before.)
-    const offer = h('div', { class: 'bizoffer', hidden: true });
+    // The offer's text is updated in place and the name read at click time, so a click that
+    // also ends an edit of the name (blur fires 'change') still lands on the same button.
+    const offerText = h('p', { class: 'hint' });
+    const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
+      const name = biz.value.trim();
+      if (!me || !name) return;
+      btn.disabled = true;
+      try {
+        const made = await makeBusiness(name, me.id);
+        btn.disabled = false;
+        if (!made) return fail(new Error('no free handle for ' + name));
+        showOffer(); flash(t('work.created', { name: made.name }), 'ok');
+      } catch (x) { btn.disabled = false; fail(x); }
+    } });
+    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, btn);
     const showOffer = () => {
       const name = biz.value.trim();
       if (!me || !name || known(name)) { offer.hidden = true; return; }
-      const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
-        btn.disabled = true;
-        try {
-          const made = await makeBusiness(name, me.id);
-          if (!made) { btn.disabled = false; return fail(new Error('no free handle for ' + name)); }
-          offer.hidden = true; flash(t('work.created', { name }), 'ok');
-        } catch (x) { btn.disabled = false; fail(x); }
-      } });
-      offer.replaceChildren(h('p', { class: 'hint', text: t('work.create_confirm', { name }) }), btn);
+      offerText.textContent = t('work.create_confirm', { name });
       offer.hidden = false;
     };
     biz.addEventListener('change', showOffer);
@@ -674,6 +692,8 @@ async function workEmailsEditor() {
     for (const [i, w] of want.entries()) {
       let business_id = null;
       if (w.bizName) {
+        const pending = making[w.bizName.toLowerCase()];
+        if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
         const found = known(w.bizName);
         if (found) business_id = found.id;
         else if (confirm(t('work.create_confirm', { name: w.bizName }))) {

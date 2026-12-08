@@ -83,6 +83,39 @@ with sync_playwright() as p:
         check(W, pg.url.endswith('#/profile/edit'), 'left the changed form after saying stay')
         ctx.close()
 
+        # 5. Save pressed while "Make the page" is still waiting on the database: one business, not two
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.evaluate("window.__slow = { businesses: 3000 }")
+        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+        row = pg.locator('.workrow').nth(1)
+        row.locator('input[type=email]').fill('tim@slow.com')
+        row.locator('input[list]').fill('Slow Records'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
+        row.locator('.bizoffer button').click(); pg.wait_for_timeout(100)
+        pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(200)
+        pg.clock.run_for(4000); pg.wait_for_timeout(900)
+        made = writes(pg, 'businesses', 'insert')
+        check(W, len(made) == 1, f'slow make then Save: {len(made)} businesses inserted, want 1')
+        bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Slow Records') || {}).id")
+        we = writes(pg, 'work_emails', 'insert')
+        check(W, any(w.get('email') == 'tim@slow.com' and w.get('business_id') == bid for w in we), f'slow make then Save: work email not linked: {we}')
+        check(W, not dialogs, f'slow make then Save: pop-up shown: {dialogs}')
+        ctx.close()
+
+        # 6. Change the name after the offer shows, then click "Make the page" straight away: the click
+        # still counts, and makes the page under the new name
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+        row = pg.locator('.workrow').nth(1)
+        row.locator('input[list]').fill('Acme'); row.locator('input[list]').press('Tab'); pg.wait_for_timeout(200)
+        row.locator('input[list]').fill('Acme Two')
+        row.locator('.bizoffer button').click(); pg.wait_for_timeout(600)
+        made = writes(pg, 'businesses', 'insert')
+        check(W, [m.get('name') for m in made] == ['Acme Two'], f'click after renaming: inserted {[m.get("name") for m in made]}, want [Acme Two]')
+        check(W, not row.locator('.bizoffer').is_visible(), 'click after renaming: offer still showing')
+        ctx.close()
+
         # 4. First-time setup: after saving, the "you're set" screen and the profile don't warn
         ctx, pg, dialogs = open_ctx(W, False)
         pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)

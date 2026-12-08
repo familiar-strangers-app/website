@@ -8,7 +8,8 @@ function q(table) {
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
-    single() { return Promise.resolve({ data: rows[0] || null, error: null }); },
+    // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
+    single() { const res = { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
