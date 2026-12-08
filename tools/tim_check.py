@@ -1,4 +1,4 @@
-# The "Work with Tim" page (/tim/) and its link in the home page menu. Nothing on it may be a dead link.
+# The "Work with Tim" page (/tim/). Tim shares it directly, so the home page does not link to it. Nothing on it may be a dead link.
 # Usage: python3 tools/tim_check.py [width]  (needs the local server on :8791)
 from chrome import CHROME
 from playwright.sync_api import sync_playwright
@@ -17,11 +17,10 @@ with sync_playwright() as p:
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
 
     pg.goto(BASE); pg.wait_for_timeout(300)
-    link = pg.locator('header a', has_text='Work with Tim')
-    check('home page menu has Work with Tim', link.count() == 1)
+    check('home page menu has no Work with Tim link', pg.locator('a', has_text='Work with Tim').count() == 0)
     check('the menu fits the screen', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth'))
-    link.click(); pg.wait_for_timeout(300)
-    check('it opens /tim/', pg.url == BASE + 'tim/', pg.url)
+    pg.goto(BASE + 'tim/'); pg.wait_for_timeout(300)
+    check('/tim/ opens', pg.url == BASE + 'tim/', pg.url)
 
     check('opening line', 'I help music companies' in pg.locator('h1').inner_text())
     text = pg.locator('main').inner_text()
