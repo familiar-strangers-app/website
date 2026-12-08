@@ -36,12 +36,18 @@ with sync_playwright() as p:
     hrefs = pg.eval_on_selector_all('a', 'els => els.map(a => a.getAttribute("href"))')
     check('every link goes somewhere', all(h and h != '#' for h in hrefs), str(hrefs))
     check('booking links are an address, an email or https', all(h.startswith(('mailto:tim@familiarstrangers.org', 'https://')) for h in pg.eval_on_selector_all('a[data-book]', 'els => els.map(a => a.getAttribute("href"))')))
+    check('free call buttons open the calendar booking page', all(h == 'https://calendar.app.google/n2KaV16V1zVeLG5w5' for h in pg.eval_on_selector_all('a[data-book="intro"]', 'els => els.map(a => a.getAttribute("href"))')))
+    check('mentoring is booked by email', all(h.startswith('mailto:tim@familiarstrangers.org') for h in pg.eval_on_selector_all('a[data-book="mentoring"]', 'els => els.map(a => a.getAttribute("href"))')))
+    check('says calls start mid-January, twice', pg.get_by_text('taking calls from mid-January').count() == 2)
     check('email shown', pg.locator('a[href="mailto:tim@familiarstrangers.org"]').count() >= 1)
     for h in sorted(set(h for h in hrefs if not h.startswith(('mailto:', 'https://')))):
         try: code = urllib.request.urlopen(BASE + 'tim/' + h).status
         except Exception as e: code = str(e)
         check('link works: ' + h, code == 200, str(code))
     check('Familiar Strangers link goes home', pg.locator('#next a[href="../"]').count() == 1)
+    pg.locator('#next img').scroll_into_view_if_needed(); pg.wait_for_timeout(400)
+    check('both photos load', pg.evaluate('[...document.querySelectorAll("main img")].filter(i => i.complete && i.naturalWidth > 0).length') == 2)
+    check('photos have alt text', pg.locator('main img[alt]:not([alt=""])').count() == 2)
     check('no page errors', not errs, str(errs))
     pg.screenshot(path='/tmp/tim_%d.png' % W, full_page=True)
     b.close()
