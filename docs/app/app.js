@@ -3118,9 +3118,11 @@ async function logView(id) {
 }
 
 // ---------- businesses ----------
-// Businesses (7c): one list with chips All / Following / Yours. Your role (Admin or Team) and Following sit on the right
-// of each row, the same way every time. A view of Contacts (8 Dec): #/contacts/businesses/following and /yours open on
-// their chip.
+// Businesses (ticket 05): a view of Contacts drawn with the shared table part, like People: Name, Part of, City, Your role,
+// Following; chips All / Following / Yours with counts. #/contacts/businesses/following and /yours open on their chip.
+// Every business you can see comes in one query, so sorting, search and counts happen here, not on the server.
+// Offices stay findable under their main business: sorted by name, an office comes straight after its main business,
+// and searching a business's name finds its offices too. A row opens the business's page.
 async function businessesView(which) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const [{ data: all, error }, { data: myTeams }, { data: follows }] = await Promise.all([
@@ -3132,44 +3134,66 @@ async function businessesView(which) {
   const roleOf = Object.fromEntries((myTeams || []).map(x => [x.business_id, x.role]));
   const followed = new Set((follows || []).map(x => x.business_id));
   const byId = Object.fromEntries(all.map(b => [b.id, b]));
-  const kids = id => all.filter(b => b.parent_id === id);
-  let chip = ['following', 'yours'].includes(which) ? which : 'all', qv = '';
-  const pills = b => h('span', { class: 'bizpills' },
-    roleOf[b.id] ? h('span', { class: 'pill', i18n: roleOf[b.id] === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null,
-    followed.has(b.id) ? h('span', { class: 'pill following' }, star(true, 11), h('span', { i18n: 'biz.following_pill' })) : null);
-  const row = b => h('div', { class: 'bizrow' }, logoBox(b.logo_path || (byId[b.parent_id] || {}).logo_path, b.name),
-    h('div', { class: 'bizname' }, h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })),
-      b.city || b.parent_id ? h('span', { class: 'hint', text: [b.parent_id && byId[b.parent_id] ? byId[b.parent_id].name : null, b.city].filter(Boolean).join(' · ') }) : null),
-    pills(b));
-  const inChip = b => chip === 'all' || (chip === 'following' ? followed.has(b.id) : !!roleOf[b.id]);
-  const hit = b => !qv || [b.name, b.handle, b.city].join(' ').toLowerCase().includes(qv);
-  const list = h('ul', { class: 'plain biztree' });
-  const none = h('p', { class: 'hint' });
-  const chips = h('div', { class: 'bizchips', role: 'group', 'aria-label': t('biz.heading') });
-  const count = k => k === 'all' ? all.length : k === 'following' ? all.filter(b => followed.has(b.id)).length : all.filter(b => roleOf[b.id]).length;
-  const draw = () => {
-    chips.replaceChildren(...['all', 'following', 'yours'].map(k => h('button', { type: 'button', class: 'chip dt-chip' + (chip === k ? ' on' : ''), 'data-chip': k, 'aria-pressed': String(chip === k),
-      onclick: () => { chip = k; history.replaceState(null, '', '#/contacts/businesses' + (k === 'all' ? '' : '/' + k)); draw(); } },
-      k === 'following' ? star(true, 12) : null, h('span', { text: t('biz.chip_' + k) }), h('span', { class: 'num', text: ' ' + count(k) }))));
-    // All: main businesses with their offices folded underneath. Following and Yours: just the ones that match.
-    const items = [];
-    if (chip === 'all') {
-      for (const m of all.filter(b => !b.parent_id)) {
-        const offs = kids(m.id).filter(hit), mainHit = hit(m);
-        if (!mainHit && !offs.length) continue;
-        const li = h('li', { class: 'bizitem' }, row(m));
-        const shown = mainHit ? kids(m.id) : offs;
-        if (shown.length) li.append(h('details', { class: 'offices', open: !mainHit && offs.length > 0 },
-          h('summary', { text: t(shown.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: shown.length }) }),
-          h('ul', { class: 'plain' }, shown.map(o => h('li', { class: 'office' }, row(o))))));
-        items.push(li);
-      }
-    } else for (const b of all.filter(b => inChip(b) && hit(b))) items.push(h('li', { class: 'bizitem' }, row(b)));
-    list.replaceChildren(...items);
-    none.hidden = items.length > 0;
-    none.textContent = qv ? t('biz.none_match') : chip === 'following' ? t('biz.none_following') : chip === 'yours' ? t('biz.mine_none') : t('biz.empty');
+  const parentOf = b => (b.parent_id && byId[b.parent_id]) || null;
+  const rowsAll = all.map(b => ({ id: b.id, name: b.name, handle: b.handle, city: b.city || '', logo_path: b.logo_path || (parentOf(b) || {}).logo_path,
+    parent: parentOf(b) ? parentOf(b).name : '', parent_handle: parentOf(b) ? parentOf(b).handle : null,
+    role: roleOf[b.id] || null, following: followed.has(b.id) }));
+  const low = v => String(v || '').toLowerCase();
+  const inChip = (r, k) => k === 'all' || (k === 'following' ? r.following : !!r.role);
+  const hit = (r, q) => !q || low([r.name, r.handle, r.city, r.parent].join(' ')).includes(q);
+  // what each heading sorts by; the first value is the column itself (empty sorts last either way), the rest break ties
+  const sortVal = {
+    name: r => [low(r.parent || r.name), r.parent ? 1 : 0, low(r.name)],
+    parent: r => [low(r.parent), low(r.name)], city: r => [low(r.city), low(r.name)],
+    role: r => [r.role === 'admin' ? 'a' : r.role ? 'b' : '', low(r.name)], following: r => [r.following ? 'a' : '', low(r.name)] };
+  const cmp = (key, dir) => (x, y) => {
+    const a = sortVal[key](x), b = sortVal[key](y);
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      if (i === 0 && (a[i] === '' || b[i] === '')) return a[i] === '' ? 1 : -1;
+      return (a[i] < b[i] ? -1 : 1) * (dir === 'desc' && i === 0 ? -1 : 1);
+    }
+    return 0;
   };
-  const q = searchField(t('biz.search'), v => { qv = v.toLowerCase(); draw(); });
+  const rolePill = r => r.role ? h('span', { class: 'pill small', i18n: r.role === 'admin' ? 'biz.admin' : 'biz.team_member' }) : null;
+  const followPill = r => r.following ? h('span', { class: 'pill small following' }, star(true, 11), h('span', { i18n: 'biz.following_pill' })) : null;
+  const nameCell = r => h('span', { class: 'ct-name bz-name' }, logoBox(r.logo_path, r.name),
+    h('span', { class: 'ct-who' }, h('a', { href: '#/b/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name })),
+      r.parent ? h('span', { class: 'sub hint', text: t('biz.part_of', { name: r.parent }) }) : null));
+  const columns = [
+    { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+    { key: 'parent', label: t('biz.parent'), sort: 'parent', cell: r => r.parent_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.parent_handle), text: r.parent }) : '—' },
+    { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
+    { key: 'role', label: t('biz.col_role'), sort: 'role', cell: r => rolePill(r) || '—' },
+    { key: 'following', label: t('biz.chip_following'), sort: 'following', cell: r => followPill(r) || '—' }];
+  const table = dataTable({
+    id: 'businesses', user: me.id,
+    statuses: [{ key: 'all', label: t('biz.chip_all') },
+      { key: 'following', label: h('span', { class: 'withstar' }, star(true, 12), ' ', t('biz.chip_following')) },
+      { key: 'yours', label: t('biz.chip_yours') }],
+    status: ['following', 'yours'].includes(which) ? which : 'all',
+    searchLabel: t('biz.search'),
+    columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
+    rowName: r => r.name,
+    fetch: async s => {
+      const q = low(s.q), rows = rowsAll.filter(r => hit(r, q) && inChip(r, s.status)).sort(cmp(sortVal[s.sort] ? s.sort : 'name', s.dir));
+      const counts = Object.fromEntries(['all', 'following', 'yours'].map(k => [k, rowsAll.filter(r => inChip(r, k)).length]));
+      return { counts, total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
+    },
+    phone: r => h('span', { class: 'ct-side' }, rolePill(r), followPill(r), r.city ? h('span', { class: 'hint', text: r.city }) : null),
+    empty: s => s.q ? t('biz.none_match') : s.status === 'following' ? t('biz.none_following') : s.status === 'yours' ? t('biz.mine_none') : t('biz.empty'),
+    onData: () => {
+      const s = table && table.state; if (!s) return;
+      const want = '#/contacts/businesses' + (s.status && s.status !== 'all' ? '/' + s.status : '');
+      if (location.hash !== want) history.replaceState(null, '', want);
+    }
+  });
+  // a tap anywhere on a row (not on a link or button in it) opens the business's page
+  table.addEventListener('click', e => {
+    if (e.target.closest('a,button,input,select,label,.dt-menu')) return;
+    const el = e.target.closest('tr[data-id], li.dt-prow[data-id]'); const b = el && byId[el.getAttribute('data-id')];
+    if (b) location.hash = '#/b/' + b.handle;
+  });
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
@@ -3189,8 +3213,7 @@ async function businessesView(which) {
     contactsBar('businesses'),
     create,
     h('p', { class: 'hint', i18n: 'biz.intro' }),
-    all.length ? h('form', { class: 'search topsearch', role: 'search', onsubmit: e => e.preventDefault() }, q) : null, chips, list, none));
-  draw();
+    table));
 }
 
 // A business shown full screen with its QR, so people can scan it and choose to follow
