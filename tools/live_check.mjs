@@ -24,7 +24,7 @@ async function walk(path) {
     const j = await page(`/app/i18n/${code}.json${m[1] || ''}`); try { JSON.parse(j); } catch (e) { problems.push(`${code}.json is not valid`); }
   }
 }
-for (const p of ['/', '/join.html', '/terms.html', '/privacy.html', '/config.js']) await page(p);
+for (const p of ['/', '/tim/', '/join.html', '/terms.html', '/privacy.html', '/config.js']) await page(p);
 for (const p of ['/app/', '/app/card.html', '/app/business.html', '/app/event.html']) {
   const html = await page(p);
   for (const m of html.matchAll(/src="([\w./-]+\.js(?:\?v=\w+)?)"/g)) {
