@@ -1,0 +1,299 @@
+# Ticket 12: a business's Business contacts list, #/b/<handle>/contacts.
+#  - reached from the dashboard's Business contacts tile and from the menu, for admins and the rest of the team
+#  - the shared table: name (opening the member's page), role, city, How they're linked, groups, email only when the
+#    row carries one, and how many notes; a person linked several ways shows each
+#  - chips for each kind of link with their counts, and search, city, role and group, all sent to the database together;
+#    sorting and paging go through it too
+#  - Add to a group offers only this business's groups (or a new one it owns); people who can't be added are skipped
+#    and the message says how many, never who or why; Invite to an event (its events only) and Invite to a board
+#  - someone outside the team (or refused by the database) goes to the public page; a failed load says so with Try
+#    again, never an empty list; the empty state only after a load that worked
+# FS_TEST_PORT=<port> python3 tools/bizcontacts_check.py [width]
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, sys, copy
+W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+PHONE = W <= 700
+stub = open('tools/stub-supabase.js').read()
+U = lambda n: '00000000-0000-4000-8000-0000000000%02d' % n
+BIZ, B2 = U(90), U(91)
+G1, G2, G3 = U(51), U(52), U(53)
+E1, E2 = U(80), U(81)
+BOARD = U(70)
+OLA, MIA = U(61), U(62)
+future = '2027-01-14T07:00:00Z'
+SAM = {'id': U(2), 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 'city': 'LA', 'roles': 'Radio'}
+me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'roles': 'Connector', 'city': 'Auckland', 'about': {}, 'locale': 'en', 'interests': [],
+      'searchable': True, 'card_photo': False, 'pass_on': False, 'deleting_at': None, 'avatar_path': None}
+LAST = {'id': E2, 'title': 'Listening night', 'translations': None, 'starts_at': '2026-11-20T07:00:00Z', 'timezone': 'Pacific/Auckland'}
+def row(i, kind, name, links, city=None, roles=None, email=None, notes=0, left=False, can_add=True, handle=None):
+    first, _, last = name.partition(' ')
+    return {'id': i, 'kind': kind, 'handle': handle if kind == 'member' else None, 'first_name': first if kind == 'member' else None, 'last_name': last if kind == 'member' else None,
+            'name': name, 'aka': None, 'roles': roles, 'city': city, 'avatar_path': None, 'business': None, 'business_handle': None,
+            'email': email, 'email_hidden': email is None, 'since': '2026-10-01T00:00:00Z', 'links': links, 'notes': notes, 'left': left, 'can_add': can_add}
+ADDED_BY_SAM = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'at': '2026-11-01T00:00:00Z', 'via_group': {'id': G2, 'name': 'Northside VIPs'}}
+PEOPLE = [
+    row('p1', 'member', 'Jo Marsh', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}, {'type': 'guest', 'events': 2, 'last_event': LAST}],
+        city='Auckland', roles='Music supervisor', email='jo@example.com', notes=2, handle='jo'),
+    row('p2', 'member', 'Lee Park', [{'type': 'guest', 'events': 1, 'last_event': LAST}], city='Wellington', roles='DJ', can_add=False, handle='lee'),
+    row('p3', 'member', 'Rua Tane', [ADDED_BY_SAM], city='Auckland', roles='Promoter', handle='rua'),
+    row('p4', 'member', 'Kai Moana', [dict(ADDED_BY_SAM, by_id=None, by_name=None)], city='Auckland', roles='DJ', left=True, can_add=False, handle='kai'),
+    row(OLA, 'not_on_app', 'Ola Ruiz', [ADDED_BY_SAM, {'type': 'not_on_app'}], roles='Host', email='ola@example.com', can_add=False),
+    row(MIA, 'not_on_app', 'Mia Stone', [{'type': 'guest', 'events': 0, 'last_event': None}, {'type': 'not_on_app'}], can_add=False)]
+NAMES = ['Jo Marsh', 'Kai Moana', 'Lee Park', 'Mia Stone', 'Ola Ruiz', 'Rua Tane']
+def biz(i, name, handle): return {'id': i, 'name': name, 'handle': handle, 'city': 'Auckland', 'logo_path': None, 'parent_id': None, 'links': [], 'description': 'We put out records.'}
+def mock(role='admin', people=True, boards=True, lang='en'):
+    members = ([{'business_id': BIZ, 'profile_id': 'u1', 'role': role}] if role else []) + [{'business_id': BIZ, 'profile_id': SAM['id'], 'role': 'team'},
+               {'business_id': B2, 'profile_id': 'u1', 'role': 'admin'}]
+    profs = [dict(me, locale=lang), SAM] + [{'id': r['id'], 'handle': r['handle'], 'first_name': r['first_name'], 'last_name': r['last_name'], 'city': r['city'], 'roles': r['roles'], 'avatar_path': None}
+                                             for r in PEOPLE if r['kind'] == 'member']
+    T = {'profiles': profs, 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
+         'businesses': [biz(BIZ, 'Northside Records', 'northside'), biz(B2, 'Apple Club', 'appleclub')], 'business_members': members, 'business_follows': [],
+         'events': [{'id': E1, 'host_id': SAM['id'], 'business_id': BIZ, 'title': 'Spring showcase', 'starts_at': future, 'timezone': 'Pacific/Auckland',
+                     'translations': {}, 'cancelled': False, 'series_id': None, 'venue': 'The Bar', 'city': 'Auckland', 'poster_path': None},
+                    {'id': U(82), 'host_id': 'u1', 'business_id': None, 'title': 'Sync night', 'starts_at': future, 'timezone': 'Pacific/Auckland',
+                     'translations': {}, 'cancelled': False, 'series_id': None, 'venue': None, 'city': 'Auckland', 'poster_path': None}],
+         'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
+         'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
+                    {'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'},
+                    {'id': G3, 'owner': None, 'business_id': B2, 'name': 'Apple regulars'}],
+         'group_members': [{'group_id': G2, 'profile_id': 'p3', 'offline_id': None}]}
+    return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE) if people else []},
+            'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12, 'business_boards': [],
+                    'business_wire_summary': None, 'invite_to_event': 2, 'board_invite': 1,
+                    'my_boards': {'mine': ([{'id': BOARD, 'name': 'Sync briefs', 'role': 'moderator'}] if boards else []), 'other': []},
+                    'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []},
+                    'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
+errs, popups = [], []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:300]))
+    if not ok: errs.append(f'{W}: ' + name)
+def open_page(b, m, hsh, init='', lang='en', wait='main section'):
+    ctx = b.new_context(viewport={'width': W, 'height': 900}, locale=lang)
+    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
+    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: pageerror {hsh}: ' + str(e)))
+    pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(1000)
+    return ctx, pg
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+last = lambda pg: (rpcs(pg, 'business_contacts_table') or [None])[-1]
+hsh = lambda pg: pg.evaluate('location.hash')
+nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
+TBL = '.dt[data-table^="bizcontacts"]'
+names = lambda pg: pg.locator(f'{TBL} [data-id] .ct-who strong').all_text_contents()
+rowtext = lambda pg, i: ' '.join(pg.locator(f'{TBL} [data-id="{i}"]').inner_text().split())
+dlg = lambda pg: pg.locator('dialog.appdialog[open]')
+bulkbtn = lambda pg, key: pg.locator(f'.dt-bar [data-bulk="{key}"]')
+lastflash = lambda pg: (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
+def tick(pg, i): pg.locator(f'{TBL} [data-id="{i}"] input.dt-tick').check(); pg.wait_for_timeout(100)
+def chip(pg, key): pg.locator(f'{TBL} .dt-chip[data-status="{key}"]').click(); pg.wait_for_timeout(500)
+def menu(pg):
+    if PHONE: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(350)
+def menu_close(pg):
+    if PHONE: pg.evaluate("document.body.classList.remove('drawer')"); pg.wait_for_timeout(300)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+
+    # 1. From the dashboard to the list, as an admin
+    ctx, pg = open_page(b, mock(), '#/b/northside/manage')
+    t = pg.locator('main .dash [data-section="contacts"]')
+    check('the dashboard has a Business contacts tile', t.count() == 1 and 'Business contacts' in t.inner_text(), pg.locator('main .dash').inner_text()[:300])
+    check('the tile asks the database for nothing', not rpcs(pg, 'business_contacts_table'))
+    t.locator('a[href="#/b/northside/contacts"]').click(); pg.wait_for_timeout(1200)
+    check('it opens the list', hsh(pg) == '#/b/northside/contacts' and pg.locator('main h1').inner_text() == 'Business contacts', [hsh(pg), pg.locator('main h1').all_inner_texts()])
+    check('a way back to the dashboard', pg.locator('main a.backlink[href="#/b/northside/manage"]').count() == 1)
+    check('says who is here and that only the team sees it', 'Everyone Northside Records has a link to' in pg.locator('main').inner_text() and 'Only your team sees this list.' in pg.locator('main').inner_text())
+    check('one call, with the business and the first page', last(pg) == {'p_business': BIZ, 'p_q': None, 'p_filters': {}, 'p_sort': 'name', 'p_dir': 'asc', 'p_limit': 50, 'p_offset': 0}, last(pg))
+    check('everyone on the list, A to Z', names(pg) == NAMES, names(pg))
+    r = rowtext(pg, 'p1')
+    check('a follower who is also a guest shows both', 'Follower' in r and 'Event guest at 2 events, latest Listening night' in r, r)
+    check('a guest at one event names it', 'Event guest at Listening night' in rowtext(pg, 'p2'), rowtext(pg, 'p2'))
+    check('added by a teammate names them', 'Added by Sam Rivera' in rowtext(pg, 'p3'), rowtext(pg, 'p3'))
+    r = rowtext(pg, 'p4')
+    check('added by someone who has gone: a former member', 'Added by a former member' in r, r)
+    check('someone who took themselves out is marked, quietly', 'Took themselves out' in r and pg.locator(f'{TBL} [data-id="p4"] .bizc-left').count() == 1, r)
+    check('nobody else is marked', pg.locator(f'{TBL} .bizc-left').count() == 1)
+    r = rowtext(pg, OLA)
+    check('not on the app, added by a teammate: both', 'Added by Sam Rivera' in r and 'Not on the app' in r, r)
+    r = rowtext(pg, MIA)
+    check('a guest known only through an invite that has gone: just "Event guest"', 'Event guest' in r and 'Not on the app' in r and 'Event guest at' not in r, r)
+    check('a member opens their page', pg.locator(f'{TBL} [data-id="p1"] a[href="#/m/jo"]').count() == 1)
+    check('someone not on the app opens nobody\'s private page', pg.locator(f'{TBL} [data-id="{OLA}"] a[href^="#/person/"]').count() == 0)
+    main = pg.locator('main').inner_text()
+    if PHONE:
+        check('(phone: emails and notes are desktop columns)', True)
+    else:
+        heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator(f'{TBL} .dt-table thead th').all_text_contents() if x.strip()]
+        check('columns', heads == ['Name', 'Role', 'City', 'How they’re linked', 'Groups', 'Email', 'Notes'], heads)
+        check('emails only where the row carries one', 'jo@example.com' in rowtext(pg, 'p1') and 'ola@example.com' in rowtext(pg, OLA)
+              and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 2, main[:400])
+        check('notes: how many', pg.locator(f'{TBL} [data-id="p1"] .bizc-notes').inner_text() == '2' and pg.locator(f'{TBL} [data-id="p3"] .bizc-notes').inner_text() == '0')
+        pill = pg.locator(f'{TBL} [data-id="p3"] a.pill[href="#/contacts/group/{G2}"]')
+        check('a group pill opens the group', pill.count() == 1 and pill.inner_text() == 'Northside VIPs')
+    check('no email is ever looked up', not rpcs(pg, 'contact_emails'))
+    chips = {k: ' '.join(pg.locator(f'{TBL} .dt-chip[data-status="{k}"]').inner_text().split()) for k in ('all', 'follower', 'guest', 'added', 'not_on_app')}
+    check('chips for each kind, with counts', chips == {'all': 'All 6', 'follower': 'Followers 1', 'guest': 'Event guests 3', 'added': 'Added by a teammate 3', 'not_on_app': 'Not on the app 2'}, chips)
+    check('fits the screen', nowide(pg))
+    menu(pg)
+    sub = pg.locator('#side .navbiz-sub a[aria-current="page"]')
+    check('the menu shows Business contacts, lit', sub.count() == 1 and sub.get_attribute('href') == '#/b/northside/contacts', pg.locator('#side .navbiz-sub').inner_text() if pg.locator('#side .navbiz-sub').count() else '')
+    menu_close(pg)
+    pg.screenshot(path=f'/tmp/k/bizcontacts_{W}.png', full_page=True)
+    ctx.close()
+
+    # 2. Filters, search, sort and paging all go to the database, combined
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    chip(pg, 'follower')
+    check('Followers: sent as the link filter', last(pg)['p_filters'] == {'link': 'follower'} and names(pg) == ['Jo Marsh'], [last(pg), names(pg)])
+    chip(pg, 'all')
+    pg.locator(f'{TBL} [data-filter="city"]').click(); pg.wait_for_timeout(200)
+    pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem', has_text='Auckland').click(); pg.wait_for_timeout(500)
+    check('city: sent', last(pg)['p_filters'] == {'city': 'Auckland'}, last(pg))
+    chip(pg, 'added')
+    check('city and a kind together', last(pg)['p_filters'] == {'city': 'Auckland', 'link': 'added'} and names(pg) == ['Kai Moana', 'Rua Tane'], [last(pg), names(pg)])
+    pg.locator(f'{TBL} [data-filter="role"]').click(); pg.wait_for_timeout(200)
+    pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem', has_text='Promoter').click(); pg.wait_for_timeout(500)
+    pg.locator(f'{TBL} .dt-search').fill('rua'); pg.wait_for_timeout(800)
+    a = last(pg)
+    check('role and search join in', a['p_filters'] == {'city': 'Auckland', 'link': 'added', 'role': 'Promoter'} and a['p_q'] == 'rua' and names(pg) == ['Rua Tane'], [a, names(pg)])
+    pg.locator(f'{TBL} [data-filter="group"]').click(); pg.wait_for_timeout(200)
+    opts = [x.strip() for x in pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem').all_inner_texts()]
+    check('group filter: only this business\'s groups', opts == ['Any', 'Northside VIPs'], opts)
+    pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem', has_text='Northside VIPs').click(); pg.wait_for_timeout(500)
+    check('group: sent too', last(pg)['p_filters'].get('group') == G2 and names(pg) == ['Rua Tane'], last(pg))
+    pg.locator(f'{TBL} .dt-search').fill('zzz'); pg.wait_for_timeout(800)
+    check('nobody matches: says so, not the empty list', 'Nobody here matches.' in pg.locator('main').inner_text() and 'Nobody here yet' not in pg.locator('main').inner_text())
+    ctx.close()
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    if PHONE:
+        pg.locator(f'{TBL} .dt-phonesort select').select_option('notes:desc'); pg.wait_for_timeout(500)
+        check('sort by notes: sent to the database', last(pg)['p_sort'] == 'notes' and last(pg)['p_dir'] == 'desc' and names(pg)[0] == 'Jo Marsh', last(pg))
+    else:
+        pg.locator(f'{TBL} .dt-sort[data-sort="city"]').click(); pg.wait_for_timeout(500)
+        check('sort by city: sent to the database', last(pg)['p_sort'] == 'city' and last(pg)['p_dir'] == 'asc' and names(pg)[:4] == ['Jo Marsh', 'Kai Moana', 'Rua Tane', 'Lee Park'], [last(pg), names(pg)])
+    ctx.close()
+    big = mock()
+    big['bizContacts'][BIZ] += [row(f'q{i:02d}', 'member', f'Pat{i:02d} Lee', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}], city='Auckland', handle=f'pat{i:02d}') for i in range(60)]
+    ctx, pg = open_page(b, big, '#/b/northside/contacts')
+    check('a page of 50', len(names(pg)) == 50 and '50 of 66' in pg.locator(f'{TBL} .dt-more').inner_text(), [len(names(pg)), pg.locator(f'{TBL} .dt-more').inner_text()])
+    pg.locator(f'{TBL} .dt-more button').click(); pg.wait_for_timeout(600)
+    check('More asks for the next page', last(pg)['p_offset'] == 50 and len(names(pg)) == 66, last(pg))
+    ctx.close()
+
+    # 3. Add to a group: only this business's groups; who can't be added is skipped, and the message says how many
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    tick(pg, 'p1'); tick(pg, 'p2'); tick(pg, OLA)
+    check('the bar offers Add to a group, Invite to an event and Invite to a board', bulkbtn(pg, 'group').count() == 1 and bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1,
+          pg.locator('.dt-bar').inner_text())
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    opts = [' '.join(x.split()) for x in dlg(pg).locator('.owneropt').all_inner_texts()]
+    check('only this business\'s groups, and New group', opts == ['Northside VIPs Northside Records', 'New group…'], opts)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+    check('Escape adds nobody, keeps the selection, focus back', not rpcs(pg, 'group_add') and '3 selected' in pg.locator('.dt-bar').inner_text()
+          and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'group')
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('only who can be added is sent', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}], rpcs(pg, 'group_add'))
+    check('says how many went in and that the rest couldn\'t, without who or why',
+          lastflash(pg) == 'Added 1 to Northside VIPs. 2 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
+    if not PHONE:
+        check('the list loads again and shows the group', pg.locator(f'{TBL} [data-id="p1"] a.pill', has_text='Northside VIPs').count() == 1)
+    check('selection cleared', pg.locator('.dt-bar:visible').count() == 0)
+    ctx.close()
+
+    # 3b. A new group from the picker belongs to this business: no owner step
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    tick(pg, 'p3')
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    dlg(pg).locator('.owneropt', has_text='New group').click()
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+    d = dlg(pg)
+    check('New group: a name, saying whose it will be', d.count() == 1 and 'It will belong to Northside Records' in d.inner_text() and d.locator('.ng-owners:visible').count() == 0
+          and d.locator('button[type=submit]').inner_text() == 'Make group', d.inner_text() if d.count() else '')
+    d.locator('input[type=text]').fill('Spring list'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    sv = rpcs(pg, 'group_save')
+    check('made for the business', sv == [{'p_id': None, 'p_name': 'Spring list', 'p_business': BIZ}], sv)
+    ga = rpcs(pg, 'group_add')
+    check('and they go in it', len(ga) == 1 and ga[0]['p_ids'] == ['p3'] and ga[0]['p_group'] not in (G1, G2, G3), ga)
+    check('says so', lastflash(pg) == 'Added 1 to Spring list.', lastflash(pg))
+    ctx.close()
+
+    # 3c. Nobody who can be added: says so, sends nothing; no invites for someone who took themselves out
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    tick(pg, 'p4'); tick(pg, MIA)
+    check('took themselves out / not on the app: no invite buttons', bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0, pg.locator('.dt-bar').inner_text())
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(500)
+    check('none can be added: says so, no dialog, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'group_add')
+          and lastflash(pg) == 'None of them can be added: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
+    ctx.close()
+
+    # 4. Invite to an event (this business's events) and to a board
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    tick(pg, 'p1'); tick(pg, 'p2'); tick(pg, OLA)
+    check('invites count members only', 'Invite to an event' in bulkbtn(pg, 'invite').inner_text())
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
+    opts = [x.split(' · ')[0] for x in dlg(pg).locator('option').all_inner_texts()]
+    check('only this business\'s upcoming events', opts == ['Spring showcase'], opts)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    inv = rpcs(pg, 'invite_to_event')
+    check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_group'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
+    tick(pg, 'p1')
+    bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
+    check('Invite to a board: boards you moderate', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'])
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('board invite by id', rpcs(pg, 'board_invite') == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
+    ctx.close()
+    ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
+    pg.wait_for_timeout(500); tick(pg, 'p1')
+    check('no board you moderate: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1, pg.locator('.dt-bar').inner_text())
+    ctx.close()
+
+    # 5. A team member who isn't an admin uses it too
+    ctx, pg = open_page(b, mock(role='team'), '#/b/northside/manage')
+    check('team: the tile is there', pg.locator('main .dash [data-section="contacts"]').count() == 1)
+    menu(pg)
+    sub = pg.locator('#side .navbiz-sub').evaluate("n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href'))")
+    check('team: in the menu', '#/b/northside/contacts' in sub, sub)
+    menu_close(pg)
+    ctx.close()
+    ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')
+    check('team: the list opens', hsh(pg) == '#/b/northside/contacts' and names(pg) == NAMES, [hsh(pg), names(pg)])
+    ctx.close()
+
+    # 6. Outside the team: the public page
+    ctx, pg = open_page(b, mock(role=None), '#/b/northside/contacts')
+    check('outside the team: sent to the public page', hsh(pg) == '#/b/northside' and not rpcs(pg, 'business_contacts_table') and pg.locator(TBL).count() == 0, hsh(pg))
+    ctx.close()
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts', 'window.__bizcRefuse = true;')
+    pg.wait_for_timeout(800)
+    check('refused by the database: sent to the public page, asked once', hsh(pg) == '#/b/northside' and len(rpcs(pg, 'business_contacts_table')) == 1
+          and 'Nobody here yet' not in pg.locator('main').inner_text(), [hsh(pg), rpcs(pg, 'business_contacts_table')])
+    ctx.close()
+
+    # 7. A failed load says so with Try again; the empty state only after a load that worked
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts', "window.__rpcFailIf = n => n === 'business_contacts_table';")
+    pg.wait_for_timeout(2200)
+    main = pg.locator('main').inner_text()
+    check('failed: says so with Try again, never "nobody here"', 'Business contacts couldn’t be loaded.' in main and pg.locator('main .bizcfailed button', has_text='Try again').count() == 1
+          and 'Nobody here' not in main and hsh(pg) == '#/b/northside/contacts', main[:300])
+    pg.evaluate('window.__rpcFailIf = null'); pg.locator('main .bizcfailed button', has_text='Try again').click(); pg.wait_for_timeout(900)
+    check('Try again loads them', names(pg) == NAMES and pg.locator('main .bizcfailed').count() == 0, names(pg))
+    ctx.close()
+    ctx, pg = open_page(b, mock(people=False), '#/b/northside/contacts')
+    main = pg.locator('main').inner_text()
+    check('empty: says who will show up here', 'Nobody here yet. Followers, guests at your events and people your team adds will show up here.' in main, main[:300])
+    ctx.close()
+
+    # 8. Japanese
+    ctx, pg = open_page(b, mock(lang='ja'), '#/b/northside/contacts', lang='ja')
+    main = pg.locator('main').inner_text()
+    check('Japanese wording', pg.locator('main h1').inner_text() == 'ビジネスの連絡先' and 'フォロワー' in main and 'Sam Riveraが追加' in main, main[:300])
+    ctx.close()
+
+    check('never a browser pop-up', not popups, popups)
+    b.close()
+print('errors:', errs)

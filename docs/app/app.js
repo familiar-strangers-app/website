@@ -104,11 +104,8 @@ function sidebar() {
 // first lookup answers, null if it couldn't be checked, else the list (myTeamBusinesses). Checked again at most once a
 // minute, and straight away after it failed or after you made a business (myBizAt = 0).
 const BIZ_FOLD = 3;
-// Business contacts (ticket 12) gets a section on the dashboard and in the menu. It stays out until it's built: set
-// this to true and fill in its tile in businessDashboardView.
-const SHOW_BIZ_CONTACTS = false;
 const ADD_BIZ = '#/contacts/businesses/new';
-const BIZ_TOOLS = ['manage', 'inbox', 'stats', 'promos', 'new-event', 'edit', 'team', 'network'];
+const BIZ_TOOLS = ['manage', 'contacts', 'inbox', 'stats', 'promos', 'new-event', 'edit', 'team', 'network'];
 let myBiz, myBizAt = 0, myBizLoading = null, bizUnfolded = false;
 function refreshMyBiz(focus) {
   if (!myBizLoading) myBizLoading = myTeamBusinesses().catch(() => null).then(list => {
@@ -128,7 +125,7 @@ function bizSections(b) {
     { key: 'events', label: 'dash.events', href: '#/events/by/' + b.handle, modes: ['new-event'] },
     { key: 'promos', label: 'dash.promos', href: at + '/promos', modes: ['promos', 'stats'] },
     { key: 'groups', label: 'dash.groups', href: '#/contacts/groups/of/' + b.id, modes: [] },
-    SHOW_BIZ_CONTACTS ? { key: 'contacts', label: 'dash.contacts', href: at + '/contacts', modes: ['contacts'] } : null,
+    { key: 'contacts', label: 'dash.contacts', href: at + '/contacts', modes: ['contacts'] },
     admin ? { key: 'inbox', label: 'biz.inbox', href: at + '/inbox', modes: ['inbox'] } : null,
     admin ? { key: 'team', label: 'dash.team', href: at + '/team', modes: ['team', 'network'] } : null,
     admin ? { key: 'edit', label: 'biz.edit', href: at + '/edit', modes: ['edit'] } : null].filter(Boolean);
@@ -2061,7 +2058,9 @@ async function loadGroups() {
 // Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
 // goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
 // Resolves the chosen group { id, name, business_id, owner }, '__new', or null if cancelled.
-async function pickGroupDialog() {
+// With `business` (Business contacts, ticket 12): only that business's groups, and no "the team will see" line, since
+// everyone on its list is already shared with its team.
+async function pickGroupDialog({ business } = {}) {
   let chosen = null, radios = [], list = [], ui = null, closed = false;
   const box = h('fieldset', { class: 'pk-list' }, h('p', { class: 'hint', i18n: 'common.loading' }));
   const team = h('p', { class: 'hint pg-team', hidden: true });
@@ -2069,16 +2068,16 @@ async function pickGroupDialog() {
   const picked = () => { const r = radios.find(x => x.checked); return r ? (r.value === '__new' ? '__new' : list.find(g => g.id === r.value)) : null; };
   const onPick = () => {
     const g = picked();
-    team.hidden = !(g && g !== '__new' && g.business_id);
+    team.hidden = !!business || !(g && g !== '__new' && g.business_id);
     if (!team.hidden) team.textContent = t('ct.team_will_see', { name: g.owner });
     if (ui) ui.ok.textContent = t(g === '__new' ? 'groups.next' : 'ct.add');
   };
   const load = async () => {
     msg.hidden = true;
     box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
-    const { groups, failed } = await loadGroups();
+    const got = await loadGroups(), failed = got.failed;
     if (closed) return;
-    list = groups;
+    const groups = list = business ? got.groups.filter(g => g.business_id === business.id) : got.groups;
     const was = (radios.find(x => x.checked) || {}).value;
     const opt = (value, label, hint) => {
       const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
@@ -2183,11 +2182,14 @@ const groupHref = g => '#/contacts/group/' + g.id;
 // the group straight away. The Groups count in the views bar goes up at once.
 // If your businesses can't be checked, nothing is saved (it might belong to a business): the dialog says so and
 // checks again when you go on.
-async function newGroupDialog() {
-  let teams = await myTeamBusinesses();
+// With `business` ({ id, name }: from Business contacts, ticket 12) the owner is that business: no step 2, and step 1
+// says whose it will be.
+async function newGroupDialog({ business } = {}) {
+  let teams = business ? [business] : await myTeamBusinesses();
   let made = null, owners = [], radios = [], ui = null, step = 1;
   const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
-  const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
+  const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name),
+    business ? h('p', { class: 'hint ng-ownedby', text: t('bizc.new_group_owner', { name: business.name }) }) : null);
   const step2 = h('fieldset', { class: 'ng-step ng-owners', hidden: true });
   const fillOwners = () => {
     owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
@@ -2198,10 +2200,10 @@ async function newGroupDialog() {
       h('p', { class: 'hint', i18n: 'groups.owner_fixed' }));
   };
   fillOwners();
-  const asks = () => !!(teams && teams.length);   // step 2 only for someone on a business's team
+  const asks = () => !business && !!(teams && teams.length);   // step 2 only for someone on a business's team
   const show = n => {
     step = n; step1.hidden = n !== 1; step2.hidden = n !== 2; back.hidden = n !== 2; ui.say(null);
-    ui.ok.textContent = t(n === 1 && teams && !teams.length ? 'groups.make' : n === 1 ? 'groups.next' : 'groups.make');
+    ui.ok.textContent = t(n === 2 || (teams && !asks()) ? 'groups.make' : 'groups.next');
     (n === 1 ? name : radios.find(r => r.checked)).focus();
   };
   const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => { if (!ui.busy()) show(1); } });
@@ -2216,7 +2218,7 @@ async function newGroupDialog() {
       fillOwners();
     }
     if (asks() && step !== 2) { show(2); return null; }
-    const biz = (radios.find(r => r.checked) || {}).value || null;
+    const biz = business ? business.id : (radios.find(r => r.checked) || {}).value || null;
     const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
     if (error || !id) { console.error(error); return 'common.error'; }
     track('group_new', biz ? 'business' : 'personal');
@@ -3395,10 +3397,11 @@ async function businessView(handle, mode) {
   const myRole = (team || []).find(m => m.profile_id === me.id);
   // The tools live on the dashboard (ticket 10). Admin-only screens send the rest of the team to the dashboard, and the
   // dashboard sends anyone outside the team to the public page; old links to each tool keep working.
-  if ((mode === 'manage' && !myRole) || (['inbox', 'edit', 'team', 'new-event'].includes(mode) && !isAdmin)) {
+  if ((['manage', 'contacts'].includes(mode) && !myRole) || (['inbox', 'edit', 'team', 'new-event'].includes(mode) && !isAdmin)) {
     location.replace('#/b/' + b.handle + (myRole ? '/manage' : '')); return;
   }
   if (mode === 'manage') return businessDashboardView(b, isAdmin ? 'admin' : 'team', team, evsErr ? null : evs || []);
+  if (mode === 'contacts') return businessContactsView(b, isAdmin ? 'admin' : 'team');
   if (mode === 'team') return businessTeamView(b, team || [], people, offices || [], handle);
   if (mode === 'inbox') return businessInboxView(b);
   // Sender stats (W5a): the business's team, or an app admin
@@ -3580,7 +3583,7 @@ async function businessDashboardView(b, role, team, evs) {
       go(s.href, 'events', 'dash.see_events'), admin ? go(at + '/new-event', 'plus', 'events.new') : null),
     promos: s => tile(s, t('dash.promos_hint'), go(at + '/promos', 'pen', 'wedit.your_promos'), go(at + '/stats', 'wire', 'sstats.heading')),
     groups: s => tile(s, t('groups.owner_biz_hint'), go(s.href, 'groups', 'dash.see_groups')),
-    // Business contacts (ticket 12) fills this in; it shows only once SHOW_BIZ_CONTACTS is on
+    // no count: the list is worked out on demand, so asking for a number would cost a whole read of it
     contacts: s => tile(s, t('dash.contacts_hint'), go(s.href, 'contacts', 'dash.see_contacts')),
     inbox: s => tile(s, open == null ? null : open ? t('biz.inbox_new', { count: open }) : t('dash.inbox_clear'), go(s.href, 'bell', 'dash.open_inbox')),
     team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team'), go(at + '/network', 'network', 'net.heading')),
@@ -3590,6 +3593,122 @@ async function businessDashboardView(b, role, team, evs) {
         h('div', {}, h('h1', { text: b.name }), h('p', { class: 'hint', text: t(admin ? 'biz.linked_admin' : 'biz.linked_team') + ' · ' + t('dash.only_team') }))),
       h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })))),
     h('div', { class: 'dash' }, bizSections(Object.assign({}, b, { role })).map(s => tiles[s.key](s)))));
+}
+
+// Business contacts (ticket 12), #/b/<handle>/contacts: everyone the business has a link to (followers, guests at its
+// events, people a teammate added, people not on the app), for its admins and team. One database call,
+// business_contacts_table() (contract: the header of supabase/migrations/business_contacts_notes.sql), gives the chips'
+// counts, the filters' choices and one page of rows; search, filters, sort and paging all happen there. It decides who
+// each member of the team may see, so admins and the rest of the team use the same screen. Someone it refuses (42501:
+// not on the team) goes to the public page; any other failure says so with Try again, never an empty list.
+// Emails: exactly what a row carries, nothing fetched any other way.
+const BIZC_LINKS = ['follower', 'guest', 'added', 'not_on_app'];
+function bizcLinkText(l) {
+  if (l.type === 'follower') return t('bizc.link_follower');
+  if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
+  if (l.type === 'added') return l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone');
+  if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
+  return null;
+}
+const bizcLinks = r => h('ul', { class: 'plain bizc-links' }, (r.links || []).map(l => {
+  const txt = bizcLinkText(l); return txt ? h('li', { 'data-link': l.type, text: txt }) : null;
+}).filter(Boolean));
+async function bizcRead(args) {
+  let r = await sb.rpc('business_contacts_table', args);
+  if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('business_contacts_table', args); }
+  return r;
+}
+async function businessContactsView(b, role) {
+  const at = '#/b/' + b.handle;
+  track('biz_contacts_open');
+  const title = h('h1', { i18n: 'dash.contacts', tabindex: '-1' });
+  // Whether there's an event or a board to invite people to: asked now, the table doesn't wait for the answers
+  const eventsAsk = invitableEvents(b.id), boardsAsk = boardsIModerate();
+  let table = null, events, modBoards, seen = null;
+
+  // Add to a group: only this business's groups, or a new one it owns. People who can't go in (they took themselves
+  // out, their switch is off, or they're not on the app) are skipped, and the message says how many without saying who
+  // or which reason.
+  const addToGroup = async rows => {
+    const can = rows.filter(r => r.can_add && r.kind === 'member'), skipped = rows.length - can.length;
+    if (!can.length) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
+    let g = await pickGroupDialog({ business: b });
+    if (g === '__new') g = await newGroupDialog({ business: b });
+    if (!g) return 'cancel';
+    const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: can.map(r => r.id) });
+    if (error) { fail(error); return 'cancel'; }
+    track('biz_contacts_add_group', String(can.length));
+    flash(t('ct.added_to_group', { count: n ?? can.length, name: g.name }) + (skipped ? ' ' + t('bizc.couldnt_add', { count: skipped }) : ''), 'ok');
+  };
+  // Invites reach members in the app; someone who took themselves out of the business isn't offered
+  const invitable = r => r.kind === 'member' && !r.left;
+  const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
+  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,
+    run: rows => inviteToEventDialog({ events, bizId: b.id, ids: rows.map(r => r.id), returnTo: () => title }) };
+  const boardAct = { key: 'board', label: () => t('groups.to_board'), applies: invitable,
+    run: rows => inviteToBoardDialog({ ids: rows.map(r => r.id), boards: modBoards, returnTo: () => title }) };
+  const offer = list => list === null || !!(list && list.length);   // null: couldn't check, so offered and the dialog says so
+  const bulk = [];
+  const setBulk = () => {
+    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
+    if (table) table.bulkChanged();
+  };
+  setBulk();
+
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'member' ? r : { name: r.name }),
+    h('span', { class: 'ct-who' },
+      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
+      r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
+      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+  // Notes (ticket 14 makes this open the business's notes about them; for now, how many there are)
+  const notesCell = r => h('span', { class: 'bizc-notes', text: String(r.notes || 0) });
+  // Row actions: ticket 13 adds "Take off the list" (admins) here, ticket 14 the notes. None yet.
+  const rowActions = null;
+  table = dataTable({
+    id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) }))],
+    filters: [
+      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+    searchLabel: t('bizc.search'),
+    columns: [
+      { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+      { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
+      { key: 'how', label: t('bizc.col_how'), cell: bizcLinks },
+      { key: 'groups', label: t('ct.col_groups'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : '—' },
+      { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : '—' },
+      { key: 'notes', label: t('bizc.col_notes'), sort: 'notes', dir: 'desc', cell: notesCell },
+      { key: 'since', label: t('bizc.col_since'), hidden: true, sort: 'since', dir: 'desc', cell: r => r.since ? dayOf(r.since) : '—' }],
+    sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
+    rowName: r => r.name,
+    phone: r => h('span', { class: 'ct-side' }, bizcLinks(r), h('span', { class: 'hint', text: r.city || '' })),
+    actions: rowActions || undefined,
+    bulk,
+    fetch: async s => {
+      const filters = Object.assign({}, s.filters, s.status && s.status !== 'all' ? { link: s.status } : {});
+      const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
+      if (error) console.error(error);
+      return error ? null : data;
+    },
+    failed: retry => h('div', { class: 'groupsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
+    empty: s => s.q || Object.keys(s.filters || {}).length || s.status !== 'all' ? t('bizc.none_match') : t('bizc.empty'),
+    onData: () => {
+      const s = table && table.state; if (!s) return;
+      const now = JSON.stringify([s.status, s.filters]);
+      if (seen !== null && now !== seen) track('biz_contacts_filter', s.status);
+      seen = now;
+    }
+  });
+  page(backLink(at + '/manage', b.name), h('section', { class: 'card pinned wide bizcontacts' },
+    h('div', { class: 'pagehead' }, title),
+    h('p', { class: 'hint', text: t('bizc.intro', { name: b.name }) }),
+    table));
+  eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
+  boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
 
 // A business's team (admins only, from its dashboard): who's on it, Make admin, Remove and Add a person, and its offices
