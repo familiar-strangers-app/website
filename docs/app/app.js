@@ -111,7 +111,7 @@ const ADD_BIZ = '#/contacts/businesses/new';
 const BIZ_TOOLS = ['manage', 'inbox', 'stats', 'promos', 'new-event', 'edit', 'team', 'network'];
 let myBiz, myBizAt = 0, myBizLoading = null, bizUnfolded = false;
 function refreshMyBiz() {
-  if (!myBizLoading) myBizLoading = myTeamBusinesses().then(list => {
+  if (!myBizLoading) myBizLoading = myTeamBusinesses().catch(() => null).then(list => {
     myBiz = list; myBizAt = Date.now(); myBizLoading = null;
     const el = document.querySelector('#side .navbiz'); if (el) el.replaceWith(navBiz());
   });
