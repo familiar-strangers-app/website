@@ -63,7 +63,7 @@ const derived = {
     // your own groups, and (ticket 09 review) the groups of businesses you're on the team of
     const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
     const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
-    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null }));
+    const groupsOf = id => (T.group_members || []).filter(m => (m.profile_id === id || m.offline_id === id) && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
       ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
@@ -90,7 +90,7 @@ const derived = {
         added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id),
         _roles: roleTerms(p.roles, ...(T.work_emails || []).filter(w => w.profile_id === p.id).map(w => w.title)), _went: went(p.id) };
     }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
-      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: [], met: met(o.id),
+      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: groupsOf(o.id), met: met(o.id),
       _roles: roleTerms(o.roles), _went: went(o.id) })));
     const f = a.p_filters || {};
     const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
@@ -126,6 +126,14 @@ const derived = {
     if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
     T.groups.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
+  // Adds members (and, to a personal group, your own contacts not on the app); answers how many went in
+  group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
+    for (const id of a.p_ids || []) {
+      const off = (T.offline_contacts || []).some(o => o.id === id);
+      if ((off && g.business_id) || gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
+      gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
+    }
+    return n; },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },

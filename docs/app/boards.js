@@ -707,3 +707,58 @@ export async function boardsIModerate() {
   const { data } = await sb.rpc('my_boards');
   return ((data && data.mine) || []).filter(b => b.role === 'moderator');
 }
+// The same, tried twice; null when it couldn't be checked, which is never the same as "no boards"
+export async function myModBoards() {
+  const { data, error } = await rpc('my_boards');
+  if (error || !data) { console.error(error); return null; }
+  return (data.mine || []).filter(b => b.role === 'moderator');
+}
+
+// Invite selected people to a board you moderate (People's bulk bar, ticket 08). An app dialog: pick the board, then
+// Send invites. Each person gets an invite and joins only if they accept; the database records who invited them.
+// people: the selected rows ({ id, … }). Resolves 'cancel' if nothing was sent (the table keeps the selection), or the
+// number invited. Ticket 07 owns the shared version of this flow (the group page); this is the minimal one.
+export function inviteToBoardDialog(people) {
+  const ids = (people || []).map(p => p.id);
+  return new Promise(done => {
+    let result = 'cancel', sending = false, radios = [];
+    const list = h('fieldset', { class: 'pk-list' });
+    const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+    const send = h('button', { type: 'submit', class: 'btn small pink', i18n: 'boards.invite_send' });
+    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
+    const load = async () => {
+      msg.hidden = true; send.hidden = true;
+      list.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+      const boards = await myModBoards();
+      if (!dlg.isConnected) return;
+      if (boards === null || !boards.length) {
+        list.replaceChildren();
+        msg.replaceChildren(h('span', { i18n: boards === null ? 'boards.mod_load_failed' : 'boards.no_mod_boards' }), ' ',
+          boards === null ? h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }) : null);
+        msg.hidden = false; return;
+      }
+      radios = boards.map((b, i) => h('input', { type: 'radio', name: 'pk-board', value: b.id, checked: i === 0 }));
+      list.replaceChildren(h('legend', { class: 'sr', i18n: 'groups.to_board_which' }),
+        ...boards.map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name })))));
+      send.hidden = false; radios[0].focus();
+    };
+    const submit = async e => {
+      e.preventDefault();
+      const r = radios.find(x => x.checked); if (sending || !r) return;
+      sending = true;
+      const { data: n, error } = await sb.rpc('board_invite', { p_board: r.value, p_ids: ids, p_group: null, p_as_moderator: false });
+      sending = false;
+      if (error) { console.error(error); msg.textContent = t('common.error'); msg.hidden = false; return; }
+      track('board_invite', 'people'); ctx.flash(t('boards.invited_n', { count: n || 0 }), 'ok');
+      result = n || 0; dlg.close();
+    };
+    const dlg = h('dialog', { class: 'chooser pickone pickboard', 'aria-labelledby': 'pk-board-title' }, h('form', { onsubmit: submit, novalidate: true },
+      h('h2', { id: 'pk-board-title', i18n: 'groups.to_board_selected' }), list,
+      h('p', { class: 'hint', i18n: 'groups.to_board_hint' }), msg, h('div', { class: 'btns' }, send, cancel)));
+    dlg.addEventListener('close', () => { dlg.remove(); done(result); });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    cancel.focus();
+    load();
+  });
+}
