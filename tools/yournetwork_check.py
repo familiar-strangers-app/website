@@ -5,7 +5,9 @@
 #    old links to Groups (with a business) and Businesses (with Following and Yours) land on the matching view
 #  - rules: a switch that's on and a ticked box are deep pink; the star is filled deep pink while following; create
 #    buttons have a plus icon and say "New …"; menus close on an outside tap and with Escape
-#  - Businesses: chips All / Following / Yours with counts, search, role and Following pills on the right
+#  - Businesses (ticket 05): the shared table part, like People: Name, Part of, City, Your role, Following; chips All /
+#    Following / Yours with counts; offices listed under their main business and found by its name; a row opens the
+#    business's page; on a phone, rows stack like People's
 #  - a business page: Follow is one tap; Following opens switches that save straight away; Stop following
 # python3 tools/yournetwork_check.py [width]
 from chrome import CHROME, BASE
@@ -22,7 +24,7 @@ def check(name, ok, info=''):
     if not ok: errs.append(name + (' :: ' + str(info)[:300] if info else ''))
 LOOP = {'id': '00000000-0000-4000-8000-0000000000b2', 'name': 'Loop Sync', 'handle': 'loopsync', 'city': 'Sydney', 'parent_id': None, 'links': [], 'logo_path': None}
 RADIO = {'id': '00000000-0000-4000-8000-0000000000b3', 'name': 'Radio Sur', 'handle': 'radiosur', 'city': 'Buenos Aires', 'parent_id': None, 'links': [], 'logo_path': None}
-OFFICE = {'id': '00000000-0000-4000-8000-0000000000b4', 'name': 'Loop Sync London', 'handle': 'looplondon', 'city': 'London', 'parent_id': LOOP['id'], 'links': [], 'logo_path': None}
+OFFICE = {'id': '00000000-0000-4000-8000-0000000000b4', 'name': 'Sync London', 'handle': 'looplondon', 'city': 'London', 'parent_id': LOOP['id'], 'links': [], 'logo_path': None}
 def mock():
     m = copy.deepcopy(base)
     m['tables']['businesses'] = m['tables']['businesses'] + [copy.deepcopy(LOOP), copy.deepcopy(RADIO), copy.deepcopy(OFFICE)]
@@ -68,7 +70,7 @@ with sync_playwright() as p:
     check('every view fits on screen', all(l >= 0 and r <= W + 1 and hh > 0 for l, r, hh in boxes), boxes)
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
-    for view, want, sel in (('groups', '#/contacts/groups', '.groupcols'), ('businesses', '#/contacts/businesses', '.bizchips'),
+    for view, want, sel in (('groups', '#/contacts/groups', '.groupcols'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
                             ('web', '#/contacts/web', '.webbox'), ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == 'Contacts'
@@ -83,7 +85,7 @@ with sync_playwright() as p:
         ctx, pg, pe = open_page(b, mock(), old)
         ok = pg.evaluate('location.hash') == want and navon(pg) == 'Contacts'
         if extra == 'biz': ok = ok and pg.evaluate("[...document.querySelectorAll('main select')].some(s => s.value === '" + BIZ + "')") and rpcs(pg, 'my_groups')[-1] == {'p_business': BIZ}
-        elif extra: ok = ok and pg.locator(f'.bizchips [data-chip="{extra}"][aria-pressed="true"]').count() == 1
+        elif extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
         else: ok = ok and pg.locator('main .groupcols').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
         # followed from inside the app, Back skips the old address
@@ -102,33 +104,58 @@ with sync_playwright() as p:
         check(f'{old} still opens and lights up Contacts', navon(pg) == 'Contacts' and pg.locator('main h1').count() >= 1, navon(pg))
         errs.extend(pe); ctx.close()
 
-    # 2. Businesses: chips, pills, search
+    # 2. Businesses: the shared table part, like People
     ctx, pg, pe = open_page(b, mock(), '#/contacts/businesses')
-    chips = [' '.join(x.split()) for x in pg.locator('.bizchips .dt-chip').all_inner_texts()]
+    T = '[data-table="businesses"]'
+    check('Businesses uses the shared table part', pg.locator('main ' + T).count() == 1)
+    chips = [' '.join(x.split()) for x in pg.locator(T + ' .dt-chip').all_inner_texts()]
     check('chips All / Following / Yours with counts', chips == ['All 4', 'Following 2', 'Yours 1'], chips)
-    check('All is on by default', pg.locator('.bizchips [data-chip="all"]').get_attribute('aria-pressed') == 'true')
-    check('the Following chip has a filled pink star', pg.locator('.bizchips [data-chip="following"] svg.onmark').count() == 1)
-    disco = pg.locator('.bizrow', has=pg.locator('a[href="#/b/disco"]'))
-    check('your business shows Admin and Following on the right', disco.locator('.bizpills').inner_text().split() == ['Admin', 'Following'], disco.locator('.bizpills').inner_text())
-    check('Following pill has the pink star', disco.locator('.bizpills .pill.following svg.onmark').count() == 1)
-    radio = pg.locator('.bizrow', has=pg.locator('a[href="#/b/radiosur"]'))
-    check('a business you neither follow nor work at has no pills', radio.locator('.bizpills .pill').count() == 0)
-    check('offices fold under their business', pg.locator('.bizitem details.offices').count() == 1)
+    check('All is on by default', pg.locator(T + ' .dt-chip[data-status="all"]').get_attribute('aria-pressed') == 'true')
+    check('the Following chip has a filled pink star', pg.locator(T + ' .dt-chip[data-status="following"] svg.onmark').count() == 1)
+    names = lambda: pg.locator(T + ' .bz-name strong').all_inner_texts()
+    check('offices are listed under their main business', names() == ['DISCO', 'Loop Sync', 'Sync London', 'Radio Sur'], names())
+    if PHONE:
+        check('phone: rows stack, like People', pg.locator(T + ' .dt-phone .dt-prow').count() == 4 and pg.locator(T + ' table').count() == 0)
+        check('phone: a sort menu, like People', pg.locator(T + ' .dt-phonesort select').count() == 1)
+        disco = pg.locator(T + ' .dt-prow', has=pg.locator('a[href="#/b/disco"]'))
+        check('phone: your role and Following on the right', disco.locator('.ct-side').inner_text().split() == ['Admin', 'Following'], disco.locator('.ct-side').inner_text())
+        check('phone: Following has the pink star', disco.locator('.ct-side svg.onmark').count() == 1)
+        office = pg.locator(T + ' .dt-prow', has=pg.locator('a[href="#/b/looplondon"]'))
+        check('phone: an office says which business it is part of', 'Part of Loop Sync' in office.inner_text(), office.inner_text())
+        radio = pg.locator(T + ' .dt-prow', has=pg.locator('a[href="#/b/radiosur"]'))
+        check('phone: a business you neither follow nor work at has no pills', radio.locator('.pill').count() == 0)
+        radio.locator('.ct-side').click(); pg.wait_for_timeout(700)
+    else:
+        heads = pg.evaluate("[...document.querySelectorAll('[data-table=businesses] thead th')].map(e => e.textContent.replace(/[↕↑↓]/g, '').trim())")
+        check('columns: Name, Part of, City, Your role, Following', heads == ['Name', 'Part of', 'City', 'Your role', 'Following'], heads)
+        row = lambda handle: pg.locator(T + ' tbody tr', has=pg.locator(f'a[href="#/b/{handle}"]'))
+        cells = lambda handle: [' '.join(x.split()) for x in row(handle).locator('td').all_inner_texts()]
+        check('your business: Admin and Following', cells('disco')[3:] == ['Admin', 'Following'], cells('disco'))
+        check('Following has the pink star', row('disco').locator('.dt-c-following svg.onmark').count() == 1)
+        check('an office names its main business', cells('looplondon')[1:3] == ['Loop Sync', 'London'], cells('looplondon'))
+        check('a business you neither follow nor work at has no pills', row('radiosur').locator('.pill').count() == 0, cells('radiosur'))
+        pg.click(T + ' thead button[data-sort="city"]'); pg.wait_for_timeout(300)
+        check('sortable headings: by city', names() == ['Radio Sur', 'Sync London', 'Loop Sync', 'DISCO'], names())
+        pg.click(T + ' thead button[data-sort="name"]'); pg.wait_for_timeout(300)
+        row('radiosur').locator('.dt-c-city').click(); pg.wait_for_timeout(700)
+    check('a row opens the business\'s page', pg.evaluate('location.hash') == '#/b/radiosur', pg.evaluate('location.hash'))
+    pg.go_back(); pg.wait_for_timeout(900)
     newbtn = pg.locator('.pagehead .actions button', has_text='New business')
     check('+ New business: plus icon, beside the heading', newbtn.count() == 1 and newbtn.locator('svg').count() == 1 and '+' not in newbtn.inner_text())
-    pg.click('.bizchips [data-chip="following"]'); pg.wait_for_timeout(200)
-    names = pg.locator('.biztree .bizname strong').all_inner_texts()
-    check('Following shows only businesses you follow', sorted(names) == ['DISCO', 'Loop Sync'], names)
+    pg.click(T + ' .dt-chip[data-status="following"]'); pg.wait_for_timeout(300)
+    check('Following shows only businesses you follow', sorted(names()) == ['DISCO', 'Loop Sync'], names())
     check('the address says which chip', pg.evaluate('location.hash') == '#/contacts/businesses/following', pg.evaluate('location.hash'))
-    pg.click('.bizchips [data-chip="yours"]'); pg.wait_for_timeout(200)
-    check('Yours shows the businesses you work at', pg.locator('.biztree .bizname strong').all_inner_texts() == ['DISCO'])
-    pg.click('.bizchips [data-chip="all"]'); pg.wait_for_timeout(200)
-    pg.fill('.topsearch input', 'london'); pg.wait_for_timeout(500)
-    check('search finds an office and opens its fold', pg.locator('.biztree li.office').count() == 1 and pg.locator('details.offices[open]').count() == 1)
-    pg.fill('.topsearch input', 'zzz'); pg.wait_for_timeout(500)
-    check('no match says so', pg.locator('.biztree li').count() == 0 and 'No businesses match' in pg.locator('main').inner_text() or pg.locator('.biztree li').count() == 0)
-    check('the search box is one line high', pg.locator('.topsearch').bounding_box()['height'] < 60, pg.locator('.topsearch').bounding_box())
+    pg.click(T + ' .dt-chip[data-status="yours"]'); pg.wait_for_timeout(300)
+    check('Yours shows the businesses you work at', names() == ['DISCO'], names())
+    pg.click(T + ' .dt-chip[data-status="all"]'); pg.wait_for_timeout(300)
+    pg.fill(T + ' .dt-search', 'loop'); pg.wait_for_timeout(700)
+    check('searching a business finds its offices too', names() == ['Loop Sync', 'Sync London'], names())
+    pg.fill(T + ' .dt-search', 'london'); pg.wait_for_timeout(700)
+    check('search finds an office', names() == ['Sync London'], names())
+    pg.fill(T + ' .dt-search', 'zzz'); pg.wait_for_timeout(700)
+    check('no match says so', names() == [] and 'No businesses match' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[-300:])
     check('no sideways scrolling (businesses)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
+    pg.fill(T + ' .dt-search', ''); pg.wait_for_timeout(700)
     pg.screenshot(path=f'/tmp/k/businesses_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()
 
