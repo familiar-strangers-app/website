@@ -1,4 +1,4 @@
-import { sb, h, field, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261208120848';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star } from './lib.js?v=20261208120848';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261208120848';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261208120848';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261208120848';
@@ -369,7 +369,7 @@ function profileView(first) {
     h('div', { class: 'row' }, field('profile.city', f.city), field('profile.company', f.company)),
     field('profile.roles', f.roles, 'profile.roles_hint'),
     field('profile.linkedin', f.linkedin),
-    h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_day' }), bDay), h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_month' }), bMonth)), h('p', { class: 'hint', i18n: 'profile.birthday_hint' })),
+    h('div', { class: 'f' }, h('span', { i18n: 'profile.birthday' }), h('div', { class: 'row tight' }, h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_day' }), bDay), h('label', { class: 'mini' }, h('span', { class: 'hint', i18n: 'profile.birth_month' }), bMonth)), (hint => (bMonth.setAttribute('aria-describedby', hint.id), hint))(hintFor(bDay, 'profile.birthday_hint', null, 'p'))),
     workBox,
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.reach' }), h('p', { class: 'hint', i18n: 'profile.reach_hint' }),
