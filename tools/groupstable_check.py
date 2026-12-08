@@ -63,7 +63,7 @@ with sync_playwright() as p:
     check('the old "Groups for" picker is gone from the view', 'Groups for' not in main and pg.locator('main select').count() == 0)
     empty.locator('button', has_text='New group').click(); pg.wait_for_timeout(300)
     check('an app dialog opens, asking for a name', dlg(pg).count() == 1 and dlg(pg).locator('input[type=text]').count() == 1)
-    check('no question about whose it is', 'Whose' not in dlg(pg).inner_text() and dlg(pg).locator('input[type=radio]').count() == 0, dlg(pg).inner_text())
+    check('no question about whose it is', 'Whose' not in dlg(pg).inner_text() and dlg(pg).locator('input[type=radio]:visible').count() == 0, dlg(pg).inner_text())
     dlg(pg).locator('button', has_text='Make group').click(); pg.wait_for_timeout(300)
     check('an empty name is caught in the dialog', dlg(pg).count() == 1 and 'Give the group a name' in dlg(pg).inner_text() and not rpcs(pg, 'group_save'))
     dlg(pg).locator('input[type=text]').fill('Book club')
@@ -122,6 +122,16 @@ with sync_playwright() as p:
     dlg(pg).locator('input[type=text]').fill('Nope')
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('Cancel closes without saving', pg.locator('dialog.newgroup').count() == 0 and not rpcs(pg, 'group_save'))
+    check('after Cancel, focus is back on New group', pg.evaluate("document.activeElement && document.activeElement.classList.contains('ng-open') && !!document.activeElement.closest('.pagehead')"))
+    pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('input[type=text]').fill('Nope')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Escape closes without saving', pg.locator('dialog.newgroup').count() == 0 and not rpcs(pg, 'group_save'))
+    check('after Escape, focus is back on New group', pg.evaluate("document.activeElement && document.activeElement.classList.contains('ng-open') && !!document.activeElement.closest('.pagehead')"), pg.evaluate('document.activeElement && document.activeElement.outerHTML.slice(0, 80)'))
+    pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('input[type=text]').fill('Yes'); dlg(pg).locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
+    dlg(pg).locator('button', has_text='Make group').click(); pg.wait_for_timeout(900)
+    check('after making one, focus is on New group', pg.evaluate("document.activeElement && document.activeElement.classList.contains('ng-open') && !!document.activeElement.closest('.pagehead')"))
     ctx.close()
 
     # 4. From People: + New group beside + Add someone, and the count goes up without leaving
@@ -145,6 +155,41 @@ with sync_playwright() as p:
     # 6. The old group screen is still reachable from a row
     ctx, pg = open_page(b, mock(), f'#/contacts/groups/me/{G1}')
     check('the old screen opens with that group', pg.locator('.groupside .grp.on', has_text='Showcase regulars').count() == 1)
+    ctx.close()
+
+    # 7. One owner's groups fail to load: the others still show, with a line and Try again; never the empty state
+    ctx, pg = open_page(b, mock(), '#/contacts/groups', "window.__rpcFailIf = (n, a) => n === 'my_groups' && a.p_business === '%s';" % BIZ)
+    main = pg.locator('main').inner_text()
+    check('partial failure: your own groups still show', [r.split(' ')[0] for r in rowtext(pg)] == ['Anna', 'Showcase'], rowtext(pg))
+    check('partial failure: says some couldn\'t be loaded, with Try again', "Some of your groups couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1, main[:400])
+    check('partial failure: never the empty state', pg.locator('main .groupsempty').count() == 0 and "haven't made" not in main)
+    pg.evaluate('window.__rpcFailIf = null'); pg.locator('main .groupsfailed button', has_text='Try again').click(); pg.wait_for_timeout(900)
+    check('Try again loads them all', len(rowtext(pg)) == 3 and pg.locator('main .groupsfailed').count() == 0, rowtext(pg))
+    ctx.close()
+    # every group load fails, for someone with no business: an error, not the empty state
+    ctx, pg = open_page(b, mock(biz=False), '#/contacts/groups', "window.__rpcFailIf = n => n === 'my_groups';")
+    main = pg.locator('main').inner_text()
+    check('all failed: says they couldn\'t be loaded, not the empty state', "Your groups couldn't be loaded." in main and pg.locator('main .groupsempty').count() == 0, main[:400])
+    ctx.close()
+
+    # 8. The team lookup fails: an error, not the empty state; the dialog won't make a group it can't place
+    ctx, pg = open_page(b, mock(), '#/contacts/groups', 'window.__tableFail = { business_members: true };')
+    main = pg.locator('main').inner_text()
+    check('team lookup failed: an error with Try again, not the empty state', "Your groups couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1
+          and pg.locator('main .groupsempty').count() == 0, main[:400])
+    pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(2900)
+    check('team lookup failed: the dialog says so', "Couldn't check which businesses" in dlg(pg).inner_text(), dlg(pg).inner_text())
+    dlg(pg).locator('input[type=text]').fill('Maybe a business group')
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(2900)
+    check('team lookup failed: nothing is saved', not rpcs(pg, 'group_save') and dlg(pg).count() == 1 and "Couldn't check which businesses" in dlg(pg).inner_text())
+    pg.evaluate('window.__tableFail = {}')
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(600)
+    check('once it loads, step 2 asks whose it is', 'Whose group is it?' in dlg(pg).inner_text() and dlg(pg).locator('input[type=radio]:visible').count() == 2 and not rpcs(pg, 'group_save'))
+    ctx.close()
+
+    # 9. The old #/groups link lands on the table
+    ctx, pg = open_page(b, mock(), '#/groups')
+    check('#/groups lands on the Groups table', pg.evaluate('location.hash') == '#/contacts/groups' and len(rowtext(pg)) == 3, [pg.evaluate('location.hash'), rowtext(pg)])
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

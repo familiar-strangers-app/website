@@ -2253,13 +2253,17 @@ function contactsHead(view, onGroup) {
 }
 
 // ---------- groups: making one, and the Groups view ----------
-// The businesses you're on the team of (admin or team), A to Z: the owners a new group can have besides you
+// The businesses you're on the team of (admin or team), A to Z: the owners a new group can have besides you.
+// Each lookup is tried twice; null means it couldn't be checked, which is never the same as "no businesses".
 async function myTeamBusinesses() {
-  const { data: teams } = await sb.from('business_members').select('business_id').eq('profile_id', me.id);
-  const ids = [...new Set((teams || []).map(x => x.business_id))];
+  const twice = async make => { let r = await make(); if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); } return r; };
+  const { data: teams, error } = await twice(() => sb.from('business_members').select('business_id').eq('profile_id', me.id));
+  if (error || !teams) { console.error(error); return null; }
+  const ids = [...new Set(teams.map(x => x.business_id))];
   if (!ids.length) return [];
-  const { data } = await sb.from('businesses').select('id,name').in('id', ids);
-  return (data || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+  const { data, error: e2 } = await twice(() => sb.from('businesses').select('id,name').in('id', ids));
+  if (e2 || !data) { console.error(e2); return null; }
+  return data.slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 }
 const groupHref = g => '#/contacts/groups/' + (g.business_id || 'me') + '/' + g.id;
 
@@ -2268,26 +2272,33 @@ const groupHref = g => '#/contacts/groups/' + (g.business_id || 'me') + '/' + g.
 // asked here and nowhere else. The database records who made it (group_save). Resolves with the new group
 // { id, name, business_id, owner } or null if cancelled, so a picker (Add to a group, ticket 08) can call it and use
 // the group straight away. The Groups count in the views bar goes up at once.
+// If your businesses can't be checked, nothing is saved (it might belong to a business): the dialog says so and
+// checks again when you go on.
 async function newGroupDialog() {
-  const teams = await myTeamBusinesses();
+  let teams = await myTeamBusinesses();
   return new Promise(done => {
-    let made = null, saving = false;
+    let made = null, saving = false, owners = [], radios = [];
     const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
     const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
-    const owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
-      ...teams.map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
-    const radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
     const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
-    const step2 = teams.length ? h('fieldset', { class: 'ng-step ng-owners', hidden: true }, h('legend', { i18n: 'groups.whose' }),
-      owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
-      h('p', { class: 'hint', i18n: 'groups.owner_fixed' })) : null;
-    const onStep2 = () => step2 && !step2.hidden;
+    const step2 = h('fieldset', { class: 'ng-step ng-owners', hidden: true });
+    const fillOwners = () => {
+      owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
+        ...(teams || []).map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
+      radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
+      step2.replaceChildren(h('legend', { i18n: 'groups.whose' }),
+        ...owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
+        h('p', { class: 'hint', i18n: 'groups.owner_fixed' }));
+    };
+    fillOwners();
+    const asks = () => !!(teams && teams.length);   // step 2 only for someone on a business's team
+    const onStep2 = () => asks() && !step2.hidden;
     const next = h('button', { type: 'submit', class: 'btn small pink' });
     const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => show(1) });
     const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
     const show = n => {
-      step1.hidden = n !== 1; if (step2) step2.hidden = n !== 2; back.hidden = n !== 2; msg.hidden = true;
-      next.textContent = t(n === 1 && step2 ? 'groups.next' : 'groups.make');
+      step1.hidden = n !== 1; step2.hidden = n !== 2; back.hidden = n !== 2; msg.hidden = true;
+      next.textContent = t(n === 1 && teams && !teams.length ? 'groups.make' : n === 1 ? 'groups.next' : 'groups.make');
       (n === 1 ? name : radios.find(r => r.checked)).focus();
     };
     const say = key => { msg.textContent = t(key); msg.hidden = false; };
@@ -2296,7 +2307,14 @@ async function newGroupDialog() {
       if (saving) return;
       const nm = name.value.trim();
       if (!nm) { show(1); return say('groups.name_needed'); }
-      if (step2 && !onStep2()) return show(2);
+      if (teams === null) {   // couldn't check your businesses yet: check again before going on
+        saving = true; next.disabled = true;
+        teams = await myTeamBusinesses();
+        saving = false; next.disabled = false;
+        if (teams === null) return say('groups.teams_failed');
+        fillOwners();
+      }
+      if (asks() && !onStep2()) return show(2);
       const biz = (radios.find(r => r.checked) || {}).value || null;
       saving = true; next.disabled = true;
       const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
@@ -2313,32 +2331,47 @@ async function newGroupDialog() {
     document.body.append(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     show(1);
+    if (teams === null) say('groups.teams_failed');
   });
 }
-// The "+ New group" button: opens the dialog, then hands the new group to `then`
+// The "+ New group" button: opens the dialog, then hands the new group to `then`. Focus comes back to the button
+// (it isn't disabled while open, which would drop focus; a second click while open does nothing).
 function newGroupButton(then) {
-  return h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async e => {
-    const btn = e.currentTarget; btn.disabled = true;
-    try { const g = await newGroupDialog(); if (g && then) then(g); } finally { btn.disabled = false; }
+  let open = false;
+  return h('button', { type: 'button', class: 'btn small ghost withicon ng-open', onclick: async e => {
+    const btn = e.currentTarget; if (open) return; open = true;
+    let g = null;
+    try { g = await newGroupDialog(); } finally { open = false; }
+    if (btn.isConnected) btn.focus();
+    if (g && then) then(g);
   } }, icon('plus', 16), h('span', { i18n: 'groups.new' }));
 }
 
 // The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
 // Name, Owner ("Just me" or the business) and People. A name opens the group. The owner is shown, never offered to change.
-async function groupsTableView() {
+// A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
+// state shows only when every load worked and found nothing.
+async function groupsTableView(focusNew) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(true); };
+  const done = section => {
+    page(section);
+    if (focusNew) { const b = document.querySelector('main .pagehead .ng-open'); if (b) b.focus(); }
+  };
+  const retryLine = key => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView() }));
   const teams = await myTeamBusinesses();
+  if (teams === null) return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), retryLine('groups.load_failed')));
   const bizName = Object.fromEntries(teams.map(b => [b.id, b.name]));
   const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...teams.map(b => rpcTry('my_groups', { p_business: b.id }))]);
-  const bad = parts.find(r => r.error);
-  if (bad) return fail(bad.error);
-  const all = parts.flatMap(r => r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
+  const failed = parts.some(r => r.error);
+  if (failed) console.error(parts.filter(r => r.error).map(r => r.error));
+  const all = parts.flatMap(r => r.error ? [] : r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
     owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0 }));
-  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(); };
   if (!all.length) {
-    page(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
-      h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
-    return;
+    return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
+      failed ? retryLine('groups.load_failed')
+        : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
   }
   const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count };
   const table = dataTable({
@@ -2360,7 +2393,7 @@ async function groupsTableView() {
       return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
     }
   });
-  page(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), table));
+  done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), failed ? retryLine('groups.some_failed') : null, table));
 }
 
 async function contactsView(kindArg) {

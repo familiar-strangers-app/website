@@ -1134,6 +1134,7 @@ dialog.newgroup .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
 dialog.newgroup .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0}
 dialog.newgroup .warn{color:var(--pink-deep);margin:8px 0 0}
 .g-sub{display:block;margin-top:2px}
+.groupsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.groupsfailed p{margin:0}
 .groupsempty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.groupsempty p{margin:0}
 .webtools{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .webtools .webby{margin-top:14px}
