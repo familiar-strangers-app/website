@@ -7,6 +7,8 @@
 #  - the new group shows in the table and the Groups count goes up straight away; the count is a count query and the
 #    bar still works if it fails
 #  - nothing offers to change a group's owner
+#  - Escape or Cancel while a group is saving does nothing: it's made, and the table shows it
+#  - Last invited: a dash when never invited; blank when the database doesn't say yet (before its update is live)
 # FS_TEST_PORT=<port> python3 tools/groupstable_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -133,6 +135,16 @@ with sync_playwright() as p:
     dlg(pg).locator('input[type=text]').fill('Yes'); dlg(pg).locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
     dlg(pg).locator('button', has_text='Make group').click(); pg.wait_for_timeout(900)
     check('after making one, focus is on New group', pg.evaluate("document.activeElement && document.activeElement.classList.contains('ng-open') && !!document.activeElement.closest('.pagehead')"))
+    # Escape and Cancel while saving: ignored; the group is made and the table is drawn again with it
+    pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('input[type=text]').fill('Slow ones'); dlg(pg).locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
+    pg.evaluate('window.__rpcSlow = { group_save: 1500 }')
+    dlg(pg).locator('button', has_text='Make group').click(); pg.wait_for_timeout(200)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(100)
+    check('while saving, Escape and Cancel leave the dialog open', dlg(pg).count() == 1)
+    pg.wait_for_timeout(2200)
+    check('then it is made and shows in the table', pg.locator('dialog.newgroup').count() == 0 and any(r.startswith('Slow ones') for r in rowtext(pg)), rowtext(pg))
     ctx.close()
 
     # 4. From People: + New group beside + Add someone, and the count goes up without leaving
@@ -173,11 +185,13 @@ with sync_playwright() as p:
     check('all failed: says they couldn\'t be loaded, not the empty state', "Your groups couldn't be loaded." in main and pg.locator('main .groupsempty').count() == 0, main[:400])
     ctx.close()
 
-    # 8. The team lookup fails: an error, not the empty state; the dialog won't make a group it can't place
+    # 8. The team lookup fails: your own groups still show, with a line and Try again, never the empty state; the
+    #    dialog won't make a group it can't place
     ctx, pg = open_page(b, mock(), '#/contacts/groups', 'window.__tableFail = { business_members: true };')
+    pg.wait_for_timeout(1500)
     main = pg.locator('main').inner_text()
-    check('team lookup failed: an error with Try again, not the empty state', "Your groups couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1
-          and pg.locator('main .groupsempty').count() == 0, main[:400])
+    check('team lookup failed: your own groups, a line with Try again, not the empty state', "Some of your groups couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1
+          and pg.locator('main .groupsempty').count() == 0 and [r.split(' ')[0] for r in rowtext(pg)] == ['Anna', 'Showcase'], main[:400])
     pg.locator('.pagehead button', has_text='New group').click(); pg.wait_for_timeout(2900)
     check('team lookup failed: the dialog says so', "Couldn't check which businesses" in dlg(pg).inner_text(), dlg(pg).inner_text())
     dlg(pg).locator('input[type=text]').fill('Maybe a business group')
@@ -186,6 +200,22 @@ with sync_playwright() as p:
     pg.evaluate('window.__tableFail = {}')
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(600)
     check('once it loads, step 2 asks whose it is', 'Whose group is it?' in dlg(pg).inner_text() and dlg(pg).locator('input[type=radio]:visible').count() == 2 and not rpcs(pg, 'group_save'))
+    ctx.close()
+
+    # 8b. Last invited: a dash when the database says never; nothing when it doesn't say (its update not live yet)
+    m = mock(biz=False)
+    m['rpc']['my_groups'] = [{'id': G1, 'name': 'Showcase regulars', 'business_id': None, 'count': 12}]
+    ctx, pg = open_page(b, m, '#/contacts/groups')
+    if W > 700:
+        cell = pg.locator('.dt-table tr[data-id] .dt-c-last').first.inner_text().strip()
+        check('no last_invited field: the Last invited cell is blank, not a dash', cell == '', cell)
+    check('no last_invited field: no "never" on the row', '—' not in ' '.join(rowtext(pg)), rowtext(pg))
+    ctx.close()
+    m['rpc']['my_groups'] = [{'id': G1, 'name': 'Showcase regulars', 'business_id': None, 'count': 12, 'last_invited': None}]
+    ctx, pg = open_page(b, m, '#/contacts/groups')
+    if W > 700:
+        cell = pg.locator('.dt-table tr[data-id] .dt-c-last').first.inner_text().strip()
+        check('never invited: a dash', cell == '—', cell)
     ctx.close()
 
     # 9. The old #/groups link lands on the table

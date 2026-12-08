@@ -1966,98 +1966,72 @@ async function rpcTry(fn, args) {
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
-// A small chooser for the selection bar: pick one from a list (a group, an event), with an optional "new" choice.
-function chooseOne(titleKey, options, okKey, extra) {
-  return new Promise(done => {
-    const sel = h('select', { 'aria-label': t(titleKey) }, options.map(([v, label]) => h('option', { value: v, text: label })),
-      extra ? h('option', { value: '__new', text: extra }) : null);
-    const dlg = h('dialog', { class: 'chooser' }, h('form', { method: 'dialog' },
-      h('h2', { i18n: titleKey }), sel,
-      h('div', { class: 'btns' }, h('button', { class: 'btn small', value: 'ok', i18n: okKey }), h('button', { class: 'btn small ghost', value: 'cancel', i18n: 'common.cancel' }))));
-    dlg.addEventListener('close', () => { const v = dlg.returnValue === 'ok' ? sel.value : null; dlg.remove(); done(v); });
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    sel.focus();
-  });
-}
-// Every group you can use, personal first, then each business you're on the team of, A to Z within each, with its
-// owner. { groups, failed }: failed means some couldn't be loaded (what did load is still there).
-async function groupsICanUse() {
+// Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
+// business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
+// never, undefined if the database doesn't say yet). The one loader for the Groups table and Add to a group.
+// { groups, failed }: failed means some couldn't be loaded, or your businesses couldn't be checked (what did load is
+// still there), so it never looks like "no groups".
+async function loadGroups() {
   const teams = await myTeamBusinesses();
   const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...(teams || []).map(b => rpcTry('my_groups', { p_business: b.id }))]);
-  const owners = [t('groups.owner_me'), ...(teams || []).map(b => b.name)];
-  const groups = parts.flatMap((r, i) => r.error ? [] : (r.data || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
-    .map(g => ({ id: g.id, name: g.name || '', business_id: i ? teams[i - 1].id : null, owner: owners[i] })));
+  if (parts.some(r => r.error)) console.error(parts.filter(r => r.error).map(r => r.error));
+  const bizName = Object.fromEntries((teams || []).map(b => [b.id, b.name]));
+  const groups = parts.flatMap((r, i) => r.error ? [] : (r.data || []).map(g => {
+    const biz = g.business_id || (i ? teams[i - 1].id : null);
+    return { id: g.id, name: g.name || '', business_id: biz, owner: biz ? (bizName[biz] || '—') : t('groups.owner_me'), count: g.count || 0,
+      last: 'last_invited' in g ? g.last_invited || null : undefined };
+  }).sort((a, b) => a.name.localeCompare(b.name)));
   return { groups, failed: teams === null || parts.some(r => r.error) };
 }
 // Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
 // goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
-// Resolves the chosen group { id, name, business_id, owner }, or null if cancelled.
-function pickGroupDialog() {
-  return new Promise(done => {
-    let chosen = null, radios = [], list = [];
-    const box = h('fieldset', { class: 'pk-list' });
-    const team = h('p', { class: 'hint pg-team', hidden: true });
-    const msg = h('div', { class: 'pg-failed', role: 'alert', hidden: true });
-    const ok = h('button', { type: 'submit', class: 'btn small pink', i18n: 'ct.add' });
-    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
-    const picked = () => { const r = radios.find(x => x.checked); return r ? (r.value === '__new' ? '__new' : list.find(g => g.id === r.value)) : null; };
-    const onPick = () => {
-      const g = picked();
-      team.hidden = !(g && g !== '__new' && g.business_id);
-      if (!team.hidden) team.textContent = t('ct.team_will_see', { name: g.owner });
-      ok.textContent = t(g === '__new' ? 'groups.next' : 'ct.add');
+// Resolves the chosen group { id, name, business_id, owner }, '__new', or null if cancelled.
+async function pickGroupDialog() {
+  let chosen = null, radios = [], list = [], ui = null, closed = false;
+  const box = h('fieldset', { class: 'pk-list' }, h('p', { class: 'hint', i18n: 'common.loading' }));
+  const team = h('p', { class: 'hint pg-team', hidden: true });
+  const msg = h('div', { class: 'pg-failed', role: 'alert', hidden: true });
+  const picked = () => { const r = radios.find(x => x.checked); return r ? (r.value === '__new' ? '__new' : list.find(g => g.id === r.value)) : null; };
+  const onPick = () => {
+    const g = picked();
+    team.hidden = !(g && g !== '__new' && g.business_id);
+    if (!team.hidden) team.textContent = t('ct.team_will_see', { name: g.owner });
+    if (ui) ui.ok.textContent = t(g === '__new' ? 'groups.next' : 'ct.add');
+  };
+  const load = async () => {
+    msg.hidden = true;
+    box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+    const { groups, failed } = await loadGroups();
+    if (closed) return;
+    list = groups;
+    const was = (radios.find(x => x.checked) || {}).value;
+    const opt = (value, label, hint) => {
+      const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
+      radios.push(r);
+      return h('label', { class: 'owneropt' }, r, h('span', {}, h('strong', { text: label }), hint ? h('span', { class: 'hint', text: hint }) : null));
     };
-    const load = async () => {
-      msg.hidden = true;
-      box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
-      const { groups, failed } = await groupsICanUse();
-      if (!dlg.isConnected) return;
-      list = groups;
-      const was = (radios.find(x => x.checked) || {}).value;
-      const opt = (value, label, hint) => {
-        const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
-        radios.push(r);
-        return h('label', { class: 'owneropt' }, r, h('span', {}, h('strong', { text: label }), hint ? h('span', { class: 'hint', text: hint }) : null));
-      };
-      radios = [];
-      box.replaceChildren(h('legend', { class: 'sr', i18n: 'ct.pick_group' }),
-        ...groups.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_group_option')));
-      (radios.find(r => r.value === was) || radios[0]).checked = true;
-      if (failed) {
-        msg.replaceChildren(h('p', { class: 'typed', i18n: groups.length ? 'groups.some_failed' : 'groups.load_failed' }),
-          h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }));
-        msg.hidden = false;
-      }
-      onPick();
-      (radios.find(r => r.checked)).focus();
-    };
-    const submit = e => { e.preventDefault(); const g = picked(); if (!g) return; chosen = g; dlg.close(); };
-    const dlg = h('dialog', { class: 'chooser pickone pickgroup', 'aria-labelledby': 'pk-group-title' }, h('form', { onsubmit: submit, novalidate: true },
-      h('h2', { id: 'pk-group-title', i18n: 'ct.pick_group' }), box, team, msg, h('div', { class: 'btns' }, ok, cancel)));
-    dlg.addEventListener('close', () => { dlg.remove(); done(chosen); });
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    cancel.focus();
-    load();
-  });
+    radios = [];
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'ct.pick_group' }),
+      ...groups.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_group_option')));
+    (radios.find(r => r.value === was) || radios[0]).checked = true;
+    if (failed) {
+      msg.replaceChildren(h('p', { class: 'typed', i18n: groups.length ? 'groups.some_failed' : 'groups.load_failed' }),
+        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }));
+      msg.hidden = false;
+    }
+    onPick();
+    radios.find(r => r.checked).focus();
+  };
+  const ok = await appDialog({ title: t('ct.pick_group'), body: [box, team, msg], ok: t('ct.add'), cls: 'pickone pickgroup',
+    submit: () => { const g = picked(); if (!g) return null; chosen = g; return true; },
+    opened: x => { ui = x; load(); } });
+  closed = true;
+  return ok ? chosen : null;
 }
 // Before people go into a group made on the spot for a business, the member sees who else will see them and says yes
 // (a group picked from the list showed the same line in the picker). Resolves true to go on.
-function teamSeesDialog(g) {
-  return new Promise(done => {
-    let yes = false;
-    const ok = h('button', { type: 'submit', class: 'btn small pink', i18n: 'ct.add' });
-    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
-    const dlg = h('dialog', { class: 'chooser pickone teamsees', 'aria-labelledby': 'ts-title' }, h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); yes = true; dlg.close(); } },
-      h('h2', { id: 'ts-title', text: t('ct.add_to_named', { name: g.name }) }), h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }),
-      h('div', { class: 'btns' }, ok, cancel)));
-    dlg.addEventListener('close', () => { dlg.remove(); done(yes); });
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    ok.focus();
-  });
-}
+const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.name }), ok: t('ct.add'), cls: 'pickone teamsees',
+  body: h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }) });
 // Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
 // when nothing was added, so the selection stays. A business's group never holds people not on the app (the database
 // skips them), so the message says how many went in and why the rest didn't.
@@ -2074,12 +2048,6 @@ async function addToGroup(rows) {
   track('contacts_add_group', g.business_id ? 'business' : 'personal');
   const left = g.business_id ? rows.filter(r => r.kind === 'not_on_app').length : 0;
   flash(t('ct.added_to_group', { count: n ?? ids.length - left, name: g.name }) + (left ? ' ' + t('ct.biz_group_members_only') : ''), 'ok');
-}
-// People's Invite to an event: the same dialog as a group's page. Answers 'cancel' when nothing was sent.
-async function inviteToEvent(rows) {
-  const events = await invitableEvents();
-  if (events && !events.length) { flash(t('ct.no_events')); return 'cancel'; }
-  return inviteToEventDialog({ events, ids: rows.map(r => r.id) });
 }
 
 // Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
@@ -2140,64 +2108,50 @@ const groupHref = g => '#/contacts/group/' + g.id;
 // checks again when you go on.
 async function newGroupDialog() {
   let teams = await myTeamBusinesses();
-  return new Promise(done => {
-    let made = null, saving = false, owners = [], radios = [];
-    const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
-    const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
-    const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
-    const step2 = h('fieldset', { class: 'ng-step ng-owners', hidden: true });
-    const fillOwners = () => {
-      owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
-        ...(teams || []).map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
-      radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
-      step2.replaceChildren(h('legend', { i18n: 'groups.whose' }),
-        ...owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
-        h('p', { class: 'hint', i18n: 'groups.owner_fixed' }));
-    };
-    fillOwners();
-    const asks = () => !!(teams && teams.length);   // step 2 only for someone on a business's team
-    const onStep2 = () => asks() && !step2.hidden;
-    const next = h('button', { type: 'submit', class: 'btn small pink' });
-    const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => show(1) });
-    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
-    const show = n => {
-      step1.hidden = n !== 1; step2.hidden = n !== 2; back.hidden = n !== 2; msg.hidden = true;
-      next.textContent = t(n === 1 && teams && !teams.length ? 'groups.make' : n === 1 ? 'groups.next' : 'groups.make');
-      (n === 1 ? name : radios.find(r => r.checked)).focus();
-    };
-    const say = key => { msg.textContent = t(key); msg.hidden = false; };
-    const submit = async e => {
-      e.preventDefault();
-      if (saving) return;
-      const nm = name.value.trim();
-      if (!nm) { show(1); return say('groups.name_needed'); }
-      if (teams === null) {   // couldn't check your businesses yet: check again before going on
-        saving = true; next.disabled = true;
-        teams = await myTeamBusinesses();
-        saving = false; next.disabled = false;
-        if (teams === null) return say('groups.teams_failed');
-        fillOwners();
-      }
-      if (asks() && !onStep2()) return show(2);
-      const biz = (radios.find(r => r.checked) || {}).value || null;
-      saving = true; next.disabled = true;
-      const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
-      saving = false; next.disabled = false;
-      if (error || !id) { console.error(error); return say('common.error'); }
-      track('group_new', biz ? 'business' : 'personal');
-      made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('groups.owner_me') };
-      groupCountChanged(1);
-      dlg.close();
-    };
-    const dlg = h('dialog', { class: 'chooser newgroup', 'aria-labelledby': 'ng-title' }, h('form', { onsubmit: submit, novalidate: true },
-      h('h2', { id: 'ng-title', i18n: 'groups.new' }), step1, step2, msg, h('div', { class: 'btns' }, next, back, cancel)));
-    dlg.addEventListener('close', () => { dlg.remove(); done(made); });
-    document.body.append(dlg);
-    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
-    show(1);
-    if (teams === null) say('groups.teams_failed');
-  });
+  let made = null, owners = [], radios = [], ui = null, step = 1;
+  const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
+  const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
+  const step2 = h('fieldset', { class: 'ng-step ng-owners', hidden: true });
+  const fillOwners = () => {
+    owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
+      ...(teams || []).map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
+    radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
+    step2.replaceChildren(h('legend', { i18n: 'groups.whose' }),
+      ...owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
+      h('p', { class: 'hint', i18n: 'groups.owner_fixed' }));
+  };
+  fillOwners();
+  const asks = () => !!(teams && teams.length);   // step 2 only for someone on a business's team
+  const show = n => {
+    step = n; step1.hidden = n !== 1; step2.hidden = n !== 2; back.hidden = n !== 2; ui.say(null);
+    ui.ok.textContent = t(n === 1 && teams && !teams.length ? 'groups.make' : n === 1 ? 'groups.next' : 'groups.make');
+    (n === 1 ? name : radios.find(r => r.checked)).focus();
+  };
+  const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => { if (!ui.busy()) show(1); } });
+  // OK runs one step at a time; while it runs, a second OK, Cancel and Escape do nothing (appDialog), so a group that
+  // is being saved is always handed back
+  const submit = async () => {
+    const nm = name.value.trim();
+    if (!nm) { show(1); return 'groups.name_needed'; }
+    if (teams === null) {   // couldn't check your businesses yet: check again before going on
+      teams = await myTeamBusinesses();
+      if (teams === null) return 'groups.teams_failed';
+      fillOwners();
+    }
+    if (asks() && step !== 2) { show(2); return null; }
+    const biz = (radios.find(r => r.checked) || {}).value || null;
+    const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
+    if (error || !id) { console.error(error); return 'common.error'; }
+    track('group_new', biz ? 'business' : 'personal');
+    made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('groups.owner_me') };
+    groupCountChanged(1);
+    return true;
+  };
+  const ok = await appDialog({ title: t('groups.new'), body: [step1, step2], ok: t('groups.next'), cls: 'newgroup', buttons: [back], submit,
+    opened: x => { ui = x; show(1); if (teams === null) ui.say('groups.teams_failed'); } });
+  return ok ? made : null;
 }
+
 // The "+ New group" button: opens the dialog, then hands the new group to `then`. Focus comes back to the button
 // (it isn't disabled while open, which would drop focus; a second click while open does nothing).
 function newGroupButton(then) {
@@ -2213,7 +2167,8 @@ function newGroupButton(then) {
 
 // The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
 // Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
-// made with the group, or a dash). A name opens the group. The owner is shown, never offered to change.
+// made with the group, or a dash; blank while the database doesn't say). A name opens the group. The owner is shown,
+// never offered to change.
 // A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
 async function groupsTableView(focusNew) {
@@ -2225,14 +2180,7 @@ async function groupsTableView(focusNew) {
   };
   const retryLine = key => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView() }));
-  const teams = await myTeamBusinesses();
-  if (teams === null) return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), retryLine('groups.load_failed')));
-  const bizName = Object.fromEntries(teams.map(b => [b.id, b.name]));
-  const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...teams.map(b => rpcTry('my_groups', { p_business: b.id }))]);
-  const failed = parts.some(r => r.error);
-  if (failed) console.error(parts.filter(r => r.error).map(r => r.error));
-  const all = parts.flatMap(r => r.error ? [] : r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
-    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0, last: g.last_invited || null }));
+  const { groups: all, failed } = await loadGroups();
   if (!all.length) {
     return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
       failed ? retryLine('groups.load_failed')
@@ -2246,7 +2194,7 @@ async function groupsTableView(focusNew) {
       { key: 'name', label: t('groups.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
       { key: 'owner', label: t('groups.col_owner'), sort: 'owner', cell: g => g.owner },
       { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) },
-      { key: 'last', label: t('groups.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last ? dayOf(g.last) : '—' }],
+      { key: 'last', label: t('groups.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last === undefined ? '' : g.last ? dayOf(g.last) : '—' }],
     sort: { key: 'name', dir: 'asc' },
     rowName: g => g.name,
     phone: g => h('span', { class: 'hint g-sub', text: [g.owner, t('groups.n_people', { count: g.count }), g.last ? t('groups.last_invited_on', { date: dayOf(g.last) }) : null].filter(Boolean).join(' · ') }),
@@ -2435,12 +2383,12 @@ async function groupPageView(gid) {
 async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
+  // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
+  const eventsAsk = invitableEvents(), boardsAsk = boardsIModerate();
   // Small, always-short lists first: requests waiting for you and introductions.
-  const [{ data: incoming, error }, { data: intros }, modBoards] = await Promise.all([
+  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
     sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
-    sb.rpc('intros_for_me'), boardsIModerate()]);
-  // Invite to a board only for members who moderate one; if that couldn't be checked, offer it and let the dialog say
-  const canBoard = modBoards === null || modBoards.length > 0;
+    sb.rpc('intros_for_me')]);
   if (error) return fail(error);
   const reqBy = await profilesById((incoming || []).map(c => c.requester));
   let table = null;
@@ -2503,6 +2451,23 @@ async function contactsView(kindArg) {
     { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) : m.title).join(', ') : '—') },
     { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
     { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
+  // The bar's actions. Groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
+  // email, so a contact needs an address; boards are for members only, and each person has to accept.
+  // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
+  // something to invite to; if that couldn't be checked (null), they're offered and the dialog says so.
+  let events, modBoards;
+  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
+  const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
+    run: rows => inviteToEventDialog({ events, ids: rows.map(r => r.id) }) };
+  const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
+    run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) };
+  const offer = list => list === null || !!(list && list.length);
+  const bulk = [];
+  const setBulk = () => {
+    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
+    if (table) table.bulkChanged();
+  };
+  setBulk();
   table = dataTable({
     id: 'contacts', user: uid,
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...KINDS.map(k => ({ key: k, label: t('ct.chip_' + k) }))],
@@ -2523,13 +2488,7 @@ async function contactsView(kindArg) {
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
     phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
-    bulk: [
-      // groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by email, so a
-      // contact needs an address
-      { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup },
-      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(), run: inviteToEvent },
-      // boards are for members only, and each person has to accept
-      canBoard ? { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app', run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) } : null].filter(Boolean),
+    bulk,
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
       const s = table && table.state; if (!s) return;
@@ -2543,6 +2502,8 @@ async function contactsView(kindArg) {
     reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
     table, others));
+  eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
+  boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
@@ -3199,13 +3160,22 @@ async function logView(id) {
 // Every business you can see comes in one query, so sorting, search and counts happen here, not on the server.
 // Offices stay findable under their main business: sorted by name, an office comes straight after its main business,
 // and searching a business's name finds its offices too. A row opens the business's page.
+// Each load is tried twice. A failed load never looks like "none": if the businesses themselves can't be loaded, a
+// line and Try again; if which ones you follow or work at can't be, every business still shows, with the line, and
+// Following or Yours shows no count and no "none" text.
 async function businessesView(which) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const [{ data: all, error }, { data: myTeams }, { data: follows }] = await Promise.all([
-    sb.from('businesses').select('id,name,handle,city,parent_id,logo_path').order('name'),
-    sb.from('business_members').select('business_id,role').eq('profile_id', me.id),
-    sb.from('business_follows').select('business_id').eq('profile_id', me.id)]);
-  if (error) return fail(error);
+  const [{ data: all, error }, { data: myTeams, error: teamsErr }, { data: follows, error: followsErr }] = await Promise.all([
+    readTwice(() => sb.from('businesses').select('id,name,handle,city,parent_id,logo_path').order('name')),
+    readTwice(() => sb.from('business_members').select('business_id,role').eq('profile_id', me.id)),
+    readTwice(() => sb.from('business_follows').select('business_id').eq('profile_id', me.id))]);
+  [error, teamsErr, followsErr].filter(Boolean).forEach(e => console.error(e));
+  const retryLine = key => h('div', { class: 'bizfailed groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessesView(which) }));
+  if (error || !all) {
+    return page(h('section', { class: 'card pinned' }, pageHead('contacts.heading'), contactsBar('businesses'), retryLine('biz.load_failed')));
+  }
+  const unknown = { yours: !!teamsErr, following: !!followsErr };   // chips whose list couldn't be loaded
   const adminOf = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
   const roleOf = Object.fromEntries((myTeams || []).map(x => [x.business_id, x.role]));
   const followed = new Set((follows || []).map(x => x.business_id));
@@ -3253,11 +3223,11 @@ async function businessesView(which) {
     rowName: r => r.name,
     fetch: async s => {
       const q = low(s.q), rows = rowsAll.filter(r => hit(r, q) && inChip(r, s.status)).sort(cmp(sortVal[s.sort] ? s.sort : 'name', s.dir));
-      const counts = Object.fromEntries(['all', 'following', 'yours'].map(k => [k, rowsAll.filter(r => inChip(r, k)).length]));
+      const counts = Object.fromEntries(['all', 'following', 'yours'].map(k => [k, unknown[k] ? null : rowsAll.filter(r => inChip(r, k)).length]));
       return { counts, total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
     },
     phone: r => h('span', { class: 'ct-side' }, rolePill(r), followPill(r), r.city ? h('span', { class: 'hint', text: r.city }) : null),
-    empty: s => s.q ? t('biz.none_match') : s.status === 'following' ? t('biz.none_following') : s.status === 'yours' ? t('biz.mine_none') : t('biz.empty'),
+    empty: s => unknown[s.status] ? t('biz.some_failed') : s.q ? t('biz.none_match') : s.status === 'following' ? t('biz.none_following') : s.status === 'yours' ? t('biz.mine_none') : t('biz.empty'),
     onData: () => {
       const s = table && table.state; if (!s) return;
       const want = '#/contacts/businesses' + (s.status && s.status !== 'all' ? '/' + s.status : '');
@@ -3289,6 +3259,7 @@ async function businessesView(which) {
     contactsBar('businesses'),
     create,
     h('p', { class: 'hint', i18n: 'biz.intro' }),
+    teamsErr || followsErr ? retryLine('biz.some_failed') : null,
     table));
 }
 

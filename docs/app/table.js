@@ -30,7 +30,8 @@ function savedPrefs(key, cols) {
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
 //   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }]
-//   (run answers 'cancel' when nothing was done: the selection is kept),
+//   (run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
+//   table.bulkChanged()),
 //   empty: status => text, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
 //   tools: node (shown on the right of the row with search) }
 export function dataTable(o) {
@@ -206,6 +207,17 @@ export function dataTable(o) {
     return [sel, h('ul', { class: 'plain dt-phone' }, rows.map(li))];
   }
 
+  // The bulk actions can change after the table is drawn (a screen adds one once a lookup answers): redraw the bar,
+  // keeping focus on the same action. Not while one is running; that waits until it's done.
+  let barStale = false;
+  function redrawBar() {
+    if (bar.querySelector('[data-busy]')) { barStale = true; return; }
+    barStale = false;
+    const f = document.activeElement, k = f && bar.contains(f) ? f.dataset.bulk : null;
+    drawBar();
+    const again = k && bar.querySelector(`[data-bulk="${k}"]`);
+    if (again) again.focus();
+  }
   function drawBar() {
     const list = [...picked.values()];
     if (!list.length || !o.bulk) { bar.hidden = true; bar.replaceChildren(); return; }
@@ -217,7 +229,7 @@ export function dataTable(o) {
           // did nothing: the selection stays and focus comes back to the button
           onclick: async e => { const btn = e.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = '1'; let r;
             try { r = await b.run(these); } finally { delete btn.dataset.busy; }
-            if (r === 'cancel') { if (btn.isConnected) btn.focus(); return; }
+            if (r === 'cancel') { if (btn.isConnected) btn.focus(); if (barStale) redrawBar(); return; }
             picked.clear(); load(false); } }, b.label(these.length)) : null; }),
         h('button', { type: 'button', class: 'btn small ghost dt-clear', i18n: 'table.clear', onclick: () => { picked.clear(); draw(); } })));
   }
@@ -269,6 +281,7 @@ export function dataTable(o) {
       o.tools || null, h('span', { class: 'dt-menuwrap' }, colsBtn, colsMenu)),
     bar, body, more, panel);
   root.reload = () => load(false);
+  root.bulkChanged = redrawBar;
   root.state = st;
   load(true);
   return root;
