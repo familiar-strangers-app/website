@@ -106,6 +106,11 @@ const derived = {
     if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
     T.groups.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
+  // A group's page (ticket 07): take people out, delete the group
+  group_remove(a) { const T = S.tables, before = (T.group_members || []).length;
+    T.group_members = (T.group_members || []).filter(m => !(m.group_id === a.p_group && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
+    return before - T.group_members.length; },
+  group_drop(a) { const T = S.tables; T.groups = (T.groups || []).filter(g => g.id !== a.p_id); T.group_members = (T.group_members || []).filter(m => m.group_id !== a.p_id); return null; },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },

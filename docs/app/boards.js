@@ -2,7 +2,7 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261208120848';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261208120848';
 import { t, formatDate } from './i18n.js?v=20261208120848';
 import { avatar } from './media.js?v=20261208120848';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261208120848';
@@ -702,8 +702,41 @@ export async function adminRolesView() {
   load();
 }
 
-// ---------- for the Groups page: boards you moderate ----------
+// ---------- inviting people to a board you moderate (a group's page, and People) ----------
+// Boards you moderate, A to Z. Tried twice; null means it couldn't be checked, which is never the same as "none".
 export async function boardsIModerate() {
-  const { data } = await sb.rpc('my_boards');
-  return ((data && data.mine) || []).filter(b => b.role === 'moderator');
+  let r = await sb.rpc('my_boards');
+  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_boards'); }
+  if (r.error || !r.data) { console.error(r.error); return null; }
+  return (r.data.mine || []).filter(b => b.role === 'moderator').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+// The one Invite to a board dialog: pick a board you moderate, send. Each person gets an invite and joins only if
+// they accept (board_invite, as from a board's own page). Give `group` (its id) when the whole group is invited, so
+// the invite records which group it came through; otherwise `ids`, members only (people not on the app can't join
+// a board). `boards` can be passed if already loaded. Resolves with how many were invited, or null if cancelled.
+export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo }) {
+  let list = boards || await boardsIModerate();
+  const pick = h('select', {});
+  const fill = () => pick.replaceChildren(...(list || []).map(b => h('option', { value: b.id, text: b.name })));
+  fill();
+  const box = h('div', {}, field('groups.to_board_which', pick), h('p', { class: 'hint', i18n: 'groups.to_board_hint' }));
+  const sayNone = h('p', { class: 'hint' });
+  const showList = () => { box.hidden = !(list && list.length); sayNone.hidden = !!(list && list.length); sayNone.textContent = t(list ? 'boards.none_to_invite' : 'boards.mod_failed'); };
+  showList();
+  let n = null;
+  const ok = await appDialog({
+    title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
+    body: [box, sayNone], ok: t('boards.invite_send'), cls: 'toboard', returnTo,
+    submit: async () => {
+      if (!list) { list = await boardsIModerate(); fill(); showList(); return null; }
+      if (!pick.value) return 'boards.none_to_invite';
+      const { data, error } = await sb.rpc('board_invite', group ? { p_board: pick.value, p_ids: null, p_group: group, p_as_moderator: false }
+                                                                : { p_board: pick.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
+      if (error) { console.error(error); return 'common.error'; }
+      n = data || 0;
+      track('board_invite', group ? 'group' : 'people');
+      ctx.flash(t('boards.invited_n', { count: n }), 'ok');
+      return true;
+    } });
+  return ok ? n : null;
 }

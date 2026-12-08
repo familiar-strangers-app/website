@@ -1,6 +1,7 @@
 # 7c PR 3: groups take all three kinds (connected, on the app, not on the app), and contacts who aren't on the app
 # get an email invite they can answer without an account. Covers the Groups page, the host's invite list, the public
-# event page opened from a guest link, the stop page for a guest, and the contacts table's bulk actions.
+# event page opened from a guest link and the stop page for a guest. A group's page (all three kinds, how invites
+# reach each) is checked in grouppage_check.py.
 # Usage: python3 tools/groups7c_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
@@ -64,27 +65,6 @@ with sync_playwright() as p:
         return c, pg
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
-
-    # 1. Groups: all three kinds, how each is reached, and a contact added by its own id
-    c, pg = ctx_for(app_mock())
-    pg.goto(BASE + '#/contacts/groups/me'); pg.wait_for_timeout(1300)
-    rows = pg.locator('.grouplist li')
-    check('all three kinds listed', rows.count() == 4 and pg.locator('.grouplist li[data-kind="not_on_app"]').count() == 2, rows.count())
-    olga = pg.locator('.grouplist li[data-kind="not_on_app"]', has_text='Olga Ruiz')
-    check('kind shown on each row', 'Connected' in pg.locator('.grouplist li', has_text='Jo Marsh').inner_text()
-          and 'Not on the app' in olga.inner_text(), olga.inner_text())
-    check('a contact not on the app opens their own page, not a member page', olga.locator('a[href="#/person/' + O1 + '"]').count() == 1)
-    check('says invites reach them by email', 'Invites reach them by email.' in olga.inner_text())
-    pia = pg.locator('.grouplist li', has_text='Pia Lund')
-    check('a contact with no email says invites can\'t reach them', 'invites can’t reach them' in pia.inner_text() and pia.locator('.invitehow.warn').count() == 1, pia.inner_text())
-    check('the contact\'s email address is never shown', '@' not in pg.locator('.grouplist').inner_text())
-    pg.locator(f'input[data-id="{O1}"]').check(); pg.locator('input[data-id="p2"]').check(); pg.wait_for_timeout(100)
-    pg.locator('.selrow select').select_option(G1)
-    pg.locator('.selrow button', has_text='Add').click(); pg.wait_for_timeout(700)
-    add = rpcs(pg, 'group_add')
-    check('a member and a contact added together', add and add[0]['p_group'] == G1 and sorted(add[0]['p_ids']) == sorted(['p2', O1]), add)
-    check('fits the screen', not wide(pg))
-    c.close()
 
     # 2. the host's invite list: a guest row has no member link, says Not on the app, and has no "in the app" step
     c, pg = ctx_for(app_mock())

@@ -175,6 +175,40 @@ export function icon(name, size) {
 export function backLink(href, label) {
   return h('a', { class: 'backlink', href }, icon('back', 18), h('span', { text: label }));
 }
+// An app dialog, never a browser pop-up: a title, what goes inside, OK and Cancel. `submit` runs on OK and returns
+// true to close, or an i18n key to show in the dialog and stay open. A second OK while one is running does nothing,
+// and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before (or to
+// `returnTo` if that's gone). Resolves true if it closed through OK.
+let dlgSeq = 0;
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
+  const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
+  return new Promise(done => {
+    let okd = false, busy = false;
+    const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+    const okBtn = h('button', { type: 'submit', class: 'btn small ' + (danger ? 'danger' : 'pink'), text: ok });
+    const form = h('form', { novalidate: true, onsubmit: async e => {
+      e.preventDefault();
+      if (busy) return;
+      busy = true; okBtn.setAttribute('aria-busy', 'true'); msg.hidden = true;
+      let r;
+      try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
+      busy = false; okBtn.removeAttribute('aria-busy');
+      if (r === true) { okd = true; dlg.close(); } else if (r) { msg.textContent = t(r); msg.hidden = false; }
+    } }, h('h2', { id, text: title }), body, msg,
+      h('div', { class: 'btns' }, okBtn, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } })));
+    const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
+    dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
+    dlg.addEventListener('close', () => {
+      dlg.remove();
+      const back = opener && opener.isConnected && !opener.disabled ? opener : typeof returnTo === 'function' ? returnTo() : returnTo;
+      if (back && back.focus) back.focus();
+      done(okd);
+    });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    ([...dlg.querySelectorAll('input:not([type=hidden]),select,textarea')].find(el => el.getClientRects().length) || okBtn).focus();
+  });
+}
 // Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go
 // when the menu leaves the page. close() is called with no arguments.
 export function closeOutside(el, isOpen, close) {

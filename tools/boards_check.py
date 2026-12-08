@@ -1,7 +1,7 @@
 # Member roles and boards v1 (roadmap steps 3 and 4): the boards list (invites, ask to join, digest switch),
 # a board, a thread (answer, found this useful, report, reply with the board-only @ picker), a new post with
 # the four kinds, the moderator's page, notes for you with the menu count, the admin roles page, and
-# "Invite to a board" on the Groups page.
+# "Invite to a board" on a group's page.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
@@ -255,18 +255,24 @@ with sync_playwright() as p:
     check('members can\'t open the roles page', not rpcs(pg, 'admin_member_roles') and pg.url.endswith('#/profile'), pg.url)
     c.close()
 
-    # 8. Groups page: invite to a board, for moderators only
-    c, pg = ctx_for(mock())
-    pg.goto(url + 'contacts/groups/me'); pg.wait_for_timeout(1400)
-    pg.locator('.selall').check(); pg.wait_for_timeout(200)
-    pg.locator('.selrow button', has_text='Invite to a board').click(); pg.wait_for_timeout(300)
-    pg.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(800)
+    # 8. A group's page (ticket 07): invite to a board, for moderators only
+    def with_group(m):
+        m['tables']['profiles'] = m['tables']['profiles'] + [{'id':'u2','handle':'ana','first_name':'Ana','last_name':'Ruiz','roles':'Music supervisor','city':'Auckland','avatar_path':None}]
+        m['tables']['groups'] = [{'id':G1,'owner':'u1','business_id':None,'name':'Rights people'}]
+        m['tables']['group_members'] = [{'group_id':G1,'profile_id':'u2','offline_id':None}]
+        return m
+    c, pg = ctx_for(with_group(mock()))
+    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.appdialog button', has_text='Send invites').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'board_invite')
-    check('invite the selection to a board', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] == ['u2'] and inv[0]['p_group'] is None, inv)
+    check('invite the whole group to a board, through the group', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_group'] == G1, inv)
     c.close()
-    c, pg = ctx_for(mock(mod=False))
-    pg.goto(url + 'contacts/groups/me'); pg.wait_for_timeout(1400)
-    check('no board invite for non-moderators', pg.locator('.selrow button', has_text='Invite to a board').count() == 0)
+    c, pg = ctx_for(with_group(mock(mod=False)))
+    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    check('no board invite for non-moderators', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="takeout"]').count() == 1)
     c.close()
 
     # 9. Tim's additions: tags and privacy, pins, bells, favourites, replies to replies, person bell, library, folded notes
