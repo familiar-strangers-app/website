@@ -2348,7 +2348,8 @@ function newGroupButton(then) {
 }
 
 // The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
-// Name, Owner ("Just me" or the business) and People. A name opens the group. The owner is shown, never offered to change.
+// Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
+// made with the group, or a dash). A name opens the group. The owner is shown, never offered to change.
 // A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
 async function groupsTableView(focusNew) {
@@ -2367,23 +2368,24 @@ async function groupsTableView(focusNew) {
   const failed = parts.some(r => r.error);
   if (failed) console.error(parts.filter(r => r.error).map(r => r.error));
   const all = parts.flatMap(r => r.error ? [] : r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
-    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0 }));
+    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0, last: g.last_invited || null }));
   if (!all.length) {
     return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
       failed ? retryLine('groups.load_failed')
         : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
   }
-  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count };
+  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
     id: 'groups', user: me.id,
     searchLabel: t('groups.search_groups'),
     columns: [
       { key: 'name', label: t('groups.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
       { key: 'owner', label: t('groups.col_owner'), sort: 'owner', cell: g => g.owner },
-      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) }],
+      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) },
+      { key: 'last', label: t('groups.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last ? dayOf(g.last) : '—' }],
     sort: { key: 'name', dir: 'asc' },
     rowName: g => g.name,
-    phone: g => h('span', { class: 'hint g-sub', text: g.owner + ' · ' + t('groups.n_people', { count: g.count }) }),
+    phone: g => h('span', { class: 'hint g-sub', text: [g.owner, t('groups.n_people', { count: g.count }), g.last ? t('groups.last_invited_on', { date: dayOf(g.last) }) : null].filter(Boolean).join(' · ') }),
     empty: () => t('groups.no_match'),
     fetch: async s => {
       const words = (s.q || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -2471,7 +2473,10 @@ async function contactsView(kindArg) {
     status: KINDS.includes(kindArg) ? kindArg : 'all',
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
-      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) },
+      // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
     searchLabel: t('contacts.search_ph'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
