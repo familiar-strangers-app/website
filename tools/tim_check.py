@@ -36,6 +36,8 @@ with sync_playwright() as p:
     hrefs = pg.eval_on_selector_all('a', 'els => els.map(a => a.getAttribute("href"))')
     check('every link goes somewhere', all(h and h != '#' for h in hrefs), str(hrefs))
     check('booking links are an address, an email or https', all(h.startswith(('mailto:tim@familiarstrangers.org', 'https://')) for h in pg.eval_on_selector_all('a[data-book]', 'els => els.map(a => a.getAttribute("href"))')))
+    check('free call buttons open the calendar booking page', all(h == 'https://calendar.app.google/n2KaV16V1zVeLG5w5' for h in pg.eval_on_selector_all('a[data-book="intro"]', 'els => els.map(a => a.getAttribute("href"))')))
+    check('mentoring is booked by email', all(h.startswith('mailto:tim@familiarstrangers.org') for h in pg.eval_on_selector_all('a[data-book="mentoring"]', 'els => els.map(a => a.getAttribute("href"))')))
     check('email shown', pg.locator('a[href="mailto:tim@familiarstrangers.org"]').count() >= 1)
     for h in sorted(set(h for h in hrefs if not h.startswith(('mailto:', 'https://')))):
         try: code = urllib.request.urlopen(BASE + 'tim/' + h).status
