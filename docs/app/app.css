@@ -1110,6 +1110,10 @@ input[type=checkbox]{accent-color:var(--pink-deep)}
 [data-table="businesses"] .dt-prow{cursor:pointer}
 .ct-side{flex:none;width:112px;display:flex;flex-direction:column;align-items:flex-end;gap:2px;font-size:12px;text-align:right}
 .pill.small{font-size:11px;padding:1px 8px}
+/* Business contacts (ticket 12): how each person is linked, one per line; on a phone one line under the name */
+.bizc-links{margin:0;padding:0}.bizc-links li{margin:0}
+.bizc-phone{margin:4px 0 0 46px;font-size:12px;display:flex;flex-direction:column;align-items:flex-start;gap:4px}.bizc-phone p{margin:0}
+.pill.bizc-left{opacity:.75;font-weight:400}
 .dt-table th.dt-sized{position:relative}
 .dt-resize{position:absolute;top:0;right:-3px;bottom:0;width:7px;cursor:col-resize;z-index:2}
 .dt-resize:hover{background:linear-gradient(to right,transparent 3px,var(--ink) 3px,var(--ink) 4px,transparent 4px)}

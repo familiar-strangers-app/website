@@ -32,7 +32,7 @@ function savedPrefs(key, cols) {
 //   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }]
 //   (run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
-//   empty: status => text, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
+//   empty: status => text, failed: retry => node, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
 //   tools: node (shown on the right of the row with search) }
 export function dataTable(o) {
   const st = memory[o.id] = memory[o.id] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
@@ -266,7 +266,8 @@ export function dataTable(o) {
     try { got = await o.fetch({ status: st.status, q: st.q, filters: st.filters, sort: st.sort, dir: st.dir, limit, offset: from }); }
     catch (e) { got = null; }
     busy = false; root.removeAttribute('aria-busy');
-    if (!got) { body.replaceChildren(h('p', { class: 'typed', i18n: 'common.error' })); return; }
+    // a screen can say more, with Try again (o.failed gets the retry); a failed load never looks like an empty list
+    if (!got) { drawChips(); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
     data = got; total = got.total || 0;
     rows = append ? rows.concat(got.rows || []) : (got.rows || []);
     for (const id of [...picked.keys()]) if (!rows.some(r => idOf(r) === id)) picked.delete(id);

@@ -140,10 +140,50 @@ const derived = {
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
+      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
+      // private.group_pool would: a member who follows, was a guest or is a stored contact of the business, hasn't
+      // taken themselves out, and whose switch is on unless they follow (a row's `_switch_off`)
+      const pool = g.business_id && (S.bizContacts || {})[g.business_id];
+      if (pool) {
+        const r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
+        if (!r || r.kind !== 'member' || r.left || !(has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower'))) continue;
+      }
       if ((off && g.business_id) || gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
       gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
     }
     return n; },
+  // Business contacts (ticket 12), in the shape of business_contacts_table() (contract: the header of
+  // supabase/migrations/business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
+  // rows in the contract's shape without `groups`, which come from the fake group tables (this business's groups only).
+  // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501.
+  business_contacts_table(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    if (window.__bizcRefuse || !(T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === uid)) return { __error: { code: '42501', message: 'not allowed' } };
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id === a.p_business).map(g => [g.id, g]));
+    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name })); return x.length ? x : null; };
+    const has = (r, k) => (r.links || []).some(l => l.type === k);
+    const roleTerms = r => String(r.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean);
+    // test-only fields start with _ and never go out
+    let rows = ((S.bizContacts || {})[a.p_business] || []).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null }));
+    const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
+    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
+    // facets from everyone the search found, before the filters (as the function's `searched` set); the role split
+    // only approximates private.role_terms (which also reads work_emails titles)
+    const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const roleMap = {}; rows.flatMap(roleTerms).forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; });
+    const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)),
+      groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
+    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
+    if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
+    if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
+    const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
+    const list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
+    const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
+    list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || (x.name || '').localeCompare(y.name || ''); });   // blanks last
+    const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
+    return { counts, total: list.length, rows: list.slice(off, off + lim), facets };
+  },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
@@ -251,6 +291,7 @@ export function createClient() {
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
+      if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
       const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];
       return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); }
