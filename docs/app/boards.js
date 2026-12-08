@@ -716,7 +716,8 @@ export async function boardsIModerate() {
 // on the app can't join a board). `boards` can be passed if already loaded; if they couldn't be checked, the dialog
 // says so and OK checks again. Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar
 // then keeps the selection).
-export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo }) {
+// `total` (Business contacts): how many were selected; any it didn't reach are counted in the message, never named.
+export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo, total }) {
   let list = boards || await boardsIModerate(), radios = [];
   const box = h('fieldset', { class: 'pk-list' });
   const fill = () => {
@@ -741,7 +742,7 @@ export async function inviteToBoardDialog({ ids, group, groupName, boards, retur
       if (error) { console.error(error); return 'common.error'; }
       n = data || 0;
       track('board_invite', group ? 'group' : 'people');
-      ctx.flash(t('boards.invited_n', { count: n }), 'ok');
+      ctx.flash(t('boards.invited_n', { count: n }) + (total > n ? ' · ' + t('bizc.couldnt_invite', { count: total - n }) : ''), 'ok');
       return true;
     } });
   return ok ? n : 'cancel';

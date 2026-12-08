@@ -35,7 +35,8 @@ ADDED_BY_SAM = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'a
 PEOPLE = [
     row('p1', 'member', 'Jo Marsh', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}, {'type': 'guest', 'events': 2, 'last_event': LAST}],
         city='Auckland', roles='Music supervisor', email='jo@example.com', notes=2, handle='jo'),
-    row('p2', 'member', 'Lee Park', [{'type': 'guest', 'events': 1, 'last_event': LAST}], city='Wellington', roles='DJ', can_add=False, handle='lee'),
+    # Lee's switch is off and Lee doesn't follow: the stub's group_add refuses Lee, as the real group_pool does
+    dict(row('p2', 'member', 'Lee Park', [{'type': 'guest', 'events': 1, 'last_event': LAST}], city='Wellington', roles='DJ', can_add=False, handle='lee'), _switch_off=True),
     row('p3', 'member', 'Rua Tane', [ADDED_BY_SAM], city='Auckland', roles='Promoter', handle='rua'),
     row('p4', 'member', 'Kai Moana', [dict(ADDED_BY_SAM, by_id=None, by_name=None)], city='Auckland', roles='DJ', left=True, can_add=False, handle='kai'),
     row(OLA, 'not_on_app', 'Ola Ruiz', [ADDED_BY_SAM, {'type': 'not_on_app'}], roles='Host', email='ola@example.com', can_add=False),
@@ -125,7 +126,10 @@ with sync_playwright() as p:
     check('someone not on the app opens nobody\'s private page', pg.locator(f'{TBL} [data-id="{OLA}"] a[href^="#/person/"]').count() == 0)
     main = pg.locator('main').inner_text()
     if PHONE:
-        check('(phone: emails and notes are desktop columns)', True)
+        check('phone: a row that carries an email shows it', pg.locator(f'{TBL} [data-id="p1"] .bizc-phone a[href="mailto:jo@example.com"]').count() == 1
+              and pg.locator(f'{TBL} [data-id="{OLA}"] .bizc-phone a[href="mailto:ola@example.com"]').count() == 1 and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 2, main[:400])
+        pill = pg.locator(f'{TBL} [data-id="p3"] .bizc-phone a.pill[href="#/contacts/group/{G2}"]')
+        check('phone: their groups as pills', pill.count() == 1 and pill.inner_text() == 'Northside VIPs' and pg.locator(f'{TBL} .bizc-phone a.pill').count() == 1)
     else:
         heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator(f'{TBL} .dt-table thead th').all_text_contents() if x.strip()]
         check('columns', heads == ['Name', 'Role', 'City', 'How they’re linked', 'Groups', 'Email', 'Notes'], heads)
@@ -168,6 +172,32 @@ with sync_playwright() as p:
     pg.locator(f'{TBL} .dt-search').fill('zzz'); pg.wait_for_timeout(800)
     check('nobody matches: says so, not the empty list', 'Nobody here matches.' in pg.locator('main').inner_text() and 'Nobody here yet' not in pg.locator('main').inner_text())
     ctx.close()
+    # the filters' choices come from who the search found
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    pg.locator(f'{TBL} .dt-search').fill('lee'); pg.wait_for_timeout(800)
+    menu_opts = lambda key: (pg.locator(f'{TBL} [data-filter="{key}"]').click(), pg.wait_for_timeout(200),
+                             [x.strip() for x in pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem').all_inner_texts()])[-1]
+    check('search narrows the city choices', menu_opts('city') == ['Any', 'Wellington'], menu_opts('city'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    check('and the role choices', menu_opts('role') == ['Any', 'DJ'])
+    pg.keyboard.press('Escape')
+    ctx.close()
+    # a filter change that fails: says so with Try again, and the chips still work
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    pg.evaluate("window.__rpcFailIf = n => n === 'business_contacts_table'")
+    chip(pg, 'follower'); pg.wait_for_timeout(1800)
+    main = pg.locator('main').inner_text()
+    check('a failed filter change says so with Try again', 'Business contacts couldn’t be loaded.' in main and pg.locator('main .bizcfailed button', has_text='Try again').count() == 1
+          and 'Nobody here' not in main and pg.locator(f'{TBL} .dt-chip.on[data-status="follower"]').count() == 1, main[:300])
+    pg.evaluate('window.__rpcFailIf = null')
+    chip(pg, 'guest')
+    check('the chips still work after it', last(pg)['p_filters'] == {'link': 'guest'} and names(pg) == ['Jo Marsh', 'Lee Park', 'Mia Stone'] and pg.locator('main .bizcfailed').count() == 0, names(pg))
+    pg.evaluate("window.__rpcFailIf = n => n === 'business_contacts_table'")
+    chip(pg, 'all'); pg.wait_for_timeout(1800)
+    pg.evaluate('window.__rpcFailIf = null')
+    pg.locator('main .bizcfailed button', has_text='Try again').click(); pg.wait_for_timeout(800)
+    check('and so does Try again', names(pg) == NAMES, names(pg))
+    ctx.close()
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     if PHONE:
         pg.locator(f'{TBL} .dt-phonesort select').select_option('notes:desc'); pg.wait_for_timeout(500)
@@ -186,23 +216,31 @@ with sync_playwright() as p:
 
     # 3. Add to a group: only this business's groups; who can't be added is skipped, and the message says how many
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
-    tick(pg, 'p1'); tick(pg, 'p2'); tick(pg, OLA)
+    tick(pg, 'p1'); tick(pg, 'p2'); tick(pg, OLA); tick(pg, 'p3')
     check('the bar offers Add to a group, Invite to an event and Invite to a board', bulkbtn(pg, 'group').count() == 1 and bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1,
           pg.locator('.dt-bar').inner_text())
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
     opts = [' '.join(x.split()) for x in dlg(pg).locator('.owneropt').all_inner_texts()]
     check('only this business\'s groups, and New group', opts == ['Northside VIPs Northside Records', 'New group…'], opts)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
-    check('Escape adds nobody, keeps the selection, focus back', not rpcs(pg, 'group_add') and '3 selected' in pg.locator('.dt-bar').inner_text()
+    check('Escape adds nobody, keeps the selection, focus back', not rpcs(pg, 'group_add') and '4 selected' in pg.locator('.dt-bar').inner_text()
           and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'group')
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('only who can be added is sent', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}], rpcs(pg, 'group_add'))
-    check('says how many went in and that the rest couldn\'t, without who or why',
-          lastflash(pg) == 'Added 1 to Northside VIPs. 2 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
+    check('only who can be added is sent', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1', 'p3']}], rpcs(pg, 'group_add'))
+    check('the message counts what the database did (Rua was already in it), without who or why',
+          lastflash(pg) == 'Added 1 to Northside VIPs. 3 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
     if not PHONE:
         check('the list loads again and shows the group', pg.locator(f'{TBL} [data-id="p1"] a.pill', has_text='Northside VIPs').count() == 1)
     check('selection cleared', pg.locator('.dt-bar:visible').count() == 0)
+    ctx.close()
+
+    # 3a. The database adds nobody: "Added 0" always says why, in general
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    tick(pg, 'p3')
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('added 0: says they couldn\'t be added', lastflash(pg) == 'Added 0 to Northside VIPs. 1 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
     ctx.close()
 
     # 3b. A new group from the picker belongs to this business: no owner step
@@ -222,13 +260,16 @@ with sync_playwright() as p:
     check('says so', lastflash(pg) == 'Added 1 to Spring list.', lastflash(pg))
     ctx.close()
 
-    # 3c. Nobody who can be added: says so, sends nothing; no invites for someone who took themselves out
+    # 3c. Nobody who can be added or invited: says so, sends nothing
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p4'); tick(pg, MIA)
-    check('took themselves out / not on the app: no invite buttons', bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0, pg.locator('.dt-bar').inner_text())
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(500)
     check('none can be added: says so, no dialog, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'group_add')
           and lastflash(pg) == 'None of them can be added: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
+    for key in ('invite', 'board'):
+        bulkbtn(pg, key).click(); pg.wait_for_timeout(500)
+        check(f'{key}: none can be invited, says so, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'invite_to_event') and not rpcs(pg, 'board_invite')
+              and lastflash(pg) == 'None of them can be invited: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
     ctx.close()
 
     # 4. Invite to an event (this business's events) and to a board
@@ -241,11 +282,13 @@ with sync_playwright() as p:
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'invite_to_event')
     check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_group'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
-    tick(pg, 'p1')
+    check('says how many couldn\'t be invited', lastflash(pg).endswith('1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.') and lastflash(pg).startswith('Invited 2.'), lastflash(pg))
+    tick(pg, 'p1'); tick(pg, 'p4')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
     check('Invite to a board: boards you moderate', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'])
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('board invite by id', rpcs(pg, 'board_invite') == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
+    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite') == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
+    check('and says how many couldn\'t be', lastflash(pg) == 'Invited: 1 · 1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
     ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
     pg.wait_for_timeout(500); tick(pg, 'p1')

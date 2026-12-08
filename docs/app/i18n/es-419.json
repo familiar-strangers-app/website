@@ -2354,6 +2354,8 @@
  "bizc.none_match": "Nadie coincide.",
  "bizc.couldnt_add": "No se pudo agregar a {count}: pidieron que no los agreguen o no están en la app.",
  "bizc.none_can_add": "No se puede agregar a ninguno: pidieron que no los agreguen o no están en la app.",
+ "bizc.couldnt_invite": "No se pudo invitar a {count}: pidieron que no los inviten o no están en la app.",
+ "bizc.none_can_invite": "No se puede invitar a ninguno: pidieron que no los inviten o no están en la app.",
  "bizc.new_group_owner": "Será de {name} y se compartirá con todo su equipo.",
  "boards.req_st_waiting": "En espera",
  "boards.req_st_approved": "Admitidos",

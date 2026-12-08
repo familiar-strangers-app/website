@@ -267,7 +267,7 @@ export function dataTable(o) {
     catch (e) { got = null; }
     busy = false; root.removeAttribute('aria-busy');
     // a screen can say more, with Try again (o.failed gets the retry); a failed load never looks like an empty list
-    if (!got) { body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
+    if (!got) { drawChips(); body.replaceChildren(o.failed ? o.failed(() => load(false)) : h('p', { class: 'typed', i18n: 'common.error' })); return; }
     data = got; total = got.total || 0;
     rows = append ? rows.concat(got.rows || []) : (got.rows || []);
     for (const id of [...picked.keys()]) if (!rows.some(r => idOf(r) === id)) picked.delete(id);

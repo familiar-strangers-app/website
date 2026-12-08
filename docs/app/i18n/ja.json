@@ -2354,6 +2354,8 @@
  "bizc.none_match": "一致する人はいません。",
  "bizc.couldnt_add": "{count}人は追加できませんでした：追加しないよう希望しているか、アプリを使っていません。",
  "bizc.none_can_add": "誰も追加できません：追加しないよう希望しているか、アプリを使っていません。",
+ "bizc.couldnt_invite": "{count}人は招待できませんでした：招待しないよう希望しているか、アプリを使っていません。",
+ "bizc.none_can_invite": "誰も招待できません：招待しないよう希望しているか、アプリを使っていません。",
  "bizc.new_group_owner": "{name}のグループになり、チーム全員で共有されます。",
  "boards.req_st_waiting": "待機中",
  "boards.req_st_approved": "参加済み",

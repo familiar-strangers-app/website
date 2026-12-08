@@ -140,9 +140,14 @@ const derived = {
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
-      // a business group refuses whoever its list says can't be added (took themselves out, or their switch is off)
-      const bc = g.business_id && ((S.bizContacts || {})[g.business_id] || []).find(r => r.id === id);
-      if (bc && !bc.can_add) continue;
+      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
+      // private.group_pool would: a member who follows, was a guest or is a stored contact of the business, hasn't
+      // taken themselves out, and whose switch is on unless they follow (a row's `_switch_off`)
+      const pool = g.business_id && (S.bizContacts || {})[g.business_id];
+      if (pool) {
+        const r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
+        if (!r || r.kind !== 'member' || r.left || !(has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower'))) continue;
+      }
       if ((off && g.business_id) || gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
       gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
     }
@@ -158,11 +163,16 @@ const derived = {
     const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name })); return x.length ? x : null; };
     const has = (r, k) => (r.links || []).some(l => l.type === k);
     const roleTerms = r => String(r.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean);
-    let rows = ((S.bizContacts || {})[a.p_business] || []).map(r => Object.assign({}, r, { groups: r.kind === 'member' ? groupsOf(r.id) : null }));
-    const facets = { cities: [...new Set(rows.map(r => r.city).filter(Boolean))].sort(), roles: [...new Set(rows.flatMap(roleTerms))].sort(),
-      groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
+    // test-only fields start with _ and never go out
+    let rows = ((S.bizContacts || {})[a.p_business] || []).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null }));
     const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
+    // facets from everyone the search found, before the filters (as the function's `searched` set); the role split
+    // only approximates private.role_terms (which also reads work_emails titles)
+    const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const roleMap = {}; rows.flatMap(roleTerms).forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; });
+    const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)),
+      groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
     if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));

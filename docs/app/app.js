@@ -2335,7 +2335,9 @@ async function groupPeople(gid) {
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
 // guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
 // Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
-async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo }) {
+// `total` (Business contacts): how many people were selected; any the invite didn't reach are counted in the message,
+// never named.
+async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, total }) {
   let list = events;
   const pick = h('select', {});
   const fill = () => pick.replaceChildren(...(list || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
@@ -2354,7 +2356,7 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
       const { data, error } = await sb.rpc('invite_to_event', { p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
       if (error) { console.error(error); return 'common.error'; }
       n = data || 0;
-      track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }), 'ok');
+      track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }) + (total > n ? ' ' + t('bizc.couldnt_invite', { count: total - n }) : ''), 'ok');
       return true;
     } });
   return ok ? n : 'cancel';
@@ -3631,7 +3633,7 @@ async function businessContactsView(b, role) {
   // out, their switch is off, or they're not on the app) are skipped, and the message says how many without saying who
   // or which reason.
   const addToGroup = async rows => {
-    const can = rows.filter(r => r.can_add && r.kind === 'member'), skipped = rows.length - can.length;
+    const can = rows.filter(r => r.can_add && r.kind === 'member');
     if (!can.length) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
     let g = await pickGroupDialog({ business: b });
     if (g === '__new') g = await newGroupDialog({ business: b });
@@ -3639,15 +3641,23 @@ async function businessContactsView(b, role) {
     const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: can.map(r => r.id) });
     if (error) { fail(error); return 'cancel'; }
     track('biz_contacts_add_group', String(can.length));
-    flash(t('ct.added_to_group', { count: n ?? can.length, name: g.name }) + (skipped ? ' ' + t('bizc.couldnt_add', { count: skipped }) : ''), 'ok');
+    // what the database did decides the message: whoever it didn't put in (refused, or already there) counts as skipped
+    const added = typeof n === 'number' ? n : can.length, skipped = rows.length - added;
+    flash(t('ct.added_to_group', { count: added, name: g.name }) + (skipped > 0 ? ' ' + t('bizc.couldnt_add', { count: skipped }) : ''), 'ok');
   };
-  // Invites reach members in the app; someone who took themselves out of the business isn't offered
+  // Invites reach members in the app, never someone who took themselves out of the business. Everyone ticked is handed
+  // to the action, so the message can say how many couldn't be invited.
   const invitable = r => r.kind === 'member' && !r.left;
+  const inviteSome = open => rows => {
+    const can = rows.filter(invitable);
+    if (!can.length) { flash(t('bizc.none_can_invite'), 'bad'); return 'cancel'; }
+    return open(can.map(r => r.id), rows.length);
+  };
   const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
-  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,
-    run: rows => inviteToEventDialog({ events, bizId: b.id, ids: rows.map(r => r.id), returnTo: () => title }) };
-  const boardAct = { key: 'board', label: () => t('groups.to_board'), applies: invitable,
-    run: rows => inviteToBoardDialog({ ids: rows.map(r => r.id), boards: modBoards, returnTo: () => title }) };
+  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'),
+    run: inviteSome((ids, total) => inviteToEventDialog({ events, bizId: b.id, ids, total, returnTo: () => title })) };
+  const boardAct = { key: 'board', label: () => t('groups.to_board'),
+    run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, returnTo: () => title })) };
   const offer = list => list === null || !!(list && list.length);   // null: couldn't check, so offered and the dialog says so
   const bulk = [];
   const setBulk = () => {
@@ -3684,7 +3694,9 @@ async function businessContactsView(b, role) {
       { key: 'since', label: t('bizc.col_since'), hidden: true, sort: 'since', dir: 'desc', cell: r => r.since ? dayOf(r.since) : '—' }],
     sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
-    phone: r => h('p', { class: 'hint bizc-phone', text: [...(r.links || []).map(bizcLinkText), r.city].filter(Boolean).join(' · ') }),
+    phone: r => h('div', { class: 'bizc-phone' }, h('p', { class: 'hint', text: [...(r.links || []).map(bizcLinkText), r.city].filter(Boolean).join(' · ') }),
+      r.email ? h('p', {}, h('a', { href: 'mailto:' + r.email, text: r.email })) : null,
+      (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : null),
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {

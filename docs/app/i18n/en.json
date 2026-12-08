@@ -2354,6 +2354,8 @@
   "bizc.none_match": "Nobody here matches.",
   "bizc.couldnt_add": "{count} couldn’t be added: they’ve asked not to be, or aren’t on the app.",
   "bizc.none_can_add": "None of them can be added: they’ve asked not to be, or aren’t on the app.",
+  "bizc.couldnt_invite": "{count} couldn’t be invited: they’ve asked not to be, or aren’t on the app.",
+  "bizc.none_can_invite": "None of them can be invited: they’ve asked not to be, or aren’t on the app.",
   "bizc.new_group_owner": "It will belong to {name}, shared with everyone on its team.",
   "boards.req_st_waiting": "Waiting",
   "boards.req_st_approved": "Let in",
