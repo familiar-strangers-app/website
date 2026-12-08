@@ -2107,8 +2107,11 @@ async function pickGroupDialog({ business } = {}) {
 const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.name }), ok: t('ct.add'), cls: 'pickone teamsees',
   body: h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }) });
 // Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
-// when nothing was added, so the selection stays. A business's group never holds people not on the app (the database
-// skips them), so the message says how many went in and why the rest didn't.
+// when nothing was added, so the selection stays.
+// A business's group (ticket 13): everyone ticked is sent. Members go in the group and on the business's list; your
+// contacts not on the app go on its list only (the database copies their name and email, nothing else) and aren't in
+// the returned number. So the message says how many went in, how many became business contacts, and how many
+// members couldn't be added (refused, or already in it), never who or why.
 async function addToGroup(rows) {
   const ids = rows.map(r => r.id);
   let g = await pickGroupDialog();
@@ -2120,8 +2123,12 @@ async function addToGroup(rows) {
   const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
   if (error) { fail(error); return 'cancel'; }
   track('contacts_add_group', g.business_id ? 'business' : 'personal');
-  const left = g.business_id ? rows.filter(r => r.kind === 'not_on_app').length : 0;
-  flash(t('ct.added_to_group', { count: n ?? ids.length - left, name: g.name }) + (left ? ' ' + t('ct.biz_group_members_only') : ''), 'ok');
+  if (!g.business_id) { flash(t('ct.added_to_group', { count: n ?? ids.length, name: g.name }), 'ok'); return; }
+  const offline = rows.filter(r => r.kind === 'not_on_app').length, members = rows.length - offline;
+  const added = typeof n === 'number' ? n : members, skipped = members - added;
+  flash([t('ct.added_to_group', { count: added, name: g.name }),
+    offline ? t('ct.now_biz_contacts', { count: offline, name: g.owner }) : '',
+    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
 }
 
 // Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
@@ -3677,7 +3684,8 @@ const BIZC_LINKS = ['follower', 'guest', 'added', 'not_on_app'];
 function bizcLinkText(l) {
   if (l.type === 'follower') return t('bizc.link_follower');
   if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
-  if (l.type === 'added') return l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone');
+  // who added them and when: it stays after they're taken out of the group, and after the adder leaves
+  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '');
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
   return null;
 }
@@ -3689,7 +3697,7 @@ async function bizcRead(args) {
   if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('business_contacts_table', args); }
   return r;
 }
-// role: 'admin' or 'team'. Nothing differs yet; ticket 13's "Take off the list" is for admins only.
+// role: 'admin' or 'team'. Only admins can take people off the list (ticket 13).
 async function businessContactsView(b, role) {
   const at = '#/b/' + b.handle;
   track('biz_contacts_open');
@@ -3727,10 +3735,37 @@ async function businessContactsView(b, role) {
     run: inviteSome((ids, total) => inviteToEventDialog({ events, bizId: b.id, ids, total, returnTo: () => title })) };
   const boardAct = { key: 'board', label: () => t('groups.to_board'),
     run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, returnTo: () => title })) };
+  // Take off the list (admins, ticket 13): one person or several, after a dialog that says what it does. One call per
+  // person with the row's id. A follower or guest stays on the list through that link ("removed" false), and the
+  // message says so rather than claiming they came off. A failure part way keeps the dialog open; pressing again
+  // carries on with who's left. Answers 'cancel' when nobody was done.
+  const takeOff = async rows => {
+    const done = new Map();   // row id -> whether a stored row came off
+    const ok = await appDialog({ title: rows.length === 1 ? t('bizc.remove_q', { name: rows[0].name }) : t('bizc.remove_q_many', { count: rows.length }),
+      body: h('p', { text: t('bizc.remove_body', { business: b.name }) }), ok: t('bizc.remove'), danger: true, cls: 'bizcremove', returnTo: () => title,
+      submit: async () => {
+        for (const r of rows) {
+          if (done.has(r.id)) continue;
+          const { data, error } = await sb.rpc('business_contact_remove', { p_business: b.id, p_person: r.id });
+          if (error) { console.error(error); return error.code === '42501' ? 'bizc.remove_not_admin' : 'bizc.remove_failed'; }
+          done.set(r.id, !!(data && data.removed));
+        }
+        return true;
+      } });
+    if (!done.size) return 'cancel';
+    track('biz_contact_remove');
+    const off = [...done.values()].filter(Boolean).length, still = done.size - off, left = rows.length - done.size;
+    if (rows.length === 1) flash(t(off ? 'bizc.removed' : 'bizc.still_linked', { name: rows[0].name }), 'ok');
+    else flash([t('bizc.removed_n', { count: off }), still ? t('bizc.still_linked_n', { count: still }) : '', left ? t('bizc.remove_not_done', { count: left }) : '']
+      .filter(Boolean).join(' '), ok ? 'ok' : 'bad');
+  };
+  // offered where it does something: a teammate added them (a stored row), or they're in one of its groups
+  const removable = r => (r.links || []).some(l => l.type === 'added') || !!(r.groups || []).length;
+  const removeAct = { key: 'remove', label: () => t('bizc.remove'), applies: removable, run: takeOff };
   const offer = list => list === null || !!(list && list.length);   // null: couldn't check, so offered and the dialog says so
   const bulk = [];
   const setBulk = () => {
-    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
+    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []), ...(role === 'admin' ? [removeAct] : []));
     if (table) table.bulkChanged();
   };
   setBulk();
@@ -3742,8 +3777,9 @@ async function businessContactsView(b, role) {
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   // Notes (ticket 14 makes this open the business's notes about them; for now, how many there are)
   const notesCell = r => h('span', { class: 'bizc-notes', text: String(r.notes || 0) });
-  // Row actions: ticket 13 adds "Take off the list" (admins) here, ticket 14 the notes. None yet.
-  const rowActions = null;
+  // Row actions: Take off the list (admins only). Nothing on the list can be edited: the records are the database's.
+  const rowActions = role === 'admin' ? (r, ctx) => [!removable(r) ? null : h('button', { type: 'button', class: 'btn small ghost bizc-remove', i18n: 'bizc.remove',
+    onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } })] : null;
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) }))],

@@ -42,6 +42,25 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
   const off = a.p_offset || 0, lim = a.p_limit || 50;
   return Object.assign({ counts, total: list.length, rows: list.slice(off, off + lim) }, extra || {});
 }
+// Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
+// first note), its notes, and a note in the shape business_notes_list() returns
+const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
+const bizRow = (biz, id) => ((S.bizContacts || {})[biz] || []).find(r => r.id === id || r._was === id) || null;
+const bizNotes = biz => { S.bizNotes = S.bizNotes || {}; return (S.bizNotes[biz] = S.bizNotes[biz] || []); };
+function noteJson(biz, n) {
+  const uid = S.session && S.session.user.id, p = (S.tables.profiles || []).find(x => x.id === n.author_id);
+  return { id: n.id, noted_on: n.noted_on, body: n.body, author_id: p ? n.author_id : null, author_name: p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null,
+    created_at: n.created_at, can_delete: n.author_id === uid || bizRole(biz) === 'admin' };
+}
+// group_add on a business group records who went on its list (T.business_contacts), as private.business_contacts_record
+// does: a member, or one of your own contacts not on the app with a copy of the name and email, nothing else
+function bizRecord(g, member, oc) {
+  const T = S.tables, uid = S.session && S.session.user.id, list = T.business_contacts = T.business_contacts || [];
+  if (member && !list.some(c => c.business_id === g.business_id && c.member_id === member && !c.removed_at))
+    list.push({ id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'group', added_by: uid, via_group: g.id, removed_at: null });
+  if (oc && oc.owner === uid && (oc.name || oc.email) && !list.some(c => c.business_id === g.business_id && !c.removed_at && c.offline_id === oc.id))
+    list.push({ id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'group', added_by: uid, via_group: g.id, removed_at: null });
+}
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   my_contacts_page(a) {
@@ -148,10 +167,57 @@ const derived = {
         const r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
         if (!r || r.kind !== 'member' || r.left || !(has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower'))) continue;
       }
-      if ((off && g.business_id) || gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
+      // a business group (business_contacts_notes.sql): your own contacts not on the app become business contacts
+      // (a copy of name and email only) but don't go in the group and aren't counted
+      if (off && g.business_id) { bizRecord(g, null, (T.offline_contacts || []).find(o => o.id === id)); continue; }
+      if (gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
       gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
+      if (g.business_id) bizRecord(g, id, null);
     }
     return n; },
+  // Take someone off a business's list (admins only): a row a teammate added loses its "added" link (and goes, if
+  // nothing else links them); a member comes out of the business's groups. Followers and guests stay.
+  business_contact_remove(a) {
+    const T = S.tables, uid = S.session && S.session.user.id;
+    if (bizRole(a.p_business, uid) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    const list = (S.bizContacts || {})[a.p_business] || [], r = list.find(x => x.id === a.p_person);
+    let removed = false;
+    if (r && (r.links || []).some(l => l.type === 'added')) {
+      removed = true; r.links = r.links.filter(l => l.type !== 'added');
+      if (!r.links.some(l => l.type !== 'not_on_app')) list.splice(list.indexOf(r), 1);
+    }
+    (T.business_contacts || []).forEach(c => { if (c.business_id === a.p_business && !c.removed_at && (c.member_id === a.p_person || c.id === a.p_person)) { c.removed_at = new Date().toISOString(); c.removed_by = uid; } });
+    const mine = new Set((T.groups || []).filter(g => g.business_id === a.p_business).map(g => g.id)), before = (T.group_members || []).length;
+    T.group_members = (T.group_members || []).filter(m => !(mine.has(m.group_id) && m.profile_id === a.p_person));
+    return { removed, groups: before - T.group_members.length };
+  },
+  // Business notes (ticket 14), kept in S.bizNotes[businessId] as { id, person, noted_on, body, author_id, created_at }.
+  // A row with `_guest_id` is a guest known only through an invite: its first note gives it that id (as the real
+  // function stores them first), and the old id still finds them.
+  business_notes_list(a) {
+    if (!bizRole(a.p_business)) return { __error: { code: '42501', message: 'not allowed' } };
+    const r = bizRow(a.p_business, a.p_person), ids = [a.p_person, r && r.id];
+    return bizNotes(a.p_business).filter(n => ids.includes(n.person)).sort((x, y) => (y.noted_on + y.created_at).localeCompare(x.noted_on + x.created_at)).map(n => noteJson(a.p_business, n));
+  },
+  business_note_add(a) {
+    const uid = S.session && S.session.user.id, b = String(a.p_body || '').trim();
+    if (!bizRole(a.p_business)) return { __error: { code: '42501', message: 'not allowed' } };
+    if ([...b].length < 1 || [...b].length > 2000) return { __error: { code: '22023', message: 'note length' } };
+    const r = bizRow(a.p_business, a.p_person);
+    if (!r) return { __error: { code: 'P0002', message: 'not a business contact' } };
+    if (r.kind === 'member' && r.left) return { __error: { code: 'P0001', message: 'left the business' } };
+    if (r._guest_id) { r._was = r.id; r.id = r._guest_id; delete r._guest_id; }
+    const n = { id: 'note-' + Math.random().toString(36).slice(2), person: r.id, noted_on: a.p_noted_on || new Date().toISOString().slice(0, 10), body: b, author_id: uid, created_at: new Date().toISOString() };
+    bizNotes(a.p_business).push(n);
+    return noteJson(a.p_business, n);
+  },
+  business_note_delete(a) {
+    const uid = S.session && S.session.user.id, all = S.bizNotes || {};
+    const biz = Object.keys(all).find(k => all[k].some(n => n.id === a.p_note)), n = biz && all[biz].find(x => x.id === a.p_note);
+    if (!n || !bizRole(biz) || (n.author_id !== uid && bizRole(biz) !== 'admin')) return { __error: { code: '42501', message: 'not allowed' } };
+    all[biz].splice(all[biz].indexOf(n), 1);
+    return true;
+  },
   // Business contacts (ticket 12), in the shape of business_contacts_table() (contract: the header of
   // supabase/migrations/business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
   // rows in the contract's shape without `groups`, which come from the fake group tables (this business's groups only).
@@ -164,7 +230,9 @@ const derived = {
     const has = (r, k) => (r.links || []).some(l => l.type === k);
     const roleTerms = r => String(r.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean);
     // test-only fields start with _ and never go out
-    let rows = ((S.bizContacts || {})[a.p_business] || []).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null }));
+    const counted = !!(S.bizNotes || {})[a.p_business];   // notes counted from S.bizNotes when a test keeps notes there
+    let rows = ((S.bizContacts || {})[a.p_business] || []).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null },
+      counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
     const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
     // facets from everyone the search found, before the filters (as the function's `searched` set); the role split
