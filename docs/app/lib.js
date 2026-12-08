@@ -177,8 +177,8 @@ export function backLink(href, label) {
 }
 // An app dialog, never a browser pop-up: a title, what goes inside, OK and Cancel. `submit` runs on OK and returns
 // true to close, or an i18n key to show in the dialog and stay open. A second OK while one is running does nothing,
-// and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before (or to
-// `returnTo` if that's gone). Resolves true if it closed through OK.
+// and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before; after OK, or
+// if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 let dlgSeq = 0;
 export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
@@ -200,7 +200,8 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
     dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
     dlg.addEventListener('close', () => {
       dlg.remove();
-      const back = opener && opener.isConnected && !opener.disabled ? opener : typeof returnTo === 'function' ? returnTo() : returnTo;
+      const to = typeof returnTo === 'function' ? returnTo() : returnTo;   // after OK, returnTo (the opener may be redrawn away)
+      const back = okd && to ? to : opener && opener.isConnected && !opener.disabled ? opener : to;
       if (back && back.focus) back.focus();
       done(okd);
     });

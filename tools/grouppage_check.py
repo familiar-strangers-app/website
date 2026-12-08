@@ -164,6 +164,12 @@ with sync_playwright() as p:
     check('back on the Groups table, without it, count down', pg.evaluate('location.hash') == '#/contacts/groups' and len(gt) == 2 and not any('Showcase' in x for x in gt) and bar == 'Groups 2', [gt, bar])
     ctx.close()
 
+    # 5b. Deleting a business group says nobody leaves anyone's contacts
+    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G3}')
+    pg.locator('main .g-delete').click(); pg.wait_for_timeout(300)
+    check('business group delete: nobody is removed from anyone\'s contacts', "Nobody is removed from anyone's contacts; only the group goes." in dlg(pg).inner_text(), dlg(pg).inner_text())
+    ctx.close()
+
     # 6. Take out: tick people, an app dialog, they leave the table
     ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
     check('no bulk bar until someone is ticked', pg.locator('.dt-bar:visible').count() == 0)
@@ -173,8 +179,8 @@ with sync_playwright() as p:
     bulkbtn(pg, 'takeout').click(); pg.wait_for_timeout(300)
     check('Take out asks in an app dialog', dlg(pg).count() == 1 and dtitle(pg) == 'Take 2 people out of Showcase regulars?', dlg(pg).inner_text() if dlg(pg).count() else '')
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(500)
-    check('Cancel takes nobody out', not rpcs(pg, 'group_remove') and len(rows(pg)) == 4)
-    tick(pg, 'p2'); tick(pg, O2)
+    check('Cancel takes nobody out, keeps the selection, focus back on Take out', not rpcs(pg, 'group_remove') and len(rows(pg)) == 4
+          and '2 selected' in pg.locator('.dt-bar').inner_text() and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'takeout')
     bulkbtn(pg, 'takeout').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
     rm = rpcs(pg, 'group_remove')
@@ -208,12 +214,37 @@ with sync_playwright() as p:
     tick(pg, 'p1'); tick(pg, O1)
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
     d = dlg(pg)
-    check('Invite to a board: an app dialog with boards you moderate only', d.count() == 1 and d.locator('option').all_inner_texts() == ['Sync briefs'], d.locator('option').all_inner_texts() if d.count() else '')
+    check('Invite to a board: an app dialog with boards you moderate only', d.count() == 1 and [x.strip() for x in d.locator('.owneropt').all_inner_texts()] == ['Sync briefs'], d.inner_text() if d.count() else '')
     check('says each has to accept', 'join only if they accept' in d.inner_text())
     d.locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     bi = rpcs(pg, 'board_invite')
     check('members only, by id', bi == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], bi)
     check('focus lands on the page, not lost', 'H1' in focused(pg) or 'dt' in focused(pg), focused(pg))
+    ctx.close()
+
+    # 8b. Cancelling Invite to a board keeps the selection
+    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    tick(pg, 'p1'); bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
+    check('cancelling Invite to a board keeps the selection', not rpcs(pg, 'board_invite') and '1 selected' in pg.locator('.dt-bar').inner_text()
+          and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'board')
+    ctx.close()
+
+    # 8c. A group of 60: select all ticks everyone, so the whole group is invited as the group
+    big = mock()
+    big['tables']['profiles'] += [person(f'q{i:02d}', f'Pat{i:02d}', 'Lee', 'Fan', 'Auckland') for i in range(60)]
+    big['tables']['group_members'] += [{'group_id': G2, 'profile_id': f'q{i:02d}', 'offline_id': None} for i in range(60)]
+    ctx, pg = open_page(b, big, f'#/contacts/group/{G2}')
+    check('all 60 shown at once', len(ids(pg)) == 60, len(ids(pg)))
+    if PHONE:
+        pg.evaluate("document.querySelectorAll('.dt[data-table=\"group\"] input.dt-tick').forEach(x => x.click())"); pg.wait_for_timeout(300)
+    else:
+        pg.locator('.dt[data-table="group"] input.dt-all').check(); pg.wait_for_timeout(300)
+    check('60 selected', '60 selected' in pg.locator('.dt-bar').inner_text(), pg.locator('.dt-bar').inner_text())
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    inv = rpcs(pg, 'invite_to_event')
+    check('a group of 60: invited as the whole group', len(inv) == 1 and inv[0]['p_group'] == G2 and inv[0]['p_ids'] is None, inv)
     ctx.close()
 
     # 9. Nothing to invite to: the invite buttons are left out
@@ -243,10 +274,10 @@ with sync_playwright() as p:
     tick(pg, 'p1')
     check('boards couldn\'t be checked: Invite to a board stays', bulkbtn(pg, 'board').count() == 1)
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
-    check('and its dialog says it couldn\'t check, not "no boards"', "Couldn't check which boards you moderate" in dlg(pg).inner_text() and dlg(pg).locator('option').count() == 0, dlg(pg).inner_text())
+    check('and its dialog says it couldn\'t check, not "no boards"', "Your boards couldn’t be loaded." in dlg(pg).inner_text() and dlg(pg).locator('.owneropt').count() == 0, dlg(pg).inner_text())
     pg.evaluate('window.__rpcFailIf = null')
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(600)
-    check('OK checks again and shows your boards', dlg(pg).locator('option').all_inner_texts() == ['Sync briefs'] and not rpcs(pg, 'board_invite'))
+    check('OK checks again and shows your boards', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'] and not rpcs(pg, 'board_invite'))
     ctx.close()
 
     # 11. Japanese

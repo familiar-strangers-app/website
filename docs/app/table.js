@@ -29,7 +29,8 @@ function savedPrefs(key, cols) {
 // opts: { id, user, statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
-//   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }],
+//   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }]
+//   (run answers 'cancel' when nothing was done: the selection is kept),
 //   empty: status => text, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
 //   tools: node (shown on the right of the row with search) }
 export function dataTable(o) {
@@ -212,7 +213,12 @@ export function dataTable(o) {
     bar.replaceChildren(h('span', { class: 'dt-count', text: t('table.selected', { count: list.length }) }),
       h('div', { class: 'dt-barbtns' },
         o.bulk.map(b => { const these = list.filter(r => !b.applies || b.applies(r)); return these.length ? h('button', { type: 'button', class: 'btn small' + (b.primary ? '' : ' ghost'), 'data-bulk': b.key,
-          onclick: async e => { e.target.disabled = true; try { await b.run(these); } finally { e.target.disabled = false; } picked.clear(); load(false); } }, b.label(these.length)) : null; }),
+          // a second press while it runs does nothing (not disabled, which would drop focus); a run that answers 'cancel'
+          // did nothing: the selection stays and focus comes back to the button
+          onclick: async e => { const btn = e.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = '1'; let r;
+            try { r = await b.run(these); } finally { delete btn.dataset.busy; }
+            if (r === 'cancel') { if (btn.isConnected) btn.focus(); return; }
+            picked.clear(); load(false); } }, b.label(these.length)) : null; }),
         h('button', { type: 'button', class: 'btn small ghost dt-clear', i18n: 'table.clear', onclick: () => { picked.clear(); draw(); } })));
   }
 

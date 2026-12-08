@@ -1980,35 +1980,106 @@ function chooseOne(titleKey, options, okKey, extra) {
     sel.focus();
   });
 }
+// Every group you can use, personal first, then each business you're on the team of, A to Z within each, with its
+// owner. { groups, failed }: failed means some couldn't be loaded (what did load is still there).
+async function groupsICanUse() {
+  const teams = await myTeamBusinesses();
+  const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...(teams || []).map(b => rpcTry('my_groups', { p_business: b.id }))]);
+  const owners = [t('groups.owner_me'), ...(teams || []).map(b => b.name)];
+  const groups = parts.flatMap((r, i) => r.error ? [] : (r.data || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+    .map(g => ({ id: g.id, name: g.name || '', business_id: i ? teams[i - 1].id : null, owner: owners[i] })));
+  return { groups, failed: teams === null || parts.some(r => r.error) };
+}
+// Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
+// goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
+// Resolves the chosen group { id, name, business_id, owner }, or null if cancelled.
+function pickGroupDialog() {
+  return new Promise(done => {
+    let chosen = null, radios = [], list = [];
+    const box = h('fieldset', { class: 'pk-list' });
+    const team = h('p', { class: 'hint pg-team', hidden: true });
+    const msg = h('div', { class: 'pg-failed', role: 'alert', hidden: true });
+    const ok = h('button', { type: 'submit', class: 'btn small pink', i18n: 'ct.add' });
+    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
+    const picked = () => { const r = radios.find(x => x.checked); return r ? (r.value === '__new' ? '__new' : list.find(g => g.id === r.value)) : null; };
+    const onPick = () => {
+      const g = picked();
+      team.hidden = !(g && g !== '__new' && g.business_id);
+      if (!team.hidden) team.textContent = t('ct.team_will_see', { name: g.owner });
+      ok.textContent = t(g === '__new' ? 'groups.next' : 'ct.add');
+    };
+    const load = async () => {
+      msg.hidden = true;
+      box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
+      const { groups, failed } = await groupsICanUse();
+      if (!dlg.isConnected) return;
+      list = groups;
+      const was = (radios.find(x => x.checked) || {}).value;
+      const opt = (value, label, hint) => {
+        const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
+        radios.push(r);
+        return h('label', { class: 'owneropt' }, r, h('span', {}, h('strong', { text: label }), hint ? h('span', { class: 'hint', text: hint }) : null));
+      };
+      radios = [];
+      box.replaceChildren(h('legend', { class: 'sr', i18n: 'ct.pick_group' }),
+        ...groups.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_group_option')));
+      (radios.find(r => r.value === was) || radios[0]).checked = true;
+      if (failed) {
+        msg.replaceChildren(h('p', { class: 'typed', i18n: groups.length ? 'groups.some_failed' : 'groups.load_failed' }),
+          h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }));
+        msg.hidden = false;
+      }
+      onPick();
+      (radios.find(r => r.checked)).focus();
+    };
+    const submit = e => { e.preventDefault(); const g = picked(); if (!g) return; chosen = g; dlg.close(); };
+    const dlg = h('dialog', { class: 'chooser pickone pickgroup', 'aria-labelledby': 'pk-group-title' }, h('form', { onsubmit: submit, novalidate: true },
+      h('h2', { id: 'pk-group-title', i18n: 'ct.pick_group' }), box, team, msg, h('div', { class: 'btns' }, ok, cancel)));
+    dlg.addEventListener('close', () => { dlg.remove(); done(chosen); });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    cancel.focus();
+    load();
+  });
+}
+// Before people go into a group made on the spot for a business, the member sees who else will see them and says yes
+// (a group picked from the list showed the same line in the picker). Resolves true to go on.
+function teamSeesDialog(g) {
+  return new Promise(done => {
+    let yes = false;
+    const ok = h('button', { type: 'submit', class: 'btn small pink', i18n: 'ct.add' });
+    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
+    const dlg = h('dialog', { class: 'chooser pickone teamsees', 'aria-labelledby': 'ts-title' }, h('form', { novalidate: true, onsubmit: e => { e.preventDefault(); yes = true; dlg.close(); } },
+      h('h2', { id: 'ts-title', text: t('ct.add_to_named', { name: g.name }) }), h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }),
+      h('div', { class: 'btns' }, ok, cancel)));
+    dlg.addEventListener('close', () => { dlg.remove(); done(yes); });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    ok.focus();
+  });
+}
+// Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
+// when nothing was added, so the selection stays. A business's group never holds people not on the app (the database
+// skips them), so the message says how many went in and why the rest didn't.
 async function addToGroup(rows) {
   const ids = rows.map(r => r.id);
-  const { data: groups } = await sb.rpc('my_groups', { p_business: null });
-  let gid = await chooseOne('ct.pick_group', (groups || []).map(g => [g.id, g.name]), 'ct.add', t('ct.new_group_option'));
-  if (!gid) return;
-  let name = ((groups || []).find(g => g.id === gid) || {}).name;
-  if (gid === '__new') {
-    name = (prompt(t('groups.new_name')) || '').trim(); if (!name) return;
-    const { data, error } = await sb.rpc('group_save', { p_id: null, p_name: name, p_business: null });
-    if (error) return fail(error); gid = data;
+  let g = await pickGroupDialog();
+  if (g === '__new') {
+    g = await newGroupDialog();   // counts the new group in the views bar itself
+    if (g && g.business_id && !await teamSeesDialog(g)) { flash(t('ct.made_empty', { name: g.name })); return 'cancel'; }
   }
-  const { data: n, error } = await sb.rpc('group_add', { p_group: gid, p_ids: ids });
-  if (error) return fail(error);
-  track('contacts_add_group'); flash(t('ct.added_to_group', { count: n ?? ids.length, name }), 'ok');
+  if (!g) return 'cancel';
+  const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
+  if (error) { fail(error); return 'cancel'; }
+  track('contacts_add_group', g.business_id ? 'business' : 'personal');
+  const left = g.business_id ? rows.filter(r => r.kind === 'not_on_app').length : 0;
+  flash(t('ct.added_to_group', { count: n ?? ids.length - left, name: g.name }) + (left ? ' ' + t('ct.biz_group_members_only') : ''), 'ok');
 }
+// People's Invite to an event: the same dialog as a group's page. Answers 'cancel' when nothing was sent.
 async function inviteToEvent(rows) {
-  const ids = rows.map(r => r.id), from = new Date().toISOString();
-  const [{ data: hosted }, { data: orgs }] = await Promise.all([
-    sb.from('events').select('id,title,translations,starts_at,timezone').eq('host_id', me.id).gte('starts_at', from).order('starts_at'),
-    sb.from('event_organizers').select('event_id').eq('profile_id', me.id)]);
-  const orgIds = (orgs || []).map(o => o.event_id).filter(id => !(hosted || []).some(e => e.id === id));
-  const { data: organized } = orgIds.length ? await sb.from('events').select('id,title,translations,starts_at,timezone').in('id', orgIds).gte('starts_at', from).order('starts_at') : { data: [] };
-  const evs = [...(hosted || []), ...(organized || [])].filter(e => !e.cancelled);
-  if (!evs.length) { flash(t('ct.no_events')); return; }
-  const id = await chooseOne('ct.pick_event', evs.map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]), 'ct.invite');
-  if (!id) return;
-  const { data: n, error } = await sb.rpc('invite_to_event', { p_event: id, p_ids: ids });
-  if (error) return fail(error);
-  track('contacts_invite'); flash(t('ct.invited', { count: n ?? ids.length }), 'ok');
+  const events = await invitableEvents();
+  if (events && !events.length) { flash(t('ct.no_events')); return 'cancel'; }
+  return inviteToEventDialog({ events, ids: rows.map(r => r.id) });
 }
 
 // Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
@@ -2141,7 +2212,8 @@ function newGroupButton(then) {
 }
 
 // The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
-// Name, Owner ("Just me" or the business) and People. A name opens the group. The owner is shown, never offered to change.
+// Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
+// made with the group, or a dash). A name opens the group. The owner is shown, never offered to change.
 // A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
 async function groupsTableView(focusNew) {
@@ -2160,23 +2232,24 @@ async function groupsTableView(focusNew) {
   const failed = parts.some(r => r.error);
   if (failed) console.error(parts.filter(r => r.error).map(r => r.error));
   const all = parts.flatMap(r => r.error ? [] : r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
-    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0 }));
+    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0, last: g.last_invited || null }));
   if (!all.length) {
     return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
       failed ? retryLine('groups.load_failed')
         : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
   }
-  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count };
+  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
     id: 'groups', user: me.id,
     searchLabel: t('groups.search_groups'),
     columns: [
       { key: 'name', label: t('groups.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
       { key: 'owner', label: t('groups.col_owner'), sort: 'owner', cell: g => g.owner },
-      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) }],
+      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) },
+      { key: 'last', label: t('groups.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last ? dayOf(g.last) : '—' }],
     sort: { key: 'name', dir: 'asc' },
     rowName: g => g.name,
-    phone: g => h('span', { class: 'hint g-sub', text: g.owner + ' · ' + t('groups.n_people', { count: g.count }) }),
+    phone: g => h('span', { class: 'hint g-sub', text: [g.owner, t('groups.n_people', { count: g.count }), g.last ? t('groups.last_invited_on', { date: dayOf(g.last) }) : null].filter(Boolean).join(' · ') }),
     empty: () => t('groups.no_match'),
     fetch: async s => {
       const words = (s.q || '').toLowerCase().split(/\s+/).filter(Boolean);
@@ -2224,6 +2297,7 @@ async function groupPeople(gid) {
 
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
 // guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
+// Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
 async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo }) {
   let list = events;
   const pick = h('select', {});
@@ -2246,7 +2320,7 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
       track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }), 'ok');
       return true;
     } });
-  return ok ? n : null;
+  return ok ? n : 'cancel';
 }
 
 async function groupPageView(gid) {
@@ -2286,7 +2360,7 @@ async function groupPageView(gid) {
       } });
   };
   const drop = async () => {
-    const done = await appDialog({ title: t('groups.delete'), body: h('p', { text: t('groups.delete_confirm', { name: g.name }) }), ok: t('groups.delete'), danger: true,
+    const done = await appDialog({ title: t('groups.delete'), body: h('p', { text: t(g.business_id ? 'group.delete_biz' : 'groups.delete_confirm', { name: g.name }) }), ok: t('groups.delete'), danger: true,
       submit: async () => {
         const { error } = await sb.rpc('group_drop', { p_id: g.id });
         if (error) { console.error(error); return 'common.error'; }
@@ -2316,7 +2390,7 @@ async function groupPageView(gid) {
         if (error) { console.error(error); return 'common.error'; }
         return true;
       } });
-    if (!done) return;
+    if (!done) return 'cancel';
     all = all.filter(r => !ids.includes(r.id)); drawCount();
     track('group_remove', String(ids.length)); flash(t('group.taken_out', { count: ids.length }), 'ok');
   };
@@ -2334,7 +2408,7 @@ async function groupPageView(gid) {
   const order = { connected: 1, on_app: 2, not_on_app: 3 };
   const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
   const table = dataTable({
-    id: 'group', user: me.id,
+    id: 'group', user: me.id, pageSize: Math.max(50, all.length),
     searchLabel: t('group.search'),
     columns: [
       { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
@@ -2362,9 +2436,11 @@ async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
   // Small, always-short lists first: requests waiting for you and introductions.
-  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
+  const [{ data: incoming, error }, { data: intros }, modBoards] = await Promise.all([
     sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
-    sb.rpc('intros_for_me')]);
+    sb.rpc('intros_for_me'), boardsIModerate()]);
+  // Invite to a board only for members who moderate one; if that couldn't be checked, offer it and let the dialog say
+  const canBoard = modBoards === null || modBoards.length > 0;
   if (error) return fail(error);
   const reqBy = await profilesById((incoming || []).map(c => c.requester));
   let table = null;
@@ -2433,7 +2509,10 @@ async function contactsView(kindArg) {
     status: KINDS.includes(kindArg) ? kindArg : 'all',
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
-      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+      { key: 'group', label: t('ct.f_group'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) },
+      // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
     searchLabel: t('contacts.search_ph'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
@@ -2448,7 +2527,9 @@ async function contactsView(kindArg) {
       // groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by email, so a
       // contact needs an address
       { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup },
-      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(), run: inviteToEvent }],
+      { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(), run: inviteToEvent },
+      // boards are for members only, and each person has to accept
+      canBoard ? { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app', run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) } : null].filter(Boolean),
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
       const s = table && table.state; if (!s) return;

@@ -710,33 +710,39 @@ export async function boardsIModerate() {
   if (r.error || !r.data) { console.error(r.error); return null; }
   return (r.data.mine || []).filter(b => b.role === 'moderator').sort((a, b) => (a.name || '').localeCompare(b.name || ''));
 }
-// The one Invite to a board dialog: pick a board you moderate, send. Each person gets an invite and joins only if
-// they accept (board_invite, as from a board's own page). Give `group` (its id) when the whole group is invited, so
-// the invite records which group it came through; otherwise `ids`, members only (people not on the app can't join
-// a board). `boards` can be passed if already loaded. Resolves with how many were invited, or null if cancelled.
+// The one Invite to a board dialog (a group's page and People's bulk bar): pick a board you moderate, send. Each person
+// gets an invite and joins only if they accept (board_invite records who invited them). Give `group` (its id) when the
+// whole group is invited, so the invite records which group it came through; otherwise `ids`, members only (people not
+// on the app can't join a board). `boards` can be passed if already loaded; if they couldn't be checked, the dialog
+// says so and OK checks again. Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar
+// then keeps the selection).
 export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo }) {
-  let list = boards || await boardsIModerate();
-  const pick = h('select', {});
-  const fill = () => pick.replaceChildren(...(list || []).map(b => h('option', { value: b.id, text: b.name })));
-  fill();
-  const box = h('div', {}, field('groups.to_board_which', pick), h('p', { class: 'hint', i18n: 'groups.to_board_hint' }));
+  let list = boards || await boardsIModerate(), radios = [];
+  const box = h('fieldset', { class: 'pk-list' });
+  const fill = () => {
+    radios = (list || []).map((b, i) => h('input', { type: 'radio', name: 'pk-board', value: b.id, checked: i === 0 }));
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'groups.to_board_which' }),
+      ...(list || []).map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name })))));
+  };
+  const hint = h('p', { class: 'hint', i18n: 'groups.to_board_hint' });
   const sayNone = h('p', { class: 'hint' });
-  const showList = () => { box.hidden = !(list && list.length); sayNone.hidden = !!(list && list.length); sayNone.textContent = t(list ? 'boards.none_to_invite' : 'boards.mod_failed'); };
-  showList();
+  const show = () => { const some = !!(list && list.length); box.hidden = hint.hidden = !some; sayNone.hidden = some; sayNone.textContent = t(list ? 'boards.no_mod_boards' : 'boards.mod_load_failed'); };
+  fill(); show();
   let n = null;
   const ok = await appDialog({
     title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
-    body: [box, sayNone], ok: t('boards.invite_send'), cls: 'toboard', returnTo,
+    body: [box, hint, sayNone], ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
     submit: async () => {
-      if (!list) { list = await boardsIModerate(); fill(); showList(); return null; }
-      if (!pick.value) return 'boards.none_to_invite';
-      const { data, error } = await sb.rpc('board_invite', group ? { p_board: pick.value, p_ids: null, p_group: group, p_as_moderator: false }
-                                                                : { p_board: pick.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
+      if (!list) { list = await boardsIModerate(); fill(); show(); const r = radios[0]; if (r) r.focus(); return null; }
+      const r = radios.find(x => x.checked);
+      if (!r) return 'boards.no_mod_boards';
+      const { data, error } = await sb.rpc('board_invite', group ? { p_board: r.value, p_ids: null, p_group: group, p_as_moderator: false }
+                                                                : { p_board: r.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
       if (error) { console.error(error); return 'common.error'; }
       n = data || 0;
       track('board_invite', group ? 'group' : 'people');
       ctx.flash(t('boards.invited_n', { count: n }), 'ok');
       return true;
     } });
-  return ok ? n : null;
+  return ok ? n : 'cancel';
 }
