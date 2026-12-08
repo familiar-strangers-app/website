@@ -9,7 +9,7 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261208120848';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261208120848';
 import { t, formatDate } from './i18n.js?v=20261208120848';
 import { track } from './activity.js?v=20261208120848';
 import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261208120848';
@@ -150,8 +150,9 @@ const BLOCK_KEYS = { heading: 'wedit.b_heading', text: 'wedit.b_text', quote: 'w
   track: 'wedit.b_track', video: 'wedit.b_video', divider: 'wedit.b_divider' };
 
 function blockEditor(b, d, needs) {
-  const input = (labelKey, value, attrs) => { const el = h('input', Object.assign({ value: value || '', maxlength: 2000 }, attrs || {}));
-    return [el, h('label', { class: 'f' }, h('span', { i18n: labelKey }), attrs && attrs.hint ? h('span', { class: 'hint', i18n: attrs.hint }) : null, el)]; };
+  const input = (labelKey, value, attrs) => { const { hint, ...rest } = attrs || {}; const el = h('input', Object.assign({ value: value || '', maxlength: 2000 }, rest));
+    const l = h('span', { i18n: labelKey });
+    return [el, h('label', { class: 'f' }, l, el, hint ? hintFor(el, hint, l) : null)]; };
   switch (b.type) {
     case 'heading': {
       const lvl = h('select', { 'aria-label': t('wedit.size') }, h('option', { value: '1', i18n: 'wedit.size_big', selected: b.level === 1 ? true : null }), h('option', { value: '2', i18n: 'wedit.size_medium', selected: b.level !== 1 ? true : null }));
@@ -449,7 +450,7 @@ function draw(d, view) {
   const arrived = d.came_in_as === 'builder' ? null : [d.arrived_at ? t('wedit.arrived', { date: formatDate(d.arrived_at) }) : null, d.from ? t('wedit.arrived_from', { from: d.from }) : null].filter(Boolean).join(' ');
   editPart.append(
     h('label', { class: 'f', for: 'wiretitle' }, h('span', { i18n: 'wedit.title' }), title),
-    h('label', { class: 'f', for: 'wiresum' }, h('span', { i18n: 'wedit.summary' }), h('span', { class: 'hint', i18n: 'wedit.summary_hint' }), summary),
+    (l => h('label', { class: 'f', for: 'wiresum' }, l, summary, hintFor(summary, 'wedit.summary_hint', l)))(h('span', { i18n: 'wedit.summary' })),
     h('h2', { i18n: 'wedit.blocks' }), list,
     d.left_out_pixels ? h('p', { class: 'hint', text: t('wedit.left_out', { count: d.left_out_pixels }) }) : null,
     addMenu,

@@ -50,11 +50,31 @@ export function withCounter(input) {
   return out;
 }
 
+// A hint that sits below its field and is read out with it (aria-describedby).
+// Hints always go below, so two fields side by side keep their inputs level.
+// Pass the field's label text when the hint sits inside the <label>, so the hint is read
+// once as the description and not again as part of the field's name.
+let hintSeq = 0;
+export function hintFor(control, hintKey, labelText, tag = 'span') {
+  const id = 'fh' + (++hintSeq);
+  if (control && control.setAttribute) {
+    control.setAttribute('aria-describedby', [control.getAttribute('aria-describedby'), id].filter(Boolean).join(' '));
+    if (labelText && !control.hasAttribute('aria-labelledby')) {
+      if (!labelText.id) labelText.id = id + 'l';
+      control.setAttribute('aria-labelledby', labelText.id);
+    }
+  }
+  return h(tag, { class: 'hint', id, i18n: hintKey });
+}
+
+// One labelled field: label, then the control, then its counter and hint.
 export function field(labelKey, input, hintKey) {
   const inner = input.tagName ? input : null;
-  const target = inner && ['INPUT', 'TEXTAREA'].includes(inner.tagName) ? inner : (inner && inner.querySelector('input'));
-  return h('label', { class: 'f' }, h('span', { i18n: labelKey }),
-    hintKey ? h('span', { class: 'hint', i18n: hintKey }) : null, input, target ? withCounter(target) : null);
+  const control = inner && (['INPUT', 'TEXTAREA', 'SELECT'].includes(inner.tagName) ? inner : inner.querySelector('input, textarea, select'));
+  const counted = inner && (['INPUT', 'TEXTAREA'].includes(inner.tagName) ? inner : inner.querySelector('input'));
+  const label = h('span', { i18n: labelKey });
+  return h('label', { class: 'f' }, label,
+    input, counted ? withCounter(counted) : null, hintKey ? hintFor(control, hintKey, label) : null);
 }
 
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];

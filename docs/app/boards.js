@@ -2,7 +2,7 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261208120848';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField } from './lib.js?v=20261208120848';
 import { t, formatDate } from './i18n.js?v=20261208120848';
 import { avatar } from './media.js?v=20261208120848';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261208120848';
@@ -190,8 +190,8 @@ export async function boardFormView(boardId) {
     boardId ? null : h('p', { class: 'hint', i18n: 'boards.create_hint' }),
     field('boards.name', name), field('boards.description', desc),
     h('div', { class: 'f' }, h('span', { i18n: 'boards.who_sees' }), vis, visHint),
-    h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), h('span', { class: 'hint', i18n: 'boards.tags_hint' }), tags),
-    owner ? h('label', { class: 'f' }, h('span', { i18n: 'boards.belongs_to' }), owner, h('span', { class: 'hint', i18n: 'boards.belongs_hint' })) : null,
+    h('div', { class: 'f' }, h('span', { i18n: 'boards.tags' }), tags, hintFor(tags.querySelector('input'), 'boards.tags_hint')),
+    owner ? (l => h('label', { class: 'f' }, l, owner, hintFor(owner, 'boards.belongs_hint', l)))(h('span', { i18n: 'boards.belongs_to' })) : null,
     h('label', { class: 'ch' }, rights, h('span', { i18n: 'boards.rights_note_switch' })),
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: boardId ? 'common.save' : 'boards.create' })));
   form.onsubmit = async e => {
@@ -298,10 +298,12 @@ export async function boardView(boardId, kind) {
       b.description ? h('p', { text: b.description }) : null,
       b.rights_note ? rightsNote() : null,
       h('div', { class: 'btns actions' }, h('a', { class: 'btn small withicon', href: '#/boards/' + boardId + '/new' }, icon('plus', 16), h('span', { i18n: 'boards.new_post' })),
-        b.moderator ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16), h('span', { i18n: 'boards.moderate' }),
-          modCount ? h('span', { class: 'count', text: String(modCount) }) : null) : null,
+        // A button only when something is waiting, saying what; the tools themselves live in the ⋯ menu
+        b.moderator && modCount ? h('a', { class: 'btn small ghost withicon', href: '#/boards/' + boardId + '/mod' }, icon('admin', 16),
+          h('span', { text: t('boards.n_to_review', { count: modCount }) })) : null,
         moreMenu([{ label: t('boards.members_and_mods'), icon: 'contacts', href: '#/boards/' + boardId + '/members' },
           { label: t('library.heading'), icon: 'save', href: '#/boards/library' },
+          b.moderator ? { label: t('boards.mod_tools'), icon: 'admin', href: '#/boards/' + boardId + '/mod' } : null,
           b.moderator ? { label: t('boards.edit'), icon: 'pen', href: '#/boards/' + boardId + '/edit' } : null,
           { label: t('boards.leave'), danger: true, onclick: leave }]))),
     h('section', { class: 'card' }, tabs, list, more));
@@ -455,7 +457,7 @@ export async function boardNewPostView(boardId) {
   const form = h('form', { class: 'card pinned', 'data-guard': '#/boards/' + boardId },
     h('h1', { i18n: 'boards.new_post' }), h('p', { class: 'hint', text: b.name }),
     field('boards.kind', kinds), field('boards.title', title), fieldsWrap,
-    h('div', { class: 'f' }, h('span', { i18n: 'boards.body' }), h('span', { class: 'hint', i18n: 'boards.mention_hint' }), body),
+    h('div', { class: 'f' }, h('span', { i18n: 'boards.body' }), body, hintFor(body.querySelector('[contenteditable]'), 'boards.mention_hint')),
     b.rights_note ? rightsNote() : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'boards.post' })));
   form.onsubmit = async e => {
