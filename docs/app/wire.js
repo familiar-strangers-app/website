@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261208120848';
-import { t, formatDate, locale } from './i18n.js?v=20261208120848';
-import { mediaUrl } from './media.js?v=20261208120848';
+import { sb, h, icon, backLink } from './lib.js?v=20261209025651';
+import { t, formatDate, locale } from './i18n.js?v=20261209025651';
+import { mediaUrl } from './media.js?v=20261209025651';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }

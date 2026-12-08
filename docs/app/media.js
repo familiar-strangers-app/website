@@ -2,8 +2,8 @@
 // Everything is resized on the phone before upload, which also drops hidden
 // location data. Any shape of picture works: croppers let you zoom out to fit
 // the whole thing, and logos and posters keep their own shape.
-import { sb, h, hintFor } from './lib.js?v=20261208120848';
-import { t } from './i18n.js?v=20261208120848';
+import { sb, h, hintFor } from './lib.js?v=20261209025651';
+import { t } from './i18n.js?v=20261209025651';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
