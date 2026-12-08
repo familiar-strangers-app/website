@@ -25,7 +25,7 @@ with sync_playwright() as p:
 
     check('opening line', 'I help music companies' in pg.locator('h1').inner_text())
     text = pg.locator('main').inner_text()
-    for word in ['For music companies', 'Mentoring / pick my brain', 'US$300', 'US$500', 'Hospitality', 'From the Floor Up', 'Why me', 'music supervision', 'The Lagoon', 'Auckland']:
+    for word in ['For music companies', 'Mentoring / pick my brain', 'US$300', 'US$500', 'Hospitality', 'From the Floor Up', 'Mominette', 'ask me about rates', 'hospo how-to guide', 'ongoing sessions are available', 'Why me', 'music supervision', 'The Lagoon', 'Auckland']:
         check('says: ' + word, word.lower() in text.lower())
     check('DISCO is always in capitals', 'Disco' not in text and 'disco' not in text.replace('DISCO', ''))
     check('no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth'))
