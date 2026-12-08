@@ -3,8 +3,9 @@
 #    which says what counts as a business; making one goes to its dashboard
 #  - with businesses: each by name under Profile, opening its dashboard, and a small "+"; more than 3 fold
 #  - the lookup failing shows neither a list nor "+ Add a business": a plain line and Try again
-#  - the dashboard: Events, Promos and stats, Groups, Inbox, Team, Edit page, each opening the existing screen;
-#    Business contacts isn't shown yet (a later ticket); Groups opens the Groups table with only that business's groups
+#  - the dashboard: Events, Promos and stats, Groups, Business contacts, Inbox, Team, Edit page, each opening its
+#    screen (Business contacts has its own test, bizcontacts_check.py); Groups opens the Groups table with only that
+#    business's groups
 #  - a team member who isn't an admin: no Inbox, Team or Edit page in the menu or on the dashboard; their direct links
 #    land on the dashboard; someone outside the team is sent to the public page
 #  - the public page has no tools, and shows Manage to admins and team only
@@ -177,12 +178,11 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/b/northside/manage')
     check('the dashboard opens with the business name', pg.locator('main h1').inner_text() == 'Northside Records' and dash(pg).count() == 1, pg.locator('main').inner_text()[:200])
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
-    check('admin: Events, Promos and stats, Groups, Inbox, Team, Edit page', keys == ['events', 'promos', 'groups', 'inbox', 'team', 'edit'], keys)
+    check('admin: Events, Promos and stats, Groups, Business contacts, Inbox, Team, Edit page', keys == ['events', 'promos', 'groups', 'contacts', 'inbox', 'team', 'edit'], keys)
     heads = [x.strip() for x in dash(pg).locator('[data-section] h2').all_text_contents()]
-    check('section headings', heads == ['Events', 'Promos and stats', 'Groups', 'Inbox', 'Team', 'Edit page'], heads)
-    check('no Business contacts yet', 'Business contacts' not in pg.locator('main').inner_text())
+    check('section headings', heads == ['Events', 'Promos and stats', 'Groups', 'Business contacts', 'Inbox', 'Team', 'Edit page'], heads)
     want = {'events': ['#/events/by/northside', '#/b/northside/new-event'], 'promos': ['#/b/northside/promos', '#/b/northside/stats'],
-            'groups': [f'#/contacts/groups/of/{BIZ}'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
+            'groups': [f'#/contacts/groups/of/{BIZ}'], 'contacts': ['#/b/northside/contacts'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
     for k, hrefs in want.items():
         got = tile(pg, k).evaluate("n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href'))")
         check(f'{k}: links to the existing screens', all(x in got for x in hrefs), got)
@@ -191,7 +191,7 @@ with sync_playwright() as p:
     check('fits the screen', nowide(pg))
     menu(pg)
     sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('the menu shows its sections under the business', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}', '#/b/northside/inbox', '#/b/northside/team', '#/b/northside/edit'], sub)
+    check('the menu shows its sections under the business', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}', '#/b/northside/contacts', '#/b/northside/inbox', '#/b/northside/team', '#/b/northside/edit'], sub)
     check('the business is lit in the menu, not Contacts', side(pg).locator('a.navbiz-item.on[href="#/b/northside/manage"]').count() == 1 and side(pg).locator('a.nav-item.on[href="#/contacts"]').count() == 0)
     menu_close(pg)
     pg.screenshot(path=f'/tmp/k/dashboard_{W}.png', full_page=True)
@@ -251,13 +251,13 @@ with sync_playwright() as p:
     # 6. A team member who isn't an admin
     ctx, pg = open_page(b, mock(role='team'), '#/b/northside/manage')
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
-    check('team: Events, Promos and stats, Groups only', keys == ['events', 'promos', 'groups'], keys)
+    check('team: Events, Promos and stats, Groups, Business contacts only', keys == ['events', 'promos', 'groups', 'contacts'], keys)
     main = pg.locator('main').inner_text()
     check('team: no Inbox, Team or Edit page doors', all(pg.locator(f'main a[href="#/b/northside/{x}"]').count() == 0 for x in ('inbox', 'team', 'edit', 'new-event')), main[:300])
     check('team: the inbox is never asked for', not rpcs(pg, 'business_inbox_page'))
     menu(pg)
     sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('team: the menu shows only what they may use', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}'], sub)
+    check('team: the menu shows only what they may use', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}', '#/b/northside/contacts'], sub)
     ctx.close()
     for path in ('inbox', 'team', 'edit'):
         ctx, pg = open_page(b, mock(role='team'), '#/b/northside/' + path)

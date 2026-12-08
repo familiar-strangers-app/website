@@ -3683,7 +3683,7 @@ async function businessContactsView(b, role) {
       { key: 'since', label: t('bizc.col_since'), hidden: true, sort: 'since', dir: 'desc', cell: r => r.since ? dayOf(r.since) : '—' }],
     sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
-    phone: r => h('span', { class: 'ct-side' }, bizcLinks(r), h('span', { class: 'hint', text: r.city || '' })),
+    phone: r => h('p', { class: 'hint bizc-phone', text: [...(r.links || []).map(bizcLinkText), r.city].filter(Boolean).join(' · ') }),
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {

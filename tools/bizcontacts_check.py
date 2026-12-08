@@ -101,7 +101,7 @@ with sync_playwright() as p:
     # 1. From the dashboard to the list, as an admin
     ctx, pg = open_page(b, mock(), '#/b/northside/manage')
     t = pg.locator('main .dash [data-section="contacts"]')
-    check('the dashboard has a Business contacts tile', t.count() == 1 and 'Business contacts' in t.inner_text(), pg.locator('main .dash').inner_text()[:300])
+    check('the dashboard has a Business contacts tile', t.count() == 1 and 'Business contacts' in t.text_content(), pg.locator('main .dash').inner_text()[:300])
     check('the tile asks the database for nothing', not rpcs(pg, 'business_contacts_table'))
     t.locator('a[href="#/b/northside/contacts"]').click(); pg.wait_for_timeout(1200)
     check('it opens the list', hsh(pg) == '#/b/northside/contacts' and pg.locator('main h1').inner_text() == 'Business contacts', [hsh(pg), pg.locator('main h1').all_inner_texts()])
