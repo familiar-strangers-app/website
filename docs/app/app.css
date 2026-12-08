@@ -1124,6 +1124,18 @@ input[type=checkbox]{accent-color:var(--pink-deep)}
 dialog.chooser{border:2px solid var(--ink);padding:18px 20px;max-width:min(420px,92vw);box-shadow:6px 6px 0 rgba(17,17,17,.15)}
 dialog.chooser::backdrop{background:rgba(17,17,17,.35)}
 dialog.chooser h2{margin:0 0 10px}dialog.chooser select{width:100%}dialog.chooser .btns{margin-top:14px;display:flex;gap:8px}
+/* the new-group dialog (ticket 06): name, then whose it is */
+dialog.newgroup{width:min(420px,92vw);box-sizing:border-box}
+dialog.newgroup .f{display:block}dialog.newgroup input[type=text]{width:100%;box-sizing:border-box}
+dialog.newgroup .ng-owners{border:0;margin:0;padding:0;min-width:0}
+dialog.newgroup .ng-owners legend{font-weight:700;margin-bottom:8px;padding:0}
+dialog.newgroup .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
+dialog.newgroup .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
+dialog.newgroup .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0}
+dialog.newgroup .warn{color:var(--pink-deep);margin:8px 0 0}
+.g-sub{display:block;margin-top:2px}
+.groupsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.groupsfailed p{margin:0}
+.groupsempty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.groupsempty p{margin:0}
 .webtools{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .webtools .webby{margin-top:14px}
 .web .nd.connected circle{fill:var(--ink)}.web .nd.connected .ini{fill:#fff}

@@ -1,9 +1,11 @@
 const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
 function q(table) {
-  let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null;
+  let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
+  if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = {
-    select() { return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
+    // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
+    select(c, o) { if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
@@ -15,7 +17,9 @@ function q(table) {
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)]; return api; },
     update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del); return api; },
-    then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending)); return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }
+    then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+      if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err }).then(res, rej);
+      return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }
   };
   return api;
 }
@@ -93,6 +97,15 @@ const derived = {
     const off = a.p_offset || 0, lim = a.p_limit || 50;
     return { counts, total: list.length, rows: list.slice(off, off + lim), facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })) } };
   },
+  // Groups from the fake groups table when a test doesn't give my_groups / group_save directly
+  my_groups(a) { const uid = S.session && S.session.user.id, T = S.tables;
+    return (T.groups || []).filter(g => a.p_business ? g.business_id === a.p_business : (g.owner === uid && !g.business_id))
+      .map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null, count: g.count != null ? g.count : (T.group_members || []).filter(m => m.group_id === g.id).length }))
+      .sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase())); },
+  group_save(a) { const uid = S.session.user.id, T = S.tables; T.groups = T.groups || [];
+    if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
+    const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
+    T.groups.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
@@ -198,7 +211,7 @@ export function createClient() {
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0) { window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       return Promise.resolve({ data: JSON.parse(JSON.stringify(data)), error: null }); }
   };
