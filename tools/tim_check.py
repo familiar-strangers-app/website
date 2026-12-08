@@ -1,9 +1,9 @@
 # The "Work with Tim" page (/tim/). Tim shares it directly, so the home page does not link to it. Nothing on it may be a dead link.
-# Usage: python3 tools/tim_check.py [width]  (needs the local server on :8791)
-from chrome import CHROME
+# Usage: python3 tools/tim_check.py [width]  (needs the local server on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import os, sys, urllib.request
-BASE = 'http://localhost:%s/' % os.environ.get('PORT', '8791')
+BASE = ROOT + '/'
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 fails = []
 def check(name, ok, detail=''):

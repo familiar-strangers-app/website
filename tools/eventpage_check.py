@@ -1,12 +1,12 @@
 # The public event page (/app/event.html?id=), the redirects into and out of it, and the Look section of the event form.
-# Usage: python3 tools/eventpage_check.py   (needs the local server from check.sh on :8791)
-from chrome import CHROME
+# Usage: python3 tools/eventpage_check.py   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
 qr = 'export default {toCanvas(c,u,o){c.width=o.width;c.height=o.width;window.__qr=u;const x=c.getContext("2d");x.fillRect(0,0,20,20);return Promise.resolve()}}'
 EID = '00000000-0000-4000-8000-0000000000e1'
-BASE = 'http://localhost:8791/app/'
+BASE = ROOT + '/app/'
 def pub(**over):
     e = {'id': EID, 'title': 'Northside showcase #12', 'translations': {}, 'starts_at': '2026-12-18T02:00:00Z', 'ends_at': '2026-12-18T07:00:00Z',
          'timezone': 'America/Mexico_City', 'venue': 'Foro Norte', 'city': 'Mexico City', 'address': None, 'description': 'Three new acts, then DJs.',

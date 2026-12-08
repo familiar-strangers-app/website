@@ -9,7 +9,7 @@
 #  - W4: with Promos off, My issue says so and links back to the switch; a business page shows "On the News wire",
 #    which opens that business's promos (source 'business')
 # python3 tools/wire_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -48,7 +48,7 @@ def open_page(b, mock, hsh, init=''):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(500)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(500)
     return ctx, pg, pe, dialogs
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1

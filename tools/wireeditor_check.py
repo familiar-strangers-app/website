@@ -13,7 +13,7 @@
 #  - members: "This promo isn't available" names the sender of a limited promo (and only then); a limited promo shows
 #    "Not for sharing" and no Share; no Download buttons without download rights; uploaded pictures show
 # python3 tools/wireeditor_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy, os
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -61,7 +61,7 @@ def open_page(b, mock, path):
     ctx.route('**/storage/v1/object/public/**', lambda r: r.fulfill(status=200, content_type='image/png', body=open('/tmp/k/wide.jpg', 'rb').read()))
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
-    pg.goto('http://localhost:8791/app/' + path); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe, dialogs
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1

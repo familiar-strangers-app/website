@@ -1,13 +1,13 @@
 # 7c PR 3: groups take all three kinds (connected, on the app, not on the app), and contacts who aren't on the app
 # get an email invite they can answer without an account. Covers the Groups page, the host's invite list, the public
 # event page opened from a guest link, the stop page for a guest, and the contacts table's bulk actions.
-# Usage: python3 tools/groups7c_check.py [width]   (needs the local server from check.sh on :8791)
-from chrome import CHROME
+# Usage: python3 tools/groups7c_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
-BASE = 'http://localhost:8791/app/'
+BASE = ROOT + '/app/'
 EV = '00000000-0000-4000-8000-0000000000e1'
 G1 = '00000000-0000-4000-8000-0000000000c1'
 O1, O2 = '00000000-0000-4000-8000-0000000000f1', '00000000-0000-4000-8000-0000000000f2'

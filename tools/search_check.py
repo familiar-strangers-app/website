@@ -1,7 +1,7 @@
 # Search screen (batch C): kind chips with counts, results grouped by kind with "All N", filters that work
 # with no words, the address keeping the search, accent-insensitive highlighting, and close matches.
 # Phone size, en + ja.  python3 tools/search_check.py
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -29,7 +29,7 @@ def run(b, rpc, hsh, lang='en'):
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('.searchpage', timeout=8000); pg.wait_for_timeout(500)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('.searchpage', timeout=8000); pg.wait_for_timeout(500)
     return ctx, pg, pe
 calls = lambda pg: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'search_v2']
 with sync_playwright() as p:

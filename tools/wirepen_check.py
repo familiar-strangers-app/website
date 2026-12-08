@@ -5,7 +5,7 @@
 #    a track with its streaming and download slots, the raw-email button calling wire-admin
 #  - someone who isn't an admin is sent away
 # python3 tools/wirepen_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -51,7 +51,7 @@ def open_page(b, mock, hsh):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(500)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(500)
     return ctx, pg, pe, dialogs
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 with sync_playwright() as p:

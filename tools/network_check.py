@@ -1,5 +1,5 @@
 # Contacts › Web (was the Network page; #/network still lands there), introductions, business network and follower map, event RSVP chart
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, datetime
 stub = open('tools/stub-supabase.js').read()
@@ -33,7 +33,7 @@ with sync_playwright() as p:
         ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         for u in ('https://fonts.googleapis.com/**','https://unpkg.com/**','https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto('http://localhost:8791/app/#/network'); pg.wait_for_selector('svg.web .nd')
+        pg.goto(BASE + '/app/#/network'); pg.wait_for_selector('svg.web .nd')
         n, ln, tl = pg.locator('svg.web .nd').count(), pg.locator('svg.web .ln').count(), pg.locator('.timeline .tl-item').count()
         # the web shows your contacts (Sam, Ana) around you; Lee only came up in an introduction, so he's in the trail, not a dot
         print(w, 'web nodes:', n, '| lines:', ln, '| intro trail:', tl, '| landed on:', pg.evaluate('location.hash'))
@@ -44,21 +44,21 @@ with sync_playwright() as p:
         pg.locator('.newpanel textarea').fill('Meet!'); pg.locator('.newpanel form button').click(); pg.wait_for_function("(window.__rpcs || []).some(r => r.fn === 'introduce')")
         calls = [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'introduce'] if pg.evaluate('!!window.__rpcs') else None
         print(w, 'introduce rpc:', calls)
-        pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
+        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
         txt = pg.locator('main').inner_text()
         print(w, 'member page intro lines:', 'you introduced them to Ana Ko' in txt, 'they introduced you to Lee Park' in txt)
         if 'you introduced them to Ana Ko' not in txt: fails.append('member intro')
-        pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_selector('main :text("introduced you to")')
+        pg.goto(BASE + '/app/#/contacts'); pg.wait_for_selector('main :text("introduced you to")')
         txt = pg.locator('main').inner_text()
         print(w, 'contacts intros for you:', 'Introductions for you' in txt, 'Sam Rivera introduced you to' in txt)
         if 'Sam Rivera introduced you to' not in txt: fails.append('contacts intros')
-        pg.goto('http://localhost:8791/app/#/b/familiarstrangers'); pg.wait_for_selector('a[href="#/b/familiarstrangers/network"]')
+        pg.goto(BASE + '/app/#/b/familiarstrangers'); pg.wait_for_selector('a[href="#/b/familiarstrangers/network"]')
         print(w, 'business Network button:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
-        pg.goto('http://localhost:8791/app/#/b/familiarstrangers/network'); pg.wait_for_selector('svg.web .nd')
+        pg.goto(BASE + '/app/#/b/familiarstrangers/network'); pg.wait_for_selector('svg.web .nd')
         print(w, 'business web nodes:', pg.locator('svg.web .nd').count(), '| cities listed:', pg.locator('.citylist li').count())
         if pg.locator('svg.web .nd').count() != 4: fails.append('biz net')
         pg.screenshot(path=f'/tmp/k/bnet_{w}.png', full_page=True)
-        pg.goto('http://localhost:8791/app/#/event/e1'); pg.wait_for_selector('svg.rsvpchart')
+        pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_selector('svg.rsvpchart')
         print(w, 'rsvp chart:', pg.locator('svg.rsvpchart').count(), '|', pg.locator('.insights').inner_text()[:120].replace('\n',' / ') if pg.locator('.insights').count() else '')
         if pg.locator('svg.rsvpchart').count() != 1: fails.append('chart')
         pg.screenshot(path=f'/tmp/k/ins_{w}.png', full_page=True)
@@ -67,7 +67,7 @@ with sync_playwright() as p:
         rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'groups':[]} for c in crowd]
         ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'groups':[]}}
         pg.evaluate('n => { window.__MOCK.rpc.my_contacts_table = n; }', ctab)
-        pg.goto('http://localhost:8791/app/#/contacts/web'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
+        pg.goto(BASE + '/app/#/contacts/web'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
         over = pg.evaluate('''() => { const r = [...document.querySelectorAll('svg.web .nd')].map(g => { const b = g.querySelector('.lbl').getBBox(), m = g.transform.baseVal.consolidate().matrix; return {x: b.x + m.e, y: b.y + m.f, w: b.width, h: b.height}; });
           let n = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], c = r[j];
             if (a.x < c.x + c.w - 1 && c.x < a.x + a.w - 1 && a.y < c.y + c.h - 1 && c.y < a.y + a.h - 1) n++; } return [r.length, n]; }''')

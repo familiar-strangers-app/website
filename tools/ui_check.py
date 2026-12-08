@@ -1,4 +1,4 @@
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json,sys
 stub_sb=open('tools/stub-supabase.js').read()
@@ -27,7 +27,7 @@ with sync_playwright() as p:
     pg=ctx.new_page(); errs=[]; pg.on('pageerror',lambda e: errs.append(str(e)))
     pg.on('dialog', lambda d: d.accept())
     for hsh in ['#/profile/edit','#/profile','#/card','#/b/disco/card','#/event/'+ev['id']+'/card','#/m/sam','#/following','#/search/modular','#/event/'+ev['id'],'#/series/s1','#/b/disco','#/b/disco/new-event','#/contacts','#/events']:
-        pg.goto('http://localhost:8791/app/'+hsh); pg.wait_for_timeout(900)
+        pg.goto(BASE + '/app/'+hsh); pg.wait_for_timeout(900)
         h1=pg.locator('main h1').first.inner_text() if pg.locator('main h1').count() else '-'
         on=pg.locator('.nav-item.on').inner_text() if pg.locator('.nav-item.on').count() else ''
         print(hsh,'|',h1,'|',on.strip())
@@ -37,7 +37,7 @@ with sync_playwright() as p:
         if pg.locator('.side-close').is_visible(): errs.append('menu close button shows on desktop')
         if pg.evaluate("parseFloat(getComputedStyle(document.querySelector('.side-search input')).paddingLeft)") < 28: errs.append('menu search icon sits on the text')
     # write a conversation with a mention on Sam's page
-    pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(800)
     pg.get_by_text('Add a note').click(); pg.wait_for_timeout(300)
     ed=pg.locator('.editor'); ed.click()
     pg.keyboard.type('Chatted with @DIS'); pg.wait_for_timeout(500)
@@ -49,17 +49,17 @@ with sync_playwright() as p:
     pg.locator('.convform button.btn', has_text='Save').click(); pg.wait_for_timeout(600)
     print(json.dumps([w for w in pg.evaluate('window.__writes') if w['table'].startswith('conv')], indent=0)[:900])
     # a business page is a static profile: no event list, a link out to its events, and how you're linked
-    pg.goto('http://localhost:8791/app/#/b/disco'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/b/disco'); pg.wait_for_timeout(900)
     bt = pg.locator('main').inner_text()
     if 'Thursday club' in bt: errs.append('business page still lists events')
     if 'You follow them' not in bt or "You're an admin here" not in bt: errs.append('how you are linked missing: ' + bt[-200:])
     if pg.locator('main a[href="#/b/disco/new-event"]').count(): errs.append('business page still has its own Post an event')
     if pg.locator('main a[href="#/events/by/disco"]').count() != 1: errs.append('no link to the business events')
-    pg.goto('http://localhost:8791/app/#/events/by/disco'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/events/by/disco'); pg.wait_for_timeout(900)
     et = pg.locator('main').inner_text()
     if 'Events from DISCO' not in et or ('Thursday club' not in et and 'past event' not in et): errs.append('events from a business: ' + et[:160])
     # adding a non-member with a note: the note becomes their first dated note, pinned as the main one
-    pg.goto('http://localhost:8791/app/#/person/new'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/person/new'); pg.wait_for_timeout(800)
     pg.locator('label.f', has_text='Name').locator('input').fill('Ria Moana')
     pg.locator('main textarea').fill('Runs the Loop sessions')
     pg.locator('main form button.btn:not(.small)', has_text='Save').click(); pg.wait_for_timeout(900)
@@ -73,7 +73,7 @@ with sync_playwright() as p:
         errs.append('first note not saved as a pinned note: %r %r %r' % (cv, lk, pn))
     if pg.locator('main .conv.pinnednote').count() != 1: errs.append('new contact page has no pinned note')
     if pg.locator('label.f', has_text='Note').count(): errs.append('edit page still has the old notes box')
-    pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(800)
     # the old single notes box is gone; every note is dated, and one can be pinned as the main note
     if pg.locator('main textarea[aria-label="Note"]').count(): errs.append('old notes box still on the contact page')
     older = pg.locator('.conv', has_text='modular synths')

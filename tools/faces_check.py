@@ -1,5 +1,5 @@
 # Work emails and card faces: switch faces, QR link carries the face, add a work email with a new business
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -16,14 +16,14 @@ with sync_playwright() as p:
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(c,u){window.__qr=u}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(900)
     print('faces:', pg.locator('.face').all_inner_texts())
     pg.locator('.face', has_text='Koze').click(); pg.wait_for_timeout(500)
     qr = pg.evaluate('window.__qr') or ''
     print('qr has work card code:', 'k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr, '| shows:', pg.locator('main .typed').first.inner_text())
     if not ('k=00000000-0000-4000-8000-000000000100' in qr and '&t=' in qr): errs.append('work card QR missing its own code or tag: ' + qr)
     pg.screenshot(path='/tmp/k/f_card.png', full_page=True)
-    pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
     pg.get_by_text('Add a work email').click(); pg.wait_for_timeout(200)
     rows = pg.locator('.workrow'); last = rows.last
     last.locator('input[type=email]').fill('tim@familiarstrangers.org')
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1200)
     w = [x for x in pg.evaluate('window.__writes || []') if x['table'] in ('businesses', 'work_emails')]
     print('writes:', [(x['table'], x['op']) for x in w])
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
     pg.screenshot(path='/tmp/k/f_profile.png', full_page=True)
     print('errors:', errs)
     b.close()

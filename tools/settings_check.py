@@ -1,7 +1,7 @@
 # Per-card codes, share tags and the Settings page.
 # Each share (show, copy, send, saved QR, print) gets its own tag; Settings makes new codes per card,
 # moves privacy out of Edit profile, changes the sign-in email, and hides or deletes the account.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, re, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -37,7 +37,7 @@ with sync_playwright() as p:
     # 1. show-my-card QR (moved off the profile): personal card's own code plus a tag, recorded as a show
     c, pg = ctx_for(mock())
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1200)
     qr = pg.evaluate('window.__qr') or ''
     check('profile QR uses the personal card code with a tag', 'k=' + PERSONAL in qr and tag_of(qr) and 'f=' not in qr, qr)
     shares = rpcs(pg, 'record_share')
@@ -48,14 +48,14 @@ with sync_playwright() as p:
     m2 = mock(); m2['tables']['profile_private'] = [{'id':'u1','channels':{},'card_shows':{'email': True}}]
     c, pg = ctx_for(m2)
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1200)
     check('personal email shows on the card once switched on', 'tim@example.com' in pg.locator('.showcard').inner_text(), pg.locator('.showcard').inner_text())
 
     # 2. show view: fresh tag each open; copy, send, save QR and print each get their own
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
     q1 = pg.evaluate('window.__qr'); t1 = tag_of(q1)
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(600)
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(600)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(1000)
     t2 = tag_of(pg.evaluate('window.__qr'))
     check('show view gets a fresh tag each time it opens', t1 and t2 and t1 != t2, (t1, t2))
     pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(400)
@@ -76,7 +76,7 @@ with sync_playwright() as p:
 
     # 3. edit profile: no new-code button, no privacy switches, and saving doesn't touch them
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     check('Make a new code is gone from Edit profile', 'Make a new code' not in txt)
     check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt)
@@ -87,17 +87,17 @@ with sync_playwright() as p:
 
     # 4. settings
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
     if size < 800: pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
     pg.locator('.side-foot a[href="#/settings"]').click(); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     check('settings opens from the side menu', 'card links' in txt.lower() and 'tim@example.com' in pg.locator('main input[type=email]').input_value(), txt[:120])
     # privacy switches now live on the profile, under Who sees what
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1000)
     pg.locator('label.switchrow', has_text='Contacts can pass my card on').click(); pg.wait_for_timeout(500)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
     check('pass-on switch saves on its own', upd == [{'pass_on': True}], upd)
-    pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1000)
     # card links: nothing picked, then just the work card
     pg.get_by_role('button', name='Make new codes').click(); pg.wait_for_timeout(200)
     check('asks to pick a card', 'Pick at least one card' in pg.locator('main').inner_text())
@@ -132,7 +132,7 @@ with sync_playwright() as p:
 
     # 5. delete now
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(900)
     pg.get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(500)
     pg.locator('input[name=how][value=now]').check()
     pg.locator('.confirmbox').get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(700)
@@ -141,13 +141,13 @@ with sync_playwright() as p:
 
     # 6. signing in to a hidden account lands on the hidden screen, whatever the link
     c, pg = ctx_for(mock(me={'deleting_at': '2026-12-01T00:00:00Z'}))
-    pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(900)
     check('hidden account sees only the hidden screen', 'Your account is hidden' in pg.locator('main').inner_text())
     c.close()
 
     # 7. card page: opens with the tag; signing in to add keeps the tag
     c, pg = ctx_for(mock(session=None, rpc={'public_card': {'handle':'timbern','first_name':'Tim','last_name':'Bern','channels':{}}}))
-    pg.goto(f'http://localhost:8791/app/card.html?h=timbern&k={PERSONAL}&t=abc12345xy'); pg.wait_for_timeout(1500)
+    pg.goto(f'{BASE}/app/card.html?h=timbern&k={PERSONAL}&t=abc12345xy'); pg.wait_for_timeout(1500)
     oc = rpcs(pg, 'open_card')
     check('card page opens with open_card and the tag', oc and oc[0]['p_tag'] == 'abc12345xy' and oc[0]['p_token'] == PERSONAL, oc)
     pg.get_by_role('button', name=re.compile('Sign in to add')).click(); pg.wait_for_timeout(500)
@@ -155,12 +155,12 @@ with sync_playwright() as p:
     check('pending scan keeps the tag', pend and pend.get('t') == 'abc12345xy', pend)
     c.close()
     c, pg = ctx_for(mock(session=None, rpc={'public_card': {'handle':'timbern','first_name':'Tim','channels':{}}}))
-    pg.goto(f'http://localhost:8791/app/card.html?h=timbern&k={PERSONAL}&t=BAD!'); pg.wait_for_timeout(1200)
+    pg.goto(f'{BASE}/app/card.html?h=timbern&k={PERSONAL}&t=BAD!'); pg.wait_for_timeout(1200)
     check('a bad tag is dropped, the card still opens', (rpcs(pg, 'open_card') or [{}])[0].get('p_tag') is None and 'Tim' in pg.locator('main').inner_text())
     c.close()
     c, pg = ctx_for(mock(me={'id':'u2','handle':'sam'}, session={'user':{'id':'u2'}}))
     pg.add_init_script("localStorage.setItem('fs_pending_card', JSON.stringify({h:'timbern',k:'%s',f:null,t:'abc12345xy'}))" % PERSONAL)
-    pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/'); pg.wait_for_timeout(1500)
     cb = rpcs(pg, 'connect_by_card')
     check('connecting after sign-in passes the tag', cb and cb[0].get('p_tag') == 'abc12345xy', cb)
     c.close()
@@ -168,7 +168,7 @@ with sync_playwright() as p:
     # 8. Japanese and Spanish: settings renders with no missing words
     for lang, word in (('ja', '設定'), ('es-419', 'Ajustes')):
         c, pg = ctx_for(mock(me={'locale': lang}), lang)
-        pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1200)
+        pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
         txt = pg.locator('main').inner_text()
         check(f'settings in {lang}', word in txt and 'settings.' not in txt, txt[:100])
         wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')

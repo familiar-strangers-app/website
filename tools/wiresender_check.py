@@ -15,7 +15,7 @@
 #    page, "This isn't us" works without an account; signed in it goes straight to the claim page, which says who's
 #    signed in, and "Not you?" signs out and opens the signed-out page for the same link; a dead link says so
 # python3 tools/wiresender_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy, os
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -65,7 +65,7 @@ def open_page(b, mock, path, dl=False):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
-    pg.goto('http://localhost:8791/app/' + path); pg.wait_for_selector('main section, main article', timeout=8000); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main section, main article', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe, dialogs
 rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
@@ -230,7 +230,7 @@ with sync_playwright() as p:
     href = pg.locator('main a', has_text='Create your profile').get_attribute('href')
     check('Create your profile carries the sender and promo', href == f'../join.html?ws={S1}&wp={P1}', href)
     errs.extend(pe)
-    pg.goto(f'http://localhost:8791/join.html?ws={S1}&wp={P1}'); pg.wait_for_timeout(500)
+    pg.goto(f'{BASE}/join.html?ws={S1}&wp={P1}'); pg.wait_for_timeout(500)
     touch = pg.evaluate("JSON.parse(localStorage.getItem('fs_first_touch') || 'null')") or {}
     check('the join form remembers the News wire', touch.get('wire_sender') == S1 and touch.get('wire_promo') == P1, touch)
     ctx.close()
