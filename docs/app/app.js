@@ -2179,14 +2179,15 @@ async function myTeamBusinesses() {
 // events (a team member who is admin of none is told so, with no detour); anyone on the team may write a promo.
 // If your businesses can't be checked it says so with Try again, never that you have none.
 // The way back (the detour) is remembered like the return after sign-in, under its own key, so a reload part way
-// through keeps it: { kind, who, at }. It's used once, dropped when you leave the businesses area without making one,
+// through keeps it: { kind, who, at }. It lives in sessionStorage, so it belongs to this tab and goes with it: another
+// tab neither clears it nor uses it. It's used once, dropped when you leave the businesses area without making one,
 // and ignored if it's over an hour old or someone else's, so it never takes over a later, unrelated business.
 const DETOUR = 'fs_after_biz', DETOUR_AGE = 3600e3;
-const dropDetour = () => { try { localStorage.removeItem(DETOUR); } catch (e) {} };
+const dropDetour = () => { try { sessionStorage.removeItem(DETOUR); } catch (e) {} };
 function peekDetour() {
-  let d = null; try { d = JSON.parse(localStorage.getItem(DETOUR) || 'null'); } catch (e) {}
-  if (!d) return null;
-  if (!me || d.who !== me.id || !['event', 'promo'].includes(d.kind) || !(Date.now() - d.at < DETOUR_AGE)) { dropDetour(); return null; }
+  let d = null; try { d = JSON.parse(sessionStorage.getItem(DETOUR) || 'null'); } catch (e) { d = false; }   // malformed: dropped
+  if (d === null) return null;
+  if (!d || typeof d !== 'object' || !me || d.who !== me.id || !['event', 'promo'].includes(d.kind) || !(Date.now() - d.at < DETOUR_AGE)) { dropDetour(); return null; }
   return d;
 }
 // Where a business you just made sends you: the form the detour was for, else its dashboard
@@ -2196,7 +2197,8 @@ async function afterNewBusiness(handle) {
   if (d && d.kind === 'promo') {
     track('biz_detour_done', 'promo');
     const { data: nb } = await readTwice(() => sb.from('businesses').select('id,handle').eq('handle', handle).maybeSingle());
-    if (nb && nb.id && await startPromo(nb)) return;
+    if (nb && nb.id && await startPromo(nb)) return;   // startPromo says so itself when the draft can't be made
+    if (!(nb && nb.id)) flash(t('common.error'), 'bad');
     location.hash = '#/b/' + handle + '/promos'; return;   // New promo is there
   }
   location.hash = '#/b/' + handle + '/manage';
@@ -2238,7 +2240,7 @@ async function startForBusiness(kind) {
   }
   const ok = await appDialog({ title, body: say(t(isEvent ? 'events.no_biz' : 'wedit.no_biz')), ok: t('nav.add_business'), cls: 'startbiz startnone' });
   if (!ok) return;
-  try { localStorage.setItem(DETOUR, JSON.stringify({ kind, who: me.id, at: Date.now() })); } catch (e) {}
+  try { sessionStorage.setItem(DETOUR, JSON.stringify({ kind, who: me.id, at: Date.now() })); } catch (e) {}
   track('biz_detour', kind);
   location.hash = ADD_BIZ;
 }
@@ -4465,7 +4467,7 @@ async function deleteAccountNow(btn) {
   const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
   if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
   flash(t('settings.deleted'));
-  try { ['fs_face', 'fs_pending_card', 'fs_return', DETOUR].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { ['fs_face', 'fs_pending_card', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropDetour(); } catch (e) {}
   await sb.auth.signOut();
 }
 
@@ -4562,8 +4564,8 @@ async function render() {
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
-  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();
-  if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)   // My businesses in the menu, never blocking the page
+  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
+  if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)
   if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
     if (arg === 'group') return groupPageView(sub);
     // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the
