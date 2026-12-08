@@ -60,7 +60,9 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
     const priv = Object.fromEntries((T.profile_private || []).map(p => [p.id, p]));
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.owner === uid && !g.business_id).map(g => [g.id, g]));
+    // your personal groups, and the groups of businesses you're on the team of (ticket 09 brings these to the database)
+    const teamOf = new Set((T.business_members || []).filter(m => m.profile_id === uid).map(m => m.business_id));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? teamOf.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
     const groupsOf = id => (T.group_members || []).filter(m => (m.profile_id === id || m.offline_id === id) && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
       ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }

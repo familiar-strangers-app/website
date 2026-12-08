@@ -22,13 +22,15 @@ me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern',
 SAM = {'id': U(2), 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 'city': 'LA', 'roles': 'Radio'}
 ANA = {'id': U(31), 'handle': 'ana', 'first_name': 'Ana', 'last_name': 'Ko', 'city': 'Bonn', 'roles': 'Agent'}
 OLGA = {'id': U(41), 'owner': 'u1', 'name': 'Olga Petrova', 'company': 'Radio Sur', 'roles': 'Host', 'email': 'olga@example.com', 'created_at': '2026-11-01T00:00:00Z'}
+EV = {'id': U(80), 'host_id': 'u1', 'business_id': None, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland', 'translations': {}, 'cancelled': False}
+lastflash = lambda pg: (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
 def mock(biz=True, moderator=True):
     T = {'profiles': [me, SAM, ANA], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None, 'parent_id': None}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'team'}] if biz else [],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': SAM['id'], 'status': 'accepted', 'created_at': '2026-10-01T00:00:00Z', 'accepted_at': '2026-10-01T00:00:00Z'},
                          {'id': 'c2', 'requester': 'u1', 'addressee': ANA['id'], 'status': 'accepted', 'created_at': '2026-10-02T00:00:00Z', 'accepted_at': '2026-10-02T00:00:00Z'}],
-         'offline_contacts': [OLGA], 'events': [], 'event_organizers': [], 'rsvps': [], 'group_members': [],
+         'offline_contacts': [OLGA], 'events': [EV], 'event_organizers': [], 'rsvps': [], 'group_members': [],
          'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'}]
                    + ([{'id': G3, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}] if biz else [])}
     boards = [{'id': BD, 'slug': 'sync-abc', 'name': 'Sync rights', 'role': 'moderator', 'members': 4, 'visibility': 'private', 'tags': []}] if moderator else \
@@ -108,13 +110,23 @@ with sync_playwright() as p:
     if not PHONE: check('Groups column shows the group straight away', groups_of(pg, SAM['id']) == ['Showcase regulars'], groups_of(pg, SAM['id']))
     check('selection cleared after adding', not bar.is_visible())
 
-    # 3. Adding to a business group: the flash carries the team line too
+    # 3. Adding to a business group (the picker showed the team line); the Groups column shows it
     tick(pg, ANA['id'])
     bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
     pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
     pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
     check('adds to the business group', rpcs(pg, 'group_add')[-1] == {'p_group': G3, 'p_ids': [ANA['id']]}, rpcs(pg, 'group_add'))
-    check('and says the team will see them', 'Added 1 to Northside VIPs. The team at Northside Records will see these people in this group.' in pg.locator('body').inner_text())
+    check('says it was added', lastflash(pg) == 'Added 1 to Northside VIPs.', lastflash(pg))
+    if not PHONE: check('Groups column shows the business group without a reload', groups_of(pg, ANA['id']) == ['Northside VIPs'], groups_of(pg, ANA['id']))
+    # someone not on the app in the selection: a business's group can't take them, and the message says so
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('not on the app: only the member goes into the business group', pg.evaluate("window.__MOCK.tables.group_members.filter(m => m.group_id === '%s').length" % G3) == 2
+          and pg.evaluate("window.__MOCK.tables.group_members.some(m => m.offline_id)") is False)
+    check('says how many went in and why the rest didn\'t', lastflash(pg) == 'Added 1 to Northside VIPs. People not on the app can’t be added to a business’s group.', lastflash(pg))
+    if not PHONE: check('Olga shows no business group', groups_of(pg, OLGA['id']) == [], groups_of(pg, OLGA['id']))
 
     # 4. New group: name, then owner (ticket 06's dialog), then the people go in; the Groups count goes up
     c0 = gcount(pg)
@@ -134,7 +146,29 @@ with sync_playwright() as p:
     new_id = (pg.evaluate("(window.__MOCK.tables.groups || []).find(g => g.name === 'Studio crew') || {}") or {}).get('id')
     check('then adds the people to it', new_id and rpcs(pg, 'group_add')[-1] == {'p_group': new_id, 'p_ids': [ANA['id']]}, rpcs(pg, 'group_add'))
     check('Groups count goes up', c0 == 'Groups 2' and gcount(pg) == 'Groups 3', (c0, gcount(pg)))
-    if not PHONE: check('Groups column shows the new group', groups_of(pg, ANA['id']) == ['Studio crew'], groups_of(pg, ANA['id']))
+    if not PHONE: check('Groups column shows the new group', 'Studio crew' in groups_of(pg, ANA['id']), groups_of(pg, ANA['id']))
+    # New group for a business: before anyone goes in, a step says the team will see them
+    def new_biz_group(name):
+        bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+        pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
+        ng = pg.locator('dialog.newgroup[open]'); ng.wait_for()
+        ng.locator('input[type="text"]').fill(name); ng.locator('button[type="submit"]').click(); pg.wait_for_timeout(300)
+        ng.locator('.owneropt', has_text='Northside Records').click(); ng.locator('button[type="submit"]').click()
+        pg.wait_for_selector('dialog.teamsees[open]', timeout=3000)
+        return pg.locator('dialog.teamsees[open]')
+    k = len(rpcs(pg, 'group_add'))
+    tick(pg, SAM['id'])
+    ts = new_biz_group('Northside crew')
+    check('a new business group: "The team at Northside Records will see these people in this group." before adding',
+          'The team at Northside Records will see these people in this group.' in ts.inner_text() and len(rpcs(pg, 'group_add')) == k, ts.inner_text())
+    ts.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(400)
+    check('cancel there: the group is made but empty, said plainly, selection kept',
+          rpcs(pg, 'group_save')[-1]['p_name'] == 'Northside crew' and len(rpcs(pg, 'group_add')) == k
+          and lastflash(pg) == 'Made Northside crew. Nobody was added to it.' and '1 selected' in bar.inner_text(), lastflash(pg))
+    ts = new_biz_group('Northside crew 2')
+    ts.locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    nid = (pg.evaluate("(window.__MOCK.tables.groups || []).find(g => g.name === 'Northside crew 2') || {}") or {}).get('id')
+    check('Add there: the people go in', nid and rpcs(pg, 'group_add')[-1] == {'p_group': nid, 'p_ids': [SAM['id']]}, rpcs(pg, 'group_add')[-1:])
     # New group, then cancel the name: nobody added, selection kept
     k = len(rpcs(pg, 'group_add'))
     tick(pg, SAM['id'])
@@ -142,6 +176,13 @@ with sync_playwright() as p:
     pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
     pg.wait_for_selector('dialog.newgroup[open]'); pg.locator('dialog.newgroup[open] button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('cancelling the new group adds nobody and keeps the selection', len(rpcs(pg, 'group_add')) == k and '1 selected' in bar.inner_text())
+
+    # Invite to an event, cancelled: the selection stays and focus comes back
+    tick(pg, SAM['id'])
+    bar.locator('[data-bulk="invite"]').click(); pg.wait_for_selector('dialog.chooser[open] select')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('cancelling Invite to an event keeps the selection', rpcs(pg, 'invite_to_event') == [] and '1 selected' in bar.inner_text()
+          and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'invite')
 
     # 5. Invite to a board: pick the board, send; everyone invited has to accept
     bar.locator('[data-bulk="board"]').click(); pg.wait_for_selector('dialog.pickboard[open] .owneropt', timeout=4000)
