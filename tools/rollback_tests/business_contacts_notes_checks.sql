@@ -298,6 +298,13 @@
   if (select count(*) from public.business_contacts c where c.business_id = b1 and c.member_id = u_con) = 1
      and not exists (select 1 from public.business_contacts c where c.offline_id = o_pia)
   then ok := ok + 1; else problems := problems || 'a personal group made business contacts'::text; end if;
+  -- the personal-group check (now only on writes to group_id or offline_id) still refuses a contact in a business group
+  begin insert into public.group_members (group_id, offline_id, added_by) values (g_b, o_olive, u_tm);
+    problems := problems || 'a contact not on the app went in a business group directly (group_members_offline_check)'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin update public.group_members set group_id = g_b where group_id = g_p and offline_id = o_pia;
+    problems := problems || 'a contact not on the app was moved into a business group (group_members_offline_check)'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
 
   -- 11. business notes: Tom writes, Ada reads with his name; wrong person, empty or too long refused
   perform set_config('request.jwt.claims', cl_tm, true);

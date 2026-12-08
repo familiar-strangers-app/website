@@ -34,6 +34,11 @@
 --   * leave_business_groups (the member removing themselves): also marks their stored row removed by themselves and
 --     deletes the business's notes about them.
 --   * group_remove / group_drop: unchanged. Taking someone out of a group (or deleting it) leaves them a business contact.
+--   * Fix found on the way (account deletion): group_members_offline_check (groups_all_kinds.sql) fired on every update,
+--     so deleting an account whose personal group held one of their own contacts not on the app failed: the cascade sets
+--     group_members.added_by to null after the group or the contact is already gone, and the check then raised 'only your
+--     own contacts, in your own groups'. The trigger now fires only when group_id or offline_id is written. The rule it
+--     enforces is unchanged.
 --
 -- Who counts as a guest: a member who RSVPed going or maybe, or was checked in, at one of the business's events that
 -- wasn't cancelled. RSVPs are read the way the event page already reads them: a public RSVP always, an anonymous one
@@ -578,6 +583,12 @@ begin
   delete from public.business_notes where id = p_note;
   return true;
 end $$;
+
+-- 8b. Account deletion: the personal-group check runs only when the group or the contact is written, so the cascade's
+--     "added_by set null" on a row whose group or contact is already being deleted no longer fails the deletion
+drop trigger group_members_offline_check on public.group_members;
+create trigger group_members_offline_check before insert or update of group_id, offline_id on public.group_members
+  for each row execute function private.group_members_offline_check();
 
 -- 9. Grants: members only for the functions they call; the helpers closed
 revoke all on function public.business_contacts_table(uuid, text, jsonb, text, text, int, int) from public, anon;
