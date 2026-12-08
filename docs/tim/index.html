@@ -22,11 +22,13 @@
 .bw .tim .prices li{border-top:2px solid #111111;padding:10px 0}
 .bw .tim .prices li:last-child{border-bottom:2px solid #111111}
 .bw .tim .read{max-width:720px}
-.bw .tim .top{display:flex;gap:40px;align-items:center}
+.bw .tim .top{display:flex;gap:40px;align-items:center;padding:48px 40px}
 .bw .tim .top .me{flex:0 0 280px;width:280px;height:auto;border:2px solid #111111;display:block;order:2}
 .bw .tim .next{display:flex;gap:28px;align-items:flex-start}
 .bw .tim .next img{flex:0 0 200px;width:200px;height:auto;border:2px solid #111111;display:block}
 @media (max-width:800px){.bw .tim .top{flex-direction:column;align-items:flex-start;gap:24px}.bw .tim .top .me{flex:none;width:160px;order:0}.bw .tim .next{flex-direction:column}.bw .tim .next img{flex:none;width:100%;max-width:260px}}
+@media (max-width:640px){.bw .tim .top{padding:32px 20px}.bw .tim .btn{padding:12px 14px}.bw .timhead .brand{font-size:11px;padding:7px 10px;letter-spacing:.1em;white-space:nowrap}.bw .timhead .btn{padding:7px 10px!important;font-size:12px!important}}
+@media (max-width:340px){.bw .timhead{flex-wrap:wrap}}
 </style>
 <script src="../track.js"></script>
 </head>
@@ -36,14 +38,14 @@
 <!-- Booking: every a[data-book="intro"] opens Tim's Google Calendar booking page for the free 30-minute call.
      Every a[data-book="mentoring"] opens an email to him; the 2-hour session is booked by email. -->
 
-<header style="max-width: 1100px; margin: 0 auto; padding: 24px 32px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center">
+<header class="timhead" style="max-width: 1100px; margin: 0 auto; padding: 24px 32px; display: flex; gap: 14px; justify-content: space-between; align-items: center">
 <a href="../" class="brand">Familiar Strangers</a>
-<a href="https://calendar.app.google/n2KaV16V1zVeLG5w5" target="_blank" rel="noopener" data-book="intro" class="btn" style="padding: 8px 14px; font-size: 13px">Book a free call</a>
+<a href="https://calendar.app.google/n2KaV16V1zVeLG5w5" target="_blank" rel="noopener" data-book="intro" class="btn" style="padding: 8px 14px; font-size: 13px; white-space: nowrap">Book a free call</a>
 </header>
 
 <main class="tim">
 <section class="hero" style="max-width: 1100px; margin: 0 auto; padding: 32px 32px 40px">
-<div class="box top" style="padding: 48px 40px">
+<div class="box top">
 <img class="me" src="../assets/tim-bern.jpg" alt="Tim Bern" width="900" height="1008">
 <div>
 <p class="tag">Work with Tim Bern</p>
@@ -129,7 +131,7 @@
 <img src="../assets/tim-at-familiar-strangers.jpg" alt="Tim at a Familiar Strangers event" width="900" height="1022" loading="lazy">
 <div>
 <p class="tag">What's next</p>
-<p style="margin-top: 0">Two things. This is how I work with companies now. Alongside it I'm building <a href="../">Familiar Strangers</a>, the music industry community I started in New Zealand in 2010, and taking it to more cities. More to come on that.</p>
+<p style="margin-top: 0">Alongside my consultancy, I'm building <a href="../">Familiar Strangers</a>, the music industry community I started in New Zealand in 2010, and taking it to more cities. More to come on that.</p>
 </div>
 </div>
 
