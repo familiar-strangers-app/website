@@ -15,8 +15,13 @@ function q(table) {
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
-      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)]; return api; },
-    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del); return api; },
+      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
+      // like the database's trigger: whoever makes a business is its admin
+      if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
+      return api; },
+    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
+      if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
+      return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err }).then(res, rej);
       return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }

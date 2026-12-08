@@ -24,12 +24,14 @@ me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern',
       'searchable': True, 'card_photo': False, 'pass_on': False, 'deleting_at': None, 'avatar_path': None}
 WHAT = 'A business is anything you do under a name: a label, a band, a venue, a night, a project.'
 def biz(i, name, handle): return {'id': i, 'name': name, 'handle': handle, 'city': 'Auckland', 'logo_path': None, 'parent_id': None, 'links': [], 'description': 'We put out records.'}
-def mock(role='admin', extra=0):
+OFFICE = U(95)
+def mock(role='admin', extra=0, offices=False, app_admin=False):
     bs = [biz(BIZ, 'Northside Records', 'northside')] + [biz(x, n, hd) for x, n, hd in [(B2, 'Apple Club', 'appleclub'), (B3, 'Blue Room', 'blueroom'), (B4, 'Coda Nights', 'coda'), (B5, 'Delta Sound', 'delta')][:extra]]
+    office = [dict(biz(OFFICE, 'Northside Tokyo', 'northside_tokyo'), parent_id=BIZ, city='Tokyo')] if offices else []
     members = ([{'business_id': BIZ, 'profile_id': 'u1', 'role': role}] if role else []) + [{'business_id': BIZ, 'profile_id': SAM['id'], 'role': 'team', 'title': 'A&R'}] \
         + [{'business_id': x['id'], 'profile_id': 'u1', 'role': 'team'} for x in bs[1:]]
     T = {'profiles': [me, SAM], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
-         'businesses': bs, 'business_members': members, 'business_follows': [],
+         'businesses': bs + office, 'business_members': members, 'business_follows': [],
          'events': [{'id': U(80), 'host_id': 'u1', 'business_id': BIZ, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland',
                      'translations': {}, 'cancelled': False, 'series_id': None, 'venue': 'The Bar', 'city': 'Auckland', 'poster_path': None}],
          'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
@@ -38,7 +40,7 @@ def mock(role='admin', extra=0):
                     {'id': G3, 'owner': None, 'business_id': B2, 'name': 'Apple regulars'}],
          'group_members': []}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
-            'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12, 'business_boards': [],
+            'rpc': {'am_i_admin': False, 'admin_status': {'listed': True, 'unlocked': True, 'staff': True, 'backoffice': False} if app_admin else None, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []},
                     'business_inbox_page': {'counts': {'open': 2, 'done': 0, 'all': 2}, 'total': 0, 'kinds': {}, 'rows': []},
                     'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
@@ -87,10 +89,12 @@ with sync_playwright() as p:
     check('it opens the make-a-business form', form.is_visible() and form.locator('input').first.evaluate('e => e === document.activeElement'), hsh(pg))
     check('the form says what counts as a business', WHAT in form.inner_text(), form.inner_text()[:300])
     form.locator('input').nth(0).fill('The Midnight Band'); form.locator('input').nth(1).fill('midnightband')
-    form.locator('button.btn').click(); pg.wait_for_timeout(1200)
+    form.locator('button.btn').dblclick(); pg.wait_for_timeout(1500)
     made = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'businesses' and w['op'] == 'insert']
-    check('making one saves it', len(made) == 1 and made[0].get('name') == 'The Midnight Band' and made[0].get('created_by') == 'u1', made)
-    check('and goes to its dashboard', hsh(pg).startswith('#/b/midnightband'), hsh(pg))
+    check('making one saves it, once', len(made) == 1 and made[0].get('name') == 'The Midnight Band' and made[0].get('created_by') == 'u1', made)
+    check('and goes to its dashboard', hsh(pg) == '#/b/midnightband/manage' and dash(pg).count() == 1, hsh(pg))
+    menu(pg)
+    check('the new business is in the menu without a reload', bizlinks(pg) == ['The Midnight Band'] and side(pg).locator('a.navbiz-add').count() == 0, bizlinks(pg))
     ctx.close()
 
     # 2. The lookup fails: neither a wrong list nor "+ Add a business"; a plain line and Try again
@@ -104,6 +108,27 @@ with sync_playwright() as p:
     pg.evaluate('window.__tableFail = {}')
     fl.locator('button', has_text='Try again').click(); pg.wait_for_timeout(800)
     check('Try again shows your businesses', bizlinks(pg) == ['Northside Records'] and side(pg).locator('.navbiz-failed').count() == 0, bizlinks(pg))
+    check('focus goes to what replaced Try again', pg.evaluate("!!document.activeElement.closest('#side .navbiz')"), pg.evaluate('document.activeElement.outerHTML.slice(0, 120)'))
+    ctx.close()
+
+    # 2b. The team read fails on a business's screens: a plain line and Try again, never sent away or Manage hidden on a guess
+    for path in ('manage', '', 'team'):
+        at = '#/b/northside' + ('/' + path if path else '')
+        ctx, pg = open_page(b, mock(), at, init='window.__tableFail = { business_members: true };')
+        pg.wait_for_timeout(1800)
+        main = pg.locator('main')
+        check(f'team read failed on {at or "the public page"}: stays put, says so, Try again', hsh(pg) == at and "couldn't check who's on" in main.inner_text().lower()
+              and main.locator('button', has_text='Try again').count() == 1 and dash(pg).count() == 0, [hsh(pg), main.inner_text()[:200]])
+        if path == 'manage':
+            pg.evaluate('window.__tableFail = {}')
+            main.locator('button', has_text='Try again').click(); pg.wait_for_timeout(1200)
+            check('Try again opens the dashboard', hsh(pg) == at and dash(pg).count() == 1, hsh(pg))
+        ctx.close()
+    # the events read fails: the Events tile says nothing about how many are coming
+    ctx, pg = open_page(b, mock(), '#/b/northside/manage', init='window.__tableFail = { events: true };')
+    pg.wait_for_timeout(1800)
+    ev = tile(pg, 'events').inner_text() if tile(pg, 'events').count() else ''
+    check('events failed: the tile never says none (or how many)', ev and 'no events' not in ev.lower() and 'coming up' not in ev.lower(), ev)
     ctx.close()
 
     # 3. One business: by name under Profile, opening its dashboard, with a small "+"
@@ -113,6 +138,8 @@ with sync_playwright() as p:
     check('it opens its dashboard', side(pg).locator('a.navbiz-item[href="#/b/northside/manage"]').count() == 1)
     plus = side(pg).locator('.navbiz-plus')
     check('a small "+" to add another', plus.count() == 1 and plus.get_attribute('aria-label') == 'Add a business' and plus.get_attribute('href') == '#/contacts/businesses/new' and plus.is_visible())
+    box = plus.bounding_box() or {}
+    check('the "+" is at least 44 by 44 to tap', box.get('width', 0) >= 44 and box.get('height', 0) >= 44, box)
     check('no full "+ Add a business" line', side(pg).locator('a.navbiz-add').count() == 0)
     order = side(pg).evaluate("n => [...n.querySelectorAll('a.nav-item')].map(a => a.getAttribute('href'))")
     check('under Profile, before Updates', order[:3] == ['#/profile', '#/b/northside/manage', '#/notes'], order)
@@ -132,6 +159,18 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(extra=4), '#/b/northside/manage')
     menu(pg)
     check('the business you have open shows though folded', 'Northside Records' in bizlinks(pg), bizlinks(pg))
+    ctx.close()
+    # it stays open on a screen reached from it: its events
+    ctx, pg = open_page(b, mock(extra=4), '#/events/by/northside')
+    menu(pg)
+    check('its events keep the business open in the menu', 'Northside Records' in bizlinks(pg) and side(pg).locator('.navbiz-sub a.on[href="#/events/by/northside"]').count() == 1,
+          side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.className + a.getAttribute('href'))"))
+    ctx.close()
+    # a long unbroken name wraps inside the menu
+    m = mock(); m['tables']['businesses'][0]['name'] = 'Northsiderecordsandfriendsandneighboursandeveryoneelse'
+    ctx, pg = open_page(b, m, '#/profile')
+    menu(pg)
+    check('a long name wraps inside the menu', side(pg).evaluate("n => n.scrollWidth <= n.clientWidth + 1"), side(pg).evaluate("n => [n.scrollWidth, n.clientWidth]"))
     ctx.close()
 
     # 5. The dashboard, as an admin
@@ -169,6 +208,36 @@ with sync_playwright() as p:
     check('Team opens the team screen', hsh(pg) == '#/b/northside/team' and 'Sam Rivera' in main and pg.locator('main button', has_text='Make admin').count() == 1, main[:300])
     check('add a person and add an office are here', pg.locator('main .headrow button', has_text='Add a person').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
     check('back goes to the dashboard', pg.locator('main a.backlink[href="#/b/northside/manage"]').count() == 1)
+    # Remove asks first, naming the person; Cancel keeps them
+    pg.locator('main li.person', has_text='Sam Rivera').locator('button', has_text='Remove').click(); pg.wait_for_timeout(300)
+    dl = pg.locator('dialog.appdialog[open]')
+    check('Remove asks first, naming them', dl.count() == 1 and 'Sam Rivera' in dl.inner_text(), dl.inner_text() if dl.count() else '')
+    dl.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+    dels = lambda: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'delete']
+    check('Cancel keeps them', not dels() and pg.locator('main li.person', has_text='Sam Rivera').count() == 1)
+    # a failed remove says so and keeps the dialog open
+    pg.evaluate('window.__failNextDelete = true')
+    pg.locator('main li.person', has_text='Sam Rivera').locator('button', has_text='Remove').click(); pg.wait_for_timeout(300)
+    dl = pg.locator('dialog.appdialog[open]')
+    dl.locator('button.danger').click(); pg.wait_for_timeout(400)
+    check('a failed remove says so', dl.count() == 1 and dl.locator('[role=alert]').is_visible(), dl.inner_text() if dl.count() else '')
+    dl.locator('button.danger').click(); pg.wait_for_timeout(800)
+    check('then removes them', len(dels()) == 2 and pg.locator('dialog.appdialog[open]').count() == 0, dels())
+    # Add a person can't be sent twice
+    pg.locator('main .headrow button', has_text='Add a person').click(); pg.wait_for_timeout(200)
+    pg.locator('main .newpanel').first.locator('input').first.fill('sam')
+    pg.locator('main .newpanel').first.locator('button.btn').dblclick(); pg.wait_for_timeout(800)
+    adds = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'insert']
+    check('Add a person: one add for a double tap', len(adds) == 1, adds)
+    ctx.close()
+    # Edit page: saving a new name goes to the dashboard and the menu shows it at once
+    ctx, pg = open_page(b, mock(), '#/b/northside/edit', wait='main form')
+    name = pg.locator('main form input[maxlength="120"]').first
+    name.fill('Northside Music')
+    pg.locator('main form > .btns button.btn', has_text='Save').click(); pg.wait_for_timeout(1500)
+    menu(pg)
+    check('saving the page goes to the dashboard', hsh(pg) == '#/b/northside/manage' and pg.locator('main h1').first.inner_text() == 'Northside Music', hsh(pg))
+    check('the new name is in the menu without a reload', bizlinks(pg) == ['Northside Music'], bizlinks(pg))
     ctx.close()
     # Edit, Inbox, Promos and Stats screens open, with a way back to the dashboard
     for path, sel in (('edit', 'main form'), ('inbox', 'main .bizinbox')):
@@ -202,8 +271,26 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(role=None), '#/b/northside/team')
     check('outside the team: the team screen sends you to the public page', hsh(pg) == '#/b/northside', hsh(pg))
     ctx.close()
+    ctx, pg = open_page(b, mock(role=None), f'#/contacts/groups/of/{BIZ}')
+    pg.wait_for_timeout(500)
+    names = pg.locator('.dt[data-table="groups"] [data-id] strong').all_inner_texts()
+    check('outside the team: its groups address lands on your own groups', hsh(pg) == '#/contacts/groups' and 'Northside VIPs' not in names and pg.locator('main .groupsof').count() == 0, [hsh(pg), names])
+    ctx.close()
+    # a Familiar Strangers admin outside the team keeps Promos and Stats on the public page
+    ctx, pg = open_page(b, mock(role=None, app_admin=True), '#/b/northside')
+    check('app admin outside the team: Promos and Stats on the public page', pg.locator('main a[href="#/b/northside/stats"]').count() == 1 and pg.locator('main a[href="#/b/northside/promos"]').count() == 1
+          and pg.locator('main a[href="#/b/northside/manage"]').count() == 0)
+    ctx.close()
+    ctx, pg = open_page(b, mock(role=None), '#/b/northside')
+    check('members outside the team: no Promos or Stats', pg.locator('main a[href="#/b/northside/stats"], main a[href="#/b/northside/promos"]').count() == 0)
+    ctx.close()
 
     # 7. The public page: what a visitor sees, plus Manage for the team
+    ctx, pg = open_page(b, mock(role=None, offices=True), '#/b/northside')
+    main = pg.locator('main').inner_text()
+    check('a visitor still sees its offices', pg.locator('main a[href="#/b/northside_tokyo"]').count() == 1 and '1 office' in main.lower(), main[:400])
+    check('a visitor sees no Manage', pg.locator('main a[href="#/b/northside/manage"]').count() == 0)
+    ctx.close()
     for role in ('admin', 'team'):
         ctx, pg = open_page(b, mock(role=role), '#/b/northside')
         main = pg.locator('main').inner_text()

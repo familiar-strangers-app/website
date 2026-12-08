@@ -119,8 +119,11 @@ body.drawer{overflow:hidden}
 .navbiz-sub a.on{border-left-color:var(--ink);font-weight:700}
 .navbiz-foot{display:flex;align-items:center;gap:8px;padding:2px 10px 4px 38px}
 .navbiz-more{font-size:13px}
-.navbiz-plus{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;margin-left:auto;border:2px solid var(--ink);color:var(--ink);text-decoration:none}
-.navbiz-plus:hover{background:var(--pink);color:var(--ink)}
+.navbiz-item span{overflow-wrap:anywhere;min-width:0}
+/* the "+" is small to look at, with a 44px box to tap */
+.navbiz-plus{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;margin:-9px -9px -9px auto;color:var(--ink);text-decoration:none}
+.navbiz-plusbox{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border:2px solid var(--ink)}
+.navbiz-plus:hover .navbiz-plusbox{background:var(--pink)}
 .navbiz-failed{font-size:13px;color:var(--muted);margin:4px 10px}
 /* A business's dashboard (ticket 10): one tile per section */
 .dash{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:12px;margin-top:16px}

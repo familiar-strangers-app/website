@@ -110,10 +110,13 @@ const SHOW_BIZ_CONTACTS = false;
 const ADD_BIZ = '#/contacts/businesses/new';
 const BIZ_TOOLS = ['manage', 'inbox', 'stats', 'promos', 'new-event', 'edit', 'team', 'network'];
 let myBiz, myBizAt = 0, myBizLoading = null, bizUnfolded = false;
-function refreshMyBiz() {
+function refreshMyBiz(focus) {
   if (!myBizLoading) myBizLoading = myTeamBusinesses().catch(() => null).then(list => {
     myBiz = list; myBizAt = Date.now(); myBizLoading = null;
-    const el = document.querySelector('#side .navbiz'); if (el) el.replaceWith(navBiz());
+    const el = document.querySelector('#side .navbiz'); if (!el) return;
+    const had = focus || el.contains(document.activeElement), now = navBiz();
+    el.replaceWith(now);
+    if (had) { const x = now.querySelector('a,button'); if (x) x.focus(); }   // after Try again, focus goes to what replaced it
   });
   return myBizLoading;
 }
@@ -136,6 +139,7 @@ function openBiz() {
   const [r, arg, sub, id] = route();
   if (r === 'b' && arg && BIZ_TOOLS.includes(sub)) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === arg.toLowerCase()); return b ? { b, mode: sub } : null; }
   if (r === 'contacts' && arg === 'groups' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'groups' } : null; }
+  if (r === 'events' && arg === 'by' && sub) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === sub.toLowerCase()); return b ? { b, mode: 'events' } : null; }
   return null;
 }
 function navBiz() {
@@ -143,7 +147,7 @@ function navBiz() {
   if (myBiz === undefined) return wrap;
   if (myBiz === null) {
     wrap.append(h('p', { class: 'navbiz-failed', role: 'alert' }, h('span', { i18n: 'nav.biz_failed' }), ' ',
-      h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: () => refreshMyBiz() })));
+      h('button', { type: 'button', class: 'link', i18n: 'common.try_again', onclick: () => refreshMyBiz(true) })));
     return wrap;
   }
   if (!myBiz.length) {
@@ -164,7 +168,7 @@ function navBiz() {
     many ? h('button', { type: 'button', class: 'link navbiz-more', 'aria-expanded': bizUnfolded ? 'true' : 'false',
       text: bizUnfolded ? t('nav.biz_fewer') : t('nav.biz_more', { count: myBiz.length - shown.length }),
       onclick: () => { bizUnfolded = !bizUnfolded; const el = document.querySelector('#side .navbiz'); if (el) { el.replaceWith(navBiz()); const m = document.querySelector('#side .navbiz-more'); if (m) m.focus(); } } }) : null,
-    h('a', { href: ADD_BIZ, class: 'navbiz-plus', 'aria-label': t('nav.add_business'), title: t('nav.add_business'), onclick: closeDrawer }, icon('plus', 16))));
+    h('a', { href: ADD_BIZ, class: 'navbiz-plus', 'aria-label': t('nav.add_business'), title: t('nav.add_business'), onclick: closeDrawer }, h('span', { class: 'navbiz-plusbox' }, icon('plus', 16)))));
   return wrap;
 }
 
@@ -3326,13 +3330,15 @@ async function businessesView(which) {
   const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
+  let making = false;
   const create = panel(h('h2', { i18n: 'biz.create' }),
     h('form', { onsubmit: async e => {
-      e.preventDefault(); err.textContent = '';
+      e.preventDefault(); if (making) return; err.textContent = '';
       const handle = cleanHandle(f.handle.value);
       if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { err.textContent = t('profile.handle_invalid'); return; }
+      const btn = e.target.querySelector('button.btn'); making = true; btn.disabled = true;   // one make at a time
       const { error } = await sb.from('businesses').insert({ name: f.name.value.trim(), handle, city: f.city.value.trim() || null, parent_id: f.parent.value || null, created_by: me.id });
-      if (error) { if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; } return fail(error); }
+      if (error) { making = false; btn.disabled = false; if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; } return fail(error); }
       myBizAt = 0; track('business_new');   // you're its admin: My businesses checks again
       location.hash = '#/b/' + handle + '/manage';
     } }, h('p', { class: 'hint', i18n: 'biz.what_counts' }), field('biz.name', f.name), field('profile.handle', h('span', { class: 'at' }, '@', f.handle), 'profile.handle_hint'),
@@ -3368,13 +3374,22 @@ async function businessView(handle, mode) {
   if (error) return fail(error);
   const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
   if (mode === 'card') return businessCardView(b);
-  const [{ data: team }, { data: follow }, { data: parent }, { data: offices }, { data: evs }, { data: followers }] = await Promise.all([
-    sb.from('business_members').select('*').eq('business_id', b.id),
+  const [{ data: team, error: teamErr }, { data: follow }, { data: parent }, { data: offices }, { data: evs, error: evsErr }, { data: followers }] = await Promise.all([
+    readTwice(() => sb.from('business_members').select('*').eq('business_id', b.id)),
     sb.from('business_follows').select('*').eq('business_id', b.id).eq('profile_id', me.id).maybeSingle(),
     b.parent_id ? sb.from('businesses').select('id,name,handle,logo_path').eq('id', b.parent_id).single() : { data: null },
     sb.from('businesses').select('id,name,handle,city,logo_path').eq('parent_id', b.id).order('name'),
-    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,series_id,cancelled,poster_path').eq('business_id', b.id).order('starts_at', { ascending: false }),
+    readTwice(() => sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,series_id,cancelled,poster_path').eq('business_id', b.id).order('starts_at', { ascending: false })),
     sb.rpc('business_follower_count', { b: b.id })]);
+  // Who's on the team decides what this member may do here. If that couldn't be read, say so with Try again: never
+  // redirect, or leave out Manage, on a guess.
+  if (teamErr || !team) {
+    console.error(teamErr);
+    return page(backLink('#/contacts/businesses', t('nav.businesses')), h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
+      h('div', { class: 'bizfailed groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'biz.team_failed' }),
+        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessView(handle, mode) }))));
+  }
+  if (evsErr) console.error(evsErr);
   const people = await profilesById((team || []).map(m => m.profile_id));
   const isAdmin = (team || []).some(m => m.profile_id === me.id && m.role === 'admin');
   const myRole = (team || []).find(m => m.profile_id === me.id);
@@ -3383,7 +3398,7 @@ async function businessView(handle, mode) {
   if ((mode === 'manage' && !myRole) || (['inbox', 'edit', 'team', 'new-event'].includes(mode) && !isAdmin)) {
     location.replace('#/b/' + b.handle + (myRole ? '/manage' : '')); return;
   }
-  if (mode === 'manage') return businessDashboardView(b, isAdmin ? 'admin' : 'team', team || [], evs || []);
+  if (mode === 'manage') return businessDashboardView(b, isAdmin ? 'admin' : 'team', team, evsErr ? null : evs || []);
   if (mode === 'team') return businessTeamView(b, team || [], people, offices || [], handle);
   if (mode === 'inbox') return businessInboxView(b);
   // Sender stats (W5a): the business's team, or an app admin
@@ -3413,7 +3428,8 @@ async function businessView(handle, mode) {
         const pv = bizPlace.value();
         const { error } = await sb.from('businesses').update({ name: f.name.value.trim(), city: f.city.value.trim() || null, description: f.description.value.trim() || null, links: links.value(), logo_path,
           is_venue: f.isVenue.checked, address: f.address.value.trim() || null, lat: pv.lat, lng: pv.lng }).eq('id', b.id);
-        if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
+        if (error) return fail(error); flash(t('common.saved'));
+        myBizAt = 0; e.target.dispatchEvent(new Event('saved')); location.hash = '#/b/' + b.handle + '/manage';   // a new name shows in the menu at once
       } }, logo, field('biz.name', f.name), field('biz.description', f.description), links,
         h('h2', { i18n: 'biz.location' }),
         h('label', { class: 'ch' }, f.isVenue, h('span', { i18n: 'biz.is_venue' })),
@@ -3523,7 +3539,7 @@ async function businessView(handle, mode) {
 
     h('h2', { i18n: 'biz.on_the_go' }),
     h('ul', { class: 'plain golinks' },
-      h('li', {}, coming.length
+      h('li', {}, evsErr ? h('span', { class: 'hint', i18n: 'biz.events_failed' }) : coming.length
         ? h('a', { class: 'iconlink', href: '#/events/by/' + b.handle }, icon('events', 16), h('span', { text: t('biz.events_coming', { count: coming.length }) }))
         : h('span', { class: 'hint' }, h('span', { i18n: 'biz.no_events_coming' }), (evs || []).length ? [' · ', h('a', { href: '#/events/by/' + b.handle, i18n: 'biz.see_past' })] : null)),
       (bizBoards || []).map(bd => h('li', {}, h('a', { class: 'iconlink', href: '#/boards/' + bd.id }, icon('boards', 16), h('span', { text: bd.name })),
@@ -3534,6 +3550,10 @@ async function businessView(handle, mode) {
           + (onWire.latest ? ' · ' + t('biz.wire_latest', { title: onWire.latest.title || t('wire.untitled') }) : '') })) : null),
 
     (offices || []).length ? [h('h2', { text: t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) }), officeList(b, offices)] : null,
+    // Familiar Strangers admins who aren't on the team could always reach a business's promos and stats from here
+    appAdmin() && !myRole ? h('p', { class: 'btns appadmin-tools' },
+      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/promos' }, icon('pen', 16), h('span', { i18n: 'wedit.your_promos' })),
+      h('a', { class: 'btn small ghost withicon', href: '#/b/' + b.handle + '/stats' }, icon('wire', 16), h('span', { i18n: 'sstats.heading' }))) : null,
     h('h2', { i18n: 'biz.team' }), teamList,
 
     h('h2', { i18n: 'biz.how_linked' }),
@@ -3550,13 +3570,13 @@ async function businessDashboardView(b, role, team, evs) {
   const { data: inbox, error: inboxErr } = admin ? await sb.rpc('business_inbox_page', { p_business: b.id, p_status: 'open', p_limit: 1 }) : { data: null, error: null };
   if (inboxErr) console.error(inboxErr);
   const nowIso = new Date(Date.now() - 12 * 3600e3).toISOString();
-  const coming = collapseSeries(evs.filter(e => e.starts_at >= nowIso && !e.cancelled)).length;
+  const coming = evs ? collapseSeries(evs.filter(e => e.starts_at >= nowIso && !e.cancelled)).length : null;   // null: couldn't load them
   const open = inbox && inbox.counts ? inbox.counts.open : null;   // null: couldn't tell, so it says nothing about how many
   const go = (href, ic, key) => h('a', { class: 'btn small ghost withicon', href }, icon(ic, 16), h('span', { i18n: key }));
   const tile = (s, hint, ...links) => h('section', { class: 'dash-tile', 'data-section': s.key }, h('h2', { i18n: s.label }),
     hint ? h('p', { class: 'hint', text: hint }) : null, h('p', { class: 'btns' }, ...links.filter(Boolean)));
   const tiles = {
-    events: s => tile(s, coming ? t(coming === 1 ? 'biz.events_coming_one' : 'biz.events_coming', { count: coming }) : t('biz.no_events_coming'),
+    events: s => tile(s, coming == null ? null : coming ? t(coming === 1 ? 'biz.events_coming_one' : 'biz.events_coming', { count: coming }) : t('biz.no_events_coming'),
       go(s.href, 'events', 'dash.see_events'), admin ? go(at + '/new-event', 'plus', 'events.new') : null),
     promos: s => tile(s, t('dash.promos_hint'), go(at + '/promos', 'pen', 'wedit.your_promos'), go(at + '/stats', 'wire', 'sstats.heading')),
     groups: s => tile(s, t('groups.owner_biz_hint'), go(s.href, 'groups', 'dash.see_groups')),
@@ -3585,17 +3605,30 @@ function businessTeamView(b, team, people, offices, handle) {
           const { error } = await sb.from('business_members').update({ role: m.role === 'admin' ? 'team' : 'admin' }).eq('business_id', b.id).eq('profile_id', m.profile_id);
           if (error) return fail(error); again(); } }),
         h('button', { class: 'link', i18n: 'common.remove', onclick: async () => {
-          await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id); again(); } })] : null);
+          const ok = await appDialog({ title: t('biz.remove_q', { name: fullName(p) }), body: h('p', { text: t('biz.remove_body', { name: fullName(p), business: b.name }) }),
+            ok: t('common.remove'), danger: true, cls: 'removeteam',
+            submit: async () => {
+              const { error } = await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id);
+              if (error) { console.error(error); return 'common.error'; }
+              return true; } });
+          if (ok) again(); } })] : null);
   }));
   const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
+  let adding = false;   // one Add at a time
   const teamAdd = panel(h('form', { onsubmit: async e => {
-    e.preventDefault(); const p = await profileByHandle(th.value); if (!p) return flash(t('contacts.no_match'), 'bad');
+    e.preventDefault(); if (adding) return;
+    const btn = e.target.querySelector('button.btn'); adding = true; btn.disabled = true;
+    const done = () => { adding = false; btn.disabled = false; };
+    const p = await profileByHandle(th.value); if (!p) { done(); return flash(t('contacts.no_match'), 'bad'); }
     const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
-    if (error && error.code !== '23505') return fail(error); again();
+    if (error && error.code !== '23505') { done(); return fail(error); }
+    again();   // the screen is drawn again, so the form stays shut until then
   } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
   let officeAdd = null;
   if (!b.parent_id) {
     const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
+    // No "a business is anything you do under a name" line here, on purpose: to the member an office is part of this
+    // business, not a new one.
     officeAdd = panel(h('form', { onsubmit: async e => {
       e.preventDefault(); const hd = cleanHandle(oh.value);
       const { error } = await sb.from('businesses').insert({ name: on.value.trim(), handle: hd, city: oc.value.trim() || null, parent_id: b.id, created_by: me.id });
