@@ -68,7 +68,7 @@ with sync_playwright() as p:
     check('every view fits on screen', all(l >= 0 and r <= W + 1 and hh > 0 for l, r, hh in boxes), boxes)
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
-    for view, want, sel in (('groups', '#/contacts/groups', '.groupcols'), ('businesses', '#/contacts/businesses', '.bizchips'),
+    for view, want, sel in (('groups', '#/contacts/groups', '.groupsempty'), ('businesses', '#/contacts/businesses', '.bizchips'),
                             ('web', '#/contacts/web', '.webbox'), ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == 'Contacts'
@@ -84,7 +84,7 @@ with sync_playwright() as p:
         ok = pg.evaluate('location.hash') == want and navon(pg) == 'Contacts'
         if extra == 'biz': ok = ok and pg.evaluate("[...document.querySelectorAll('main select')].some(s => s.value === '" + BIZ + "')") and rpcs(pg, 'my_groups')[-1] == {'p_business': BIZ}
         elif extra: ok = ok and pg.locator(f'.bizchips [data-chip="{extra}"][aria-pressed="true"]').count() == 1
-        else: ok = ok and pg.locator('main .groupcols').count() == 1
+        else: ok = ok and pg.locator('main .groupsempty').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
         # followed from inside the app, Back skips the old address
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(700)
@@ -177,7 +177,11 @@ with sync_playwright() as p:
     ng = pg.locator('.pagehead .actions button', has_text='New group')
     check('+ New group beside the heading, with a plus icon', ng.count() == 1 and ng.locator('svg').count() == 1)
     ng.click(); pg.wait_for_timeout(500)
+    dlg = pg.locator('dialog.newgroup[open]')
+    dlg.locator('input[type=text]').fill('Music supervisors'); dlg.locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
+    dlg.locator('button', has_text='Make group').click(); pg.wait_for_timeout(700)
     check('New group asks for a name and saves it', rpcs(pg, 'group_save')[:1] == [{'p_id': None, 'p_name': 'Music supervisors', 'p_business': None}], rpcs(pg, 'group_save'))
+    pg.goto(BASE + '/app/#/contacts/groups/me'); pg.wait_for_timeout(1000)
     check('tick boxes are deep pink', pg.evaluate("getComputedStyle(document.querySelector('input[type=checkbox]')).accentColor") == PINK)
     errs.extend(pe); ctx.close()
     ctx, pg, pe = open_page(b, mock(), '#/m/sam')

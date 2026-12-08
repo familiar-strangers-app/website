@@ -1100,7 +1100,10 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     note, h('div', { class: 'btns' }, send));
 }
 
-async function groupsView(bizArg) {
+// The older group screen (people you could add down one side, groups down the other). Ticket 06 put the Groups table
+// in front of it; it stays reachable from a group's name (#/contacts/groups/<business id or "me">/<group id>) and from
+// older links until ticket 07 gives each group its own page.
+async function groupsView(bizArg, openArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: teams } = await sb.from('business_members').select('business_id,role').eq('profile_id', me.id);
   const bizIds = (teams || []).map(x => x.business_id);
@@ -1115,7 +1118,7 @@ async function groupsView(bizArg) {
       .lt('starts_at', new Date().toISOString()).order('starts_at', { ascending: false }).limit(60)]);
   if (error) return fail(error);
   const groupList = groups || [];
-  let current = null;            // the group being looked at, or null for everyone you could add
+  let current = groupList.find(g => g.id === openArg) || null;   // the group being looked at, or null for everyone you could add
   const sel = new Set(); let allMode = false, total = 0, cursor = null, seq = 0, shown = [];
   const filt = { q: '', role: '', city: '', event: '', tags: new Set(), ctags: new Set() };
 
@@ -1289,16 +1292,12 @@ async function groupsView(bizArg) {
         if (error) return fail(error); track('group_delete'); groupsView(bizArg); } })) : null].filter(Boolean));
 
   const forSel = (bizs || []).length ? h('label', { class: 'f' }, h('span', { i18n: 'groups.for' }),
-    h('select', { onchange: e => { location.hash = '#/contacts/groups' + (e.target.value ? '/' + e.target.value : ''); } },
+    h('select', { onchange: e => { location.hash = '#/contacts/groups/' + (e.target.value || 'me'); } },
       h('option', { value: '', selected: !bizId, i18n: 'groups.for_me' }),
       (bizs || []).map(b => h('option', { value: b.id, selected: b.id === bizId, text: t('groups.for_biz', { name: b.name }) })))) : null;
 
   page(h('section', { class: 'card pinned groups' },
-    pageHead('contacts.heading', h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => {
-      const name = prompt(t('groups.new_name')); if (!name || !name.trim()) return;
-      const { error } = await sb.rpc('group_save', { p_id: null, p_name: name.trim(), p_business: bizId });
-      if (error) return fail(error); track('group_new'); flash(t('groups.created', { name: name.trim() }), 'ok'); groupsView(bizArg); } },
-      icon('plus', 16), h('span', { i18n: 'groups.new' }))),
+    pageHead('contacts.heading', newGroupButton(g => { flash(t('groups.created', { name: g.name }), 'ok'); location.hash = groupHref(g); })),
     contactsBar('groups'),
     h('p', { class: 'hint' }, t(bizId ? 'groups.intro_biz' : 'groups.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' })),
     forSel,
@@ -2223,23 +2222,145 @@ async function inviteToEvent(rows) {
 // Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
 // segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, groupsView,
 // contactsWebView, contactDatesView), so a later step can replace one without touching the others.
-// Groups carries a count of every group you can use, personal and business; it fills in once known.
+// Groups carries a count of every group you can use, personal and business; it fills in once known, and if the count
+// can't be had the bar works without it.
 const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.groups'], ['web', 'view.web'], ['dates', 'view.birthdays']];
 let groupCount = null;
+const showGroupCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="groups"] .num')]
+  .forEach(n => { n.textContent = groupCount == null ? '' : ' ' + groupCount; });
+// A count only, no rows: the database only lets you see groups you can use
+const refreshGroupCount = () => sb.from('groups').select('id', { count: 'exact', head: true })
+  .then(({ count, error }) => { if (!error && typeof count === 'number') groupCount = count; }, () => {});
+// After making or deleting a group: change the number at once, then check it with the database
+function groupCountChanged(by) {
+  if (groupCount != null) groupCount = Math.max(0, groupCount + by);
+  showGroupCount(); refreshGroupCount().then(() => showGroupCount());
+}
 function contactsBar(current) {
   const n = h('span', { class: 'num', text: groupCount == null ? '' : ' ' + groupCount });
-  sb.from('groups').select('id').then(({ data, error }) => {   // the database only returns groups you can use
-    if (error || !data) return; groupCount = data.length; n.textContent = ' ' + groupCount; }, () => {});
+  refreshGroupCount().then(() => showGroupCount(n));
   return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
     h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
       h('span', { i18n: label }), key === 'groups' ? n : null)));
 }
 
-// The head shared by the table and the web: title, + Add someone, a line on who's here, and the views bar
-function contactsHead(view) {
-  return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' }))),
+// The head shared by People, Groups and the web: title, + Add someone, + New group, a line on who's here, and the views bar
+function contactsHead(view, onGroup) {
+  return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' })),
+      newGroupButton(onGroup || (g => flash(t('groups.made', { name: g.name }), 'ok')))),
     contactsBar(view),
-    h('p', { class: 'hint' }, t('ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
+    h('p', { class: 'hint' }, t(view === 'groups' ? 'groups.intro' : 'ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
+}
+
+// ---------- groups: making one, and the Groups view ----------
+// The businesses you're on the team of (admin or team), A to Z: the owners a new group can have besides you
+async function myTeamBusinesses() {
+  const { data: teams } = await sb.from('business_members').select('business_id').eq('profile_id', me.id);
+  const ids = [...new Set((teams || []).map(x => x.business_id))];
+  if (!ids.length) return [];
+  const { data } = await sb.from('businesses').select('id,name').in('id', ids);
+  return (data || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+}
+const groupHref = g => '#/contacts/groups/' + (g.business_id || 'me') + '/' + g.id;
+
+// Making a group (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
+// business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the group is made, so it's
+// asked here and nowhere else. The database records who made it (group_save). Resolves with the new group
+// { id, name, business_id, owner } or null if cancelled, so a picker (Add to a group, ticket 08) can call it and use
+// the group straight away. The Groups count in the views bar goes up at once.
+async function newGroupDialog() {
+  const teams = await myTeamBusinesses();
+  return new Promise(done => {
+    let made = null, saving = false;
+    const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
+    const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+    const owners = [{ id: '', label: t('groups.owner_me'), hint: t('groups.owner_me_hint') },
+      ...teams.map(b => ({ id: b.id, label: b.name, hint: t('groups.owner_biz_hint') }))];
+    const radios = owners.map((o, i) => h('input', { type: 'radio', name: 'ng-owner', value: o.id, checked: i === 0 }));
+    const step1 = h('div', { class: 'ng-step' }, field('groups.name_label', name));
+    const step2 = teams.length ? h('fieldset', { class: 'ng-step ng-owners', hidden: true }, h('legend', { i18n: 'groups.whose' }),
+      owners.map((o, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: o.label }), h('span', { class: 'hint', text: o.hint })))),
+      h('p', { class: 'hint', i18n: 'groups.owner_fixed' })) : null;
+    const onStep2 = () => step2 && !step2.hidden;
+    const next = h('button', { type: 'submit', class: 'btn small pink' });
+    const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => show(1) });
+    const cancel = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => dlg.close() });
+    const show = n => {
+      step1.hidden = n !== 1; if (step2) step2.hidden = n !== 2; back.hidden = n !== 2; msg.hidden = true;
+      next.textContent = t(n === 1 && step2 ? 'groups.next' : 'groups.make');
+      (n === 1 ? name : radios.find(r => r.checked)).focus();
+    };
+    const say = key => { msg.textContent = t(key); msg.hidden = false; };
+    const submit = async e => {
+      e.preventDefault();
+      if (saving) return;
+      const nm = name.value.trim();
+      if (!nm) { show(1); return say('groups.name_needed'); }
+      if (step2 && !onStep2()) return show(2);
+      const biz = (radios.find(r => r.checked) || {}).value || null;
+      saving = true; next.disabled = true;
+      const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
+      saving = false; next.disabled = false;
+      if (error || !id) { console.error(error); return say('common.error'); }
+      track('group_new', biz ? 'business' : 'personal');
+      made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('groups.owner_me') };
+      groupCountChanged(1);
+      dlg.close();
+    };
+    const dlg = h('dialog', { class: 'chooser newgroup', 'aria-labelledby': 'ng-title' }, h('form', { onsubmit: submit, novalidate: true },
+      h('h2', { id: 'ng-title', i18n: 'groups.new' }), step1, step2, msg, h('div', { class: 'btns' }, next, back, cancel)));
+    dlg.addEventListener('close', () => { dlg.remove(); done(made); });
+    document.body.append(dlg);
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    show(1);
+  });
+}
+// The "+ New group" button: opens the dialog, then hands the new group to `then`
+function newGroupButton(then) {
+  return h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    try { const g = await newGroupDialog(); if (g && then) then(g); } finally { btn.disabled = false; }
+  } }, icon('plus', 16), h('span', { i18n: 'groups.new' }));
+}
+
+// The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
+// Name, Owner ("Just me" or the business) and People. A name opens the group. The owner is shown, never offered to change.
+async function groupsTableView() {
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  const teams = await myTeamBusinesses();
+  const bizName = Object.fromEntries(teams.map(b => [b.id, b.name]));
+  const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...teams.map(b => rpcTry('my_groups', { p_business: b.id }))]);
+  const bad = parts.find(r => r.error);
+  if (bad) return fail(bad.error);
+  const all = parts.flatMap(r => r.data || []).map(g => ({ id: g.id, name: g.name || '', business_id: g.business_id || null,
+    owner: g.business_id ? (bizName[g.business_id] || '—') : t('groups.owner_me'), count: g.count || 0 }));
+  const made = g => { flash(t('groups.made', { name: g.name }), 'ok'); groupsTableView(); };
+  if (!all.length) {
+    page(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made),
+      h('div', { class: 'groupsempty' }, h('p', { class: 'typed', i18n: 'groups.empty' }), newGroupButton(made))));
+    return;
+  }
+  const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count };
+  const table = dataTable({
+    id: 'groups', user: me.id,
+    searchLabel: t('groups.search_groups'),
+    columns: [
+      { key: 'name', label: t('groups.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
+      { key: 'owner', label: t('groups.col_owner'), sort: 'owner', cell: g => g.owner },
+      { key: 'people', label: t('groups.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: g => g.name,
+    phone: g => h('span', { class: 'hint g-sub', text: g.owner + ' · ' + t('groups.n_people', { count: g.count }) }),
+    empty: () => t('groups.no_match'),
+    fetch: async s => {
+      const words = (s.q || '').toLowerCase().split(/\s+/).filter(Boolean);
+      const key = by[s.sort] || by.name, dir = s.dir === 'desc' ? -1 : 1;
+      const rows = all.filter(g => words.every(w => (g.name + ' ' + g.owner).toLowerCase().includes(w)))
+        .sort((a, b) => { const x = key(a), y = key(b); return ((x < y ? -1 : x > y ? 1 : 0) * dir) || a.name.localeCompare(b.name); });
+      return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
+    }
+  });
+  page(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), table));
 }
 
 async function contactsView(kindArg) {
@@ -4144,7 +4265,7 @@ async function render() {
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   refreshNoteCount();
   if (r === 'contacts') { const sub = route()[2];   // People (with a status: connected, on_app, not_on_app) and its views
-    return arg === 'businesses' ? businessesView(sub) : arg === 'groups' ? groupsView(sub) : arg === 'web' ? contactsWebView(sub) : arg === 'dates' ? contactDatesView(sub) : contactsView(arg); }
+    return arg === 'businesses' ? businessesView(sub) : arg === 'groups' ? (sub ? groupsView(sub, route()[3]) : groupsTableView()) : arg === 'web' ? contactsWebView(sub) : arg === 'dates' ? contactDatesView(sub) : contactsView(arg); }
   // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
   if (r === 'groups') { location.replace('#/contacts/groups' + (arg ? '/' + arg : '')); return; }
   if (r === 'businesses') { location.replace('#/contacts/businesses' + (arg ? '/' + arg : '')); return; }
