@@ -4,23 +4,33 @@
 -- What changes
 --   * business_contacts (new): the stored record of a person a teammate added to a business: the business, the person
 --     (a member, or for someone not on the app a copy of their name and email, plus a pointer to the adder's own contact
---     that goes null if that contact is deleted), how (`how`: 'group' for now), who added them, when, through which
---     group, and when and by whom they were removed. At most one live row per business and person. Removal is recorded,
---     never erased. If the adder's account goes, the row stays (added_by null); if the person's account goes, their rows go.
---   * business_notes (new): a business's dated notes on one of its contacts (a member, a stored contact not on the app, or
---     a guest not on the app through an event invite), with the author. Up to 2,000 characters. The author's account
---     going leaves the note with no name; the person's account going, or the person removing themselves from the
---     business, deletes the notes about them.
+--     that goes null if that contact is deleted), how (`how`), who added them, when, through which group, and when and
+--     by whom they were removed. At most one live row per business and person. Removal is recorded, never erased. If the
+--     adder's account goes, the row stays (added_by null); if the person's account goes, their rows go.
+--     how = 'group': put in a business group by a teammate (gives the "added" link).
+--     how = 'guest': someone not on the app known only through a guest invite to one of its events, stored when the first
+--       business note is written about them (name copied, never the email; added_by the note's writer). It gives no
+--       "added" link, admins don't remove it, and it keeps the person's name and notes on the list if the inviter later
+--       deletes their own contact. If a teammate later adds the same contact through a group, the row becomes 'group'.
+--   * Backfill: everyone already in a business group gets a 'group' row (who put them in, when, which group: the earliest
+--     per business and person), through private.business_contacts_backfill(), kept so the rolled-back test can run it.
+--   * business_notes (new): a business's dated notes on one of its contacts (a member, or a business_contacts row for
+--     someone not on the app), with the author. Up to 2,000 characters. The author's account going leaves the note with
+--     no name; the person's account going, or the person removing themselves from the business, deletes the notes about
+--     them. While someone has taken themselves out (group_optouts), no new notes about them.
 --   * Neither table has any grant for members or strangers, and RLS is on with no policies: everything goes through the
 --     functions below.
 --   * group_add / group_add_filtered: putting people in a BUSINESS group makes each a business contact (added_by the
 --     caller, via_group the group) unless they already have a live stored row. Your own contacts who aren't on the app
 --     become business contacts (name and email only) but don't go in the group: business groups hold members only, as
---     before. Who is refused is unchanged (silently skipped, as today): people who took themselves out, and people whose
---     switch "Let businesses I'm linked to add me" is off unless they follow the business. Personal groups: unchanged.
+--     before. The return value is unchanged: how many members went in the group (contacts not on the app are recorded,
+--     not counted). Who is refused is silently skipped, as today: people who took themselves out, and people whose switch
+--     "Let businesses I'm linked to add me" is off unless they follow the business. Personal groups: unchanged.
 --   * group_pool: for a business, also takes its live business contacts and guests who RSVPed maybe, so the team can put
 --     anyone on the Business contacts list in a group or invite them. The switch and "took themselves out" still apply.
---     Personal groups: unchanged.
+--     TIGHTENED on purpose: a business's guests now count only from events not cancelled, and an anonymous RSVP only for
+--     someone who can manage that event (private.can_manage_event: the host, the business's admins, organizers), exactly
+--     as the list reads them. Before, any teammate could put an anonymous guest in a group. Personal groups: unchanged.
 --   * leave_business_groups (the member removing themselves): also marks their stored row removed by themselves and
 --     deletes the business's notes about them.
 --   * group_remove / group_drop: unchanged. Taking someone out of a group (or deleting it) leaves them a business contact.
@@ -30,7 +40,9 @@
 -- only if the caller can manage that event (private.can_manage_event). Someone not on the app counts as a guest if they
 -- answered going or maybe to a guest invite (guest_invites) to one of its events, and only for a caller who can manage
 -- that event (the same rule as event_invite_people); the team sees their name only, never the inviter's copy of their
--- email, since the inviter never shared it with the business.
+-- email, since the inviter never shared it with the business. Once a note is written about them they have a 'guest' row,
+-- which the whole team sees (name only), so the team can read the notes. Today can_manage_event means the host, an
+-- admin of the business or an organizer: non-admin team see public RSVPs only.
 --
 -- ---------------------------------------------------------------------------------------------------------------------
 -- CONTRACT for the screens (each function needs a signed-in member; strangers can't call any of them)
@@ -48,23 +60,29 @@
 --     "total": 5,                                                                      -- after the link filter too
 --     "rows": [{
 --       "id": uuid,                  -- member: their profile id. Not on the app: the business_contacts id, or for a guest
---                                    --   known only through an event invite, the inviter's contact id. Pass it as p_person.
+--                                    --   known only through an event invite (no note yet), the inviter's contact id.
+--                                    --   Pass it as p_person. It can change from the second to the first after a note.
 --       "kind": "member" | "not_on_app",
 --       "handle": text|null, "first_name": text|null, "last_name": text|null, "name": text, "aka": text|null,
 --       "roles": text|null, "city": text|null, "avatar_path": text|null,
 --       "business": text|null, "business_handle": text|null,      -- where a member works (first business link)
---       "email": text|null,          -- member: only if they show it on their card. Not on the app: the stored copy, or null
+--       "email": text|null,          -- member: only if they show it on their card. Not on the app: the copy on a live
+--                                    --   row a teammate added; null for a guest-only or removed row
 --       "email_hidden": boolean,     -- true when there's an email we won't show (or none to show)
 --       "since": timestamptz,        -- earliest link: follow, event start, or added
 --       "links": [                   -- in this order, each present only if it applies
 --         {"type": "follower", "since": timestamptz},
 --         {"type": "guest", "events": 2, "last_event": {"id": uuid, "title": text, "translations": jsonb|null,
---                                                      "starts_at": timestamptz, "timezone": text}},
+--                                                      "starts_at": timestamptz, "timezone": text}|null},
+--                                    -- events 0 and last_event null: a noted guest whose invite has since gone
 --         {"type": "added", "by_id": uuid|null, "by_name": text|null, "at": timestamptz,
 --          "via_group": {"id": uuid, "name": text}|null},             -- by_name null once the adder's account is gone
 --         {"type": "not_on_app"}],
 --       "groups": [{"id": uuid, "name": text}] | null,               -- this business's groups they're in
---       "notes": 0                   -- how many business notes; never their text
+--       "notes": 0,                  -- how many business notes; never their text
+--       "left": boolean,             -- they took themselves out of this business (no new notes, can't be added)
+--       "can_add": boolean           -- can go in this business's groups: false if left, if their switch is off and they
+--                                    --   don't follow, or if they're not on the app
 --     }],
 --     "facets": {"cities": [text], "roles": [text], "groups": [{"id": uuid, "name": text}]}
 --   }
@@ -72,7 +90,8 @@
 --
 -- business_contact_remove(p_business uuid, p_person uuid) returns jsonb   -- admins of the business only, else 42501
 --   Marks their live stored row removed (removed_at, removed_by) and takes a member out of the business's groups. Their
---   business notes stay. A follower or guest still shows through that link.  -> {"removed": boolean, "groups": int}
+--   business notes stay. A follower or guest still shows through that link. A 'guest' row (made for a note) is never
+--   removed this way ("removed": false).  -> {"removed": boolean, "groups": int}
 --
 -- business_notes_list(p_business uuid, p_person uuid) returns jsonb       -- admins and team only, else 42501
 --   [{"id": uuid, "noted_on": date, "body": text, "author_id": uuid|null, "author_name": text|null,
@@ -80,8 +99,9 @@
 --
 -- business_note_add(p_business uuid, p_person uuid, p_body text, p_noted_on date = null) returns jsonb
 --   Admins and team only (42501). p_person must be on the business's list as the caller sees it (else 'not a business
---   contact', SQLSTATE P0002). Body 1 to 2,000 characters after trimming (else 'note length', 22023). p_noted_on
---   defaults to today. Returns the new note in the list shape above.
+--   contact', SQLSTATE P0002); not someone who took themselves out (else 'left the business', P0001). Body 1 to 2,000
+--   characters after trimming (else 'note length', 22023). p_noted_on defaults to today. Returns the new note in the list
+--   shape above. A guest known only through an invite gets a 'guest' row first, so their row id changes.
 --
 -- business_note_delete(p_note uuid) returns boolean   -- its author, or an admin of the business; else 42501
 -- ---------------------------------------------------------------------------------------------------------------------
@@ -94,15 +114,17 @@ create table public.business_contacts (
   offline_id uuid references public.offline_contacts(id) on delete set null,
   name text check (length(name) <= 200),
   email text check (length(email) <= 320),
-  how text not null default 'group' check (how in ('group')),
+  how text not null default 'group' check (how in ('group', 'guest')),
   added_by uuid references public.profiles(id) on delete set null,
   added_at timestamptz not null default now(),
   via_group uuid references public.groups(id) on delete set null,
   removed_at timestamptz,
   removed_by uuid references public.profiles(id) on delete set null,
-  -- a member, or someone not on the app with at least a name; a member row never carries a copy of anything
-  check (case when member_id is not null then name is null and email is null and offline_id is null
+  -- a member, or someone not on the app with at least a name; a member row never carries a copy of anything; a guest
+  -- row is someone not on the app and never holds an email
+  check (case when member_id is not null then name is null and email is null and offline_id is null and how = 'group'
               else nullif(trim(name), '') is not null end),
+  check (how <> 'guest' or email is null),
   check ((removed_at is null) or (removed_at >= added_at))
 );
 create unique index business_contacts_live_member on public.business_contacts (business_id, member_id)
@@ -123,17 +145,15 @@ create table public.business_notes (
   business_id uuid not null references public.businesses(id) on delete cascade,
   member_id uuid references public.profiles(id) on delete cascade,
   contact_id uuid references public.business_contacts(id) on delete cascade,
-  offline_id uuid references public.offline_contacts(id) on delete cascade,
   author uuid references public.profiles(id) on delete set null,
   body text not null check (length(trim(body)) between 1 and 2000),
   noted_on date not null default current_date,
   created_at timestamptz not null default now(),
-  check (num_nonnulls(member_id, contact_id, offline_id) = 1)
+  check (num_nonnulls(member_id, contact_id) = 1)
 );
 create index business_notes_business_member_idx on public.business_notes (business_id, member_id);
 create index business_notes_member_idx on public.business_notes (member_id) where member_id is not null;
 create index business_notes_contact_idx on public.business_notes (contact_id) where contact_id is not null;
-create index business_notes_offline_idx on public.business_notes (offline_id) where offline_id is not null;
 create index business_notes_author_idx on public.business_notes (author);
 
 alter table public.business_contacts enable row level security;
@@ -143,7 +163,8 @@ revoke all on table public.business_contacts, public.business_notes from public,
 
 -- 2. Everyone on a business's list, one line per link, as the signed-in caller may see it. Callers check staff first.
 --    person: the member's id; for someone not on the app, their stored row (live, else the latest removed one), else the
---    inviter's contact id from the guest invite.
+--    inviter's contact id from the guest invite. Links: follower, guest (RSVPs and guest invites as the caller may see
+--    them, plus live 'guest' rows), added (live 'group' rows).
 create or replace function private.business_contact_links(p_business uuid)
 returns table (person uuid, member_id uuid, contact_id uuid, offline_id uuid, link text, since timestamptz,
                event_id uuid)
@@ -165,7 +186,10 @@ language sql stable security definer set search_path to '' as $$
     and (r.visibility = 'public' or e.id in (select m.id from managed m))
   union all
   select coalesce(c.member_id, c.id), c.member_id, c.id, c.offline_id, 'added', c.added_at, null
-  from public.business_contacts c where c.business_id = p_business and c.removed_at is null
+  from public.business_contacts c where c.business_id = p_business and c.removed_at is null and c.how = 'group'
+  union all
+  select c.id, null, c.id, c.offline_id, 'guest', c.added_at, null
+  from public.business_contacts c where c.business_id = p_business and c.removed_at is null and c.how = 'guest'
   union all
   select coalesce(so.id, gi.offline_id), null, so.id, gi.offline_id, 'guest', e.starts_at, e.id
   from public.guest_invites gi join public.events e on e.id = gi.event_id
@@ -206,6 +230,7 @@ begin
       (array_agg(l.offline_id) filter (where l.offline_id is not null))[1] as offline_id,
       bool_or(l.link = 'follower') as follower,
       min(l.since) filter (where l.link = 'follower') as follow_since,
+      bool_or(l.link = 'guest') as guest,
       count(distinct l.event_id) as guest_events,
       bool_or(l.link = 'added') as added,
       min(l.since) as since
@@ -216,7 +241,10 @@ begin
       coalesce(wb.name, p.company) as business, wb.handle as business_handle,
       case when coalesce((pp.card_shows ->> 'email')::boolean, false) then u.email::text end as email,
       not coalesce((pp.card_shows ->> 'email')::boolean, false) as email_hidden,
-      x.follower, x.follow_since, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
+      x.follower, x.follow_since, x.guest, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
+      exists (select 1 from public.group_optouts go where go.profile_id = p.id and go.business_id = p_business) as has_left,
+      not exists (select 1 from public.group_optouts go where go.profile_id = p.id and go.business_id = p_business)
+        and (x.follower or coalesce(pp.business_groups, true)) as can_add,
       private.role_terms(variadic array_prepend(p.roles, array(select w.title from public.work_emails w where w.profile_id = p.id))) as role_terms,
       (select s.txt from private.search_text s where s.kind = 'profile' and s.key = p.id) as txt
     from per x
@@ -227,14 +255,19 @@ begin
       select b.name, b.handle from public.work_emails w join public.businesses b on b.id = w.business_id
       where w.profile_id = p.id order by w.position, w.created_at limit 1) wb on true
     union all
-    select x.person, 'not_on_app', null, null, null, coalesce(c.name, oc.name), null, null, null, null, null, null,
-      c.email, c.email is null,
-      x.follower, x.follow_since, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
-      '{}'::text[], private.search_norm(coalesce(c.name, oc.name), c.email)
+    -- name and email from a stored row only while it's live (email only on a row a teammate added); otherwise the name
+    -- from the guest invite's contact and no email
+    select x.person, 'not_on_app', null, null, null, v.nm, null, null, null, null, null, null,
+      v.em, v.em is null,
+      x.follower, x.follow_since, x.guest, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
+      false, false,
+      '{}'::text[], private.search_norm(v.nm, v.em)
     from per x
     left join public.business_contacts c on c.id = x.contact_id
-    left join public.offline_contacts oc on oc.id = x.offline_id and c.id is null
-    where x.member_id is null and nullif(trim(coalesce(c.name, oc.name)), '') is not null),
+    left join public.offline_contacts oc on oc.id = x.offline_id
+    cross join lateral (select case when c.id is not null and c.removed_at is null then c.name else oc.name end as nm,
+                               case when c.removed_at is null and c.how = 'group' then c.email end as em) v
+    where x.member_id is null and nullif(trim(v.nm), '') is not null),
   searched as (
     select * from people x
     where coalesce(array_length(words, 1), 0) = 0 or coalesce(x.txt, '') like all (words)),
@@ -248,11 +281,10 @@ begin
     select x.*,
       (select count(*) from public.business_notes bn
        where bn.business_id = p_business
-         and ((x.kind = 'member' and bn.member_id = x.id) or bn.contact_id = x.contact_id or bn.offline_id = x.offline_id
-              or (x.kind = 'not_on_app' and bn.contact_id = x.id))) as notes
+         and (bn.member_id = x.id or bn.contact_id = x.id)) as notes
     from filtered x
     where f_link is null
-       or (f_link = 'follower' and x.follower) or (f_link = 'guest' and x.guest_events > 0)
+       or (f_link = 'follower' and x.follower) or (f_link = 'guest' and x.guest)
        or (f_link = 'added' and x.added) or (f_link = 'not_on_app' and x.kind = 'not_on_app')),
   ranked as (
     select x.*, row_number() over (order by
@@ -270,7 +302,7 @@ begin
     'counts', jsonb_build_object(
       'all', (select count(*) from filtered),
       'follower', (select count(*) from filtered where follower),
-      'guest', (select count(*) from filtered where guest_events > 0),
+      'guest', (select count(*) from filtered where guest),
       'added', (select count(*) from filtered where added),
       'not_on_app', (select count(*) from filtered where kind = 'not_on_app')),
     'total', (select count(*) from shown),
@@ -281,7 +313,7 @@ begin
         'email', x.email, 'email_hidden', x.email_hidden, 'since', x.since,
         'links', (select coalesce(jsonb_agg(z.v order by z.k), '[]'::jsonb) from (values
             (1, case when x.follower then jsonb_build_object('type', 'follower', 'since', x.follow_since) end),
-            (2, case when x.guest_events > 0 then jsonb_build_object('type', 'guest', 'events', x.guest_events,
+            (2, case when x.guest then jsonb_build_object('type', 'guest', 'events', x.guest_events,
                   'last_event', (select jsonb_build_object('id', e.id, 'title', e.title, 'translations', e.translations,
                                                            'starts_at', e.starts_at, 'timezone', e.timezone)
                                  from l join public.events e on e.id = l.event_id
@@ -300,7 +332,7 @@ begin
         'groups', (select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) order by g.name, g.id)
                    from public.group_members gm join public.groups g on g.id = gm.group_id
                    where gm.profile_id = x.id and g.business_id = p_business),
-        'notes', x.notes)
+        'notes', x.notes, 'left', x.has_left, 'can_add', x.can_add)
       order by x.rn) from page x), '[]'::jsonb),
     'facets', jsonb_build_object(
       'cities', coalesce((select jsonb_agg(c order by lower(c)) from (select distinct city as c from searched where city is not null and city <> '') z), '[]'::jsonb),
@@ -330,7 +362,9 @@ create or replace function private.group_pool(b uuid)
     where b is null and e.business_id is null and e.host_id = me.uid and (r.status = 'going' or r.checked_in_at is not null)),
   biz_guests as (
     select r.profile_id as pid from public.rsvps r join public.events e on e.id = r.event_id
-    where b is not null and e.business_id = b and (r.status in ('going', 'maybe') or r.checked_in_at is not null)),
+    where b is not null and e.business_id = b and not coalesce(e.cancelled, false)
+      and (r.status in ('going', 'maybe') or r.checked_in_at is not null)
+      and (r.visibility = 'public' or private.can_manage_event(e.id))),
   biz_contacts as (
     select c.member_id as pid from public.business_contacts c
     where b is not null and c.business_id = b and c.member_id is not null and c.removed_at is null),
@@ -354,13 +388,23 @@ $function$;
 -- 5. Recording business contacts when a teammate adds people to a business group
 create or replace function private.business_contacts_record(p_business uuid, p_group uuid, p_members uuid[], p_offline uuid[])
 returns int language plpgsql security definer set search_path to '' as $$
-declare uid uuid := (select auth.uid()); m int;
+declare uid uuid := (select auth.uid()); m int := 0;
 begin
   insert into public.business_contacts (business_id, member_id, how, added_by, via_group)
   select distinct p_business, x, 'group', uid, p_group from unnest(coalesce(p_members, '{}')) x
   where not exists (select 1 from public.business_contacts c where c.business_id = p_business and c.member_id = x and c.removed_at is null)
   on conflict do nothing;
-  -- the adder's own contacts not on the app: a copy of the name and email, never phone, notes or anything else
+  -- the adder's own contacts not on the app: a copy of the name and email, never phone, notes or anything else.
+  -- A 'guest' row for the same contact (made for a note) becomes the 'group' row.
+  update public.business_contacts c
+  set how = 'group', email = left(nullif(trim(oc.email), ''), 320), added_by = uid, added_at = now(), via_group = p_group
+  from public.offline_contacts oc
+  where oc.id = c.offline_id and oc.owner = uid and oc.id = any(coalesce(p_offline, '{}'))
+    and c.business_id = p_business and c.how = 'guest' and c.removed_at is null
+    and not exists (select 1 from public.business_contacts d
+                    where d.business_id = p_business and d.id <> c.id and d.member_id is null and d.removed_at is null
+                      and d.email is not null and lower(d.email) = lower(nullif(trim(oc.email), '')));
+  get diagnostics m = row_count;
   insert into public.business_contacts (business_id, offline_id, name, email, how, added_by, via_group)
   select p_business, oc.id, left(coalesce(nullif(trim(oc.name), ''), trim(oc.email)), 200), left(nullif(trim(oc.email), ''), 320),
          'group', uid, p_group
@@ -372,7 +416,6 @@ begin
                       and (c.offline_id = oc.id or (c.email is not null and lower(c.email) = lower(nullif(trim(oc.email), '')))))
   order by oc.created_at
   on conflict do nothing;
-  get diagnostics m = row_count;
   return m;
 end $$;
 revoke all on function private.business_contacts_record(uuid, uuid, uuid[], uuid[]) from public, anon, authenticated;
@@ -395,8 +438,9 @@ begin
     on conflict do nothing;
     get diagnostics m = row_count;
   elsif b is not null then
-    -- everyone just put in the group becomes a business contact; your own contacts not on the app too (not in the group)
-    m := private.business_contacts_record(b, p_group, added, p_ids);
+    -- everyone just put in the group becomes a business contact; your own contacts not on the app too (recorded, but
+    -- not in the group and not counted: the return value stays "members put in the group")
+    perform private.business_contacts_record(b, p_group, added, p_ids);
   end if;
   return n + m;
 end $function$;
@@ -448,7 +492,7 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   update public.business_contacts set removed_at = now(), removed_by = uid
-  where business_id = p_business and removed_at is null
+  where business_id = p_business and removed_at is null and how = 'group'
     and (member_id = p_person or (member_id is null and (id = p_person or offline_id = p_person)));
   get diagnostics n = row_count;
   delete from public.group_members gm using public.groups g
@@ -464,7 +508,7 @@ language sql stable security definer set search_path to '' as $$
     'author_name', (select nullif(trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), '')
                     from public.profiles p where p.id = n.author and p.deleting_at is null),
     'created_at', n.created_at,
-    'can_delete', n.author = (select auth.uid()) or private.is_biz_admin(n.business_id));
+    'can_delete', coalesce(n.author = (select auth.uid()), false) or private.is_biz_admin(n.business_id));
 $$;
 revoke all on function private.business_note_json(public.business_notes) from public, anon, authenticated;
 
@@ -478,18 +522,16 @@ begin
   select coalesce(jsonb_agg(private.business_note_json(n) order by n.noted_on desc, n.created_at desc, n.id), '[]'::jsonb) into res
   from public.business_notes n
   where n.business_id = p_business
-    and (n.member_id = p_person or n.contact_id = p_person or n.offline_id = p_person
-         -- someone not on the app: notes kept under their guest invite and under their stored row are the same person's
+    and (n.member_id = p_person or n.contact_id = p_person
+         -- a guest not on the app, asked for by the invite's contact id from before their first note
          or n.contact_id in (select c.id from public.business_contacts c
-                             where c.business_id = p_business and c.member_id is null and c.offline_id = p_person)
-         or n.offline_id in (select c.offline_id from public.business_contacts c
-                             where c.id = p_person and c.business_id = p_business and c.offline_id is not null));
+                             where c.business_id = p_business and c.member_id is null and c.offline_id = p_person));
   return res;
 end $$;
 
 create or replace function public.business_note_add(p_business uuid, p_person uuid, p_body text, p_noted_on date default null)
 returns jsonb language plpgsql security definer set search_path to '' as $$
-declare uid uuid := (select auth.uid()); b text := trim(coalesce(p_body, '')); l record; row_ public.business_notes;
+declare uid uuid := (select auth.uid()); b text := trim(coalesce(p_body, '')); l record; cid uuid; row_ public.business_notes;
 begin
   if uid is null or p_business is null or not private.is_business_staff(p_business) then
     raise exception 'not allowed' using errcode = '42501';
@@ -500,11 +542,27 @@ begin
   where x.person = p_person or x.offline_id = p_person
   order by x.contact_id is null, x.member_id is null limit 1;
   if not found then raise exception 'not a business contact' using errcode = 'P0002'; end if;
-  insert into public.business_notes (business_id, member_id, contact_id, offline_id, author, body, noted_on)
-  values (p_business, l.member_id,
-          case when l.member_id is null then l.contact_id end,
-          case when l.member_id is null and l.contact_id is null then l.offline_id end,
-          uid, b, coalesce(p_noted_on, current_date))
+  if l.member_id is not null
+     and exists (select 1 from public.group_optouts o where o.profile_id = l.member_id and o.business_id = p_business) then
+    raise exception 'left the business' using errcode = 'P0001';
+  end if;
+  cid := case when l.member_id is null then l.contact_id end;
+  if l.member_id is null and cid is null then
+    -- a guest known only through an invite: store them first (name only), so the note never hangs off the inviter's
+    -- own contact
+    insert into public.business_contacts (business_id, offline_id, name, how, added_by)
+    select p_business, oc.id, left(trim(oc.name), 200), 'guest', uid
+    from public.offline_contacts oc where oc.id = l.offline_id and nullif(trim(oc.name), '') is not null
+    on conflict do nothing
+    returning id into cid;
+    if cid is null then
+      select c.id into cid from public.business_contacts c
+      where c.business_id = p_business and c.offline_id = l.offline_id and c.removed_at is null;
+    end if;
+    if cid is null then raise exception 'not a business contact' using errcode = 'P0002'; end if;
+  end if;
+  insert into public.business_notes (business_id, member_id, contact_id, author, body, noted_on)
+  values (p_business, l.member_id, cid, uid, b, coalesce(p_noted_on, current_date))
   returning * into row_;
   return private.business_note_json(row_);
 end $$;
@@ -537,3 +595,24 @@ revoke all on function public.group_add(uuid, uuid[]), public.group_add_filtered
   public.leave_business_groups(uuid) from public, anon;
 grant execute on function public.group_add(uuid, uuid[]), public.group_add_filtered(uuid, text, text, text, uuid, text[], text[]),
   public.leave_business_groups(uuid) to authenticated;
+
+-- 10. Backfill: everyone already in a business group becomes a business contact, as if group_add had recorded them:
+--     who put them in, when and which group (the earliest per business and person). Anyone with a live row is skipped.
+--     Kept (closed to members) so the rolled-back test can run it again; running it twice changes nothing.
+create or replace function private.business_contacts_backfill() returns int
+language plpgsql security definer set search_path to '' as $$
+declare n int;
+begin
+  insert into public.business_contacts (business_id, member_id, how, added_by, added_at, via_group)
+  select distinct on (g.business_id, gm.profile_id) g.business_id, gm.profile_id, 'group', gm.added_by, gm.added_at, g.id
+  from public.group_members gm join public.groups g on g.id = gm.group_id
+  where g.business_id is not null and gm.profile_id is not null
+    and not exists (select 1 from public.business_contacts c
+                    where c.business_id = g.business_id and c.member_id = gm.profile_id and c.removed_at is null)
+  order by g.business_id, gm.profile_id, gm.added_at, g.id
+  on conflict do nothing;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function private.business_contacts_backfill() from public, anon, authenticated;
+do $bf$ begin perform private.business_contacts_backfill(); end $bf$;
