@@ -2,7 +2,7 @@
 # a board, a thread (answer, found this useful, report, reply with the board-only @ picker), a new post with
 # the four kinds, the moderator's page, notes for you with the menu count, the admin roles page, and
 # "Invite to a board" on the Groups page.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -83,7 +83,7 @@ with sync_playwright() as p:
         pg.locator(scope + ' > .replytools .moremenu > summary').click(); pg.wait_for_timeout(150)
         pg.locator(scope + ' > .replytools [role=menuitem]', has_text=text).click()
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
-    url = 'http://localhost:8791/app/#/'
+    url = BASE + '/app/#/'
 
     # 1. the boards list
     c, pg = ctx_for(mock())

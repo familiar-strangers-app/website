@@ -7,7 +7,10 @@ from PIL import Image
 Image.new('RGB', (1600, 900), (240, 160, 200)).save('/tmp/k/wide.jpg')
 Image.new('RGB', (900, 1200), (30, 30, 30)).save('/tmp/k/poster.jpg')
 Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
-(cd docs && python3 -m http.server 8791 >/dev/null 2>&1) & SERVER=$!
+# FS_TEST_PORT picks the port (default 8791), so worktrees can run checks side by side;
+# the tests read the same variable through tools/chrome.py.
+FS_TEST_PORT=${FS_TEST_PORT:-8791}; export FS_TEST_PORT
+(cd docs && python3 -m http.server "$FS_TEST_PORT" >/dev/null 2>&1) & SERVER=$!
 sleep 1
 # Runs JOBS checks at once (default 3; JOBS=1 runs them one by one, as before).
 # Each check's output goes to its own file, then everything prints in the usual order.

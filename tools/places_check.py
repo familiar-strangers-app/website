@@ -1,5 +1,5 @@
 # Venue/address finder on a new event, and finding members by email or business
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -19,7 +19,7 @@ with sync_playwright() as p:
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     ctx.route('https://photon.komoot.io/**', lambda r: r.fulfill(status=200, content_type='application/json', body=json.dumps(photon)))
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
-    pg.goto('http://localhost:8791/app/#/b/familiarstrangers/new-event'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/b/familiarstrangers/new-event'); pg.wait_for_timeout(900)
     pg.locator('.place input[type=search]').fill('whammy'); pg.wait_for_timeout(900)
     opts = pg.locator('.place-results .mention-opt').all_inner_texts()
     print('results:', len(opts))
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(900)
     ins = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'events' and w['op'] == 'insert']
     print('event saved with map point:', bool(ins and ins[0].get('lat') is not None))
-    pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(900)
     pg.locator('main .dt-search').fill('sam@kcrw.com'); pg.wait_for_timeout(900)
     print('found:', pg.locator('.found li').count())
     print('errors:', errs)

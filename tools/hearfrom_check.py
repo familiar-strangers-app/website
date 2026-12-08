@@ -8,7 +8,7 @@
 #    senders from the wire join the list; a business sheet's promos (Everything / Through my filters / Off) and who
 #    sends from there; a person's sheet: wherever / only from one business / off, and their businesses muted one by one
 # python3 tools/hearfrom_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -40,7 +40,7 @@ with sync_playwright() as p:
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
         pg.on('dialog', lambda d: d.accept())
-        pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(900)
+        pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(900)
         return ctx, pg, pe
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')

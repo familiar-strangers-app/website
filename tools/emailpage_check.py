@@ -5,13 +5,13 @@
 #  - confirm: says what's back on; an old link says so
 #  - a failed connection offers "Try again", never "this link doesn't work"
 #  - the invite email's tracked link records the click on the public event page
-# python3 tools/emailpage_check.py [width]   (needs the local server from check.sh on :8791)
-from chrome import CHROME
+# python3 tools/emailpage_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import json, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
-BASE = 'http://localhost:8791/app/'
+BASE = ROOT + '/app/'
 TOK = '33333333-3333-4333-8333-333333333333'
 errs = []
 def check(name, ok, info=''):

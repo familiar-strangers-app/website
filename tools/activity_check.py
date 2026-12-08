@@ -1,5 +1,5 @@
 # The activity log: visits and actions go to log_activity in batches; member pages never name the member; strangers aren't logged.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -25,10 +25,10 @@ with sync_playwright() as p:
         return c, pg
     logged = lambda pg: [i for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'log_activity' for i in r['args']['p_items']]
     c, pg = ctx_for(mock)
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(900)
-    pg.goto('http://localhost:8791/app/#/m/leo'); pg.wait_for_timeout(900)
-    pg.goto('http://localhost:8791/app/#/card'); pg.wait_for_timeout(900)
-    pg.goto('http://localhost:8791/app/#/event/' + ev['id']); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/m/leo'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/event/' + ev['id']); pg.wait_for_timeout(900)
     check('nothing sent straight away (batched)', not logged(pg))
     pg.evaluate("Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true}); document.dispatchEvent(new Event('visibilitychange'))")
     pg.wait_for_timeout(500)
@@ -40,14 +40,14 @@ with sync_playwright() as p:
     check('event page names the event', any(i['kind'] == 'view' and i['target'] == ev['id'] for i in items))
     check('member page never names the member', not any(leo['id'] in json.dumps(i) or 'leo' == i.get('target') for i in items), items)
     vid = calls[0]['p_visit']
-    pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_timeout(600)
+    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(600)
     pg.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(400)
     calls = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'log_activity']
     check('same visit while the app stays open', len(calls) == 2 and calls[1]['p_visit'] == vid and calls[1]['p_items'][0]['kind'] == 'view', calls[-1:])
     c.close()
     # signed out: nothing is logged
     c, pg = ctx_for(dict(mock, session=None))
-    pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/'); pg.wait_for_timeout(900)
     pg.evaluate("Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true}); document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(300)
     check('signed-out visitors are not logged', not logged(pg))
     c.close()

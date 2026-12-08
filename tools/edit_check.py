@@ -1,5 +1,5 @@
 # Edit screens: save bar appears on change, stays at the top, and leaving asks first
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -17,7 +17,7 @@ with sync_playwright() as p:
         dialogs = []
         def on_dialog(d): dialogs.append(d.message); d.dismiss()
         pg.on('dialog', on_dialog)
-        pg.goto('http://localhost:8791/app/#/profile/edit'); pg.wait_for_timeout(900)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
         before = pg.locator('.savebar').is_visible()
         pg.locator('main input[type=text], main input:not([type])').first.fill('Timothy'); pg.wait_for_timeout(100)
         pg.mouse.wheel(0, 6000); pg.wait_for_timeout(300)

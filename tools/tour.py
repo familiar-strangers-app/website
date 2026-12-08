@@ -1,6 +1,6 @@
 # Screenshots of the main screens against the stub, for design review (not a test).
 # python3 tools/tour.py [width] [outdir] [routes…]
-from chrome import CHROME
+from chrome import CHROME, BASE
 import json, sys, os
 from playwright.sync_api import sync_playwright
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -28,13 +28,13 @@ with sync_playwright() as p:
     ctx.route('https://unpkg.com/**', lambda r: r.abort())
     pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append((pg.url.split('#')[-1], str(e), (e.stack or '')[:300]))); pg.on('dialog', lambda d: d.dismiss())
     for r in routes:
-        pg.goto('http://localhost:8791/app/#/' + r); pg.wait_for_timeout(1100)
+        pg.goto(BASE + '/app/#/' + r); pg.wait_for_timeout(1100)
         wide = pg.evaluate('document.documentElement.scrollWidth')
         name = r.replace('/', '_')[:40]
         pg.screenshot(path=f'{OUT}/{W}_{name}.png', full_page=True)
         print(r, '| width', wide)
     if W < 600:
-        pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(900)
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
         pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(400)
         pg.screenshot(path=f'{OUT}/{W}_menu.png')
     print('errors:', errs)

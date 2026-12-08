@@ -1,6 +1,6 @@
 # Groups (roadmap step 2): filter, select all, add to a group, invite a group to an event,
 # invites under Events, the host's per-person invite list, private tags on a contact, and the group settings.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -60,7 +60,7 @@ with sync_playwright() as p:
 
     # 1. the Groups page: who's offered, filters, select all, add to a new group
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
     txt = pg.locator('main').inner_text()
     check('page shows the people you could add', all(n in txt for n in ('Jo Marsh', 'Sam Kim', 'Leo Park')), txt[:300])
     check('says who it searches, and nobody else', 'Nobody else' in txt)
@@ -88,7 +88,7 @@ with sync_playwright() as p:
 
     # 2. pick one person, add to an existing group
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
     pg.locator('input[data-id="p2"]').check(); pg.wait_for_timeout(100)
     pg.locator('.selrow select').select_option(G1)
     pg.locator('.selrow button', has_text='Add').click(); pg.wait_for_timeout(700)
@@ -98,7 +98,7 @@ with sync_playwright() as p:
 
     # 3. open a group, select all, invite it to an event with your own message
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
     pg.locator('.groupside .grp', has_text='Showcase regulars').click(); pg.wait_for_timeout(600)
     check('opening a group lists its members', rpcs(pg, 'group_candidates')[-1].get('p_group') == G1)
     pg.locator('.selall').check(); pg.wait_for_timeout(100)
@@ -117,14 +117,14 @@ with sync_playwright() as p:
 
     # 4. a business's groups
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/groups/' + BIZ); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/groups/' + BIZ); pg.wait_for_timeout(1200)
     check('business groups asked for that business', rpcs(pg, 'my_groups')[-1] == {'p_business': BIZ} and rpcs(pg, 'group_candidates')[-1].get('p_business') == BIZ)
     check('says it searches the business\'s followers and guests', "Northside Records's followers" in pg.locator('main').inner_text())
     c.close()
 
     # 5. invites under Events: who invited you and their message, never a group
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(1500)
     inv = pg.locator('.invites')
     check('invite shows who and the message', inv.count() == 1 and 'Ana Ruiz invited you' in inv.inner_text() and "I'd like to invite you to:" in inv.inner_text())
     check('no group named on the invite', 'group' not in inv.inner_text().lower())
@@ -132,7 +132,7 @@ with sync_playwright() as p:
 
     # 6. the host's view of an event: per-person invites and "invite a group"
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/event/' + EV); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/event/' + EV); pg.wait_for_timeout(1500)
     hi = pg.locator('.hostinvites')
     check('host sees invites per person', hi.count() == 1 and 'Jo Marsh' in hi.inner_text() and 'Sam Kim' in hi.inner_text(), hi.inner_text() if hi.count() else '')
     hi.screenshot(path=f'/tmp/k/inviteнumbers.png'.replace('н','n'))
@@ -145,25 +145,25 @@ with sync_playwright() as p:
 
     # 7. a guest opening an event marks their invite opened in the app
     c, pg = ctx_for(mock(rpc={'can_i_manage_event': False}))
-    pg.goto('http://localhost:8791/app/#/event/' + EV); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/event/' + EV); pg.wait_for_timeout(1500)
     check('guest open is recorded', rpcs(pg, 'invite_opened_in_app') == [{'p_event': EV}])
     check('guest sees no host invite list', pg.locator('.hostinvites').count() == 0)
     c.close()
 
     # 8. private tags on a contact
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/m/jo'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/m/jo'); pg.wait_for_timeout(1500)
     ct = pg.locator('.ctags')
     check('contact shows your private tags', ct.count() == 1 and 'film' in ct.inner_text())
     ct.locator('input').fill('sync night'); ct.locator('button', has_text='Add').click(); pg.wait_for_timeout(500)
     check('adding a tag saves it', rpcs(pg, 'contact_tag_set') == [{'p_contacts': ['p1'], 'p_tag': 'sync night', 'p_on': True}], rpcs(pg, 'contact_tag_set'))
-    pg.goto('http://localhost:8791/app/#/m/sam'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_timeout(1500)
     check('no private tags for someone who isn\'t a contact', pg.locator('.ctags').count() == 0)
     c.close()
 
     # 9. settings: the group switch, and taking yourself out of a business's groups
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/settings'); pg.wait_for_timeout(1500)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1500)
     gs = pg.locator('.groupsettings')
     check('settings has the group switch, on', gs.count() == 1 and gs.locator('input[type=checkbox]').is_checked())
     gs.locator('input[type=checkbox]').uncheck(); pg.wait_for_timeout(500)
@@ -176,7 +176,7 @@ with sync_playwright() as p:
 
     # 10. Japanese
     c, pg = ctx_for(dict(mock(), tables=dict(mock()['tables'], profiles=[dict(me, locale='ja')] + mock()['tables']['profiles'][1:])), 'ja')
-    pg.goto('http://localhost:8791/app/#/groups'); pg.wait_for_timeout(1300)
+    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1300)
     check('Japanese wording', 'グループ' in pg.locator('main h1').inner_text(), pg.locator('main h1').inner_text())
     c.close()
     b.close()

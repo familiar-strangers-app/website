@@ -6,7 +6,7 @@
 #  - the Web view: same people and chips, By event and By city; old links (#/network, #/following) land here
 #  - a member page: Save to contacts / In your contacts / Remove from contacts; saving from search
 # python3 tools/contacts7c_check.py [width]
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
@@ -54,7 +54,7 @@ def open_page(b, m, hsh):
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(hsh + ': ' + str(e)))
     pg.on('dialog', lambda d: d.accept('New crew') if d.type == 'prompt' else d.accept())
-    pg.goto('http://localhost:8791/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]

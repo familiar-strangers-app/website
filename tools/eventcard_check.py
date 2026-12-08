@@ -1,5 +1,5 @@
 # Event cards: the share icon on an event, the full-screen show view, and Save image making a real PNG
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json
 stub = open('tools/stub-supabase.js').read()
@@ -22,7 +22,7 @@ with sync_playwright() as p:
         ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
-        pg.goto('http://localhost:8791/app/#/event/' + ev['id']); pg.wait_for_timeout(1000)
+        pg.goto(BASE + '/app/#/event/' + ev['id']); pg.wait_for_timeout(1000)
         share = pg.locator('a.btn[href$="/card"]')
         check(f'{w}: share icon on the event', share.count() == 1)
         share.first.click(); pg.wait_for_timeout(800)

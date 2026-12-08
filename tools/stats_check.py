@@ -1,5 +1,5 @@
 # Tim's stats: only admins; tiles and panels from admin_stats; period and city filters; CSV; fits phone and laptop.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys, datetime
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 1280
@@ -35,11 +35,11 @@ with sync_playwright() as p:
         return c, pg
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     c, pg = ctx_for(mock(admin=False))
-    pg.goto('http://localhost:8791/app/#/admin/stats'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/admin/stats'); pg.wait_for_timeout(900)
     check('members are sent away from stats', not rpcs(pg, 'admin_stats') and '#/profile' in pg.url)
     c.close()
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/admin'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/admin'); pg.wait_for_timeout(900)
     pg.locator('a[href="#/admin/stats"]').click(); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     first = datetime.date.today().replace(day=1).isoformat()
@@ -66,7 +66,7 @@ with sync_playwright() as p:
     check('fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
     c.close()
     c, pg = ctx_for(mock(lang='ja'), 'ja')
-    pg.goto('http://localhost:8791/app/#/admin/stats'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/admin/stats'); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
     check('stats in Japanese', '統計' in txt and 'アクティブなメンバー' in txt and 'stats.' not in txt)
     c.close()

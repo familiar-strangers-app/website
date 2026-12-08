@@ -1,5 +1,5 @@
 # Feedback: members send it from Settings and see "Your feedback"; a one-time notice once Tim reads it; Tim's inbox.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -32,7 +32,7 @@ with sync_playwright() as p:
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     # send from the feedback page (menu → Send Tim feedback)
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/feedback'); pg.wait_for_timeout(1100)
+    pg.goto(BASE + '/app/#/feedback'); pg.wait_for_timeout(1100)
     pg.locator('.fbform textarea').fill('  Group chat would be nice  ')
     pg.locator('.fbform button[type=submit]').click(); pg.wait_for_timeout(500)
     sent = rpcs(pg, 'send_feedback')
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     check('says sent, thanks, and promises nothing', 'Sent, thanks.' in txt and 'reply' not in txt.lower(), txt)
     check('box clears after sending', pg.locator('.fbform textarea').input_value() == '')
     # your feedback
-    pg.goto('http://localhost:8791/app/#/settings/feedback'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/settings/feedback'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     items = pg.locator('.fbitem').all_inner_texts()
     check('unread feedback shows nothing about being read', 'Read by Tim' not in items[0], items[0])
@@ -51,22 +51,22 @@ with sync_playwright() as p:
     c.close()
     # notice once read
     c, pg = ctx_for(mock(rpc={'feedback_notices':[{'id':'f2','about':'Export contacts'}]}))
-    pg.goto('http://localhost:8791/app/#/contacts'); pg.wait_for_timeout(1100)
+    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1100)
     check('notice shows on the next visit', 'Tim read your feedback about Export contacts' in pg.locator('main').inner_text())
     check('menu shows a dot', pg.locator('.navdot').count() >= 1)
     pg.locator('.fbnotice button').click(); pg.wait_for_timeout(300)
     check('dismissing marks it seen, once', len(rpcs(pg, 'feedback_notices_seen')) == 1 and pg.locator('.fbnotice').count() == 0 and pg.locator('.navdot').count() == 0)
-    pg.goto('http://localhost:8791/app/#/events'); pg.wait_for_timeout(800)
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(800)
     check('notice does not come back', pg.locator('.fbnotice').count() == 0)
     c.close()
     # members can't open the inbox
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/admin/feedback'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/admin/feedback'); pg.wait_for_timeout(900)
     check('members are sent away from the inbox', not rpcs(pg, 'admin_feedback_page') and '#/profile' in pg.url)
     c.close()
     # Tim's inbox
     c, pg = ctx_for(mock(admin=True))
-    pg.goto('http://localhost:8791/app/#/admin/feedback'); pg.wait_for_selector('.dt [data-id="f9"]', timeout=5000)
+    pg.goto(BASE + '/app/#/admin/feedback'); pg.wait_for_selector('.dt [data-id="f9"]', timeout=5000)
     txt = pg.locator('main').inner_text()
     check('inbox lists the message with who sent it', 'Leo Park' in txt and 'contacts' in txt and 'New' in txt and 'Would love to export' in txt, txt[:400])
     check('open first, with counts', pg.locator('.dt-chip.on').get_attribute('data-status') == 'open' and rpcs(pg, 'admin_feedback_page')[0]['p_status'] == 'open')
@@ -102,7 +102,7 @@ with sync_playwright() as p:
     c.close()
     for lang, word in (('ja', 'Timにフィードバック'), ('es-419', 'Enviar comentarios a Tim')):
         c, pg = ctx_for(dict(mock(), tables=dict(mock()['tables'], profiles=[dict(me, locale=lang)])), lang)
-        pg.goto('http://localhost:8791/app/#/feedback'); pg.wait_for_timeout(1100)
+        pg.goto(BASE + '/app/#/feedback'); pg.wait_for_timeout(1100)
         txt = pg.locator('main').inner_text()
         check(f'feedback in {lang}', word.upper() in txt.upper() and 'feedback.' not in txt, txt[-200:])
         c.close()

@@ -1,6 +1,6 @@
 # Help in the app: home, search, articles (Markdown, links, tables), Try it, "Was this helpful?",
 # feedback from an article, languages with English fallback, and the two public articles signed out.
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     put_away = "Object.defineProperty(document, 'visibilityState', {value: 'hidden', configurable: true}); document.dispatchEvent(new Event('visibilitychange'))"
 
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/profile'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(900)
     if size < 800: pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
     pg.locator('.side-foot a[href="#/help"]').click(); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
@@ -63,7 +63,7 @@ with sync_playwright() as p:
     check('a search with no results is counted, words only', rpcs(pg, 'help_missed') == [{'p_q':'invoice'}], rpcs(pg, 'help_missed'))
     pg.screenshot(path=f'/tmp/k/helphome_{size}.png', full_page=True)
     # article
-    pg.goto('http://localhost:8791/app/#/help/your-card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help/your-card'); pg.wait_for_timeout(900)
     body = pg.locator('.helpbody')
     check('headings, lists and bold render', body.locator('h2#showing-and-sharing-it').count() == 1 and body.locator('li strong').count() >= 2)
     check('Obsidian links open the right article and heading', body.locator('a[href="#/help/settings-and-your-account/card-links"]').inner_text() == 'Settings, under Card links')
@@ -81,11 +81,11 @@ with sync_playwright() as p:
     check('reading and voting are logged', ('help_read', 'your-card') in kinds and ('help_helpful', 'your-card') in kinds, kinds)
     pg.screenshot(path=f'/tmp/k/helparticle_{size}.png', full_page=True)
     # a link to a heading lands on it
-    pg.goto('http://localhost:8791/app/#/help/settings-and-your-account/card-links'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help/settings-and-your-account/card-links'); pg.wait_for_timeout(900)
     check('heading link lands on the heading', pg.evaluate("document.getElementById('card-links') && document.getElementById('card-links').getBoundingClientRect().top < 300"))
     # main search shows help
     pg.evaluate("window.__MOCK.rpc.search_v2 = {counts: {people: 0, businesses: 0, events: 0, boards: 0, notes: 0, help: 1}, total: 0, results: {people: [], businesses: [], events: [], boards: [], notes: [], help: [{slug: 'privacy-who-sees-what', title: 'Privacy: who sees what'}]}}")
-    pg.goto('http://localhost:8791/app/#/search/privacy'); pg.wait_for_timeout(1000)
+    pg.goto(BASE + '/app/#/search/privacy'); pg.wait_for_timeout(1000)
     n_ = pg.locator('main a[href="#/help/privacy-who-sees-what"]').count()
     check('main search includes help', n_ == 1, [n_, pg.evaluate("[(window.__rpcs||[]).map(r=>r.fn).join(','), document.querySelector('main').innerText.slice(0,300)]")])
     wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
@@ -94,25 +94,25 @@ with sync_playwright() as p:
 
     # Japanese: draft note, falls back to English where there's no translation yet
     c, pg = ctx_for(mock(lang='ja'), 'ja')
-    pg.goto('http://localhost:8791/app/#/help'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help'); pg.wait_for_timeout(900)
     rows = pg.locator('.helprow span:first-child').all_inner_texts()
     check('Japanese title where translated, English where not', 'あなたのカード' in rows and 'Getting started' in rows, rows)
-    pg.goto('http://localhost:8791/app/#/help/your-card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help/your-card'); pg.wait_for_timeout(900)
     check('draft translation says so', 'この翻訳は下書き' in pg.locator('main').inner_text())
     c.close()
 
     # signed out: the public articles open; others ask you to sign in
     pub = [a for a in arts if a['public']]
     c, pg = ctx_for(mock(session=False, rows=pub))
-    pg.goto('http://localhost:8791/app/'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/'); pg.wait_for_timeout(900)
     check('sign-in page links to Getting started', pg.locator('a[href="#/help/getting-started"]').count() == 1)
     pg.locator('a[href="#/help/getting-started"]').click(); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     check('Getting started opens signed out', 'Join the list' in txt and 'Try it' not in txt and 'Was this helpful' not in txt, txt[:150])
     check('signed-out read counted without a name', rpcs(pg, 'help_anon_read') == [{'p_slug':'getting-started'}] and not rpcs(pg, 'log_activity'))
-    pg.goto('http://localhost:8791/app/#/help/your-card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help/your-card'); pg.wait_for_timeout(900)
     check('members-only article asks you to sign in', pg.locator('input[type=email]').count() == 1)
-    pg.goto('http://localhost:8791/app/#/help'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/help'); pg.wait_for_timeout(900)
     txt = pg.locator('main').inner_text()
     check('signed-out help lists only public articles', 'Getting started' in txt and 'Privacy' in txt and 'Your card' not in txt, txt[:200])
     c.close()

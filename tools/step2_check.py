@@ -1,5 +1,5 @@
 # Show a contact's card (pass-on), connections in common, the public business page, and "X introduced you".
-from chrome import CHROME
+from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, re, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     # contact page: connections in common and the pass-on button
     c, pg = ctx_for(mock())
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
-    pg.goto('http://localhost:8791/app/#/m/leo'); pg.wait_for_timeout(1300)
+    pg.goto(BASE + '/app/#/m/leo'); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
     check('contact shows connections in common', '3 connections in common' in txt and pg.locator('.common .faces .avatar').count() == 3, txt[:200])
     check('contact shows Pass on, linking to Leo\'s card', pg.locator('a[href="#/m/leo/card"]', has_text='Pass on').count() == 1)
@@ -47,7 +47,7 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('common list opens with everyone', all(n in txt for n in ('Cy Ng', 'Ana Ng', 'Bo Ng')) and rpcs(pg, 'common_connections')[-1].get('p_lim') == 500, txt[:150])
     # show Leo's card
-    pg.goto('http://localhost:8791/app/#/m/leo/card'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(1200)
     qr = pg.evaluate('window.__qr') or ''
     txt = pg.locator('main').inner_text()
     check('passed-on QR uses Leo\'s code with a tag', 'k=' + LEOCODE in qr and 'h=leo' in qr and tag_of(qr), qr)
@@ -65,16 +65,16 @@ with sync_playwright() as p:
 
     # Leo doesn't allow pass-on, and nothing in common
     c, pg = ctx_for(mock(rpc={'pass_on_card': None, 'common_connections': {'count': 0, 'people': []}}))
-    pg.goto('http://localhost:8791/app/#/m/leo'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/m/leo'); pg.wait_for_timeout(1200)
     txt = pg.locator('main').inner_text()
     check('no pass-on button when Leo hasn\'t allowed it', "Show Leo's card" not in txt and 'in common' not in txt)
-    pg.goto('http://localhost:8791/app/#/m/leo/card'); pg.wait_for_timeout(900)
+    pg.goto(BASE + '/app/#/m/leo/card'); pg.wait_for_timeout(900)
     check('going to the address anyway explains, no QR', "can't be passed on" in pg.locator('main').inner_text())
     c.close()
 
     # card page: someone passed it on
     c, pg = ctx_for(mock(session=False, rpc={'public_card': {'handle':'leo','first_name':'Leo','last_name':'Park','channels':{},'via':{'first_name':'Tim','last_name':'Bern','handle':'timbern'}}}))
-    pg.goto(f'http://localhost:8791/app/card.html?h=leo&k={LEOCODE}&t=abc12345xy'); pg.wait_for_timeout(1300)
+    pg.goto(f'{BASE}/app/card.html?h=leo&k={LEOCODE}&t=abc12345xy'); pg.wait_for_timeout(1300)
     check('card page shows who introduced you', 'Tim Bern introduced you' in pg.locator('main').inner_text())
     c.close()
 
@@ -82,7 +82,7 @@ with sync_playwright() as p:
     bp = {'id':koze['id'],'name':'Koze Music','handle':'koze','city':'Auckland','logo_path':None,'description':'Sync and publishing.','links':[{'url':'https://koze.example','label':'Website'}],
           'parent':None,'followers':212,'next_event':{'id':'e1','title':'Listening night','starts_at':'2027-01-10T07:00:00Z','timezone':'Pacific/Auckland','venue':'The Studio','city':'Auckland'}}
     c, pg = ctx_for(mock(session=False, rpc={'public_business': bp}))
-    pg.goto('http://localhost:8791/app/business.html?h=koze'); pg.wait_for_timeout(1300)
+    pg.goto(BASE + '/app/business.html?h=koze'); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
     check('business page opens without signing in', all(x in txt for x in ('Koze Music', '212 followers', 'Sync and publishing', 'Listening night', 'Sign in to follow')), txt[:300])
     check('business page QR points at itself', 'business.html?h=koze' in (pg.evaluate('window.__qr') or ''))
@@ -93,25 +93,25 @@ with sync_playwright() as p:
     check('sign in to follow comes back to the business', ret and '#/b/koze' in ret and pg.url.endswith('/app/'), (ret, pg.url))
     c.close()
     c, pg = ctx_for(mock(rpc={'public_business': bp}))
-    pg.goto('http://localhost:8791/app/business.html?h=koze'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/business.html?h=koze'); pg.wait_for_timeout(1200)
     check('signed in: open in the app', pg.locator('a[href="./#/b/koze"]').count() == 1)
     c.close()
     c, pg = ctx_for(mock(session=False, rpc={'public_business': bp}), pre='window.__rpcFail = 2;')
-    pg.goto('http://localhost:8791/app/business.html?h=koze'); pg.wait_for_timeout(4500)
+    pg.goto(BASE + '/app/business.html?h=koze'); pg.wait_for_timeout(4500)
     check('business page loads after two failed tries', 'Koze Music' in pg.locator('main').inner_text())
     c.close()
     c, pg = ctx_for(mock(session=False), pre='window.__rpcFail = 9;')
-    pg.goto('http://localhost:8791/app/business.html?h=koze'); pg.wait_for_timeout(6000)
+    pg.goto(BASE + '/app/business.html?h=koze'); pg.wait_for_timeout(6000)
     t = pg.locator('main').inner_text()
     check('no connection: says the link is fine', 'link is fine' in t, t[:100])
     c.close()
     c, pg = ctx_for(mock(session=False, rpc={'public_business': None}))
-    pg.goto('http://localhost:8791/app/business.html?h=nobody'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/business.html?h=nobody'); pg.wait_for_timeout(1200)
     check('unknown business says not found', len(pg.locator('main').inner_text()) > 5 and 'Koze' not in pg.locator('main').inner_text())
     c.close()
     for lang, word in (('ja', 'ログインしてフォロー'), ('es-419', 'Inicia sesión para seguir')):
         c, pg = ctx_for(mock(session=False, rpc={'public_business': bp}, lang=lang), lang)
-        pg.goto('http://localhost:8791/app/business.html?h=koze'); pg.wait_for_timeout(1200)
+        pg.goto(BASE + '/app/business.html?h=koze'); pg.wait_for_timeout(1200)
         txt = pg.locator('main').inner_text()
         check(f'business page in {lang}', word in txt and 'bizpage.' not in txt, txt[:120])
         check(f'business page fits in {lang}', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
@@ -119,7 +119,7 @@ with sync_playwright() as p:
 
     # business show view QR now opens the public page
     c, pg = ctx_for(mock())
-    pg.goto('http://localhost:8791/app/#/b/koze/card'); pg.wait_for_timeout(1300)
+    pg.goto(BASE + '/app/#/b/koze/card'); pg.wait_for_timeout(1300)
     q = pg.evaluate('window.__qr') or ''
     check('business QR opens the public page', q.endswith('/app/business.html?h=koze'), q)
     c.close()
