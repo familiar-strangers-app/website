@@ -16,7 +16,7 @@ mock['rpc']['my_contacts_page'] = {'items': [{'id': '00000000-0000-4000-8000-000
 mock['tables']['conversation_links'][0]['pinned_at'] = '2026-11-21T00:00:00Z'
 mock['tables']['conversations'].append({'id': 'c2', 'owner': 'u1', 'happened_on': '2026-12-02', 'event_id': None, 'log_event_id': None, 'body': 'Coffee at Kokako. Wants an intro to the Loop team.', 'created_at': '2026-12-02'})
 mock['tables']['conversation_links'].append({'conversation_id': 'c2', 'kind': 'member', 'target': '00000000-0000-4000-8000-000000000002'})
-routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'groups', 'following', 'network', 'businesses', 'b/disco', 'events',
+routes = sys.argv[3:] or ['profile', 'card', 'profile/edit', 'contacts', 'm/sam', 'contacts/groups', 'following', 'network', 'contacts/businesses', 'b/disco', 'events',
   'event/00000000-0000-4000-8000-0000000000e1', 'boards', 'boards/' + bns['BD'], 'post/' + bns['P1'], 'boards/' + bns['BD'] + '/new', 'boards/library', 'notes', 'search/modular', 'settings', 'admin']
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)

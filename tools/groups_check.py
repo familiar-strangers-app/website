@@ -60,11 +60,11 @@ with sync_playwright() as p:
 
     # 1. the Groups page: who's offered, filters, select all, add to a new group
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/contacts/groups'); pg.wait_for_timeout(1200)
     txt = pg.locator('main').inner_text()
     check('page shows the people you could add', all(n in txt for n in ('Jo Marsh', 'Sam Kim', 'Leo Park')), txt[:300])
     check('says who it searches, and nobody else', 'Nobody else' in txt)
-    check('menu has Groups', pg.locator('.side-nav a[href="#/groups"]').count() == 1)
+    check('Groups is a view of Contacts, lit in the bar', pg.locator('main .seg.views .segbtn.on[data-view="groups"]').count() == 1 and pg.locator('.side-nav .nav-item.on[href="#/contacts"]').count() == 1)
     check('your private tags and their own tags offered as filters', pg.locator('button.chip.mine', has_text='film').count() == 1 and pg.locator('button.chip.theirs', has_text='sync').count() == 1)
     first = rpcs(pg, 'group_candidates')[0]
     check('personal groups ask with no business', first.get('p_business') is None, first)
@@ -88,7 +88,7 @@ with sync_playwright() as p:
 
     # 2. pick one person, add to an existing group
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/contacts/groups'); pg.wait_for_timeout(1200)
     pg.locator('input[data-id="p2"]').check(); pg.wait_for_timeout(100)
     pg.locator('.selrow select').select_option(G1)
     pg.locator('.selrow button', has_text='Add').click(); pg.wait_for_timeout(700)
@@ -98,7 +98,7 @@ with sync_playwright() as p:
 
     # 3. open a group, select all, invite it to an event with your own message
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/contacts/groups'); pg.wait_for_timeout(1200)
     pg.locator('.groupside .grp', has_text='Showcase regulars').click(); pg.wait_for_timeout(600)
     check('opening a group lists its members', rpcs(pg, 'group_candidates')[-1].get('p_group') == G1)
     pg.locator('.selall').check(); pg.wait_for_timeout(100)
@@ -117,7 +117,7 @@ with sync_playwright() as p:
 
     # 4. a business's groups
     c, pg = ctx_for(mock())
-    pg.goto(BASE + '/app/#/groups/' + BIZ); pg.wait_for_timeout(1200)
+    pg.goto(BASE + '/app/#/contacts/groups/' + BIZ); pg.wait_for_timeout(1200)
     check('business groups asked for that business', rpcs(pg, 'my_groups')[-1] == {'p_business': BIZ} and rpcs(pg, 'group_candidates')[-1].get('p_business') == BIZ)
     check('says it searches the business\'s followers and guests', "Northside Records's followers" in pg.locator('main').inner_text())
     c.close()
@@ -176,8 +176,8 @@ with sync_playwright() as p:
 
     # 10. Japanese
     c, pg = ctx_for(dict(mock(), tables=dict(mock()['tables'], profiles=[dict(me, locale='ja')] + mock()['tables']['profiles'][1:])), 'ja')
-    pg.goto(BASE + '/app/#/groups'); pg.wait_for_timeout(1300)
-    check('Japanese wording', 'グループ' in pg.locator('main h1').inner_text(), pg.locator('main h1').inner_text())
+    pg.goto(BASE + '/app/#/contacts/groups'); pg.wait_for_timeout(1300)
+    check('Japanese wording', 'コンタクト' in pg.locator('main h1').inner_text() and 'グループ' in pg.locator('main .seg.views .segbtn.on').inner_text(), pg.locator('main h1').inner_text())
     c.close()
     b.close()
 print('errors:', errs)
