@@ -6,6 +6,9 @@
 #  - cancelling keeps the selection and gives focus back; no browser pop-ups anywhere
 #  - a failed load of your groups says so with Try again, never looks like "no groups"
 #  - Invite to a board sits beside Invite to an event, only for members who moderate a board; it sends board invites
+#  - Invite to an event only for members with an event to invite to (kept when that couldn't be checked)
+#  - the table doesn't wait for those two lookups: the actions join the bar when they answer
+#  - Escape or Cancel while a new group is saving does nothing: the group is made and the people go in
 # FS_TEST_PORT=<port> python3 tools/groupactions_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -24,13 +27,13 @@ ANA = {'id': U(31), 'handle': 'ana', 'first_name': 'Ana', 'last_name': 'Ko', 'ci
 OLGA = {'id': U(41), 'owner': 'u1', 'name': 'Olga Petrova', 'company': 'Radio Sur', 'roles': 'Host', 'email': 'olga@example.com', 'created_at': '2026-11-01T00:00:00Z'}
 EV = {'id': U(80), 'host_id': 'u1', 'business_id': None, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland', 'translations': {}, 'cancelled': False}
 lastflash = lambda pg: (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
-def mock(biz=True, moderator=True):
+def mock(biz=True, moderator=True, events=True):
     T = {'profiles': [me, SAM, ANA], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None, 'parent_id': None}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'team'}] if biz else [],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': SAM['id'], 'status': 'accepted', 'created_at': '2026-10-01T00:00:00Z', 'accepted_at': '2026-10-01T00:00:00Z'},
                          {'id': 'c2', 'requester': 'u1', 'addressee': ANA['id'], 'status': 'accepted', 'created_at': '2026-10-02T00:00:00Z', 'accepted_at': '2026-10-02T00:00:00Z'}],
-         'offline_contacts': [OLGA], 'events': [EV], 'event_organizers': [], 'rsvps': [], 'group_members': [],
+         'offline_contacts': [OLGA], 'events': [EV] if events else [], 'event_organizers': [], 'rsvps': [], 'group_members': [],
          'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'}]
                    + ([{'id': G3, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}] if biz else [])}
     boards = [{'id': BD, 'slug': 'sync-abc', 'name': 'Sync rights', 'role': 'moderator', 'members': 4, 'visibility': 'private', 'tags': []}] if moderator else \
@@ -176,6 +179,20 @@ with sync_playwright() as p:
     pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
     pg.wait_for_selector('dialog.newgroup[open]'); pg.locator('dialog.newgroup[open] button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('cancelling the new group adds nobody and keeps the selection', len(rpcs(pg, 'group_add')) == k and '1 selected' in bar.inner_text())
+    # Escape and Cancel while the new group is saving: ignored, so the group is made and the people still go in
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
+    ng = pg.locator('dialog.newgroup[open]'); ng.wait_for()
+    ng.locator('input[type="text"]').fill('Slow crew'); ng.locator('button[type="submit"]').click(); pg.wait_for_timeout(300)
+    pg.evaluate('window.__rpcSlow = { group_save: 1500 }')
+    ng.locator('button[type="submit"]').click(); pg.wait_for_timeout(200)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    ng.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(100)
+    check('while saving, Escape and Cancel leave the dialog open', pg.locator('dialog.newgroup[open]').count() == 1)
+    pg.wait_for_timeout(2000); pg.evaluate('window.__rpcSlow = null')
+    sid = (pg.evaluate("(window.__MOCK.tables.groups || []).find(g => g.name === 'Slow crew') || {}") or {}).get('id')
+    check('then the group is made and the people go in', sid and rpcs(pg, 'group_add')[-1] == {'p_group': sid, 'p_ids': [SAM['id']]} and pg.locator('dialog.newgroup').count() == 0, rpcs(pg, 'group_add')[-1:])
+    check('says they were added', lastflash(pg) == 'Added 1 to Slow crew.', lastflash(pg))
 
     # Invite to an event, cancelled: the selection stays and focus comes back
     tick(pg, SAM['id'])
@@ -204,6 +221,28 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(moderator=False), '#/contacts')
     tick(pg, SAM['id'])
     check('a member who moderates no board: no Invite to a board', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="invite"]').count() == 1)
+    ctx.close()
+
+    # 6b. No events to invite to: no Invite to an event; if that couldn't be checked, it's offered
+    ctx, pg = open_page(b, mock(events=False), '#/contacts')
+    tick(pg, SAM['id'])
+    btns = [x.strip() for x in pg.locator('.dt-bar .dt-barbtns button').all_inner_texts()]
+    check('no events to invite to: no Invite to an event', btns[:2] == ['Add to a group', 'Invite to a board'] and pg.locator('.dt-bar [data-bulk="invite"]').count() == 0, btns)
+    ctx.close()
+    ctx, pg = open_page(b, mock(events=False), '#/contacts', 'window.__tableFail = { event_organizers: true };')
+    tick(pg, SAM['id'])
+    check('events couldn\'t be checked: Invite to an event is still offered', pg.locator('.dt-bar [data-bulk="invite"]').count() == 1)
+    ctx.close()
+    # 6c. People draws before the board and event lookups answer; the actions join the bar, in order, when they do
+    ctx, pg = open_page(b, mock(), '#/contacts', 'window.__rpcSlow = { my_boards: 3000 };')
+    tick(pg, SAM['id'])
+    btns = [x.strip() for x in pg.locator('.dt-bar .dt-barbtns button').all_inner_texts()]
+    check('the table is drawn before the board lookup answers', 'Invite to a board' not in btns and btns[:2] == ['Add to a group', 'Invite to an event'], btns)
+    pg.locator('.dt-bar [data-bulk="group"]').focus()
+    pg.wait_for_timeout(3000)
+    btns = [x.strip() for x in pg.locator('.dt-bar .dt-barbtns button').all_inner_texts()]
+    check('then Invite to a board joins, in its place', btns[:3] == ['Add to a group', 'Invite to an event', 'Invite to a board'], btns)
+    check('the selection and focus stay', '1 selected' in pg.locator('.dt-bar').inner_text() and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'group')
     ctx.close()
 
     # 7. Groups that can't be loaded: said so, with Try again; New group still offered

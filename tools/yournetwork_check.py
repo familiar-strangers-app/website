@@ -8,6 +8,8 @@
 #  - Businesses (ticket 05): the shared table part, like People: Name, Part of, City, Your role, Following; chips All /
 #    Following / Yours with counts; offices listed under their main business and found by its name; a row opens the
 #    business's page; on a phone, rows stack like People's
+#  - a failed load on Businesses never looks like "none": a plain line and Try again; Following or Yours show no count
+#    and no "none" text when what they need couldn't be loaded
 #  - a business page: Follow is one tap; Following opens switches that save straight away; Stop following
 # python3 tools/yournetwork_check.py [width]
 from chrome import CHROME, BASE
@@ -37,9 +39,9 @@ def mock():
     m['tables']['groups'] = [{'id': 'g1', 'owner': 'u1', 'business_id': None, 'name': 'Friends'}, {'id': 'g2', 'owner': 'u1', 'business_id': None, 'name': 'Sync'},
                              {'id': 'g3', 'owner': 'u1', 'business_id': biz['id'], 'name': 'Regulars'}]
     return m
-def open_page(b, m, hsh):
+def open_page(b, m, hsh, init=''):
     ctx = b.new_context(viewport={'width': W, 'height': 900})
-    ctx.add_init_script('window.__MOCK=' + json.dumps(m))
+    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -156,6 +158,41 @@ with sync_playwright() as p:
     check('no sideways scrolling (businesses)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.fill(T + ' .dt-search', ''); pg.wait_for_timeout(700)
     pg.screenshot(path=f'/tmp/k/businesses_{W}.png', full_page=True)
+    errs.extend(pe); ctx.close()
+
+    # 2b. Businesses that can't be loaded: never "none"
+    ctx, pg, pe = open_page(b, mock(), '#/contacts/businesses', 'window.__tableFail = { business_follows: true };')
+    pg.wait_for_timeout(1800)
+    T = '[data-table="businesses"]'
+    names = lambda: pg.locator(T + ' .bz-name strong').all_inner_texts()
+    main = pg.locator('main').inner_text()
+    chips = [' '.join(x.split()) for x in pg.locator(T + ' .dt-chip').all_inner_texts()]
+    check('follows failed: every business still listed', len(names()) == 4, names())
+    check('follows failed: a plain line with Try again', "couldn't be loaded" in main and pg.locator('main .bizfailed button', has_text='Try again').count() == 1, main[:400])
+    check('follows failed: Following has no count, Yours still does', chips == ['All 4', 'Following', 'Yours 1'], chips)
+    pg.click(T + ' .dt-chip[data-status="following"]'); pg.wait_for_timeout(300)
+    main = pg.locator('main').inner_text()
+    check('follows failed: Following never says "you don\'t follow any"', "don't follow any" not in main and names() == [] and "couldn't be loaded" in pg.locator(T + ' .dt-body').inner_text(), main[-300:])
+    pg.evaluate('window.__tableFail = {}')
+    pg.locator('main .bizfailed button', has_text='Try again').click(); pg.wait_for_timeout(1200)
+    chips = [' '.join(x.split()) for x in pg.locator(T + ' .dt-chip').all_inner_texts()]
+    check('Try again loads them', chips == ['All 4', 'Following 2', 'Yours 1'] and pg.locator('main .bizfailed').count() == 0, chips)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe = open_page(b, mock(), '#/contacts/businesses', 'window.__tableFail = { business_members: true };')
+    pg.wait_for_timeout(1800)
+    chips = [' '.join(x.split()) for x in pg.locator(T + ' .dt-chip').all_inner_texts()]
+    check('teams failed: Yours has no count', chips == ['All 4', 'Following 2', 'Yours'], chips)
+    pg.click(T + ' .dt-chip[data-status="yours"]'); pg.wait_for_timeout(300)
+    check('teams failed: Yours never says you\'re not part of any', "not part of any" not in pg.locator('main').inner_text() and pg.locator('main .bizfailed').count() == 1)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe = open_page(b, mock(), '#/contacts/businesses', 'window.__tableFail = { businesses: true };')
+    pg.wait_for_timeout(1800)
+    main = pg.locator('main').inner_text()
+    check('businesses failed: a plain line with Try again, not "No business pages yet"', "couldn't be loaded" in main and 'No business pages yet' not in main
+          and pg.locator('main .bizfailed button', has_text='Try again').count() == 1 and pg.locator('main .seg.views').count() == 1, main[:400])
+    pg.evaluate('window.__tableFail = {}')
+    pg.locator('main .bizfailed button', has_text='Try again').click(); pg.wait_for_timeout(1200)
+    check('Try again draws the table', len(names()) == 4 and pg.locator('main .bizfailed').count() == 0, names())
     errs.extend(pe); ctx.close()
 
     # 3. A business you follow: the Following menu

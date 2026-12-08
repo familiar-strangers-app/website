@@ -179,12 +179,16 @@ export function backLink(href, label) {
 // true to close, or an i18n key to show in the dialog and stay open. A second OK while one is running does nothing,
 // and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before; after OK, or
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
+// For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
+// showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
+// OK is running).
 let dlgSeq = 0;
-export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {
     let okd = false, busy = false;
     const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+    const say = key => { msg.textContent = key ? t(key) : ''; msg.hidden = !key; };
     const okBtn = h('button', { type: 'submit', class: 'btn small ' + (danger ? 'danger' : 'pink'), text: ok });
     const form = h('form', { novalidate: true, onsubmit: async e => {
       e.preventDefault();
@@ -193,10 +197,13 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
       let r;
       try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
       busy = false; okBtn.removeAttribute('aria-busy');
-      if (r === true) { okd = true; dlg.close(); } else if (r) { msg.textContent = t(r); msg.hidden = false; }
+      if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okBtn, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } })));
+      h('div', { class: 'btns' }, okBtn, ...(buttons || []), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } })));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
+    // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
+    // second Escape even when the first was refused
+    dlg.addEventListener('keydown', e => { if (busy && e.key === 'Escape') e.preventDefault(); });
     dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
     dlg.addEventListener('close', () => {
       dlg.remove();
@@ -208,6 +215,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo }) {
     document.body.append(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     ([...dlg.querySelectorAll('input:not([type=hidden]),select,textarea')].find(el => el.getClientRects().length) || okBtn).focus();
+    if (opened) opened({ ok: okBtn, say, busy: () => busy });
   });
 }
 // Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go

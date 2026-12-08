@@ -246,6 +246,8 @@ export function createClient() {
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
-      return Promise.resolve({ data: JSON.parse(JSON.stringify(data)), error: null }); }
+      // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
+      const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];
+      return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); }
   };
 }
