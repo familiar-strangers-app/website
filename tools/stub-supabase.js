@@ -60,11 +60,20 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
     const priv = Object.fromEntries((T.profile_private || []).map(p => [p.id, p]));
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.owner === uid && !g.business_id).map(g => [g.id, g]));
-    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name }));
+    // your own groups, and (ticket 09 review) the groups of businesses you're on the team of
+    const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const groupsOf = id => (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
       ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
+    // roles: the profile's, each business link's (work_emails.title) and your own contacts'; "A&R, Sync" is two
+    const roleTerms = (...xs) => [...new Set(xs.filter(Boolean).flatMap(x => String(x).split(/[,;|·]/)).map(x => x.trim()).filter(Boolean))];
+    // events attended, as far as you can see: started, they went, and you went and theirs is public, or you host it; or your own met_at
+    const now = new Date().toISOString(), wentTo = (pid, eid) => (T.rsvps || []).some(r => r.event_id === eid && r.profile_id === pid && (r.status === 'going' || r.checked_in_at));
+    const went = id => [...new Set((T.rsvps || []).filter(r => r.profile_id === id && (r.status === 'going' || r.checked_in_at) && ev[r.event_id] && (ev[r.event_id].starts_at || '') <= now
+        && ((r.visibility === 'public' && wentTo(uid, r.event_id)) || ev[r.event_id].host_id === uid)).map(r => r.event_id)
+      .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))];
     const m = {};
     for (const c of T.connections || []) {
       if (c.requester !== uid && c.addressee !== uid) continue;
@@ -78,16 +87,25 @@ const derived = {
         aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null, business: p.business || p.company || null, business_handle: p.business_handle || null,
         email: x.connected || shows ? (p.email || null) : null, email_hidden: !x.connected && !shows,
         phone: x.connected ? ((pv.channels || {}).whatsapp || (pv.channels || {}).signal || null) : null, how_met: x.connected && note ? note.how_met : null,
-        added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id) };
+        added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id),
+        _roles: roleTerms(p.roles, ...(T.work_emails || []).filter(w => w.profile_id === p.id).map(w => w.title)), _went: went(p.id) };
     }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
-      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: [], met: met(o.id) })));
+      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: [], met: met(o.id),
+      _roles: roleTerms(o.roles), _went: went(o.id) })));
     const f = a.p_filters || {};
     const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.roles, r.city, r.business, r.aka].join(' ').toLowerCase().includes(w)));
+    // facets from everyone the search found, before the filters (as the database does)
+    const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
+    const roles = Object.keys(roleMap).sort().map(k => roleMap[k]);
+    const attended = [...new Set(rows.flatMap(r => r._went))].map(id => ev[id]).filter(Boolean).sort((x, y) => (y.starts_at || '').localeCompare(x.starts_at || ''))
+      .map(e => ({ id: e.id, title: e.title, translations: e.translations || null, starts_at: e.starts_at, timezone: e.timezone || null }));
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
     if (f.group) rows = rows.filter(r => r.groups.some(g => g.id === f.group));
     if (f.event) rows = rows.filter(r => r.met.some(x => x.id === f.event));
+    if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
+    if (f.attended) rows = rows.filter(r => r._went.includes(f.attended));
     const counts = { all: rows.length }; ['connected', 'on_app', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => r.kind === k).length; });
     const kind = a.p_kind || 'all', list = kind === 'all' ? rows : rows.filter(r => r.kind === kind);
     const order = { connected: '1', on_app: '2', not_on_app: '3' }, key = { kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase(),
@@ -95,12 +113,14 @@ const derived = {
     const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
     const off = a.p_offset || 0, lim = a.p_limit || 50;
-    return { counts, total: list.length, rows: list.slice(off, off + lim), facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })) } };
+    return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; delete x._went; return x; }),
+      facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
   },
   // Groups from the fake groups table when a test doesn't give my_groups / group_save directly
   my_groups(a) { const uid = S.session && S.session.user.id, T = S.tables;
     return (T.groups || []).filter(g => a.p_business ? g.business_id === a.p_business : (g.owner === uid && !g.business_id))
-      .map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null, count: g.count != null ? g.count : (T.group_members || []).filter(m => m.group_id === g.id).length }))
+      .map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null, count: g.count != null ? g.count : (T.group_members || []).filter(m => m.group_id === g.id).length,
+        last_invited: g.last_invited || null }))
       .sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase())); },
   group_save(a) { const uid = S.session.user.id, T = S.tables; T.groups = T.groups || [];
     if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }

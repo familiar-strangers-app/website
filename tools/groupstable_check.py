@@ -1,6 +1,7 @@
 # Ticket 06: the Groups view as a table, and the new-group dialog.
 #  - no groups: "You haven't made any groups yet" beside a New group button
-#  - the table: every group you can use, personal and business, with Name, Owner ("Just me" or the business) and People
+#  - the table: every group you can use, personal and business, with Name, Owner ("Just me" or the business), People
+#    and Last invited (ticket 09; its dates are checked in peoplefilters_check.py)
 #  - + New group beside + Add someone (People and Groups); an app dialog, never a browser pop-up
 #  - no business: name only, never asked whose it is; a business: asked after naming, "Just me" first and chosen
 #  - the new group shows in the table and the Groups count goes up straight away; the count is a count query and the
@@ -83,7 +84,7 @@ with sync_playwright() as p:
     check('how many people', '1' in rows[0] and '40' in rows[1] and '12' in rows[2], rows)
     if W > 700:
         heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator('.dt-table thead th').all_text_contents()]
-        check('columns: Name, Owner, People', heads == ['Name', 'Owner', 'People'], heads)
+        check('columns: Name, Owner, People, Last invited', heads == ['Name', 'Owner', 'People', 'Last invited'], heads)
     else:
         check('phone: a person count on each row', '12 people' in rows[2] and '1 person' in rows[0], rows)
     check('bar says Groups 3', bar(pg) == 'Groups 3', bar(pg))
