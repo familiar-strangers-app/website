@@ -623,12 +623,14 @@ async function workEmailsEditor() {
   // A new business page, with a free handle made from its name; you become its admin.
   // One make per name at a time: Save and "Make the page" share the same pending insert.
   const making = {};
+  const unanswered = {};
   const makeBusiness = (name, uid) => {
     const key = name.toLowerCase();
     if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
     return making[key];
   };
   const makeOne = async (name, uid) => {
+    const key = name.toLowerCase();
     let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
     if (base.length < 2) base = 'business';
     let handle = base, n = 1, made = null;
@@ -636,10 +638,12 @@ async function workEmailsEditor() {
       const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
       if (!error) made = data;
       else if (error.code === '23505') {
-        // Taken: if it's a page of this very name (an earlier try whose reply was lost), use it rather than make a second
-        const { data: same } = await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle();
+        // Taken. Only if an earlier try of ours for this name failed without an answer (so it may
+        // have gone through) do we use the page of this very name; otherwise it's someone else's
+        // business that happens to share the name, and ours gets the next handle.
+        const { data: same } = unanswered[key] ? await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle() : { data: null };
         if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
-      } else throw error;
+      } else { unanswered[key] = true; throw error; }
     }
     if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
     return made;
