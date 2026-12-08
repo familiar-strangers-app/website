@@ -429,6 +429,8 @@
  "work.title": "Tu rol ahí",
  "work.title_ph": "p. ej. Jefe de sync",
  "work.create_confirm": "Todavía no hay una página llamada \"{name}\". ¿Crearla? Serás su admin.",
+ "work.create_button": "Crear la página",
+ "work.created": "Creamos la página de {name}. Eres su admin.",
  "work.no_business": "Sin empresa vinculada",
  "card.faces": "Qué tarjeta mostrar",
  "card.face_personal": "Personal",

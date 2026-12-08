@@ -429,6 +429,8 @@
   "work.title": "Your role there",
   "work.title_ph": "e.g. Head of sync",
   "work.create_confirm": "There's no business page called \"{name}\" yet. Make one? You'll be its admin.",
+  "work.create_button": "Make the page",
+  "work.created": "Made a page for {name}. You're its admin.",
   "work.no_business": "Not linked to a business",
   "card.faces": "Which card to show",
   "card.face_personal": "Personal",
