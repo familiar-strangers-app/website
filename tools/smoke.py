@@ -47,6 +47,9 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
 for m in re.finditer(r"\brpc\w*\('(\w+)'", src): rpcs.add(m.group(1))   # sb.rpc('…') and the modules' retrying rpc('…') / rpcRetry('…') helpers
 # functions the database offers members before every screen calls them (batch 2: Business contacts and business notes)
 rpcs.update({'business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete'})
+# batch 3 (the directory, no spam, import): live before its screens
+rpcs.update({'directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+             'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'})
 # saves the parser can't see because the row is built first
 EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
          ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
@@ -137,6 +140,51 @@ begin
       end if;
     end if;
   exception when others then bad := bad || ' | business contacts: ' || sqlerrm; end;
+  -- The directory, requests, Settings' businesses, import (dry run only) and promo reach (batch 3), as the member.
+  -- Nothing here sends a request or an invite.
+  declare j jsonb; b uuid; gid uuid; begin
+    j := public.directory_table(null, '{{}}', 'name', 'asc', 5, 0);
+    if j ?& array['counts', 'total', 'rows', 'facets', 'requests'] and not exists (select 1 from jsonb_array_elements(j -> 'rows') x(v)
+         where x.v ->> 'id' = '{MEMBER}' or x.v -> 'email' <> 'null'::jsonb or x.v -> 'phone' <> 'null'::jsonb)
+    then ok := ok + 1; else bad := bad || ' | directory: wrong shape, shows yourself, or an email or phone'; end if;
+    j := public.my_requests();
+    if j ?& array['received', 'sent', 'requests'] and (j -> 'requests' ->> 'limit')::int = 20 then ok := ok + 1; else bad := bad || ' | my_requests'; end if;
+    j := public.my_business_links();
+    -- never a group: no group keys ("how": "group" is fine), no group id, no group name
+    if jsonb_typeof(j) = 'array' and j::text !~ '"(group_id|groups|group|via_group)":'
+       and not exists (select 1 from public.group_members gm join public.groups g on g.id = gm.group_id
+                       where gm.profile_id = '{MEMBER}' and g.business_id is not null
+                         and (position(g.id::text in j::text) > 0
+                              or (length(g.name) > 3 and position(g.name in j::text) > 0
+                                  and not exists (select 1 from public.businesses z where z.name = g.name))))
+    then ok := ok + 1; else bad := bad || ' | my_business_links: not a list, or names a group'; end if;
+    if jsonb_typeof(public.my_notifications(40, true)) = 'array' and jsonb_typeof(public.my_notifications(40)) = 'array' then ok := ok + 1;
+    else bad := bad || ' | my_notifications'; end if;
+    if jsonb_typeof(public.my_boards() -> 'mine') = 'array' then ok := ok + 1; else bad := bad || ' | my_boards'; end if;
+    reset role;
+    select m.business_id into b from public.business_members m where m.profile_id = '{MEMBER}' and m.role = 'admin' order by m.business_id limit 1;
+    select g.id into gid from public.groups g join public.business_members m on m.business_id = g.business_id and m.profile_id = '{MEMBER}' order by g.id limit 1;
+    set local role authenticated;
+    if b is null then ok := ok + 1; else
+      j := public.business_contacts_import(b, '[{{"name":"Smoke Test","email":"smoke.test@example.test"}}]'::jsonb, 'smoke.csv', true);
+      if (j ->> 'dry_run')::boolean and j -> 'import_id' = 'null'::jsonb and (j -> 'counts' ->> 'rows')::int = 1 then ok := ok + 1;
+      else bad := bad || ' | import dry run'; end if;
+      if jsonb_typeof(public.business_imports_list(b)) = 'array' then ok := ok + 1; else bad := bad || ' | business_imports_list'; end if;
+      j := public.business_contacts_table(b, null, '{{"stopped":true}}', 'name', 'asc', 5, 0);
+      if (j -> 'counts' ->> 'stopped') is not null then ok := ok + 1; else bad := bad || ' | business contacts: no stopped count'; end if;
+    end if;
+    if gid is null then ok := ok + 1; else
+      j := public.business_group_reach(gid);
+      if (j ->> 'reachable') is not null then ok := ok + 1; else bad := bad || ' | business_group_reach'; end if;
+    end if;
+    -- the admin flags need the authenticator code, which this session doesn't have: refused, never another error
+    begin perform public.admin_request_flags(); ok := ok + 1;
+    exception when insufficient_privilege then ok := ok + 1; end;
+    reset role;
+    perform private.holiday_notes_due();   -- the hourly job runs (rolled back with everything else)
+    ok := ok + 1;
+    set local role authenticated;
+  exception when others then bad := bad || ' | directory and no spam: ' || sqlerrm; end;
   -- the database's own link checks
   -- run as the database owner: members and strangers can't call link_health() (security baseline, 6 Dec)
   reset role;
