@@ -387,20 +387,23 @@ const derived = {
     const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
     const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null })); return x.length ? x : null; };
     const roleTerms = p => [...new Set(String(p.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean))];
-    const stateOf = p => {
-      const c = (T.connections || []).find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
-      if (c && c.status === 'accepted') return 'connected';
-      if (c) return c.requester === uid ? 'request_sent' : 'request_received';
-      return (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) ? 'saved' : 'none';
+    // as the SQL: each link checked on its own, and the state ranks connected, then a request they sent you, then one
+    // you sent them, then saved (both requests waiting shows as received); "request" prefers sent, "saved" is the save
+    const relOf = p => {
+      const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
+      const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
+        sent: pend(uid, p.id), received: pend(p.id, uid), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+      rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
+      return rel;
     };
     // findable only: never the caller, anyone with the switch off, or an account being deleted
     let rows = (T.profiles || []).filter(p => p.searchable === true && p.id !== uid && !p.deleting_at).map(p => {
-      const st = stateOf(p);
+      const rel = relOf(p), st = rel.state;
       return { kind: 'member', id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
         aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.card_photo ? (p.avatar_path || null) : null,
         business: p.business || p.company || null, business_handle: p.business_handle || null,
         email: null, email_hidden: true, phone: null, how_met: null, added: null, met: null,
-        state: st, request: st === 'request_sent' ? 'sent' : st === 'request_received' ? 'received' : null, saved: st === 'saved', groups: groupsOf(p.id), _roles: roleTerms(p) };
+        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, groups: groupsOf(p.id), _roles: roleTerms(p) };
     });
     const q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.aka, r.business, r.roles, r.city].join(' ').toLowerCase().includes(w)));

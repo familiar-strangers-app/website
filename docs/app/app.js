@@ -1039,6 +1039,13 @@ async function memberView(x) {
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
         if (error) return connectFailed(error); track('connect_request'); memberView(x); } });
+  // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
+  let theirNote = null;
+  if (conn && !connected && conn.requester === p.id) {
+    const r = await myRequests();
+    const mine = !r.error && r.data && (r.data.received || []).find(q => q.id === p.id || q.connection_id === conn.id);
+    theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
+  }
   const m = (emails || []).find(e => e.id === p.id) || {};
   const more = moreMenu([
     connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
@@ -1102,6 +1109,7 @@ async function memberView(x) {
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     statusLine,
     commonRow,
+    theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
     h('div', { class: 'btns actions' }, connectBtn,
       introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
       showCard,
@@ -2076,12 +2084,20 @@ function connectFailed(error) {
   track('request_limit_hit');
   appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: limitText(limitUntil(error)) }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
 }
-// Requests waiting for you, with their message (my_requests). On a database without it yet, today's list (no message).
+// Requests waiting for you, with their message (my_requests). Only on a database without the function yet (PostgREST
+// PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
+const noSuchFunction = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404');
+async function myRequests() {
+  let r = await sb.rpc('my_requests');
+  if (r.error && !noSuchFunction(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
+  return r;
+}
 async function requestsForMe() {
-  const r = await sb.rpc('my_requests');
-  if (!r.error && r.data && Array.isArray(r.data.received)) return { received: r.data.received, requests: r.data.requests || null };
+  const r = await myRequests();
+  if (r.error && !noSuchFunction(r.error)) return { error: r.error };
+  if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
   const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
   if (error) return { error };
   const by = await profilesById((incoming || []).map(c => c.requester));
@@ -2656,7 +2672,8 @@ async function contactsView(kindArg) {
       if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
-  if (kindArg === 'everyone') return directoryView(waiting, reqs.requests);
+  // the requests came back after the member left the directory: draw nothing
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? directoryView(waiting, reqs.requests) : undefined;
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -2773,10 +2790,15 @@ function directoryView(waiting, requests0) {
   const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
   const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
   showLeft();
+  // An answer that lands after the member has left the directory draws nothing and opens nothing; a failure is still
+  // said, as a line that goes by itself
+  const here = () => table.isConnected;
+  const failedAway = error => flash(error && error.code === 'FS429' ? limitText(limitUntil(error)) : t('common.error'), 'bad');
   const connect = async r => {
     const got = await connectDialog(r, requests);
     if (!got) return;
     track('connect_request', 'directory');
+    if (!here()) return;
     if (got.requests) showLeft(got.requests);
     flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
     table.reload();
@@ -2786,8 +2808,9 @@ function directoryView(waiting, requests0) {
     btn.disabled = true;
     const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: null, p_source: 'directory' });
     btn.disabled = false;
-    if (error) return connectFailed(error);
+    if (error) return here() ? connectFailed(error) : failedAway(error);
     track('connect_accept', 'directory');
+    if (!here()) return;
     if (data && data.requests) showLeft(data.requests);
     table.reload();
   };
@@ -2795,8 +2818,10 @@ function directoryView(waiting, requests0) {
     btn.disabled = true;
     const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
     btn.disabled = false;
-    if (error) return fail(error);
-    track('contact_save', 'directory'); flash(t('member.saved_now'), 'ok'); table.reload();
+    if (error) return here() ? fail(error) : failedAway(error);
+    track('contact_save', 'directory');
+    if (!here()) return;
+    flash(t('member.saved_now'), 'ok'); table.reload();
   };
   const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
   const actions = r => {
@@ -2838,10 +2863,9 @@ function directoryView(waiting, requests0) {
       const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       return error || !data ? null : data;
     },
-    onData: d => {
-      if (d && d.requests) showLeft(d.requests);
-      if (location.hash !== '#/contacts/everyone') history.replaceState(null, '', '#/contacts/everyone');
-    }
+    // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
+    // that lands after the member has left must leave the page they're on alone
+    onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
   });
   const head = contactsHead('');
   head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));

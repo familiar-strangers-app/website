@@ -53,9 +53,9 @@ def check(name, ok, info=''):
     print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:300]))
     if not ok: errs.append(f'{W}: ' + name)
 popups = []
-def open_page(b, m, hsh, sel='main section'):
+def open_page(b, m, hsh, sel='main section', init=''):
     ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='en')
-    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';')
+    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
     ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -229,15 +229,51 @@ with sync_playwright() as p:
     check('the old search\'s Connect: the same explanation', pg.locator('dialog.reqlimitdlg').count() == 1 and not pg.locator('p.flash.bad').count(), pg.locator('dialog').all_inner_texts())
     ctx.close()
 
-    # 6. An older database without my_requests: today's list still shows (no message), nothing breaks
-    ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='en')
-    ctx.add_init_script('window.__MOCK=' + json.dumps(mock()) + ';window.__rpcFailIf=(fn)=>fn==="my_requests";')
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
-    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
-    pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: pageerror old db: ' + str(e)))
-    pg.goto(BASE + '/app/#/contacts'); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(1200)
-    check('without my_requests: Rae\'s request still shows, without a message', pg.locator('.reqrow').count() == 1 and 'Rae Holt' in pg.locator('.reqrow').inner_text(), pg.locator('.reqrow').all_inner_texts())
+    # 6. An older database without my_requests (PGRST202): today's list still shows (no message), nothing breaks
+    m = mock(); m['rpc']['my_requests'] = {'__error': {'code': 'PGRST202', 'message': 'Could not find the function public.my_requests without parameters'}}
+    ctx, pg = open_page(b, m, '#/contacts')
+    check('without my_requests: Rae\'s request still shows, without a message', pg.locator('.reqrow').count() == 1 and 'Rae Holt' in pg.locator('.reqrow').inner_text()
+          and NOTE not in pg.locator('.reqrow').inner_text(), pg.locator('.reqrow').all_inner_texts())
+    check('without my_requests: asked once, no retry', len(rpcs(pg, 'my_requests')) == 1, rpcs(pg, 'my_requests'))
+    ctx.close()
+    # any other failure is tried again, then shows the error; it never falls back to the list without messages
+    ctx, pg = open_page(b, mock(), '#/contacts', 'main', 'window.__rpcFailIf=(fn)=>fn==="my_requests";')
+    pg.wait_for_timeout(1800)
+    check('a failed my_requests is tried twice, then the error shows', len(rpcs(pg, 'my_requests')) == 2 and pg.locator('p.flash.bad').count() == 1, [rpcs(pg, 'my_requests'), lastflash(pg)])
+    check('and no request list without messages is drawn', pg.locator('.reqrow').count() == 0)
+    ctx.close()
+    # the first failure only: the retry finds it
+    ctx, pg = open_page(b, mock(), '#/contacts', 'main', 'window.__failsLeft=1;window.__rpcFailIf=(fn)=>fn==="my_requests"&&window.__failsLeft-->0;')
+    pg.wait_for_timeout(1500)
+    check('one failure, then the retry works: the message shows', NOTE in pg.locator('.reqrow').inner_text() and not pg.locator('p.flash.bad').count(), pg.locator('.reqrow').all_inner_texts())
+    ctx.close()
+
+    # 6b. The member page shows the message with Accept (as text)
+    m = mock(); m['tables']['connections'][2]['message'] = '<b>hi</b> ' + NOTE
+    ctx, pg = open_page(b, m, '#/m/rae')
+    note = pg.locator('main .memberreq')
+    check('member page: their message with the request', note.count() == 1 and NOTE in note.inner_text() and pg.locator('main button', has_text='Accept').count() == 1, pg.locator('main').inner_text()[:400])
+    check('member page: the message is text, never markup', '<b>hi</b>' in note.inner_text() and pg.locator('main .memberreq b').count() == 0, note.inner_html())
+    ctx.close()
+    ctx, pg = open_page(b, mock(), '#/m/ana')
+    check('member page: no message line without a request from them', pg.locator('main .memberreq').count() == 0 and rpcs(pg, 'my_requests') == [])
+    ctx.close()
+
+    # 6c. A slow directory load that lands after you've left leaves the page and the address alone
+    ctx, pg = open_page(b, mock(), '#/contacts/everyone', '.peoplescope', 'window.__rpcSlow={directory_table:1500};')
+    pg.click('.peoplescope [data-scope="mine"]'); pg.wait_for_selector('.dt[data-table="contacts"]', timeout=5000)
+    pg.wait_for_timeout(2200)
+    check('slow load: the address stays #/contacts', pg.evaluate('location.hash') == '#/contacts', pg.evaluate('location.hash'))
+    check('slow load: My contacts stays on the page', pg.locator('.dt[data-table="contacts"]').count() == 1 and pg.locator(DT).count() == 0
+          and pg.locator('.peoplescope [data-scope="mine"]').get_attribute('aria-current') == 'page')
+    pg.click('.peoplescope [data-scope="everyone"]'); pg.wait_for_selector(DT + ' [data-id]', timeout=6000); pg.wait_for_timeout(300)
+    check('slow load: the switch still works afterwards', pg.evaluate('location.hash') == '#/contacts/everyone' and len(names(pg)) == 5, [pg.evaluate('location.hash'), names(pg)])
+    ctx.close()
+
+    # 6d. Both of you asked: shown as their request (with Accept), as the database ranks it
+    m = mock(); m['tables']['connections'].append({'id': 'c5', 'requester': 'u1', 'addressee': RAE['id'], 'status': 'pending', 'source': 'app'})
+    ctx, pg = open_page(b, m, '#/contacts/everyone', DT + ' [data-id]')
+    check('both asked: Wants to connect, with Accept', row(pg, RAE).locator('[data-act="accept"]').count() == 1 and 'Wants to connect' in row(pg, RAE).inner_text(), row(pg, RAE).inner_text())
     ctx.close()
 
     # 7. The profile switch says it lists you in the directory
