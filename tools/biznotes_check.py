@@ -8,7 +8,11 @@
 #  - Delete only where the database says so (can_delete), after an app dialog
 #  - a guest known only through an invite gets a new row id with their first note: nothing holds on to the old one
 #  - a failed load says so with Try again, never "No notes yet"
-#  - nothing on a member's own page shows business notes; note text never goes in the URL, localStorage or tracking
+#  - a date later than today is refused before sending, and the database's 'note date' answer says the same
+#  - your own row never shows (you follow the business too), and asking for notes about yourself is refused
+#  - a team member who can't manage its events never sees, or notes, a guest known only through an invite
+#  - signed in as the person the notes are about: none of them anywhere they can reach, while their own notes show
+#  - note text never goes in the URL, localStorage or tracking
 # FS_TEST_PORT=<port> python3 tools/biznotes_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -35,20 +39,22 @@ PEOPLE = [
     row('p4', 'member', 'Kai Moana', [ADDED], left=True, handle='kai'),
     # a guest known only through Sam's invite: the row's id is Sam's contact id until the first note stores them
     row(INV, 'not_on_app', 'Mia Stone', [{'type': 'guest', 'events': 1, 'last_event': None}, {'type': 'not_on_app'}], _guest_id=NEWID),
-    row(OLA, 'not_on_app', 'Ola Ruiz', [ADDED, {'type': 'not_on_app'}])]
+    row(OLA, 'not_on_app', 'Ola Ruiz', [ADDED, {'type': 'not_on_app'}]),
+    # you, a teammate who also follows the business: the database never gives you your own row
+    row('u1', 'member', 'Tim Bern', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}], handle='timbern')]
 NOTES = [
     {'id': 'n1', 'person': 'p1', 'noted_on': '2026-11-20', 'body': 'Loves vinyl reissues', 'author_id': SAM['id'], 'created_at': '2026-11-20T01:00:00Z'},
     {'id': 'n2', 'person': 'p1', 'noted_on': '2026-10-02', 'body': 'Met at the showcase', 'author_id': 'gone', 'created_at': '2026-10-02T01:00:00Z'},
     {'id': 'n3', 'person': 'p1', 'noted_on': '2026-11-25', 'body': 'Wants the spring sampler\nand the B-sides', 'author_id': 'u1', 'created_at': '2026-11-25T01:00:00Z'}]
 SECRET = 'Prefers calls after six'
-def mock(role='admin'):
+def mock(role='admin', uid='u1'):
     T = {'profiles': [me, SAM, JO], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'city': 'Auckland', 'logo_path': None, 'parent_id': None, 'links': [], 'description': ''}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': role}, {'business_id': BIZ, 'profile_id': SAM['id'], 'role': 'team'}],
          'business_follows': [], 'events': [], 'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
          'groups': [{'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}], 'group_members': [],
          'conversations': [], 'conversation_links': []}
-    return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE)}, 'bizNotes': {BIZ: copy.deepcopy(NOTES)},
+    return {'session': {'user': {'id': uid, 'email': uid + '@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE)}, 'bizNotes': {BIZ: copy.deepcopy(NOTES)},
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 1, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []},
                     'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []},
@@ -81,6 +87,9 @@ def count_of(pg, i):
 def open_notes(pg, i):
     pg.locator(f'{TBL} [data-id="{i}"] ' + ('.bizc-notesbtn' if PHONE else '.bizc-notes')).click()
     pg.wait_for_selector('dialog.biznotes[open]', timeout=4000); pg.wait_for_timeout(500)
+# a call straight to the database, past the screens (the stub client, as the signed-in person); answers the SQLSTATE or 'ok'
+def call(pg, fn, args):
+    return pg.evaluate("async ([f, a]) => { const m = await import('https://esm.sh/@supabase/supabase-js@2.49.4'); const r = await m.createClient('x', 'y').rpc(f, a); return r.error ? r.error.code : 'ok'; }", [fn, args])
 def save(pg, wait=700):
     nd(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(wait)
 
@@ -89,6 +98,8 @@ with sync_playwright() as p:
 
     # 1. Opening a person's notes: newest first, date, text and writer; who can read them
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
+    check('your own row never shows, nor counts', pg.locator(f'{TBL} [data-id="u1"]').count() == 0
+          and ' '.join(pg.locator(f'{TBL} .dt-chip[data-status="all"]').inner_text().split()) == 'All 4', pg.locator(f'{TBL} .dt-chip[data-status="all"]').inner_text())
     check('the row shows how many notes', count_of(pg, 'p1') == '3' and count_of(pg, OLA) == '0', [count_of(pg, 'p1'), count_of(pg, OLA)])
     check('a Notes row action on every row, even with 0 notes', all(pg.locator(f'{TBL} [data-id="{i}"] .bizc-notesbtn').count() == 1 for i in ('p1', 'p4', INV, OLA)))
     opener = pg.locator(f'{TBL} [data-id="p1"] ' + ('.bizc-notesbtn' if PHONE else '.bizc-notes'))
@@ -138,6 +149,15 @@ with sync_playwright() as p:
         pg.evaluate("c => { window.__MOCK.rpc.business_note_add = { __error: { code: c, message: 'x' } }; }", code)
         save(pg, 500)
         check(f'{code}: says so, text kept', msg in text(d) and d.locator('textarea').input_value() == SECRET, text(d))
+    k = len(rpcs(pg, 'business_note_add'))
+    pg.evaluate("delete window.__MOCK.rpc.business_note_add")
+    d.locator('input[type=date]').fill('2099-01-01'); save(pg, 400)
+    check('a date later than today: refused before sending, text kept', 'The date can’t be later than today.' in text(d) and len(rpcs(pg, 'business_note_add')) == k
+          and d.locator('textarea').input_value() == SECRET, text(d))
+    d.locator('input[type=date]').fill('2026-12-01')
+    pg.evaluate("window.__MOCK.rpc.business_note_add = { __error: { code: '22023', message: 'note date' } }")
+    save(pg, 500)
+    check('the database saying so: the same line', 'The date can’t be later than today.' in text(d) and 'characters' not in text(d), text(d))
     pg.evaluate("delete window.__MOCK.rpc.business_note_add; window.__rpcFailIf = n => n === 'business_note_add' && !window.__ok;")
     save(pg, 1800)
     check('anything else: the plain failure line, text kept', 'The note couldn’t be saved. Try again.' in text(d) and d.locator('textarea').input_value() == SECRET, text(d))
@@ -209,6 +229,19 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     ctx.close()
 
+    # 5b. A team member who isn't an admin can't manage its events: no invite-only guest, and no note about them
+    ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')
+    check('team: the invite-only guest isn\'t on their list', pg.locator(f'{TBL} [data-id="{INV}"]').count() == 0 and pg.locator(f'{TBL} [data-id="{OLA}"]').count() == 1)
+    check('and a note about them is refused as not on the list', call(pg, 'business_note_add', {'p_business': BIZ, 'p_person': INV, 'p_body': 'x'}) == 'P0002')
+    ctx.close()
+    # notes about yourself: refused to read, write and delete, even for an admin
+    m = mock(); m['bizNotes'][BIZ].append({'id': 'n9', 'person': 'u1', 'noted_on': '2026-11-01', 'body': 'About Tim', 'author_id': SAM['id'], 'created_at': '2026-11-01T00:00:00Z'})
+    ctx, pg = open_page(b, m, '#/b/northside/contacts')
+    check('notes about yourself: refused, to read, write and delete', call(pg, 'business_notes_list', {'p_business': BIZ, 'p_person': 'u1'}) == '42501'
+          and call(pg, 'business_note_add', {'p_business': BIZ, 'p_person': 'u1', 'p_body': 'x'}) == '42501'
+          and call(pg, 'business_note_delete', {'p_note': 'n9'}) == '42501')
+    ctx.close()
+
     # 6. A failed load says so with Try again, never "No notes yet"
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts', "window.__rpcFailIf = n => n === 'business_notes_list' && !window.__ok;")
     open_notes(pg, 'p1'); pg.wait_for_timeout(1800); d = nd(pg)
@@ -220,15 +253,27 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     ctx.close()
 
-    # 7. The person's own page, and your own notes about them, never show the business's notes
-    m = mock()
-    m['tables']['connections'] = [{'id': 'c1', 'requester': 'u1', 'addressee': 'p1', 'status': 'accepted', 'created_at': '2026-10-01T00:00:00Z', 'accepted_at': '2026-10-01T00:00:00Z'}]
-    m['tables']['conversations'] = [{'id': 'cv1', 'owner': 'u1', 'body': 'My own note about Jo', 'happened_on': '2026-11-02', 'created_at': '2026-11-02T00:00:00Z'}]
-    m['tables']['conversation_links'] = [{'conversation_id': 'cv1', 'owner': 'u1', 'kind': 'member', 'target': 'p1'}]
-    ctx, pg = open_page(b, m, '#/m/jo', wait='main h1')
-    main = pg.locator('main').inner_text()
-    check('Jo\'s page: none of the business\'s notes', not any(n['body'].split('\n')[0] in main for n in NOTES) and not rpcs(pg, 'business_notes_list')
-          and 'business notes' not in main.lower(), main[:300])
+    # 7. Signed in as Jo, the person the notes are about: their own notes show, the business's never do
+    m = mock(uid='p1')
+    m['tables']['business_members'] = [x for x in m['tables']['business_members'] if x['profile_id'] != 'p1']
+    m['tables']['profiles'][2] = dict(JO, about={}, locale='en', interests=[], searchable=True, card_photo=False, pass_on=False, deleting_at=None, aka=None)
+    m['tables']['profile_private'] = [{'id': 'p1', 'channels': {}, 'card_shows': {}}]
+    m['tables']['business_follows'] = [{'business_id': BIZ, 'profile_id': 'p1'}]
+    m['tables']['connections'] = [{'id': 'c1', 'requester': 'p1', 'addressee': SAM['id'], 'status': 'accepted', 'created_at': '2026-10-01T00:00:00Z', 'accepted_at': '2026-10-01T00:00:00Z'}]
+    m['tables']['conversations'] = [{'id': 'cv1', 'owner': 'p1', 'body': 'Jo’s own note about Sam', 'happened_on': '2026-11-02', 'created_at': '2026-11-02T00:00:00Z',
+                                     'event_id': None, 'log_event_id': None}]
+    m['tables']['conversation_links'] = [{'conversation_id': 'cv1', 'owner': 'p1', 'kind': 'member', 'target': SAM['id'], 'pinned_at': None}]
+    ctx, pg = open_page(b, m, '#/m/sam', wait='main h1')
+    pg.wait_for_timeout(600)
+    check('Jo\'s own notes screen renders their note', 'Jo’s own note about Sam' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
+    seen = []
+    for hsh in ('#/m/sam', '#/profile', '#/contacts', '#/notes', '#/b/northside', '#/b/northside/contacts', '#/b/northside/manage'):
+        pg.evaluate('h => { location.hash = h; }', hsh); pg.wait_for_timeout(1300)
+        seen.append(pg.locator('body').inner_text())
+    allseen = '\n'.join(seen)
+    check('none of the business\'s notes about Jo, anywhere Jo can reach', not any(n['body'].split('\n')[0] in allseen for n in NOTES), [n['body'] for n in NOTES if n['body'].split('\n')[0] in allseen])
+    check('the screens never asked for them', not rpcs(pg, 'business_notes_list'))
+    check('asking straight is refused', call(pg, 'business_notes_list', {'p_business': BIZ, 'p_person': 'p1'}) == '42501')
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

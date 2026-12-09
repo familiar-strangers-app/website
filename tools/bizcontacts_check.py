@@ -337,7 +337,7 @@ with sync_playwright() as p:
     # 9. Ticket 13: who added them and when; taking people off the list (admins only); nothing can be edited
     rmbtn = lambda pg, i: pg.locator(f'{TBL} [data-id="{i}"] button.bizc-remove')
     # Jo (a follower and guest) is in one of its groups too, so taking them off does something
-    jo_in_group = mock(); jo_in_group['tables']['group_members'].append({'group_id': G2, 'profile_id': 'p1', 'offline_id': None})
+    jo_in_group = mock(); jo_in_group['tables']['group_members'] += [{'group_id': G2, 'profile_id': 'p1', 'offline_id': None}, {'group_id': G2, 'profile_id': 'p2', 'offline_id': None}]
     ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
     r = rowtext(pg, 'p3')
     day = pg.evaluate("new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date('2026-11-01T00:00:00Z'))")
@@ -345,7 +345,7 @@ with sync_playwright() as p:
     check('a former member: the date too', 'Added by a former member · ' + day in rowtext(pg, 'p4'), rowtext(pg, 'p4'))
     check('admin: Take off the list where it does something (added by a teammate, or in its groups)', all(rmbtn(pg, i).count() == 1 for i in ('p1', 'p3', 'p4', OLA))
           and 'Take off the list' in rmbtn(pg, 'p3').inner_text())
-    check('not where it would do nothing (only a follower or guest, in none of its groups)', rmbtn(pg, 'p2').count() == 0 and rmbtn(pg, MIA).count() == 0)
+    check('not where it would do nothing (only a follower or guest, in none of its groups)', rmbtn(pg, MIA).count() == 0)
     check('nothing on the list can be edited', pg.locator(f'{TBL} button, {TBL} a').filter(has_text='Edit').count() == 0
           and pg.locator(f'{TBL} [contenteditable], {TBL} tbody input:not(.dt-tick), {TBL} .dt-prow input:not(.dt-tick)').count() == 0)
     # one person: the dialog names them and says what it does; Cancel sends nothing and gives focus back
@@ -369,11 +369,11 @@ with sync_playwright() as p:
     # a follower and guest: still on the list, said plainly
     rmbtn(pg, 'p1').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('only a follower or guest: says they\'re still on the list', lastflash(pg) == 'Jo Marsh is still on the list as a follower or event guest.' and 'Jo Marsh' in names(pg), lastflash(pg))
+    check('only a follower or guest: says they\'re still on the list', lastflash(pg) == 'Jo Marsh is still on the list through another link.' and 'Jo Marsh' in names(pg), lastflash(pg))
     ctx.close()
     # several at once, from the bar; a failure part way says so, and Try again does only who's left
     ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts', "window.__rpcFailIf = (n, a) => n === 'business_contact_remove' && a.p_person === '%s' && !window.__ok;" % OLA)
-    tick(pg, 'p3'); tick(pg, OLA); tick(pg, 'p1'); tick(pg, 'p2')
+    tick(pg, 'p3'); tick(pg, OLA); tick(pg, 'p1'); tick(pg, MIA)
     check('the bar offers Take off the list', bulkbtn(pg, 'remove').count() == 1 and 'Take off the list' in bulkbtn(pg, 'remove').inner_text(), pg.locator('.dt-bar').inner_text())
     bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
     txt = ' '.join(dlg(pg).inner_text().split()) if dlg(pg).count() else ''
@@ -385,8 +385,15 @@ with sync_playwright() as p:
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(1200)
     calls = [a['p_person'] for a in rpcs(pg, 'business_contact_remove')]
     check('Try again: only who wasn\'t done yet', calls == ['p3', OLA, OLA, 'p1'] and dlg(pg).count() == 0, calls)
-    check('says how many came off and how many are still linked', lastflash(pg) == 'Took 2 off the list. 1 is still on it as a follower or event guest.', lastflash(pg))
+    check('says how many came off and how many are still linked', lastflash(pg) == 'Took 2 off the list. 1 is still on it through another link.', lastflash(pg))
     check('the list loads again', 'Rua Tane' not in names(pg) and 'Ola Ruiz' not in names(pg) and 'Jo Marsh' in names(pg) and pg.locator('.dt-bar:visible').count() == 0, names(pg))
+    ctx.close()
+    # nobody came off: no "Took 0" line
+    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
+    tick(pg, 'p1'); tick(pg, 'p2')
+    bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('all still linked: says only that', lastflash(pg) == '2 are still on it through another link.', lastflash(pg))
     ctx.close()
     # a team member who isn't an admin never sees it
     ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')

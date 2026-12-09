@@ -139,13 +139,21 @@ with sync_playwright() as p:
     bc = pg.evaluate("(window.__MOCK.tables.business_contacts || []).filter(c => c.offline_id)")
     check('Olga is on the business\'s list with her name and email, nothing else of yours', len(bc) == 1 and bc[0]['name'] == 'Olga Petrova' and bc[0]['email'] == 'olga@example.com'
           and not any(k in bc[0] for k in ('notes', 'phone', 'company', 'roles')), bc)
-    check('says how many went in, and how many became business contacts', lastflash(pg) == 'Added 1 to Northside VIPs. 1 person not on the app is now a business contact of Northside Records.', lastflash(pg))
-    # people already in it, or refused: counted, never named
+    check('says how many went in, and how many not on the app are on its list', lastflash(pg) == 'Added 1 to Northside VIPs. 1 person not on the app is on Northside Records’s list.', lastflash(pg))
+    # people the row already shows in that group aren't sent, and that's said apart from anything else
+    k = len(rpcs(pg, 'group_add'))
     tick(pg, SAM['id']); tick(pg, ANA['id'])
     bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
     pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
     pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
-    check('who didn\'t go in: how many, not who or why', lastflash(pg) == 'Added 0 to Northside VIPs. 2 couldn’t be added.', lastflash(pg))
+    check('all already in it: nothing sent, said so', len(rpcs(pg, 'group_add')) == k and lastflash(pg) == 'They’re all already in Northside VIPs.', lastflash(pg))
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('one already in: only the other is sent', rpcs(pg, 'group_add')[-1] == {'p_group': G3, 'p_ids': [OLGA['id']]}, rpcs(pg, 'group_add')[-1:])
+    check('and the message stays true when they were already on the list', lastflash(pg) == '1 was already in it. 1 person not on the app is on Northside Records’s list.'
+          and len(pg.evaluate("(window.__MOCK.tables.business_contacts || []).filter(c => c.offline_id)")) == 1, lastflash(pg))
     if not PHONE: check('Olga shows no business group', groups_of(pg, OLGA['id']) == [], groups_of(pg, OLGA['id']))
 
     # 4. New group: name, then owner (ticket 06's dialog), then the people go in; the Groups count goes up
@@ -232,6 +240,19 @@ with sync_playwright() as p:
     pg.locator('.dt-bar .dt-clear').click()
     check('no browser pop-ups', popups == [], popups)
     check('no sideways scrolling', nowide(pg))
+    ctx.close()
+
+    # 5b. A business group: someone the database refuses is counted, never named; a contact not on the app with
+    #     neither name nor email isn't counted as on its list
+    m = mock(); BLANK = dict(OLGA, id=U(42), name='  ', email=None, company=None, roles=None)
+    m['tables']['offline_contacts'].append(BLANK); m['rpc']['group_add'] = 0
+    ctx, pg = open_page(b, m, '#/contacts')
+    bar = pg.locator('.dt-bar')
+    tick(pg, SAM['id']); tick(pg, OLGA['id']); tick(pg, BLANK['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('refused: how many, not who or why; the nameless contact not counted', lastflash(pg) == 'Added 0 to Northside VIPs. 1 person not on the app is on Northside Records’s list. 1 couldn’t be added.', lastflash(pg))
     ctx.close()
 
     # 6. Not a moderator: no Invite to a board

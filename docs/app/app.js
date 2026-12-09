@@ -2110,25 +2110,33 @@ const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.na
 // when nothing was added, so the selection stays.
 // A business's group (ticket 13): everyone ticked is sent. Members go in the group and on the business's list; your
 // contacts not on the app go on its list only (the database copies their name and email, nothing else) and aren't in
-// the returned number. So the message says how many went in, how many became business contacts, and how many
-// members couldn't be added (refused, or already in it), never who or why.
-async function addToGroup(rows) {
-  const ids = rows.map(r => r.id);
+// the returned number. So the message says how many went in, how many not on the app are on its list, and how many
+// members couldn't be added, never who or why. Anyone the row already shows in the chosen group isn't sent, and the
+// message says how many were already in it.
+async function addToGroup(allRows) {
   let g = await pickGroupDialog();
   if (g === '__new') {
     g = await newGroupDialog();   // counts the new group in the views bar itself
     if (g && g.business_id && !await teamSeesDialog(g)) { flash(t('ct.made_empty', { name: g.name })); return 'cancel'; }
   }
   if (!g) return 'cancel';
+  const rows = allRows.filter(r => !(r.groups || []).some(x => x.id === g.id)), already = allRows.length - rows.length;
+  const alreadyLine = already ? t('ct.already_in', { count: already }) : '';
+  if (!rows.length) { flash(t('ct.all_already_in', { name: g.name }), 'ok'); return; }
+  const ids = rows.map(r => r.id);
   const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
   if (error) { fail(error); return 'cancel'; }
   track('contacts_add_group', g.business_id ? 'business' : 'personal');
-  if (!g.business_id) { flash(t('ct.added_to_group', { count: n ?? ids.length, name: g.name }), 'ok'); return; }
-  const offline = rows.filter(r => r.kind === 'not_on_app').length, members = rows.length - offline;
+  if (!g.business_id) { flash([t('ct.added_to_group', { count: n ?? ids.length, name: g.name }), alreadyLine].filter(Boolean).join(' '), 'ok'); return; }
+  // the database records only contacts with a name or an email; someone already on its list is still on it
+  const offRows = rows.filter(r => r.kind === 'not_on_app'), members = rows.length - offRows.length;
+  const offline = offRows.filter(r => (r.name || '').trim() || (r.email || '').trim()).length;
   const added = typeof n === 'number' ? n : members, skipped = members - added;
-  flash([t('ct.added_to_group', { count: added, name: g.name }),
+  // only people not on the app sent: no "Added 0" line, just where they are
+  const lines = [members ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
     offline ? t('ct.now_biz_contacts', { count: offline, name: g.owner }) : '',
-    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
+    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean);
+  flash(lines.length ? lines.join(' ') : t('ct.added_to_group', { count: 0, name: g.name }), 'ok');
 }
 
 // Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
@@ -3754,10 +3762,13 @@ async function bizNotesDialog(b, r, { changed, returnTo }) {
       const body = ta.value.trim();
       if (!body) { ta.focus(); return 'bizn.empty'; }
       if ([...body].length > 2000) return 'bizn.length';
+      if (day.value && day.value > isoDay(new Date())) { day.focus(); return 'bizn.date_future'; }   // the form is novalidate: max alone stops nothing
       const { error } = await sb.rpc('business_note_add', { p_business: b.id, p_person: person, p_body: body, p_noted_on: day.value || null });
       if (error) {
         console.error(error);
-        return { P0002: 'bizn.not_on_list', P0001: 'bizn.left_error', 22023: 'bizn.length', 42501: 'bizn.not_allowed' }[error.code] || 'bizn.save_failed';
+        // 22023 is both 'note length' and 'note date': told apart by the message
+        if (error.code === '22023') return /date/.test(error.message || '') ? 'bizn.date_future' : 'bizn.length';
+        return { P0002: 'bizn.not_on_list', P0001: 'bizn.left_error', 42501: 'bizn.not_allowed' }[error.code] || 'bizn.save_failed';
       }
       track('biz_note_add');
       ta.value = ''; ta.dispatchEvent(new Event('input')); day.value = today;
@@ -3806,7 +3817,7 @@ async function businessContactsView(b, role) {
   const boardAct = { key: 'board', label: () => t('groups.to_board'),
     run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, returnTo: () => title })) };
   // Take off the list (admins, ticket 13): one person or several, after a dialog that says what it does. One call per
-  // person with the row's id. A follower or guest stays on the list through that link ("removed" false), and the
+  // person with the row's id. Someone still linked another way stays on the list ("removed" false), and the
   // message says so rather than claiming they came off. A failure part way keeps the dialog open; pressing again
   // carries on with who's left. Answers 'cancel' when nobody was done.
   const takeOff = async rows => {
@@ -3826,7 +3837,7 @@ async function businessContactsView(b, role) {
     track('biz_contact_remove');
     const off = [...done.values()].filter(Boolean).length, still = done.size - off, left = rows.length - done.size;
     if (rows.length === 1) flash(t(off ? 'bizc.removed' : 'bizc.still_linked', { name: rows[0].name }), 'ok');
-    else flash([t('bizc.removed_n', { count: off }), still ? t('bizc.still_linked_n', { count: still }) : '', left ? t('bizc.remove_not_done', { count: left }) : '']
+    else flash([off ? t('bizc.removed_n', { count: off }) : '', still ? t('bizc.still_linked_n', { count: still }) : '', left ? t('bizc.remove_not_done', { count: left }) : '']
       .filter(Boolean).join(' '), ok ? 'ok' : 'bad');
   };
   // offered where it does something: a teammate added them (a stored row), or they're in one of its groups
