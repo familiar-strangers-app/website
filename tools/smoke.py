@@ -150,8 +150,14 @@ begin
     j := public.my_requests();
     if j ?& array['received', 'sent', 'requests'] and (j -> 'requests' ->> 'limit')::int = 20 then ok := ok + 1; else bad := bad || ' | my_requests'; end if;
     j := public.my_business_links();
-    if jsonb_typeof(j) = 'array' and j::text !~ '"group' then ok := ok + 1;
-    else bad := bad || ' | my_business_links: not a list, or names a group'; end if;
+    -- never a group: no group keys ("how": "group" is fine), no group id, no group name
+    if jsonb_typeof(j) = 'array' and j::text !~ '"(group_id|groups|group|via_group)":'
+       and not exists (select 1 from public.group_members gm join public.groups g on g.id = gm.group_id
+                       where gm.profile_id = '{MEMBER}' and g.business_id is not null
+                         and (position(g.id::text in j::text) > 0
+                              or (length(g.name) > 3 and position(g.name in j::text) > 0
+                                  and not exists (select 1 from public.businesses z where z.name = g.name))))
+    then ok := ok + 1; else bad := bad || ' | my_business_links: not a list, or names a group'; end if;
     if jsonb_typeof(public.my_notifications(40, true)) = 'array' and jsonb_typeof(public.my_notifications(40)) = 'array' then ok := ok + 1;
     else bad := bad || ' | my_notifications'; end if;
     if jsonb_typeof(public.my_boards() -> 'mine') = 'array' then ok := ok + 1; else bad := bad || ' | my_boards'; end if;

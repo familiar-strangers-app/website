@@ -9,17 +9,23 @@
 -- stopped stranger, admins only); Business contacts' "stopped" and the import on the added link; Settings' list of
 -- businesses (no group names) and Remove me; the holiday-over note (once, even run twice; none while stopped);
 -- my_notifications' optional argument; my_boards' business; the admin flags (counts only, never a message); the new
--- tables closed; account deletion still works.
--- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; gb uuid; ga uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; scan text := '';
+-- tables closed; account deletion still works. Review round: wire_route unchanged for a stopped member; the badge count
+-- and mark-seen with and without p_all; a card scan at the limit connects and isn't counted; the office account and a
+-- banned member never in the directory; import's single "skipped" (a switch-off member, a member who left, a member
+-- with no link and a stranger who stopped all look the same); a team member and a non-staff board moderator inviting;
+-- a holiday ended early (no note); the import daily cap; "invitable" on Business contacts.
+-- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; gb uuid; ga uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; scan text := '';
   a := gen_random_uuid(); t := gen_random_uuid(); c := gen_random_uuid(); s := gen_random_uuid(); f := gen_random_uuid();
   g := gen_random_uuid(); g2 := gen_random_uuid(); x := gen_random_uuid(); hh := gen_random_uuid(); h2 := gen_random_uuid();
   h3 := gen_random_uuid(); n := gen_random_uuid(); q := gen_random_uuid(); d := gen_random_uuid(); r := gen_random_uuid();
-  i := gen_random_uuid(); pam := gen_random_uuid();
+  i := gen_random_uuid(); pam := gen_random_uuid(); w := gen_random_uuid(); l := gen_random_uuid(); mo := gen_random_uuid();
+  bn := gen_random_uuid(); bo := gen_random_uuid(); h4 := gen_random_uuid();
   perform set_config('request.jwt.claims', '{}', true);   -- setup rows are written by nobody signed in: never requests
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', 'zzds.' || v.k || '@example.test', now(), '{}', '{}', now(), now()
   from (values (a, 'a'), (t, 't'), (c, 'c'), (s, 's'), (f, 'f'), (g, 'g'), (g2, 'g2'), (x, 'x'), (hh, 'h'), (h2, 'h2'), (h3, 'h3'),
-               (n, 'n'), (q, 'q'), (d, 'd'), (r, 'r'), (i, 'i'), (pam, 'pam')) v(id, k);
+               (n, 'n'), (q, 'q'), (d, 'd'), (r, 'r'), (i, 'i'), (pam, 'pam'), (w, 'w'), (l, 'l'), (mo, 'mo'),
+               (bn, 'bn'), (bo, 'bo'), (h4, 'h4')) v(id, k);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale, avatar_path, card_photo)
   select v.id, 'zzds_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzdsqa', v.city, v.roles, v.findable, 'en', v.av, v.cp
   from (values (a, 'Ada', 'Lima', 'Label boss', true, 'zz/a.jpg', true), (t, 'Tom', 'Lima', 'Booker', false, null, false),
@@ -30,18 +36,26 @@
                (h3, 'Hugo', 'Rome', 'Writer', false, null, false), (n, 'Nia', 'Oslo', 'Producer', true, 'zz/n.jpg', false),
                (q, 'Quin', 'Oslo', 'Producer', false, null, false), (d, 'Dov', 'Oslo', 'Producer', true, null, false),
                (r, 'Rex', 'Oslo', 'Manager', true, null, false), (i, 'Ida', 'Oslo', 'Manager', false, null, false),
-               (pam, 'Pam', 'Lima', 'Staff', false, null, false)) v(id, fn, city, roles, findable, av, cp);
+               (pam, 'Pam', 'Lima', 'Staff', false, null, false), (w, 'Wes', 'Lima', 'Writer', false, null, false),
+               (l, 'Lea', 'Lima', 'Writer', false, null, false), (mo, 'Mo', 'Lima', 'Writer', false, null, false),
+               (bn, 'Ben', 'Oslo', 'Producer', true, null, false), (h4, 'Hana', 'Rome', 'Writer', false, null, false)) v(id, fn, city, roles, findable, av, cp);
+  -- the office account (findable asked for; its profile trigger turns that off) and a member blocked in Auth
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale, backoffice)
+  values (bo, 'zzds_bo' || substr(md5(random()::text), 1, 6), 'Bo', 'Zzdsqa', 'Oslo', 'Producer', true, 'en', true);
+  update auth.users set banned_until = now() + interval '1 day' where id = bn;
   update public.profiles set deleting_at = now() where id = d;
   insert into private.admins (user_id) values (pam);
   insert into public.profile_private (id, channels, card_shows, business_groups) values
     (n, '{"whatsapp":"+64 21 555 0144"}', '{"email":true}', true), (g2, '{}', '{"email":false}', false),
-    (c, '{"signal":"+64 21 555 0155"}', '{"email":false}', true)
+    (c, '{"signal":"+64 21 555 0155"}', '{"email":false}', true), (w, '{}', '{"email":false}', false)
   on conflict (id) do update set channels = excluded.channels, card_shows = excluded.card_shows, business_groups = excluded.business_groups;
   insert into public.businesses (name, handle, created_by) values ('Zzds Records', 'zzds' || substr(md5(random()::text), 1, 8), a) returning id into bz;
   insert into public.business_members (business_id, profile_id, role) values (bz, a, 'admin'), (bz, t, 'team') on conflict do nothing;
   insert into public.business_follows (business_id, profile_id) values (bz, f), (bz, x), (bz, hh);
   update public.business_follows set event_invites = false where business_id = bz and profile_id = x;   -- Xan stopped by email link
-  insert into public.connections (requester, addressee, status, source, accepted_at) values (a, c, 'accepted', 'app', now());
+  insert into public.connections (requester, addressee, status, source, accepted_at) values (a, c, 'accepted', 'app', now()),
+    (a, w, 'accepted', 'app', now()), (l, a, 'accepted', 'app', now()), (mo, n, 'accepted', 'app', now());
+  insert into public.group_optouts (profile_id, business_id) values (l, bz);   -- Lea took herself out of the business
   insert into public.connections (requester, addressee, status, source) values (r, c, 'pending', 'app');
   insert into public.saved_contacts (owner, member, source) values (c, s, 'search'), (a, s, 'search');
   insert into public.contact_notes (owner, contact, how_met) values (c, a, 'ZZPLANTED how we met');
@@ -54,7 +68,8 @@
     (hh, 'business', bz, 'invites', 'snoozed', now() + interval '3 days', 'settings', now()),
     (h2, 'business', bz, 'all', 'snoozed', now() - interval '1 hour', 'settings', now() - interval '4 days'),
     (h3, 'business', bz, 'invites', 'snoozed', now() - interval '1 hour', 'settings', now() - interval '4 days'),
-    (h3, 'business', bz, 'all', 'muted', null, 'settings', now());
+    (h3, 'business', bz, 'all', 'muted', null, 'settings', now()),
+    (h4, 'business', bz, 'all', 'snoozed', now() - interval '1 hour', 'settings', now() - interval '1 hour');   -- Hana ended hers early
   insert into public.offline_contacts (owner, name, email) values (a, 'Oli Zzdsqa', 'oli.zzds@example.test') returning id into o1;
   insert into public.offline_contacts (owner, name, email) values (a, 'Opal Zzdsqa', 'opal.zzds@example.test') returning id into o2;
   insert into public.guest_email_stops (email, sender_kind, sender_id) values ('opal.zzds@example.test', 'business', bz);
@@ -63,7 +78,14 @@
   insert into public.groups (owner, name, created_by) values (a, 'Zzds Ada personal', a) returning id into ga;
   insert into public.group_members (group_id, profile_id, added_by) values (gb, f, a), (gb, x, a), (gb, hh, a), (ga, s, a), (ga, n, a);
   insert into public.boards (slug, name, created_by, business_id) values ('zzds-' || substr(md5(random()::text), 1, 8), 'Zzds board', a, bz) returning id into bd;
-  insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, a, 'moderator', 'created');
+  insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, a, 'moderator', 'created'),
+    (bd, t, 'moderator', 'admin'), (bd, mo, 'moderator', 'admin');   -- Tom is on the team; Mo moderates but isn't staff
+  -- a promo sent to the business group (Xan, who stopped the business, is in it)
+  begin
+    insert into public.wire_promos (business_id, state, title, audience, published_at)
+    values (bz, 'published', 'Zzds promo', 'limited', now() - interval '1 day') returning id into promo;
+    insert into public.wire_promo_groups (promo_id, group_id) values (promo, gb);
+  exception when others then problems := problems || ('premise: couldn''t make a test promo: ' || sqlerrm); end;
   -- request history: Rex sent 20 in the last hour and 20 three days ago; Ida's 8 from 10 days ago were never answered;
   -- Cora's 8 from 10 days ago were all accepted
   insert into public.connection_requests (requester, addressee, source, message, created_at)
@@ -78,7 +100,7 @@
   cl_f := json_build_object('sub', f, 'role', 'authenticated')::text; cl_g := json_build_object('sub', g, 'role', 'authenticated')::text;
   cl_x := json_build_object('sub', x, 'role', 'authenticated')::text; cl_h := json_build_object('sub', hh, 'role', 'authenticated')::text;
   cl_h2 := json_build_object('sub', h2, 'role', 'authenticated')::text; cl_n := json_build_object('sub', n, 'role', 'authenticated')::text;
-  cl_r := json_build_object('sub', r, 'role', 'authenticated')::text;
+  cl_r := json_build_object('sub', r, 'role', 'authenticated')::text; cl_mo := json_build_object('sub', mo, 'role', 'authenticated')::text;
   cl_pam := json_build_object('sub', pam, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   cl_pam1 := json_build_object('sub', pam, 'role', 'authenticated', 'aal', 'aal1', 'amr', json_build_array(json_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text;
   if (select source from public.connections where requester = r and addressee = c) = 'app'
@@ -163,6 +185,8 @@
   select coalesce(array_agg(v ->> 'first_name' order by v ->> 'first_name'), '{}') into ids from jsonb_array_elements(j -> 'rows') v;
   if ids = array['Ada', 'Fay', 'Nia', 'Rex', 'Sid'] and (j ->> 'total')::int = 5 then ok := ok + 1;
   else problems := problems || ('directory rows ' || ids::text); end if;
+  if not exists (select 1 from jsonb_array_elements(j -> 'rows') v where v ->> 'id' in (bo::text, bn::text, d::text, q::text, c::text))
+  then ok := ok + 1; else problems := problems || 'directory shows the office account, a blocked, deleted or unlisted member, or yourself'::text; end if;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = a::text;
   if rw ->> 'state' = 'connected' and rw -> 'request' = 'null'::jsonb and rw ->> 'avatar_path' = 'zz/a.jpg'
      and rw -> 'email' = 'null'::jsonb and (rw ->> 'email_hidden')::boolean and rw -> 'phone' = 'null'::jsonb and rw -> 'how_met' = 'null'::jsonb
@@ -285,8 +309,19 @@
     problems := problems || 'today''s Connect button got past the limit'::text;
   exception when sqlstate 'FS429' then ok := ok + 1; when insufficient_privilege then problems := problems || 'premise: members can''t insert connections directly'::text; end;
   reset role;
-  begin insert into public.connections (requester, addressee, status, source, accepted_at) values (r, g, 'accepted', 'scan', now()); ok := ok + 1;
-  exception when sqlstate 'FS429' then problems := problems || 'a card scan was refused by the request limit'::text; end;
+  select handle into nh from public.profiles where id = n;
+  select code into tok from public.cards where profile_id = n and kind = 'personal' and removed_at is null;
+  if tok is null then insert into public.cards (profile_id, kind) values (n, 'personal') returning code into tok; end if;
+  select count(*) into cnt from public.connection_requests where requester = r;
+  perform set_config('request.jwt.claims', cl_r, true);
+  set local role authenticated;
+  begin perform public.connect_by_card(nh, tok); ok := ok + 1;
+  exception when sqlstate 'FS429' then problems := problems || 'scanning a card was refused by the request limit'::text;
+            when others then problems := problems || ('scanning a card at the limit: ' || sqlerrm); end;
+  reset role;
+  if exists (select 1 from public.connections where requester = r and addressee = n and status = 'accepted')
+     and (select count(*) from public.connection_requests where requester = r) = cnt
+  then ok := ok + 1; else problems := problems || 'a card scan at the limit didn''t connect, or was counted'::text; end if;
 
   -- 7. invites to a business event, as Ada: a real link needed; stopped and on holiday skipped
   perform set_config('request.jwt.claims', cl_a, true);
@@ -302,6 +337,8 @@
   set local role authenticated;
   j := public.invite_people_to_event(ev_next, null, array[c, f, g]);
   if (j ->> 'invited')::int = 0 and (j ->> 'already')::int = 3 then ok := ok + 1; else problems := problems || ('inviting again ' || j::text); end if;
+  j := public.invite_people_to_event(ev_next, null, array[t]);
+  if (j ->> 'invited')::int = 1 then ok := ok + 1; else problems := problems || ('the business''s own team member not invitable ' || j::text); end if;
   if public.invite_to_event(ev_next, null, array[s, n]) = 0 then ok := ok + 1;
   else problems := problems || 'invite_to_event still invites someone only saved'::text; end if;
   if public.invite_to_event(ev_next, gb) = 0 then ok := ok + 1;   -- Fay already invited, Xan stopped, Hal on holiday
@@ -331,6 +368,14 @@
   select v into rw from jsonb_array_elements(j -> 'mine') v where v ->> 'id' = bd::text;
   if rw ->> 'business_id' = bz::text and rw -> 'business' ->> 'name' = 'Zzds Records' then ok := ok + 1;
   else problems := problems || ('my_boards business ' || coalesce(rw::text, 'missing')); end if;
+  perform set_config('request.jwt.claims', cl_t, true);   -- Tom (team, not connected to Fay): the business's links count
+  j := public.board_invite_people(bd, array[f]);
+  if (j ->> 'invited')::int = 1 then ok := ok + 1; else problems := problems || ('a team member couldn''t invite a follower ' || j::text); end if;
+  perform set_config('request.jwt.claims', cl_mo, true);  -- Mo moderates but isn't staff: personal links only
+  j := public.board_invite_people(bd, array[g, n]);
+  if (j ->> 'invited')::int = 1 and (j -> 'skipped' ->> 'not_linked')::int = 1
+     and exists (select 1 from public.board_invites where board_id = bd and profile_id = n)
+  then ok := ok + 1; else problems := problems || ('a moderator who isn''t staff used the business''s links ' || j::text); end if;
   perform set_config('request.jwt.claims', cl_c, true);
   begin perform public.board_invite_people(bd, array[a]); problems := problems || 'a non-moderator invited people to a board'::text;
   exception when raise_exception then ok := ok + 1; end;
@@ -351,25 +396,28 @@
     jsonb_build_object('name', 'Ivy Zzdsqa', 'email', 'ivy.zzds@example.test'),   -- 1 added
     jsonb_build_object('name', 'Bad', 'email', 'not an email'),                    -- 2 invalid email
     jsonb_build_object('email', 'IVY.zzds@example.test'),                          -- 3 already (same batch)
-    jsonb_build_object('name', 'Blocked', 'email', 'blk.zzds@example.test'),       -- 4 blocked
-    jsonb_build_object('name', 'Opal', 'email', 'opal.zzds@example.test'),         -- 5 stopped (stranger who stopped it)
+    jsonb_build_object('name', 'Blocked', 'email', 'blk.zzds@example.test'),       -- 4 skipped (bounced)
+    jsonb_build_object('name', 'Opal', 'email', 'opal.zzds@example.test'),         -- 5 skipped (stranger who stopped it)
     jsonb_build_object('name', 'Whoever', 'email', 'zzds.c@example.test'),         -- 6 added (Cora: a member, connected to Ada)
-    jsonb_build_object('name', 'Whoever', 'email', 'zzds.s@example.test'),         -- 7 stopped (Sid: a member, no connection)
+    jsonb_build_object('name', 'Whoever', 'email', 'zzds.s@example.test'),         -- 7 skipped (Sid: a member, no connection)
     jsonb_build_object('name', 'Whoever', 'email', 'zzds.f@example.test'),         -- 8 already (Fay follows)
-    jsonb_build_object('name', repeat('n', 201), 'email', 'long.zzds@example.test'));  -- 9 invalid name
+    jsonb_build_object('name', repeat('n', 201), 'email', 'long.zzds@example.test'),   -- 9 invalid name
+    jsonb_build_object('name', 'Whoever', 'email', 'zzds.w@example.test'),         -- 10 skipped (Wes: connected, switch off)
+    jsonb_build_object('name', 'Whoever', 'email', 'zzds.l@example.test'));        -- 11 skipped (Lea: connected, took herself out)
   j := public.business_contacts_import(bz, rows_, 'zz.csv');
   scan := scan || j::text;
   if j -> 'import_id' = 'null'::jsonb and (j ->> 'dry_run')::boolean
-     and j -> 'counts' = '{"rows": 9, "added": 2, "already": 2, "skipped_blocked": 1, "skipped_stopped": 2, "invalid": 2}'::jsonb
-     and jsonb_path_query_array(j -> 'rows', '$[*].verdict') = '["added","invalid","already","blocked","stopped","added","stopped","already","invalid"]'::jsonb
+     and j -> 'counts' = '{"rows": 11, "added": 2, "already": 2, "skipped": 5, "invalid": 2}'::jsonb
+     and jsonb_path_query_array(j -> 'rows', '$[*].verdict') = '["added","invalid","already","skipped","skipped","added","skipped","already","invalid","skipped","skipped"]'::jsonb
      and j -> 'rows' -> 1 ->> 'reason' = 'email' and j -> 'rows' -> 8 ->> 'reason' = 'name'
   then ok := ok + 1; else problems := problems || ('import dry run ' || j::text); end if;
-  if (j -> 'rows' -> 4) - 'row' = (j -> 'rows' -> 6) - 'row' then ok := ok + 1;
-  else problems := problems || 'a member refused looks different from a stranger who stopped'::text; end if;
+  if (select count(distinct (j -> 'rows' -> k) - 'row') from unnest(array[3, 4, 6, 9, 10]) k) = 1 then ok := ok + 1;
+  else problems := problems || 'a refused member (no link, switch off, left) looks different from a stranger who stopped'::text; end if;
   reset role;
-  if not exists (select 1 from public.business_imports where business_id = bz)
+  if (select count(*) from public.business_imports where business_id = bz and dry_run and total = 11 and imported_by = a) = 1
+     and not exists (select 1 from public.business_imports where business_id = bz and not dry_run)
      and not exists (select 1 from public.business_contacts where business_id = bz and how = 'import')
-  then ok := ok + 1; else problems := problems || 'the dry run saved something'::text; end if;
+  then ok := ok + 1; else problems := problems || 'the dry run saved contacts, or wasn''t recorded'::text; end if;
   set local role authenticated;
   j := public.business_contacts_import(bz, rows_, 'zz.csv', false);
   if j ->> 'import_id' is not null and not (j ->> 'dry_run')::boolean and (j -> 'counts' ->> 'added')::int = 2 then ok := ok + 1;
@@ -377,7 +425,8 @@
   reset role;
   if (select count(*) from public.business_contacts where business_id = bz and how = 'import' and import_id = (j ->> 'import_id')::uuid
         and ((member_id = c and email is null) or (member_id is null and email = 'ivy.zzds@example.test' and name = 'Ivy Zzdsqa'))) = 2
-     and (select added_by from public.business_imports where id = (j ->> 'import_id')::uuid) = a
+     and (select imported_by from public.business_imports where id = (j ->> 'import_id')::uuid) = a
+     and (select array[skipped_blocked, skipped_stopped] from public.business_imports where id = (j ->> 'import_id')::uuid) = array[1, 4]
   then ok := ok + 1; else problems := problems || 'the import stored the wrong rows'::text; end if;
   set local role authenticated;
   j := public.business_contact_add(bz, 'Jo Zzdsqa', 'jo.zzds@example.test');
@@ -387,7 +436,7 @@
   j := public.business_imports_list(bz);
   if jsonb_array_length(j) = 3
      and exists (select 1 from jsonb_array_elements(j) v where v ->> 'file_name' = 'zz.csv' and v ->> 'source' = 'file'
-                 and (v -> 'counts' ->> 'added')::int = 2 and v ->> 'by_name' = 'Ada Zzdsqa')
+                 and v -> 'counts' = '{"rows": 11, "added": 2, "already": 2, "skipped": 5, "invalid": 2}'::jsonb and v ->> 'by_name' = 'Ada Zzdsqa')
      and exists (select 1 from jsonb_array_elements(j) v where v ->> 'source' = 'one')
   then ok := ok + 1; else problems := problems || ('business_imports_list ' || j::text); end if;
   begin perform public.business_contacts_import(bz, '{"name":"x"}'::jsonb); problems := problems || 'import took something that isn''t a list'::text;
@@ -395,6 +444,16 @@
   begin perform public.business_contacts_import(bz, (select jsonb_agg(jsonb_build_object('email', 'p' || k || '@example.test')) from generate_series(1, 1001) k));
     problems := problems || 'import took 1,001 rows'::text;
   exception when invalid_parameter_value then ok := ok + 1; end;
+  -- the daily cap: 5,000 rows checked per business in 24 hours, dry runs included
+  reset role;
+  insert into public.business_imports (business_id, imported_by, source, dry_run, total) values (bz, a, 'file', true, 4980);   -- 24 already checked today: 5,004
+  set local role authenticated;
+  begin perform public.business_contacts_import(bz, '[{"email":"cap.zzds@example.test"}]'::jsonb);
+    problems := problems || 'an import went past 5,000 rows in 24 hours'::text;
+  exception when sqlstate 'FS430' then ok := ok + 1; end;
+  begin perform public.business_contact_add(bz, 'Cap', 'cap.zzds@example.test');
+    problems := problems || 'adding one person went past the daily cap'::text;
+  exception when sqlstate 'FS430' then ok := ok + 1; end;
   -- team, followers and outsiders can't import
   foreach txt in array array[cl_t, cl_f, cl_c] loop
     perform set_config('request.jwt.claims', txt, true);
@@ -420,6 +479,11 @@
      and not (select (v ->> 'stopped')::boolean from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = hh::text)
      and (j -> 'counts' ->> 'stopped')::int = 1
   then ok := ok + 1; else problems := problems || 'stopped flag or count wrong (or a holiday shows as stopped)'::text; end if;
+  if (select (v ->> 'invitable')::boolean from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = f::text)
+     and not (select (v ->> 'invitable')::boolean from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = x::text)
+     and not (select (v ->> 'invitable')::boolean from jsonb_array_elements(j -> 'rows') v where v ->> 'name' = 'Ivy Zzdsqa')
+     and not (select (v ->> 'invitable')::boolean from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = hh::text)
+  then ok := ok + 1; else problems := problems || 'invitable: wrong for a follower, someone stopped, an imported person not on the app, or someone away'::text; end if;
   j := public.business_contacts_table(bz, 'zzds', '{"stopped":true}');
   if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = x::text then ok := ok + 1;
   else problems := problems || 'the stopped filter'::text; end if;
@@ -469,7 +533,7 @@
   perform private.holiday_notes_due();
   perform private.holiday_notes_due();
   if (select count(*) from public.notifications where profile_id = h2 and kind = 'holiday_over' and business_id = bz) = 1
-     and not exists (select 1 from public.notifications where profile_id in (hh, h3) and kind = 'holiday_over')
+     and not exists (select 1 from public.notifications where profile_id in (hh, h3, h4) and kind = 'holiday_over')
   then ok := ok + 1; else problems := problems || 'holiday notes: not exactly one for Hope, or one for someone still away or stopped'::text; end if;
   perform set_config('request.jwt.claims', cl_h2, true);
   set local role authenticated;
@@ -477,6 +541,17 @@
      and exists (select 1 from jsonb_array_elements(public.my_notifications(40, true)) v
                  where v ->> 'kind' = 'holiday_over' and (v -> 'detail' ->> 'events')::int = 1 and v ->> 'business' = 'Zzds Records')
   then ok := ok + 1; else problems := problems || 'my_notifications: the holiday note shows to today''s screen, or not with p_all'::text; end if;
+  if public.my_notification_count() = 0 and public.my_notification_count(true) = 1 then ok := ok + 1;
+  else problems := problems || 'the badge counts the holiday note for today''s screen, or not with p_all'::text; end if;
+  perform public.notifications_seen();
+  if public.my_notification_count(true) = 1 then ok := ok + 1; else problems := problems || 'today''s mark-seen marked the holiday note'::text; end if;
+  perform public.notifications_seen(true);
+  if public.my_notification_count(true) = 0 then ok := ok + 1; else problems := problems || 'mark-seen with p_all left the holiday note'::text; end if;
+  reset role;
+  -- promos: wire_route (who may open a promo) is unchanged, so Xan, who stopped the business, still opens one sent to his group
+  if promo is null or (select via from private.wire_route(promo, x)) = 'group' then ok := ok + 1;
+  else problems := problems || 'a member who stopped the business is locked out of a promo sent to their group'::text; end if;
+  set local role authenticated;
 
   -- 14. admin flags: Rex hit the limit on two days; Ida's last requests were ignored; Cora's were accepted
   perform set_config('request.jwt.claims', cl_pam1, true);

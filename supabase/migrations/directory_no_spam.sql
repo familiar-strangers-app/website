@@ -9,37 +9,60 @@
 --     counts, so withdrawing a request doesn't give it back. Either person's account going deletes their rows.
 --   * The daily limit: 20 requests per member in any 24 hours (rolling), enforced by a trigger on connections, so it holds
 --     for today's screens (which insert into connections directly) and for connect_request(). Card scans and card links
---     (connect_by_card: connected at once, source 'scan') are never requests and never counted. Rows written without a
---     signed-in member (seeds, the service key, hand-run SQL) are not requests either. A waiting request can't call itself
---     a scan: its source becomes 'app'.
---   * connections.source gains 'directory'. A request made from the directory keeps it after it's accepted (accepting, or
---     a later card scan, only changes the status), so how they met stays recorded.
---   * saved_contacts.source gains 'directory' (Save from the directory).
---   * Invites need a real link (ticket 17). Inviting someone to an event or a board now needs, from the person inviting:
---     a connection; or, for something run by a business, that they follow it, were its guest (batch 2's rule: going or
---     maybe or checked in at one of its events not cancelled, an anonymous RSVP only if the inviter can manage that
---     event) or are on its stored contacts; or, for a personal event, that they were a guest at one of the inviter's own
---     events. Someone only saved, or with a request waiting, is skipped. This closes the route through search: find them
---     in Contacts, Save, then invite them (or the personal group they're in) to an event or a board. They can still go in
+--     (connect_by_card: connected at once, source 'scan') are never requests and never counted, even at the limit. Rows
+--     written without a signed-in member (seeds, the service key, hand-run SQL) are not requests either. A waiting
+--     request can't call itself a scan: its source becomes 'app'.
+--     Trigger order: Postgres runs a table's BEFORE triggers by name. aa_connection_request_limit runs before
+--     backoffice_refuse and connections_auto_accept (public.connections_before_insert(), whose body isn't in this repo),
+--     so the limit judges the row as the member sent it, and its decision reads only requester, source and status, which
+--     auto-accept can't have changed yet. The record of the request is written AFTER insert, from the final row (an
+--     auto-accepted request is recorded as accepted at once). If backoffice_refuse refuses the row, nothing is recorded.
+--   * connections.source gains 'directory' (the check keeps 'app', 'scan', 'event'). A request made from the directory
+--     keeps it after it's accepted (accepting, or a later card scan, only changes the status), so how they met stays
+--     recorded. The members' insert policy ("send a request": app or event) is unchanged: 'directory' is only written by
+--     connect_request.
+--   * saved_contacts.source gains 'directory' (Save from the directory); the existing values stay.
+--   * Invites need a real link (ticket 17). Who counts as linked depends on who is inviting:
+--     - For an event or board of a business, when the inviter is that business's staff (admin or team): connected to
+--       the inviter, or a follower, a guest (batch 2's rule: going or maybe or checked in at one of its events not
+--       cancelled, an anonymous RSVP only if the inviter can manage that event) or a stored contact of the business.
+--     - Anyone else inviting (a host who isn't staff, a board moderator who isn't staff), and personal events and boards:
+--       personal rules only: connected to the inviter, or a guest (going or checked in) at one of the inviter's own
+--       personal events.
+--     - The business's own team (admins and team) always count as linked for its events and boards.
+--     Someone only saved, or with a request waiting, is skipped. This closes the route through search: find them in
+--     Contacts, Save, then invite them (or the personal group they're in) to an event or a board. They can still go in
 --     personal groups. Business groups and Business contacts already needed a link (private.group_pool); unchanged.
 --   * Stop means stop (ticket 19). A member has STOPPED a business when they muted its invites (or everything) in Who you
 --     hear from or by an email link, or they follow it with Event invites off (what the email link does for followers).
 --     They're ON HOLIDAY from it while a snooze on its invites (or everything) hasn't ended. Someone not on the app has
---     stopped a business through that business's stop link, or stopped every Familiar Strangers email. Every invite from a
---     business (event, board), and every promo it sends to its groups, skips people who stopped it or are on holiday from
---     it. The business sees "Stopped emails" on its list and the stopped count; it is never told about a holiday (those
---     are counted as "unavailable", with other reasons it doesn't learn either). Nothing a business or an admin can call
---     changes a member's stop; only the member can switch it back on.
---   * Holiday over: when a holiday from a business ends, the member gets one in-app note (notifications kind
---     'holiday_over') with how many of its events took place and how many of its promos came out meanwhile, and none if
---     nothing did. pg_cron job 'holiday-notes' (hourly, SQL only, no address) runs private.holiday_notes_due(); running
---     it twice never makes a second note (hear_from.missed_note_for remembers which holiday was handled).
+--     stopped a business through that business's stop link, or stopped every Familiar Strangers email. Every invite to a
+--     business's event or board skips people who stopped it or are on holiday from it. The business sees "Stopped emails"
+--     on its list and the stopped count; it is never told about a holiday (those are counted as "unavailable", with other
+--     reasons it doesn't learn either; with one person invited, "unavailable" can hint at a holiday: accepted). Nothing a
+--     business or an admin can call changes a member's stop; only the member can switch it back on.
+--   * Promos: today nothing pushes a promo to anyone (no email, no note; the weekly issue is switched off and the wire is
+--     read in the app). private.wire_route decides who may OPEN a promo (wire_promo, reactions, shared links, the cover),
+--     so it is left exactly as it is: a member who stopped a business can still open a promo they were sent. When a push
+--     (email or note) to a business's groups is built, it must skip private.biz_quiet(member, business); until then
+--     business_group_reach() is where the screen learns how many a promo to a group would reach and how many are skipped.
+--   * Holiday over: when a holiday from a business ends on its own (its end time passes), the member gets one in-app
+--     note (notifications kind 'holiday_over') with how many of its events took place and how many of its promos came
+--     out meanwhile, and none if nothing did. A holiday the member ends early gives no note (they chose to come back:
+--     Settings deletes the snooze row, and a row whose end was set at or after the moment it was changed is not a
+--     holiday that ran out). pg_cron job 'holiday-notes' (hourly, SQL only, no address) runs private.holiday_notes_due();
+--     running it twice never makes a second note (hear_from.missed_note_for remembers which holiday was handled).
 --   * The member switch "Let businesses I'm linked to add me" (profile_private.business_groups) already governs group_add
 --     and Business contacts for anyone who doesn't follow; it now also governs import (below).
 --   * business_imports (new) and business_contacts.how 'import': admins of a business can add people straight to
---     Business contacts, one at a time or from a spreadsheet. Each import records who, when, the file name and the counts.
---     An email that belongs to a member makes a member row only if the member rules allow it (see business_contacts_import).
---   * notifications gains 'holiday_over' and a `detail` column (its counts). my_notifications gains an optional argument.
+--     Business contacts, one at a time or from a spreadsheet. Each run, dry runs included, records who, when, the file
+--     name and the counts (never an address). An email that belongs to a member makes a member row only if the member
+--     rules allow it, including a real link: connected to the admin importing (rule C: no link, no adding).
+--     People imported who aren't on the app are a LIST ONLY for now: no path emails or invites them (guest invites need
+--     the inviter's own contact). Inviting them is later work. business_contacts_table marks every row "invitable" so
+--     the screens offer Invite only where it would work.
+--   * notifications gains 'holiday_over' and a `detail` column (its counts). my_notifications, my_notification_count and
+--     notifications_seen gain an optional p_all; called as today, they ignore holiday_over notes.
 --   * my_boards gains which business each board belongs to.
 --
 -- Tables: connection_requests and business_imports have RLS on, no policies and no grants for members or strangers.
@@ -87,7 +110,8 @@
 --   'message length'. Yourself, nobody, or an account being deleted: P0002 'no such member'.
 --   Already connected, or already asked: nothing new, not counted. If THEY already asked YOU, this accepts their request.
 --   The 21st request in 24 hours: SQLSTATE FS429, message 'daily request limit', detail = when the next one frees up
---   (ISO timestamp). Today's screens, which insert into connections directly, get the same error from the same rule.
+--   (ISO timestamp). The same rule refuses today's Connect buttons (a direct insert into connections) with the same
+--   SQLSTATE, but today's screens don't know it and show their generic error, not this message.
 --   {"state": "request_sent"|"connected", "connection_id": uuid, "new": boolean,    -- new: a request was made just now
 --    "requests": {"limit": 20, "used": n, "left": n, "resets_at": timestamptz|null}} -- resets_at only when left is 0
 --   A member with auto-accept on connects at once ("connected"). Either way it counts as a request.
@@ -123,13 +147,16 @@
 --    "skipped": {"not_linked": n, "stopped": n, "unavailable": n}}
 --
 -- business_group_reach(p_group uuid) returns jsonb       -- admins and team of the group's business only, else 42501
---   Who a promo to this group would reach: {"members": n, "reachable": n, "skipped": {"stopped": n, "unavailable": n}}.
---   Promos to a group skip people who stopped the business or are on holiday from it (unavailable, never "holiday").
+--   Who a promo to this group would reach once promos are pushed (today the wire is read in the app; see "Promos"):
+--   {"members": n, "reachable": n, "skipped": {"stopped": n, "unavailable": n}} (on holiday counts as unavailable).
 --
 -- business_contacts_table: as in business_contacts_notes.sql, plus (fields added only)
 --   p_filters gains "stopped": true (only people who stopped) | false (only people who haven't);
 --   "counts" gains "stopped" (after q/city/role/group, before link and stopped);
---   each row gains "stopped": boolean ("Stopped emails"); never anything about a holiday;
+--   each row gains "stopped": boolean ("Stopped emails"; never anything about a holiday) and "invitable": boolean
+--   (the caller could invite them to this business's events today: a member the invite rules let through, or the
+--   caller's own contact not on the app with an email who hasn't stopped the business; false for imported people not
+--   on the app, who are a list only for now);
 --   the "added" link gains "how": "group"|"import" and "import": {"id": uuid, "file_name": text|null}|null
 --   (an imported person shows link "added" by whoever imported them, "via_group" null).
 --
@@ -137,34 +164,32 @@
 --
 -- business_contacts_import(p_business uuid, p_rows jsonb, p_file_name text = null, p_dry_run boolean = true) returns jsonb
 --   Admins of the business only (team: 42501 'not allowed'). p_rows: an array of {"name": text, "email": text} as the
---   browser parsed the file; not an array: 22023 'rows'; more than 1,000: 22023 'too many rows'. p_dry_run true (the
---   default) saves nothing and answers the same way, for the preview. A real run stores the import record and the rows.
---   p_file_name null means "added one at a time" (source 'one'), otherwise 'file'.
---   Per row, in order: no valid email, or name over 200 characters: "invalid"; an address earlier in the same batch:
---   "already"; an address that bounced, complained or stopped every Familiar Strangers email: "blocked"; an address
---   already on the list: "already"; an address that stopped this business: "stopped". A name is optional (the email
---   stands in for it).
---   An address that belongs to a member (their sign-in email or a business-link email): a member row only if the member
---   rules allow it: already on the list (stored, follower or guest): "already"; took themselves out of the business,
---   stopped it, switch off, or no connection with the admin importing: "stopped". Otherwise "added" (a member row, how
---   'import'). The answer never says the address is a member's: a member refused is "stopped", exactly like a stranger who
---   stopped the business. After a real run, an added member shows on the list as the member they are (that's what the
---   row shows anyway).
+--   browser parsed the file; not an array: 22023 'rows'; more than 1,000: 22023 'too many rows'.
+--   A business may check at most 5,000 rows in any 24 hours, dry runs included: past that, SQLSTATE FS430, message
+--   'daily import limit', detail = when enough frees up (ISO timestamp). Nothing is checked or saved then.
+--   p_dry_run true (the default) adds nobody and answers the same way, for the preview; it records only that it ran.
+--   A real run stores the import record and the rows. p_file_name null means "added one at a time" (source 'one').
+--   Per row, in order: no valid email, or name over 200 characters: "invalid"; an address earlier in the same batch, or
+--   already on the list (stored, follower or guest): "already"; otherwise "skipped" or "added". "skipped" is one verdict
+--   for every reason the business isn't told: the address bounced, complained or stopped every Familiar Strangers
+--   email; it stopped this business; or it belongs to a member (sign-in email or a business-link email) the member
+--   rules refuse (took themselves out, stopped the business, switch off, or not connected to the admin importing).
+--   A name is optional (the email stands in for it). An added member shows on the list as the member they are.
 --   {"import_id": uuid|null,                  -- null on a dry run
 --    "dry_run": boolean,
---    "counts": {"rows": n, "added": n, "already": n, "skipped_blocked": n, "skipped_stopped": n, "invalid": n},
+--    "counts": {"rows": n, "added": n, "already": n, "skipped": n, "invalid": n},
 --    "rows": [{"row": n,                       -- 1-based position in p_rows
---              "verdict": "added"|"already"|"blocked"|"stopped"|"invalid",
+--              "verdict": "added"|"already"|"skipped"|"invalid",
 --              "reason": "email"|"name"}]}     -- reason only for "invalid"
 --
 -- business_contact_add(p_business uuid, p_name text, p_email text) returns jsonb
---   One person, the same rules (a real run of business_contacts_import with one row, source 'one').
+--   One person, the same rules and limit (a real run of business_contacts_import with one row, source 'one').
 --   {"import_id": uuid, "row": 1, "verdict": ..., "reason": ...}
 --
 -- business_imports_list(p_business uuid) returns jsonb   -- admins of the business only, else 42501
 --   [{"id": uuid, "created_at": timestamptz, "by_id": uuid|null, "by_name": text|null, "source": "one"|"file",
---     "file_name": text|null, "counts": {"rows", "added", "already", "skipped_blocked", "skipped_stopped", "invalid"}}]
---   newest first, the last 100.
+--     "file_name": text|null, "counts": {"rows", "added", "already", "skipped", "invalid"}}]
+--   real runs only (not dry runs), newest first, the last 100.
 --
 -- my_business_links() returns jsonb
 --   Settings: each business that has the caller as a contact, and how. Never a group's name or id.
@@ -184,8 +209,10 @@
 --   when you're in none of its groups.
 --
 -- my_notifications(lim int = 40, p_all boolean = false) returns jsonb
---   As before, each note gains "detail" (jsonb|null). 'holiday_over' notes come back only with p_all = true (today's
---   Updates page doesn't know them):
+-- my_notification_count(p_all boolean = false) returns int
+-- notifications_seen(p_all boolean = false) returns void
+--   As before; each note gains "detail" (jsonb|null). 'holiday_over' notes are listed, counted and marked seen only
+--   with p_all = true (today's Updates page and badge don't know them, so called as today they leave them alone):
 --   {"kind": "holiday_over", "business_id", "business", "business_handle",
 --    "detail": {"events": n, "promos": n, "from": timestamptz, "until": timestamptz}, ...}
 --
@@ -211,18 +238,17 @@
 --     With a group it now checks each member (before, a group went in whole).
 --   * contact_save: also takes p_source 'directory'.
 --   * business_contacts_table, business_contact_remove, private.business_contact_links: fields and filters added only.
---   * private.wire_route: a promo sent to a business's group skips members who stopped that business or are on holiday
---     from it. Other routes (follows, filters) are the member's own choice and unchanged.
---   * my_notifications: dropped and made again with an optional second argument; today's call (lim only) gets the same
---     notes as before plus a "detail" field. my_notification_count counts the new notes too.
+--   * my_notifications, my_notification_count, notifications_seen: dropped and made again with an optional p_all;
+--     today's calls (no p_all) behave exactly as before, apart from the extra "detail" field.
 --   * my_boards: fields added only.
---   * connections: a trigger refuses the 21st request in 24 hours (today's Connect buttons show the error message) and
---     records each request; another records how it ended. Accepting, withdrawing and removing work as before.
+--   * connections: a trigger refuses the 21st request in 24 hours (today's Connect buttons show their generic error)
+--     and records each request; another records how it ended. Accepting, withdrawing and removing work as before.
+--   * private.wire_route: not changed (see "Promos").
 --
 -- Activity log (track()): new action names only, never who a page is about and never search text. Suggested:
 --   directory_open, directory_filter, connect_request (target 'directory'), contact_save (target 'directory'),
 --   request_limit_hit, business_remove_me, holiday_set, holiday_end, contacts_import_preview, contacts_import,
---   contact_add_one, admin_request_flags.
+--   contact_add_one, import_limit_hit, admin_request_flags.
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- 1. Connection requests: the record, the source, the limit -------------------------------------------------------------
@@ -246,28 +272,9 @@ alter table public.connection_requests enable row level security;
 -- no policies and no grants: written by triggers and connect_request only, read only through functions
 revoke all on table public.connection_requests from public, anon, authenticated;
 
--- connections.source gains 'directory'. The check isn't in this repo (it predates it), so it's rewritten only if it is the
--- plain "source in (...)" list; anything else stops the migration for a person to look at.
-do $src$
-declare c record; vals text[]; t oid;
-begin
-  select a.atttypid into t from pg_attribute a
-  where a.attrelid = 'public.connections'::regclass and a.attname = 'source' and not a.attisdropped;
-  if t is null then raise exception 'premise: connections.source is missing'; end if;
-  if exists (select 1 from pg_type where oid = t and typtype = 'e') then
-    raise exception 'premise: connections.source is an enum type; add ''directory'' to it by hand first';
-  end if;
-  for c in select k.conname, pg_get_constraintdef(k.oid) as def from pg_constraint k
-           where k.conrelid = 'public.connections'::regclass and k.contype = 'c' and pg_get_constraintdef(k.oid) ~ '\msource\M' loop
-    continue when c.def ~ '''directory''';
-    if c.def !~* '^CHECK \(\(?\(?source\)?(::text)? = ANY \(\(?ARRAY\[[^]]*\]\)?(::text\[\])?\)\)\)?$' then
-      raise exception 'premise: connections has a source check this migration doesn''t understand: %', c.def;
-    end if;
-    vals := array(select distinct m[1] from regexp_matches(c.def, '''([^'']*)''', 'g') m);
-    execute format('alter table public.connections drop constraint %I', c.conname);
-    execute format('alter table public.connections add constraint %I check (source = any (%L::text[]))', c.conname, vals || 'directory'::text);
-  end loop;
-end $src$;
+-- connections.source gains 'directory' (today: app, scan, event)
+alter table public.connections drop constraint if exists connections_source_check;
+alter table public.connections add constraint connections_source_check check (source = any (array['app', 'scan', 'event', 'directory']));
 
 -- The quota: 20 in any 24 hours. resets_at: when the next one frees up, only once none are left.
 create or replace function private.request_quota(p uuid) returns jsonb
@@ -280,8 +287,8 @@ language sql stable security definer set search_path to '' as $$
 $$;
 revoke all on function private.request_quota(uuid) from public, anon, authenticated;
 
--- Before a connections row goes in: the limit. Named to run before the other insert triggers on connections, so a
--- request is judged as the member sent it.
+-- Before a connections row goes in: the limit. Named aa_ so it runs before backoffice_refuse and connections_auto_accept
+-- (BEFORE triggers run by name): it judges the row as the member sent it, reading only requester, source and status.
 create or replace function private.connection_request_limit() returns trigger
 language plpgsql security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); q jsonb;
@@ -525,39 +532,46 @@ language sql stable security definer set search_path to '' as $$
     or exists (select 1 from public.email_blocks b where b.email = lower(trim(p_email)) and b.cleared_at is null and b.reason = 'unsubscribed'));
 $$;
 
--- For each member id, may the signed-in member invite them to something run by p_business (null: a personal event)?
+-- For each member id, may the signed-in member invite them to something run by p_business (null: personal)?
 -- 'ok', 'not_linked', 'stopped' or 'unavailable'. Ids that aren't members, and the caller, are left out.
+-- The business's links (followers, guests, stored contacts) count only when the caller is its staff; anyone else
+-- inviting goes by personal links (connected, or a guest at one of the caller's own personal events). The business's
+-- own team always counts as linked for its events and boards.
 create or replace function private.invite_check(p_business uuid, p_ids uuid[])
 returns table (profile_id uuid, verdict text) language sql stable security definer set search_path to '' as $$
-  with me as (select (select auth.uid()) as uid),
+  with me as (select (select auth.uid()) as uid, p_business is not null and private.is_business_staff(p_business) as staff),
   ids as (select distinct x as pid from unnest(coalesce(p_ids, '{}'::uuid[])) x, me where x is not null and x is distinct from me.uid),
   ppl as (
     select i.pid, p.deleting_at is null and not p.backoffice as alive,
       exists (select 1 from public.connections c, me where c.status = 'accepted'
               and ((c.requester = me.uid and c.addressee = i.pid) or (c.addressee = me.uid and c.requester = i.pid))) as connected,
-      p_business is null and exists (select 1 from public.rsvps r join public.events e on e.id = r.event_id, me
+      exists (select 1 from public.rsvps r join public.events e on e.id = r.event_id, me
               where r.profile_id = i.pid and e.business_id is null and e.host_id = me.uid
                 and (r.status = 'going' or r.checked_in_at is not null)) as my_guest,
+      p_business is not null and exists (select 1 from public.business_members bm where bm.business_id = p_business and bm.profile_id = i.pid) as team,
       p_business is not null and exists (select 1 from public.business_follows f where f.business_id = p_business and f.profile_id = i.pid) as follows,
-      p_business is not null and exists (select 1 from public.rsvps r join public.events e on e.id = r.event_id
+      (select me.staff from me) and exists (select 1 from public.rsvps r join public.events e on e.id = r.event_id
               where r.profile_id = i.pid and e.business_id = p_business and not coalesce(e.cancelled, false)
                 and (r.status in ('going', 'maybe') or r.checked_in_at is not null)
                 and (r.visibility = 'public' or private.can_manage_event(e.id))) as guest,
-      p_business is not null and exists (select 1 from public.business_contacts bc
+      (select me.staff from me) and exists (select 1 from public.business_contacts bc
               where bc.business_id = p_business and bc.member_id = i.pid and bc.removed_at is null) as contact,
       p_business is not null and exists (select 1 from public.group_optouts o where o.profile_id = i.pid and o.business_id = p_business) as has_left,
       coalesce((select pp.business_groups from public.profile_private pp where pp.id = i.pid), true) as switch_on
-    from ids i join public.profiles p on p.id = i.pid)
+    from ids i join public.profiles p on p.id = i.pid),
+  judged as (
+    select x.*, x.connected or x.my_guest or x.team or ((select me.staff from me) and (x.follows or x.guest or x.contact)) as linked
+    from ppl x)
   select x.pid, case
       when not x.alive then 'unavailable'
-      when p_business is null then case when x.connected or x.my_guest then 'ok' else 'not_linked' end
-      when not (x.connected or x.follows or x.guest or x.contact) then 'not_linked'
-      when x.has_left then 'unavailable'
-      when not (x.connected or x.follows) and not x.switch_on then 'unavailable'
+      when not x.linked then 'not_linked'
+      when p_business is null then 'ok'
+      when x.has_left and not x.team then 'unavailable'
+      when not (x.connected or x.follows or x.team) and not x.switch_on then 'unavailable'
       when private.biz_stopped(x.pid, p_business) then 'stopped'
       when private.biz_holiday(x.pid, p_business) then 'unavailable'
       else 'ok' end
-  from ppl x;
+  from judged x;
 $$;
 revoke all on function private.biz_stopped(uuid, uuid), private.biz_holiday(uuid, uuid), private.biz_quiet(uuid, uuid),
   private.guest_stopped(text, uuid), private.invite_check(uuid, uuid[]) from public, anon, authenticated;
@@ -653,7 +667,7 @@ begin
   return (public.board_invite_people(p_board, p_ids, p_group, p_as_moderator) ->> 'invited')::int;
 end $$;
 
--- Who a promo to a business group would reach
+-- Who a promo to a business group would reach, once promos are pushed (nothing pushes them today; see the header)
 create or replace function public.business_group_reach(p_group uuid) returns jsonb
 language plpgsql stable security definer set search_path to '' as $$
 declare b uuid; res jsonb;
@@ -674,38 +688,6 @@ begin
   return res;
 end $$;
 
--- Promos (as in wire_4_following.sql): the group route skips members who stopped the business or are on holiday from it
-create or replace function private.wire_route(p_promo uuid, p_viewer uuid, out via text, out via_ref uuid)
-language plpgsql stable security definer set search_path = '' as $$
-declare p public.wire_promos; sp uuid; g uuid; mode text; scope_ok boolean;
-begin
-  select * into p from public.wire_promos where id = p_promo;
-  if p.id is null or p.state not in ('published', 'unclaimed') or p_viewer is null then return; end if;
-  if not private.biz_quiet(p_viewer, p.business_id) then
-    select gm.group_id into g from public.wire_promo_groups pg join public.group_members gm on gm.group_id = pg.group_id and gm.profile_id = p_viewer
-    where pg.promo_id = p_promo limit 1;
-  end if;
-  if p.audience = 'limited' then
-    if g is not null then via := 'group'; via_ref := g; end if;
-    return;
-  end if;
-  if p.business_id is not null and p.followers then
-    select f.promos into mode from public.business_follows f where f.business_id = p.business_id and f.profile_id = p_viewer;
-    if mode = 'everything' then via := 'business_follow'; via_ref := p.business_id; return; end if;
-  end if;
-  if g is not null then via := 'group'; via_ref := g; return; end if;
-  select profile_id into sp from public.wire_senders where id = p.sender_id;
-  if sp is not null then
-    select pf.promos_from is null or pf.promos_from = p.business_id into scope_ok from public.person_follows pf where pf.follower = p_viewer and pf.followed = sp;
-    if scope_ok then via := 'person_follow'; via_ref := sp; return; end if;
-  end if;
-  if mode = 'filters' and private.wire_matches(p_promo, p_viewer) then via := 'filter'; via_ref := p.business_id; return; end if;
-  if p.business_id is not null and (select count(*) from public.wire_promos q where q.business_id = p.business_id and q.state in ('published', 'unclaimed')
-        and q.published_at <= p.published_at) <= 5 then
-    via := 'newcomer'; return;
-  end if;
-  via := 'everything';
-end $$;
 
 -- 5. Business contacts: imports, the "import" link, "Stopped emails" ---------------------------------------------------
 create table if not exists public.business_imports (
@@ -713,6 +695,7 @@ create table if not exists public.business_imports (
   business_id uuid not null references public.businesses(id) on delete cascade,
   imported_by uuid references public.profiles(id) on delete set null,
   source text not null check (source in ('one', 'file')),
+  dry_run boolean not null default false,       -- a preview: only who, when and how many rows (it counts toward the daily cap)
   file_name text check (length(file_name) <= 200),
   created_at timestamptz not null default now(),
   total int not null default 0,
@@ -729,20 +712,12 @@ revoke all on table public.business_imports from public, anon, authenticated;
 
 alter table public.business_contacts add column if not exists import_id uuid references public.business_imports(id) on delete set null;
 create index if not exists business_contacts_import_idx on public.business_contacts (import_id) where import_id is not null;
--- 'import' joins 'group' and 'guest'; a member row may be either kind a teammate made. The old checks are found by what
--- they say (their names were made by Postgres).
-do $bc$
-declare c record;
-begin
-  for c in select k.conname, pg_get_constraintdef(k.oid) as def from pg_constraint k
-           where k.conrelid = 'public.business_contacts'::regclass and k.contype = 'c' loop
-    if c.def ~ 'how = ANY' or (c.def ~ 'member_id IS NOT NULL' and c.def ~ 'offline_id IS NULL') then
-      execute format('alter table public.business_contacts drop constraint %I', c.conname);
-    end if;
-  end loop;
-end $bc$;
+-- 'import' joins 'group' and 'guest'; a member row may be 'group' or 'import' (business_contacts_check1, "a guest row
+-- never holds an email", stays as it is)
+alter table public.business_contacts drop constraint if exists business_contacts_how_check;
 alter table public.business_contacts add constraint business_contacts_how_check check (how in ('group', 'guest', 'import'));
-alter table public.business_contacts add constraint business_contacts_kind_check check (
+alter table public.business_contacts drop constraint if exists business_contacts_check;
+alter table public.business_contacts add constraint business_contacts_check check (
   case when member_id is not null then name is null and email is null and offline_id is null and how in ('group', 'import')
        else nullif(trim(name), '') is not null end);
 alter table public.business_contacts drop constraint if exists business_contacts_import_check;
@@ -927,7 +902,11 @@ begin
         'groups', (select jsonb_agg(jsonb_build_object('id', g.id, 'name', g.name) order by g.name, g.id)
                    from public.group_members gm join public.groups g on g.id = gm.group_id
                    where gm.profile_id = x.id and g.business_id = p_business),
-        'notes', x.notes, 'left', x.has_left, 'can_add', x.can_add, 'stopped', x.stopped)
+        'notes', x.notes, 'left', x.has_left, 'can_add', x.can_add, 'stopped', x.stopped,
+        'invitable', case when x.kind = 'member'
+                            then coalesce((select v.verdict = 'ok' from private.invite_check(p_business, array[x.id]) v), false)
+                          else exists (select 1 from public.offline_contacts o where o.id = x.offline_id and o.owner = uid
+                                       and nullif(trim(o.email), '') is not null and not private.guest_stopped(o.email, p_business)) end)
       order by x.rn) from page x), '[]'::jsonb),
     'facets', jsonb_build_object(
       'cities', coalesce((select jsonb_agg(c order by lower(c)) from (select distinct city as c from searched where city is not null and city <> '') z), '[]'::jsonb),
@@ -957,7 +936,8 @@ begin
   return jsonb_build_object('removed', n > 0, 'groups', m);
 end $$;
 
--- Importing. A member found by address follows the member rules (see the contract); the verdict never says "member".
+-- Importing. A member found by address follows the member rules (see the contract). Internally 'blocked' or 'stopped'
+-- (kept apart in business_imports for the record); the business only ever sees 'skipped'.
 create or replace function private.import_member_verdict(p_business uuid, p_member uuid) returns text
 language sql stable security definer set search_path to '' as $$
   select case
@@ -976,7 +956,8 @@ revoke all on function private.import_member_verdict(uuid, uuid) from public, an
 create or replace function public.business_contacts_import(p_business uuid, p_rows jsonb, p_file_name text default null,
   p_dry_run boolean default true)
 returns jsonb language plpgsql security definer set search_path to '' as $$
-declare uid uuid := (select auth.uid()); imp uuid; r record; em_raw text; em text; nm text; v text; why text; mid uuid; done_ int;
+declare uid uuid := (select auth.uid()); dry boolean := coalesce(p_dry_run, true); nrows int; used int; frees timestamptz;
+  rec uuid; r record; em_raw text; em text; nm text; v text; why text; mid uuid; done_ int;
   seen text[] := '{}'; out_rows jsonb := '[]'::jsonb;
   c_added int := 0; c_already int := 0; c_blocked int := 0; c_stopped int := 0; c_invalid int := 0;
 begin
@@ -984,12 +965,22 @@ begin
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if jsonb_typeof(p_rows) is distinct from 'array' then raise exception 'rows' using errcode = '22023'; end if;
-  if jsonb_array_length(p_rows) > 1000 then raise exception 'too many rows' using errcode = '22023'; end if;
-  if not coalesce(p_dry_run, true) then
-    insert into public.business_imports (business_id, imported_by, source, file_name)
-    values (p_business, uid, case when nullif(trim(p_file_name), '') is null then 'one' else 'file' end, left(nullif(trim(p_file_name), ''), 200))
-    returning id into imp;
+  nrows := jsonb_array_length(p_rows);
+  if nrows > 1000 then raise exception 'too many rows' using errcode = '22023'; end if;
+  -- at most 5,000 rows checked per business in any 24 hours, dry runs included; one run at a time per business
+  perform pg_advisory_xact_lock(hashtextextended('business_contacts_import:' || p_business::text, 0));
+  select coalesce(sum(total), 0) into used from public.business_imports where business_id = p_business and created_at > now() - interval '24 hours';
+  if used + nrows > 5000 then
+    select min(w.created_at) + interval '24 hours' into frees
+    from (select i.created_at, used - sum(i.total) over (order by i.created_at, i.id) as left_after
+          from public.business_imports i where i.business_id = p_business and i.created_at > now() - interval '24 hours') w
+    where w.left_after + nrows <= 5000;
+    raise exception 'daily import limit' using errcode = 'FS430', detail = coalesce(to_jsonb(frees) #>> '{}', '');
   end if;
+  insert into public.business_imports (business_id, imported_by, source, dry_run, file_name, total)
+  values (p_business, uid, case when nullif(trim(p_file_name), '') is null then 'one' else 'file' end, dry,
+          left(nullif(trim(p_file_name), ''), 200), nrows)
+  returning id into rec;
   for r in select x.value as val, x.ordinality as n from jsonb_array_elements(p_rows) with ordinality as x(value, ordinality) loop
     em_raw := trim(coalesce(case when jsonb_typeof(r.val) = 'object' then r.val ->> 'email' end, ''));
     em := lower(em_raw);
@@ -1018,13 +1009,13 @@ begin
       end if;
     end if;
     if v <> 'invalid' then seen := seen || em; end if;
-    if v = 'added' and imp is not null then
+    if v = 'added' and not dry then
       if mid is not null then
         insert into public.business_contacts (business_id, member_id, how, added_by, import_id)
-        values (p_business, mid, 'import', uid, imp) on conflict do nothing;
+        values (p_business, mid, 'import', uid, rec) on conflict do nothing;
       else
         insert into public.business_contacts (business_id, name, email, how, added_by, import_id)
-        values (p_business, left(coalesce(nm, em_raw), 200), left(em_raw, 320), 'import', uid, imp) on conflict do nothing;
+        values (p_business, left(coalesce(nm, em_raw), 200), left(em_raw, 320), 'import', uid, rec) on conflict do nothing;
       end if;
       get diagnostics done_ = row_count;
       if done_ = 0 then v := 'already'; end if;
@@ -1032,15 +1023,14 @@ begin
     case v when 'added' then c_added := c_added + 1; when 'already' then c_already := c_already + 1;
            when 'blocked' then c_blocked := c_blocked + 1; when 'stopped' then c_stopped := c_stopped + 1;
            else c_invalid := c_invalid + 1; end case;
-    out_rows := out_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('row', r.n, 'verdict', v, 'reason', why)));
+    out_rows := out_rows || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object('row', r.n,
+      'verdict', case when v in ('blocked', 'stopped') then 'skipped' else v end, 'reason', why)));
   end loop;
-  if imp is not null then
-    update public.business_imports set total = jsonb_array_length(p_rows), added = c_added, already = c_already,
-      skipped_blocked = c_blocked, skipped_stopped = c_stopped, invalid = c_invalid where id = imp;
-  end if;
-  return jsonb_build_object('import_id', imp, 'dry_run', imp is null,
-    'counts', jsonb_build_object('rows', jsonb_array_length(p_rows), 'added', c_added, 'already', c_already,
-                                 'skipped_blocked', c_blocked, 'skipped_stopped', c_stopped, 'invalid', c_invalid),
+  update public.business_imports set added = c_added, already = c_already,
+    skipped_blocked = c_blocked, skipped_stopped = c_stopped, invalid = c_invalid where id = rec;
+  return jsonb_build_object('import_id', case when not dry then rec end, 'dry_run', dry,
+    'counts', jsonb_build_object('rows', nrows, 'added', c_added, 'already', c_already,
+                                 'skipped', c_blocked + c_stopped, 'invalid', c_invalid),
     'rows', out_rows);
 end $$;
 
@@ -1061,10 +1051,11 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'created_at', i.created_at, 'by_id', i.imported_by,
       'by_name', nullif(trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), ''),
       'source', i.source, 'file_name', i.file_name,
-      'counts', jsonb_build_object('rows', i.total, 'added', i.added, 'already', i.already, 'skipped_blocked', i.skipped_blocked,
-                                   'skipped_stopped', i.skipped_stopped, 'invalid', i.invalid))
+      'counts', jsonb_build_object('rows', i.total, 'added', i.added, 'already', i.already,
+                                   'skipped', i.skipped_blocked + i.skipped_stopped, 'invalid', i.invalid))
       order by i.created_at desc, i.id)
-    from (select * from public.business_imports where business_id = p_business order by created_at desc limit 100) i
+    from (select * from public.business_imports where business_id = p_business and not dry_run
+          order by created_at desc limit 100) i
     left join public.profiles p on p.id = i.imported_by and p.deleting_at is null), '[]'::jsonb);
 end $$;
 
@@ -1117,7 +1108,9 @@ alter table public.notifications add constraint notifications_kind_check check (
   'board_request', 'board_approved', 'board_invite', 'board_report', 'business_mention', 'business_claim', 'wire_cover_due', 'holiday_over']));
 
 -- Ended holidays from a business (in the last 3 days) not handled yet. Each is marked first, so a second run, or two at
--- once, never makes a second note. No note if the member is still away from it, has stopped it, or nothing happened.
+-- once, never makes a second note. No note if the member is still away from it, has stopped it, ended the holiday
+-- early (Settings deletes the row; a row whose end was set at or after its last change didn't run out), or nothing
+-- happened.
 create or replace function private.holiday_notes_due() returns int
 language plpgsql security definer set search_path to '' as $$
 declare r record; n int := 0; ev int; pr int; due_ jsonb;
@@ -1127,6 +1120,7 @@ begin
     update public.hear_from h set missed_note_for = h.until
     where h.sender_kind = 'business' and h.state = 'snoozed' and h.kind in ('all', 'invites')
       and h.until <= now() and h.until > now() - interval '3 days'
+      and h.until > h.updated_at + interval '1 minute'   -- ran out, not ended early by the member
       and h.missed_note_for is distinct from h.until
     returning h.profile_id, h.sender_id, h.until, h.updated_at)
   select coalesce(jsonb_agg(jsonb_build_object('profile_id', z.profile_id, 'business_id', z.business_id, 'until_at', z.until_at,
@@ -1156,7 +1150,7 @@ end $$;
 revoke all on function private.holiday_notes_due() from public, anon, authenticated;
 
 drop function if exists public.my_notifications(integer);
-create function public.my_notifications(lim integer default 40, p_all boolean default false)
+create or replace function public.my_notifications(lim integer default 40, p_all boolean default false)
 returns jsonb language sql stable security definer set search_path to 'public' as $function$
   select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'created_at', n.created_at, 'seen', n.seen_at is not null,
       'board_id', n.board_id, 'board', b.name, 'post_id', n.post_id, 'post', p.title, 'reply_id', n.reply_id, 'count', n.count,
@@ -1169,6 +1163,19 @@ returns jsonb language sql stable security definer set search_path to 'public' a
   left join public.boards b on b.id = n.board_id left join public.board_posts p on p.id = n.post_id
   left join public.profiles a on a.id = n.actor left join public.businesses z on z.id = n.business_id;
 $function$;
+
+drop function if exists public.my_notification_count();
+create or replace function public.my_notification_count(p_all boolean default false) returns int
+language sql stable security definer set search_path to 'public' as $$
+  select count(*)::int from public.notifications
+  where profile_id = (select auth.uid()) and seen_at is null and (coalesce(p_all, false) or kind <> 'holiday_over');
+$$;
+drop function if exists public.notifications_seen();
+create or replace function public.notifications_seen(p_all boolean default false) returns void
+language sql security definer set search_path to 'public' as $$
+  update public.notifications set seen_at = now()
+  where profile_id = (select auth.uid()) and seen_at is null and (coalesce(p_all, false) or kind <> 'holiday_over');
+$$;
 
 select cron.schedule('holiday-notes', '17 * * * *', $cron$ select private.holiday_notes_due() $cron$);
 
@@ -1260,13 +1267,15 @@ revoke all on function public.connect_request(uuid, text, text), public.my_reque
   public.invite_people_to_event(uuid, uuid, uuid[], text), public.board_invite_people(uuid, uuid[], uuid, boolean),
   public.business_group_reach(uuid), public.business_contacts_import(uuid, jsonb, text, boolean),
   public.business_contact_add(uuid, text, text), public.business_imports_list(uuid), public.my_business_links(),
-  public.my_notifications(integer, boolean), public.admin_request_flags() from public, anon;
+  public.my_notifications(integer, boolean), public.my_notification_count(boolean), public.notifications_seen(boolean),
+  public.admin_request_flags() from public, anon;
 grant execute on function public.connect_request(uuid, text, text), public.my_requests(),
   public.directory_table(text, jsonb, text, text, int, int),
   public.invite_people_to_event(uuid, uuid, uuid[], text), public.board_invite_people(uuid, uuid[], uuid, boolean),
   public.business_group_reach(uuid), public.business_contacts_import(uuid, jsonb, text, boolean),
   public.business_contact_add(uuid, text, text), public.business_imports_list(uuid), public.my_business_links(),
-  public.my_notifications(integer, boolean), public.admin_request_flags() to authenticated;
+  public.my_notifications(integer, boolean), public.my_notification_count(boolean), public.notifications_seen(boolean),
+  public.admin_request_flags() to authenticated;
 -- replaced in place, so these keep their grants; said again so the file stands on its own
 revoke all on function public.invite_to_event(uuid, uuid, uuid[], text), public.board_invite(uuid, uuid[], uuid, boolean),
   public.contact_save(uuid, text, uuid), public.business_contacts_table(uuid, text, jsonb, text, text, int, int),
@@ -1274,4 +1283,3 @@ revoke all on function public.invite_to_event(uuid, uuid, uuid[], text), public.
 grant execute on function public.invite_to_event(uuid, uuid, uuid[], text), public.board_invite(uuid, uuid[], uuid, boolean),
   public.contact_save(uuid, text, uuid), public.business_contacts_table(uuid, text, jsonb, text, text, int, int),
   public.business_contact_remove(uuid, uuid), public.my_boards() to authenticated;
-revoke all on function private.wire_route(uuid, uuid) from public, anon, authenticated;
