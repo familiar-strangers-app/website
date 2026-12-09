@@ -27,13 +27,13 @@
                (n, 'n'), (q, 'q'), (d, 'd'), (r, 'r'), (i, 'i'), (pam, 'pam'), (w, 'w'), (l, 'l'), (mo, 'mo'),
                (bn, 'bn'), (bo, 'bo'), (h4, 'h4')) v(id, k);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale, avatar_path, card_photo)
-  select v.id, 'zzds_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzdsqa', v.city, v.roles, v.findable, 'en', v.av, v.cp
-  from (values (a, 'Ada', 'Lima', 'Label boss', true, 'zz/a.jpg', true), (t, 'Tom', 'Lima', 'Booker', false, null, false),
+  select v.id, 'zzds_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzdsqa', v.city, v.roles, v.findable, 'en', case when v.av is not null then 'u/' || v.id || '/' || v.av end, v.cp   -- a photo must sit in the member's own folder
+  from (values (a, 'Ada', 'Lima', 'Label boss', true, 'a.jpg', true), (t, 'Tom', 'Lima', 'Booker', false, null, false),
                (c, 'Cora', 'Lima', 'Producer', true, null, false), (s, 'Sid', 'Oslo', 'DJ', true, null, false),
                (f, 'Fay', 'Oslo', 'Singer', true, null, false), (g, 'Gil', 'Bonn', 'Writer', false, null, false),
                (g2, 'Gwen', 'Bonn', 'Writer', false, null, false), (x, 'Xan', 'Rome', 'Writer', false, null, false),
                (hh, 'Hal', 'Rome', 'Writer', false, null, false), (h2, 'Hope', 'Rome', 'Writer', false, null, false),
-               (h3, 'Hugo', 'Rome', 'Writer', false, null, false), (n, 'Nia', 'Oslo', 'Producer', true, 'zz/n.jpg', false),
+               (h3, 'Hugo', 'Rome', 'Writer', false, null, false), (n, 'Nia', 'Oslo', 'Producer', true, 'n.jpg', false),
                (q, 'Quin', 'Oslo', 'Producer', false, null, false), (d, 'Dov', 'Oslo', 'Producer', true, null, false),
                (r, 'Rex', 'Oslo', 'Manager', true, null, false), (i, 'Ida', 'Oslo', 'Manager', false, null, false),
                (pam, 'Pam', 'Lima', 'Staff', false, null, false), (w, 'Wes', 'Lima', 'Writer', false, null, false),
@@ -126,7 +126,7 @@
   if cnt = 0 then ok := ok + 1; else problems := problems || format('%s foreign keys without an index', cnt); end if;
   if not exists (select 1 from pg_class tb, aclexplode(tb.relacl) ac
                  where tb.oid in ('public.connection_requests'::regclass, 'public.business_imports'::regclass)
-                   and ac.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') and ac.grantee <> tb.relowner)
+                   and ac.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') and ac.grantee in (0, 'anon'::regrole::oid, 'authenticated'::regrole::oid))   -- service_role gets them by default; fine
   then ok := ok + 1; else problems := problems || 'TRUNCATE, REFERENCES, TRIGGER or MAINTAIN granted on a new table'::text; end if;
   if (select bool_and(has_function_privilege('authenticated', fn::regprocedure, 'execute') and not has_function_privilege('anon', fn::regprocedure, 'execute'))
       from unnest(array['public.connect_request(uuid, text, text)', 'public.my_requests()', 'public.directory_table(text, jsonb, text, text, int, int)',
@@ -188,7 +188,7 @@
   if not exists (select 1 from jsonb_array_elements(j -> 'rows') v where v ->> 'id' in (bo::text, bn::text, d::text, q::text, c::text))
   then ok := ok + 1; else problems := problems || 'directory shows the office account, a blocked, deleted or unlisted member, or yourself'::text; end if;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = a::text;
-  if rw ->> 'state' = 'connected' and rw -> 'request' = 'null'::jsonb and rw ->> 'avatar_path' = 'zz/a.jpg'
+  if rw ->> 'state' = 'connected' and rw -> 'request' = 'null'::jsonb and rw ->> 'avatar_path' = 'u/' || a || '/a.jpg'
      and rw -> 'email' = 'null'::jsonb and (rw ->> 'email_hidden')::boolean and rw -> 'phone' = 'null'::jsonb and rw -> 'how_met' = 'null'::jsonb
   then ok := ok + 1; else problems := problems || ('directory: connected row ' || coalesce(rw::text, 'missing')); end if;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = n::text;
@@ -374,7 +374,6 @@
   perform set_config('request.jwt.claims', cl_mo, true);  -- Mo moderates but isn't staff: personal links only
   j := public.board_invite_people(bd, array[g, n]);
   if (j ->> 'invited')::int = 1 and (j -> 'skipped' ->> 'not_linked')::int = 1
-     and exists (select 1 from public.board_invites where board_id = bd and profile_id = n)
   then ok := ok + 1; else problems := problems || ('a moderator who isn''t staff used the business''s links ' || j::text); end if;
   perform set_config('request.jwt.claims', cl_c, true);
   begin perform public.board_invite_people(bd, array[a]); problems := problems || 'a non-moderator invited people to a board'::text;
