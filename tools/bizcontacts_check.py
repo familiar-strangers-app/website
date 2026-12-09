@@ -6,6 +6,9 @@
 #    sorting and paging go through it too
 #  - Add to a group offers only this business's groups (or a new one it owns); people who can't be added are skipped
 #    and the message says how many, never who or why; Invite to an event (its events only) and Invite to a board
+#  - ticket 13: "Added by" carries the date; admins (only) can take people off the list, one or in bulk, after an app
+#    dialog that says what it does; someone still linked as a follower or guest is said to be, never "removed"; a failed
+#    removal says so and Try again doesn't redo who's already off; nothing on the list can be edited
 #  - someone outside the team (or refused by the database) goes to the public page; a failed load says so with Try
 #    again, never an empty list; the empty state only after a load that worked
 # FS_TEST_PORT=<port> python3 tools/bizcontacts_check.py [width]
@@ -131,7 +134,7 @@ with sync_playwright() as p:
         pill = pg.locator(f'{TBL} [data-id="p3"] .bizc-phone a.pill[href="#/contacts/group/{G2}"]')
         check('phone: their groups as pills', pill.count() == 1 and pill.inner_text() == 'Northside VIPs' and pg.locator(f'{TBL} .bizc-phone a.pill').count() == 1)
     else:
-        heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator(f'{TBL} .dt-table thead th').all_text_contents() if x.strip()]
+        heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator(f'{TBL} .dt-table thead th:not(.dt-actcol)').all_text_contents() if x.strip()]
         check('columns', heads == ['Name', 'Role', 'City', 'How they’re linked', 'Groups', 'Email', 'Notes'], heads)
         check('emails only where the row carries one', 'jo@example.com' in rowtext(pg, 'p1') and 'ola@example.com' in rowtext(pg, OLA)
               and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 2, main[:400])
@@ -329,6 +332,73 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(people=False), '#/b/northside/contacts')
     main = pg.locator('main').inner_text()
     check('empty: says who will show up here', 'Nobody here yet. Followers, guests at your events and people your team adds will show up here.' in main, main[:300])
+    ctx.close()
+
+    # 9. Ticket 13: who added them and when; taking people off the list (admins only); nothing can be edited
+    rmbtn = lambda pg, i: pg.locator(f'{TBL} [data-id="{i}"] button.bizc-remove')
+    # Jo (a follower and guest) is in one of its groups too, so taking them off does something
+    jo_in_group = mock(); jo_in_group['tables']['group_members'] += [{'group_id': G2, 'profile_id': 'p1', 'offline_id': None}, {'group_id': G2, 'profile_id': 'p2', 'offline_id': None}]
+    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
+    r = rowtext(pg, 'p3')
+    day = pg.evaluate("new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date('2026-11-01T00:00:00Z'))")
+    check('"Added by" with the date', 'Added by Sam Rivera · ' + day in r, [r, day])
+    check('a former member: the date too', 'Added by a former member · ' + day in rowtext(pg, 'p4'), rowtext(pg, 'p4'))
+    check('admin: Take off the list where it does something (added by a teammate, or in its groups)', all(rmbtn(pg, i).count() == 1 for i in ('p1', 'p3', 'p4', OLA))
+          and 'Take off the list' in rmbtn(pg, 'p3').inner_text())
+    check('not where it would do nothing (only a follower or guest, in none of its groups)', rmbtn(pg, MIA).count() == 0)
+    check('nothing on the list can be edited', pg.locator(f'{TBL} button, {TBL} a').filter(has_text='Edit').count() == 0
+          and pg.locator(f'{TBL} [contenteditable], {TBL} tbody input:not(.dt-tick), {TBL} .dt-prow input:not(.dt-tick)').count() == 0)
+    # one person: the dialog names them and says what it does; Cancel sends nothing and gives focus back
+    rmbtn(pg, 'p3').focus(); rmbtn(pg, 'p3').click(); pg.wait_for_timeout(300)
+    d = dlg(pg); txt = ' '.join(d.inner_text().split()) if d.count() else ''
+    check('an app dialog names them', d.count() == 1 and 'take rua tane off the list?' in txt.lower(), txt)
+    check('and says what it does', 'They come off Northside Records’s list and out of its groups.' in txt and 'still shows for that' in txt
+          and 'Nothing is deleted from anyone’s own contacts.' in txt, txt)
+    d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
+    check('Cancel: nothing sent, focus back', not rpcs(pg, 'business_contact_remove') and pg.evaluate("document.activeElement && document.activeElement.classList.contains('bizc-remove')"))
+    rmbtn(pg, 'p3').click(); pg.wait_for_timeout(300)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Escape: nothing sent', not rpcs(pg, 'business_contact_remove') and dlg(pg).count() == 0)
+    n0 = len(rpcs(pg, 'business_contacts_table'))
+    rmbtn(pg, 'p3').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('confirmed: one call, with the row\'s id', rpcs(pg, 'business_contact_remove') == [{'p_business': BIZ, 'p_person': 'p3'}], rpcs(pg, 'business_contact_remove'))
+    check('says so', lastflash(pg) == 'Took Rua Tane off the list.', lastflash(pg))
+    check('the list loads again: they\'re gone, and out of its group', len(rpcs(pg, 'business_contacts_table')) > n0 and 'Rua Tane' not in names(pg)
+          and pg.evaluate("window.__MOCK.tables.group_members.filter(m => m.profile_id === 'p3').length") == 0, names(pg))
+    # a follower and guest: still on the list, said plainly
+    rmbtn(pg, 'p1').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('only a follower or guest: says they\'re still on the list', lastflash(pg) == 'Jo Marsh is still on the list through another link.' and 'Jo Marsh' in names(pg), lastflash(pg))
+    ctx.close()
+    # several at once, from the bar; a failure part way says so, and Try again does only who's left
+    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts', "window.__rpcFailIf = (n, a) => n === 'business_contact_remove' && a.p_person === '%s' && !window.__ok;" % OLA)
+    tick(pg, 'p3'); tick(pg, OLA); tick(pg, 'p1'); tick(pg, MIA)
+    check('the bar offers Take off the list', bulkbtn(pg, 'remove').count() == 1 and 'Take off the list' in bulkbtn(pg, 'remove').inner_text(), pg.locator('.dt-bar').inner_text())
+    bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
+    txt = ' '.join(dlg(pg).inner_text().split()) if dlg(pg).count() else ''
+    check('the dialog counts only who it does something for', 'take 3 people off the list?' in txt.lower() and 'out of its groups' in txt, txt)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(2000)
+    txt = ' '.join(dlg(pg).inner_text().split()) if dlg(pg).count() else ''
+    check('a failure: the dialog stays and says so', dlg(pg).count() == 1 and 'Couldn’t take everyone off the list. Try again.' in txt, txt)
+    pg.evaluate('window.__ok = true')
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(1200)
+    calls = [a['p_person'] for a in rpcs(pg, 'business_contact_remove')]
+    check('Try again: only who wasn\'t done yet', calls == ['p3', OLA, OLA, 'p1'] and dlg(pg).count() == 0, calls)
+    check('says how many came off and how many are still linked', lastflash(pg) == 'Took 2 off the list. 1 is still on it through another link.', lastflash(pg))
+    check('the list loads again', 'Rua Tane' not in names(pg) and 'Ola Ruiz' not in names(pg) and 'Jo Marsh' in names(pg) and pg.locator('.dt-bar:visible').count() == 0, names(pg))
+    ctx.close()
+    # nobody came off: no "Took 0" line
+    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
+    tick(pg, 'p1'); tick(pg, 'p2')
+    bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('all still linked: says only that', lastflash(pg) == '2 are still on it through another link.', lastflash(pg))
+    ctx.close()
+    # a team member who isn't an admin never sees it
+    ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')
+    tick(pg, 'p3')
+    check('team: no Take off the list, on rows or in the bar', pg.locator(f'{TBL} .bizc-remove').count() == 0 and bulkbtn(pg, 'remove').count() == 0 and bulkbtn(pg, 'group').count() == 1)
     ctx.close()
 
     # 8. Japanese

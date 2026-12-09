@@ -123,7 +123,9 @@ with sync_playwright() as p:
         # the group picker in full (business groups, New group, cancel, failed loads) is groupactions_check.py
         bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
         pg.locator('dialog.pickgroup[open] .owneropt', has_text='Friends').first.click(); pg.click('dialog.pickgroup[open] button[type="submit"]'); pg.wait_for_timeout(400)
-        check('Add to a group adds the ticked people', last(pg, 'group_add') == {'p_group': GRP['id'], 'p_ids': [sam['id']]}, rpcs(pg, 'group_add'))
+        # Sam is already in Friends: nothing is sent, and it says so (the sending itself is groupactions_check.py)
+        check('Add to a group: someone already in it isn\'t sent again', not rpcs(pg, 'group_add')
+              and 'They’re all already in Friends.' in ' '.join(pg.locator('p.flash').all_inner_texts()), [rpcs(pg, 'group_add'), pg.locator('p.flash').all_inner_texts()])
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
         bar.locator('[data-bulk="invite"]').click(); pg.wait_for_selector('dialog.chooser[open]')
         opts = pg.locator('dialog.chooser option').all_inner_texts()
