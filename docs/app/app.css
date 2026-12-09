@@ -1169,3 +1169,10 @@ a.pill.grouppill{text-decoration:none;color:inherit}a.pill.grouppill:hover{borde
 .web .ln.offline{stroke-dasharray:4 3}
 .web .ln.saved{stroke:#999}
 .key.k-connected{background:var(--ink)}.key.k-on_app{background:#fff}.key.k-not_on_app{background:#fff;border-style:dashed}.key.k-city{background:#fff;border-radius:1px}
+/* The directory and requests with a message (tickets 15 and 16) */
+.peoplescope{margin:4px 0 12px}
+.peoplescope .segbtn{font-size:13px;padding:5px 12px;text-decoration:none}
+.reqrow .reqmsg{margin:4px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.dirleft{margin:6px 0}
+.reqlimit{margin:8px 0}
+.directory .dt-actions .pill{align-self:center}

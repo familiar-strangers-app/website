@@ -325,7 +325,7 @@ async function profileReadView() {
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
       h('h2', { i18n: 'profile.who_sees' }),
-      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on)),
+      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on), t('profile.searchable_hint')),
       switchRow(t('settings.pass_on'), p.pass_on, on => saveCol('pass_on', on)),
       switchRow(t('profile.card_photo'), p.card_photo, on => saveCol('card_photo', on), p.avatar_path ? null : t('settings.no_photo_yet')),
       switchRow(t('profile.auto_accept'), p.auto_accept, on => saveCol('auto_accept', on)),
@@ -1038,7 +1038,7 @@ async function memberView(x) {
         if (error) return fail(error); track('connect_accept'); memberView(x); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-        if (error) return fail(error); track('connect_request'); memberView(x); } });
+        if (error) return connectFailed(error); track('connect_request'); memberView(x); } });
   const m = (emails || []).find(e => e.id === p.id) || {};
   const more = moreMenu([
     connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
@@ -2061,6 +2061,51 @@ async function rpcTry(fn, args) {
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
+// ---------- the directory and connection requests (tickets 15 and 16) ----------
+// Each member may send 20 connection requests in any 24 hours; the database refuses the 21st with SQLSTATE FS429 and
+// says in its detail when the next one frees up. Card scans are never requests and never reach any of this.
+const REQUEST_LIMIT = 20;
+const limitText = until => t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: REQUEST_LIMIT, when: until ? formatDate(until) : '' });
+const limitUntil = error => { const d = error && (error.details || error.detail); return d && !isNaN(Date.parse(d)) ? d : null; };
+// "N requests left today", only once it's getting low (5 or fewer); '' otherwise. r: the "requests" object.
+const requestsLeftText = r => !r || typeof r.left !== 'number' || r.left > 5 ? ''
+  : r.left <= 0 ? limitText(r.resets_at) : t('dir.left', { count: r.left, limit: r.limit || REQUEST_LIMIT });
+// Every Connect button: the daily limit gets a plain explanation in an app dialog, anything else the usual error
+function connectFailed(error) {
+  if (!error || error.code !== 'FS429') return fail(error);
+  track('request_limit_hit');
+  appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: limitText(limitUntil(error)) }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+}
+// Requests waiting for you, with their message (my_requests). On a database without it yet, today's list (no message).
+// { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
+// { error }.
+async function requestsForMe() {
+  const r = await sb.rpc('my_requests');
+  if (!r.error && r.data && Array.isArray(r.data.received)) return { received: r.data.received, requests: r.data.requests || null };
+  const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
+  if (error) return { error };
+  const by = await profilesById((incoming || []).map(c => c.requester));
+  return { received: (incoming || []).filter(c => by[c.requester]).map(c => Object.assign({}, by[c.requester], { connection_id: c.id, message: null })), requests: null };
+}
+// Ask to connect from the directory: an app dialog with an optional message (up to 200 characters). Resolves the
+// connect_request answer, or null if cancelled.
+async function connectDialog(r, requests) {
+  let got = null;
+  const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
+  const left = requestsLeftText(requests);
+  const limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
+    body: [field('dir.message_label', msg, 'dir.message_hint'), left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine],
+    submit: async () => {
+      limitLine.hidden = true;
+      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
+      if (error && error.code === 'FS429') { track('request_limit_hit'); limitLine.textContent = limitText(limitUntil(error)); limitLine.hidden = false; return null; }
+      if (error && error.code === '22023') return 'dir.message_too_long';
+      if (error) { console.error(error); return 'common.error'; }
+      got = data || {}; return true;
+    } });
+  return ok ? got : null;
+}
 // Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
 // business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
 // never, undefined if the database doesn't say yet). The one loader for the Groups table and Add to a group.
@@ -2592,27 +2637,26 @@ async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
   // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
-  const eventsAsk = invitableEvents(), boardsAsk = boardsIModerate();
-  // Small, always-short lists first: requests waiting for you and introductions.
-  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
-    sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
-    sb.rpc('intros_for_me')]);
-  if (error) return fail(error);
-  const reqBy = await profilesById((incoming || []).map(c => c.requester));
+  const eventsAsk = kindArg === 'everyone' ? null : invitableEvents(), boardsAsk = kindArg === 'everyone' ? null : boardsIModerate();
+  // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
+  const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
+  if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = (incoming || []).map(c => {
-    const p = reqBy[c.requester]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
-      h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-        const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
-        if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } }));
-  }).filter(Boolean);
+  const reqList = reqs.received.filter(p => p && p.handle).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
+    p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+      const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', p.connection_id);
+      if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
-      if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+      if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+  const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
+    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
+  if (kindArg === 'everyone') return directoryView(waiting, reqs.requests);
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -2637,7 +2681,7 @@ async function contactsView(kindArg) {
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
             const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-            if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
+            if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
         h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
           if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
@@ -2706,12 +2750,103 @@ async function contactsView(kindArg) {
     }
   });
   page(h('section', { class: 'card pinned contacts7c' },
-    ...contactsHead(''),
-    reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
-    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
+    ...contactsHead(''), peopleScope(''),
+    ...waiting,
     table, others));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
+}
+
+// People's switch (ticket 15): My contacts, or Everyone findable (the directory, #/contacts/everyone)
+function peopleScope(current) {
+  return h('nav', { class: 'seg small peoplescope', 'aria-label': t('dir.scope') }, [['', 'dir.mine'], ['everyone', 'dir.everyone']].map(([key, label]) =>
+    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-scope': key || 'mine', 'aria-current': current === key ? 'page' : null },
+      h('span', { i18n: label }))));
+}
+// Everyone findable: every member who chose to be listed (directory_table), never anyone else, and only what their card
+// shows: never an email. Browse without typing, search, filter by role and city, in pages. Each row offers Connect
+// (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
+// there are no bulk actions (no business groups or invites); search never falls back to the old member search.
+const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
+function directoryView(waiting, requests0) {
+  let table = null, requests = requests0, filtersSeen = null;
+  const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
+  const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
+  showLeft();
+  const connect = async r => {
+    const got = await connectDialog(r, requests);
+    if (!got) return;
+    track('connect_request', 'directory');
+    if (got.requests) showLeft(got.requests);
+    flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
+    table.reload();
+  };
+  // They asked you: connect_request accepts their request (a directory row carries no connection id)
+  const accept = async (r, btn) => {
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: null, p_source: 'directory' });
+    btn.disabled = false;
+    if (error) return connectFailed(error);
+    track('connect_accept', 'directory');
+    if (data && data.requests) showLeft(data.requests);
+    table.reload();
+  };
+  const save = async (r, btn) => {
+    btn.disabled = true;
+    const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
+    btn.disabled = false;
+    if (error) return fail(error);
+    track('contact_save', 'directory'); flash(t('member.saved_now'), 'ok'); table.reload();
+  };
+  const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
+  const actions = r => {
+    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate', 'data-state': st, i18n: key });
+    const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
+    if (st === 'connected') return [pill('member.connected')];
+    if (st === 'request_sent') return [pill('contacts.requested')];
+    if (st === 'request_received') return [pill('ct.request_received'), btn('accept', 'contacts.accept', accept)];
+    if (st === 'saved') return [pill('member.saved'), btn('connect', 'contacts.connect', connect)];
+    return [btn('connect', 'contacts.connect', connect), btn('save', 'member.save', save, true)];
+  };
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r),
+    h('span', { class: 'ct-who' },
+      h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '@' + r.handle })),
+      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+  table = dataTable({
+    id: 'directory', user: me.id,
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...DIR_STATES.map(k => ({ key: k, label: t('dir.chip_' + k) }))],
+    filters: [
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) }],
+    searchLabel: t('dir.search_ph'),
+    // never an email column: the directory shows only what a card shows
+    columns: [
+      { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+      { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+      { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: r => r.name,
+    actions: r => actions(r),
+    phone: r => h('span', { class: 'ct-side' }, h('span', { class: 'hint', text: r.city || '' })),
+    empty: s => t(s.q || Object.keys(s.filters || {}).length || s.status !== 'all' ? 'dir.none_match' : 'dir.empty'),
+    fetch: async s => {
+      const seen = JSON.stringify([s.status, s.filters]);
+      if (filtersSeen !== null && seen !== filtersSeen) track('directory_filter');   // never which value, never the search
+      filtersSeen = seen;
+      const filters = Object.assign({}, s.filters, DIR_STATES.includes(s.status) ? { state: s.status } : {});
+      const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      return error || !data ? null : data;
+    },
+    onData: d => {
+      if (d && d.requests) showLeft(d.requests);
+      if (location.hash !== '#/contacts/everyone') history.replaceState(null, '', '#/contacts/everyone');
+    }
+  });
+  const head = contactsHead('');
+  head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
+  track('directory_open');
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.

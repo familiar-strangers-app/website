@@ -69,6 +69,8 @@ grouppage_check.py 390
 grouppage_check.py 1280
 peoplefilters_check.py 390
 peoplefilters_check.py 1280
+directory_check.py 390
+directory_check.py 1280
 wiresender_check.py 390
 wiresender_check.py 1280
 wireeditor_check.py 390
