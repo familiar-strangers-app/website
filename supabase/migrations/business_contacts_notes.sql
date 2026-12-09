@@ -55,7 +55,8 @@
 -- business_contacts_table(p_business uuid, p_q text = null, p_filters jsonb = '{}', p_sort text = 'name',
 --                         p_dir text = 'asc', p_limit int = 50, p_offset int = 0) returns jsonb
 --   Admins and team of the business only. Anyone else: an error, SQLSTATE 42501, message 'not allowed' (never an empty
---   list), so the screen can tell "no access" from "no contacts".
+--   list), so the screen can tell "no access" from "no contacts". A business's contacts are other people: the caller is
+--   never in the rows, counts, total or facets, even if they follow the business or came to its events.
 --   p_filters: {"link": "follower"|"guest"|"added"|"not_on_app", "city": text, "role": text, "group": uuid}, all optional,
 --   all combined. "group" is one of this business's groups. p_q: every word must match (names, handle, company, roles,
 --   city for members; name and the shown email for people not on the app).
@@ -99,16 +100,19 @@
 --   removed this way ("removed": false).  -> {"removed": boolean, "groups": int}
 --
 -- business_notes_list(p_business uuid, p_person uuid) returns jsonb       -- admins and team only, else 42501
+--   The person a note is about never reads it, even on the business's team: p_person = the caller is 42501 'not allowed'.
 --   [{"id": uuid, "noted_on": date, "body": text, "author_id": uuid|null, "author_name": text|null,
 --     "created_at": timestamptz, "can_delete": boolean}]   newest noted_on first
 --
 -- business_note_add(p_business uuid, p_person uuid, p_body text, p_noted_on date = null) returns jsonb
---   Admins and team only (42501). p_person must be on the business's list as the caller sees it (else 'not a business
---   contact', SQLSTATE P0002); not someone who took themselves out (else 'left the business', P0001). Body 1 to 2,000
---   characters after trimming (else 'note length', 22023). p_noted_on defaults to today. Returns the new note in the list
---   shape above. A guest known only through an invite gets a 'guest' row first, so their row id changes.
+--   Admins and team only (42501); never about yourself (p_person = the caller: 42501 'not allowed'). p_person must be on
+--   the business's list as the caller sees it (else 'not a business contact', SQLSTATE P0002); not someone who took
+--   themselves out (else 'left the business', P0001). Body 1 to 2,000 characters after trimming (else 'note length',
+--   22023). p_noted_on defaults to today; a date later than today is refused ('note date', 22023). Returns the new note
+--   in the list shape above. A guest known only through an invite gets a 'guest' row first, so their row id changes.
 --
 -- business_note_delete(p_note uuid) returns boolean   -- its author, or an admin of the business; else 42501
+--   Never a note about the caller, even for an admin (42501 'not allowed', the same as a note that doesn't exist).
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- 1. Tables
@@ -239,7 +243,8 @@ begin
       count(distinct l.event_id) as guest_events,
       bool_or(l.link = 'added') as added,
       min(l.since) as since
-    from l group by l.person),
+    from l where l.person <> uid   -- a business's contacts are other people: never the caller
+    group by l.person),
   people as (
     select x.person as id, 'member'::text as kind, p.handle, p.first_name, p.last_name,
       trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) as name, p.aka, p.roles, p.city, p.avatar_path,
@@ -521,7 +526,9 @@ create or replace function public.business_notes_list(p_business uuid, p_person 
 language plpgsql stable security definer set search_path to '' as $$
 declare res jsonb;
 begin
-  if (select auth.uid()) is null or p_business is null or not private.is_business_staff(p_business) then
+  -- the person the notes are about never reads them, even on the team
+  if (select auth.uid()) is null or p_business is null or not private.is_business_staff(p_business)
+     or p_person = (select auth.uid()) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   select coalesce(jsonb_agg(private.business_note_json(n) order by n.noted_on desc, n.created_at desc, n.id), '[]'::jsonb) into res
@@ -538,10 +545,11 @@ create or replace function public.business_note_add(p_business uuid, p_person uu
 returns jsonb language plpgsql security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); b text := trim(coalesce(p_body, '')); l record; cid uuid; row_ public.business_notes;
 begin
-  if uid is null or p_business is null or not private.is_business_staff(p_business) then
+  if uid is null or p_business is null or not private.is_business_staff(p_business) or p_person = uid then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   if length(b) not between 1 and 2000 then raise exception 'note length' using errcode = '22023'; end if;
+  if p_noted_on > current_date then raise exception 'note date' using errcode = '22023'; end if;
   select x.member_id, x.contact_id, x.offline_id into l
   from private.business_contact_links(p_business) x
   where x.person = p_person or x.offline_id = p_person
@@ -574,10 +582,12 @@ end $$;
 
 create or replace function public.business_note_delete(p_note uuid) returns boolean
 language plpgsql security definer set search_path to '' as $$
-declare uid uuid := (select auth.uid()); nb uuid; na uuid;
+declare uid uuid := (select auth.uid()); nb uuid; na uuid; nm uuid;
 begin
-  select business_id, author into nb, na from public.business_notes where id = p_note;
-  if uid is null or nb is null or not (private.is_business_staff(nb) and (na = uid or private.is_biz_admin(nb))) then
+  select business_id, author, member_id into nb, na, nm from public.business_notes where id = p_note;
+  -- never a note about the caller, even for an admin: refused exactly like a note that isn't there
+  if uid is null or nb is null or nm is not distinct from uid
+     or not (private.is_business_staff(nb) and (na = uid or private.is_biz_admin(nb))) then
     raise exception 'not allowed' using errcode = '42501';
   end if;
   delete from public.business_notes where id = p_note;

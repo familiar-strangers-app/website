@@ -11,7 +11,7 @@
 -- invite gets a 'guest' row with their first note and stays after the inviter deletes their contact; a removed row never
 -- shows its copied email; the backfill of people already in business groups; group_add's return value; "left" and
 -- "can_add" on each row; no notes about someone who took themselves out.
--- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; scan text := '';
+-- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; scan text := '';
   u_adm := gen_random_uuid(); u_tm := gen_random_uuid(); u_fol := gen_random_uuid(); u_fsw := gen_random_uuid(); u_con := gen_random_uuid();
   u_sw := gen_random_uuid(); u_an := gen_random_uuid(); u_mb := gen_random_uuid(); u_cx := gen_random_uuid(); u_oth := gen_random_uuid();
   u_dee := gen_random_uuid();
@@ -322,6 +322,10 @@
   exception when invalid_parameter_value then ok := ok + 1; end;
   begin perform public.business_note_add(b1, u_con, repeat('x', 2001)); problems := problems || 'a note over 2,000 characters'::text;
   exception when invalid_parameter_value then ok := ok + 1; end;
+  begin perform public.business_note_add(b1, u_con, 'From the future', current_date + 1); problems := problems || 'a note dated after today'::text;
+  exception when invalid_parameter_value then
+    if sqlerrm = 'note date' then ok := ok + 1; else problems := problems || ('a note dated after today: ' || sqlerrm); end if;
+  end;
   perform set_config('request.jwt.claims', cl_adm, true);
   nt := public.business_notes_list(b1, u_con);
   scan := scan || nt::text;
@@ -417,6 +421,47 @@
      and position('ona.zzbc' in j::text) = 0
   then ok := ok + 1; else problems := problems || ('removed, still a guest: ' || coalesce(rw::text, 'Ona missing')); end if;
   reset role;
+
+  -- 13b. the person a note is about never reads it, even on the business's team; a business's contacts are other people.
+  --      Tom (team) and Ada (admin) both follow b1. Ada writes about Tom, Tom about Ada.
+  insert into public.business_follows (business_id, profile_id) values (b1, u_tm), (b1, u_adm);
+  perform set_config('request.jwt.claims', cl_adm, true);
+  set local role authenticated;
+  note_self := (public.business_note_add(b1, u_tm, 'ZZSELF about Tom') ->> 'id')::uuid;
+  perform set_config('request.jwt.claims', cl_tm, true);
+  note_ada := (public.business_note_add(b1, u_adm, 'ZZSELF about Ada') ->> 'id')::uuid;
+  -- Tom: no row for himself, and he's nowhere in the counts or facets (only Tom is a Booker)
+  j := public.business_contacts_table(b1);
+  if not (j -> 'rows' @> jsonb_build_array(jsonb_build_object('id', u_tm)))
+     and not (j -> 'facets' -> 'roles' @> '["Booker"]'::jsonb)
+     and (j -> 'counts' ->> 'follower')::int = (select count(*) from jsonb_array_elements(j -> 'rows') v where v -> 'links' @> '[{"type":"follower"}]')
+     and (j ->> 'total')::int = jsonb_array_length(j -> 'rows')
+     and position('ZZSELF' in j::text) = 0
+  then ok := ok + 1; else problems := problems || ('a team member is on their own business''s list ' || (j -> 'counts')::text || ' ' || (j -> 'facets' -> 'roles')::text); end if;
+  begin perform public.business_notes_list(b1, u_tm); problems := problems || 'a team member read the notes about themselves'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin perform public.business_note_add(b1, u_tm, 'zz'); problems := problems || 'a team member wrote a note about themselves'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin perform public.business_note_delete(note_self); problems := problems || 'a team member deleted the note about themselves'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  -- Ada, an admin: sees Tom's row and the note about him; can't read, write or delete one about herself
+  perform set_config('request.jwt.claims', cl_adm, true);
+  j := public.business_contacts_table(b1);
+  nt := public.business_notes_list(b1, u_tm);
+  if (select (v ->> 'notes')::int from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = u_tm::text) = 1
+     and jsonb_array_length(nt) = 1 and nt -> 0 ->> 'body' = 'ZZSELF about Tom'
+     and not (j -> 'rows' @> jsonb_build_array(jsonb_build_object('id', u_adm)))
+  then ok := ok + 1; else problems := problems || ('the admin''s view of Tom and his note ' || coalesce(nt::text, '')); end if;
+  begin perform public.business_notes_list(b1, u_adm); problems := problems || 'an admin read the notes about herself'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin perform public.business_note_add(b1, u_adm, 'zz'); problems := problems || 'an admin wrote a note about herself'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  begin perform public.business_note_delete(note_ada); problems := problems || 'an admin deleted the note about herself'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  reset role;
+  if exists (select 1 from public.business_notes n where n.id = note_ada) and exists (select 1 from public.business_notes n where n.id = note_self)
+  then ok := ok + 1; else problems := problems || 'a note about the caller was deleted'::text; end if;
+  delete from public.business_follows where business_id = b1 and profile_id in (u_tm, u_adm);
 
   -- 14. Tom leaves the team: what he added stays, still marked as his
   delete from public.business_members where business_id = b1 and profile_id = u_tm;
