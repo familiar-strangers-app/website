@@ -259,6 +259,17 @@ with sync_playwright() as p:
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
     ctx.close()
 
+    # 9b. The database from before import (S.oldDb): a plain "didn't work", nothing saved, nothing breaks
+    m = mock(); m['oldDb'] = True
+    ctx, pg = open_page(b, m, '#/b/northside/contacts')
+    before = stored(pg)
+    add_menu(pg, 'one'); dlg(pg).locator('input[name=email]').fill('z@new.test'); okbtn(pg).click(); pg.wait_for_timeout(700)
+    check('old database: adding one says it didn\'t work, nothing saved', 'That didn’t work. Try again in a moment.' in dtext(pg) and stored(pg) == before, dtext(pg))
+    dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+    add_menu(pg, 'past'); pg.wait_for_timeout(700)
+    check('old database: Past imports says it couldn\'t load', 'Past imports couldn’t be loaded.' in dtext(pg), dtext(pg))
+    ctx.close()
+
     # 10. In Japanese: the button and the agreed hint
     ctx, pg = open_page(b, mock(lang='ja'), '#/b/northside/contacts', lang='ja')
     check('Japanese: Add people', '人を追加' in pg.locator('main .bimp-btn').inner_text(), pg.locator('main .bimp-btn').inner_text())

@@ -23,7 +23,7 @@ const back = (href, key, text) => backLink(href, text || t(key || 'common.back')
 // Loads retry once, so a blip doesn't look like an empty or missing board
 async function rpc(fn, args) {
   let r = await sb.rpc(fn, args);
-  if (r.error && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
+  if (r.error && !noSuchFn(r.error) && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
 const nameOf = p => (p && (p.name || fullName(p))) || t('boards.someone');

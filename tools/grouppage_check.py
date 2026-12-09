@@ -216,7 +216,7 @@ with sync_playwright() as p:
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
-    check('a group\'s page: invited and the saved-only line, never who', fl == 'Invited 2. 1 skipped: you’ve only saved them. Connect first.', fl)
+    check('a group\'s page: invited and the saved-only line, never who', fl == 'Invited 2. 1 skipped: you have no link with them yet. Connect with them first.', fl)
     ctx.close()
 
     # 8. Invite to a board you moderate: members only; they each have to accept

@@ -248,6 +248,18 @@ with sync_playwright() as p:
     check('one failure, then the retry works: the message shows', NOTE in pg.locator('.reqrow').inner_text() and not pg.locator('p.flash.bad').count(), pg.locator('.reqrow').all_inner_texts())
     ctx.close()
 
+    # 6a. The database from before the directory (S.oldDb): My contacts and its requests as today; Everyone findable
+    #     says it isn't open yet (not a dropped connection), and never falls back to the old search
+    m = mock(); m['oldDb'] = True
+    ctx, pg = open_page(b, m, '#/contacts')
+    check('old database: My contacts and Rae\'s request still show', pg.locator('.reqrow').count() == 1 and pg.locator('.dt[data-table="contacts"]').count() == 1,
+          pg.locator('main').inner_text()[:300])
+    pg.click('.peoplescope [data-scope="everyone"]'); pg.wait_for_timeout(2600)
+    txt = pg.locator('main').inner_text()
+    check('old database: the directory says it isn\'t open yet', "The directory isn't open yet." in txt and pg.locator(DT + ' button', has_text='Try again').count() == 1, txt[:400])
+    check('old database: no flash error, no old search', not pg.locator('p.flash.bad').count() and rpcs(pg, 'find_member') == [], lastflash(pg))
+    ctx.close()
+
     # 6b. The member page shows the message with Accept (as text)
     m = mock(); m['tables']['connections'][2]['message'] = '<b>hi</b> ' + NOTE
     ctx, pg = open_page(b, m, '#/m/rae')

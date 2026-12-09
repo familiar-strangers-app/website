@@ -361,6 +361,19 @@ with sync_playwright() as p:
     check('and the board message after', lastflash(pg) == 'Nobody new was invited. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
     check('no browser pop-ups', popups == [], popups)
     ctx.close()
+    # 4c. The database from before "Stopped emails" (S.oldDb): no mark, the chip shows nobody rather than everyone,
+    #     Invite is offered as before and falls back to the old function with today's line
+    mo = copy.deepcopy(m); mo['oldDb'] = True; mo['rpc'].pop('invite_people_to_event', None); mo['rpc']['invite_to_event'] = 1
+    ctx, pg = open_page(b, mo, '#/b/northside/contacts')
+    check('old database: the list loads, no Stopped emails mark', len(names(pg)) >= 3 and pg.locator('.bizc-stopped').count() == 0, names(pg))
+    pg.locator('.dt-chip[data-status="stopped"]').click(); pg.wait_for_timeout(600)
+    check('old database: the Stopped emails chip shows nobody, never the whole list', names(pg) == [], names(pg))
+    pg.locator('.dt-chip[data-status="all"]').click(); pg.wait_for_timeout(600)
+    tick(pg, 'p1')
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('old database: Invite falls back to the old function', len(rpcs(pg, 'invite_to_event')) == 1 and lastflash(pg).startswith('Invited 1.'), [rpcs(pg, 'invite_to_event'), lastflash(pg)])
+    ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
     pg.wait_for_timeout(500); tick(pg, 'p1')
     check('only a personal board you moderate, none of this business\'s: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1, pg.locator('.dt-bar').inner_text())

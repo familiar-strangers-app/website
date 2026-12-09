@@ -83,15 +83,15 @@ function bizListed(g, c) {
   const T = S.tables, all = S.bizContacts = S.bizContacts || {}, list = all[g.business_id] = all[g.business_id] || [];
   const nm = p => p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null;
   const by = (T.profiles || []).find(p => p.id === c.added_by);
-  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, via_group: { id: g.id, name: g.name } };
+  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, how: 'group', via_group: { id: g.id, name: g.name }, import: null };
   let r = list.find(x => c.member_id ? x.id === c.member_id : (x.id === c.id || x._offline_id === c.offline_id));
   if (!r) {
     const p = c.member_id && (T.profiles || []).find(x => x.id === c.member_id) || {};
     r = c.member_id
       ? { id: c.member_id, kind: 'member', handle: p.handle || null, first_name: p.first_name || null, last_name: p.last_name || null, name: nm(p) || '', aka: null, roles: p.roles || null,
-          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true }
+          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true, stopped: false, invitable: true }
       : { id: c.id, kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: c.name, aka: null, roles: null, city: null, avatar_path: null, business: null,
-          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, _offline_id: c.offline_id };
+          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, stopped: false, invitable: false, _offline_id: c.offline_id };
     list.push(r);
   }
   // already shown as added (a stored row the test gave directly): the database would have kept that row as it was
@@ -355,14 +355,12 @@ const derived = {
   // Invites that say who was skipped (tickets 17 and 19; contract: the header of directory_no_spam.sql). A test gives
   // the answer as S.rpc.invite_people_to_event / board_invite_people; otherwise the old functions' number (S.rpc.
   // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
-  // functions missing (PGRST202), as in the moment between deploys.
+  // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys.
   invite_people_to_event(a) {
-    if (window.__oldInvites) return { __error: { code: 'PGRST202', message: 'Could not find the function public.invite_people_to_event' } };
     const n = S.rpc.invite_to_event ?? 0;
     return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0 } };
   },
   board_invite_people(a) {
-    if (window.__oldInvites) return { __error: { code: 'PGRST202', message: 'Could not find the function public.board_invite_people' } };
     return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
   },
   // Who a promo to a group would reach: S.reach[groupId] when a test gives it, else everyone in the group
@@ -533,6 +531,33 @@ const derived = {
 };
 // how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
 function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
+// S.oldDb (or window.__oldInvites, its older name for invites only): the database before directory_no_spam.sql, as in
+// the moment between deploys. Its new functions, and the old ones asked with p_all, are missing (PGRST202), whatever a
+// test put in S.rpc; business_contacts_table ignores the "stopped" filter and has no stopped, invitable or how fields;
+// my_boards says nothing about businesses. Answers { data, error } for those, or null to carry on as usual.
+const BATCH3 = ['directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+  'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'];
+function beforeBatch3(name, a) {
+  if (BATCH3.includes(name) || ('p_all' in a && ['my_notifications', 'my_notification_count', 'notifications_seen'].includes(name))) return { data: null, error: noFn(name).__error };
+  const strip = (o, keys) => { if (o && typeof o === 'object') keys.forEach(k => delete o[k]); return o; };
+  if (name === 'business_contacts_table') {
+    const f = Object.assign({}, a.p_filters || {}); delete f.stopped;
+    const d = S.rpc[name] ?? derived[name](Object.assign({}, a, { p_filters: f }));
+    if (d && d.__error) return { data: null, error: d.__error };
+    const out = JSON.parse(JSON.stringify(d));
+    strip(out.counts, ['stopped']);
+    (out.rows || []).forEach(r => { strip(r, ['stopped', 'invitable']); (r.links || []).forEach(l => strip(l, ['how', 'import'])); });
+    return { data: out, error: null };
+  }
+  if (name === 'my_boards') {
+    const d = S.rpc[name] ?? (derived[name] ? derived[name](a) : null);
+    if (!d || d.__error) return null;
+    const out = JSON.parse(JSON.stringify(d));
+    ['mine', 'others'].forEach(k => (out[k] || []).forEach(b => strip(b, ['business_id', 'business'])));
+    return { data: out, error: null };
+  }
+  return null;
+}
 export function createClient() {
   return {
     auth: {
@@ -560,6 +585,7 @@ export function createClient() {
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {}); if (o) return Promise.resolve(o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection

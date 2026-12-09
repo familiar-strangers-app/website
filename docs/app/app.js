@@ -1580,7 +1580,10 @@ async function bizEmails(id, on) {
   }
   return null;
 }
-async function holidayOrStop(b, redraw) {
+// `instead` (a stopped business, ticket 19): only the lengths; Start holiday switches its emails back on, then sets the
+// holiday, so a stop can become a break. If only the first step worked, the dialog says so and Start holiday tries the
+// holiday again; the row is drawn again from the database whenever the dialog closes.
+async function holidayOrStop(b, redraw, instead) {
   const name = 'hol-' + b.business_id;
   const radios = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('bizlinks.how_long') }, HOLIDAY_LENGTHS.map((len, i) =>
     h('label', { class: 'radiorow' }, h('input', { type: 'radio', name, value: String(i), checked: i === 0 }), h('span', { text: holidayLabel(len) }))));
@@ -1594,17 +1597,24 @@ async function holidayOrStop(b, redraw) {
     if (error) { console.error(error); stopNote.textContent = t('common.error'); stopNote.hidden = false; return; }
     stopped = true; track('business_stop'); dlg.close();
   } });
-  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg', ok: t('bizlinks.holiday_start'),
-    body: h('div', {}, h('p', { class: 'hint', i18n: 'bizlinks.holiday_body' }), radios,
-      h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote),
+  let backOn = false;   // instead: their emails are switched back on already
+  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg' + (instead ? ' holidayinstead' : ''), ok: t('bizlinks.holiday_start'),
+    body: h('div', {}, h('p', { class: 'hint', i18n: instead ? 'bizlinks.instead_body' : 'bizlinks.holiday_body' }), radios,
+      instead ? null : [h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote]),
     submit: async () => {
       const i = Number((radios.querySelector('input:checked') || {}).value || 0);
+      if (instead && !backOn) {
+        const err = await bizEmails(b.business_id, true);
+        if (err) { console.error(err); return 'common.error'; }
+        backOn = true; track('business_hear_again', 'holiday');
+      }
       const { error } = await sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'all', p_state: 'snoozed', p_until: holidayEnd(HOLIDAY_LENGTHS[i]).toISOString() });
-      if (error) { console.error(error); return 'common.error'; }
+      if (error) { console.error(error); return instead ? 'bizlinks.instead_half' : 'common.error'; }
       track('holiday_set', HOLIDAY_LENGTHS[i].join('_'));
       return true;
     } });
-  if (ok || stopped) { flash(t('common.saved')); await redraw(b.business_id, ok ? 'endholiday' : 'hearagain'); }
+  if (ok || stopped) flash(t('common.saved'));
+  if (ok || stopped || backOn) await redraw(b.business_id, ok ? 'endholiday' : stopped ? 'hearagain' : 'holidaybtn');
 }
 function bizLinkRow(b, draw) {
   const id = b.business_id;
@@ -1620,7 +1630,9 @@ function bizLinkRow(b, draw) {
   const acts = [];
   if (b.stopped) acts.push(act('hearagain', t('bizlinks.hear_again'), async () => {
     const error = await bizEmails(id, true);
-    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }));
+    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }),
+    // a break instead of the stop: back on, then a holiday (what the stop page's "Only wanted a break?" points to)
+    h('button', { type: 'button', class: 'btn small ghost holidayinsteadbtn', i18n: 'bizlinks.holiday_instead', onclick: () => holidayOrStop(b, draw, true) }));
   else if (onHoliday) acts.push(act('endholiday', t('bizlinks.end_holiday'), async () => {
     // a holiday is a snooze on everything from them (the sender sheet's) or on their invites: end both
     const res = await Promise.all(['all', 'invites'].map(k => sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: id, p_kind: k, p_state: null })));
@@ -2176,7 +2188,7 @@ const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + 
 const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
-  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
   return r;
 }
 // ---------- the directory and connection requests (tickets 15 and 16) ----------
@@ -2198,15 +2210,14 @@ function connectFailed(error) {
 // PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
-const noSuchFunction = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404');
 async function myRequests() {
   let r = await sb.rpc('my_requests');
-  if (r.error && !noSuchFunction(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
   return r;
 }
 async function requestsForMe() {
   const r = await myRequests();
-  if (r.error && !noSuchFunction(r.error)) return { error: r.error };
+  if (r.error && !noSuchFn(r.error)) return { error: r.error };
   if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
   const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
   if (error) return { error };
@@ -2908,7 +2919,7 @@ function peopleScope(current) {
 // there are no bulk actions (no business groups or invites); search never falls back to the old member search.
 const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
 function directoryView(waiting, requests0) {
-  let table = null, requests = requests0, filtersSeen = null;
+  let table = null, requests = requests0, filtersSeen = null, notYet = false;
   const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
   const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
   showLeft();
@@ -2983,8 +2994,12 @@ function directoryView(waiting, requests0) {
       filtersSeen = seen;
       const filters = Object.assign({}, s.filters, DIR_STATES.includes(s.status) ? { state: s.status } : {});
       const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      notYet = noSuchFn(error);   // a database from before the directory (the moment between deploys)
       return error || !data ? null : data;
     },
+    // a database without directory_table says so, rather than looking like a dropped connection
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: notYet ? 'dir.not_ready' : 'common.error' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
     // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
     // that lands after the member has left must leave the page they're on alone
     onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
@@ -4226,6 +4241,9 @@ async function businessContactsView(b, role) {
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
+      // a database from before "Stopped emails" ignores that filter and has no count for it: nobody to show, rather
+      // than everyone under a "Stopped emails" chip
+      if (!error && data && s.status === 'stopped' && (data.counts || {}).stopped === undefined) return Object.assign({}, data, { total: 0, rows: [] });
       return error ? null : data;
     },
     failed: retry => h('div', { class: 'groupsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
@@ -4483,7 +4501,7 @@ async function adminFlagsView() {
   let all = null, refused = false;
   const read = async () => {
     let r = await sb.rpc('admin_request_flags');
-    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
+    if (r.error && r.error.code !== '42501' && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
     return r;
   };
   const table = dataTable({

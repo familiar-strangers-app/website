@@ -3,14 +3,13 @@
 // (People, a group's page, Business contacts, the event's invite box, a board's invite) says the same thing: how many
 // were invited, how many were already, and one short line per reason anyone was skipped. Never who.
 // Nothing here ever mentions a holiday: the database counts it as "unavailable", with reasons a business isn't told.
-import { sb } from './lib.js?v=20261209145452';
+import { sb, noSuchFn as missing } from './lib.js?v=20261209145452';
 import { t } from './i18n.js?v=20261209145452';
 
 const SKIPS = ['not_linked', 'stopped', 'unavailable', 'daily_limit'];
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
 // The old function is still there for the moment between deploys: if the new one isn't in the database yet
 // (PostgREST: no such function), the old one answers with a number and nothing is said about skips.
-const missing = e => !!e && (e.code === 'PGRST202' || /could not find the function/i.test(e.message || ''));
 
 // A result in one shape whichever function answered: { invited, already, skipped: { not_linked, stopped, unavailable,
 // daily_limit }, total }. `invited` counts everyone invited now (for an event: members and your contacts by email).
@@ -43,7 +42,8 @@ const SCREEN = [['not_on_app', 'skip.not_on_app'], ['no_email', 'skip.no_email']
 // "follow the business" advice and the stopped line need it); null for a personal one.
 export function skipLines(skipped, business) {
   const s = skipped || {}, out = [];
-  if (num(s.not_linked)) out.push(t(business ? 'skip.not_linked_biz' : 'skip.not_linked', { count: num(s.not_linked) }));
+  // the same for every inviter: no link yet (only saved, or a request still waiting), so connect first
+  if (num(s.not_linked)) out.push(t('skip.not_linked', { count: num(s.not_linked) }));
   if (num(s.stopped)) out.push(t('skip.stopped', { count: num(s.stopped), business: business || t('skip.this_business') }));
   for (const [k, key] of SCREEN) if (num(s[k])) out.push(t(key, { count: num(s[k]) }));
   if (num(s.unavailable)) out.push(t('skip.unavailable', { count: num(s.unavailable) }));
