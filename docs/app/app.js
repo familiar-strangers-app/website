@@ -16,6 +16,7 @@ import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from
 import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261209145452';
 import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209145452';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
+import { addPeopleButton } from './bizimport.js?v=20261209145452';
 
 const app = document.getElementById('app');
 let session = null;
@@ -3882,7 +3883,8 @@ function bizcLinkText(l) {
   if (l.type === 'follower') return t('bizc.link_follower');
   if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
   // who added them and when: it stays after they're taken out of the group, and after the adder leaves
-  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '');
+  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
+    + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
   return null;
 }
@@ -4110,7 +4112,9 @@ async function businessContactsView(b, role) {
     }
   });
   page(backLink(at + '/manage', b.name), h('section', { class: 'card pinned wide bizcontacts' },
-    h('div', { class: 'pagehead' }, title),
+    h('div', { class: 'pagehead' }, title,
+      // Add people (ticket 21): admins only, one person or a CSV file (bizimport.js)
+      role === 'admin' ? addPeopleButton(b, { flash, reload: () => table.reload(), returnTo: () => title }) : null),
     h('p', { class: 'hint', text: t('bizc.intro', { name: b.name }) }),
     table));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
@@ -4291,7 +4295,7 @@ function businessInboxView(b) {
 function adminNav(cur) {
   const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
   return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
-    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
+    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
     b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
 }
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
@@ -4334,6 +4338,65 @@ async function adminBlockedView() {
     empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
   page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
     h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
+}
+
+// Admin → Directory requests (ticket 20): members who hit the daily request limit on several days in a week, or whose
+// last requests were mostly ignored or declined. admin_request_flags() (contract: the header of
+// supabase/migrations/directory_no_spam.sql) answers the whole list and the rules at once; chips, search, sort and
+// paging are done here. Counts only: never a message anyone wrote.
+const FLAG_KINDS = ['daily_limit', 'ignored_or_declined'];
+async function adminFlagsView() {
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  track('admin_request_flags');
+  const rules = h('p', { class: 'hint aflags-rules' });
+  const flagPills = m => h('span', { class: 'pills' }, (m.flags || []).filter(f => FLAG_KINDS.includes(f)).map(f => h('span', { class: 'pill small aflag', 'data-flag': f, text: t('aflags.flag_' + f) })));
+  const lastLine = m => { const l = m.last_requests || {};
+    return t('aflags.last_line', { considered: l.considered || 0, ignored: l.ignored || 0, declined: l.declined || 0, accepted: l.accepted || 0 }); };
+  const nameOf = m => m.name || [m.first_name, m.last_name].filter(Boolean).join(' ') || '@' + m.handle;
+  let all = null, refused = false;
+  const read = async () => {
+    let r = await sb.rpc('admin_request_flags');
+    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
+    return r;
+  };
+  const table = dataTable({
+    id: 'admin_flags', user: session && session.user.id,
+    statuses: [{ key: 'all', label: t('admin.all') }, ...FLAG_KINDS.map(k => ({ key: k, label: t('aflags.flag_' + k) }))],
+    searchLabel: t('aflags.search'), sort: { key: 'limit_days', dir: 'desc' },
+    columns: [
+      { key: 'name', label: t('admin.col_name'), sort: 'name', always: true, cell: m => h('span', { class: 'ct-who' }, h('strong', { text: nameOf(m) }),   // the row opens the panel, which links to their page
+        m.handle ? h('span', { class: 'sub hint', text: ' @' + m.handle }) : null) },
+      { key: 'flags', label: t('aflags.col_flags'), cell: flagPills },
+      { key: 'limit_days', label: t('aflags.col_limit_days'), sort: 'limit_days', dir: 'desc', cell: m => String(m.limit_days || 0) },
+      { key: 'sent_7d', label: t('aflags.col_sent'), sort: 'sent_7d', dir: 'desc', cell: m => String(m.sent_7d || 0) },
+      { key: 'last', label: t('aflags.col_last'), cell: m => h('span', { class: 'small', text: lastLine(m) }) }],
+    rowName: nameOf,
+    phone: m => h('div', {}, flagPills(m), h('p', { class: 'hint', text: t('aflags.phone_line', { days: m.limit_days || 0, sent: m.sent_7d || 0 }) }), h('p', { class: 'hint', text: lastLine(m) })),
+    panel: m => h('div', {}, flagPills(m), h('h2', { class: 'h2', text: nameOf(m) }),
+      tkv(t('aflags.col_limit_days'), String(m.limit_days || 0)), tkv(t('aflags.col_sent'), String(m.sent_7d || 0)), tkv(t('aflags.col_last'), lastLine(m)),
+      m.handle ? h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/m/' + encodeURIComponent(m.handle), i18n: 'aflags.open_card' })) : null),
+    fetch: async s => {
+      if (!all) {   // read once (each call is logged in the admin audit); chips, search and sort work on that
+        const { data, error } = await read();
+        if (error) { console.error(error); refused = error.code === '42501'; return null; }
+        all = data || {};
+        const r = all.rules || {};
+        rules.textContent = all.rules ? t('aflags.rules', { daily_limit: r.daily_limit ?? 20, limit_days: r.limit_days ?? 2, window_days: r.window_days ?? 7, last: r.last ?? 20, min: r.min ?? 6, ignored_after_days: r.ignored_after_days ?? 7 }) : '';
+      }
+      let list = Array.isArray(all.members) ? all.members.slice() : [];
+      const q = (s.q || '').toLowerCase();
+      if (q) list = list.filter(m => [nameOf(m), m.handle].join(' ').toLowerCase().includes(q));
+      const counts = { all: list.length }; FLAG_KINDS.forEach(k => { counts[k] = list.filter(m => (m.flags || []).includes(k)).length; });
+      if (s.status && s.status !== 'all') list = list.filter(m => (m.flags || []).includes(s.status));
+      const key = { name: m => nameOf(m).toLowerCase(), limit_days: m => m.limit_days || 0, sent_7d: m => m.sent_7d || 0 }[s.sort] || (m => nameOf(m).toLowerCase()), dir = s.dir === 'asc' ? 1 : -1;
+      list.sort((x, y) => { const a = key(x), b = key(y); return (a < b ? -1 : a > b ? 1 : 0) * dir || nameOf(x).localeCompare(nameOf(y)); });
+      return { counts, total: list.length, rows: list.slice(s.offset, s.offset + s.limit) };
+    },
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'aflags.load_failed' }),
+      refused ? null : h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { all = null; retry(); } })),
+    empty: s => t(s.q ? 'table.none_match' : 'aflags.none') });
+  page(h('section', { class: 'card pinned wide aflags' }, adminNav('aflags.heading'),
+    h('h1', { i18n: 'aflags.heading' }), h('p', { class: 'hint', i18n: 'aflags.intro' }), rules, table));
 }
 
 // Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay
@@ -5052,7 +5115,7 @@ async function render() {
   if (r === 'person' && arg) return personView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'flags' ? adminFlagsView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
   if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });
