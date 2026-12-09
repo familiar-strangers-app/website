@@ -2448,7 +2448,7 @@
  "bimp.bad_email": "メールアドレスの形式が正しくないようです。",
  "bimp.bad_name": "名前が長すぎます（200文字まで）。",
  "bimp.one_already": "{name}はすでにリストにいます。",
- "bimp.one_skipped": "この人は追加できません。アドレスがブロックされているか、{business}からの連絡を受け取らないことを選んでいます。",
+ "bimp.one_skipped": "この人は追加できません。アドレスがブロックされている、{business}からの連絡を受け取らないことを選んでいる、またはまだあなたとつながりのないメンバーです。",
  "bimp.one_added": "{name}をリストに追加しました。",
  "bimp.not_admin": "ビジネスの管理者だけが人を追加できます。",
  "bimp.save_failed": "うまくいきませんでした。少ししてからもう一度お試しください。",
@@ -2476,8 +2476,8 @@
  "bimp.preview_title": "確定する前に",
  "bimp.will_add": "追加される人：{count}",
  "bimp.already": "すでにリストにいる人：{count}",
- "bimp.skipped": "スキップ：{count}。この人たちは追加できません。アドレスがブロックされているか、{business}からの連絡を受け取らないことを選んでいます。",
- "bimp.skipped_one": "スキップ：1。この人は追加できません。アドレスがブロックされているか、{business}からの連絡を受け取らないことを選んでいます。",
+ "bimp.skipped": "スキップ：{count}。この人たちは追加できません。アドレスがブロックされている、{business}からの連絡を受け取らないことを選んでいる、またはまだあなたとつながりのないメンバーです。",
+ "bimp.skipped_one": "スキップ：1。この人は追加できません。アドレスがブロックされている、{business}からの連絡を受け取らないことを選んでいる、またはまだあなたとつながりのないメンバーです。",
  "bimp.skipped_zero": "スキップ：0",
  "bimp.invalid": "無効：{count}",
  "bimp.invalid_rows": "読み取れない行：",
@@ -2502,5 +2502,10 @@
  "bimp.past_skipped": "スキップ{count}",
  "bimp.past_invalid": "無効{count}",
  "bimp.link_from_file": "{file}から",
- "bimp.link_by_hand": "手入力"
+ "bimp.link_by_hand": "手入力",
+ "bimp.too_big": "このファイルは5MBを超えています。1ファイル1,000人までです。分けてから、それぞれ追加してください。",
+ "bimp.open_quote": "{line}行目で始まった引用符が閉じられていません。スプレッドシートのその行を確認し、CSVで保存し直してから選び直してください。",
+ "bimp.dropped": "接続が切れたため、保存できたかどうかわかりません。もう一度試す前にリストを確認してください。",
+ "bimp.done_already": "すでにリストにいる人：{count}。",
+ "bimp.done_invalid": "無効：{count}。"
 }

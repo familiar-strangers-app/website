@@ -2448,7 +2448,7 @@
   "bimp.bad_email": "That email doesn’t look right.",
   "bimp.bad_name": "That name is too long: 200 characters at most.",
   "bimp.one_already": "{name} is already on your list.",
-  "bimp.one_skipped": "This person can’t be added: the address is blocked, or they’ve chosen not to hear from {business}.",
+  "bimp.one_skipped": "This person can’t be added: the address is blocked, they’ve chosen not to hear from {business}, or they’re a member who has no link with you yet.",
   "bimp.one_added": "Added {name} to your list.",
   "bimp.not_admin": "Only an admin of the business can add people.",
   "bimp.save_failed": "That didn’t work. Try again in a moment.",
@@ -2476,8 +2476,8 @@
   "bimp.preview_title": "Before you confirm",
   "bimp.will_add": "Will be added: {count}",
   "bimp.already": "Already on your list: {count}",
-  "bimp.skipped": "Skipped: {count}. These people can’t be added: the address is blocked, or they’ve chosen not to hear from {business}.",
-  "bimp.skipped_one": "Skipped: 1. This person can’t be added: the address is blocked, or they’ve chosen not to hear from {business}.",
+  "bimp.skipped": "Skipped: {count}. These people can’t be added: the address is blocked, they’ve chosen not to hear from {business}, or they’re a member who has no link with you yet.",
+  "bimp.skipped_one": "Skipped: 1. This person can’t be added: the address is blocked, they’ve chosen not to hear from {business}, or they’re a member who has no link with you yet.",
   "bimp.skipped_zero": "Skipped: 0",
   "bimp.invalid": "Not valid: {count}",
   "bimp.invalid_rows": "These rows can’t be read:",
@@ -2502,5 +2502,10 @@
   "bimp.past_skipped": "{count} skipped",
   "bimp.past_invalid": "{count} not valid",
   "bimp.link_from_file": "from {file}",
-  "bimp.link_by_hand": "by hand"
+  "bimp.link_by_hand": "by hand",
+  "bimp.too_big": "That file is over 5 MB. Up to 1,000 people a file: split it and add each part.",
+  "bimp.open_quote": "A quote opened on line {line} is never closed. Check that line in your spreadsheet, save it as CSV again, then choose it again.",
+  "bimp.dropped": "The connection dropped, so we can’t tell whether that went through. Check the list before trying again.",
+  "bimp.done_already": "Already on your list: {count}.",
+  "bimp.done_invalid": "Not valid: {count}."
 }

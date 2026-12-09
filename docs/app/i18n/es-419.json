@@ -2448,7 +2448,7 @@
  "bimp.bad_email": "Ese correo no parece correcto.",
  "bimp.bad_name": "Ese nombre es demasiado largo: 200 caracteres como máximo.",
  "bimp.one_already": "{name} ya está en tu lista.",
- "bimp.one_skipped": "No se puede agregar a esta persona: la dirección está bloqueada, o eligió no recibir noticias de {business}.",
+ "bimp.one_skipped": "No se puede agregar a esta persona: la dirección está bloqueada, eligió no recibir noticias de {business}, o es un miembro que todavía no tiene un vínculo contigo.",
  "bimp.one_added": "Agregaste a {name} a tu lista.",
  "bimp.not_admin": "Solo un admin del negocio puede agregar personas.",
  "bimp.save_failed": "No funcionó. Inténtalo de nuevo en un momento.",
@@ -2476,8 +2476,8 @@
  "bimp.preview_title": "Antes de confirmar",
  "bimp.will_add": "Se agregarán: {count}",
  "bimp.already": "Ya están en tu lista: {count}",
- "bimp.skipped": "Omitidas: {count}. No se puede agregar a estas personas: la dirección está bloqueada, o eligieron no recibir noticias de {business}.",
- "bimp.skipped_one": "Omitidas: 1. No se puede agregar a esta persona: la dirección está bloqueada, o eligió no recibir noticias de {business}.",
+ "bimp.skipped": "Omitidas: {count}. No se puede agregar a estas personas: la dirección está bloqueada, eligieron no recibir noticias de {business}, o son miembros que todavía no tienen un vínculo contigo.",
+ "bimp.skipped_one": "Omitidas: 1. No se puede agregar a esta persona: la dirección está bloqueada, eligió no recibir noticias de {business}, o es un miembro que todavía no tiene un vínculo contigo.",
  "bimp.skipped_zero": "Omitidas: 0",
  "bimp.invalid": "No válidas: {count}",
  "bimp.invalid_rows": "Estas filas no se pueden leer:",
@@ -2502,5 +2502,10 @@
  "bimp.past_skipped": "{count} omitidas",
  "bimp.past_invalid": "{count} no válidas",
  "bimp.link_from_file": "desde {file}",
- "bimp.link_by_hand": "a mano"
+ "bimp.link_by_hand": "a mano",
+ "bimp.too_big": "Ese archivo pasa de 5 MB. Hasta 1.000 personas por archivo: divídelo y agrega cada parte.",
+ "bimp.open_quote": "Unas comillas que se abren en la línea {line} nunca se cierran. Revisa esa línea en tu hoja de cálculo, guárdala otra vez como CSV y vuelve a elegirla.",
+ "bimp.dropped": "Se cortó la conexión y no sabemos si se guardó. Revisa la lista antes de intentarlo de nuevo.",
+ "bimp.done_already": "Ya están en tu lista: {count}.",
+ "bimp.done_invalid": "No válidas: {count}."
 }

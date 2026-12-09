@@ -11,15 +11,17 @@ export const IMPORT_MAX = 1000;
 
 // ---- Reading a CSV file ----
 // RFC 4180, as spreadsheets save it: quoted fields (with commas, line breaks and doubled quotes inside), CRLF, LF or CR
-// line ends, a byte order mark at the start. The separator is the comma, unless the first line has more semicolons or
-// tabs (some spreadsheets save "CSV" with semicolons where the comma is the decimal mark). Lines with nothing in them are
-// left out. Each row is an array of cells, trimmed, with `line`: its line number in the file (1 = the first line).
+// line ends, a byte order mark at the start. The separator is whichever of comma, semicolon or tab gives the first five
+// lines the same number of columns, more than one (some spreadsheets save "CSV" with semicolons where the comma is the
+// decimal mark). Lines with nothing in them are left out. Each row is an array of cells, trimmed, with `line`: its line
+// number in the file (1 = the first line). A file that ends inside an open quote throws { code: 'open_quote', line },
+// the line where that quote opened, rather than reading the rest of the file as one cell.
 export function parseCsv(text) {
   let s = String(text == null ? '' : text);
   if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1);
   const sep = guessSeparator(s);
   const rows = [];
-  let row = [], cell = '', quoted = false, line = 1, startLine = 1, i = 0;
+  let row = [], cell = '', quoted = false, line = 1, startLine = 1, quoteLine = 1, i = 0;
   const endCell = () => { row.push(cell.trim()); cell = ''; };
   const endRow = () => { endCell(); if (row.some(c => c !== '')) { row.line = startLine; rows.push(row); } row = []; };
   while (i < s.length) {
@@ -29,23 +31,35 @@ export function parseCsv(text) {
       if (c === '\r' || c === '\n') { cell += '\n'; if (c === '\r' && s[i + 1] === '\n') i++; i++; line++; continue; }
       cell += c; i++; continue;
     }
-    if (c === '"' && cell.trim() === '') { cell = ''; quoted = true; i++; continue; }
+    if (c === '"' && cell.trim() === '') { cell = ''; quoted = true; quoteLine = line; i++; continue; }
     if (c === sep) { endCell(); i++; continue; }
     if (c === '\r' || c === '\n') { if (c === '\r' && s[i + 1] === '\n') i++; i++; endRow(); line++; startLine = line; continue; }
     cell += c; i++;
   }
+  if (quoted) throw Object.assign(new Error('open quote'), { code: 'open_quote', line: quoteLine });
   if (cell !== '' || row.length) endRow();
   return rows;
 }
+// For each of the first five lines with something in them: how many of each separator sit outside quotes. The first of
+// comma, semicolon and tab that appears the same number of times (at least once) on every one of them wins; failing
+// that, the one the first line has most of.
+const SEPS = [',', ';', '\t'];
 function guessSeparator(s) {
-  let quoted = false; const n = { ',': 0, ';': 0, '\t': 0 };
-  for (const c of s) {
-    if (c === '"') quoted = !quoted;
-    else if (!quoted && (c === '\n' || c === '\r')) break;
-    else if (!quoted && c in n) n[c]++;
+  const lines = []; let quoted = false, n = { ',': 0, ';': 0, '\t': 0 }, any = false;
+  const end = () => { if (any) lines.push(n); n = { ',': 0, ';': 0, '\t': 0 }; any = false; };
+  for (let i = 0; i < s.length && lines.length < 5; i++) {
+    const c = s[i];
+    if (c === '"') { quoted = !quoted; any = true; }
+    else if (!quoted && (c === '\n' || c === '\r')) end();
+    else { if (!quoted && c in n) n[c]++; if (c.trim()) any = true; }
   }
-  return n[';'] > n[','] && n[';'] >= n['\t'] ? ';' : n['\t'] > n[','] ? '\t' : ',';
+  if (lines.length < 5) end();
+  const steady = SEPS.find(x => lines.length && lines[0][x] > 0 && lines.every(l => l[x] === lines[0][x]));
+  if (steady) return steady;
+  const f = lines[0] || { ',': 0, ';': 0, '\t': 0 };
+  return f[';'] > f[','] && f[';'] >= f['\t'] ? ';' : f['\t'] > f[','] ? '\t' : ',';
 }
+const widthOf = rows => rows.reduce((m, r) => (r.length > m ? r.length : m), 0);
 
 const EMAILISH = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_HEAD = /e-?mail|correo|メール/i;
@@ -65,7 +79,7 @@ export function looksLikeHeader(rows) {
 // Which column is the email and which the name, guessed from the headings, then from what's in the columns.
 // name: a column index, 'a+b' (first and last name joined), or '' (no name column: the email stands in for it).
 export function guessColumns(rows, header) {
-  const width = Math.max(0, ...rows.map(r => r.length));
+  const width = widthOf(rows);
   const heads = header && rows[0] ? rows[0] : [];
   const body = header ? rows.slice(1) : rows;
   const cols = [...Array(width).keys()];
@@ -101,12 +115,15 @@ function capText(err) {
   return at ? t('bimp.cap_until', { time: at }) : t('bimp.cap');
 }
 const isCap = err => !!err && (err.code === 'FS430' || /daily import limit/.test(err.message || ''));
-// One retry for a dropped connection; never for a refusal
-async function call(fn, args) {
+// One retry for a dropped connection, for reads and dry runs only (`again`); never for a refusal, and never for a call
+// that saves: after a dropped connection it may have gone through, so the member is told and the list reloads instead
+async function call(fn, args, again = true) {
   let r = await sb.rpc(fn, args);
-  if (r.error && !r.error.code) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
+  if (again && r.error && !r.error.code) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
+const dropped = err => !!err && !err.code;
+export const MAX_BYTES = 5 * 1024 * 1024;
 
 // ---- The screens ----
 // The "Add people" button for Business contacts' heading (admins only: the caller decides). opts: { flash, reload,
@@ -138,10 +155,11 @@ export async function addOneDialog(b, { flash, reload, returnTo }) {
       const e = email.value.trim(), n = name.value.trim();
       if (!EMAILISH.test(e)) { email.focus(); say(t('bimp.bad_email')); return null; }
       if ([...n].length > 200) { name.focus(); say(t('bimp.bad_name')); return null; }
-      const { data, error } = await call('business_contact_add', { p_business: b.id, p_name: n || null, p_email: e });
+      const { data, error } = await call('business_contact_add', { p_business: b.id, p_name: n || null, p_email: e }, false);
       if (error) {
         console.error(error);
         if (isCap(error)) { track('import_limit_hit'); say(capText(error)); }
+        else if (dropped(error)) { say(t('bimp.dropped')); reload(); }
         else say(t(error.code === '42501' ? 'bimp.not_admin' : 'bimp.save_failed'));
         return null;
       }
@@ -172,7 +190,7 @@ export async function importDialog(b, { flash, reload, returnTo }) {
   const backBtn = h('button', { type: 'button', class: 'btn small ghost bimp-back', i18n: 'common.back', hidden: true, onclick: () => { if (!(ui && ui.busy())) toPick(); } });
 
   const colOptions = () => {
-    const width = Math.max(0, ...rows.map(r => r.length));
+    const width = widthOf(rows);
     const label = i => (header && rows[0] && rows[0][i]) ? rows[0][i] : t('bimp.column', { n: i + 1 });
     return [...Array(width).keys()].map(i => [String(i), label(i)]);
   };
@@ -194,20 +212,25 @@ export async function importDialog(b, { flash, reload, returnTo }) {
       sample.length ? h('div', { class: 'bimp-sample' }, h('p', { class: 'hint', i18n: 'bimp.sample' }),
         h('ul', { class: 'plain' }, sample.map(r => h('li', { text: [r.name || '—', r.email || '—'].join(' · ') })))) : null);
   }
+  // Any failure reading the file says so; a file too big or with too many rows stops here, before anything is drawn
   file.addEventListener('change', async () => {
     say(''); rows = []; fileName = null; setup.replaceChildren();
     const f = file.files && file.files[0];
     if (!f) return;
-    let text = '';
-    try { text = await f.text(); } catch (e) { say(t('bimp.unreadable')); return; }
-    fileName = f.name || null;
-    // a spreadsheet's own file (.xlsx is a zip, .xls a binary) instead of CSV: say how to save it as CSV
-    if (/^PK\u0003\u0004/.test(text) || /\u0000/.test(text.slice(0, 2000))) { say(t('bimp.not_csv')); return; }
-    rows = parseCsv(text);
-    if (!rows.length) { say(t('bimp.empty_file')); return; }
-    header = looksLikeHeader(rows);
-    cols = guessColumns(rows, header);
-    drawSetup();
+    try {
+      if (f.size > MAX_BYTES) { say(t('bimp.too_big')); return; }
+      const text = await f.text();
+      // a spreadsheet's own file (.xlsx is a zip, .xls a binary) instead of CSV: say how to save it as CSV
+      if (/^PK\u0003\u0004/.test(text) || /\u0000/.test(text.slice(0, 2000))) { say(t('bimp.not_csv')); return; }
+      let got;
+      try { got = parseCsv(text); } catch (e) { if (e && e.code === 'open_quote') { say(t('bimp.open_quote', { line: e.line })); return; } throw e; }
+      if (!got.length) { say(t('bimp.empty_file')); return; }
+      const hd = looksLikeHeader(got), count = got.length - (hd ? 1 : 0);
+      if (count > IMPORT_MAX) { say(t('bimp.too_many', { count })); return; }
+      rows = got; header = hd; fileName = f.name || null;
+      cols = guessColumns(rows, header);
+      drawSetup();
+    } catch (e) { console.error(e); rows = []; setup.replaceChildren(); say(t('bimp.unreadable')); }
   });
 
   function toPick() {
@@ -256,26 +279,28 @@ export async function importDialog(b, { flash, reload, returnTo }) {
         ui.ok.textContent = (preview.counts || {}).added ? t('bimp.confirm', { count: preview.counts.added }) : t('common.close');
         return null;
       }
-      if (!(preview.counts || {}).added) return true;   // nobody new: nothing to save
-      const { data, error } = await call('business_contacts_import', { p_business: b.id, p_rows: sent.map(r => ({ name: r.name, email: r.email })), p_file_name: fileName, p_dry_run: false });
-      if (error) return failed(error);
+      if (step === 'done' || !(preview.counts || {}).added) return true;   // done, or nobody new: nothing to save
+      const { data, error } = await call('business_contacts_import', { p_business: b.id, p_rows: sent.map(r => ({ name: r.name, email: r.email })), p_file_name: fileName, p_dry_run: false }, false);
+      if (error) return failed(error, true);
       result = data || {};
-      return true;
+      // what happened stays in the dialog until it's closed; the list reloads behind it
+      track('contacts_import', String((result.counts || {}).added || 0));
+      const c = result.counts || {};
+      previewPart.replaceChildren(h('p', { class: 'typed bimp-done', role: 'status', text: [t('bimp.done_added', { count: c.added || 0 }), c.already ? t('bimp.done_already', { count: c.already }) : '',
+        c.skipped ? t('bimp.done_skipped', { count: c.skipped }) : '', c.invalid ? t('bimp.done_invalid', { count: c.invalid }) : ''].filter(Boolean).join(' ') }), listOnly());
+      step = 'done'; backBtn.hidden = true; ui.ok.textContent = t('common.close');
+      reload();
+      return null;
     } });
-  function failed(error) {
+  function failed(error, real) {
     console.error(error);
     if (isCap(error)) { track('import_limit_hit'); say(capText(error)); }
+    else if (real && dropped(error)) { say(t('bimp.dropped')); reload(); }
     else if (error.code === '42501') say(t('bimp.not_admin'));
     else if (error.code === '22023' && /too many/.test(error.message || '')) say(t('bimp.too_many', { count: sent.length }));
     else say(t('bimp.save_failed'));
     return null;
   }
-  if (!result) return;
-  track('contacts_import', String((result.counts || {}).added || 0));
-  const c = result.counts || {};
-  flash([t('bimp.done_added', { count: c.added || 0 }), c.already ? t('bimp.already', { count: c.already }) : '',
-    c.skipped ? t('bimp.done_skipped', { count: c.skipped }) : '', c.invalid ? t('bimp.invalid', { count: c.invalid }) : ''].filter(Boolean).join(' '), 'ok');
-  await reload();
 }
 
 // Past imports: when, who, the file (or one at a time), and the counts. Never an address.

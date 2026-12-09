@@ -55,7 +55,9 @@ with sync_playwright() as p:
         multiLines: L('"x\ny",1\nz,2'),
         semi: P('name;email\n"A; B";a@x.test'),
         tab: P('name\temail\nA\ta@x.test'),
-        noEnd: P('a,"b'),
+        noEnd: (() => { try { m.parseCsv('a,b\n"c,d\ne'); return 'no error'; } catch (e) { return [e.code, e.line]; } })(),
+        steadySemi: P('Name;Notes, more, still;Email\nA;x;a@x.test\n\nB;y, z;b@x.test'),
+        steadyComma: P('Name,Email\n"A; B; C",a@x.test\nD,d@x.test'),
         missing: g('Name,Email\nAna,\nBen,ben@x.test'),
         swapped: g('Email Address,Full Name\na@x.test,Ana'),
         firstLast: g('First name,Last name,E-mail\nAna,Ruiz,a@x.test'),
@@ -72,7 +74,9 @@ with sync_playwright() as p:
     check('a line break inside quotes counts toward the line number', res['multiLines'] == [1, 3], res['multiLines'])
     check('semicolon CSV', res['semi'] == [['name', 'email'], ['A; B', 'a@x.test']], res['semi'])
     check('tab-separated', res['tab'] == [['name', 'email'], ['A', 'a@x.test']], res['tab'])
-    check('an unfinished quote at the end still reads', res['noEnd'] == [['a', 'b']], res['noEnd'])
+    check('a file ending inside a quote names the line the quote opened on', res['noEnd'] == ['open_quote', 2], res['noEnd'])
+    check('the separator that gives every line the same columns wins, not the first line\'s most', res['steadySemi'] == [['Name', 'Notes, more, still', 'Email'], ['A', 'x', 'a@x.test'], ['B', 'y, z', 'b@x.test']], res['steadySemi'])
+    check('commas stay the separator when quoted cells hold semicolons', res['steadyComma'] == [['Name', 'Email'], ['A; B; C', 'a@x.test'], ['D', 'd@x.test']], res['steadyComma'])
     check('a missing email stays empty (the database calls it not valid)', res['missing'] == {'hd': True, 'c': {'email': '1', 'name': '0'}, 'picked': [['Ana', ''], ['Ben', 'ben@x.test']]}, res['missing'])
     check('columns guessed from headings in any order', res['swapped']['c'] == {'email': '0', 'name': '1'} and res['swapped']['picked'] == [['Ana', 'a@x.test']], res['swapped'])
     check('first and last name joined', res['firstLast']['c'] == {'email': '2', 'name': '0+1'} and res['firstLast']['picked'] == [['Ana Ruiz', 'a@x.test']], res['firstLast'])
@@ -111,10 +115,10 @@ with sync_playwright() as p:
     pg.evaluate("window.__MOCK.importSkip = ['blocked@new.test']")
     dlg(pg).locator('input[name=email]').fill('blocked@new.test'); okbtn(pg).click(); pg.wait_for_timeout(400)
     t_ = dtext(pg)
-    check('skipped: one wording, never which reason', 'This person can’t be added: the address is blocked, or they’ve chosen not to hear from Northside Records.' in t_, t_)
+    check('skipped: one wording, never which reason', 'This person can’t be added: the address is blocked, they’ve chosen not to hear from Northside Records, or they’re a member who has no link with you yet.' in t_, t_)
     dlg(pg).locator('input[name=email]').fill('dee@new.test'); okbtn(pg).click(); pg.wait_for_timeout(900)
     check('the call: the business, the name and the email', lastrpc(pg, 'business_contact_add') == {'p_business': BIZ, 'p_name': 'Dee Lane', 'p_email': 'dee@new.test'}, lastrpc(pg, 'business_contact_add'))
-    check('the dialog closes and says so', dlg(pg).count() == 0 and 'Added Dee Lane to your list.' in lastflash(pg), lastflash(pg))
+    check('one person: the dialog closes and says so', dlg(pg).count() == 0 and 'Added Dee Lane to your list.' in lastflash(pg), lastflash(pg))
     dee = [x for x in pg.evaluate("[...document.querySelectorAll('[data-table^=bizcontacts] [data-id]')].map(e => e.dataset.id + '|' + e.innerText)") if 'Dee Lane' in x]
     check('the list reloads with them, added by you, by hand', len(dee) == 1 and 'Added by Tim Bern' in dee[0] and 'by hand' in dee[0] and 'Not on the app' in dee[0], dee)
     check('fits the screen', nowide(pg))
@@ -151,7 +155,7 @@ with sync_playwright() as p:
                                   {'name': 'No email', 'email': ''}], a)
     t_ = dtext(pg)
     check('the counts', 'Will be added: 2' in t_ and 'Already on your list: 2' in t_ and 'Not valid: 2' in t_, t_)
-    check('skipped, in the agreed words', 'Skipped: 1. This person can’t be added: the address is blocked, or they’ve chosen not to hear from Northside Records.' in t_, t_)
+    check('skipped, in the agreed words', 'Skipped: 1. This person can’t be added: the address is blocked, they’ve chosen not to hear from Northside Records, or they’re a member who has no link with you yet.' in t_, t_)
     inval = [' '.join(x.split()) for x in dlg(pg).locator('.bimp-invalid li').all_inner_texts()]
     check('the rows that can\'t be read, by their line in the file', inval == ['Line 4: “not-an-email” isn’t an email', 'Line 9: “—” isn’t an email'], inval)
     check('the whole team will see these, before Confirm', 'Your whole team will see these names and emails.' in t_, t_)
@@ -161,12 +165,18 @@ with sync_playwright() as p:
     dlg(pg).locator('.bimp-back').click(); pg.wait_for_timeout(200)
     check('Back returns to the columns, still set', dlg(pg).locator('.bimp-cols').is_visible() and sel('email').input_value() == '1' and okbtn(pg).inner_text().strip() == 'Preview')
     okbtn(pg).click(); pg.wait_for_timeout(700)
-    check('preview again: still a dry run, nothing saved', (lastrpc(pg, 'business_contacts_import') or {}).get('p_dry_run') is True and stored(pg) == before)
+    dry = lastrpc(pg, 'business_contacts_import') or {}
+    check('preview again: still a dry run, nothing saved', dry.get('p_dry_run') is True and stored(pg) == before)
     if PHONE: check('phone: the dialog fits', nowide(pg) and pg.evaluate("document.querySelector('dialog.bimpfile').getBoundingClientRect().right") <= W + 1)
     okbtn(pg).click(); pg.wait_for_timeout(1000)
     a = lastrpc(pg, 'business_contacts_import') or {}
-    check('Confirm runs it for real with the same rows', a.get('p_dry_run') is False and a.get('p_file_name') == 'list.csv' and len(a.get('p_rows') or []) == 7, a)
-    check('closes and says what happened', dlg(pg).count() == 0 and 'Added 2 people to your list.' in lastflash(pg) and 'Skipped: 1.' in lastflash(pg), lastflash(pg))
+    check('Confirm runs it for real with the very rows the preview sent', a.get('p_dry_run') is False and a.get('p_file_name') == 'list.csv' and a.get('p_rows') == dry.get('p_rows') and len(a.get('p_rows')) == 7, a)
+    pg.wait_for_timeout(2500)
+    done = ' '.join(dlg(pg).locator('.bimp-done').inner_text().split()) if dlg(pg).locator('.bimp-done').count() else dtext(pg)
+    check('what happened stays in the dialog, with full stops', dlg(pg).count() == 1 and done == 'Added 2 people to your list. Already on your list: 2. Skipped: 1. Not valid: 2.', done)
+    check('then the button only closes', okbtn(pg).inner_text().strip() == 'Close' and dlg(pg).locator('.bimp-back').is_hidden())
+    n = len(rpcs(pg, 'business_contacts_import')); okbtn(pg).click(); pg.wait_for_timeout(500)
+    check('Close closes and saves nothing more', dlg(pg).count() == 0 and len(rpcs(pg, 'business_contacts_import')) == n)
     rows = {x.split('|')[1].split('\n')[0]: x for x in pg.evaluate("[...document.querySelectorAll('[data-table^=bizcontacts] [data-id]')].map(e => e.dataset.id + '|' + e.innerText)")}
     ana = next((v for k, v in rows.items() if 'Ruiz, Ana' in v), '')
     check('the list reloads: imported people show added by you, from the file', 'Added by Tim Bern' in ana and 'from list.csv' in ana and 'Not on the app' in ana, ana)
@@ -199,12 +209,42 @@ with sync_playwright() as p:
     n = len(rpcs(pg, 'business_contacts_import')); okbtn(pg).click(); pg.wait_for_timeout(300)
     check('closing runs nothing', dlg(pg).count() == 0 and len(rpcs(pg, 'business_contacts_import')) == n)
 
-    # 8. More than 1,000 rows: said plainly, nothing sent
+    # 8. More than 1,000 rows, a very large file, a file over 5 MB, an open quote: said plainly as soon as it's chosen,
+    # nothing sent
+    n = len(rpcs(pg, 'business_contacts_import'))
     big = 'name,email\n' + ''.join('P%d,p%d@new.test\n' % (i, i) for i in range(1001))
-    add_menu(pg, 'file'); choose(pg, 'big.csv', big); n = len(rpcs(pg, 'business_contacts_import'))
+    add_menu(pg, 'file'); choose(pg, 'big.csv', big)
+    check('over 1,000: says so on choosing', 'This file has 1001 people. Up to 1,000 a file' in dtext(pg) and dlg(pg).locator('.bimp-cols').count() == 0, dtext(pg))
     okbtn(pg).click(); pg.wait_for_timeout(300)
-    check('over 1,000: says so, sends nothing', 'This file has 1001 people. Up to 1,000 a file' in dtext(pg) and len(rpcs(pg, 'business_contacts_import')) == n, dtext(pg))
+    check('and Preview sends nothing', len(rpcs(pg, 'business_contacts_import')) == n and 'Choose a CSV file first.' in dtext(pg), dtext(pg))
+    huge = 'name,email\n' + 'A,a@x.test\n' * 300000
+    choose(pg, 'huge.csv', huge); pg.wait_for_timeout(500)
+    check('300,000 rows: the same plain message, no crash', 'This file has 300000 people.' in dtext(pg), dtext(pg)[:300])
+    choose(pg, 'giant.csv', b'a,b\n' * (5 * 1024 * 1024 // 4 + 1))
+    check('over 5 MB: refused before reading', 'That file is over 5 MB.' in dtext(pg), dtext(pg)[:300])
+    choose(pg, 'quote.csv', 'name,email\nAna,ana@x.test\n"Ben,ben@x.test\nCy,cy@x.test\n')
+    check('an open quote: names the line', 'A quote opened on line 3 is never closed.' in dtext(pg) and dlg(pg).locator('.bimp-cols').count() == 0, dtext(pg)[:300])
+    check('nothing sent for any of them', len(rpcs(pg, 'business_contacts_import')) == n)
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+
+    # 8b. A dropped connection: a preview is retried; Confirm and Add are not, they say so and the list reloads
+    pg.evaluate("window.__rpcFailIf = (n, a) => (n === 'business_contacts_import' && a.p_dry_run === false) || n === 'business_contact_add'")
+    add_menu(pg, 'file'); choose(pg, 'drop.csv', 'email\nq@new.test\n'); okbtn(pg).click(); pg.wait_for_timeout(600)
+    n, nt = len(rpcs(pg, 'business_contacts_import')), len(rpcs(pg, 'business_contacts_table'))
+    okbtn(pg).click(); pg.wait_for_timeout(2200)
+    check('Confirm is not retried after a dropped connection', len(rpcs(pg, 'business_contacts_import')) == n + 1, len(rpcs(pg, 'business_contacts_import')) - n)
+    check('it says so and the list reloads', 'The connection dropped' in dtext(pg) and len(rpcs(pg, 'business_contacts_table')) > nt, dtext(pg))
+    dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+    add_menu(pg, 'one'); dlg(pg).locator('input[name=email]').fill('q@new.test'); n = len(rpcs(pg, 'business_contact_add'))
+    okbtn(pg).click(); pg.wait_for_timeout(2200)
+    check('Add one is not retried either, and says so', len(rpcs(pg, 'business_contact_add')) == n + 1 and 'The connection dropped' in dtext(pg), dtext(pg))
+    dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+    pg.evaluate("window.__rpcFailIf = (n, a) => n === 'business_contacts_import' && a.p_dry_run === true && !window.__retried && (window.__retried = true)")
+    add_menu(pg, 'file'); choose(pg, 'drop.csv', 'email\nq@new.test\n'); n = len(rpcs(pg, 'business_contacts_import'))
+    okbtn(pg).click(); pg.wait_for_timeout(2200)
+    check('a preview is retried once and works', len(rpcs(pg, 'business_contacts_import')) == n + 2 and 'Will be added: 1' in dtext(pg), dtext(pg))
+    dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
+    pg.evaluate('window.__rpcFailIf = null')
 
     # 9. The daily limit (FS430): a plain message with when it frees up; nothing saved
     pg.evaluate("window.__importCap = '2026-12-11T09:00:00Z'")
