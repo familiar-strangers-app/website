@@ -14,6 +14,8 @@ function q(table) {
     single() { const res = { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
+      // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
+      if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
       // like the database's trigger: whoever makes a business is its admin
@@ -375,8 +377,79 @@ const derived = {
     L.filter(l => l.kind === a.p_kind && l.target === a.p_target && l.pinned_at && (a.p_on || l.conversation_id === a.p_conversation)).forEach(l => { l.pinned_at = null; });
     if (a.p_on) L.filter(l => l.conversation_id === a.p_conversation && l.kind === a.p_kind && l.target === a.p_target).forEach(l => { l.pinned_at = new Date().toISOString(); });
     return null;
+  },
+  // ---- The directory and requests (tickets 15 and 16; contract: the header of directory_no_spam.sql) ----
+  // A test may set S.requests = { used: n, resets_at: iso } for the daily limit (20 in any 24 hours); the same count
+  // refuses a direct insert into connections (see insert above), as the database's trigger does.
+  directory_table(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null })); return x.length ? x : null; };
+    const roleTerms = p => [...new Set(String(p.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean))];
+    // as the SQL: each link checked on its own, and the state ranks connected, then a request they sent you, then one
+    // you sent them, then saved (both requests waiting shows as received); "request" prefers sent, "saved" is the save
+    const relOf = p => {
+      const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
+      const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
+        sent: pend(uid, p.id), received: pend(p.id, uid), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+      rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
+      return rel;
+    };
+    // findable only: never the caller, anyone with the switch off, or an account being deleted
+    let rows = (T.profiles || []).filter(p => p.searchable === true && p.id !== uid && !p.deleting_at).map(p => {
+      const rel = relOf(p), st = rel.state;
+      return { kind: 'member', id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
+        aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.card_photo ? (p.avatar_path || null) : null,
+        business: p.business || p.company || null, business_handle: p.business_handle || null,
+        email: null, email_hidden: true, phone: null, how_met: null, added: null, met: null,
+        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, groups: groupsOf(p.id), _roles: roleTerms(p) };
+    });
+    const q = (a.p_q || '').toLowerCase().trim();
+    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.aka, r.business, r.roles, r.city].join(' ').toLowerCase().includes(w)));
+    const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
+    const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)) };
+    const f = a.p_filters || {};
+    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
+    if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
+    const counts = { all: rows.length }; ['none', 'saved', 'request_sent', 'request_received', 'connected'].forEach(k => { counts[k] = rows.filter(r => r.state === k).length; });
+    const list = f.state ? rows.filter(r => r.state === f.state) : rows;
+    const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase() }[a.p_sort] || (r => r.name.toLowerCase());
+    const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
+    list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
+    const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
+    return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; return x; }), facets, requests: requestsNow() };
+  },
+  connect_request(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, cs = T.connections = T.connections || [];
+    const p = (T.profiles || []).find(x => x.id === a.p_member);
+    if (!p || p.id === uid || p.deleting_at) return { __error: { code: 'P0002', message: 'no such member' } };
+    const msg = String(a.p_message || '').trim() || null;
+    if (msg && [...msg].length > 200) return { __error: { code: '22023', message: 'message length' } };
+    const c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
+    if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
+    const r = S.requests = S.requests || { used: 0, resets_at: null };
+    if (r.used >= 20) return { __error: { code: 'FS429', message: 'daily request limit', details: r.resets_at || new Date(Date.now() + 3600e3).toISOString() } };
+    r.used++;
+    const row = { id: 'conn-' + Math.random().toString(36).slice(2), requester: uid, addressee: p.id, status: p.auto_accept ? 'accepted' : 'pending',
+      source: a.p_source === 'directory' && p.searchable ? 'directory' : 'app', message: msg, created_at: new Date().toISOString() };
+    cs.push(row);
+    return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
+  },
+  my_requests() {
+    const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
+    const shape = (c, pid) => { const p = prof[pid]; return p && !p.deleting_at ? { connection_id: c.id, id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null,
+      name: [p.first_name, p.last_name].filter(Boolean).join(' '), aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null,
+      business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null } : null; };
+    const pend = (T.connections || []).filter(c => c.status === 'pending').sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
+    return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
+      sent: pend.filter(c => c.requester === uid).map(c => shape(c, c.addressee)).filter(Boolean), requests: requestsNow() };
   }
 };
+// how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
+function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
 export function createClient() {
   return {
     auth: {
