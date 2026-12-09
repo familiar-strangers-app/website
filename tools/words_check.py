@@ -41,7 +41,7 @@ for k, f in sorted(used.items()):
 # ---- 2. Pop-ups: a ratchet ----
 # How many browser pop-ups each file may have. Convert one to appDialog, then lower its number here.
 # A new file starts at 0. The number never goes up.
-POPUPS = {'app.js': 16, 'boards.js': 5, 'claim.js': 1, 'notes.js': 1, 'wire.js': 1, 'wire_admin.js': 5,
+POPUPS = {'app.js': 14, 'boards.js': 5, 'claim.js': 1, 'notes.js': 1, 'wire.js': 1, 'wire_admin.js': 5,
           'wire_biz.js': 4, 'wire_editor.js': 2, 'wire_sender.js': 2}
 CALL = re.compile(r'(?<![\w.$])(?:window\.)?(?:prompt|confirm|alert)\(')
 for f in sorted(glob.glob('docs/app/*.js')):

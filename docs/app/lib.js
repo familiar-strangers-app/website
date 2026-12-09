@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261209084801';
+import { t } from './i18n.js?v=20261209145452';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -181,9 +181,9 @@ export function backLink(href, label) {
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 // For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
 // showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
-// OK is running).
+// OK is running). `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
 let dlgSeq = 0;
-export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened }) {
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, cancel = true }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {
     let okd = false, busy = false;
@@ -199,7 +199,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       busy = false; okBtn.removeAttribute('aria-busy');
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okBtn, ...(buttons || []), h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } })));
+      h('div', { class: 'btns' }, okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } }) : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused

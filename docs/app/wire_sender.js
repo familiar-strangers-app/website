@@ -8,10 +8,10 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink } from './lib.js?v=20261209084801';
-import { t, formatDate, locale } from './i18n.js?v=20261209084801';
-import { track } from './activity.js?v=20261209084801';
-import { avatar } from './media.js?v=20261209084801';
+import { sb, h, icon, backLink } from './lib.js?v=20261209145452';
+import { t, formatDate, locale } from './i18n.js?v=20261209145452';
+import { track } from './activity.js?v=20261209145452';
+import { avatar } from './media.js?v=20261209145452';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireSender(c) { ctx = c; }
@@ -227,7 +227,7 @@ export async function wireStatsView(b, canSee) {
   let offset = 0, rows = [];
   const redraw = () => wireStatsView(b, canSee);
   const { data: d, error } = await rpc('wire_sender_stats', { p_business: b.id, p_from: fromOf(range), p_to: null, p_sort: 'published_at', p_dir: 'desc', p_limit: 20, p_offset: 0, p_filters: {} });
-  const back = backLink('#/b/' + b.handle, b.name);
+  const back = backLink('#/b/' + b.handle + '/manage', b.name);
   if (error) return ctx.page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
   rows = d.rows || [];
   const body = h('tbody');

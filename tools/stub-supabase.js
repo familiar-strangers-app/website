@@ -15,8 +15,13 @@ function q(table) {
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
-      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)]; return api; },
-    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del); return api; },
+      (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
+      // like the database's trigger: whoever makes a business is its admin
+      if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
+      return api; },
+    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
+      if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
+      return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err }).then(res, rej);
       return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }
@@ -36,6 +41,63 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
   list.sort((p, r) => String(key(p) ?? '').localeCompare(String(key(r) ?? '')) * dir);
   const off = a.p_offset || 0, lim = a.p_limit || 50;
   return Object.assign({ counts, total: list.length, rows: list.slice(off, off + lim) }, extra || {});
+}
+// Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
+// first note), its notes, and a note in the shape business_notes_list() returns
+const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
+const bizRow = (biz, id) => ((S.bizContacts || {})[biz] || []).find(r => r.id === id || r._was === id) || null;
+// today on this device, as YYYY-MM-DD (the database's current_date, near enough for the tests)
+const localDay = () => { const x = new Date(); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const bizNotes = biz => { S.bizNotes = S.bizNotes || {}; return (S.bizNotes[biz] = S.bizNotes[biz] || []); };
+function noteJson(biz, n) {
+  const uid = S.session && S.session.user.id, p = (S.tables.profiles || []).find(x => x.id === n.author_id);
+  return { id: n.id, noted_on: n.noted_on, body: n.body, author_id: p ? n.author_id : null, author_name: p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null,
+    created_at: n.created_at, can_delete: n.author_id === uid || bizRole(biz) === 'admin' };
+}
+// group_add on a business group records who went on its list (T.business_contacts), as private.business_contacts_record
+// does: a member, or one of your own contacts not on the app with a copy of the name and email, nothing else. A live
+// 'guest' row for the same contact (made for a note) becomes the 'group' row; a contact whose email is already on the
+// list (or already there) is skipped; one with neither name nor email is never recorded.
+function bizRecord(g, member, oc) {
+  const T = S.tables, uid = S.session && S.session.user.id, list = T.business_contacts = T.business_contacts || [];
+  const live = c => c.business_id === g.business_id && !c.removed_at, at = new Date().toISOString();
+  if (member && !list.some(c => live(c) && c.member_id === member)) {
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    list.push(c); bizListed(g, c);
+  }
+  if (!oc || oc.owner !== uid) return;
+  const name = (oc.name || '').trim(), email = (oc.email || '').trim() || null;
+  const emailTaken = c => !!email && !c.member_id && !!c.email && c.email.toLowerCase() === email.toLowerCase();
+  const guest = list.find(c => live(c) && c.offline_id === oc.id && c.how === 'guest');
+  if (guest) { if (!list.some(c => live(c) && c !== guest && emailTaken(c))) { Object.assign(guest, { how: 'group', email, added_by: uid, added_at: at, via_group: g.id }); bizListed(g, guest); } return; }
+  if ((name || email) && !list.some(c => live(c) && !c.member_id && (c.offline_id === oc.id || emailTaken(c)))) {
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    list.push(c); bizListed(g, c);
+  }
+}
+// A stored row shows on the business's list the way business_contacts_table() reads it (S.bizContacts[businessId], the
+// store the stub's list reads): an "added" link with who and when, on their existing row or a new one.
+function bizListed(g, c) {
+  const T = S.tables, all = S.bizContacts = S.bizContacts || {}, list = all[g.business_id] = all[g.business_id] || [];
+  const nm = p => p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null;
+  const by = (T.profiles || []).find(p => p.id === c.added_by);
+  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, via_group: { id: g.id, name: g.name } };
+  let r = list.find(x => c.member_id ? x.id === c.member_id : (x.id === c.id || x._offline_id === c.offline_id));
+  if (!r) {
+    const p = c.member_id && (T.profiles || []).find(x => x.id === c.member_id) || {};
+    r = c.member_id
+      ? { id: c.member_id, kind: 'member', handle: p.handle || null, first_name: p.first_name || null, last_name: p.last_name || null, name: nm(p) || '', aka: null, roles: p.roles || null,
+          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true }
+      : { id: c.id, kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: c.name, aka: null, roles: null, city: null, avatar_path: null, business: null,
+          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, _offline_id: c.offline_id };
+    list.push(r);
+  }
+  // already shown as added (a stored row the test gave directly): the database would have kept that row as it was
+  if ((r.links || []).some(l => l.type === 'added')) return;
+  if (!c.member_id) r.email = c.email;
+  const links = (r.links || []).filter(l => l.type !== 'added'), i = links.findIndex(l => l.type === 'not_on_app');
+  links.splice(i < 0 ? links.length : i, 0, added);
+  r.links = links;
 }
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
@@ -135,10 +197,107 @@ const derived = {
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
-      if ((off && g.business_id) || gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
+      // a business group (business_contacts_notes.sql): your own contacts not on the app become business contacts
+      // (a copy of name and email only) but don't go in the group and aren't counted
+      if (off && g.business_id) { bizRecord(g, null, (T.offline_contacts || []).find(o => o.id === id)); continue; }
+      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
+      // private.group_pool would: one of your contacts, or a member who follows, was a guest or is a stored contact of
+      // the business; never someone who took themselves out, and only with their switch on unless they follow (a row's
+      // `_switch_off`)
+      const pool = g.business_id && (S.bizContacts || {})[g.business_id];
+      if (pool) {
+        const uid = S.session && S.session.user.id, r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
+        const mine = (T.connections || []).some(c => c.status === 'accepted' && ((c.requester === uid && c.addressee === id) || (c.addressee === uid && c.requester === id)));
+        if (r ? r.kind !== 'member' || r.left || !(mine || has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower')) : !mine) continue;
+      }
+      if (gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
       gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
+      if (g.business_id) bizRecord(g, id, null);
     }
     return n; },
+  // Take someone off a business's list (admins only): a row a teammate added loses its "added" link (and goes, if
+  // nothing else links them); a member comes out of the business's groups. Followers and guests stay.
+  business_contact_remove(a) {
+    const T = S.tables, uid = S.session && S.session.user.id;
+    if (bizRole(a.p_business, uid) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    // someone not on the app is found by their row's id or by the adder's contact id (`_offline_id` in a test row)
+    const list = (S.bizContacts || {})[a.p_business] || [], r = list.find(x => x.id === a.p_person || (x.kind === 'not_on_app' && x._offline_id === a.p_person));
+    let removed = false;
+    if (r && (r.links || []).some(l => l.type === 'added')) {
+      removed = true; r.links = r.links.filter(l => l.type !== 'added');
+      if (!r.links.some(l => l.type !== 'not_on_app')) list.splice(list.indexOf(r), 1);
+    }
+    (T.business_contacts || []).forEach(c => { if (c.business_id === a.p_business && !c.removed_at && c.how !== 'guest' && (c.member_id === a.p_person || (!c.member_id && (c.id === a.p_person || c.offline_id === a.p_person)))) { c.removed_at = new Date().toISOString(); c.removed_by = uid; } });
+    const mine = new Set((T.groups || []).filter(g => g.business_id === a.p_business).map(g => g.id)), before = (T.group_members || []).length;
+    T.group_members = (T.group_members || []).filter(m => !(mine.has(m.group_id) && m.profile_id === a.p_person));
+    return { removed, groups: before - T.group_members.length };
+  },
+  // Business notes (ticket 14), kept in S.bizNotes[businessId] as { id, person, noted_on, body, author_id, created_at }.
+  // A row with `_guest_id` is a guest known only through an invite: its first note gives it that id (as the real
+  // function stores them first), and the old id still finds them.
+  // Nobody reads, writes or deletes notes about themselves (42501), even on the team.
+  business_notes_list(a) {
+    if (!bizRole(a.p_business) || a.p_person === (S.session && S.session.user.id)) return { __error: { code: '42501', message: 'not allowed' } };
+    const r = bizRow(a.p_business, a.p_person), ids = [a.p_person, r && r.id];
+    return bizNotes(a.p_business).filter(n => ids.includes(n.person)).sort((x, y) => (y.noted_on + y.created_at).localeCompare(x.noted_on + x.created_at)).map(n => noteJson(a.p_business, n));
+  },
+  business_note_add(a) {
+    const uid = S.session && S.session.user.id, b = String(a.p_body || '').trim();
+    if (!bizRole(a.p_business) || a.p_person === uid) return { __error: { code: '42501', message: 'not allowed' } };
+    if ([...b].length < 1 || [...b].length > 2000) return { __error: { code: '22023', message: 'note length' } };
+    if (a.p_noted_on && a.p_noted_on > localDay()) return { __error: { code: '22023', message: 'note date' } };
+    const r = bizRow(a.p_business, a.p_person);
+    // a guest known only through an invite is on the list only for whoever can manage that event (here: admins)
+    if (!r || (r._guest_id && bizRole(a.p_business) !== 'admin')) return { __error: { code: 'P0002', message: 'not a business contact' } };
+    if (r.kind === 'member' && r.left) return { __error: { code: 'P0001', message: 'left the business' } };
+    if (r._guest_id) { r._was = r.id; r.id = r._guest_id; delete r._guest_id; }
+    const n = { id: 'note-' + Math.random().toString(36).slice(2), person: r.id, noted_on: a.p_noted_on || localDay(), body: b, author_id: uid, created_at: new Date().toISOString() };
+    bizNotes(a.p_business).push(n);
+    return noteJson(a.p_business, n);
+  },
+  business_note_delete(a) {
+    const uid = S.session && S.session.user.id, all = S.bizNotes || {};
+    const biz = Object.keys(all).find(k => all[k].some(n => n.id === a.p_note)), n = biz && all[biz].find(x => x.id === a.p_note);
+    if (!n || !bizRole(biz) || n.person === uid || (n.author_id !== uid && bizRole(biz) !== 'admin')) return { __error: { code: '42501', message: 'not allowed' } };
+    all[biz].splice(all[biz].indexOf(n), 1);
+    return true;
+  },
+  // Business contacts (ticket 12), in the shape of business_contacts_table() (contract: the header of
+  // supabase/migrations/business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
+  // rows in the contract's shape without `groups`, which come from the fake group tables (this business's groups only).
+  // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
+  // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
+  business_contacts_table(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    if (window.__bizcRefuse || !(T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === uid)) return { __error: { code: '42501', message: 'not allowed' } };
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id === a.p_business).map(g => [g.id, g]));
+    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name })); return x.length ? x : null; };
+    const has = (r, k) => (r.links || []).some(l => l.type === k);
+    const roleTerms = r => String(r.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean);
+    // test-only fields start with _ and never go out
+    const counted = !!(S.bizNotes || {})[a.p_business];   // notes counted from S.bizNotes when a test keeps notes there
+    const admin = bizRole(a.p_business) === 'admin';
+    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null },
+      counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
+    const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
+    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
+    // facets from everyone the search found, before the filters (as the function's `searched` set); the role split
+    // only approximates private.role_terms (which also reads work_emails titles)
+    const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const roleMap = {}; rows.flatMap(roleTerms).forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; });
+    const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)),
+      groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
+    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
+    if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
+    if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
+    const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
+    const list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
+    const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
+    list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || (x.name || '').localeCompare(y.name || ''); });   // blanks last
+    const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
+    return { counts, total: list.length, rows: list.slice(off, off + lim), facets };
+  },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
@@ -246,6 +405,7 @@ export function createClient() {
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
+      if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
       const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];
       return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); }

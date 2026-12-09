@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261209084801';
-import { t, formatDate, locale } from './i18n.js?v=20261209084801';
-import { mediaUrl } from './media.js?v=20261209084801';
+import { sb, h, icon, backLink } from './lib.js?v=20261209145452';
+import { t, formatDate, locale } from './i18n.js?v=20261209145452';
+import { mediaUrl } from './media.js?v=20261209145452';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -78,7 +78,8 @@ function tabs(on) {
     h('a', { class: 'segbtn' + (on === 'issue' ? ' on' : ''), href: '#/wire', role: 'tab', 'aria-selected': String(on === 'issue'), i18n: 'wire.my_issue' }),
     h('a', { class: 'segbtn' + (on === 'feed' ? ' on' : ''), href: '#/wire/everything', role: 'tab', 'aria-selected': String(on === 'feed'), i18n: 'wire.everything' }));
 }
-const head = on => [h('h1', { i18n: 'nav.wire' }), tabs(on)];
+// "+ New promo" for everyone (ticket 11): app.js hands in the button, which finds or asks which business, or explains
+const head = on => [ctx.newPromo ? h('div', { class: 'headrow' }, h('h1', { i18n: 'nav.wire' }), ctx.newPromo()) : h('h1', { i18n: 'nav.wire' }), tabs(on)];
 const failed = on => ctx.page(h('section', { class: 'card pinned wire' }, head(on), h('p', { class: 'typed', i18n: 'wire.load_failed' }),
   h('p', {}, h('button', { class: 'btn small ghost', type: 'button', onclick: () => window.dispatchEvent(new HashChangeEvent('hashchange')), i18n: 'wire.try_again' }))));
 

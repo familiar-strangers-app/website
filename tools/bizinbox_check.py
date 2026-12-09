@@ -1,5 +1,6 @@
 # Business pages and the business inbox (batch C). Uses ui_check's mock (Tim admins DISCO).
-#  - the business page lists the business's public boards under "On the go", and admins get an Inbox link with a count
+#  - the business page lists the business's public boards under "On the go"; admins get an Inbox link with a count on
+#    the business's dashboard (ticket 10), not on the public page
 #  - the inbox, a table since 7c PR 4 (business_inbox_page): Open / Done / All chips with counts, a row per item;
 #    the side panel has the mention with who, which board and an excerpt, "not on this board" when you can't open it,
 #    Add note; Done (row, panel or in bulk) calls the database; a done row shows who did it, with Reopen
@@ -40,8 +41,12 @@ with sync_playwright() as p:
     # the business page
     ctx, pg, pe = open_page(b, m, '#/b/disco')
     check('public board listed under On the go', pg.locator('main a[href="#/boards/bd2"]', has_text='DISCO sync desk').count() == 1)
-    check('admins see the Inbox with a count', pg.locator('main a[href="#/b/disco/inbox"]').count() == 1 and '1 new' in pg.locator('main a[href="#/b/disco/inbox"]').inner_text())
+    check('no Inbox on the public page', pg.locator('main a[href="#/b/disco/inbox"]').count() == 0)
     pg.screenshot(path=f'/tmp/k/bizboards_{W}.png', full_page=True)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe = open_page(b, m, '#/b/disco/manage')
+    inbox = pg.locator('main [data-section="inbox"]')
+    check('admins see the Inbox with a count on the dashboard', inbox.locator('a[href="#/b/disco/inbox"]').count() == 1 and '1 new' in inbox.inner_text(), inbox.inner_text() if inbox.count() else '')
     errs.extend(pe); ctx.close()
 
     # the inbox

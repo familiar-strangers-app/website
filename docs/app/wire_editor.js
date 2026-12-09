@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261209084801';
-import { t, formatDate } from './i18n.js?v=20261209084801';
-import { track } from './activity.js?v=20261209084801';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261209084801';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261209084801';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261209084801';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261209145452';
+import { t, formatDate } from './i18n.js?v=20261209145452';
+import { track } from './activity.js?v=20261209145452';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261209145452';
+import { promoBlocks, colourOf, onColour } from './wire.js?v=20261209145452';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261209145452';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireEditor(c) { ctx = c; }
@@ -41,6 +41,15 @@ const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' })
 const failMsg = e => { const m = (e && e.message) || '';
   return /slow down/.test(m) ? t('wedit.slow_down') : /bad block/.test(m) ? t('wedit.bad_block') : /taken down|not one of your promos/.test(m) ? t('wedit.cant_edit') : t('common.error'); };
 
+// New promo: an empty draft for this business, opened in the builder. Also "+ New promo" on the News wire (app.js,
+// ticket 11). Resolves true once it's opening; on failure says so and resolves false.
+export async function startPromo(b) {
+  const { data, error } = await rpc('wire_promo_new', { p_business: b.id });
+  if (error || !isUuid(data)) { ctx.flash(failMsg(error), 'bad'); return false; }
+  track('wire_promo_new'); location.hash = '#/wire/edit/' + data;
+  return true;
+}
+
 // ---------- Your promos ----------
 let listState = 'draft';
 export async function wirePromosView(b, onTeam) {
@@ -66,12 +75,10 @@ export async function wirePromosView(b, onTeam) {
     onclick: () => { listState = s; wirePromosView(b, onTeam); } });
   const newBtn = h('button', { type: 'button', class: 'btn small withicon', onclick: async () => {
     newBtn.disabled = true;
-    const { data, error } = await rpc('wire_promo_new', { p_business: b.id });
+    await startPromo(b);
     newBtn.disabled = false;
-    if (error || !isUuid(data)) return ctx.flash(failMsg(error), 'bad');
-    track('wire_promo_new'); location.hash = '#/wire/edit/' + data;
   } }, icon('plus', 16), h('span', { i18n: 'wedit.new' }));
-  ctx.page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned wire' },
+  ctx.page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned wire' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'wedit.your_promos' }), newBtn),
     h('p', { class: 'hint', i18n: 'wedit.or_email' }),
     h('div', { class: 'seg', role: 'tablist' }, tab('draft', 'wedit.drafts'), tab('published', 'wedit.on_wire')),
@@ -328,7 +335,7 @@ function draw(d, view) {
         e.target.checked ? st.groups.add(g.id) : st.groups.delete(g.id);
         if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.groups);
         drawWho(); changed(); })),
-      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/groups', i18n: 'wirebiz.make_group' })),
+      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/groups/of/' + biz.id, i18n: 'wirebiz.make_group' })),
       countLine,
       h('p', { class: 'label wirelabel', i18n: 'wedit.downloads_for' }),
       h('p', { class: 'hint', i18n: st.audience === 'open' ? 'wedit.downloads_open' : 'wedit.downloads_limited' }),

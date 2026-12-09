@@ -1,6 +1,9 @@
 # Ticket 08: group and board actions on selected contacts (People).
 #  - Add to a group opens an app dialog listing your personal and business groups with their owner, and New group
-#  - choosing a business group says "The team at X will see these people in this group"
+#  - choosing a business group says its whole team will see these people (names, and the email of anyone not on the
+#    app; never phone numbers or your notes), before anything is sent (ticket 13)
+#  - your contacts not on the app are sent too: they become the business's contacts but don't go in the group, and the
+#    message counts them apart from who went in, and says how many couldn't be added without who or why
 #  - New group goes on into the new-group dialog (name, then owner), then adds the people; the Groups count goes up
 #  - after adding, the Groups column shows the group without reloading by hand
 #  - cancelling keeps the selection and gives focus back; no browser pop-ups anywhere
@@ -26,6 +29,8 @@ SAM = {'id': U(2), 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 
 ANA = {'id': U(31), 'handle': 'ana', 'first_name': 'Ana', 'last_name': 'Ko', 'city': 'Bonn', 'roles': 'Agent'}
 OLGA = {'id': U(41), 'owner': 'u1', 'name': 'Olga Petrova', 'company': 'Radio Sur', 'roles': 'Host', 'email': 'olga@example.com', 'created_at': '2026-11-01T00:00:00Z'}
 EV = {'id': U(80), 'host_id': 'u1', 'business_id': None, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland', 'translations': {}, 'cancelled': False}
+TEAM = ('Everyone on the Northside Records team will see these people on its Business contacts list: their names, and the email '
+        'of anyone not on the app. Never phone numbers or your notes.')
 lastflash = lambda pg: (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
 def mock(biz=True, moderator=True, events=True):
     T = {'profiles': [me, SAM, ANA], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
@@ -88,8 +93,8 @@ with sync_playwright() as p:
     team = pick(pg).locator('.pg-team')
     check('a personal group: no team line', not team.is_visible())
     pick(pg).locator('.owneropt', has_text='Northside VIPs').click(); pg.wait_for_timeout(100)
-    check('a business group: "The team at Northside Records will see these people in this group."',
-          team.is_visible() and team.inner_text().strip() == 'The team at Northside Records will see these people in this group.', team.inner_text() if team.count() else '')
+    check('a business group: says the whole team will see them, and what they see',
+          team.is_visible() and team.inner_text().strip() == TEAM, team.inner_text() if team.count() else '')
     check('no sideways scrolling with the picker open', nowide(pg))
     pg.screenshot(path=f'/tmp/k/groupactions_pick_{W}.png')
     # Cancel keeps the selection and gives focus back
@@ -121,14 +126,34 @@ with sync_playwright() as p:
     check('adds to the business group', rpcs(pg, 'group_add')[-1] == {'p_group': G3, 'p_ids': [ANA['id']]}, rpcs(pg, 'group_add'))
     check('says it was added', lastflash(pg) == 'Added 1 to Northside VIPs.', lastflash(pg))
     if not PHONE: check('Groups column shows the business group without a reload', groups_of(pg, ANA['id']) == ['Northside VIPs'], groups_of(pg, ANA['id']))
-    # someone not on the app in the selection: a business's group can't take them, and the message says so
+    # someone not on the app in the selection: sent too; they become the business's contact (name and email only), but
+    # a business's group holds members, so only Sam goes in it, and the message counts them apart
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    check('the line is there before anything is sent', pick(pg).locator('.pg-team').inner_text().strip() == TEAM and len(rpcs(pg, 'group_add')) == 2)
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('not on the app: sent with the member, ids only', rpcs(pg, 'group_add')[-1] == {'p_group': G3, 'p_ids': [SAM['id'], OLGA['id']]}, rpcs(pg, 'group_add')[-1:])
+    check('only the member goes into the business group', pg.evaluate("window.__MOCK.tables.group_members.filter(m => m.group_id === '%s').length" % G3) == 2
+          and pg.evaluate("window.__MOCK.tables.group_members.some(m => m.offline_id)") is False)
+    bc = pg.evaluate("(window.__MOCK.tables.business_contacts || []).filter(c => c.offline_id)")
+    check('Olga is on the business\'s list with her name and email, nothing else of yours', len(bc) == 1 and bc[0]['name'] == 'Olga Petrova' and bc[0]['email'] == 'olga@example.com'
+          and not any(k in bc[0] for k in ('notes', 'phone', 'company', 'roles')), bc)
+    check('says how many went in, and how many not on the app are on its list', lastflash(pg) == 'Added 1 to Northside VIPs. 1 person not on the app is on Northside Records’s list.', lastflash(pg))
+    # people the row already shows in that group aren't sent, and that's said apart from anything else
+    k = len(rpcs(pg, 'group_add'))
+    tick(pg, SAM['id']); tick(pg, ANA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('all already in it: nothing sent, said so', len(rpcs(pg, 'group_add')) == k and lastflash(pg) == 'They’re all already in Northside VIPs.', lastflash(pg))
     tick(pg, SAM['id']); tick(pg, OLGA['id'])
     bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
     pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
     pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
-    check('not on the app: only the member goes into the business group', pg.evaluate("window.__MOCK.tables.group_members.filter(m => m.group_id === '%s').length" % G3) == 2
-          and pg.evaluate("window.__MOCK.tables.group_members.some(m => m.offline_id)") is False)
-    check('says how many went in and why the rest didn\'t', lastflash(pg) == 'Added 1 to Northside VIPs. People not on the app can’t be added to a business’s group.', lastflash(pg))
+    check('one already in: only the other is sent', rpcs(pg, 'group_add')[-1] == {'p_group': G3, 'p_ids': [OLGA['id']]}, rpcs(pg, 'group_add')[-1:])
+    check('and the message stays true when they were already on the list', lastflash(pg) == '1 was already in it. 1 person not on the app is on Northside Records’s list.'
+          and len(pg.evaluate("(window.__MOCK.tables.business_contacts || []).filter(c => c.offline_id)")) == 1, lastflash(pg))
     if not PHONE: check('Olga shows no business group', groups_of(pg, OLGA['id']) == [], groups_of(pg, OLGA['id']))
 
     # 4. New group: name, then owner (ticket 06's dialog), then the people go in; the Groups count goes up
@@ -162,8 +187,8 @@ with sync_playwright() as p:
     k = len(rpcs(pg, 'group_add'))
     tick(pg, SAM['id'])
     ts = new_biz_group('Northside crew')
-    check('a new business group: "The team at Northside Records will see these people in this group." before adding',
-          'The team at Northside Records will see these people in this group.' in ts.inner_text() and len(rpcs(pg, 'group_add')) == k, ts.inner_text())
+    check('a new business group: says the whole team will see them, before adding',
+          TEAM in ' '.join(ts.inner_text().split()) and len(rpcs(pg, 'group_add')) == k, ts.inner_text())
     ts.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(400)
     check('cancel there: the group is made but empty, said plainly, selection kept',
           rpcs(pg, 'group_save')[-1]['p_name'] == 'Northside crew' and len(rpcs(pg, 'group_add')) == k
@@ -217,6 +242,19 @@ with sync_playwright() as p:
     check('no sideways scrolling', nowide(pg))
     ctx.close()
 
+    # 5b. A business group: someone the database refuses is counted, never named; a contact not on the app with
+    #     neither name nor email isn't counted as on its list
+    m = mock(); BLANK = dict(OLGA, id=U(42), name='  ', email=None, company=None, roles=None)
+    m['tables']['offline_contacts'].append(BLANK); m['rpc']['group_add'] = 0
+    ctx, pg = open_page(b, m, '#/contacts')
+    bar = pg.locator('.dt-bar')
+    tick(pg, SAM['id']); tick(pg, OLGA['id']); tick(pg, BLANK['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click()
+    pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('refused: how many, not who or why; the nameless contact not counted', lastflash(pg) == 'Added 0 to Northside VIPs. 1 person not on the app is on Northside Records’s list. 1 couldn’t be added.', lastflash(pg))
+    ctx.close()
+
     # 6. Not a moderator: no Invite to a board
     ctx, pg = open_page(b, mock(moderator=False), '#/contacts')
     tick(pg, SAM['id'])
@@ -258,6 +296,42 @@ with sync_playwright() as p:
     pick(pg).locator('button', has_text='Try again').click(); pg.wait_for_timeout(500)
     opts = [' '.join(x.split()) for x in pick(pg).locator('.owneropt').all_inner_texts()]
     check('Try again loads the rest', opts == ['Showcase regulars Just me', 'Northside VIPs Northside Records', 'New group…'] and "couldn't" not in pick(pg).inner_text(), opts)
+    ctx.close()
+
+    # 8. End to end: from People into a new business group, then on that business's Business contacts list, marked
+    #    "Added by" you, with business notes
+    ctx, pg = open_page(b, mock(), '#/contacts')
+    bar = pg.locator('.dt-bar')
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
+    ng = pg.locator('dialog.newgroup[open]'); ng.wait_for()
+    ng.locator('input[type="text"]').fill('Press list'); ng.locator('button[type="submit"]').click(); pg.wait_for_timeout(300)
+    ng.locator('.owneropt', has_text='Northside Records').click(); ng.locator('button[type="submit"]').click()
+    pg.wait_for_selector('dialog.teamsees[open]', timeout=3000)
+    pg.locator('dialog.teamsees[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
+    check('e2e: both sent to the new business group', (rpcs(pg, 'group_add') or [{}])[-1].get('p_ids') == [SAM['id'], OLGA['id']], rpcs(pg, 'group_add'))
+    pg.evaluate("location.hash = '#/b/northside/contacts'")
+    pg.wait_for_selector('.dt[data-table^="bizcontacts"] [data-id]', timeout=6000); pg.wait_for_timeout(500)
+    BT = '.dt[data-table^="bizcontacts"]'
+    rows = pg.locator(f'{BT} [data-id]').evaluate_all("xs => xs.map(x => [x.getAttribute('data-id'), x.innerText.replace(/\\s+/g, ' ')])")
+    byname = {('Sam' if 'Sam Rivera' in txt else 'Olga' if 'Olga Petrova' in txt else txt): (i, txt) for i, txt in rows}
+    check('e2e: both are on its Business contacts list', set(byname) == {'Sam', 'Olga'}, rows)
+    check('e2e: each marked Added by you', all('Added by Tim Bern' in v[1] for v in byname.values()), rows)
+    check('e2e: Olga is marked not on the app, with the email you gave', 'Olga' in byname and 'Not on the app' in byname['Olga'][1]
+          and (PHONE or 'olga@example.com' in byname['Olga'][1]), byname.get('Olga'))
+    oid = byname.get('Olga', ('',))[0]
+    notes_sel = f'{BT} [data-id="{oid}"] ' + ('.bizc-notesbtn' if PHONE else '.bizc-notes')
+    count = lambda: pg.locator(notes_sel + (' .num' if PHONE else '')).inner_text().strip()
+    check('e2e: no notes yet', count() == '0', count())
+    pg.locator(notes_sel).click(); pg.wait_for_selector('dialog.biznotes[open]', timeout=4000); pg.wait_for_timeout(400)
+    nd = pg.locator('dialog.biznotes[open]')
+    nd.locator('textarea').fill('Met at the showcase; wants the press kit.')
+    nd.locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('e2e: the note is saved about her', [a.get('p_person') for a in rpcs(pg, 'business_note_add')] == [oid] and 'wants the press kit' in nd.inner_text(), rpcs(pg, 'business_note_add'))
+    nd.locator('button.bizn-close').click(); pg.wait_for_timeout(800)
+    check('e2e: the count shows it', count() == '1', count())
+    check('e2e: no browser pop-ups', popups == [], popups)
     ctx.close()
     b.close()
 print('errors:', errs)

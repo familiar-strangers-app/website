@@ -75,9 +75,9 @@ def mk(**rpc):
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # the business page and Your promos
-    ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco')
-    check('business page links to Your promos', pg.locator('main a[href="#/b/disco/promos"]', has_text='Your promos').count() == 1)
+    # the business's dashboard (ticket 10; the public page no longer carries the tools) and Your promos
+    ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco/manage')
+    check('dashboard links to Your promos', pg.locator('main a[href="#/b/disco/promos"]', has_text='Your promos').count() == 1)
     errs.extend(pe); ctx.close()
     ctx, pg, pe, dl = open_page(b, mk(), '#/b/disco/promos')
     txt = pg.locator('main').inner_text()
@@ -272,6 +272,17 @@ with sync_playwright() as p:
     check('settings: the look saves', lk.get('p_business') == biz['id'] and (lk.get('p_look') or {}).get('colors') == ['#ff0066'] and lk['p_look'].get('button_shape') == 'pill', lk)
     check('settings fit the screen', nowide(pg))
     pg.locator('.wirebiz').screenshot(path=f'/tmp/k/w5bsettings_{W}.png')
+    errs.extend(pe); ctx.close()
+
+    # no groups yet: "Make a group" goes to this business's groups, in the settings and in the editor
+    ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=dict(settings, groups=[], addresses=[])), '#/b/disco/edit')
+    pg.wait_for_selector('.wirebiz #wiremain', timeout=5000)
+    hrefs = pg.locator('.wirebiz a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('settings, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, groups=[], business=dict(bizinfo, groups=[]))), f'#/wire/edit/{P1}')
+    hrefs = pg.locator('.wirewho a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('editor, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
     errs.extend(pe); ctx.close()
 
     # members: "This promo isn't available"

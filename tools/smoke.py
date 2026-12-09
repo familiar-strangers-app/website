@@ -45,6 +45,8 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
         if m.group(2) == 'upsert':
             for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE'), set()).add(k)
 for m in re.finditer(r"\brpc\w*\('(\w+)'", src): rpcs.add(m.group(1))   # sb.rpc('…') and the modules' retrying rpc('…') / rpcRetry('…') helpers
+# functions the database offers members before every screen calls them (batch 2: Business contacts and business notes)
+rpcs.update({'business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete'})
 # saves the parser can't see because the row is built first
 EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
          ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
@@ -114,6 +116,27 @@ begin
     j := public.my_groups(null);
     if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | groups: no last invited'; end if;
   exception when others then bad := bad || ' | people filters: ' || sqlerrm; end;
+  -- Business contacts and business notes (batch 2), as the member, on the first business they're on the team of
+  declare j jsonb; b uuid; pid uuid; nt jsonb; begin
+    reset role;
+    select m.business_id into b from public.business_members m where m.profile_id = '{MEMBER}' order by m.business_id limit 1;
+    set local role authenticated;
+    if b is null then ok := ok + 1; else
+      j := public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 50, 0);
+      if j ?& array['counts', 'total', 'rows', 'facets'] and jsonb_typeof(j -> 'rows') = 'array' then ok := ok + 1; else bad := bad || ' | business contacts: wrong shape'; end if;
+      -- the test note goes on the first row (of 50) that hasn't taken themselves out and has a name; none: skip it
+      select (x.v ->> 'id')::uuid into pid from jsonb_array_elements(j -> 'rows') x(v)
+      where not coalesce((x.v ->> 'left')::boolean, false) and nullif(trim(x.v ->> 'name'), '') is not null
+      order by (x.v ->> 'kind') = 'member' desc limit 1;
+      j := public.business_contacts_table(b, null, '{{"link":"follower"}}', 'since', 'desc', 5, 0);
+      if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | business contacts filter'; end if;
+      if pid is null then ok := ok + 1; else
+        nt := public.business_note_add(b, pid, 'Smoke test note', null);
+        if jsonb_typeof(public.business_notes_list(b, pid)) = 'array' and public.business_note_delete((nt ->> 'id')::uuid) then ok := ok + 1;
+        else bad := bad || ' | business notes'; end if;
+      end if;
+    end if;
+  exception when others then bad := bad || ' | business contacts: ' || sqlerrm; end;
   -- the database's own link checks
   -- run as the database owner: members and strangers can't call link_health() (security baseline, 6 Dec)
   reset role;
