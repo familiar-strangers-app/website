@@ -43,6 +43,8 @@ bizcontacts_check.py 390
 bizcontacts_check.py 1280
 biznotes_check.py 390
 biznotes_check.py 1280
+import_check.py 390
+import_check.py 1280
 emailpage_check.py 390
 emailpage_check.py 1280
 hearfrom_check.py 390
@@ -57,6 +59,8 @@ adminlock_check.py 390
 adminlock_check.py 1280
 admintables_check.py 390
 admintables_check.py 1280
+adminflags_check.py 390
+adminflags_check.py 1280
 yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
