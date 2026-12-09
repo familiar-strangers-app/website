@@ -2,12 +2,12 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261209084801';
-import { t, formatDate } from './i18n.js?v=20261209084801';
-import { avatar } from './media.js?v=20261209084801';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261209084801';
-import { track } from './activity.js?v=20261209084801';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209084801';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261209145452';
+import { t, formatDate } from './i18n.js?v=20261209145452';
+import { avatar } from './media.js?v=20261209145452';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261209145452';
+import { track } from './activity.js?v=20261209145452';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
