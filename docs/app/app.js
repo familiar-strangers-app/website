@@ -16,6 +16,7 @@ import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from
 import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261209145452';
 import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209145452';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261209145452';
 
 const app = document.getElementById('app');
 let session = null;
@@ -1150,6 +1151,25 @@ async function invitableEvents(bizId) {
     .sort((x, y) => x.starts_at.localeCompare(y.starts_at));
 }
 
+// Whose event it is, for the line about people who stopped a business's emails (tickets 17 and 19): the business's
+// name, "this business" if it couldn't be read, or null for a personal event. `events`: the list already loaded, if any.
+const bizNames = {};
+async function eventBusinessName(evId, events) {
+  let bid = ((events || []).find(e => e.id === evId) || {}).business_id;
+  if (bid === undefined) {
+    const r = await readTwice(() => sb.from('events').select('business_id').eq('id', evId).maybeSingle());
+    if (r.error || !r.data) return null;
+    bid = r.data.business_id;
+  }
+  if (!bid) return null;
+  if (!bizNames[bid]) {
+    const r = await readTwice(() => sb.from('businesses').select('name').eq('id', bid).maybeSingle());
+    if (r.error || !r.data || !r.data.name) return t('skip.this_business');
+    bizNames[bid] = r.data.name;
+  }
+  return bizNames[bid];
+}
+
 // The invite box: pick an event (or it's fixed), write the message, send. Looks personal to every guest.
 function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
   const msg = h('textarea', { rows: 3, maxlength: 1000, 'aria-label': t('groups.invite_message') });
@@ -1164,12 +1184,12 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     if (!ev) { note.textContent = t('groups.invite_pick_first'); return; }
     send.disabled = true;
     const people = typeof ids === 'function' ? await ids() : ids;
-    const { data, error } = await sb.rpc('invite_to_event', { p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
+    const { data, error } = await inviteToEvent({ p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
     send.disabled = false;
     if (error) return fail(error);
     track('invite_sent', ev);
-    flash(t('groups.invited_n', { count: data || 0 }), 'ok');
-    if (onSent) onSent(ev, data);
+    flash(inviteSaid(data, { business: await eventBusinessName(ev, events) }), 'ok');
+    if (onSent) onSent(ev, data.invited);
   } });
   return h('div', { class: 'newpanel invitebox' },
     h('h2', { text: label || t('groups.invite_heading') }),
@@ -2165,7 +2185,10 @@ async function addToGroup(allRows) {
   // only people not on the app sent: no "Added 0" line, just where they are
   const lines = [members ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
     offline ? t('ct.now_biz_contacts', { count: offline, name: g.owner }) : '',
-    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean);
+    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : '',
+    // ticket 17: the database never puts someone you've only saved in a business's group (unless they're linked to it
+    // themselves). group_add only gives a number, so this says the rule, not who it applied to.
+    skipped > 0 && rows.some(r => r.kind === 'on_app') ? t('skip.saved_only_group', { business: g.owner || t('skip.this_business') }) : ''].filter(Boolean);
   flash(lines.length ? lines.join(' ') : t('ct.added_to_group', { count: 0, name: g.name }), 'ok');
 }
 
@@ -2452,9 +2475,10 @@ async function groupPeople(gid) {
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
 // guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
 // Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
-// `total` (Business contacts): how many people were selected; any the invite didn't reach are counted in the message,
-// never named.
-async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, total }) {
+// `known` (Business contacts): people picked who the screen already knows won't be invited, as { stopped, unavailable }
+// counts: said in the dialog before sending, and added to what the database skipped afterwards. Never named.
+// `business` (Business contacts): its name, for those lines.
+async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, known, business }) {
   let list = events;
   const pick = h('select', {});
   const fill = () => pick.replaceChildren(...(list || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
@@ -2463,17 +2487,20 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
   const evBox = field('groups.invite_which', pick), status = h('p', { class: 'hint' });
   const show = () => { const some = !!(list && list.length); evBox.hidden = !some; status.hidden = some; status.textContent = t(list ? 'groups.invite_no_events' : 'group.events_failed'); };
   fill(); show();
+  const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
     title: group ? t('groups.invite_group', { name: groupName }) : t('groups.invite_selected'),
-    body: [evBox, status, field('groups.invite_message', msg, 'groups.invite_message_hint')], ok: t('groups.invite_send'), cls: 'inviteev', returnTo,
+    body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, evBox, status,
+      field('groups.invite_message', msg, 'groups.invite_message_hint')].filter(Boolean), ok: t('groups.invite_send'), cls: 'inviteev', returnTo,
     submit: async () => {
       if (!list) { list = await invitableEvents(bizId); fill(); show(); return null; }
       if (!pick.value) return 'groups.invite_pick_first';
-      const { data, error } = await sb.rpc('invite_to_event', { p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
+      const { data, error } = await inviteToEvent({ p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
       if (error) { console.error(error); return 'common.error'; }
-      n = data || 0;
-      track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }) + (total > n ? ' ' + t('bizc.couldnt_invite', { count: total - n }) : ''), 'ok');
+      n = data.invited;
+      track('invite_sent', pick.value);
+      flash(inviteSaid(data, { business: business || await eventBusinessName(pick.value, list), extra: known }), 'ok');
       return true;
     } });
   return ok ? n : 'cancel';
@@ -3841,21 +3868,25 @@ async function businessContactsView(b, role) {
     flash([can.length ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
       skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
   };
-  // Invites reach members in the app, never someone who took themselves out of the business. Everyone ticked is handed
-  // to the action, so the message can say how many couldn't be invited.
-  const invitable = r => r.kind === 'member' && !r.left;
-  const inviteSome = open => rows => {
-    const can = rows.filter(invitable);
+  // Invites reach members in the app the list marks invitable (directory_no_spam.sql: the invite rules would let them
+  // through), never someone who took themselves out or stopped its emails. Invite is offered only when someone ticked
+  // can be invited; the rest of the selection is counted before sending ("Stopped emails" apart from any other
+  // reason) and in the message after, never named and never with a reason the list doesn't show. People not on the
+  // app aren't invited from here: the row doesn't carry the id of the contact an invite would go to.
+  const invitable = r => r.kind === 'member' && !r.left && !r.stopped && r.invitable !== false;
+  const inviteSome = open => (rows, picked) => {
+    const can = rows.filter(invitable), all = picked || rows, rest = all.filter(r => !invitable(r));
     if (!can.length) { flash(t('bizc.none_can_invite'), 'bad'); return 'cancel'; }
-    return open(can.map(r => r.id), rows.length);
+    const stopped = rest.filter(r => r.stopped).length;
+    return open(can.map(r => r.id), { stopped, unavailable: rest.length - stopped });
   };
   const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
-  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'),
-    run: inviteSome((ids, total) => inviteToEventDialog({ events, bizId: b.id, ids, total, returnTo: () => title })) };
+  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,
+    run: inviteSome((ids, known) => inviteToEventDialog({ events, bizId: b.id, ids, known, business: b.name, returnTo: () => title })) };
   // Invite to a board: only this business's boards that you moderate (no such board, no button; couldn't check, the
   // dialog says so and checks again)
-  const boardAct = { key: 'board', label: () => t('groups.to_board'),
-    run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, load: () => businessBoardsIModerate(b.id), returnTo: () => title })) };
+  const boardAct = { key: 'board', label: () => t('groups.to_board'), applies: invitable,
+    run: inviteSome((ids, known) => inviteToBoardDialog({ ids, known, business: b.name, boards: modBoards, load: () => businessBoardsIModerate(b.id), returnTo: () => title })) };
   // Take off the list (admins, ticket 13): one person or several, after a dialog that says what it does. One call per
   // person with the row's id. Someone still linked another way stays on the list ("removed" false), and the
   // message says so rather than claiming they came off. A failure part way keeps the dialog open; pressing again
@@ -3895,6 +3926,7 @@ async function businessContactsView(b, role) {
     h('span', { class: 'ct-who' },
       r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
+      r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   // Business notes (ticket 14): the count opens them, and so does the Notes row action (the way in on a phone, and
   // for a first note). Afterwards focus goes back to the same button on that row, or the heading if the row's id changed.
@@ -3911,7 +3943,8 @@ async function businessContactsView(b, role) {
       onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } }) : null];
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
-    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) }))],
+    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (directory_no_spam.sql)
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) })), { key: 'stopped', label: t('skip.chip_stopped') }],
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
@@ -3934,7 +3967,7 @@ async function businessContactsView(b, role) {
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {
-      const filters = Object.assign({}, s.filters, s.status && s.status !== 'all' ? { link: s.status } : {});
+      const filters = Object.assign({}, s.filters, s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);

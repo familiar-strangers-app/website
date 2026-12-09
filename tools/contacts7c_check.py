@@ -131,7 +131,7 @@ with sync_playwright() as p:
         opts = pg.locator('dialog.chooser option').all_inner_texts()
         check('Invite lists your coming events', len(opts) == 1 and opts[0].startswith('Thursday club'), opts)
         pg.click('dialog.chooser button[type="submit"]'); pg.wait_for_timeout(400)
-        check('Invite to an event sends the invites, with the message', last(pg, 'invite_to_event') == {'p_event': ev['id'], 'p_group': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_to_event'))
+        check('Invite to an event sends the invites, with the message', last(pg, 'invite_people_to_event') == {'p_event': ev['id'], 'p_group': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_people_to_event'))
     # chips and the address
     pg.click('.dt-chip[data-status="on_app"]'); pg.wait_for_timeout(300)
     check('On the app: saved and waiting members', sorted(names(pg)) == ['Ana Ko', 'Lee Park'] and pg.evaluate('location.hash') == '#/contacts/on_app', names(pg))

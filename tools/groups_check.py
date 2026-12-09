@@ -75,8 +75,19 @@ with sync_playwright() as p:
     check('opens are labelled as rough', 'may include automatic opens' in hi.inner_text() and 'run high' in hi.inner_text())
     hi.locator('select').select_option(G1); pg.wait_for_timeout(300)
     hi.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(700)
-    check('invite a group from the event page', (rpcs(pg, 'invite_to_event') or [{}])[0].get('p_group') == G1)
+    check('invite a group from the event page', (rpcs(pg, 'invite_people_to_event') or [{}])[0].get('p_group') == G1)
     check('event page fits the screen', not wide(pg))
+    c.close()
+    # ticket 17: the event's invite box says who was skipped and why, never who
+    m = mock(); m['rpc']['invite_people_to_event'] = {'invited': 1, 'guests': 1, 'total': 2, 'already': 1,
+                                                      'skipped': {'not_linked': 3, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}}
+    c, pg = ctx_for(m)
+    pg.goto(BASE + '/app/#/event/' + EV); pg.wait_for_timeout(1500)
+    hi = pg.locator('.hostinvites')
+    hi.locator('select').select_option(G1); pg.wait_for_timeout(300)
+    hi.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(900)
+    fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
+    check('event page invite box: invited, already, and the saved-only line', fl == 'Invited 2. 1 was already invited. 3 skipped: you’ve only saved them. Connect first.', fl)
     c.close()
 
     # 7. a guest opening an event marks their invite opened in the app
