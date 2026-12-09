@@ -56,6 +56,8 @@ async function stopPage() {
   } });
   page(h('h1', { i18n: 'emailpage.done' }),
     h('p', { class: 'typed big', text: t('emailpage.stopped', { sender }) }),
+    // a member's link (a guest's returned above): the stop is done; a holiday instead is in Settings (batch 3)
+    h('p', { class: 'holidayinstead' }, h('a', { href: './#/settings/emails', i18n: 'emailpage.holiday_instead' })),
     h('p', { class: 'hint', i18n: 'emailpage.still_hear' }),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'emailpage.changed_mind' }),

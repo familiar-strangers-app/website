@@ -101,6 +101,8 @@ function bizListed(g, c) {
   links.splice(i < 0 ? links.length : i, 0, added);
   r.links = links;
 }
+// PostgREST's answer when a function (or that set of arguments) doesn't exist
+const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   my_contacts_page(a) {
@@ -491,7 +493,22 @@ const derived = {
     const pend = (T.connections || []).filter(c => c.status === 'pending').sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
     return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
       sent: pend.filter(c => c.requester === uid).map(c => shape(c, c.addressee)).filter(Boolean), requests: requestsNow() };
-  }
+  },
+  // Batch 3, tickets 18 and 19 (Settings: businesses that have you; holiday and stop; what you missed). S.bizLinks is
+  // what my_business_links() returns; the calls Settings makes change it the way the database would. S.notes is the
+  // notes list: 'holiday_over' ones only with p_all, as my_notifications, my_notification_count and notifications_seen.
+  // S.oldDb: the database before the batch 3 migration, which has no my_business_links and no p_all (PGRST202)
+  my_business_links() { return S.oldDb ? noFn('my_business_links') : S.bizLinks || []; },
+  leave_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business);
+    if (l) Object.assign(l, { left: true, can_remove: false, links: (l.links || []).filter(k => k.type !== 'added') }); return null; },
+  allow_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
+  set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
+  set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l) { l.stopped = !a.p_on; if (a.p_on) l.holiday_until = null; } return null; },   // back on also clears snoozes (email_turn_on)
+  my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
+  my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
+  notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
 // how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
 function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }

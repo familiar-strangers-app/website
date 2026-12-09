@@ -38,12 +38,29 @@ with sync_playwright() as p:
     check('stop: says what changed', 'Done' in txt and "You won’t get invites from Northside Records." in txt and 'sign-in emails always come through' in txt, txt)
     check('stop: never says unsubscribed', 'unsubscri' not in txt.lower())
     check('stop: stopped through the database', rpcs(pg, 'email_stop') == [{'p_token': TOK}])
+    check('stop: a member is pointed to a holiday in Settings, after the stop', pg.locator('a[href="./#/settings/emails"]', has_text='Only wanted a break? Sign in and take a holiday from them in Settings instead.').count() == 1
+          and txt.index("You won’t get invites") < txt.index('Only wanted a break?'), txt)
     check('stop: link to the choices', pg.locator(f'a[href="email.html?t={TOK}"]', has_text='Choose who you hear from').count() == 1)
     pg.screenshot(path=f'/tmp/k/email_stop_{W}.png', full_page=True)
     pg.get_by_role('button', name='Get their invites again').click(); pg.wait_for_timeout(500)
     check('stop: "get again" asks for a confirm email', rpcs(pg, 'email_choice_set') == [{'p_token': TOK, 'p_what': 'invites', 'p_on': True}]
           and 'We’ve sent you an email to check it’s you' in pg.locator('main').inner_text())
     check('stop: fits the screen', not wide(pg))
+    errs.extend(pe); ctx.close()
+
+    # batch 3 (ticket 19): the one-click stop still stops, and a blip on the way doesn't stop it stopping (it retries)
+    ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'sender': 'Northside Records', 'kind': 'invites'}}, rpc_fail=1)
+    pg.wait_for_timeout(1500)
+    check('stop: a failed first try is tried again, and stops', rpcs(pg, 'email_stop') == [{'p_token': TOK}, {'p_token': TOK}]
+          and "You won’t get invites from Northside Records." in pg.locator('main').inner_text(), pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+    # someone not on the app: one click stops that sender (or every email); nothing to undo or choose, no holiday
+    ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'guest': True, 'all': False, 'sender': 'Northside Records', 'kind': 'invites'}})
+    txt = pg.locator('main').inner_text()
+    check('guest stop: one click stops, and says so', rpcs(pg, 'email_stop') == [{'p_token': TOK}] and 'Northside Records' in txt and 'Done' in txt, txt)
+    check('guest stop: the stop only (no holiday, no switching back from here)', 'holiday' not in txt.lower() and pg.get_by_role('button').count() == 0
+          and pg.locator('.holidayinstead').count() == 0, txt)
+    check('guest stop: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
     # 2. the choices for that sender, signed out

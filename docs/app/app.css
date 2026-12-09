@@ -1187,3 +1187,7 @@ a.pill.grouppill{text-decoration:none;color:inherit}a.pill.grouppill:hover{borde
 .reqlimit{margin:8px 0}
 .directory .dt-actions .pill{align-self:center}
 .memberreq{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+/* Settings: businesses that have you as a contact (batch 3, tickets 18 and 19) */
+.bizlink .bl-acts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.bizlink .sendertext a{color:inherit}
+.holidaydlg .radios{margin:6px 0 10px}

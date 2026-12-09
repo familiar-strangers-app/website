@@ -16,6 +16,27 @@ def mock(**kw):
     if 'session' in kw: m['session'] = kw['session']
     m['rpc'].update(kw.get('rpc', {}))
     return m
+# my_business_links(), as the contract gives it. A stray group name rides along on one row: the screen must never show it.
+BN, BL, BH, BS, BO = ('00000000-0000-4000-8000-0000000000' + x for x in ('c1', 'c2', 'c3', 'c4', 'c5'))
+def biz_links():
+    return [
+      {'business_id': BH, 'name': 'Halfmoon Records', 'handle': 'halfmoon', 'logo_path': None,
+       'links': [{'type': 'guest', 'events': 1, 'last_at': '2026-10-01T20:00:00Z'}, {'type': 'added', 'by_name': None, 'at': '2026-11-20T00:00:00Z', 'how': 'import'}],
+       'can_remove': True, 'left': False, 'stopped': False, 'holiday_until': '2027-06-01T09:00:00Z'},
+      {'business_id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'logo_path': None, 'group': 'VIP list',
+       'links': [{'type': 'added', 'by_name': 'Ana Ruiz', 'at': '2026-11-02T00:00:00Z', 'how': 'group'}],
+       'can_remove': True, 'left': False, 'stopped': False, 'holiday_until': None},
+      {'business_id': BN, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None,
+       'links': [{'type': 'follower', 'since': '2026-09-03T00:00:00Z'}, {'type': 'guest', 'events': 3, 'last_at': '2026-11-01T20:00:00Z'}],
+       'can_remove': False, 'left': False, 'stopped': False, 'holiday_until': None},
+      {'business_id': BO, 'name': 'Old Label', 'handle': 'oldlabel', 'logo_path': None, 'links': [],
+       'can_remove': False, 'left': True, 'stopped': False, 'holiday_until': None},
+      {'business_id': BS, 'name': 'Static Sound', 'handle': 'static', 'logo_path': None,
+       'links': [{'type': 'guest', 'events': 2, 'last_at': '2026-08-01T20:00:00Z'}],
+       'can_remove': False, 'left': False, 'stopped': True, 'holiday_until': None},
+      {'business_id': BQ, 'name': 'Quiet Room', 'handle': 'quietroom', 'logo_path': None, 'links': [],
+       'can_remove': False, 'left': True, 'stopped': False, 'holiday_until': '2027-05-01T09:00:00Z'}]
+BQ = '00000000-0000-4000-8000-0000000000c6'
 errs = []
 def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
@@ -165,12 +186,110 @@ with sync_playwright() as p:
     check('connecting after sign-in passes the tag', cb and cb[0].get('p_tag') == 'abc12345xy', cb)
     c.close()
 
+    # 9. Businesses that have you as a contact (batch 3, tickets 18 and 19): how you're linked in plain words, never a
+    # group's name; Remove me only where someone else added you; a holiday offered before a full stop; End holiday;
+    # Stopped with Start hearing from them again; Let them add me again after taking yourself out; the switch's words
+    m9 = mock(); m9['bizLinks'] = biz_links()
+    c, pg = ctx_for(m9)
+    popups = []; pg.on('dialog', lambda d: popups.append(d.message))
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+    gs = pg.locator('.groupsettings')
+    row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    txt = ' '.join(gs.inner_text().split())
+    check('bizlinks: under who you hear from, with its heading', pg.locator('main h2', has_text='Businesses that have you as a contact').count() == 1
+          and pg.locator('main').text_content().find('Who you hear from') < pg.locator('main').text_content().find('Businesses that have you as a contact'), pg.locator('main').text_content()[:300])
+    check('bizlinks: the switch says contacts and groups, hint below', "Let businesses I'm linked to add me to their contacts and groups" in txt
+          and 'from now on, only businesses you follow can add you' in txt, txt[:400])
+    check('bizlinks: follower and guest in plain words', 'You follow them · You’ve been to 3 of their events' in row(BN).inner_text().replace("'", '’'), row(BN).inner_text())
+    check('bizlinks: one event says one', 'You’ve been to one of their events' in row(BH).inner_text().replace("'", '’'), row(BH).inner_text())
+    check('bizlinks: added by a named person, with the date', 'Added by Ana Ruiz on' in row(BL).inner_text() and '2026' in row(BL).inner_text(), row(BL).inner_text())
+    check('bizlinks: imported is worded as added; someone gone', 'Added by someone who has since left' in row(BH).inner_text(), row(BH).inner_text())
+    check('bizlinks: never a group name', 'VIP list' not in pg.locator('main').inner_text(), txt)
+    check('bizlinks: Remove me only where someone else added you', row(BL).locator('.removeme').count() == 1 and row(BH).locator('.removeme').count() == 1
+          and row(BN).locator('.removeme').count() == 0 and row(BS).locator('.removeme').count() == 0)
+    check('bizlinks: on holiday shows the date and End holiday', 'On holiday until' in row(BH).inner_text() and row(BH).locator('.endholiday').count() == 1
+          and row(BH).locator('.holidaybtn').count() == 0)
+    check('bizlinks: stopped shows Stopped and Start hearing from them again', 'Stopped' in row(BS).inner_text()
+          and row(BS).get_by_role('button', name='Start hearing from them again').count() == 1 and row(BS).locator('.holidaybtn').count() == 0)
+    check('bizlinks: taken out shows so, with Let them add me again', 'You took yourself out' in row(BO).inner_text() and row(BO).locator('.letback').count() == 1
+          and row(BO).locator('.holidaybtn').count() == 0)
+    check('bizlinks: taken out and on holiday shows both, with End holiday', 'You took yourself out' in row(BQ).inner_text() and 'On holiday until' in row(BQ).inner_text()
+          and row(BQ).locator('.endholiday').count() == 1 and row(BQ).locator('.letback').count() == 1, row(BQ).inner_text())
+    check('bizlinks: the old Take me out is gone', gs.locator('.takemeout').count() == 0 and 'Take me out' not in txt)
+    pg.screenshot(path=f'/tmp/k/bizlinks_{size}.png', full_page=True)
+    check('bizlinks: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
+
+    # Remove me: an app dialog that says what it does; Cancel sends nothing; OK takes you out, focus on Let them add me again
+    rm = row(BL).locator('.removeme'); rm.click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.removemedlg[open]')
+    dt = ' '.join(d.text_content().split()) if d.count() else ''
+    check('remove me: says what it does', 'Remove yourself from Loop Sync?' in dt and 'off their contact list and out of their groups' in dt
+          and 'deletes their notes about you' in dt and 'can’t add you again unless you allow it' in dt.replace("'", '’'), dt)
+    d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
+    check('remove me: Cancel sends nothing', not rpcs(pg, 'leave_business_groups'))
+    row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('remove me: calls leave_business_groups', rpcs(pg, 'leave_business_groups') == [{'p_business': BL}], rpcs(pg, 'leave_business_groups'))
+    check('remove me: the row says you took yourself out, Remove me gone', 'You took yourself out' in row(BL).inner_text() and row(BL).locator('.removeme').count() == 0)
+    check('remove me: focus on Let them add me again', pg.evaluate(f"document.activeElement && document.activeElement.classList.contains('letback') && document.activeElement.closest('li').dataset.biz === '{BL}'"))
+    pg.locator(f'li.bizlink[data-biz="{BL}"] .letback').click(); pg.wait_for_timeout(600)
+    check('let them add me again', rpcs(pg, 'allow_business_groups') == [{'p_business': BL}] and 'You took yourself out' not in row(BL).inner_text())
+
+    # Holiday first: 2 weeks picked, 1 month chosen, Start holiday
+    row(BN).locator('.holidaybtn').click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.holidaydlg[open]')
+    dt = ' '.join(d.text_content().split()) if d.count() else ''
+    check('holiday: offered first, then stop', 'Take a holiday from Northside Records' in dt and dt.index('2 weeks') < dt.index('1 month') < dt.index('3 months')
+          < dt.index('Stop emails from Northside Records'), dt)
+    check('holiday: 2 weeks picked', d.get_by_label('2 weeks').is_checked())
+    d.get_by_label('1 month').check(); d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
+    hf = rpcs(pg, 'set_hear_from')
+    import datetime
+    days = (datetime.datetime.fromisoformat(hf[0]['p_until'].replace('Z', '+00:00')) - datetime.datetime.now(datetime.timezone.utc)).days if hf else -1
+    check('holiday: the sender snooze for about a month', len(hf) == 1 and hf[0]['p_sender_kind'] == 'business' and hf[0]['p_sender_id'] == BN
+          and hf[0]['p_kind'] == 'all' and hf[0]['p_state'] == 'snoozed' and 27 <= days <= 31, hf)
+    check('holiday: the row shows it, with End holiday', 'On holiday until' in row(BN).inner_text() and row(BN).locator('.endholiday').count() == 1)
+    # End holiday, then stop for good from the same dialog
+    row(BH).locator('.endholiday').click(); pg.wait_for_timeout(700)
+    ends = rpcs(pg, 'set_hear_from')[1:]
+    check('end holiday: clears the snooze', sorted(x['p_kind'] for x in ends) == ['all', 'invites'] and all(x['p_state'] is None and x['p_sender_id'] == BH for x in ends), ends)
+    check('end holiday: the row offers a holiday again', row(BH).locator('.holidaybtn').count() == 1 and 'On holiday' not in row(BH).inner_text())
+    row(BH).locator('.holidaybtn').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.holidaydlg[open]').get_by_role('button', name='Stop emails from Halfmoon Records').click(); pg.wait_for_timeout(700)
+    check('stop: stops all their emails (invites and announcements)', rpcs(pg, 'set_sender_email') == [{'p_sender_kind': 'business', 'p_sender_id': BH, 'p_kind': k, 'p_on': False} for k in ('invites', 'news')], rpcs(pg, 'set_sender_email'))
+    check('stop: dialog closed, row says Stopped', pg.locator('dialog.holidaydlg').count() == 0 and 'Stopped' in row(BH).inner_text() and row(BH).locator('.hearagain').count() == 1)
+    row(BS).locator('.hearagain').click(); pg.wait_for_timeout(700)
+    check('start hearing again: only the member can, and it turns back on what Stop turned off', rpcs(pg, 'set_sender_email')[-2:] == [{'p_sender_kind': 'business', 'p_sender_id': BS, 'p_kind': k, 'p_on': True} for k in ('invites', 'news')]
+          and 'Stopped' not in row(BS).inner_text())
+    gs.locator('input[type=checkbox]').first.uncheck(); pg.wait_for_timeout(500)
+    upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
+    check('the switch off saves', upd and upd[-1] == {'business_groups': False}, upd)
+    check('never a browser pop-up', not popups, popups)
+    c.close()
+
+    # Between deploys (the screens before the batch 3 migration): no my_business_links, so the list comes from what the
+    # old database has (businesses with you in a group, and the ones you took yourself out of); Remove me still works
+    mo = mock(); mo['oldDb'] = True
+    mo['rpc']['businesses_grouping_me'] = [{'id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'follows': True}]
+    mo['tables']['group_optouts'] = [{'profile_id': 'u1', 'business_id': BO}]
+    mo['tables']['businesses'].append({'id': BO, 'name': 'Old Label', 'handle': 'oldlabel', 'logo_path': None, 'parent_id': None})
+    c, pg = ctx_for(mo)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    check('old database: the list still shows, from the old functions', 'You follow them' in row(BL).inner_text() and row(BL).locator('.removeme').count() == 1
+          and 'You took yourself out' in row(BO).inner_text() and 'Something went wrong' not in gs.inner_text(), gs.inner_text())
+    row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('old database: Remove me calls leave_business_groups', rpcs(pg, 'leave_business_groups') == [{'p_business': BL}])
+    c.close()
+
     # 8. Japanese and Spanish: settings renders with no missing words
     for lang, word in (('ja', '設定'), ('es-419', 'Ajustes')):
-        c, pg = ctx_for(mock(me={'locale': lang}), lang)
+        ml = mock(me={'locale': lang}); ml['bizLinks'] = biz_links()
+        c, pg = ctx_for(ml, lang)
         pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
         txt = pg.locator('main').inner_text()
-        check(f'settings in {lang}', word in txt and 'settings.' not in txt, txt[:100])
+        check(f'settings in {lang}', word in txt and 'settings.' not in txt and 'bizlinks.' not in txt, txt[:100])
         wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
         check(f'settings fits the screen in {lang}', not wide)
         pg.screenshot(path=f'/tmp/k/settings_{lang}_{size}.png', full_page=True)
