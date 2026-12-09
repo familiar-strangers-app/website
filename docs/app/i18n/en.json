@@ -2442,5 +2442,6 @@
   "bizlinks.n_promos_one": "1 promo",
   "bizlinks.missed_two": "Your holiday from {business} is over. While you were away: {a} and {b}.",
   "bizlinks.missed_one": "Your holiday from {business} is over. While you were away: {a}.",
-  "bizlinks.missed_none": "Your holiday from {business} is over."
+  "bizlinks.missed_none": "Your holiday from {business} is over.",
+  "emailpage.holiday_instead": "Only wanted a break? Sign in and take a holiday from them in Settings instead."
 }

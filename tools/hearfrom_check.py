@@ -185,6 +185,19 @@ with sync_playwright() as p:
     check('missed: once seen, nothing new', pg.locator('.notelist li.unseen').count() == 0 and pg.locator('.notelist li').count() == 4)
     errs.extend(pe); ctx.close()
 
+    # Between deploys: a database without p_all (PGRST202): Updates and the badge ask the old way and still work
+    mo = copy.deepcopy(mn); mo['oldDb'] = True; mo['notes'][3]['seen'] = False
+    ctx, pg, pe = open_page(mo, '#/notes')
+    pg.wait_for_timeout(600)
+    lines = [' '.join(x.split()) for x in pg.locator('.notelist li').all_text_contents()]
+    check('old database: Updates falls back and lists the notes it has', lines == [x for x in lines if 'holiday' not in x] and len(lines) == 1
+          and rpcs(pg, 'my_notifications')[-1] == {'lim': 60}, [lines, rpcs(pg, 'my_notifications')])
+    cnt = [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'my_notification_count']
+    check('old database: the badge asks again without p_all', cnt[:2] == [{'p_all': True}, None], cnt)
+    seen = [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'notifications_seen']
+    check('old database: marks seen the old way', seen == [None], seen)
+    errs.extend(pe); ctx.close()
+
     # 3. Admin → Blocked addresses
     ctx, pg, pe = open_page(m, '#/admin/blocked')
     pg.wait_for_selector('.dt [data-id="k1"]', timeout=5000)

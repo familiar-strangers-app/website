@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog } from './lib.js?v=20261209145452';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn } from './lib.js?v=20261209145452';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261209145452';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261209145452';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261209145452';
@@ -1542,6 +1542,15 @@ function bizLinkLines(b) {
     : null).filter(Boolean);
 }
 // Holiday first, then a full stop: lengths to pick (2 weeks picked), Start holiday; below, Stop emails
+// Stop (or start again) every email from a business: its invites and its announcements, the two kinds
+// set_sender_email knows (for a follower they're the follow's switches; otherwise a mute on each kind). Returns an error.
+async function bizEmails(id, on) {
+  for (const kind of ['invites', 'news']) {
+    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: id, p_kind: kind, p_on: on });
+    if (error) return error;
+  }
+  return null;
+}
 async function holidayOrStop(b, redraw) {
   const name = 'hol-' + b.business_id;
   const radios = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('bizlinks.how_long') }, HOLIDAY_LENGTHS.map((len, i) =>
@@ -1551,7 +1560,7 @@ async function holidayOrStop(b, redraw) {
   const stop = h('button', { type: 'button', class: 'btn small ghost danger stopemails', text: t('bizlinks.stop', { name: b.name }), onclick: async e => {
     const dlg = e.target.closest('dialog');
     stop.disabled = true; stopNote.hidden = true;
-    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'invites', p_on: false });
+    const error = await bizEmails(b.business_id, false);
     stop.disabled = false;
     if (error) { console.error(error); stopNote.textContent = t('common.error'); stopNote.hidden = false; return; }
     stopped = true; track('business_stop'); dlg.close();
@@ -1577,11 +1586,11 @@ function bizLinkRow(b, draw) {
     if (ok) flash(t('common.saved'));
   } });
   const onHoliday = !b.stopped && b.holiday_until && new Date(b.holiday_until) > new Date();
-  const status = b.left ? h('span', { class: 'pill', i18n: 'bizlinks.left' }) : b.stopped ? h('span', { class: 'pill', i18n: 'bizlinks.stopped' })
-    : onHoliday ? h('span', { class: 'pill', text: t('bizlinks.on_holiday', { date: dayOf(b.holiday_until) }) }) : null;
+  const status = [b.left ? h('span', { class: 'pill', i18n: 'bizlinks.left' }) : null,
+    b.stopped ? h('span', { class: 'pill', i18n: 'bizlinks.stopped' }) : onHoliday ? h('span', { class: 'pill', text: t('bizlinks.on_holiday', { date: dayOf(b.holiday_until) }) }) : null];
   const acts = [];
   if (b.stopped) acts.push(act('hearagain', t('bizlinks.hear_again'), async () => {
-    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: id, p_kind: 'invites', p_on: true });
+    const error = await bizEmails(id, true);
     if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }));
   else if (onHoliday) acts.push(act('endholiday', t('bizlinks.end_holiday'), async () => {
     // a holiday is a snooze on everything from them (the sender sheet's) or on their invites: end both
@@ -1611,12 +1620,26 @@ function bizLinkRow(b, draw) {
       lines.length ? h('span', { class: 'hint howlinked', text: lines.join(' · ') }) : null,
       h('span', { class: 'bl-acts' }, acts)));
 }
+// A database from before batch 3 has no my_business_links: the same rows from what it does have (the businesses
+// with you in a group, as batch 2's Take me out listed them, and the ones you took yourself out of). Its snooze and
+// email switches already exist, so holiday and stop work there too; it just can't say which are on.
+async function oldBusinessLinks() {
+  const [g, o] = await Promise.all([sb.rpc('businesses_grouping_me'), sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
+  if (g.error || o.error) return { error: g.error || o.error };
+  const outIds = (o.data || []).map(x => x.business_id);
+  const { data: outBiz, error } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
+  if (error) return { error };
+  const row = (b, left) => ({ business_id: b.id, name: b.name, handle: b.handle, logo_path: null, links: b.follows ? [{ type: 'follower' }] : [],
+    can_remove: !left, left, stopped: false, holiday_until: null });
+  return { data: [...(g.data || []).map(b => row(b, false)), ...(outBiz || []).map(b => row(b, true))].sort((a, b) => (a.name || '').localeCompare(b.name || '', locale())) };
+}
 async function groupSettingsBlock() {
   const { data: pp } = await sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle();
   const list = h('div', { class: 'bizlinks' });
   // draws the list; afterwards focus goes to the named control on that business's row, if it's there
   const draw = async (focusBiz, focusCls) => {
-    const { data, error } = await sb.rpc('my_business_links');
+    let { data, error } = await sb.rpc('my_business_links');
+    if (noSuchFn(error)) ({ data, error } = await oldBusinessLinks());
     if (error || !Array.isArray(data)) { list.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
     list.replaceChildren(data.length ? h('ul', { class: 'plain senders' }, data.map(b => bizLinkRow(b, draw))) : h('p', { class: 'hint', i18n: 'bizlinks.none' }));
     const el = focusBiz && list.querySelector(`li[data-biz="${focusBiz}"] .${focusCls}`);
@@ -4891,7 +4914,8 @@ let noteCheckedAt = 0;
 async function refreshNoteCount() {
   if (Date.now() - noteCheckedAt < 30000) return;
   noteCheckedAt = Date.now();
-  const { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
+  let { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
+  if (noSuchFn(error)) ({ data, error } = await sb.rpc('my_notification_count'));   // a database from before them
   if (error || data === unseenNotes) return;
   setNoteCount(data || 0);
 }

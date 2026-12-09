@@ -2442,5 +2442,6 @@
   "bizlinks.n_promos_one": "1 promo",
   "bizlinks.missed_two": "Terminaron tus vacaciones de {business}. Mientras no estabas: {a} y {b}.",
   "bizlinks.missed_one": "Terminaron tus vacaciones de {business}. Mientras no estabas: {a}.",
-  "bizlinks.missed_none": "Terminaron tus vacaciones de {business}."
+  "bizlinks.missed_none": "Terminaron tus vacaciones de {business}.",
+  "emailpage.holiday_instead": "¿Solo querías un descanso? Inicia sesión y, en su lugar, toma vacaciones de ellos en Ajustes."
 }

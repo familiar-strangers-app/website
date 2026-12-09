@@ -2442,5 +2442,6 @@
   "bizlinks.n_promos_one": "プロモ1件",
   "bizlinks.missed_two": "{business}からのお休みが終わりました。お休み中に：{a}と{b}。",
   "bizlinks.missed_one": "{business}からのお休みが終わりました。お休み中に：{a}。",
-  "bizlinks.missed_none": "{business}からのお休みが終わりました。"
+  "bizlinks.missed_none": "{business}からのお休みが終わりました。",
+  "emailpage.holiday_instead": "少し休みたいだけでしたか？サインインすれば、代わりに設定からお休みを取れます。"
 }

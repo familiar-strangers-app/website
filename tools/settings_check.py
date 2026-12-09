@@ -33,7 +33,10 @@ def biz_links():
        'can_remove': False, 'left': True, 'stopped': False, 'holiday_until': None},
       {'business_id': BS, 'name': 'Static Sound', 'handle': 'static', 'logo_path': None,
        'links': [{'type': 'guest', 'events': 2, 'last_at': '2026-08-01T20:00:00Z'}],
-       'can_remove': False, 'left': False, 'stopped': True, 'holiday_until': None}]
+       'can_remove': False, 'left': False, 'stopped': True, 'holiday_until': None},
+      {'business_id': BQ, 'name': 'Quiet Room', 'handle': 'quietroom', 'logo_path': None, 'links': [],
+       'can_remove': False, 'left': True, 'stopped': False, 'holiday_until': '2027-05-01T09:00:00Z'}]
+BQ = '00000000-0000-4000-8000-0000000000c6'
 errs = []
 def check(name, ok, detail=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
@@ -210,6 +213,8 @@ with sync_playwright() as p:
           and row(BS).get_by_role('button', name='Start hearing from them again').count() == 1 and row(BS).locator('.holidaybtn').count() == 0)
     check('bizlinks: taken out shows so, with Let them add me again', 'You took yourself out' in row(BO).inner_text() and row(BO).locator('.letback').count() == 1
           and row(BO).locator('.holidaybtn').count() == 0)
+    check('bizlinks: taken out and on holiday shows both, with End holiday', 'You took yourself out' in row(BQ).inner_text() and 'On holiday until' in row(BQ).inner_text()
+          and row(BQ).locator('.endholiday').count() == 1 and row(BQ).locator('.letback').count() == 1, row(BQ).inner_text())
     check('bizlinks: the old Take me out is gone', gs.locator('.takemeout').count() == 0 and 'Take me out' not in txt)
     pg.screenshot(path=f'/tmp/k/bizlinks_{size}.png', full_page=True)
     check('bizlinks: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
@@ -251,15 +256,31 @@ with sync_playwright() as p:
     check('end holiday: the row offers a holiday again', row(BH).locator('.holidaybtn').count() == 1 and 'On holiday' not in row(BH).inner_text())
     row(BH).locator('.holidaybtn').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.holidaydlg[open]').get_by_role('button', name='Stop emails from Halfmoon Records').click(); pg.wait_for_timeout(700)
-    check('stop: stops their invites', rpcs(pg, 'set_sender_email') == [{'p_sender_kind': 'business', 'p_sender_id': BH, 'p_kind': 'invites', 'p_on': False}], rpcs(pg, 'set_sender_email'))
+    check('stop: stops all their emails (invites and announcements)', rpcs(pg, 'set_sender_email') == [{'p_sender_kind': 'business', 'p_sender_id': BH, 'p_kind': k, 'p_on': False} for k in ('invites', 'news')], rpcs(pg, 'set_sender_email'))
     check('stop: dialog closed, row says Stopped', pg.locator('dialog.holidaydlg').count() == 0 and 'Stopped' in row(BH).inner_text() and row(BH).locator('.hearagain').count() == 1)
     row(BS).locator('.hearagain').click(); pg.wait_for_timeout(700)
-    check('start hearing again: only the member can', rpcs(pg, 'set_sender_email')[-1] == {'p_sender_kind': 'business', 'p_sender_id': BS, 'p_kind': 'invites', 'p_on': True}
+    check('start hearing again: only the member can, and it turns back on what Stop turned off', rpcs(pg, 'set_sender_email')[-2:] == [{'p_sender_kind': 'business', 'p_sender_id': BS, 'p_kind': k, 'p_on': True} for k in ('invites', 'news')]
           and 'Stopped' not in row(BS).inner_text())
     gs.locator('input[type=checkbox]').first.uncheck(); pg.wait_for_timeout(500)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
     check('the switch off saves', upd and upd[-1] == {'business_groups': False}, upd)
     check('never a browser pop-up', not popups, popups)
+    c.close()
+
+    # Between deploys (the screens before the batch 3 migration): no my_business_links, so the list comes from what the
+    # old database has (businesses with you in a group, and the ones you took yourself out of); Remove me still works
+    mo = mock(); mo['oldDb'] = True
+    mo['rpc']['businesses_grouping_me'] = [{'id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'follows': True}]
+    mo['tables']['group_optouts'] = [{'profile_id': 'u1', 'business_id': BO}]
+    mo['tables']['businesses'].append({'id': BO, 'name': 'Old Label', 'handle': 'oldlabel', 'logo_path': None, 'parent_id': None})
+    c, pg = ctx_for(mo)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    check('old database: the list still shows, from the old functions', 'You follow them' in row(BL).inner_text() and row(BL).locator('.removeme').count() == 1
+          and 'You took yourself out' in row(BO).inner_text() and 'Something went wrong' not in gs.inner_text(), gs.inner_text())
+    row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('old database: Remove me calls leave_business_groups', rpcs(pg, 'leave_business_groups') == [{'p_business': BL}])
     c.close()
 
     # 8. Japanese and Spanish: settings renders with no missing words

@@ -2,7 +2,7 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261209145452';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261209145452';
 import { t, formatDate } from './i18n.js?v=20261209145452';
 import { avatar } from './media.js?v=20261209145452';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261209145452';
@@ -653,8 +653,8 @@ export async function notesView() {
   loading();
   // p_all: 'holiday_over' notes too (batch 3). A database from before them doesn't know p_all: ask as before.
   let { data, error } = await rpc('my_notifications', { lim: 60, p_all: true });
-  const all = !error;
-  if (error) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
+  const all = !noSuchFn(error);
+  if (!all) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
   if (error) return ctx.fail(error);
   const items = data || [];
   const link = n => n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
