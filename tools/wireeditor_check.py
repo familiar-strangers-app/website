@@ -274,6 +274,17 @@ with sync_playwright() as p:
     pg.locator('.wirebiz').screenshot(path=f'/tmp/k/w5bsettings_{W}.png')
     errs.extend(pe); ctx.close()
 
+    # no groups yet: "Make a group" goes to this business's groups, in the settings and in the editor
+    ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=dict(settings, groups=[], addresses=[])), '#/b/disco/edit')
+    pg.wait_for_selector('.wirebiz #wiremain', timeout=5000)
+    hrefs = pg.locator('.wirebiz a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('settings, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, groups=[], business=dict(bizinfo, groups=[]))), f'#/wire/edit/{P1}')
+    hrefs = pg.locator('.wirewho a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('editor, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
+    errs.extend(pe); ctx.close()
+
     # members: "This promo isn't available"
     ctx, pg, pe, dl = open_page(b, mk(wire_promo=None, wire_promo_unavailable={'limited': True, 'business': {'name': 'Northside Records', 'handle': 'northside'}}), f'#/wire/p/{P1}/link')
     txt = pg.locator('main').inner_text()

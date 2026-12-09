@@ -30,3 +30,9 @@ _Avoid_: organization, brand, page.
 
 **My businesses**
 The businesses you're an admin or team member of, as opposed to businesses you follow or browse.
+
+**Business contact**
+Someone a business has a link to: a follower, a guest at one of its events, a person a teammate added, or a person not on the app that the business holds details for. Business contacts are shared with the business's team and stay with the business when a teammate leaves. They are separate from any teammate's own contacts.
+
+**Business notes**
+What a business's team writes about one of its contacts. Separate from a member's own notes about the same person, which stay private to that member.

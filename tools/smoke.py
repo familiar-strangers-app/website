@@ -122,13 +122,15 @@ begin
     select m.business_id into b from public.business_members m where m.profile_id = '{MEMBER}' order by m.business_id limit 1;
     set local role authenticated;
     if b is null then ok := ok + 1; else
-      j := public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 5, 0);
+      j := public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 50, 0);
       if j ?& array['counts', 'total', 'rows', 'facets'] and jsonb_typeof(j -> 'rows') = 'array' then ok := ok + 1; else bad := bad || ' | business contacts: wrong shape'; end if;
+      -- the test note goes on the first row (of 50) that hasn't taken themselves out and has a name; none: skip it
+      select (r ->> 'id')::uuid into pid from jsonb_array_elements(j -> 'rows') r
+      where not coalesce((r ->> 'left')::boolean, false) and nullif(trim(r ->> 'name'), '') is not null
+      order by (r ->> 'kind') = 'member' desc limit 1;
       j := public.business_contacts_table(b, null, '{{"link":"follower"}}', 'since', 'desc', 5, 0);
       if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | business contacts filter'; end if;
-      pid := (j -> 'rows' -> 0 ->> 'id')::uuid;
-      if pid is null then pid := (public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 1, 0) -> 'rows' -> 0 ->> 'id')::uuid; end if;
-      if pid is not null then
+      if pid is null then ok := ok + 1; else
         nt := public.business_note_add(b, pid, 'Smoke test note', null);
         if jsonb_typeof(public.business_notes_list(b, pid)) = 'array' and public.business_note_delete((nt ->> 'id')::uuid) then ok := ok + 1;
         else bad := bad || ' | business notes'; end if;

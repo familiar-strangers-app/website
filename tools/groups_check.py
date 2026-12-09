@@ -106,8 +106,32 @@ with sync_playwright() as p:
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
     check('switching it off saves', upd and upd[-1] == {'business_groups': False}, upd)
     check('lists the business that has you in a group', 'Northside Records' in gs.inner_text())
-    gs.locator('button', has_text='Take me out').click(); pg.wait_for_timeout(600)
-    check('take me out', rpcs(pg, 'leave_business_groups') == [{'p_business': BIZ}])
+    # Take me out: an app dialog that says it takes you off its contact list too; Cancel and Escape do nothing and give
+    # focus back; a second press while saving does nothing; afterwards focus is on that business's Let back in
+    popups = []; pg.on('dialog', lambda d: popups.append(d.message))
+    tmo = gs.locator('button.takemeout')
+    tmo.focus(); tmo.click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.takemeoutdlg[open]')
+    txt = ' '.join(d.text_content().split()) if d.count() else ''
+    check('take me out: an app dialog with true words', 'Take yourself out of Northside Records’s groups and off its contact list?' in txt
+          and 'They won’t be able to add you again unless you allow it.' in txt and 'note' not in txt.lower(), txt)
+    d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
+    check('Cancel: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.evaluate("document.activeElement && document.activeElement.classList.contains('takemeout')"))
+    tmo.click(); pg.wait_for_timeout(300); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('Escape: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.locator('dialog.takemeoutdlg').count() == 0
+          and pg.evaluate("document.activeElement && document.activeElement.classList.contains('takemeout')"))
+    # the database's answer, as the real function leaves it: out of its groups, on the taken-out list
+    pg.evaluate("window.__MOCK.rpc.businesses_grouping_me = []; window.__MOCK.tables.group_optouts.push({ profile_id: 'u1', business_id: '%s' }); window.__rpcSlow = { leave_business_groups: 800 }" % BIZ)
+    tmo.click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.takemeoutdlg[open]')
+    d.locator('button[type=submit]').click(); pg.wait_for_timeout(100); d.locator('button[type=submit]').click(); pg.wait_for_timeout(100)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    check('while saving: a second press does nothing, Escape doesn\'t close', pg.locator('dialog.takemeoutdlg[open]').count() == 1)
+    pg.wait_for_timeout(1800)
+    check('take me out', rpcs(pg, 'leave_business_groups') == [{'p_business': BIZ}], rpcs(pg, 'leave_business_groups'))
+    check('afterwards: focus on its Let back in', pg.evaluate("document.activeElement && document.activeElement.classList.contains('letback')"),
+          pg.evaluate("document.activeElement && document.activeElement.outerHTML"))
+    check('never a browser pop-up', not popups, popups)
     c.close()
 
     b.close()

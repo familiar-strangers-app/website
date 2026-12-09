@@ -8,7 +8,7 @@ import { placePicker } from './places.js?v=20261209084801';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261209084801';
 import { graph, cityHeat, rsvpChart } from './network.js?v=20261209084801';
 import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261209084801';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261209084801';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261209084801';
 import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261209084801';
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261209084801';
 import { businessWireSection } from './wire_biz.js?v=20261209084801';
@@ -773,9 +773,12 @@ async function workEmailsEditor() {
         if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
         const found = known(w.bizName);
         if (found) business_id = found.id;
-        else if (confirm(t('work.create_confirm', { name: w.bizName }))) {
+        // a name nobody made a page for yet: an app dialog asks, saying what counts as a business; making it shows
+        // in the menu at once
+        else if (await appDialog({ title: t('work.create_button'), ok: t('work.create_button'), cls: 'bizmakedlg',
+          body: [h('p', { text: t('work.create_confirm', { name: w.bizName }) }), h('p', { class: 'hint', i18n: 'biz.what_counts' })] })) {
           const made = await makeBusiness(w.bizName, uid);
-          if (made) business_id = made.id;
+          if (made) { business_id = made.id; myBizAt = 0; }
         }
       }
       const rec = { email: w.email, title: w.title, business_id, position: i };
@@ -1547,13 +1550,25 @@ async function groupSettingsBlock() {
     (inGroups || []).length ? [h('h3', { class: 'label', i18n: 'settings.in_groups_of' }),
       h('ul', { class: 'plain' }, inGroups.map(b => h('li', { class: 'person' }, h('a', { href: '#/b/' + b.handle, text: b.name }),
         b.follows ? h('span', { class: 'chip', i18n: 'groups.you_follow' }) : null,
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.take_me_out', onclick: async () => {
-          if (!confirm(t('settings.take_me_out_confirm', { name: b.name }))) return;
-          const { error } = await sb.rpc('leave_business_groups', { p_business: b.id });
-          if (error) return fail(error); track('groups_leave'); settingsView(); } }))))] : null,
+        // leave_business_groups takes you out of its groups and off its Business contacts list; afterwards focus goes to
+        // the same business's Let back in, which the redrawn Settings shows
+        h('button', { type: 'button', class: 'btn small ghost takemeout', i18n: 'settings.take_me_out', onclick: async () => {
+          const ok = await appDialog({ title: t('settings.take_me_out_confirm', { name: b.name }), body: h('p', { i18n: 'settings.take_me_out_body' }),
+            ok: t('settings.take_me_out'), danger: true, cls: 'takemeoutdlg',
+            submit: async () => {
+              const { error } = await sb.rpc('leave_business_groups', { p_business: b.id });
+              if (error) { console.error(error); return 'common.error'; }
+              return true;
+            } });
+          if (!ok) return;
+          track('groups_leave');
+          await settingsView();
+          const back = document.querySelector(`.groupsettings .letback[data-biz="${b.id}"]`);
+          if (back) back.focus();
+        } }))))] : null,
     (outBiz || []).length ? [h('h3', { class: 'label', i18n: 'settings.taken_out_of' }),
       h('ul', { class: 'plain' }, outBiz.map(b => h('li', { class: 'person' }, h('span', { text: b.name }),
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.let_back', onclick: async () => {
+        h('button', { type: 'button', class: 'btn small ghost letback', 'data-biz': b.id, i18n: 'settings.let_back', onclick: async () => {
           const { error } = await sb.rpc('allow_business_groups', { p_business: b.id });
           if (error) return fail(error); settingsView(); } }))))] : null);
 }
@@ -1998,12 +2013,19 @@ function introLine(i, P, meId) {
     h('div', { class: 'tl-body' }, h('span', { class: 'when', text: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(i.on + 'T12:00')) }), ' ', ...text, i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null));
 }
 
+// A business's network (admins, from its dashboard's Team tile). Only a refusal (42501) says it's for admins; any other
+// failure says it couldn't be loaded, with Try again. The way back is to the dashboard.
 async function businessNetworkView(handle) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: rows } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
+  const failed = (b, key) => page(b ? backLink('#/b/' + b.handle + '/manage', b.name) : null, h('section', { class: 'card pinned bnetfailed', role: 'alert' },
+    h('p', { class: 'typed', i18n: key }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessNetworkView(handle) })));
+  const { data: rows, error: bErr } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
+  if (bErr) { console.error(bErr); return failed(null, 'net.biz_failed'); }
   const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
-  const [{ data, error }, { data: cities }] = await Promise.all([sb.rpc('business_network', { b: b.id }), sb.rpc('business_follower_cities', { b: b.id })]);
-  if (error) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'net.admins_only' }), h('p', {}, h('a', { href: '#/b/' + b.handle, i18n: 'common.back' }))));
+  const [{ data, error }, { data: cities, error: cErr }] = await Promise.all([sb.rpc('business_network', { b: b.id }), sb.rpc('business_follower_cities', { b: b.id })]);
+  if (error && error.code === '42501') return page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' }, h('p', { i18n: 'net.admins_only' })));
+  if (error) { console.error(error); return failed(b, 'net.biz_failed'); }
+  if (cErr) console.error(cErr);
   const d = data || {}; const P = Object.fromEntries((d.people || []).map(p => [p.id, p]));
   const nodes = [{ id: 'biz', label: b.name, kind: 'business', href: '#/b/' + b.handle, fixed: true }], links = [];
   for (const p of d.people || []) { nodes.push({ id: p.id, label: fullName(p), kind: p.team ? 'team' : 'person', href: '#/m/' + p.handle, avatar_path: p.avatar_path }); if (p.team) links.push({ source: 'biz', target: p.id, kind: 'team', len: 90 }); }
@@ -2012,14 +2034,15 @@ async function businessNetworkView(handle) {
   for (const f of d.faced || []) links.push({ source: f.member, target: f.contact, kind: 'face', len: 80 });
   for (const i of d.intros || []) links.push({ source: i.a, target: i.b, kind: 'intro', len: 90, title: t('net.intro_title', { by: fullName(P[i.by] || {}) }) });
   const heat = h('div', { class: 'bigmap small' });
-  page(h('section', { class: 'card pinned' },
-    h('nav', { class: 'crumbs' }, h('a', { href: '#/b/' + b.handle, text: b.name }), h('span', { text: ' › ' }), h('span', { i18n: 'net.heading' })),
+  page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' },
     h('h1', { i18n: 'net.biz_heading' }), h('p', { class: 'hint', i18n: 'net.biz_intro' }),
     nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.biz_empty' }),
     h('p', { class: 'legend hint' }, h('span', { class: 'lg' }, h('span', { class: 'key k-biz' }), b.name), h('span', { class: 'lg' }, h('span', { class: 'key k-team' }), t('net.key_team')),
       h('span', { class: 'lg' }, h('span', { class: 'key k-person' }), t('net.key_people')), h('span', { class: 'lg' }, h('span', { class: 'key k-event' }), t('net.key_events'))),
     h('h2', { i18n: 'net.followers_where' }), h('p', { class: 'hint', i18n: 'net.followers_hint' }),
     (cities || []).length ? [heat, h('ul', { class: 'plain citylist' }, cities.slice(0, 12).map(c => h('li', {}, h('span', { text: c.city }), h('strong', { text: String(c.n) }))))]
+      : cErr ? h('p', { class: 'typed bnetcities', role: 'alert' }, h('span', { i18n: 'net.cities_failed' }), ' ',
+          h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessNetworkView(handle) }))
       : h('p', { class: 'hint', i18n: 'net.no_followers' })));
   if ((cities || []).length) cityHeat(heat, cities, loadLeaflet, baseMap);
 }
@@ -2106,6 +2129,14 @@ async function pickGroupDialog({ business } = {}) {
 // (a group picked from the list showed the same line in the picker). Resolves true to go on.
 const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.name }), ok: t('ct.add'), cls: 'pickone teamsees',
   body: h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }) });
+// Add to a group, shared by People and Business contacts: anyone the row already shows in group g is left out. Answers
+// the rows still to send and the "N were already in it" line ('' if none); when they're all in it already it says so
+// and answers null.
+function notYetInGroup(allRows, g) {
+  const rows = allRows.filter(r => !(r.groups || []).some(x => x.id === g.id)), already = allRows.length - rows.length;
+  if (!rows.length) { flash(t('ct.all_already_in', { name: g.name }), 'ok'); return null; }
+  return { rows, alreadyLine: already ? t('ct.already_in', { count: already }) : '' };
+}
 // Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
 // when nothing was added, so the selection stays.
 // A business's group (ticket 13): everyone ticked is sent. Members go in the group and on the business's list; your
@@ -2120,10 +2151,9 @@ async function addToGroup(allRows) {
     if (g && g.business_id && !await teamSeesDialog(g)) { flash(t('ct.made_empty', { name: g.name })); return 'cancel'; }
   }
   if (!g) return 'cancel';
-  const rows = allRows.filter(r => !(r.groups || []).some(x => x.id === g.id)), already = allRows.length - rows.length;
-  const alreadyLine = already ? t('ct.already_in', { count: already }) : '';
-  if (!rows.length) { flash(t('ct.all_already_in', { name: g.name }), 'ok'); return; }
-  const ids = rows.map(r => r.id);
+  const fresh = notYetInGroup(allRows, g);
+  if (!fresh) return;
+  const { rows, alreadyLine } = fresh, ids = rows.map(r => r.id);
   const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
   if (error) { fail(error); return 'cancel'; }
   track('contacts_add_group', g.business_id ? 'business' : 'personal');
@@ -3783,25 +3813,33 @@ async function businessContactsView(b, role) {
   const at = '#/b/' + b.handle;
   track('biz_contacts_open');
   const title = h('h1', { i18n: 'dash.contacts', tabindex: '-1' });
-  // Whether there's an event or a board to invite people to: asked now, the table doesn't wait for the answers
-  const eventsAsk = invitableEvents(b.id), boardsAsk = boardsIModerate();
+  // Whether there's an event or a board of this business to invite people to: asked now, the table doesn't wait
+  const eventsAsk = invitableEvents(b.id), boardsAsk = businessBoardsIModerate(b.id);
   let table = null, events, modBoards, seen = null;
 
   // Add to a group: only this business's groups, or a new one it owns. People who can't go in (they took themselves
   // out, their switch is off, or they're not on the app) are skipped, and the message says how many without saying who
-  // or which reason.
-  const addToGroup = async rows => {
-    const can = rows.filter(r => r.can_add && r.kind === 'member');
-    if (!can.length) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
+  // or which reason. Anyone the row already shows in the chosen group isn't sent, and the message says how many were
+  // already in it (the same as People).
+  const addToGroup = async allRows => {
+    if (!allRows.some(r => r.can_add && r.kind === 'member')) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
     let g = await pickGroupDialog({ business: b });
     if (g === '__new') g = await newGroupDialog({ business: b });
     if (!g) return 'cancel';
-    const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: can.map(r => r.id) });
-    if (error) { fail(error); return 'cancel'; }
-    track('biz_contacts_add_group', String(can.length));
-    // what the database did decides the message: whoever it didn't put in (refused, or already there) counts as skipped
+    const fresh = notYetInGroup(allRows, g);
+    if (!fresh) return;
+    const { rows, alreadyLine } = fresh, can = rows.filter(r => r.can_add && r.kind === 'member');
+    let n = 0;
+    if (can.length) {
+      const res = await sb.rpc('group_add', { p_group: g.id, p_ids: can.map(r => r.id) });
+      if (res.error) { fail(res.error); return 'cancel'; }
+      n = res.data;
+      track('biz_contacts_add_group', String(can.length));
+    }
+    // what the database did decides the message: whoever it didn't put in counts as couldn't be added
     const added = typeof n === 'number' ? n : can.length, skipped = rows.length - added;
-    flash(t('ct.added_to_group', { count: added, name: g.name }) + (skipped > 0 ? ' ' + t('bizc.couldnt_add', { count: skipped }) : ''), 'ok');
+    flash([can.length ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
+      skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
   };
   // Invites reach members in the app, never someone who took themselves out of the business. Everyone ticked is handed
   // to the action, so the message can say how many couldn't be invited.
@@ -3814,8 +3852,10 @@ async function businessContactsView(b, role) {
   const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
   const inviteAct = { key: 'invite', label: () => t('ct.invite_event'),
     run: inviteSome((ids, total) => inviteToEventDialog({ events, bizId: b.id, ids, total, returnTo: () => title })) };
+  // Invite to a board: only this business's boards that you moderate (no such board, no button; couldn't check, the
+  // dialog says so and checks again)
   const boardAct = { key: 'board', label: () => t('groups.to_board'),
-    run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, returnTo: () => title })) };
+    run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, load: () => businessBoardsIModerate(b.id), returnTo: () => title })) };
   // Take off the list (admins, ticket 13): one person or several, after a dialog that says what it does. One call per
   // person with the row's id. Someone still linked another way stays on the list ("removed" false), and the
   // message says so rather than claiming they came off. A failure part way keeps the dialog open; pressing again

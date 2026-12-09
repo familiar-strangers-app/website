@@ -335,7 +335,7 @@ function draw(d, view) {
         e.target.checked ? st.groups.add(g.id) : st.groups.delete(g.id);
         if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.groups);
         drawWho(); changed(); })),
-      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/groups', i18n: 'wirebiz.make_group' })),
+      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/groups/of/' + biz.id, i18n: 'wirebiz.make_group' })),
       countLine,
       h('p', { class: 'label wirelabel', i18n: 'wedit.downloads_for' }),
       h('p', { class: 'hint', i18n: st.audience === 'open' ? 'wedit.downloads_open' : 'wedit.downloads_limited' }),
