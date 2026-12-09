@@ -17,6 +17,7 @@ import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire
 import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209145452';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
 import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261209145452';
+import { addPeopleButton } from './bizimport.js?v=20261209145452';
 
 const app = document.getElementById('app');
 let session = null;
@@ -326,7 +327,7 @@ async function profileReadView() {
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
       h('h2', { i18n: 'profile.who_sees' }),
-      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on)),
+      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on), t('profile.searchable_hint')),
       switchRow(t('settings.pass_on'), p.pass_on, on => saveCol('pass_on', on)),
       switchRow(t('profile.card_photo'), p.card_photo, on => saveCol('card_photo', on), p.avatar_path ? null : t('settings.no_photo_yet')),
       switchRow(t('profile.auto_accept'), p.auto_accept, on => saveCol('auto_accept', on)),
@@ -1039,7 +1040,14 @@ async function memberView(x) {
         if (error) return fail(error); track('connect_accept'); memberView(x); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-        if (error) return fail(error); track('connect_request'); memberView(x); } });
+        if (error) return connectFailed(error); track('connect_request'); memberView(x); } });
+  // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
+  let theirNote = null;
+  if (conn && !connected && conn.requester === p.id) {
+    const r = await myRequests();
+    const mine = !r.error && r.data && (r.data.received || []).find(q => q.id === p.id || q.connection_id === conn.id);
+    theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
+  }
   const m = (emails || []).find(e => e.id === p.id) || {};
   const more = moreMenu([
     connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
@@ -1103,6 +1111,7 @@ async function memberView(x) {
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     statusLine,
     commonRow,
+    theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
     h('div', { class: 'btns actions' }, connectBtn,
       introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
       showCard,
@@ -2081,6 +2090,59 @@ async function rpcTry(fn, args) {
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
+// ---------- the directory and connection requests (tickets 15 and 16) ----------
+// Each member may send 20 connection requests in any 24 hours; the database refuses the 21st with SQLSTATE FS429 and
+// says in its detail when the next one frees up. Card scans are never requests and never reach any of this.
+const REQUEST_LIMIT = 20;
+const limitText = until => t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: REQUEST_LIMIT, when: until ? formatDate(until) : '' });
+const limitUntil = error => { const d = error && (error.details || error.detail); return d && !isNaN(Date.parse(d)) ? d : null; };
+// "N requests left today", only once it's getting low (5 or fewer); '' otherwise. r: the "requests" object.
+const requestsLeftText = r => !r || typeof r.left !== 'number' || r.left > 5 ? ''
+  : r.left <= 0 ? limitText(r.resets_at) : t('dir.left', { count: r.left, limit: r.limit || REQUEST_LIMIT });
+// Every Connect button: the daily limit gets a plain explanation in an app dialog, anything else the usual error
+function connectFailed(error) {
+  if (!error || error.code !== 'FS429') return fail(error);
+  track('request_limit_hit');
+  appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: limitText(limitUntil(error)) }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+}
+// Requests waiting for you, with their message (my_requests). Only on a database without the function yet (PostgREST
+// PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
+// { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
+// { error }.
+const noSuchFunction = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404');
+async function myRequests() {
+  let r = await sb.rpc('my_requests');
+  if (r.error && !noSuchFunction(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
+  return r;
+}
+async function requestsForMe() {
+  const r = await myRequests();
+  if (r.error && !noSuchFunction(r.error)) return { error: r.error };
+  if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
+  const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
+  if (error) return { error };
+  const by = await profilesById((incoming || []).map(c => c.requester));
+  return { received: (incoming || []).filter(c => by[c.requester]).map(c => Object.assign({}, by[c.requester], { connection_id: c.id, message: null })), requests: null };
+}
+// Ask to connect from the directory: an app dialog with an optional message (up to 200 characters). Resolves the
+// connect_request answer, or null if cancelled.
+async function connectDialog(r, requests) {
+  let got = null;
+  const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
+  const left = requestsLeftText(requests);
+  const limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
+    body: [field('dir.message_label', msg, 'dir.message_hint'), left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine],
+    submit: async () => {
+      limitLine.hidden = true;
+      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
+      if (error && error.code === 'FS429') { track('request_limit_hit'); limitLine.textContent = limitText(limitUntil(error)); limitLine.hidden = false; return null; }
+      if (error && error.code === '22023') return 'dir.message_too_long';
+      if (error) { console.error(error); return 'common.error'; }
+      got = data || {}; return true;
+    } });
+  return ok ? got : null;
+}
 // Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
 // business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
 // never, undefined if the database doesn't say yet). The one loader for the Groups table and Add to a group.
@@ -2619,27 +2681,27 @@ async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
   // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
-  const eventsAsk = invitableEvents(), boardsAsk = boardsIModerate();
-  // Small, always-short lists first: requests waiting for you and introductions.
-  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
-    sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
-    sb.rpc('intros_for_me')]);
-  if (error) return fail(error);
-  const reqBy = await profilesById((incoming || []).map(c => c.requester));
+  const eventsAsk = kindArg === 'everyone' ? null : invitableEvents(), boardsAsk = kindArg === 'everyone' ? null : boardsIModerate();
+  // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
+  const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
+  if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = (incoming || []).map(c => {
-    const p = reqBy[c.requester]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
-      h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-        const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
-        if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } }));
-  }).filter(Boolean);
+  const reqList = reqs.received.filter(p => p && p.handle).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
+    p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+      const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', p.connection_id);
+      if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
-      if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+      if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+  const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
+    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
+  // the requests came back after the member left the directory: draw nothing
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? directoryView(waiting, reqs.requests) : undefined;
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -2664,7 +2726,7 @@ async function contactsView(kindArg) {
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
             const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-            if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
+            if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
         h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
           if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
@@ -2733,12 +2795,110 @@ async function contactsView(kindArg) {
     }
   });
   page(h('section', { class: 'card pinned contacts7c' },
-    ...contactsHead(''),
-    reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
-    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
+    ...contactsHead(''), peopleScope(''),
+    ...waiting,
     table, others));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
+}
+
+// People's switch (ticket 15): My contacts, or Everyone findable (the directory, #/contacts/everyone)
+function peopleScope(current) {
+  return h('nav', { class: 'seg small peoplescope', 'aria-label': t('dir.scope') }, [['', 'dir.mine'], ['everyone', 'dir.everyone']].map(([key, label]) =>
+    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-scope': key || 'mine', 'aria-current': current === key ? 'page' : null },
+      h('span', { i18n: label }))));
+}
+// Everyone findable: every member who chose to be listed (directory_table), never anyone else, and only what their card
+// shows: never an email. Browse without typing, search, filter by role and city, in pages. Each row offers Connect
+// (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
+// there are no bulk actions (no business groups or invites); search never falls back to the old member search.
+const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
+function directoryView(waiting, requests0) {
+  let table = null, requests = requests0, filtersSeen = null;
+  const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
+  const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
+  showLeft();
+  // An answer that lands after the member has left the directory draws nothing and opens nothing; a failure is still
+  // said, as a line that goes by itself
+  const here = () => table.isConnected;
+  const failedAway = error => flash(error && error.code === 'FS429' ? limitText(limitUntil(error)) : t('common.error'), 'bad');
+  const connect = async r => {
+    const got = await connectDialog(r, requests);
+    if (!got) return;
+    track('connect_request', 'directory');
+    if (!here()) return;
+    if (got.requests) showLeft(got.requests);
+    flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
+    table.reload();
+  };
+  // They asked you: connect_request accepts their request (a directory row carries no connection id)
+  const accept = async (r, btn) => {
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: null, p_source: 'directory' });
+    btn.disabled = false;
+    if (error) return here() ? connectFailed(error) : failedAway(error);
+    track('connect_accept', 'directory');
+    if (!here()) return;
+    if (data && data.requests) showLeft(data.requests);
+    table.reload();
+  };
+  const save = async (r, btn) => {
+    btn.disabled = true;
+    const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
+    btn.disabled = false;
+    if (error) return here() ? fail(error) : failedAway(error);
+    track('contact_save', 'directory');
+    if (!here()) return;
+    flash(t('member.saved_now'), 'ok'); table.reload();
+  };
+  const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
+  const actions = r => {
+    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate', 'data-state': st, i18n: key });
+    const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
+    if (st === 'connected') return [pill('member.connected')];
+    if (st === 'request_sent') return [pill('contacts.requested')];
+    if (st === 'request_received') return [pill('ct.request_received'), btn('accept', 'contacts.accept', accept)];
+    if (st === 'saved') return [pill('member.saved'), btn('connect', 'contacts.connect', connect)];
+    return [btn('connect', 'contacts.connect', connect), btn('save', 'member.save', save, true)];
+  };
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r),
+    h('span', { class: 'ct-who' },
+      h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '@' + r.handle })),
+      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+  table = dataTable({
+    id: 'directory', user: me.id,
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...DIR_STATES.map(k => ({ key: k, label: t('dir.chip_' + k) }))],
+    filters: [
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) }],
+    searchLabel: t('dir.search_ph'),
+    // never an email column: the directory shows only what a card shows
+    columns: [
+      { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+      { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+      { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: r => r.name,
+    actions: r => actions(r),
+    phone: r => h('span', { class: 'ct-side' }, h('span', { class: 'hint', text: r.city || '' })),
+    empty: s => t(s.q || Object.keys(s.filters || {}).length || s.status !== 'all' ? 'dir.none_match' : 'dir.empty'),
+    fetch: async s => {
+      const seen = JSON.stringify([s.status, s.filters]);
+      if (filtersSeen !== null && seen !== filtersSeen) track('directory_filter');   // never which value, never the search
+      filtersSeen = seen;
+      const filters = Object.assign({}, s.filters, DIR_STATES.includes(s.status) ? { state: s.status } : {});
+      const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      return error || !data ? null : data;
+    },
+    // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
+    // that lands after the member has left must leave the page they're on alone
+    onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
+  });
+  const head = contactsHead('');
+  head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
+  track('directory_open');
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
@@ -3750,7 +3910,8 @@ function bizcLinkText(l) {
   if (l.type === 'follower') return t('bizc.link_follower');
   if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
   // who added them and when: it stays after they're taken out of the group, and after the adder leaves
-  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '');
+  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
+    + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
   return null;
 }
@@ -3984,7 +4145,9 @@ async function businessContactsView(b, role) {
     }
   });
   page(backLink(at + '/manage', b.name), h('section', { class: 'card pinned wide bizcontacts' },
-    h('div', { class: 'pagehead' }, title),
+    h('div', { class: 'pagehead' }, title,
+      // Add people (ticket 21): admins only, one person or a CSV file (bizimport.js)
+      role === 'admin' ? addPeopleButton(b, { flash, reload: () => table.reload(), returnTo: () => title }) : null),
     h('p', { class: 'hint', text: t('bizc.intro', { name: b.name }) }),
     table));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
@@ -4165,7 +4328,7 @@ function businessInboxView(b) {
 function adminNav(cur) {
   const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
   return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
-    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
+    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
     b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
 }
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
@@ -4208,6 +4371,65 @@ async function adminBlockedView() {
     empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
   page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
     h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
+}
+
+// Admin → Directory requests (ticket 20): members who hit the daily request limit on several days in a week, or whose
+// last requests were mostly ignored or declined. admin_request_flags() (contract: the header of
+// supabase/migrations/directory_no_spam.sql) answers the whole list and the rules at once; chips, search, sort and
+// paging are done here. Counts only: never a message anyone wrote.
+const FLAG_KINDS = ['daily_limit', 'ignored_or_declined'];
+async function adminFlagsView() {
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  track('admin_request_flags');
+  const rules = h('p', { class: 'hint aflags-rules' });
+  const flagPills = m => h('span', { class: 'pills' }, (m.flags || []).filter(f => FLAG_KINDS.includes(f)).map(f => h('span', { class: 'pill small aflag', 'data-flag': f, text: t('aflags.flag_' + f) })));
+  const lastLine = m => { const l = m.last_requests || {};
+    return t('aflags.last_line', { considered: l.considered || 0, ignored: l.ignored || 0, declined: l.declined || 0, accepted: l.accepted || 0 }); };
+  const nameOf = m => m.name || [m.first_name, m.last_name].filter(Boolean).join(' ') || '@' + m.handle;
+  let all = null, refused = false;
+  const read = async () => {
+    let r = await sb.rpc('admin_request_flags');
+    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
+    return r;
+  };
+  const table = dataTable({
+    id: 'admin_flags', user: session && session.user.id,
+    statuses: [{ key: 'all', label: t('admin.all') }, ...FLAG_KINDS.map(k => ({ key: k, label: t('aflags.flag_' + k) }))],
+    searchLabel: t('aflags.search'), sort: { key: 'limit_days', dir: 'desc' },
+    columns: [
+      { key: 'name', label: t('admin.col_name'), sort: 'name', always: true, cell: m => h('span', { class: 'ct-who' }, h('strong', { text: nameOf(m) }),   // the row opens the panel, which links to their page
+        m.handle ? h('span', { class: 'sub hint', text: ' @' + m.handle }) : null) },
+      { key: 'flags', label: t('aflags.col_flags'), cell: flagPills },
+      { key: 'limit_days', label: t('aflags.col_limit_days'), sort: 'limit_days', dir: 'desc', cell: m => String(m.limit_days || 0) },
+      { key: 'sent_7d', label: t('aflags.col_sent'), sort: 'sent_7d', dir: 'desc', cell: m => String(m.sent_7d || 0) },
+      { key: 'last', label: t('aflags.col_last'), cell: m => h('span', { class: 'small', text: lastLine(m) }) }],
+    rowName: nameOf,
+    phone: m => h('div', {}, flagPills(m), h('p', { class: 'hint', text: t('aflags.phone_line', { days: m.limit_days || 0, sent: m.sent_7d || 0 }) }), h('p', { class: 'hint', text: lastLine(m) })),
+    panel: m => h('div', {}, flagPills(m), h('h2', { class: 'h2', text: nameOf(m) }),
+      tkv(t('aflags.col_limit_days'), String(m.limit_days || 0)), tkv(t('aflags.col_sent'), String(m.sent_7d || 0)), tkv(t('aflags.col_last'), lastLine(m)),
+      m.handle ? h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/m/' + encodeURIComponent(m.handle), i18n: 'aflags.open_card' })) : null),
+    fetch: async s => {
+      if (!all) {   // read once (each call is logged in the admin audit); chips, search and sort work on that
+        const { data, error } = await read();
+        if (error) { console.error(error); refused = error.code === '42501'; return null; }
+        all = data || {};
+        const r = all.rules || {};
+        rules.textContent = all.rules ? t('aflags.rules', { daily_limit: r.daily_limit ?? 20, limit_days: r.limit_days ?? 2, window_days: r.window_days ?? 7, last: r.last ?? 20, min: r.min ?? 6, ignored_after_days: r.ignored_after_days ?? 7 }) : '';
+      }
+      let list = Array.isArray(all.members) ? all.members.slice() : [];
+      const q = (s.q || '').toLowerCase();
+      if (q) list = list.filter(m => [nameOf(m), m.handle].join(' ').toLowerCase().includes(q));
+      const counts = { all: list.length }; FLAG_KINDS.forEach(k => { counts[k] = list.filter(m => (m.flags || []).includes(k)).length; });
+      if (s.status && s.status !== 'all') list = list.filter(m => (m.flags || []).includes(s.status));
+      const key = { name: m => nameOf(m).toLowerCase(), limit_days: m => m.limit_days || 0, sent_7d: m => m.sent_7d || 0 }[s.sort] || (m => nameOf(m).toLowerCase()), dir = s.dir === 'asc' ? 1 : -1;
+      list.sort((x, y) => { const a = key(x), b = key(y); return (a < b ? -1 : a > b ? 1 : 0) * dir || nameOf(x).localeCompare(nameOf(y)); });
+      return { counts, total: list.length, rows: list.slice(s.offset, s.offset + s.limit) };
+    },
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'aflags.load_failed' }),
+      refused ? null : h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { all = null; retry(); } })),
+    empty: s => t(s.q ? 'table.none_match' : 'aflags.none') });
+  page(h('section', { class: 'card pinned wide aflags' }, adminNav('aflags.heading'),
+    h('h1', { i18n: 'aflags.heading' }), h('p', { class: 'hint', i18n: 'aflags.intro' }), rules, table));
 }
 
 // Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay
@@ -4926,7 +5148,7 @@ async function render() {
   if (r === 'person' && arg) return personView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'flags' ? adminFlagsView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
   if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });
