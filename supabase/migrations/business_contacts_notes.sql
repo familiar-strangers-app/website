@@ -85,7 +85,8 @@
 --          "via_group": {"id": uuid, "name": text}|null},             -- by_name null once the adder's account is gone
 --         {"type": "not_on_app"}],
 --       "groups": [{"id": uuid, "name": text}] | null,               -- this business's groups they're in
---       "notes": 0,                  -- how many business notes; never their text
+--       "notes": 0,                  -- how many business notes; never their text. For someone not on the app this
+--                                    --   counts notes on every row this business has had for them (see below)
 --       "left": boolean,             -- they took themselves out of this business (no new notes, can't be added)
 --       "can_add": boolean           -- can go in this business's groups: false if left, if their switch is off and they
 --                                    --   don't follow, or if they're not on the app
@@ -103,6 +104,9 @@
 --   The person a note is about never reads it, even on the business's team: p_person = the caller is 42501 'not allowed'.
 --   [{"id": uuid, "noted_on": date, "body": text, "author_id": uuid|null, "author_name": text|null,
 --     "created_at": timestamptz, "can_delete": boolean}]   newest noted_on first
+--   For someone not on the app, the notes on every business_contacts row THIS business has had for the same person (the
+--   same offline_id, or the same email, lowercased, where there is one), so notes written before an admin took them off
+--   the list still show after a teammate adds them again. Never across businesses.
 --
 -- business_note_add(p_business uuid, p_person uuid, p_body text, p_noted_on date = null) returns jsonb
 --   Admins and team only (42501); never about yourself (p_person = the caller: 42501 'not allowed'). p_person must be on
@@ -169,6 +173,22 @@ alter table public.business_contacts enable row level security;
 alter table public.business_notes enable row level security;
 -- no policies and no grants: members and strangers can't read or write either table
 revoke all on table public.business_contacts, public.business_notes from public, anon, authenticated;
+
+-- 1b. Every row this business has had for the same person not on the app as row p_contact (itself included): the same
+--     offline_id, or the same email (lowercased) where there is one, so the adder deleting their own contact (offline_id
+--     going null) doesn't split them. Strictly inside the one business.
+create or replace function private.business_contact_same(p_business uuid, p_contact uuid) returns setof uuid
+language sql stable security definer set search_path to '' as $$
+  select d.id
+  from public.business_contacts c
+  join public.business_contacts d
+    on d.business_id = c.business_id and d.member_id is null
+   and (d.id = c.id
+        or (c.offline_id is not null and d.offline_id = c.offline_id)
+        or (c.email is not null and d.email is not null and lower(d.email) = lower(c.email)))
+  where c.id = p_contact and c.business_id = p_business and c.member_id is null;
+$$;
+revoke all on function private.business_contact_same(uuid, uuid) from public, anon, authenticated;
 
 -- 2. Everyone on a business's list, one line per link, as the signed-in caller may see it. Callers check staff first.
 --    person: the member's id; for someone not on the app, their stored row (live, else the latest removed one), else the
@@ -291,7 +311,9 @@ begin
     select x.*,
       (select count(*) from public.business_notes bn
        where bn.business_id = p_business
-         and (bn.member_id = x.id or bn.contact_id = x.id)) as notes
+         and (bn.member_id = x.id or bn.contact_id = x.id
+              or (x.kind = 'not_on_app' and x.contact_id is not null
+                  and bn.contact_id in (select private.business_contact_same(p_business, x.contact_id))))) as notes
     from filtered x
     where f_link is null
        or (f_link = 'follower' and x.follower) or (f_link = 'guest' and x.guest)
@@ -534,10 +556,12 @@ begin
   select coalesce(jsonb_agg(private.business_note_json(n) order by n.noted_on desc, n.created_at desc, n.id), '[]'::jsonb) into res
   from public.business_notes n
   where n.business_id = p_business
-    and (n.member_id = p_person or n.contact_id = p_person
-         -- a guest not on the app, asked for by the invite's contact id from before their first note
-         or n.contact_id in (select c.id from public.business_contacts c
-                             where c.business_id = p_business and c.member_id is null and c.offline_id = p_person));
+    and (n.member_id = p_person
+         -- someone not on the app: notes on every row this business has had for them, asked for by a row's id or (a
+         -- guest from before their first note) by the invite's contact id
+         or n.contact_id in (select private.business_contact_same(p_business, c.id) from public.business_contacts c
+                             where c.business_id = p_business and c.member_id is null
+                               and (c.id = p_person or c.offline_id = p_person)));
   return res;
 end $$;
 

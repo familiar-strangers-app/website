@@ -11,7 +11,7 @@
 -- invite gets a 'guest' row with their first note and stays after the inviter deletes their contact; a removed row never
 -- shows its copied email; the backfill of people already in business groups; group_add's return value; "left" and
 -- "can_add" on each row; no notes about someone who took themselves out.
--- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; scan text := '';
+-- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; note_ona uuid; bc_ona2 uuid; scan text := '';
   u_adm := gen_random_uuid(); u_tm := gen_random_uuid(); u_fol := gen_random_uuid(); u_fsw := gen_random_uuid(); u_con := gen_random_uuid();
   u_sw := gen_random_uuid(); u_an := gen_random_uuid(); u_mb := gen_random_uuid(); u_cx := gen_random_uuid(); u_oth := gen_random_uuid();
   u_dee := gen_random_uuid();
@@ -94,7 +94,7 @@
                         'public.group_add(uuid, uuid[])', 'public.leave_business_groups(uuid)']) f)
   then ok := ok + 1; else problems := problems || 'function grants (members should call, strangers not)'::text; end if;
   if not exists (select 1 from pg_proc p where p.pronamespace = 'private'::regnamespace
-                 and p.proname in ('business_contact_links', 'business_contacts_record', 'business_note_json')
+                 and p.proname in ('business_contact_links', 'business_contacts_record', 'business_note_json', 'business_contact_same')
                  and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))
   then ok := ok + 1; else problems := problems || 'private helpers callable by members or strangers'::text; end if;
 
@@ -414,12 +414,37 @@
   j := public.business_contacts_table(b1, 'ona');
   if cnt = 0 and j -> 'rows' -> 0 ->> 'email' = 'ona.zzbc@example.test' then ok := ok + 1;
   else problems := problems || format('Ona added (returned %s, expected 0: not on the app isn''t counted) %s', cnt, j -> 'rows'); end if;
+  note_ona := (public.business_note_add(b1, bc_ona, 'Ona note from Ada') ->> 'id')::uuid;
   j := public.business_contact_remove(b1, bc_ona);
   j := public.business_contacts_table(b1);
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'name' = 'Ona Zzbcqa';
   if rw ->> 'id' = bc_ona::text and rw -> 'email' = 'null'::jsonb and jsonb_path_query_array(rw -> 'links', '$[*].type') = '["guest","not_on_app"]'::jsonb
      and position('ona.zzbc' in j::text) = 0
   then ok := ok + 1; else problems := problems || ('removed, still a guest: ' || coalesce(rw::text, 'Ona missing')); end if;
+  reset role;
+
+  -- 13c. notes follow someone not on the app across rows: Ada noted Ona, removed her, and Tom adds her again (a new row).
+  --      The new row still shows Ada's note; b2 never sees it.
+  perform set_config('request.jwt.claims', cl_tm, true);
+  set local role authenticated;
+  perform public.group_add(g_b, array[o_ona]);
+  reset role;
+  select c.id into bc_ona2 from public.business_contacts c where c.business_id = b1 and c.offline_id = o_ona and c.removed_at is null;
+  perform set_config('request.jwt.claims', cl_adm, true);
+  set local role authenticated;
+  nt := public.business_notes_list(b1, bc_ona2);
+  j := public.business_contacts_table(b1, 'ona');
+  if bc_ona2 is not null and bc_ona2 <> bc_ona and jsonb_array_length(nt) = 1 and nt -> 0 ->> 'id' = note_ona::text
+     and (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = bc_ona2::text and (j -> 'rows' -> 0 ->> 'notes')::int = 1
+  then ok := ok + 1; else problems := problems || ('Ona''s note lost after she was removed and added again: ' || coalesce(nt::text, 'no list') || ' ' || coalesce((j -> 'rows')::text, '')); end if;
+  perform set_config('request.jwt.claims', cl_oth, true);
+  if jsonb_array_length(public.business_notes_list(b2, bc_ona2)) = 0 and jsonb_array_length(public.business_notes_list(b2, o_ona)) = 0
+     and position('Ona' in public.business_contacts_table(b2)::text) = 0
+  then ok := ok + 1; else problems := problems || 'another business sees Ona or the note about her'::text; end if;
+  begin perform public.business_notes_list(b1, bc_ona2); problems := problems || 'another business''s admin read Ona''s notes'::text;
+  exception when insufficient_privilege then ok := ok + 1; end;
+  perform set_config('request.jwt.claims', cl_adm, true);
+  perform public.business_contact_remove(b1, bc_ona2);   -- back as before: Ona only a guest
   reset role;
 
   -- 13b. the person a note is about never reads it, even on the business's team; a business's contacts are other people.
