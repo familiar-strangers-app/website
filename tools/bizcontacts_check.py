@@ -11,6 +11,8 @@
 #    removal says so and Try again doesn't redo who's already off; nothing on the list can be edited
 #  - someone outside the team (or refused by the database) goes to the public page; a failed load says so with Try
 #    again, never an empty list; the empty state only after a load that worked
+#  - ticket 19: "Stopped emails" on the row, its chip and filter; Invite only where it would work; how many will be
+#    skipped said before sending and after; never a holiday
 # FS_TEST_PORT=<port> python3 tools/bizcontacts_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright

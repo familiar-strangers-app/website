@@ -12,6 +12,8 @@
 #  - Invite to an event only for members with an event to invite to (kept when that couldn't be checked)
 #  - the table doesn't wait for those two lookups: the actions join the bar when they answer
 #  - Escape or Cancel while a new group is saving does nothing: the group is made and the people go in
+#  - ticket 17: invites say how many were invited, already invited and skipped, one line per reason, never who; someone
+#    you've only saved still goes in a personal group, and a business group's refusal says the rule
 # FS_TEST_PORT=<port> python3 tools/groupactions_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
