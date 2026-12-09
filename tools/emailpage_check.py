@@ -46,6 +46,20 @@ with sync_playwright() as p:
     check('stop: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
+    # batch 3 (ticket 19): the one-click stop still stops, and a blip on the way doesn't stop it stopping (it retries)
+    ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'sender': 'Northside Records', 'kind': 'invites'}}, rpc_fail=1)
+    pg.wait_for_timeout(1500)
+    check('stop: a failed first try is tried again, and stops', rpcs(pg, 'email_stop') == [{'p_token': TOK}, {'p_token': TOK}]
+          and "You won’t get invites from Northside Records." in pg.locator('main').inner_text(), pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+    # someone not on the app: one click stops that sender (or every email); nothing to undo or choose, no holiday
+    ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'guest': True, 'all': False, 'sender': 'Northside Records', 'kind': 'invites'}})
+    txt = pg.locator('main').inner_text()
+    check('guest stop: one click stops, and says so', rpcs(pg, 'email_stop') == [{'p_token': TOK}] and 'Northside Records' in txt and 'Done' in txt, txt)
+    check('guest stop: the stop only (no holiday, no switching back from here)', 'holiday' not in txt.lower() and pg.get_by_role('button').count() == 0, txt)
+    check('guest stop: fits the screen', not wide(pg))
+    errs.extend(pe); ctx.close()
+
     # 2. the choices for that sender, signed out
     choices = {'ok': True, 'sender_kind': 'business', 'follows': True, 'sender': 'Northside Records', 'email': 't••@example.com',
                'invites': True, 'news': False, 'all': True}

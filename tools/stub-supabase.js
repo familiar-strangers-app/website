@@ -375,7 +375,21 @@ const derived = {
     L.filter(l => l.kind === a.p_kind && l.target === a.p_target && l.pinned_at && (a.p_on || l.conversation_id === a.p_conversation)).forEach(l => { l.pinned_at = null; });
     if (a.p_on) L.filter(l => l.conversation_id === a.p_conversation && l.kind === a.p_kind && l.target === a.p_target).forEach(l => { l.pinned_at = new Date().toISOString(); });
     return null;
-  }
+  },
+  // Batch 3, tickets 18 and 19 (Settings: businesses that have you; holiday and stop; what you missed). S.bizLinks is
+  // what my_business_links() returns; the calls Settings makes change it the way the database would. S.notes is the
+  // notes list: 'holiday_over' ones only with p_all, as my_notifications, my_notification_count and notifications_seen.
+  my_business_links() { return S.bizLinks || []; },
+  leave_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business);
+    if (l) Object.assign(l, { left: true, can_remove: false, links: (l.links || []).filter(k => k.type !== 'added') }); return null; },
+  allow_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
+  set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
+  set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l) { l.stopped = !a.p_on; if (a.p_on) l.holiday_until = null; } return null; },   // back on also clears snoozes (email_turn_on)
+  my_notifications(a) { return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
+  my_notification_count(a) { return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
+  notifications_seen(a) { (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
 export function createClient() {
   return {

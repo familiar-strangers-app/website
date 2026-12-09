@@ -651,12 +651,23 @@ export async function boardLibraryView() {
 // ---------- in-app notes ----------
 export async function notesView() {
   loading();
-  const { data, error } = await rpc('my_notifications', { lim: 60 });
+  // p_all: 'holiday_over' notes too (batch 3). A database from before them doesn't know p_all: ask as before.
+  let { data, error } = await rpc('my_notifications', { lim: 60, p_all: true });
+  const all = !error;
+  if (error) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
   if (error) return ctx.fail(error);
   const items = data || [];
-  const link = n => n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
+  const link = n => n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
+    : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
     const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
+    if (n.kind === 'holiday_over') {   // what you missed: say only the kinds that happened
+      const d = n.detail || {}, parts = [];
+      if (d.events > 0) parts.push(t('bizlinks.n_events', { count: d.events }));
+      if (d.promos > 0) parts.push(t('bizlinks.n_promos', { count: d.promos }));
+      return parts.length === 2 ? t('bizlinks.missed_two', { business: v.business, a: parts[0], b: parts[1] })
+        : parts.length ? t('bizlinks.missed_one', { business: v.business, a: parts[0] }) : t('bizlinks.missed_none', { business: v.business });
+    }
     if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
@@ -665,7 +676,7 @@ export async function notesView() {
     items.length ? h('ul', { class: 'plain notelist' }, items.map(n => h('li', { class: 'contact' + (n.seen ? '' : ' unseen') },
       h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
       : h('p', { class: 'typed', i18n: 'notes_page.none' })));
-  if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen'); ctx.noteCount(0); }
+  if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
 }
 
 // ---------- admin: member roles (internal, Tim only) ----------

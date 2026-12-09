@@ -1169,3 +1169,7 @@ a.pill.grouppill{text-decoration:none;color:inherit}a.pill.grouppill:hover{borde
 .web .ln.offline{stroke-dasharray:4 3}
 .web .ln.saved{stroke:#999}
 .key.k-connected{background:var(--ink)}.key.k-on_app{background:#fff}.key.k-not_on_app{background:#fff;border-style:dashed}.key.k-city{background:#fff;border-radius:1px}
+/* Settings: businesses that have you as a contact (batch 3, tickets 18 and 19) */
+.bizlink .bl-acts{flex-basis:100%;display:flex;flex-wrap:wrap;gap:6px;margin-top:4px}
+.bizlink .sendertext a{color:inherit}
+.holidaydlg .radios{margin:6px 0 10px}

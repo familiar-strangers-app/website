@@ -1270,14 +1270,14 @@ async function contactTagsBlock(p, bare) {
 // Settings → Who you hear from (design chat's email row). By kind, snooze everything, then by sender
 // (each opens the sender sheet), then "All Familiar Strangers emails". In the app nothing needs a confirm email.
 const SNOOZE_MONTHS = [1, 3, 6];
-const monthsAhead = n => { const d = new Date(); d.setMonth(d.getMonth() + n); return d; };
-// Pick 1, 3 or 6 months or a date. Returns { el, value() } where value() is a Date or null.
-function snoozePicker(onPick) {
+// Pick 1, 3 or 6 months or a date (a holiday from one sender: 2 weeks, 1 month or 3 months, ticket 19).
+// Returns { el, value() } where value() is a Date or null.
+function snoozePicker(onPick, lengths) {
   let chosen = null;
   const dateIn = h('input', { type: 'date', hidden: true, min: isoDay(new Date(Date.now() + 864e5)), 'aria-label': t('hear.pick_date'),
     onchange: () => { if (dateIn.value) { chosen = new Date(dateIn.value + 'T09:00:00'); onPick(chosen); } } });
-  const btns = SNOOZE_MONTHS.map(n => h('button', { type: 'button', class: 'segbtn', text: t(n === 1 ? 'hear.months_one' : 'hear.months', { count: n }),
-    onclick: e => { mark(e.target); dateIn.hidden = true; chosen = monthsAhead(n); onPick(chosen); } }));
+  const btns = (lengths || SNOOZE_MONTHS.map(n => ['months', n])).map(len => h('button', { type: 'button', class: 'segbtn', text: holidayLabel(len),
+    onclick: e => { mark(e.target); dateIn.hidden = true; chosen = holidayEnd(len); onPick(chosen); } }));
   const other = h('button', { type: 'button', class: 'segbtn', i18n: 'hear.pick_date', onclick: e => { mark(e.target); dateIn.hidden = false; dateIn.focus(); } });
   const mark = b => [...btns, other].forEach(x => x.classList.toggle('on', x === b));
   return { el: h('div', { class: 'snoozepick' }, h('div', { class: 'seg segwrap' }, ...btns, other), dateIn), value: () => chosen };
@@ -1371,7 +1371,7 @@ function senderSheet(s, done) {
   drawBiz();
   const backOn = h('p', { class: 'hint', role: 'status' });
   let endSnooze = false;
-  const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); });
+  const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); }, HOLIDAY_LENGTHS);
   const note = h('p', { class: 'error', role: 'alert' });
   const save = h('button', { type: 'button', class: 'btn', i18n: 'common.save', onclick: async () => {
     save.disabled = true;
@@ -1404,6 +1404,11 @@ function senderSheet(s, done) {
       h('div', { class: 'sheethead' }, senderPic(s), h('div', {}, h('h2', { id: 'sheet-title', class: 'first', text: s.name }),
         h('p', { class: 'hint', text: [s.follows ? t('hear.you_follow') : senderHow(s), s.since ? t('hear.linked_since', { date: monthYear(s.since) }) : ''].filter(Boolean).join(' · ') })),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: close }, icon('x', 18))),
+      // a holiday from them first (the per-sender snooze, ticket 19), then the switches that stop kinds of email
+      h('h3', { class: 'label', text: t('bizlinks.holiday_title', { name: s.name }) }),
+      s.snoozed_until ? h('p', { class: 'hint' }, t('bizlinks.on_holiday', { date: dayOf(s.snoozed_until) }) + ' ',
+        h('button', { type: 'button', class: 'link', i18n: 'bizlinks.end_holiday', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('bizlinks.holiday_ends'); } })) : null,
+      pick.el, backOn,
       invRow, newsRow, extra.map(x => x[1]),
       h('h3', { class: 'label', id: 'promos-h', text: isBiz ? t('hear.promos') : t('hear.promos_from', { name: s.name }) }),
       h('p', { class: 'hint', i18n: 'hear.promos_in_issue' }),
@@ -1414,10 +1419,7 @@ function senderSheet(s, done) {
           p.muted ? h('span', { class: 'pill', i18n: 'hear.muted' }) : p.follows ? h('span', { class: 'hint', i18n: 'hear.following' }) : null))))] : null,
       !isBiz && (w.businesses || []).length ? [h('h3', { class: 'label', i18n: 'hear.their_businesses' }), bizList,
         h('p', { class: 'hint', text: t('hear.separate', { name: s.name }) })] : null,
-      h('h3', { class: 'label', i18n: 'hear.snooze_them' }),
-      s.snoozed_until ? h('p', { class: 'hint' }, t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) + ' ',
-        h('button', { type: 'button', class: 'link', i18n: 'hear.end_snooze', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('hear.snooze_ends'); } })) : null,
-      pick.el, backOn, note,
+      note,
       h('div', { class: 'btns spread' }, unfollow, save)));
   document.body.append(dlg); document.body.classList.add('modal-open');
   inv.focus();
@@ -1497,7 +1499,7 @@ async function hearFromBlock() {
     const senders = mergeSenders(d.senders || [], wf);
     const list = h('ul', { class: 'plain senders' });
     const drawList = f => list.replaceChildren(...senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
-      const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
+      const snz = s.snoozed_until ? t('bizlinks.on_holiday', { date: dayOf(s.snoozed_until) }) : null;
       const allOff = !s.invites && (s.news == null || !s.news);
       return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, draw) },
         senderPic(s),
@@ -1527,14 +1529,100 @@ async function hearFromBlock() {
   return box;
 }
 
-// Settings: groups other businesses can put you in
+// Settings: businesses that have you as a contact (ticket 18), and how. Never a group's name. Each row can take a
+// holiday from the business or stop its emails (the holiday offered first, ticket 19), end either, "Remove me" where
+// someone else added you, or let it add you again after you took yourself out. The switch governs new additions.
+const HOLIDAY_LENGTHS = [['weeks', 2], ['months', 1], ['months', 3]];
+const holidayEnd = ([unit, n]) => { const d = new Date(); if (unit === 'weeks') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + n); return d; };
+const holidayLabel = ([unit, n]) => t(unit === 'weeks' ? 'bizlinks.weeks' : n === 1 ? 'hear.months_one' : 'hear.months', { count: n });
+function bizLinkLines(b) {
+  return (b.links || []).map(l => l.type === 'follower' ? t('bizlinks.follower')
+    : l.type === 'guest' ? t('bizlinks.guest', { count: l.events || 0 })
+    : l.type === 'added' ? (l.by_name ? t('bizlinks.added_by', { name: l.by_name, date: dayOf(l.at) }) : t('bizlinks.added_by_left'))
+    : null).filter(Boolean);
+}
+// Holiday first, then a full stop: lengths to pick (2 weeks picked), Start holiday; below, Stop emails
+async function holidayOrStop(b, redraw) {
+  const name = 'hol-' + b.business_id;
+  const radios = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('bizlinks.how_long') }, HOLIDAY_LENGTHS.map((len, i) =>
+    h('label', { class: 'radiorow' }, h('input', { type: 'radio', name, value: String(i), checked: i === 0 }), h('span', { text: holidayLabel(len) }))));
+  let stopped = false;
+  const stopNote = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+  const stop = h('button', { type: 'button', class: 'btn small ghost danger stopemails', text: t('bizlinks.stop', { name: b.name }), onclick: async e => {
+    const dlg = e.target.closest('dialog');
+    stop.disabled = true; stopNote.hidden = true;
+    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'invites', p_on: false });
+    stop.disabled = false;
+    if (error) { console.error(error); stopNote.textContent = t('common.error'); stopNote.hidden = false; return; }
+    stopped = true; track('business_stop'); dlg.close();
+  } });
+  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg', ok: t('bizlinks.holiday_start'),
+    body: h('div', {}, h('p', { class: 'hint', i18n: 'bizlinks.holiday_body' }), radios,
+      h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote),
+    submit: async () => {
+      const i = Number((radios.querySelector('input:checked') || {}).value || 0);
+      const { error } = await sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'all', p_state: 'snoozed', p_until: holidayEnd(HOLIDAY_LENGTHS[i]).toISOString() });
+      if (error) { console.error(error); return 'common.error'; }
+      track('holiday_set', HOLIDAY_LENGTHS[i].join('_'));
+      return true;
+    } });
+  if (ok || stopped) { flash(t('common.saved')); await redraw(b.business_id, ok ? 'endholiday' : 'hearagain'); }
+}
+function bizLinkRow(b, draw) {
+  const id = b.business_id;
+  const act = (cls, label, run) => h('button', { type: 'button', class: 'btn small ghost ' + cls, text: label, onclick: async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    const ok = await run();
+    if (btn.isConnected) btn.disabled = false;
+    if (ok) flash(t('common.saved'));
+  } });
+  const onHoliday = !b.stopped && b.holiday_until && new Date(b.holiday_until) > new Date();
+  const status = b.left ? h('span', { class: 'pill', i18n: 'bizlinks.left' }) : b.stopped ? h('span', { class: 'pill', i18n: 'bizlinks.stopped' })
+    : onHoliday ? h('span', { class: 'pill', text: t('bizlinks.on_holiday', { date: dayOf(b.holiday_until) }) }) : null;
+  const acts = [];
+  if (b.stopped) acts.push(act('hearagain', t('bizlinks.hear_again'), async () => {
+    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: id, p_kind: 'invites', p_on: true });
+    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }));
+  else if (onHoliday) acts.push(act('endholiday', t('bizlinks.end_holiday'), async () => {
+    // a holiday is a snooze on everything from them (the sender sheet's) or on their invites: end both
+    const res = await Promise.all(['all', 'invites'].map(k => sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: id, p_kind: k, p_state: null })));
+    const bad = res.find(r => r.error); if (bad) { fail(bad.error); return false; }
+    track('holiday_end'); await draw(id, 'holidaybtn'); return true; }));
+  // took yourself out: its invites already skip you, so no holiday or stop to offer
+  else if (!b.left) acts.push(h('button', { type: 'button', class: 'btn small ghost holidaybtn', i18n: 'bizlinks.holiday_or_stop', onclick: () => holidayOrStop(b, draw) }));
+  if (b.can_remove) acts.push(h('button', { type: 'button', class: 'btn small ghost danger removeme', i18n: 'bizlinks.remove_me', onclick: async () => {
+    const ok = await appDialog({ title: t('bizlinks.remove_title', { name: b.name }), body: h('p', { i18n: 'bizlinks.remove_body' }),
+      ok: t('bizlinks.remove_me'), danger: true, cls: 'removemedlg',
+      submit: async () => {
+        const { error } = await sb.rpc('leave_business_groups', { p_business: id });
+        if (error) { console.error(error); return 'common.error'; }
+        return true;
+      } });
+    if (!ok) return;
+    track('business_remove_me'); flash(t('common.saved'));
+    await draw(id, 'letback');
+  } }));
+  if (b.left) acts.push(act('letback', t('settings.let_back'), async () => {
+    const { error } = await sb.rpc('allow_business_groups', { p_business: id });
+    if (error) { fail(error); return false; } track('business_let_back'); await draw(id, 'holidaybtn'); return true; }));
+  const lines = bizLinkLines(b);
+  return h('li', { class: 'senderrow static bizlink', 'data-biz': id }, logoBox(b.logo_path, b.name),
+    h('span', { class: 'sendertext' }, b.handle ? h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })) : h('strong', { text: b.name }), ' ', status,
+      lines.length ? h('span', { class: 'hint howlinked', text: lines.join(' · ') }) : null,
+      h('span', { class: 'bl-acts' }, acts)));
+}
 async function groupSettingsBlock() {
-  const [{ data: pp }, { data: inGroups }, { data: outs }] = await Promise.all([
-    sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle(),
-    sb.rpc('businesses_grouping_me'),
-    sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
-  const outIds = (outs || []).map(o => o.business_id);
-  const { data: outBiz } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
+  const { data: pp } = await sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle();
+  const list = h('div', { class: 'bizlinks' });
+  // draws the list; afterwards focus goes to the named control on that business's row, if it's there
+  const draw = async (focusBiz, focusCls) => {
+    const { data, error } = await sb.rpc('my_business_links');
+    if (error || !Array.isArray(data)) { list.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
+    list.replaceChildren(data.length ? h('ul', { class: 'plain senders' }, data.map(b => bizLinkRow(b, draw))) : h('p', { class: 'hint', i18n: 'bizlinks.none' }));
+    const el = focusBiz && list.querySelector(`li[data-biz="${focusBiz}"] .${focusCls}`);
+    if (el) el.focus();
+  };
+  await draw();
   const box = h('input', { type: 'checkbox', checked: !pp || pp.business_groups !== false });
   box.onchange = async () => {
     box.disabled = true;
@@ -1545,32 +1633,10 @@ async function groupSettingsBlock() {
     track('setting_business_groups_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
   };
   return h('div', { class: 'groupsettings' },
+    h('p', { class: 'hint', i18n: 'bizlinks.intro' }),
     h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_groups' })),
     h('p', { class: 'hint', i18n: 'settings.business_groups_hint' }),
-    (inGroups || []).length ? [h('h3', { class: 'label', i18n: 'settings.in_groups_of' }),
-      h('ul', { class: 'plain' }, inGroups.map(b => h('li', { class: 'person' }, h('a', { href: '#/b/' + b.handle, text: b.name }),
-        b.follows ? h('span', { class: 'chip', i18n: 'groups.you_follow' }) : null,
-        // leave_business_groups takes you out of its groups and off its Business contacts list; afterwards focus goes to
-        // the same business's Let back in, which the redrawn Settings shows
-        h('button', { type: 'button', class: 'btn small ghost takemeout', i18n: 'settings.take_me_out', onclick: async () => {
-          const ok = await appDialog({ title: t('settings.take_me_out_confirm', { name: b.name }), body: h('p', { i18n: 'settings.take_me_out_body' }),
-            ok: t('settings.take_me_out'), danger: true, cls: 'takemeoutdlg',
-            submit: async () => {
-              const { error } = await sb.rpc('leave_business_groups', { p_business: b.id });
-              if (error) { console.error(error); return 'common.error'; }
-              return true;
-            } });
-          if (!ok) return;
-          track('groups_leave');
-          await settingsView();
-          const back = document.querySelector(`.groupsettings .letback[data-biz="${b.id}"]`);
-          if (back) back.focus();
-        } }))))] : null,
-    (outBiz || []).length ? [h('h3', { class: 'label', i18n: 'settings.taken_out_of' }),
-      h('ul', { class: 'plain' }, outBiz.map(b => h('li', { class: 'person' }, h('span', { text: b.name }),
-        h('button', { type: 'button', class: 'btn small ghost letback', 'data-biz': b.id, i18n: 'settings.let_back', onclick: async () => {
-          const { error } = await sb.rpc('allow_business_groups', { p_business: b.id });
-          if (error) return fail(error); settingsView(); } }))))] : null);
+    list);
 }
 
 // ---------- search ----------
@@ -4751,7 +4817,7 @@ async function settingsView() {
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
       h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'settings.groups' }), await groupSettingsBlock(),
+      h('h2', { i18n: 'bizlinks.heading' }), await groupSettingsBlock(),
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
@@ -4825,7 +4891,7 @@ let noteCheckedAt = 0;
 async function refreshNoteCount() {
   if (Date.now() - noteCheckedAt < 30000) return;
   noteCheckedAt = Date.now();
-  const { data, error } = await sb.rpc('my_notification_count');
+  const { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
   if (error || data === unseenNotes) return;
   setNoteCount(data || 0);
 }

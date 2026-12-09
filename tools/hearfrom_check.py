@@ -55,7 +55,7 @@ with sync_playwright() as p:
     check('kinds show their state', hf.locator('label.switchrow', has_text='Event invites').locator('input').is_checked()
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())
     check('sender rows say what and how', 'Invites, announcements · promos · you follow them' in txt and 'Muted' in txt and 'Invites off · promos · you came to their event' in txt
-          and 'Snoozed till' in txt and 'a contact' in txt, txt)
+          and 'On holiday until' in txt and 'a contact' in txt, txt)
     check('sign-in emails always come through', 'Sign-in emails always come through' in txt)
     pg.screenshot(path=f'/tmp/k/hearfrom_{W}.png', full_page=True)
     hf.locator('label.switchrow', has_text='Announcements').first.click(); pg.wait_for_timeout(400)
@@ -72,8 +72,11 @@ with sync_playwright() as p:
     hf.locator('.senderrow', has_text=biz['name']).click(); pg.wait_for_timeout(300)
     sheet = pg.locator('.modal .sheet')
     stxt = sheet.text_content() if sheet.count() else ''
-    check('sheet opens with switches, snooze and stop following', sheet.count() == 1 and 'You follow them · linked since' in stxt and 'Snooze them' in stxt
+    check('sheet opens with switches, holiday and stop following', sheet.count() == 1 and 'You follow them · linked since' in stxt and 'Take a holiday from DISCO' in stxt
           and sheet.locator('label.switchrow').count() == 4 and 'Job opportunities' in stxt and sheet.get_by_role('button', name='Stop following').count() == 1, stxt)
+    # batch 3 (ticket 19): the snooze is a holiday, offered first (before the switches that stop kinds of email), 2 weeks to 3 months
+    check('sheet: the holiday comes first, 2 weeks, 1 month, 3 months', stxt.index('Take a holiday from DISCO') < stxt.index('Event invites')
+          and [x.strip() for x in sheet.locator('.snoozepick .segbtn').all_text_contents()] == ['2 weeks', '1 month', '3 months', 'Pick a date…'], stxt)
     sheet.get_by_role('button', name='1 month').click(); pg.wait_for_timeout(200)
     check('back on date, still following', 'You’ll keep following them in the app.' in sheet.text_content())
     pg.screenshot(path=f'/tmp/k/hearsheet_{W}.png')
@@ -87,7 +90,8 @@ with sync_playwright() as p:
     pg.locator('.senderrow', has_text='Sam Kim').click(); pg.wait_for_timeout(300)
     sheet = pg.locator('.modal .sheet')
     check('a person has no news switch or stop following', sheet.locator('label.switchrow').count() == 1 and sheet.get_by_role('button', name='Stop following').count() == 0)
-    sheet.get_by_role('button', name='End snooze').click(); sheet.get_by_role('button', name='Save').click(); pg.wait_for_timeout(600)
+    check('a person on holiday: says until when', 'On holiday until' in sheet.text_content(), sheet.text_content())
+    sheet.get_by_role('button', name='End holiday').click(); sheet.get_by_role('button', name='Save').click(); pg.wait_for_timeout(600)
     check('end a sender snooze', rpcs(pg, 'set_hear_from')[-1] == {'p_sender_kind': 'person', 'p_sender_id': P2, 'p_kind': 'all', 'p_state': None})
     errs.extend(pe); ctx.close()
 
@@ -153,6 +157,33 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
 
     # (The old Following page is gone (7c): a business's switches, jobs and creative included, are on its page; yournetwork_check covers them.)
+
+    # What you missed (batch 3, ticket 19): Updates asks for every note (p_all), so the one 'holiday_over' note per ended
+    # holiday shows, once, with only the kinds that happened, linking to the business; the menu count includes it, and
+    # opening Updates marks it seen. Called without p_all the stub, like the database, leaves holiday notes out.
+    mn = copy.deepcopy(m)
+    hol = lambda i, name, handle, ev, pr: {'id': i, 'kind': 'holiday_over', 'created_at': '2026-12-09T09:00:00+00:00', 'seen': False, 'business_id': 'b' + str(i),
+        'business': name, 'business_handle': handle, 'detail': {'events': ev, 'promos': pr, 'from': '2026-11-09T09:00:00Z', 'until': '2026-12-09T09:00:00Z'}}
+    mn['notes'] = [hol(1, 'Northside Records', 'northside', 3, 2), hol(2, 'Loop Sync', 'loopsync', 0, 1), hol(3, 'Halfmoon Records', 'halfmoon', 1, 0),
+                   {'id': 4, 'kind': 'board_invite', 'created_at': '2026-12-08T09:00:00+00:00', 'seen': True, 'board_id': 'bd1', 'board': 'Sync rights', 'actor': 'Ana Ruiz'}]
+    ctx, pg, pe = open_page(mn, '#/notes')
+    pg.wait_for_timeout(600)
+    items = pg.locator('.notelist li')
+    lines = [' '.join(x.split()) for x in items.all_text_contents()]
+    check('missed: Updates asks for holiday notes too', (rpcs(pg, 'my_notifications') or [{}])[0].get('p_all') is True, rpcs(pg, 'my_notifications'))
+    check('missed: each note shows once', items.count() == 4 and sum('Northside Records' in x for x in lines) == 1, lines)
+    check('missed: both kinds', any('Your holiday from Northside Records is over. While you were away: 3 events and 2 promos.' in x for x in lines), lines)
+    check('missed: zero of one kind left out, one says one', any('Your holiday from Loop Sync is over. While you were away: 1 promo.' in x for x in lines)
+          and any('Your holiday from Halfmoon Records is over. While you were away: 1 event.' in x for x in lines), lines)
+    check('missed: links to the business page', pg.locator('.notelist a[href="#/b/northside"]').count() == 1)
+    check('missed: marks them seen with p_all', rpcs(pg, 'notifications_seen') == [{'p_all': True}], rpcs(pg, 'notifications_seen'))
+    cnt = rpcs(pg, 'my_notification_count')
+    check('missed: the menu count includes them', cnt and all(x == {'p_all': True} for x in cnt), cnt)
+    pg.screenshot(path=f'/tmp/k/missed_{W}.png', full_page=True)
+    check('missed: fits the screen', not wide(pg))
+    pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/notes'"); pg.wait_for_timeout(900)
+    check('missed: once seen, nothing new', pg.locator('.notelist li.unseen').count() == 0 and pg.locator('.notelist li').count() == 4)
+    errs.extend(pe); ctx.close()
 
     # 3. Admin → Blocked addresses
     ctx, pg, pe = open_page(m, '#/admin/blocked')
