@@ -295,7 +295,9 @@ const derived = {
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
     if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
     const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
-    const list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    counts.stopped = rows.filter(r => r.stopped).length;   // directory_no_spam.sql: "Stopped emails", and its filter
+    let list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    if (typeof f.stopped === 'boolean') list = list.filter(r => !!r.stopped === f.stopped);
     const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
     const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || (x.name || '').localeCompare(y.name || ''); });   // blanks last
@@ -350,6 +352,25 @@ const derived = {
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
+  // Invites that say who was skipped (tickets 17 and 19; contract: the header of directory_no_spam.sql). A test gives
+  // the answer as S.rpc.invite_people_to_event / board_invite_people; otherwise the old functions' number (S.rpc.
+  // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
+  // functions missing (PGRST202), as in the moment between deploys.
+  invite_people_to_event(a) {
+    if (window.__oldInvites) return { __error: { code: 'PGRST202', message: 'Could not find the function public.invite_people_to_event' } };
+    const n = S.rpc.invite_to_event ?? 0;
+    return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0 } };
+  },
+  board_invite_people(a) {
+    if (window.__oldInvites) return { __error: { code: 'PGRST202', message: 'Could not find the function public.board_invite_people' } };
+    return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
+  },
+  // Who a promo to a group would reach: S.reach[groupId] when a test gives it, else everyone in the group
+  business_group_reach(a) {
+    const r = (S.reach || {})[a.p_group]; if (r) return r;
+    const n = (S.tables.group_members || []).filter(m => m.group_id === a.p_group).length;
+    return { members: n, reachable: n, skipped: { stopped: 0, unavailable: 0 } };
+  },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
   set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
   my_following_page(a) {
