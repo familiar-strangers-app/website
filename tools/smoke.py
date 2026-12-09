@@ -125,9 +125,9 @@ begin
       j := public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 50, 0);
       if j ?& array['counts', 'total', 'rows', 'facets'] and jsonb_typeof(j -> 'rows') = 'array' then ok := ok + 1; else bad := bad || ' | business contacts: wrong shape'; end if;
       -- the test note goes on the first row (of 50) that hasn't taken themselves out and has a name; none: skip it
-      select (r ->> 'id')::uuid into pid from jsonb_array_elements(j -> 'rows') r
-      where not coalesce((r ->> 'left')::boolean, false) and nullif(trim(r ->> 'name'), '') is not null
-      order by (r ->> 'kind') = 'member' desc limit 1;
+      select (x.v ->> 'id')::uuid into pid from jsonb_array_elements(j -> 'rows') x(v)
+      where not coalesce((x.v ->> 'left')::boolean, false) and nullif(trim(x.v ->> 'name'), '') is not null
+      order by (x.v ->> 'kind') = 'member' desc limit 1;
       j := public.business_contacts_table(b, null, '{{"link":"follower"}}', 'since', 'desc', 5, 0);
       if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | business contacts filter'; end if;
       if pid is null then ok := ok + 1; else
