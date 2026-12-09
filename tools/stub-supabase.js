@@ -298,6 +298,51 @@ const derived = {
     const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
     return { counts, total: list.length, rows: list.slice(off, off + lim), facets };
   },
+  // ---- Batch 3, tickets 20 and 21 (contract: the header of supabase/migrations/directory_no_spam.sql) ----
+  // Admin → Directory requests: only an admin with the code entered (am_i_admin, and S.adm not locked); the answer is
+  // S.requestFlags, or nobody flagged.
+  admin_request_flags() {
+    if (!S.rpc.am_i_admin || (S.adm && (S.adm.unlocked === false || S.adm.listed === false))) return { __error: { code: '42501', message: 'not allowed' } };
+    return S.requestFlags || { rules: { daily_limit: 20, limit_days: 2, window_days: 7, last: 20, min: 6, ignored_after_days: 7 }, members: [] };
+  },
+  // Adding people to Business contacts: admins of the business only. Emails in S.importSkip are "skipped" (blocked,
+  // stopped, or a member the rules refuse); window.__importCap = an ISO time refuses every call with FS430. A real run
+  // keeps its record in S.bizImports and puts the people added on S.bizContacts[business] as imported, not on the app.
+  business_contacts_import(a) {
+    const T = S.tables, uid = S.session && S.session.user.id, biz = a.p_business;
+    if (bizRole(biz, uid) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    if (!Array.isArray(a.p_rows)) return { __error: { code: '22023', message: 'rows' } };
+    if (a.p_rows.length > 1000) return { __error: { code: '22023', message: 'too many rows' } };
+    if (window.__importCap) return { __error: { code: 'FS430', message: 'daily import limit', details: window.__importCap } };
+    const list = (S.bizContacts = S.bizContacts || {})[biz] = S.bizContacts[biz] || [];
+    const onList = new Set(list.filter(r => r.email).map(r => r.email.toLowerCase())), skip = new Set((S.importSkip || []).map(x => x.toLowerCase())), seen = new Set();
+    const counts = { rows: a.p_rows.length, added: 0, already: 0, skipped: 0, invalid: 0 }, rows = [], adds = [];
+    a.p_rows.forEach((r, i) => {
+      const e = String((r && r.email) || '').trim(), le = e.toLowerCase(), n = String((r && r.name) || '').trim();
+      let v, reason = null;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { v = 'invalid'; reason = 'email'; } else if ([...n].length > 200) { v = 'invalid'; reason = 'name'; }
+      else if (seen.has(le) || onList.has(le)) v = 'already'; else if (skip.has(le)) v = 'skipped'; else { v = 'added'; adds.push({ name: n || e, email: e }); }
+      if (v !== 'invalid') seen.add(le);
+      counts[v]++; rows.push(Object.assign({ row: i + 1, verdict: v }, reason ? { reason } : {}));
+    });
+    if (a.p_dry_run !== false) return { import_id: null, dry_run: true, counts, rows };
+    const p = (T.profiles || []).find(x => x.id === uid), byName = p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null, at = new Date().toISOString();
+    const id = 'imp-' + Math.random().toString(36).slice(2), fileName = a.p_file_name == null ? null : a.p_file_name;
+    (S.bizImports = S.bizImports || []).push({ id, business_id: biz, created_at: at, by_id: uid, by_name: byName, source: fileName == null ? 'one' : 'file', file_name: fileName, counts });
+    adds.forEach(x => list.push({ id: 'bc-' + Math.random().toString(36).slice(2), kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: x.name, aka: null, roles: null, city: null,
+      avatar_path: null, business: null, business_handle: null, email: x.email, email_hidden: false, since: at, notes: 0, left: false, can_add: false, stopped: false, invitable: false,
+      links: [{ type: 'added', by_id: uid, by_name: byName, at, via_group: null, how: 'import', import: { id, file_name: fileName } }, { type: 'not_on_app' }] }));
+    return { import_id: id, dry_run: false, counts, rows };
+  },
+  business_contact_add(a) {
+    const r = derived.business_contacts_import({ p_business: a.p_business, p_rows: [{ name: a.p_name, email: a.p_email }], p_file_name: null, p_dry_run: false });
+    if (r.__error) return r;
+    return Object.assign({ import_id: r.import_id }, r.rows[0]);
+  },
+  business_imports_list(a) {
+    if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    return (S.bizImports || []).filter(x => x.business_id === a.p_business).slice().reverse().slice(0, 100).map(x => { const y = Object.assign({}, x); delete y.business_id; return y; });
+  },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },

@@ -1119,6 +1119,16 @@ dialog.biznotes .bizn-list{max-height:min(40vh,360px);overflow:auto;margin:8px 0
 .bizn-items li{padding:8px 0;border-top:1px solid rgba(17,17,17,.12)}.bizn-items li:first-child{border-top:0}
 .bizn-head{display:flex;justify-content:space-between;gap:8px;margin:0 0 2px}.bizn-body{white-space:pre-wrap;overflow-wrap:anywhere}
 dialog.biznotes input[type=date]{width:auto}
+/* Add people and spreadsheet import (ticket 21, bizimport.js) */
+.bimp .menu-pop{display:flex;flex-direction:column;padding:4px 0;min-width:230px}
+.bimp .menu-pop>button{text-align:left;background:none;border:0;padding:9px 14px;font:500 14px 'IBM Plex Mono','Hiragino Sans',monospace;color:var(--ink);cursor:pointer}
+.bimp .menu-pop>button:hover{background:#f4f4f4}
+.bimp-cols{display:flex;gap:12px;flex-wrap:wrap}.bimp-cols label.f{flex:1 1 180px}
+.bimp-sample ul,.bimp-invalid ul{margin:4px 0 8px;font-size:13px;overflow-wrap:anywhere}
+.bimp-invalid ul{max-height:min(30vh,240px);overflow:auto}
+.bimp-counts{margin:6px 0 10px}.bimp-counts li{padding:3px 0}
+.bimp-pastlist{max-height:min(50vh,420px);overflow:auto}.bimp-pastlist li{padding:8px 0;border-top:1px solid rgba(17,17,17,.12);overflow-wrap:anywhere}.bimp-pastlist li:first-child{border-top:0}
+.aflags-rules{max-width:70ch}
 .dt-table th.dt-sized{position:relative}
 .dt-resize{position:absolute;top:0;right:-3px;bottom:0;width:7px;cursor:col-resize;z-index:2}
 .dt-resize:hover{background:linear-gradient(to right,transparent 3px,var(--ink) 3px,var(--ink) 4px,transparent 4px)}
