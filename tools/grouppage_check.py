@@ -196,7 +196,7 @@ with sync_playwright() as p:
           and dlg(pg).locator('textarea').input_value() == "I'd like to invite you to:")
     dlg(pg).locator('textarea').fill("I'd like to invite you to: sync night")
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    inv = rpcs(pg, 'invite_to_event')
+    inv = rpcs(pg, 'invite_people_to_event')
     check('some of the group: invited by id, with the message', inv == [{'p_event': EV, 'p_group': None, 'p_ids': ['p1'], 'p_message': "I'd like to invite you to: sync night"}], inv)
     pg.locator('.dt[data-table="group"] input.dt-all').check() if not PHONE else [tick(pg, x) for x in ('p1', 'p2', O1, O2)]
     pg.wait_for_timeout(200)
@@ -204,9 +204,19 @@ with sync_playwright() as p:
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
     check('the whole group: the dialog names it', dtitle(pg) == 'Invite Showcase regulars', dlg(pg).inner_text()[:200])
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    inv = rpcs(pg, 'invite_to_event')
+    inv = rpcs(pg, 'invite_people_to_event')
     check('the whole group: invited as the group, so the invite records it', len(inv) == 2 and inv[1]['p_group'] == G1 and inv[1]['p_ids'] is None, inv)
     check('fits the screen', nowide(pg))
+    ctx.close()
+    # ticket 17: a group with someone you've only saved in it: the message says how many were skipped and why
+    m = mock(); m['rpc']['invite_people_to_event'] = {'invited': 2, 'guests': 0, 'total': 2, 'already': 0,
+                                                      'skipped': {'not_linked': 1, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}}
+    ctx, pg = open_page(b, m, f'#/contacts/group/{G1}')
+    tick(pg, 'p1'); tick(pg, 'p2')
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
+    check('a group\'s page: invited and the saved-only line, never who', fl == 'Invited 2. 1 skipped: you have no link with them yet. Connect with them first.', fl)
     ctx.close()
 
     # 8. Invite to a board you moderate: members only; they each have to accept
@@ -217,7 +227,7 @@ with sync_playwright() as p:
     check('Invite to a board: an app dialog with boards you moderate only', d.count() == 1 and [x.strip() for x in d.locator('.owneropt').all_inner_texts()] == ['Sync briefs'], d.inner_text() if d.count() else '')
     check('says each has to accept', 'join only if they accept' in d.inner_text())
     d.locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    bi = rpcs(pg, 'board_invite')
+    bi = rpcs(pg, 'board_invite_people')
     check('members only, by id', bi == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], bi)
     check('focus lands on the page, not lost', 'H1' in focused(pg) or 'dt' in focused(pg), focused(pg))
     ctx.close()
@@ -226,7 +236,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
     tick(pg, 'p1'); bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
-    check('cancelling Invite to a board keeps the selection', not rpcs(pg, 'board_invite') and '1 selected' in pg.locator('.dt-bar').inner_text()
+    check('cancelling Invite to a board keeps the selection', not rpcs(pg, 'board_invite_people') and '1 selected' in pg.locator('.dt-bar').inner_text()
           and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'board')
     ctx.close()
 
@@ -243,7 +253,7 @@ with sync_playwright() as p:
     check('60 selected', '60 selected' in pg.locator('.dt-bar').inner_text(), pg.locator('.dt-bar').inner_text())
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    inv = rpcs(pg, 'invite_to_event')
+    inv = rpcs(pg, 'invite_people_to_event')
     check('a group of 60: invited as the whole group', len(inv) == 1 and inv[0]['p_group'] == G2 and inv[0]['p_ids'] is None, inv)
     ctx.close()
 
@@ -277,7 +287,7 @@ with sync_playwright() as p:
     check('and its dialog says it couldn\'t check, not "no boards"', "Your boards couldn’t be loaded." in dlg(pg).inner_text() and dlg(pg).locator('.owneropt').count() == 0, dlg(pg).inner_text())
     pg.evaluate('window.__rpcFailIf = null')
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(600)
-    check('OK checks again and shows your boards', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'] and not rpcs(pg, 'board_invite'))
+    check('OK checks again and shows your boards', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'] and not rpcs(pg, 'board_invite_people'))
     ctx.close()
 
     # 11. Japanese

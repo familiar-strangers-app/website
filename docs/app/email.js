@@ -5,8 +5,8 @@
 //                     (emails get forwarded). Off is at once; back on sends a confirm email first.
 //   ?confirm=<token>  the link in that confirm email
 // Every load retries, so a slow connection never looks like a dead link.
-import { sb, h } from './lib.js?v=20261209145452';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261209145452';
+import { sb, h } from './lib.js?v=20261210030746';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261210030746';
 
 const root = document.getElementById('app');
 const q = new URLSearchParams(location.search);
@@ -56,6 +56,8 @@ async function stopPage() {
   } });
   page(h('h1', { i18n: 'emailpage.done' }),
     h('p', { class: 'typed big', text: t('emailpage.stopped', { sender }) }),
+    // a member's link (a guest's returned above): the stop is done; a holiday instead is in Settings (batch 3)
+    h('p', { class: 'holidayinstead' }, h('a', { href: './#/settings/emails', i18n: 'emailpage.holiday_instead' })),
     h('p', { class: 'hint', i18n: 'emailpage.still_hear' }),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'emailpage.changed_mind' }),

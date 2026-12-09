@@ -36,3 +36,17 @@ Someone a business has a link to: a follower, a guest at one of its events, a pe
 
 **Business notes**
 What a business's team writes about one of its contacts. Separate from a member's own notes about the same person, which stay private to that member.
+
+## Finding people and hearing from businesses
+
+**Directory**
+The list of every member who chose to be findable by other members (People › Everyone findable). Being in it is optional. It is not the same as your contacts: a contact who isn't on the app is in no directory.
+_Avoid_: using "directory" for the Contacts area as a whole.
+
+**Holiday**
+A break you take from one business (or person) for a set time: no emails or invites from them until it ends, and they aren't told. When it ends on its own you get one note on what you missed.
+_Avoid_: snooze for a break from one sender (snooze is the pause on all your emails at once).
+
+**Stopped emails**
+What a business's list shows for someone who stopped its emails. Until that person switches them back on, every invite and promo from the business skips them; only they can undo it.
+_Avoid_: unsubscribed, blocked.

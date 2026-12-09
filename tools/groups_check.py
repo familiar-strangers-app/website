@@ -75,8 +75,19 @@ with sync_playwright() as p:
     check('opens are labelled as rough', 'may include automatic opens' in hi.inner_text() and 'run high' in hi.inner_text())
     hi.locator('select').select_option(G1); pg.wait_for_timeout(300)
     hi.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(700)
-    check('invite a group from the event page', (rpcs(pg, 'invite_to_event') or [{}])[0].get('p_group') == G1)
+    check('invite a group from the event page', (rpcs(pg, 'invite_people_to_event') or [{}])[0].get('p_group') == G1)
     check('event page fits the screen', not wide(pg))
+    c.close()
+    # ticket 17: the event's invite box says who was skipped and why, never who
+    m = mock(); m['rpc']['invite_people_to_event'] = {'invited': 1, 'guests': 1, 'total': 2, 'already': 1,
+                                                      'skipped': {'not_linked': 3, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}}
+    c, pg = ctx_for(m)
+    pg.goto(BASE + '/app/#/event/' + EV); pg.wait_for_timeout(1500)
+    hi = pg.locator('.hostinvites')
+    hi.locator('select').select_option(G1); pg.wait_for_timeout(300)
+    hi.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(900)
+    fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
+    check('event page invite box: invited, already, and the saved-only line', fl == 'Invited 2. 1 was already invited. 3 skipped: you have no link with them yet. Connect with them first.', fl)
     c.close()
 
     # 7. a guest opening an event marks their invite opened in the app
@@ -97,38 +108,41 @@ with sync_playwright() as p:
     check('no private tags for someone who isn\'t a contact', pg.locator('.ctags').count() == 0)
     c.close()
 
-    # 9. settings: the group switch, and taking yourself out of a business's groups
-    c, pg = ctx_for(mock())
+    # 9. settings: the group switch, and Remove me (batch 3 absorbed batch 2's Take me out: one control, in the list of
+    # businesses that have you as a contact; settings_check covers the list itself)
+    m9 = mock(); m9['bizLinks'] = [{'business_id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None,
+        'links': [{'type': 'added', 'by_name': 'Ana Ruiz', 'at': '2026-11-02T00:00:00Z', 'how': 'group'}],
+        'can_remove': True, 'left': False, 'stopped': False, 'holiday_until': None}]
+    c, pg = ctx_for(m9)
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1500)
     gs = pg.locator('.groupsettings')
     check('settings has the group switch, on', gs.count() == 1 and gs.locator('input[type=checkbox]').is_checked())
     gs.locator('input[type=checkbox]').uncheck(); pg.wait_for_timeout(500)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
     check('switching it off saves', upd and upd[-1] == {'business_groups': False}, upd)
-    check('lists the business that has you in a group', 'Northside Records' in gs.inner_text())
-    # Take me out: an app dialog that says it takes you off its contact list too; Cancel and Escape do nothing and give
-    # focus back; a second press while saving does nothing; afterwards focus is on that business's Let back in
+    check('lists the business that has you', 'Northside Records' in gs.inner_text())
+    # Remove me: an app dialog that says what it does; Cancel and Escape do nothing and give focus back; a second press
+    # while saving does nothing; afterwards focus is on that business's Let them add me again
     popups = []; pg.on('dialog', lambda d: popups.append(d.message))
-    tmo = gs.locator('button.takemeout')
+    tmo = gs.locator('button.removeme')
     tmo.focus(); tmo.click(); pg.wait_for_timeout(300)
-    d = pg.locator('dialog.takemeoutdlg[open]')
+    d = pg.locator('dialog.removemedlg[open]')
     txt = ' '.join(d.text_content().split()) if d.count() else ''
-    check('take me out: an app dialog with true words', 'Take yourself out of Northside Records’s groups and off its contact list?' in txt
-          and 'They won’t be able to add you again unless you allow it.' in txt and 'note' not in txt.lower(), txt)
+    check('remove me: an app dialog with true words', 'Remove yourself from Northside Records?' in txt
+          and 'off their contact list and out of their groups, and deletes their notes about you' in txt, txt)
     d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
-    check('Cancel: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.evaluate("document.activeElement && document.activeElement.classList.contains('takemeout')"))
+    check('Cancel: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.evaluate("document.activeElement && document.activeElement.classList.contains('removeme')"))
     tmo.click(); pg.wait_for_timeout(300); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    check('Escape: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.locator('dialog.takemeoutdlg').count() == 0
-          and pg.evaluate("document.activeElement && document.activeElement.classList.contains('takemeout')"))
-    # the database's answer, as the real function leaves it: out of its groups, on the taken-out list
-    pg.evaluate("window.__MOCK.rpc.businesses_grouping_me = []; window.__MOCK.tables.group_optouts.push({ profile_id: 'u1', business_id: '%s' }); window.__rpcSlow = { leave_business_groups: 800 }" % BIZ)
+    check('Escape: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.locator('dialog.removemedlg').count() == 0
+          and pg.evaluate("document.activeElement && document.activeElement.classList.contains('removeme')"))
+    pg.evaluate("window.__rpcSlow = { leave_business_groups: 800 }")
     tmo.click(); pg.wait_for_timeout(300)
-    d = pg.locator('dialog.takemeoutdlg[open]')
+    d = pg.locator('dialog.removemedlg[open]')
     d.locator('button[type=submit]').click(); pg.wait_for_timeout(100); d.locator('button[type=submit]').click(); pg.wait_for_timeout(100)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
-    check('while saving: a second press does nothing, Escape doesn\'t close', pg.locator('dialog.takemeoutdlg[open]').count() == 1)
+    check('while saving: a second press does nothing, Escape doesn\'t close', pg.locator('dialog.removemedlg[open]').count() == 1)
     pg.wait_for_timeout(1800)
-    check('take me out', rpcs(pg, 'leave_business_groups') == [{'p_business': BIZ}], rpcs(pg, 'leave_business_groups'))
+    check('remove me', rpcs(pg, 'leave_business_groups') == [{'p_business': BIZ}], rpcs(pg, 'leave_business_groups'))
     check('afterwards: focus on its Let back in', pg.evaluate("document.activeElement && document.activeElement.classList.contains('letback')"),
           pg.evaluate("document.activeElement && document.activeElement.outerHTML"))
     check('never a browser pop-up', not popups, popups)

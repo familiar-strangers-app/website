@@ -12,6 +12,8 @@
 #  - Invite to an event only for members with an event to invite to (kept when that couldn't be checked)
 #  - the table doesn't wait for those two lookups: the actions join the bar when they answer
 #  - Escape or Cancel while a new group is saving does nothing: the group is made and the people go in
+#  - ticket 17: invites say how many were invited, already invited and skipped, one line per reason, never who; someone
+#    you've only saved still goes in a personal group, and a business group's refusal says the rule
 # FS_TEST_PORT=<port> python3 tools/groupactions_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -223,7 +225,7 @@ with sync_playwright() as p:
     tick(pg, SAM['id'])
     bar.locator('[data-bulk="invite"]').click(); pg.wait_for_selector('dialog.chooser[open] select')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    check('cancelling Invite to an event keeps the selection', rpcs(pg, 'invite_to_event') == [] and '1 selected' in bar.inner_text()
+    check('cancelling Invite to an event keeps the selection', rpcs(pg, 'invite_people_to_event') == [] and '1 selected' in bar.inner_text()
           and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'invite')
 
     # 5. Invite to a board: pick the board, send; everyone invited has to accept
@@ -232,8 +234,8 @@ with sync_playwright() as p:
     check('board dialog lists the boards you moderate and says they have to accept',
           bd.locator('.owneropt').all_inner_texts()[0].strip().startswith('Sync rights') and 'join only if they accept' in bd.inner_text(), bd.inner_text())
     bd.locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
-    check('sends board invites to the ticked people', rpcs(pg, 'board_invite') == [{'p_board': BD, 'p_ids': [SAM['id']], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
-    check('says how many were invited', 'Invited: 2' in pg.locator('body').inner_text())
+    check('sends board invites to the ticked people', rpcs(pg, 'board_invite_people') == [{'p_board': BD, 'p_ids': [SAM['id']], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite_people'))
+    check('says how many were invited', 'Invited 2.' in pg.locator('body').inner_text())
     # people not on the app can't be invited to a board
     tick(pg, OLGA['id'])
     check('someone not on the app: no Invite to a board', bar.locator('[data-bulk="board"]').count() == 0 and bar.locator('[data-bulk="group"]').count() == 1)
@@ -332,6 +334,105 @@ with sync_playwright() as p:
     nd.locator('button.bizn-close').click(); pg.wait_for_timeout(800)
     check('e2e: the count shows it', count() == '1', count())
     check('e2e: no browser pop-ups', popups == [], popups)
+    ctx.close()
+
+    # 9. Ticket 17: someone you've only saved (Kim). Invites say how many were invited, already invited and skipped,
+    #    one line per reason, never who; a business's event says whose emails were stopped; the old database (no
+    #    invite_people_to_event yet) still works with today's line. Kim still goes in a personal group; a business
+    #    group refuses her in the database, and the message says the rule.
+    KIM = {'id': U(32), 'handle': 'kim', 'first_name': 'Kim', 'last_name': 'Lo', 'city': 'Oslo', 'roles': 'Booker'}
+    BEV = dict(EV, id=U(81), business_id=BIZ, title='Northside night', host_id='u1')
+    def saved_mock(answer=None):
+        m = mock(); m['tables']['profiles'].append(KIM); m['tables']['events'].append(BEV)
+        m['tables']['saved_contacts'] = [{'owner': 'u1', 'member': KIM['id'], 'source': 'search', 'created_at': '2026-11-02T00:00:00Z', 'removed_at': None}]
+        if answer: m['rpc']['invite_people_to_event'] = answer
+        return m
+    def invite_from_people(pg, ids, event_title):
+        for i in ids: tick(pg, i)
+        pg.locator('.dt-bar [data-bulk="invite"]').click(); pg.wait_for_selector('dialog.inviteev[open] select', timeout=4000)
+        d = pg.locator('dialog.inviteev[open]')
+        d.locator('select').select_option(label=[o for o in d.locator('option').all_inner_texts() if o.startswith(event_title)][0])
+        d.locator('button[type="submit"]').click(); pg.wait_for_timeout(800)
+    sk = lambda **k: dict({'not_linked': 0, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}, **k)
+    ctx, pg = open_page(b, saved_mock({'invited': 1, 'guests': 0, 'total': 1, 'already': 1, 'skipped': sk(not_linked=1)}), '#/contacts')
+    invite_from_people(pg, [SAM['id'], ANA['id'], KIM['id']], 'Listening night')
+    check('saved-only: sent with the rest, the database decides', (rpcs(pg, 'invite_people_to_event') or [{}])[-1].get('p_ids') == [SAM['id'], ANA['id'], KIM['id']]
+          or sorted((rpcs(pg, 'invite_people_to_event') or [{}])[-1].get('p_ids') or []) == sorted([SAM['id'], ANA['id'], KIM['id']]), rpcs(pg, 'invite_people_to_event'))
+    check('a personal event: invited, already, and the saved-only line',
+          lastflash(pg) == 'Invited 1. 1 was already invited. 1 skipped: you have no link with them yet. Connect with them first.', lastflash(pg))
+    check('never names who was skipped', 'Kim' not in lastflash(pg))
+    ctx.close()
+    ctx, pg = open_page(b, saved_mock({'invited': 1, 'guests': 1, 'total': 2, 'already': 0, 'skipped': sk(not_linked=2, stopped=1, unavailable=1, daily_limit=3)}), '#/contacts')
+    invite_from_people(pg, [SAM['id'], KIM['id']], 'Northside night')
+    check('a business\'s event: one line per reason, with its name', lastflash(pg) ==
+          'Invited 2. 2 skipped: you have no link with them yet. Connect with them first. '
+          '1 skipped: they’ve stopped emails from Northside Records. 1 couldn’t be invited right now. '
+          '3 people not on the app weren’t invited: that’s over today’s limit of 200 email invites.', lastflash(pg))
+    check('never a holiday', 'holiday' not in lastflash(pg).lower())
+    ctx.close()
+    # the old database: the new function isn't there yet, the old one answers and today's line shows
+    m = saved_mock(); m['rpc']['invite_to_event'] = 2
+    ctx, pg = open_page(b, m, '#/contacts', 'window.__oldInvites = true;')
+    invite_from_people(pg, [SAM['id']], 'Listening night')
+    check('old database: falls back to the old function, nothing breaks', len(rpcs(pg, 'invite_to_event')) == 1
+          and lastflash(pg) == 'Invited 2. Anyone already invited or who has RSVPed was skipped.', lastflash(pg))
+    ctx.close()
+    # the board dialog says the same
+    m = saved_mock(); m['rpc']['board_invite_people'] = {'invited': 1, 'already': 2, 'skipped': {'not_linked': 1, 'stopped': 0, 'unavailable': 0}}
+    ctx, pg = open_page(b, m, '#/contacts')
+    tick(pg, SAM['id']); tick(pg, KIM['id'])
+    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_selector('dialog.pickboard[open] .owneropt', timeout=4000)
+    pg.locator('dialog.pickboard[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
+    check('a board: invited, already, and the saved-only line', lastflash(pg) == 'Invited 1. 2 were already in it or invited. 1 skipped: you have no link with them yet. Connect with them first.', lastflash(pg))
+    # Kim still goes in a personal group
+    tick(pg, KIM['id'])
+    pg.locator('.dt-bar [data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Showcase regulars').click(); pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('saved-only: still goes in a personal group', rpcs(pg, 'group_add')[-1] == {'p_group': G1, 'p_ids': [KIM['id']]} and lastflash(pg) == 'Added 1 to Showcase regulars.', lastflash(pg))
+    ctx.close()
+    # a business group: the database refuses her (group_add answers 0), and the message says the rule, not who
+    m = saved_mock(); m['rpc']['group_add'] = 0
+    ctx, pg = open_page(b, m, '#/contacts')
+    tick(pg, KIM['id'])
+    pg.locator('.dt-bar [data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click(); pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('saved-only into a business group: refused, and the message says why in plain words', lastflash(pg) ==
+          'Added 0 to Northside VIPs. 1 couldn’t be added. Anyone you’ve only saved can’t go in a group of Northside Records: connect first, or they need to follow it or come to one of its events.',
+          lastflash(pg))
+    # someone connected refused (their switch is off, say): no saved-only line, since nobody ticked is saved-only
+    tick(pg, SAM['id'])
+    pg.locator('.dt-bar [data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='Northside VIPs').click(); pick(pg).locator('button[type="submit"]').click(); pg.wait_for_timeout(600)
+    check('a connected contact refused: no saved-only line', lastflash(pg) == 'Added 0 to Northside VIPs. 1 couldn’t be added.', lastflash(pg))
+    check('no browser pop-ups', popups == [], popups)
+    ctx.close()
+    # ticked rows an action doesn't apply to are said, before sending and after, never named: someone not on the app
+    # can't join a board; a contact not on the app with no email can't get an event invite
+    m = saved_mock(); NOMAIL = dict(OLGA, id=U(43), name='Pat Gray', email=None); m['tables']['offline_contacts'].append(NOMAIL)
+    m['rpc']['board_invite_people'] = {'invited': 1, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 0, 'unavailable': 0}}
+    m['rpc']['invite_people_to_event'] = {'invited': 2, 'guests': 1, 'total': 2, 'already': 0, 'skipped': sk()}
+    ctx, pg = open_page(b, m, '#/contacts')
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_selector('dialog.pickboard[open] .owneropt', timeout=4000)
+    ahead = pg.locator('dialog.pickboard[open] .skipahead')
+    check('board: says before sending who is left out, and why', ahead.count() == 1 and ahead.inner_text().strip() == '1 left out: someone not on the app can’t join a board.',
+          ahead.inner_text() if ahead.count() else '')
+    pg.locator('dialog.pickboard[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
+    check('board: only the member sent', rpcs(pg, 'board_invite_people')[-1]['p_ids'] == [SAM['id']], rpcs(pg, 'board_invite_people')[-1:])
+    check('board: and after', lastflash(pg) == 'Invited 1. 1 left out: someone not on the app can’t join a board.', lastflash(pg))
+    tick(pg, SAM['id']); tick(pg, OLGA['id']); tick(pg, NOMAIL['id'])
+    pg.locator('.dt-bar [data-bulk="invite"]').click(); pg.wait_for_selector('dialog.inviteev[open] select', timeout=4000)
+    ahead = pg.locator('dialog.inviteev[open] .skipahead')
+    check('event: the contact with no email is said before sending', ahead.count() == 1 and ahead.inner_text().strip() == '1 left out: they’re not on the app and you have no email for them.',
+          ahead.inner_text() if ahead.count() else '')
+    pg.locator('dialog.inviteev[open] button[type="submit"]').click(); pg.wait_for_timeout(800)
+    check('event: sent without them, and said after', NOMAIL['id'] not in (rpcs(pg, 'invite_people_to_event')[-1]['p_ids'] or [])
+          and lastflash(pg) == 'Invited 2. 1 left out: they’re not on the app and you have no email for them.', lastflash(pg))
+    ctx.close()
+    # nobody new: says so instead of "Invited 0."
+    ctx, pg = open_page(b, saved_mock({'invited': 0, 'guests': 0, 'total': 0, 'already': 1, 'skipped': sk()}), '#/contacts')
+    invite_from_people(pg, [SAM['id']], 'Listening night')
+    check('nobody new invited: said plainly', lastflash(pg) == 'Nobody new was invited. 1 was already invited.', lastflash(pg))
     ctx.close()
     b.close()
 print('errors:', errs)

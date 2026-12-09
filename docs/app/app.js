@@ -1,21 +1,23 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog } from './lib.js?v=20261209145452';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261209145452';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261209145452';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261209145452';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn } from './lib.js?v=20261210030746';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261210030746';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261210030746';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261210030746';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261209145452';
-import { placePicker } from './places.js?v=20261209145452';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261209145452';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261209145452';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261209145452';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261209145452';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261209145452';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261209145452';
-import { businessWireSection } from './wire_biz.js?v=20261209145452';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261209145452';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261209145452';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261209145452';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261210030746';
+import { placePicker } from './places.js?v=20261210030746';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261210030746';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261210030746';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261210030746';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261210030746';
+import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261210030746';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261210030746';
+import { businessWireSection } from './wire_biz.js?v=20261210030746';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261210030746';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261210030746';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261210030746';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261210030746';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261210030746';
+import { addPeopleButton } from './bizimport.js?v=20261210030746';
 
 const app = document.getElementById('app');
 let session = null;
@@ -325,7 +327,7 @@ async function profileReadView() {
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
       h('h2', { i18n: 'profile.who_sees' }),
-      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on)),
+      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on), t('profile.searchable_hint')),
       switchRow(t('settings.pass_on'), p.pass_on, on => saveCol('pass_on', on)),
       switchRow(t('profile.card_photo'), p.card_photo, on => saveCol('card_photo', on), p.avatar_path ? null : t('settings.no_photo_yet')),
       switchRow(t('profile.auto_accept'), p.auto_accept, on => saveCol('auto_accept', on)),
@@ -1038,7 +1040,14 @@ async function memberView(x) {
         if (error) return fail(error); track('connect_accept'); memberView(x); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-        if (error) return fail(error); track('connect_request'); memberView(x); } });
+        if (error) return connectFailed(error); track('connect_request'); memberView(x); } });
+  // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
+  let theirNote = null;
+  if (conn && !connected && conn.requester === p.id) {
+    const r = await myRequests();
+    const mine = !r.error && r.data && (r.data.received || []).find(q => q.id === p.id || q.connection_id === conn.id);
+    theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
+  }
   const m = (emails || []).find(e => e.id === p.id) || {};
   const more = moreMenu([
     connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
@@ -1102,6 +1111,7 @@ async function memberView(x) {
       await sb.storage.from('media').remove([p.avatar_path]); memberView(x); } }) : null,
     statusLine,
     commonRow,
+    theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
     h('div', { class: 'btns actions' }, connectBtn,
       introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
       showCard,
@@ -1150,6 +1160,25 @@ async function invitableEvents(bizId) {
     .sort((x, y) => x.starts_at.localeCompare(y.starts_at));
 }
 
+// Whose event it is, for the line about people who stopped a business's emails (tickets 17 and 19): the business's
+// name, "this business" if it couldn't be read, or null for a personal event. `events`: the list already loaded, if any.
+const bizNames = {};
+async function eventBusinessName(evId, events) {
+  let bid = ((events || []).find(e => e.id === evId) || {}).business_id;
+  if (bid === undefined) {
+    const r = await readTwice(() => sb.from('events').select('business_id').eq('id', evId).maybeSingle());
+    if (r.error || !r.data) return null;
+    bid = r.data.business_id;
+  }
+  if (!bid) return null;
+  if (!bizNames[bid]) {
+    const r = await readTwice(() => sb.from('businesses').select('name').eq('id', bid).maybeSingle());
+    if (r.error || !r.data || !r.data.name) return t('skip.this_business');
+    bizNames[bid] = r.data.name;
+  }
+  return bizNames[bid];
+}
+
 // The invite box: pick an event (or it's fixed), write the message, send. Looks personal to every guest.
 function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
   const msg = h('textarea', { rows: 3, maxlength: 1000, 'aria-label': t('groups.invite_message') });
@@ -1164,12 +1193,12 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     if (!ev) { note.textContent = t('groups.invite_pick_first'); return; }
     send.disabled = true;
     const people = typeof ids === 'function' ? await ids() : ids;
-    const { data, error } = await sb.rpc('invite_to_event', { p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
+    const { data, error } = await inviteToEvent({ p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
     send.disabled = false;
     if (error) return fail(error);
     track('invite_sent', ev);
-    flash(t('groups.invited_n', { count: data || 0 }), 'ok');
-    if (onSent) onSent(ev, data);
+    flash(inviteSaid(data, { business: await eventBusinessName(ev, events) }), 'ok');
+    if (onSent) onSent(ev, data.invited);
   } });
   return h('div', { class: 'newpanel invitebox' },
     h('h2', { text: label || t('groups.invite_heading') }),
@@ -1270,14 +1299,14 @@ async function contactTagsBlock(p, bare) {
 // Settings → Who you hear from (design chat's email row). By kind, snooze everything, then by sender
 // (each opens the sender sheet), then "All Familiar Strangers emails". In the app nothing needs a confirm email.
 const SNOOZE_MONTHS = [1, 3, 6];
-const monthsAhead = n => { const d = new Date(); d.setMonth(d.getMonth() + n); return d; };
-// Pick 1, 3 or 6 months or a date. Returns { el, value() } where value() is a Date or null.
-function snoozePicker(onPick) {
+// Pick 1, 3 or 6 months or a date (a holiday from one sender: 2 weeks, 1 month or 3 months, ticket 19).
+// Returns { el, value() } where value() is a Date or null.
+function snoozePicker(onPick, lengths) {
   let chosen = null;
   const dateIn = h('input', { type: 'date', hidden: true, min: isoDay(new Date(Date.now() + 864e5)), 'aria-label': t('hear.pick_date'),
     onchange: () => { if (dateIn.value) { chosen = new Date(dateIn.value + 'T09:00:00'); onPick(chosen); } } });
-  const btns = SNOOZE_MONTHS.map(n => h('button', { type: 'button', class: 'segbtn', text: t(n === 1 ? 'hear.months_one' : 'hear.months', { count: n }),
-    onclick: e => { mark(e.target); dateIn.hidden = true; chosen = monthsAhead(n); onPick(chosen); } }));
+  const btns = (lengths || SNOOZE_MONTHS.map(n => ['months', n])).map(len => h('button', { type: 'button', class: 'segbtn', text: holidayLabel(len),
+    onclick: e => { mark(e.target); dateIn.hidden = true; chosen = holidayEnd(len); onPick(chosen); } }));
   const other = h('button', { type: 'button', class: 'segbtn', i18n: 'hear.pick_date', onclick: e => { mark(e.target); dateIn.hidden = false; dateIn.focus(); } });
   const mark = b => [...btns, other].forEach(x => x.classList.toggle('on', x === b));
   return { el: h('div', { class: 'snoozepick' }, h('div', { class: 'seg segwrap' }, ...btns, other), dateIn), value: () => chosen };
@@ -1371,7 +1400,7 @@ function senderSheet(s, done) {
   drawBiz();
   const backOn = h('p', { class: 'hint', role: 'status' });
   let endSnooze = false;
-  const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); });
+  const pick = snoozePicker(d => { endSnooze = false; backOn.textContent = t(s.follows ? 'hear.back_on_follow' : 'hear.back_on', { date: dayOf(d) }); }, HOLIDAY_LENGTHS);
   const note = h('p', { class: 'error', role: 'alert' });
   const save = h('button', { type: 'button', class: 'btn', i18n: 'common.save', onclick: async () => {
     save.disabled = true;
@@ -1404,6 +1433,11 @@ function senderSheet(s, done) {
       h('div', { class: 'sheethead' }, senderPic(s), h('div', {}, h('h2', { id: 'sheet-title', class: 'first', text: s.name }),
         h('p', { class: 'hint', text: [s.follows ? t('hear.you_follow') : senderHow(s), s.since ? t('hear.linked_since', { date: monthYear(s.since) }) : ''].filter(Boolean).join(' · ') })),
         h('button', { type: 'button', class: 'iconbtn', 'aria-label': t('common.close'), onclick: close }, icon('x', 18))),
+      // a holiday from them first (the per-sender snooze, ticket 19), then the switches that stop kinds of email
+      h('h3', { class: 'label', text: t('bizlinks.holiday_title', { name: s.name }) }),
+      s.snoozed_until ? h('p', { class: 'hint' }, t('bizlinks.on_holiday', { date: dayOf(s.snoozed_until) }) + ' ',
+        h('button', { type: 'button', class: 'link', i18n: 'bizlinks.end_holiday', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('bizlinks.holiday_ends'); } })) : null,
+      pick.el, backOn,
       invRow, newsRow, extra.map(x => x[1]),
       h('h3', { class: 'label', id: 'promos-h', text: isBiz ? t('hear.promos') : t('hear.promos_from', { name: s.name }) }),
       h('p', { class: 'hint', i18n: 'hear.promos_in_issue' }),
@@ -1414,10 +1448,7 @@ function senderSheet(s, done) {
           p.muted ? h('span', { class: 'pill', i18n: 'hear.muted' }) : p.follows ? h('span', { class: 'hint', i18n: 'hear.following' }) : null))))] : null,
       !isBiz && (w.businesses || []).length ? [h('h3', { class: 'label', i18n: 'hear.their_businesses' }), bizList,
         h('p', { class: 'hint', text: t('hear.separate', { name: s.name }) })] : null,
-      h('h3', { class: 'label', i18n: 'hear.snooze_them' }),
-      s.snoozed_until ? h('p', { class: 'hint' }, t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) + ' ',
-        h('button', { type: 'button', class: 'link', i18n: 'hear.end_snooze', onclick: e => { endSnooze = true; e.target.disabled = true; backOn.textContent = t('hear.snooze_ends'); } })) : null,
-      pick.el, backOn, note,
+      note,
       h('div', { class: 'btns spread' }, unfollow, save)));
   document.body.append(dlg); document.body.classList.add('modal-open');
   inv.focus();
@@ -1497,7 +1528,7 @@ async function hearFromBlock() {
     const senders = mergeSenders(d.senders || [], wf);
     const list = h('ul', { class: 'plain senders' });
     const drawList = f => list.replaceChildren(...senders.filter(s => !f || (s.name || '').toLowerCase().includes(f.toLowerCase())).map(s => {
-      const snz = s.snoozed_until ? t('hear.snoozed_till', { date: dayOf(s.snoozed_until) }) : null;
+      const snz = s.snoozed_until ? t('bizlinks.on_holiday', { date: dayOf(s.snoozed_until) }) : null;
       const allOff = !s.invites && (s.news == null || !s.news);
       return h('li', {}, h('button', { type: 'button', class: 'senderrow', onclick: () => openSenderSheet(s, draw) },
         senderPic(s),
@@ -1527,14 +1558,135 @@ async function hearFromBlock() {
   return box;
 }
 
-// Settings: groups other businesses can put you in
+// Settings: businesses that have you as a contact (ticket 18), and how. Never a group's name. Each row can take a
+// holiday from the business or stop its emails (the holiday offered first, ticket 19), end either, "Remove me" where
+// someone else added you, or let it add you again after you took yourself out. The switch governs new additions.
+const HOLIDAY_LENGTHS = [['weeks', 2], ['months', 1], ['months', 3]];
+const holidayEnd = ([unit, n]) => { const d = new Date(); if (unit === 'weeks') d.setDate(d.getDate() + 7 * n); else d.setMonth(d.getMonth() + n); return d; };
+const holidayLabel = ([unit, n]) => t(unit === 'weeks' ? 'bizlinks.weeks' : n === 1 ? 'hear.months_one' : 'hear.months', { count: n });
+function bizLinkLines(b) {
+  return (b.links || []).map(l => l.type === 'follower' ? t('bizlinks.follower')
+    : l.type === 'guest' ? t('bizlinks.guest', { count: l.events || 0 })
+    : l.type === 'added' ? (l.by_name ? t('bizlinks.added_by', { name: l.by_name, date: dayOf(l.at) }) : t('bizlinks.added_by_left'))
+    : null).filter(Boolean);
+}
+// Holiday first, then a full stop: lengths to pick (2 weeks picked), Start holiday; below, Stop emails
+// Stop (or start again) every email from a business: its invites and its announcements, the two kinds
+// set_sender_email knows (for a follower they're the follow's switches; otherwise a mute on each kind). Returns an error.
+async function bizEmails(id, on) {
+  for (const kind of ['invites', 'news']) {
+    const { error } = await sb.rpc('set_sender_email', { p_sender_kind: 'business', p_sender_id: id, p_kind: kind, p_on: on });
+    if (error) return error;
+  }
+  return null;
+}
+// `instead` (a stopped business, ticket 19): only the lengths; Start holiday switches its emails back on, then sets the
+// holiday, so a stop can become a break. If only the first step worked, the dialog says so and Start holiday tries the
+// holiday again; the row is drawn again from the database whenever the dialog closes.
+async function holidayOrStop(b, redraw, instead) {
+  const name = 'hol-' + b.business_id;
+  const radios = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('bizlinks.how_long') }, HOLIDAY_LENGTHS.map((len, i) =>
+    h('label', { class: 'radiorow' }, h('input', { type: 'radio', name, value: String(i), checked: i === 0 }), h('span', { text: holidayLabel(len) }))));
+  let stopped = false;
+  const stopNote = h('p', { class: 'hint warn', role: 'alert', hidden: true });
+  const stop = h('button', { type: 'button', class: 'btn small ghost danger stopemails', text: t('bizlinks.stop', { name: b.name }), onclick: async e => {
+    const dlg = e.target.closest('dialog');
+    stop.disabled = true; stopNote.hidden = true;
+    const error = await bizEmails(b.business_id, false);
+    stop.disabled = false;
+    if (error) { console.error(error); stopNote.textContent = t('common.error'); stopNote.hidden = false; return; }
+    stopped = true; track('business_stop'); dlg.close();
+  } });
+  let backOn = false;   // instead: their emails are switched back on already
+  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg' + (instead ? ' holidayinstead' : ''), ok: t('bizlinks.holiday_start'),
+    body: h('div', {}, h('p', { class: 'hint', i18n: instead ? 'bizlinks.instead_body' : 'bizlinks.holiday_body' }), radios,
+      instead ? null : [h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote]),
+    submit: async () => {
+      const i = Number((radios.querySelector('input:checked') || {}).value || 0);
+      if (instead && !backOn) {
+        const err = await bizEmails(b.business_id, true);
+        if (err) { console.error(err); return 'common.error'; }
+        backOn = true; track('business_hear_again', 'holiday');
+      }
+      const { error } = await sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'all', p_state: 'snoozed', p_until: holidayEnd(HOLIDAY_LENGTHS[i]).toISOString() });
+      if (error) { console.error(error); return instead ? 'bizlinks.instead_half' : 'common.error'; }
+      track('holiday_set', HOLIDAY_LENGTHS[i].join('_'));
+      return true;
+    } });
+  if (ok || stopped) flash(t('common.saved'));
+  if (ok || stopped || backOn) await redraw(b.business_id, ok ? 'endholiday' : stopped ? 'hearagain' : 'holidaybtn');
+}
+function bizLinkRow(b, draw) {
+  const id = b.business_id;
+  const act = (cls, label, run) => h('button', { type: 'button', class: 'btn small ghost ' + cls, text: label, onclick: async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    const ok = await run();
+    if (btn.isConnected) btn.disabled = false;
+    if (ok) flash(t('common.saved'));
+  } });
+  const onHoliday = !b.stopped && b.holiday_until && new Date(b.holiday_until) > new Date();
+  const status = [b.left ? h('span', { class: 'pill', i18n: 'bizlinks.left' }) : null,
+    b.stopped ? h('span', { class: 'pill', i18n: 'bizlinks.stopped' }) : onHoliday ? h('span', { class: 'pill', text: t('bizlinks.on_holiday', { date: dayOf(b.holiday_until) }) }) : null];
+  const acts = [];
+  if (b.stopped) acts.push(act('hearagain', t('bizlinks.hear_again'), async () => {
+    const error = await bizEmails(id, true);
+    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }),
+    // a break instead of the stop: back on, then a holiday (what the stop page's "Only wanted a break?" points to)
+    h('button', { type: 'button', class: 'btn small ghost holidayinsteadbtn', i18n: 'bizlinks.holiday_instead', onclick: () => holidayOrStop(b, draw, true) }));
+  else if (onHoliday) acts.push(act('endholiday', t('bizlinks.end_holiday'), async () => {
+    // a holiday is a snooze on everything from them (the sender sheet's) or on their invites: end both
+    const res = await Promise.all(['all', 'invites'].map(k => sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: id, p_kind: k, p_state: null })));
+    const bad = res.find(r => r.error); if (bad) { fail(bad.error); return false; }
+    track('holiday_end'); await draw(id, 'holidaybtn'); return true; }));
+  // took yourself out: its invites already skip you, so no holiday or stop to offer
+  else if (!b.left) acts.push(h('button', { type: 'button', class: 'btn small ghost holidaybtn', i18n: 'bizlinks.holiday_or_stop', onclick: () => holidayOrStop(b, draw) }));
+  if (b.can_remove) acts.push(h('button', { type: 'button', class: 'btn small ghost danger removeme', i18n: 'bizlinks.remove_me', onclick: async () => {
+    const ok = await appDialog({ title: t('bizlinks.remove_title', { name: b.name }), body: h('p', { i18n: 'bizlinks.remove_body' }),
+      ok: t('bizlinks.remove_me'), danger: true, cls: 'removemedlg',
+      submit: async () => {
+        const { error } = await sb.rpc('leave_business_groups', { p_business: id });
+        if (error) { console.error(error); return 'common.error'; }
+        return true;
+      } });
+    if (!ok) return;
+    track('business_remove_me'); flash(t('common.saved'));
+    await draw(id, 'letback');
+  } }));
+  if (b.left) acts.push(act('letback', t('settings.let_back'), async () => {
+    const { error } = await sb.rpc('allow_business_groups', { p_business: id });
+    if (error) { fail(error); return false; } track('business_let_back'); await draw(id, 'holidaybtn'); return true; }));
+  const lines = bizLinkLines(b);
+  return h('li', { class: 'senderrow static bizlink', 'data-biz': id }, logoBox(b.logo_path, b.name),
+    h('span', { class: 'sendertext' }, b.handle ? h('a', { href: '#/b/' + b.handle }, h('strong', { text: b.name })) : h('strong', { text: b.name }), ' ', status,
+      lines.length ? h('span', { class: 'hint howlinked', text: lines.join(' · ') }) : null,
+      h('span', { class: 'bl-acts' }, acts)));
+}
+// A database from before batch 3 has no my_business_links: the same rows from what it does have (the businesses
+// with you in a group, as batch 2's Take me out listed them, and the ones you took yourself out of). Its snooze and
+// email switches already exist, so holiday and stop work there too; it just can't say which are on.
+async function oldBusinessLinks() {
+  const [g, o] = await Promise.all([sb.rpc('businesses_grouping_me'), sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
+  if (g.error || o.error) return { error: g.error || o.error };
+  const outIds = (o.data || []).map(x => x.business_id);
+  const { data: outBiz, error } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
+  if (error) return { error };
+  const row = (b, left) => ({ business_id: b.id, name: b.name, handle: b.handle, logo_path: null, links: b.follows ? [{ type: 'follower' }] : [],
+    can_remove: !left, left, stopped: false, holiday_until: null });
+  return { data: [...(g.data || []).map(b => row(b, false)), ...(outBiz || []).map(b => row(b, true))].sort((a, b) => (a.name || '').localeCompare(b.name || '', locale())) };
+}
 async function groupSettingsBlock() {
-  const [{ data: pp }, { data: inGroups }, { data: outs }] = await Promise.all([
-    sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle(),
-    sb.rpc('businesses_grouping_me'),
-    sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
-  const outIds = (outs || []).map(o => o.business_id);
-  const { data: outBiz } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
+  const { data: pp } = await sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle();
+  const list = h('div', { class: 'bizlinks' });
+  // draws the list; afterwards focus goes to the named control on that business's row, if it's there
+  const draw = async (focusBiz, focusCls) => {
+    let { data, error } = await sb.rpc('my_business_links');
+    if (noSuchFn(error)) ({ data, error } = await oldBusinessLinks());
+    if (error || !Array.isArray(data)) { list.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
+    list.replaceChildren(data.length ? h('ul', { class: 'plain senders' }, data.map(b => bizLinkRow(b, draw))) : h('p', { class: 'hint', i18n: 'bizlinks.none' }));
+    const el = focusBiz && list.querySelector(`li[data-biz="${focusBiz}"] .${focusCls}`);
+    if (el) el.focus();
+  };
+  await draw();
   const box = h('input', { type: 'checkbox', checked: !pp || pp.business_groups !== false });
   box.onchange = async () => {
     box.disabled = true;
@@ -1545,32 +1697,10 @@ async function groupSettingsBlock() {
     track('setting_business_groups_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
   };
   return h('div', { class: 'groupsettings' },
+    h('p', { class: 'hint', i18n: 'bizlinks.intro' }),
     h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_groups' })),
     h('p', { class: 'hint', i18n: 'settings.business_groups_hint' }),
-    (inGroups || []).length ? [h('h3', { class: 'label', i18n: 'settings.in_groups_of' }),
-      h('ul', { class: 'plain' }, inGroups.map(b => h('li', { class: 'person' }, h('a', { href: '#/b/' + b.handle, text: b.name }),
-        b.follows ? h('span', { class: 'chip', i18n: 'groups.you_follow' }) : null,
-        // leave_business_groups takes you out of its groups and off its Business contacts list; afterwards focus goes to
-        // the same business's Let back in, which the redrawn Settings shows
-        h('button', { type: 'button', class: 'btn small ghost takemeout', i18n: 'settings.take_me_out', onclick: async () => {
-          const ok = await appDialog({ title: t('settings.take_me_out_confirm', { name: b.name }), body: h('p', { i18n: 'settings.take_me_out_body' }),
-            ok: t('settings.take_me_out'), danger: true, cls: 'takemeoutdlg',
-            submit: async () => {
-              const { error } = await sb.rpc('leave_business_groups', { p_business: b.id });
-              if (error) { console.error(error); return 'common.error'; }
-              return true;
-            } });
-          if (!ok) return;
-          track('groups_leave');
-          await settingsView();
-          const back = document.querySelector(`.groupsettings .letback[data-biz="${b.id}"]`);
-          if (back) back.focus();
-        } }))))] : null,
-    (outBiz || []).length ? [h('h3', { class: 'label', i18n: 'settings.taken_out_of' }),
-      h('ul', { class: 'plain' }, outBiz.map(b => h('li', { class: 'person' }, h('span', { text: b.name }),
-        h('button', { type: 'button', class: 'btn small ghost letback', 'data-biz': b.id, i18n: 'settings.let_back', onclick: async () => {
-          const { error } = await sb.rpc('allow_business_groups', { p_business: b.id });
-          if (error) return fail(error); settingsView(); } }))))] : null);
+    list);
 }
 
 // ---------- search ----------
@@ -2058,8 +2188,60 @@ const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + 
 const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
-  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
   return r;
+}
+// ---------- the directory and connection requests (tickets 15 and 16) ----------
+// Each member may send 20 connection requests in any 24 hours; the database refuses the 21st with SQLSTATE FS429 and
+// says in its detail when the next one frees up. Card scans are never requests and never reach any of this.
+const REQUEST_LIMIT = 20;
+const limitText = until => t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: REQUEST_LIMIT, when: until ? formatDate(until) : '' });
+const limitUntil = error => { const d = error && (error.details || error.detail); return d && !isNaN(Date.parse(d)) ? d : null; };
+// "N requests left today", only once it's getting low (5 or fewer); '' otherwise. r: the "requests" object.
+const requestsLeftText = r => !r || typeof r.left !== 'number' || r.left > 5 ? ''
+  : r.left <= 0 ? limitText(r.resets_at) : t('dir.left', { count: r.left, limit: r.limit || REQUEST_LIMIT });
+// Every Connect button: the daily limit gets a plain explanation in an app dialog, anything else the usual error
+function connectFailed(error) {
+  if (!error || error.code !== 'FS429') return fail(error);
+  track('request_limit_hit');
+  appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: limitText(limitUntil(error)) }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+}
+// Requests waiting for you, with their message (my_requests). Only on a database without the function yet (PostgREST
+// PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
+// { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
+// { error }.
+async function myRequests() {
+  let r = await sb.rpc('my_requests');
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
+  return r;
+}
+async function requestsForMe() {
+  const r = await myRequests();
+  if (r.error && !noSuchFn(r.error)) return { error: r.error };
+  if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
+  const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
+  if (error) return { error };
+  const by = await profilesById((incoming || []).map(c => c.requester));
+  return { received: (incoming || []).filter(c => by[c.requester]).map(c => Object.assign({}, by[c.requester], { connection_id: c.id, message: null })), requests: null };
+}
+// Ask to connect from the directory: an app dialog with an optional message (up to 200 characters). Resolves the
+// connect_request answer, or null if cancelled.
+async function connectDialog(r, requests) {
+  let got = null;
+  const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
+  const left = requestsLeftText(requests);
+  const limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
+    body: [field('dir.message_label', msg, 'dir.message_hint'), left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine],
+    submit: async () => {
+      limitLine.hidden = true;
+      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
+      if (error && error.code === 'FS429') { track('request_limit_hit'); limitLine.textContent = limitText(limitUntil(error)); limitLine.hidden = false; return null; }
+      if (error && error.code === '22023') return 'dir.message_too_long';
+      if (error) { console.error(error); return 'common.error'; }
+      got = data || {}; return true;
+    } });
+  return ok ? got : null;
 }
 // Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
 // business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
@@ -2165,7 +2347,10 @@ async function addToGroup(allRows) {
   // only people not on the app sent: no "Added 0" line, just where they are
   const lines = [members ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
     offline ? t('ct.now_biz_contacts', { count: offline, name: g.owner }) : '',
-    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean);
+    skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : '',
+    // ticket 17: the database never puts someone you've only saved in a business's group (unless they're linked to it
+    // themselves). group_add only gives a number, so this says the rule, not who it applied to.
+    skipped > 0 && rows.some(r => r.kind === 'on_app') ? t('skip.saved_only_group', { business: g.owner || t('skip.this_business') }) : ''].filter(Boolean);
   flash(lines.length ? lines.join(' ') : t('ct.added_to_group', { count: 0, name: g.name }), 'ok');
 }
 
@@ -2452,9 +2637,13 @@ async function groupPeople(gid) {
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
 // guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
 // Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
-// `total` (Business contacts): how many people were selected; any the invite didn't reach are counted in the message,
-// never named.
-async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, total }) {
+// `known` (Business contacts): people picked who the screen already knows won't be invited, as { stopped, unavailable }
+// counts: said in the dialog before sending, and added to what the database skipped afterwards. Never named.
+// `business` (Business contacts): its name, for those lines.
+// People and a group's page: ticked rows the action doesn't apply to (someone not on the app with no email for an
+// event; anyone not on the app for a board), counted under `reason` so the dialog and the message say so, never who
+const leftOut = (rows, picked, reason) => ({ [reason]: Math.max(0, (picked || rows).length - rows.length) });
+async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, known, business }) {
   let list = events;
   const pick = h('select', {});
   const fill = () => pick.replaceChildren(...(list || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
@@ -2463,17 +2652,20 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
   const evBox = field('groups.invite_which', pick), status = h('p', { class: 'hint' });
   const show = () => { const some = !!(list && list.length); evBox.hidden = !some; status.hidden = some; status.textContent = t(list ? 'groups.invite_no_events' : 'group.events_failed'); };
   fill(); show();
+  const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
     title: group ? t('groups.invite_group', { name: groupName }) : t('groups.invite_selected'),
-    body: [evBox, status, field('groups.invite_message', msg, 'groups.invite_message_hint')], ok: t('groups.invite_send'), cls: 'inviteev', returnTo,
+    body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, evBox, status,
+      field('groups.invite_message', msg, 'groups.invite_message_hint')].filter(Boolean), ok: t('groups.invite_send'), cls: 'inviteev', returnTo,
     submit: async () => {
       if (!list) { list = await invitableEvents(bizId); fill(); show(); return null; }
       if (!pick.value) return 'groups.invite_pick_first';
-      const { data, error } = await sb.rpc('invite_to_event', { p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
+      const { data, error } = await inviteToEvent({ p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
       if (error) { console.error(error); return 'common.error'; }
-      n = data || 0;
-      track('invite_sent', pick.value); flash(t('groups.invited_n', { count: n }) + (total > n ? ' ' + t('bizc.couldnt_invite', { count: total - n }) : ''), 'ok');
+      n = data.invited;
+      track('invite_sent', pick.value);
+      flash(inviteSaid(data, { business: business || await eventBusinessName(pick.value, list), extra: known }), 'ok');
       return true;
     } });
   return ok ? n : 'cancel';
@@ -2552,9 +2744,11 @@ async function groupPageView(gid) {
   };
   const bulk = [{ key: 'takeout', label: () => t('group.take_out'), run: takeOut }];
   if (events === null || events.length) bulk.push({ key: 'invite', label: () => t('groups.invite'), applies: canEvent,
-    run: rows => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+      known: leftOut(rows, picked, 'no_email'), returnTo: () => title }) });
   if (boards === null || boards.length) bulk.push({ key: 'board', label: () => t('groups.to_board'), applies: canBoard,
-    run: rows => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+    run: (rows, picked) => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+      known: leftOut(rows, picked, 'board_off_app'), returnTo: () => title }) });
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
@@ -2592,27 +2786,27 @@ async function contactsView(kindArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const uid = me.id;
   // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
-  const eventsAsk = invitableEvents(), boardsAsk = boardsIModerate();
-  // Small, always-short lists first: requests waiting for you and introductions.
-  const [{ data: incoming, error }, { data: intros }] = await Promise.all([
-    sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', uid),
-    sb.rpc('intros_for_me')]);
-  if (error) return fail(error);
-  const reqBy = await profilesById((incoming || []).map(c => c.requester));
+  const eventsAsk = kindArg === 'everyone' ? null : invitableEvents(), boardsAsk = kindArg === 'everyone' ? null : boardsIModerate();
+  // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
+  const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
+  if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = (incoming || []).map(c => {
-    const p = reqBy[c.requester]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
-      h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-        const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', c.id);
-        if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } }));
-  }).filter(Boolean);
+  const reqList = reqs.received.filter(p => p && p.handle).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
+    p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+      const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', p.connection_id);
+      if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
-      if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+      if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+  const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
+    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
+  // the requests came back after the member left the directory: draw nothing
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? directoryView(waiting, reqs.requests) : undefined;
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -2637,7 +2831,7 @@ async function contactsView(kindArg) {
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
             const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
-            if (error) return fail(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
+            if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
         h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
           if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
@@ -2666,9 +2860,9 @@ async function contactsView(kindArg) {
   let events, modBoards;
   const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
   const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
-    run: rows => inviteToEventDialog({ events, ids: rows.map(r => r.id) }) };
+    run: (rows, picked) => inviteToEventDialog({ events, ids: rows.map(r => r.id), known: leftOut(rows, picked, 'no_email') }) };
   const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
-    run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) };
+    run: (rows, picked) => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards, known: leftOut(rows, picked, 'board_off_app') }) };
   const offer = list => list === null || !!(list && list.length);
   const bulk = [];
   const setBulk = () => {
@@ -2706,12 +2900,114 @@ async function contactsView(kindArg) {
     }
   });
   page(h('section', { class: 'card pinned contacts7c' },
-    ...contactsHead(''),
-    reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
-    introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null,
+    ...contactsHead(''), peopleScope(''),
+    ...waiting,
     table, others));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
+}
+
+// People's switch (ticket 15): My contacts, or Everyone findable (the directory, #/contacts/everyone)
+function peopleScope(current) {
+  return h('nav', { class: 'seg small peoplescope', 'aria-label': t('dir.scope') }, [['', 'dir.mine'], ['everyone', 'dir.everyone']].map(([key, label]) =>
+    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-scope': key || 'mine', 'aria-current': current === key ? 'page' : null },
+      h('span', { i18n: label }))));
+}
+// Everyone findable: every member who chose to be listed (directory_table), never anyone else, and only what their card
+// shows: never an email. Browse without typing, search, filter by role and city, in pages. Each row offers Connect
+// (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
+// there are no bulk actions (no business groups or invites); search never falls back to the old member search.
+const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
+function directoryView(waiting, requests0) {
+  let table = null, requests = requests0, filtersSeen = null, notYet = false;
+  const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
+  const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
+  showLeft();
+  // An answer that lands after the member has left the directory draws nothing and opens nothing; a failure is still
+  // said, as a line that goes by itself
+  const here = () => table.isConnected;
+  const failedAway = error => flash(error && error.code === 'FS429' ? limitText(limitUntil(error)) : t('common.error'), 'bad');
+  const connect = async r => {
+    const got = await connectDialog(r, requests);
+    if (!got) return;
+    track('connect_request', 'directory');
+    if (!here()) return;
+    if (got.requests) showLeft(got.requests);
+    flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
+    table.reload();
+  };
+  // They asked you: connect_request accepts their request (a directory row carries no connection id)
+  const accept = async (r, btn) => {
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: null, p_source: 'directory' });
+    btn.disabled = false;
+    if (error) return here() ? connectFailed(error) : failedAway(error);
+    track('connect_accept', 'directory');
+    if (!here()) return;
+    if (data && data.requests) showLeft(data.requests);
+    table.reload();
+  };
+  const save = async (r, btn) => {
+    btn.disabled = true;
+    const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
+    btn.disabled = false;
+    if (error) return here() ? fail(error) : failedAway(error);
+    track('contact_save', 'directory');
+    if (!here()) return;
+    flash(t('member.saved_now'), 'ok'); table.reload();
+  };
+  const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
+  const actions = r => {
+    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate', 'data-state': st, i18n: key });
+    const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
+    if (st === 'connected') return [pill('member.connected')];
+    if (st === 'request_sent') return [pill('contacts.requested')];
+    if (st === 'request_received') return [pill('ct.request_received'), btn('accept', 'contacts.accept', accept)];
+    if (st === 'saved') return [pill('member.saved'), btn('connect', 'contacts.connect', connect)];
+    return [btn('connect', 'contacts.connect', connect), btn('save', 'member.save', save, true)];
+  };
+  const nameCell = r => h('span', { class: 'ct-name' }, avatar(r),
+    h('span', { class: 'ct-who' },
+      h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '@' + r.handle })),
+      h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
+  table = dataTable({
+    id: 'directory', user: me.id,
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...DIR_STATES.map(k => ({ key: k, label: t('dir.chip_' + k) }))],
+    filters: [
+      { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
+      { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) }],
+    searchLabel: t('dir.search_ph'),
+    // never an email column: the directory shows only what a card shows
+    columns: [
+      { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
+      { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
+      { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
+      { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
+    sort: { key: 'name', dir: 'asc' },
+    rowName: r => r.name,
+    actions: r => actions(r),
+    phone: r => h('span', { class: 'ct-side' }, h('span', { class: 'hint', text: r.city || '' })),
+    empty: s => t(s.q || Object.keys(s.filters || {}).length || s.status !== 'all' ? 'dir.none_match' : 'dir.empty'),
+    fetch: async s => {
+      const seen = JSON.stringify([s.status, s.filters]);
+      if (filtersSeen !== null && seen !== filtersSeen) track('directory_filter');   // never which value, never the search
+      filtersSeen = seen;
+      const filters = Object.assign({}, s.filters, DIR_STATES.includes(s.status) ? { state: s.status } : {});
+      const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      notYet = noSuchFn(error);   // a database from before the directory (the moment between deploys)
+      return error || !data ? null : data;
+    },
+    // a database without directory_table says so, rather than looking like a dropped connection
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: notYet ? 'dir.not_ready' : 'common.error' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
+    // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
+    // that lands after the member has left must leave the page they're on alone
+    onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
+  });
+  const head = contactsHead('');
+  head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
+  track('directory_open');
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
@@ -3723,7 +4019,8 @@ function bizcLinkText(l) {
   if (l.type === 'follower') return t('bizc.link_follower');
   if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
   // who added them and when: it stays after they're taken out of the group, and after the adder leaves
-  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '');
+  if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
+    + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
   return null;
 }
@@ -3841,21 +4138,25 @@ async function businessContactsView(b, role) {
     flash([can.length ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
       skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
   };
-  // Invites reach members in the app, never someone who took themselves out of the business. Everyone ticked is handed
-  // to the action, so the message can say how many couldn't be invited.
-  const invitable = r => r.kind === 'member' && !r.left;
-  const inviteSome = open => rows => {
-    const can = rows.filter(invitable);
-    if (!can.length) { flash(t('bizc.none_can_invite'), 'bad'); return 'cancel'; }
-    return open(can.map(r => r.id), rows.length);
+  // Invites reach members in the app the list marks invitable (directory_no_spam.sql: the invite rules would let them
+  // through), never someone who took themselves out or stopped its emails. Invite is offered only when someone ticked
+  // can be invited; the rest of the selection is counted before sending ("Stopped emails" apart from any other
+  // reason) and in the message after, never named and never with a reason the list doesn't show. People not on the
+  // app aren't invited from here (the row doesn't carry the id of the contact an invite would go to) and get their own
+  // line. Invite is only offered when someone ticked can be invited, so `rows` is never empty.
+  const invitable = r => r.kind === 'member' && !r.left && !r.stopped && r.invitable !== false;
+  const inviteSome = open => (rows, picked) => {
+    const rest = (picked || rows).filter(r => !invitable(r));
+    const stopped = rest.filter(r => r.stopped).length, offApp = rest.filter(r => !r.stopped && r.kind === 'not_on_app').length;
+    return open(rows.filter(invitable).map(r => r.id), { stopped, not_on_app: offApp, unavailable: rest.length - stopped - offApp });
   };
   const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
-  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'),
-    run: inviteSome((ids, total) => inviteToEventDialog({ events, bizId: b.id, ids, total, returnTo: () => title })) };
+  const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,
+    run: inviteSome((ids, known) => inviteToEventDialog({ events, bizId: b.id, ids, known, business: b.name, returnTo: () => title })) };
   // Invite to a board: only this business's boards that you moderate (no such board, no button; couldn't check, the
   // dialog says so and checks again)
-  const boardAct = { key: 'board', label: () => t('groups.to_board'),
-    run: inviteSome((ids, total) => inviteToBoardDialog({ ids, total, boards: modBoards, load: () => businessBoardsIModerate(b.id), returnTo: () => title })) };
+  const boardAct = { key: 'board', label: () => t('groups.to_board'), applies: invitable,
+    run: inviteSome((ids, known) => inviteToBoardDialog({ ids, known, business: b.name, boards: modBoards, load: () => businessBoardsIModerate(b.id), returnTo: () => title })) };
   // Take off the list (admins, ticket 13): one person or several, after a dialog that says what it does. One call per
   // person with the row's id. Someone still linked another way stays on the list ("removed" false), and the
   // message says so rather than claiming they came off. A failure part way keeps the dialog open; pressing again
@@ -3895,6 +4196,7 @@ async function businessContactsView(b, role) {
     h('span', { class: 'ct-who' },
       r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
+      r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   // Business notes (ticket 14): the count opens them, and so does the Notes row action (the way in on a phone, and
   // for a first note). Afterwards focus goes back to the same button on that row, or the heading if the row's id changed.
@@ -3911,7 +4213,8 @@ async function businessContactsView(b, role) {
       onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } }) : null];
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
-    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) }))],
+    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (directory_no_spam.sql)
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) })), { key: 'stopped', label: t('skip.chip_stopped') }],
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
@@ -3934,10 +4237,13 @@ async function businessContactsView(b, role) {
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {
-      const filters = Object.assign({}, s.filters, s.status && s.status !== 'all' ? { link: s.status } : {});
+      const filters = Object.assign({}, s.filters, s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
+      // a database from before "Stopped emails" ignores that filter and has no count for it: nobody to show, rather
+      // than everyone under a "Stopped emails" chip
+      if (!error && data && s.status === 'stopped' && (data.counts || {}).stopped === undefined) return Object.assign({}, data, { total: 0, rows: [] });
       return error ? null : data;
     },
     failed: retry => h('div', { class: 'groupsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
@@ -3951,7 +4257,9 @@ async function businessContactsView(b, role) {
     }
   });
   page(backLink(at + '/manage', b.name), h('section', { class: 'card pinned wide bizcontacts' },
-    h('div', { class: 'pagehead' }, title),
+    h('div', { class: 'pagehead' }, title,
+      // Add people (ticket 21): admins only, one person or a CSV file (bizimport.js)
+      role === 'admin' ? addPeopleButton(b, { flash, reload: () => table.reload(), returnTo: () => title }) : null),
     h('p', { class: 'hint', text: t('bizc.intro', { name: b.name }) }),
     table));
   eventsAsk.then(x => x, () => null).then(x => { events = x; setBulk(); });
@@ -4132,7 +4440,7 @@ function businessInboxView(b) {
 function adminNav(cur) {
   const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
   return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
-    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
+    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
     b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
 }
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
@@ -4175,6 +4483,65 @@ async function adminBlockedView() {
     empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
   page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
     h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
+}
+
+// Admin → Directory requests (ticket 20): members who hit the daily request limit on several days in a week, or whose
+// last requests were mostly ignored or declined. admin_request_flags() (contract: the header of
+// supabase/migrations/directory_no_spam.sql) answers the whole list and the rules at once; chips, search, sort and
+// paging are done here. Counts only: never a message anyone wrote.
+const FLAG_KINDS = ['daily_limit', 'ignored_or_declined'];
+async function adminFlagsView() {
+  if (!isAdmin) { location.hash = '#/profile'; return; }
+  track('admin_request_flags');
+  const rules = h('p', { class: 'hint aflags-rules' });
+  const flagPills = m => h('span', { class: 'pills' }, (m.flags || []).filter(f => FLAG_KINDS.includes(f)).map(f => h('span', { class: 'pill small aflag', 'data-flag': f, text: t('aflags.flag_' + f) })));
+  const lastLine = m => { const l = m.last_requests || {};
+    return t('aflags.last_line', { considered: l.considered || 0, ignored: l.ignored || 0, declined: l.declined || 0, accepted: l.accepted || 0 }); };
+  const nameOf = m => m.name || [m.first_name, m.last_name].filter(Boolean).join(' ') || '@' + m.handle;
+  let all = null, refused = false;
+  const read = async () => {
+    let r = await sb.rpc('admin_request_flags');
+    if (r.error && r.error.code !== '42501' && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
+    return r;
+  };
+  const table = dataTable({
+    id: 'admin_flags', user: session && session.user.id,
+    statuses: [{ key: 'all', label: t('admin.all') }, ...FLAG_KINDS.map(k => ({ key: k, label: t('aflags.flag_' + k) }))],
+    searchLabel: t('aflags.search'), sort: { key: 'limit_days', dir: 'desc' },
+    columns: [
+      { key: 'name', label: t('admin.col_name'), sort: 'name', always: true, cell: m => h('span', { class: 'ct-who' }, h('strong', { text: nameOf(m) }),   // the row opens the panel, which links to their page
+        m.handle ? h('span', { class: 'sub hint', text: ' @' + m.handle }) : null) },
+      { key: 'flags', label: t('aflags.col_flags'), cell: flagPills },
+      { key: 'limit_days', label: t('aflags.col_limit_days'), sort: 'limit_days', dir: 'desc', cell: m => String(m.limit_days || 0) },
+      { key: 'sent_7d', label: t('aflags.col_sent'), sort: 'sent_7d', dir: 'desc', cell: m => String(m.sent_7d || 0) },
+      { key: 'last', label: t('aflags.col_last'), cell: m => h('span', { class: 'small', text: lastLine(m) }) }],
+    rowName: nameOf,
+    phone: m => h('div', {}, flagPills(m), h('p', { class: 'hint', text: t('aflags.phone_line', { days: m.limit_days || 0, sent: m.sent_7d || 0 }) }), h('p', { class: 'hint', text: lastLine(m) })),
+    panel: m => h('div', {}, flagPills(m), h('h2', { class: 'h2', text: nameOf(m) }),
+      tkv(t('aflags.col_limit_days'), String(m.limit_days || 0)), tkv(t('aflags.col_sent'), String(m.sent_7d || 0)), tkv(t('aflags.col_last'), lastLine(m)),
+      m.handle ? h('p', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/m/' + encodeURIComponent(m.handle), i18n: 'aflags.open_card' })) : null),
+    fetch: async s => {
+      if (!all) {   // read once (each call is logged in the admin audit); chips, search and sort work on that
+        const { data, error } = await read();
+        if (error) { console.error(error); refused = error.code === '42501'; return null; }
+        all = data || {};
+        const r = all.rules || {};
+        rules.textContent = all.rules ? t('aflags.rules', { daily_limit: r.daily_limit ?? 20, limit_days: r.limit_days ?? 2, window_days: r.window_days ?? 7, last: r.last ?? 20, min: r.min ?? 6, ignored_after_days: r.ignored_after_days ?? 7 }) : '';
+      }
+      let list = Array.isArray(all.members) ? all.members.slice() : [];
+      const q = (s.q || '').toLowerCase();
+      if (q) list = list.filter(m => [nameOf(m), m.handle].join(' ').toLowerCase().includes(q));
+      const counts = { all: list.length }; FLAG_KINDS.forEach(k => { counts[k] = list.filter(m => (m.flags || []).includes(k)).length; });
+      if (s.status && s.status !== 'all') list = list.filter(m => (m.flags || []).includes(s.status));
+      const key = { name: m => nameOf(m).toLowerCase(), limit_days: m => m.limit_days || 0, sent_7d: m => m.sent_7d || 0 }[s.sort] || (m => nameOf(m).toLowerCase()), dir = s.dir === 'asc' ? 1 : -1;
+      list.sort((x, y) => { const a = key(x), b = key(y); return (a < b ? -1 : a > b ? 1 : 0) * dir || nameOf(x).localeCompare(nameOf(y)); });
+      return { counts, total: list.length, rows: list.slice(s.offset, s.offset + s.limit) };
+    },
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'aflags.load_failed' }),
+      refused ? null : h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { all = null; retry(); } })),
+    empty: s => t(s.q ? 'table.none_match' : 'aflags.none') });
+  page(h('section', { class: 'card pinned wide aflags' }, adminNav('aflags.heading'),
+    h('h1', { i18n: 'aflags.heading' }), h('p', { class: 'hint', i18n: 'aflags.intro' }), rules, table));
 }
 
 // Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay
@@ -4751,7 +5118,7 @@ async function settingsView() {
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
       h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'settings.groups' }), await groupSettingsBlock(),
+      h('h2', { i18n: 'bizlinks.heading' }), await groupSettingsBlock(),
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
@@ -4825,7 +5192,8 @@ let noteCheckedAt = 0;
 async function refreshNoteCount() {
   if (Date.now() - noteCheckedAt < 30000) return;
   noteCheckedAt = Date.now();
-  const { data, error } = await sb.rpc('my_notification_count');
+  let { data, error } = await sb.rpc('my_notification_count', { p_all: true });   // p_all: holiday_over notes too
+  if (noSuchFn(error)) ({ data, error } = await sb.rpc('my_notification_count'));   // a database from before them
   if (error || data === unseenNotes) return;
   setNoteCount(data || 0);
 }
@@ -4893,7 +5261,7 @@ async function render() {
   if (r === 'person' && arg) return personView(arg);
   if (r === 'b' && arg) return route()[2] === 'network' ? businessNetworkView(arg) : businessView(arg, route()[2]);
   if (r === 'profile') return arg === 'edit' ? profileView(false) : profileReadView();
-  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
+  if (r === 'admin') return arg === 'feedback' ? feedbackInboxView() : arg === 'stats' ? statsView() : arg === 'roles' ? adminRolesView() : arg === 'blocked' ? adminBlockedView() : arg === 'flags' ? adminFlagsView() : arg === 'wire' ? (route()[2] === 'item' ? wireItemView(route()[3]) : route()[2] === 'claims' ? wireClaimsView(route()[3]) : route()[2] === 'cover' ? wireCoverView(route()[3]) : route()[2] === 'covers' ? wireCoversPastView() : route()[2] === 'tastemakers' ? tasteMakersView(route()[3], route()[4]) : wirePenView(route()[2], (() => { try { return route()[3] ? decodeURIComponent(route()[3]) : null; } catch (e) { return null; } })())) : adminView(arg);
   if (r === 'card') return cardView();
   if (r === 'feedback' || (r === 'settings' && arg === 'feedback')) return yourFeedbackView();
   if (r === 'settings') return settingsView().then(() => { if (arg === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } });

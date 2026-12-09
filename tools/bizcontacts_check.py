@@ -11,6 +11,8 @@
 #    removal says so and Try again doesn't redo who's already off; nothing on the list can be edited
 #  - someone outside the team (or refused by the database) goes to the public page; a failed load says so with Try
 #    again, never an empty list; the empty state only after a load that worked
+#  - ticket 19: "Stopped emails" on the row, its chip and filter; Invite only where it would work; how many will be
+#    skipped said before sending and after; never a holiday
 # FS_TEST_PORT=<port> python3 tools/bizcontacts_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -275,10 +277,9 @@ with sync_playwright() as p:
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(500)
     check('none can be added: says so, no dialog, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'group_add')
           and lastflash(pg) == 'None of them can be added: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
+    # ticket 19: nobody ticked can be invited, so Invite isn't offered at all
     for key in ('invite', 'board'):
-        bulkbtn(pg, key).click(); pg.wait_for_timeout(500)
-        check(f'{key}: none can be invited, says so, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'invite_to_event') and not rpcs(pg, 'board_invite')
-              and lastflash(pg) == 'None of them can be invited: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
+        check(f'{key}: none can be invited, so it isn\'t offered', bulkbtn(pg, key).count() == 0 and '2 selected' in pg.locator('.dt-bar').inner_text(), pg.locator('.dt-bar').inner_text())
     ctx.close()
 
     # 4. Invite to an event (this business's events) and to a board
@@ -288,17 +289,90 @@ with sync_playwright() as p:
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
     opts = [x.split(' · ')[0] for x in dlg(pg).locator('option').all_inner_texts()]
     check('only this business\'s upcoming events', opts == ['Spring showcase'], opts)
+    check('says before sending how many will be skipped', dlg(pg).locator('.skipahead').inner_text().strip() == '1 isn’t on the app, and can’t be invited from here yet.',
+          dlg(pg).inner_text())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    inv = rpcs(pg, 'invite_to_event')
+    inv = rpcs(pg, 'invite_people_to_event')
     check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_group'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
-    check('says how many couldn\'t be invited', lastflash(pg).endswith('1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.') and lastflash(pg).startswith('Invited 2.'), lastflash(pg))
+    check('says how many couldn\'t be invited', lastflash(pg) == 'Invited 2. 1 isn’t on the app, and can’t be invited from here yet.', lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p4')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
     check('Invite to a board: only this business\'s boards you moderate, never your own personal one', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Northside sessions'],
           dlg(pg).locator('.owneropt').all_inner_texts())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite') == [{'p_board': BBOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
-    check('and says how many couldn\'t be', lastflash(pg) == 'Invited: 1 · 1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
+    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite_people') == [{'p_board': BBOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite_people'))
+    check('and says how many couldn\'t be', lastflash(pg) == 'Invited 1. 1 couldn’t be invited right now.', lastflash(pg))
+    ctx.close()
+
+    # 4b. Tickets 17 and 19: "Stopped emails". Rua stopped Northside's emails, Lee isn't invitable (the list says so,
+    #     never why). The mark, the chip with its count, the filter sent to the database; Invite only where it would
+    #     work; before sending, how many will be skipped and why (stopped apart); after, the database's own reasons too.
+    m = mock()
+    for r in m['bizContacts'][BIZ]:
+        r['stopped'] = r['id'] == 'p3'
+        r['invitable'] = r['id'] == 'p1'
+    m['rpc']['invite_people_to_event'] = {'invited': 1, 'guests': 0, 'total': 1, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}}
+    ctx, pg = open_page(b, m, '#/b/northside/contacts')
+    rua = pg.locator('[data-id="p3"]')
+    check('Stopped emails: marked on their row, and only theirs', rua.locator('.bizc-stopped').inner_text().strip() == 'Stopped emails'
+          and pg.locator('.bizc-stopped').count() == 1, pg.locator('.bizc-stopped').count())
+    chip = pg.locator('.dt-chip[data-status="stopped"]')
+    check('a Stopped emails chip with its count', ' '.join(chip.inner_text().split()) == 'Stopped emails 1', chip.inner_text() if chip.count() else '')
+    chip.click(); pg.wait_for_timeout(600)
+    last = rpcs(pg, 'business_contacts_table')[-1]
+    check('the chip asks the database for people who stopped', last['p_filters'] == {'stopped': True}, last)
+    check('and lists only them', names(pg) == ['Rua Tane'], names(pg))
+    body = pg.locator('main').inner_text().lower()
+    check('nothing on the screen mentions a holiday', 'holiday' not in body)
+    pg.locator('.dt-chip[data-status="all"]').click(); pg.wait_for_timeout(600)
+    tick(pg, 'p3')
+    check('someone who stopped: no Invite to an event or a board', bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1,
+          pg.locator('.dt-bar').inner_text())
+    tick(pg, 'p2')
+    check('nor for someone the list says can\'t be invited', bulkbtn(pg, 'invite').count() == 0, pg.locator('.dt-bar').inner_text())
+    tick(pg, 'p1')
+    check('with someone who can: Invite is offered', bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1)
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
+    ahead = dlg(pg).locator('.skipahead').inner_text().strip() if dlg(pg).locator('.skipahead').count() else ''
+    check('before sending: how many will be skipped, stopped apart from the rest', ahead ==
+          '1 of the people you picked won’t be invited: they’ve stopped emails from Northside Records. 1 of the people you picked can’t be invited, so they’ll be skipped.', ahead)
+    check('no holiday in the dialog either', 'holiday' not in dlg(pg).inner_text().lower())
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    inv = rpcs(pg, 'invite_people_to_event')
+    check('only who can be invited is sent', len(inv) == 1 and inv[0]['p_ids'] == ['p1'], inv)
+    check('after: invited, and who was skipped and why, never who', lastflash(pg) ==
+          'Invited 1. 1 skipped: they’ve stopped emails from Northside Records. 1 couldn’t be invited right now.', lastflash(pg))
+    # the database skips some too: its counts and the list's add up, one line per reason. Jo (the one sent) turns out
+    # to have stopped too, so nobody new is invited
+    m2 = copy.deepcopy(m)
+    m2['rpc']['invite_people_to_event'] = {'invited': 0, 'guests': 0, 'total': 0, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 1, 'unavailable': 0, 'daily_limit': 0}}
+    m2['rpc']['board_invite_people'] = {'invited': 0, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 1, 'unavailable': 0}}
+    ctx.close()
+    ctx, pg = open_page(b, m2, '#/b/northside/contacts')
+    tick(pg, 'p1'); tick(pg, 'p3')
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('the database\'s reasons added to the list\'s', lastflash(pg) ==
+          'Nobody new was invited. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
+    tick(pg, 'p1'); tick(pg, 'p3')
+    bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
+    check('the board dialog says it before sending too', 'won’t be invited: they’ve stopped emails from Northside Records.' in dlg(pg).inner_text(), dlg(pg).inner_text())
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('and the board message after', lastflash(pg) == 'Nobody new was invited. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
+    check('no browser pop-ups', popups == [], popups)
+    ctx.close()
+    # 4c. The database from before "Stopped emails" (S.oldDb): no mark, the chip shows nobody rather than everyone,
+    #     Invite is offered as before and falls back to the old function with today's line
+    mo = copy.deepcopy(m); mo['oldDb'] = True; mo['rpc'].pop('invite_people_to_event', None); mo['rpc']['invite_to_event'] = 1
+    ctx, pg = open_page(b, mo, '#/b/northside/contacts')
+    check('old database: the list loads, no Stopped emails mark', len(names(pg)) >= 3 and pg.locator('.bizc-stopped').count() == 0, names(pg))
+    pg.locator('.dt-chip[data-status="stopped"]').click(); pg.wait_for_timeout(600)
+    check('old database: the Stopped emails chip shows nobody, never the whole list', names(pg) == [], names(pg))
+    pg.locator('.dt-chip[data-status="all"]').click(); pg.wait_for_timeout(600)
+    tick(pg, 'p1')
+    bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('old database: Invite falls back to the old function', len(rpcs(pg, 'invite_to_event')) == 1 and lastflash(pg).startswith('Invited 1.'), [rpcs(pg, 'invite_to_event'), lastflash(pg)])
     ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
     pg.wait_for_timeout(500); tick(pg, 'p1')

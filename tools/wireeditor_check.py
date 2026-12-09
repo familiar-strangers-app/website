@@ -155,6 +155,36 @@ with sync_playwright() as p:
     check('limited saves: followers off, downloads to its groups', p0.get('audience') == 'limited' and p0.get('followers') is False and p0.get('groups') == [G1] and p0.get('download_groups') == [G1], p0)
     errs.extend(pe); ctx.close()
 
+    # Tickets 17 and 19: under each group picked, how many a promo to it would reach and how many are skipped
+    # (business_group_reach), only when someone is; never a holiday; asked once per group
+    m = mk(); m['reach'] = {G1: {'members': 18, 'reachable': 15, 'skipped': {'stopped': 2, 'unavailable': 1}},
+                            G2: {'members': 31, 'reachable': 31, 'skipped': {'stopped': 0, 'unavailable': 0}}}
+    ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
+    r1 = pg.locator(f'.wirewho .wirereach[data-group="{G1}"]')
+    check('promo reach: under a group picked, who it reaches and who is skipped', r1.count() == 1 and r1.is_visible()
+          and r1.inner_text().strip() == 'Reaches 15 of 18. 2 have stopped emails. 1 can’t be reached right now.', r1.inner_text() if r1.count() else '')
+    check('promo reach: asked for that group', rpcs(pg, 'business_group_reach') == [{'p_group': G1}], rpcs(pg, 'business_group_reach'))
+    check('promo reach: a group not picked says nothing', pg.locator(f'.wirewho .wirereach[data-group="{G2}"]').count() == 0)
+    pg.locator('.wirewho label.wirewhorow', has_text='Radio NZ').first.locator('input').check(); pg.wait_for_timeout(500)
+    r2 = pg.locator(f'.wirewho .wirereach[data-group="{G2}"]')
+    check('promo reach: nobody skipped, nothing said', r2.count() == 1 and not r2.is_visible(), r2.inner_text() if r2.count() else '')
+    check('promo reach: each group asked once, however often the box redraws', sorted(x['p_group'] for x in rpcs(pg, 'business_group_reach')) == sorted([G1, G2]), rpcs(pg, 'business_group_reach'))
+    check('promo reach: never a holiday', 'holiday' not in pg.locator('.wirewho').inner_text().lower())
+    errs.extend(pe); ctx.close()
+    # it can't be had (an old database, or refused): nothing is said, and the editor works
+    ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
+    pg.evaluate("window.__rpcFailIf = n => n === 'business_group_reach'")
+    pg.locator('.wirewho label.wirewhorow', has_text='Radio NZ').first.locator('input').check(); pg.wait_for_timeout(500)
+    r2 = pg.locator(f'.wirewho .wirereach[data-group="{G2}"]')
+    check('promo reach: a failed lookup says nothing', r2.count() == 1 and not r2.is_visible())
+    errs.extend(pe); ctx.close()
+    # the database from before business_group_reach (S.oldDb): the same, and no page error
+    m = mk(); m['oldDb'] = True
+    ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
+    r1 = pg.locator(f'.wirewho .wirereach[data-group="{G1}"]')
+    check('promo reach, old database: nothing said, the editor works', r1.count() == 1 and not r1.is_visible() and pg.locator('.wirewho').count() == 1)
+    errs.extend(pe); ctx.close()
+
     # Preview
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
     pg.locator('.wireedit .segbtn', has_text='Preview').click(); pg.wait_for_timeout(300)

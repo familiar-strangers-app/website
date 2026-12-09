@@ -2,12 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog } from './lib.js?v=20261209145452';
-import { t, formatDate } from './i18n.js?v=20261209145452';
-import { avatar } from './media.js?v=20261209145452';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261209145452';
-import { track } from './activity.js?v=20261209145452';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261209145452';
+import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261210030746';
+import { t, formatDate } from './i18n.js?v=20261210030746';
+import { avatar } from './media.js?v=20261210030746';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261210030746';
+import { track } from './activity.js?v=20261210030746';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261210030746';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261210030746';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -22,7 +23,7 @@ const back = (href, key, text) => backLink(href, text || t(key || 'common.back')
 // Loads retry once, so a blip doesn't look like an empty or missing board
 async function rpc(fn, args) {
   let r = await sb.rpc(fn, args);
-  if (r.error && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
+  if (r.error && !noSuchFn(r.error) && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
 const nameOf = p => (p && (p.name || fullName(p))) || t('boards.someone');
@@ -419,10 +420,10 @@ export async function boardModView(boardId) {
       h('label', { class: 'ch' }, asMod, h('span', { i18n: 'boards.invite_as_mod' })),
       h('div', { class: 'btns' }, h('button', { class: 'btn small pink', i18n: 'boards.invite_send', onclick: async e => {
         e.target.disabled = true;
-        const { data: n, error } = await sb.rpc('board_invite', { p_board: boardId, p_ids: null, p_group: pick.value, p_as_moderator: asMod.checked });
+        const { data: res, error } = await inviteToBoard({ p_board: boardId, p_ids: null, p_group: pick.value, p_as_moderator: asMod.checked });
         e.target.disabled = false;
         if (error) return ctx.fail(error);
-        track('board_invite', 'group'); ctx.flash(t('boards.invited_n', { count: n || 0 }), 'ok'); } })))
+        track('board_invite', 'group'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
       : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
     h('p', { class: 'hint' }, h('a', { href: '#/contacts/groups', i18n: 'boards.invite_people_link' })));
 
@@ -651,12 +652,23 @@ export async function boardLibraryView() {
 // ---------- in-app notes ----------
 export async function notesView() {
   loading();
-  const { data, error } = await rpc('my_notifications', { lim: 60 });
+  // p_all: 'holiday_over' notes too (batch 3). A database from before them doesn't know p_all: ask as before.
+  let { data, error } = await rpc('my_notifications', { lim: 60, p_all: true });
+  const all = !noSuchFn(error);
+  if (!all) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
   if (error) return ctx.fail(error);
   const items = data || [];
-  const link = n => n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
+  const link = n => n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
+    : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
     const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
+    if (n.kind === 'holiday_over') {   // what you missed: say only the kinds that happened
+      const d = n.detail || {}, parts = [];
+      if (d.events > 0) parts.push(t('bizlinks.n_events', { count: d.events }));
+      if (d.promos > 0) parts.push(t('bizlinks.n_promos', { count: d.promos }));
+      return parts.length === 2 ? t('bizlinks.missed_two', { business: v.business, a: parts[0], b: parts[1] })
+        : parts.length ? t('bizlinks.missed_one', { business: v.business, a: parts[0] }) : t('bizlinks.missed_none', { business: v.business });
+    }
     if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
@@ -665,7 +677,7 @@ export async function notesView() {
     items.length ? h('ul', { class: 'plain notelist' }, items.map(n => h('li', { class: 'contact' + (n.seen ? '' : ' unseen') },
       h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
       : h('p', { class: 'typed', i18n: 'notes_page.none' })));
-  if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen'); ctx.noteCount(0); }
+  if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
 }
 
 // ---------- admin: member roles (internal, Tim only) ----------
@@ -704,6 +716,9 @@ export async function adminRolesView() {
 
 // ---------- inviting people to a board you moderate (a group's page, and People) ----------
 // Boards you moderate, A to Z. Tried twice; null means it couldn't be checked, which is never the same as "none".
+// Whose board it is, for the line about people who stopped a business's emails: my_boards and board_view give
+// "business" ({ name }) or "business_id" (directory_no_spam.sql); null for a personal board.
+const boardBusiness = b => !b ? null : (b.business && b.business.name) || (b.business_id ? t('skip.this_business') : null);
 export async function boardsIModerate() {
   let r = await sb.rpc('my_boards');
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_boards'); }
@@ -727,9 +742,10 @@ export async function businessBoardsIModerate(bizId) {
 // on the app can't join a board). `boards` can be passed if already loaded; if they couldn't be checked, the dialog
 // says so and OK checks again. Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar
 // then keeps the selection).
-// `total` (Business contacts): how many were selected; any it didn't reach are counted in the message, never named.
+// `known` and `business` (Business contacts): people picked who the list already knows won't be invited, as
+// { stopped, unavailable } counts, said before sending and added to the database's own counts after; never named.
 // `load` (Business contacts): how to look the boards up again, when only some boards are offered.
-export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo, total, load = boardsIModerate }) {
+export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo, known, business, load = boardsIModerate }) {
   let list = boards || await load(), radios = [];
   const box = h('fieldset', { class: 'pk-list' });
   const fill = () => {
@@ -741,20 +757,22 @@ export async function inviteToBoardDialog({ ids, group, groupName, boards, retur
   const sayNone = h('p', { class: 'hint' });
   const show = () => { const some = !!(list && list.length); box.hidden = hint.hidden = !some; sayNone.hidden = some; sayNone.textContent = t(list ? 'boards.no_mod_boards' : 'boards.mod_load_failed'); };
   fill(); show();
+  const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
     title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
-    body: [box, hint, sayNone], ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
+    body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, box, hint, sayNone].filter(Boolean),
+    ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
     submit: async () => {
       if (!list) { list = await load(); fill(); show(); const r = radios[0]; if (r) r.focus(); return null; }
       const r = radios.find(x => x.checked);
       if (!r) return 'boards.no_mod_boards';
-      const { data, error } = await sb.rpc('board_invite', group ? { p_board: r.value, p_ids: null, p_group: group, p_as_moderator: false }
-                                                                : { p_board: r.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
+      const { data, error } = await inviteToBoard(group ? { p_board: r.value, p_ids: null, p_group: group, p_as_moderator: false }
+                                                         : { p_board: r.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
       if (error) { console.error(error); return 'common.error'; }
-      n = data || 0;
+      n = data.invited;
       track('board_invite', group ? 'group' : 'people');
-      ctx.flash(t('boards.invited_n', { count: n }) + (total > n ? ' · ' + t('bizc.couldnt_invite', { count: total - n }) : ''), 'ok');
+      ctx.flash(inviteSaid(data, { kind: 'board', business: business || boardBusiness((list || []).find(x => x.id === r.value)), extra: known }), 'ok');
       return true;
     } });
   return ok ? n : 'cancel';

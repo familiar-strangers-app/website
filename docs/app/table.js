@@ -8,8 +8,8 @@
 //   * clicking a row opens a side panel (desktop) or a full-screen sheet (phone); on a phone rows stack with their buttons.
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // and returns { counts, total, rows }. Everything is drawn with h(), so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20261209145452';
-import { t } from './i18n.js?v=20261209145452';
+import { h, icon } from './lib.js?v=20261210030746';
+import { t } from './i18n.js?v=20261210030746';
 
 const memory = {};    // per table id: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -29,8 +29,9 @@ function savedPrefs(key, cols) {
 // opts: { id, user, statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
-//   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async rows => {} }]
-//   (run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
+//   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
+//   (run gets the rows it applies to, then everyone ticked;
+//   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
 //   empty: status => text, failed: retry => node, onData: data => {}, loadPrefs: async () => prefs, savePrefs: prefs => {}, reorder: true, resize: true,
 //   tools: node (shown on the right of the row with search) }
@@ -228,7 +229,7 @@ export function dataTable(o) {
           // a second press while it runs does nothing (not disabled, which would drop focus); a run that answers 'cancel'
           // did nothing: the selection stays and focus comes back to the button
           onclick: async e => { const btn = e.currentTarget; if (btn.dataset.busy) return; btn.dataset.busy = '1'; let r;
-            try { r = await b.run(these); } finally { delete btn.dataset.busy; }
+            try { r = await b.run(these, list); } finally { delete btn.dataset.busy; }
             if (r === 'cancel') { if (btn.isConnected) btn.focus(); if (barStale) redrawBar(); return; }
             picked.clear(); load(false); } }, b.label(these.length)) : null; }),
         h('button', { type: 'button', class: 'btn small ghost dt-clear', i18n: 'table.clear', onclick: () => { picked.clear(); draw(); } })));

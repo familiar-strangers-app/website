@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261209145452';
-import { t, formatDate } from './i18n.js?v=20261209145452';
-import { track } from './activity.js?v=20261209145452';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261209145452';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261209145452';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261209145452';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261210030746';
+import { t, formatDate } from './i18n.js?v=20261210030746';
+import { track } from './activity.js?v=20261210030746';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261210030746';
+import { promoBlocks, colourOf, onColour } from './wire.js?v=20261210030746';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261210030746';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireEditor(c) { ctx = c; }
@@ -313,6 +313,22 @@ function draw(d, view) {
     if (!c) { countLine.textContent = ''; return; }
     countLine.textContent = st.audience === 'open' ? t('wedit.count_open', { count: c.total }) : t('wedit.count_limited', { count: c.total });
   }, 250); };
+  // Under each group picked: how many a promo to it would reach, and how many are skipped (tickets 17 and 19;
+  // business_group_reach in directory_no_spam.sql). Said only when someone is skipped, and never why beyond
+  // "stopped emails". Asked once per group while the editor is open; if it can't be had, nothing is said.
+  const reachOf = {};
+  const reachText = r => !r || !r.skipped || !(r.skipped.stopped || r.skipped.unavailable) ? ''
+    : [t('skip.promo_reach', { count: r.reachable || 0, members: r.members || 0 }),
+      r.skipped.stopped ? t('skip.promo_stopped', { count: r.skipped.stopped }) : '',
+      r.skipped.unavailable ? t('skip.promo_unavailable', { count: r.skipped.unavailable }) : ''].filter(Boolean).join(' ');
+  const reachLine = g => {
+    const el = h('p', { class: 'hint wirereach', 'data-group': g.id });
+    el.hidden = true;
+    reachOf[g.id] = reachOf[g.id] || sb.rpc('business_group_reach', { p_group: g.id })
+      .then(({ data, error }) => { if (error) console.error(error); return error ? null : data; }, e => { console.error(e); return null; });
+    reachOf[g.id].then(r => { el.textContent = reachText(r); el.hidden = !el.textContent; });
+    return el;
+  };
   const drawWho = () => {
     if (st.audience === 'limited') { st.followers = false; [...st.dl].forEach(g => { if (!st.groups.has(g)) st.dl.delete(g); }); }
     const seg = (a, key) => h('button', { type: 'button', role: 'radio', class: 'segbtn' + (st.audience === a ? ' on' : ''), 'aria-checked': String(st.audience === a), i18n: key,
@@ -331,10 +347,10 @@ function draw(d, view) {
       d.via_address && d.via_address.group ? h('p', { class: 'hint', text: t('wedit.via_address', { group: d.via_address.group }) }) : null,
       row(st.audience === 'open' && st.followers, st.audience === 'limited', t('wedit.followers'), st.audience === 'limited' ? t('wedit.followers_off') : pc(biz.followers || 0),
         e => { st.followers = e.target.checked; recount(); changed(); }),
-      groups.map(g => row(st.groups.has(g.id), false, t('wirebiz.group_is', { group: g.name }), pc(g.members || 0), e => {
+      groups.map(g => [row(st.groups.has(g.id), false, t('wirebiz.group_is', { group: g.name }), pc(g.members || 0), e => {
         e.target.checked ? st.groups.add(g.id) : st.groups.delete(g.id);
         if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.groups);
-        drawWho(); changed(); })),
+        drawWho(); changed(); }), st.groups.has(g.id) ? reachLine(g) : null]),
       groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/groups/of/' + biz.id, i18n: 'wirebiz.make_group' })),
       countLine,
       h('p', { class: 'label wirelabel', i18n: 'wedit.downloads_for' }),

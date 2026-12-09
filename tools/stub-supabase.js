@@ -14,6 +14,8 @@ function q(table) {
     single() { const res = { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
+      // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
+      if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
       // like the database's trigger: whoever makes a business is its admin
@@ -81,15 +83,15 @@ function bizListed(g, c) {
   const T = S.tables, all = S.bizContacts = S.bizContacts || {}, list = all[g.business_id] = all[g.business_id] || [];
   const nm = p => p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null;
   const by = (T.profiles || []).find(p => p.id === c.added_by);
-  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, via_group: { id: g.id, name: g.name } };
+  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, how: 'group', via_group: { id: g.id, name: g.name }, import: null };
   let r = list.find(x => c.member_id ? x.id === c.member_id : (x.id === c.id || x._offline_id === c.offline_id));
   if (!r) {
     const p = c.member_id && (T.profiles || []).find(x => x.id === c.member_id) || {};
     r = c.member_id
       ? { id: c.member_id, kind: 'member', handle: p.handle || null, first_name: p.first_name || null, last_name: p.last_name || null, name: nm(p) || '', aka: null, roles: p.roles || null,
-          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true }
+          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true, stopped: false, invitable: true }
       : { id: c.id, kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: c.name, aka: null, roles: null, city: null, avatar_path: null, business: null,
-          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, _offline_id: c.offline_id };
+          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, stopped: false, invitable: false, _offline_id: c.offline_id };
     list.push(r);
   }
   // already shown as added (a stored row the test gave directly): the database would have kept that row as it was
@@ -99,6 +101,8 @@ function bizListed(g, c) {
   links.splice(i < 0 ? links.length : i, 0, added);
   r.links = links;
 }
+// PostgREST's answer when a function (or that set of arguments) doesn't exist
+const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   my_contacts_page(a) {
@@ -291,16 +295,80 @@ const derived = {
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
     if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
     const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
-    const list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    counts.stopped = rows.filter(r => r.stopped).length;   // directory_no_spam.sql: "Stopped emails", and its filter
+    let list = f.link ? rows.filter(r => has(r, f.link)) : rows;
+    if (typeof f.stopped === 'boolean') list = list.filter(r => !!r.stopped === f.stopped);
     const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
     const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || (x.name || '').localeCompare(y.name || ''); });   // blanks last
     const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
     return { counts, total: list.length, rows: list.slice(off, off + lim), facets };
   },
+  // ---- Batch 3, tickets 20 and 21 (contract: the header of supabase/migrations/directory_no_spam.sql) ----
+  // Admin → Directory requests: only an admin with the code entered (am_i_admin, and S.adm not locked); the answer is
+  // S.requestFlags, or nobody flagged.
+  admin_request_flags() {
+    if (!S.rpc.am_i_admin || (S.adm && (S.adm.unlocked === false || S.adm.listed === false))) return { __error: { code: '42501', message: 'not allowed' } };
+    return S.requestFlags || { rules: { daily_limit: 20, limit_days: 2, window_days: 7, last: 20, min: 6, ignored_after_days: 7 }, members: [] };
+  },
+  // Adding people to Business contacts: admins of the business only. Emails in S.importSkip are "skipped" (blocked,
+  // stopped, or a member the rules refuse); window.__importCap = an ISO time refuses every call with FS430. A real run
+  // keeps its record in S.bizImports and puts the people added on S.bizContacts[business] as imported, not on the app.
+  business_contacts_import(a) {
+    const T = S.tables, uid = S.session && S.session.user.id, biz = a.p_business;
+    if (bizRole(biz, uid) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    if (!Array.isArray(a.p_rows)) return { __error: { code: '22023', message: 'rows' } };
+    if (a.p_rows.length > 1000) return { __error: { code: '22023', message: 'too many rows' } };
+    if (window.__importCap) return { __error: { code: 'FS430', message: 'daily import limit', details: window.__importCap } };
+    const list = (S.bizContacts = S.bizContacts || {})[biz] = S.bizContacts[biz] || [];
+    const onList = new Set(list.filter(r => r.email).map(r => r.email.toLowerCase())), skip = new Set((S.importSkip || []).map(x => x.toLowerCase())), seen = new Set();
+    const counts = { rows: a.p_rows.length, added: 0, already: 0, skipped: 0, invalid: 0 }, rows = [], adds = [];
+    a.p_rows.forEach((r, i) => {
+      const e = String((r && r.email) || '').trim(), le = e.toLowerCase(), n = String((r && r.name) || '').trim();
+      let v, reason = null;
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)) { v = 'invalid'; reason = 'email'; } else if ([...n].length > 200) { v = 'invalid'; reason = 'name'; }
+      else if (seen.has(le) || onList.has(le)) v = 'already'; else if (skip.has(le)) v = 'skipped'; else { v = 'added'; adds.push({ name: n || e, email: e }); }
+      if (v !== 'invalid') seen.add(le);
+      counts[v]++; rows.push(Object.assign({ row: i + 1, verdict: v }, reason ? { reason } : {}));
+    });
+    if (a.p_dry_run !== false) return { import_id: null, dry_run: true, counts, rows };
+    const p = (T.profiles || []).find(x => x.id === uid), byName = p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null, at = new Date().toISOString();
+    const id = 'imp-' + Math.random().toString(36).slice(2), fileName = a.p_file_name == null ? null : a.p_file_name;
+    (S.bizImports = S.bizImports || []).push({ id, business_id: biz, created_at: at, by_id: uid, by_name: byName, source: fileName == null ? 'one' : 'file', file_name: fileName, counts });
+    adds.forEach(x => list.push({ id: 'bc-' + Math.random().toString(36).slice(2), kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: x.name, aka: null, roles: null, city: null,
+      avatar_path: null, business: null, business_handle: null, email: x.email, email_hidden: false, since: at, notes: 0, left: false, can_add: false, stopped: false, invitable: false,
+      links: [{ type: 'added', by_id: uid, by_name: byName, at, via_group: null, how: 'import', import: { id, file_name: fileName } }, { type: 'not_on_app' }] }));
+    return { import_id: id, dry_run: false, counts, rows };
+  },
+  business_contact_add(a) {
+    const r = derived.business_contacts_import({ p_business: a.p_business, p_rows: [{ name: a.p_name, email: a.p_email }], p_file_name: null, p_dry_run: false });
+    if (r.__error) return r;
+    return Object.assign({ import_id: r.import_id }, r.rows[0]);
+  },
+  business_imports_list(a) {
+    if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    return (S.bizImports || []).filter(x => x.business_id === a.p_business).slice().reverse().slice(0, 100).map(x => { const y = Object.assign({}, x); delete y.business_id; return y; });
+  },
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
+  // Invites that say who was skipped (tickets 17 and 19; contract: the header of directory_no_spam.sql). A test gives
+  // the answer as S.rpc.invite_people_to_event / board_invite_people; otherwise the old functions' number (S.rpc.
+  // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
+  // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys.
+  invite_people_to_event(a) {
+    const n = S.rpc.invite_to_event ?? 0;
+    return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0 } };
+  },
+  board_invite_people(a) {
+    return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
+  },
+  // Who a promo to a group would reach: S.reach[groupId] when a test gives it, else everyone in the group
+  business_group_reach(a) {
+    const r = (S.reach || {})[a.p_group]; if (r) return r;
+    const n = (S.tables.group_members || []).filter(m => m.group_id === a.p_group).length;
+    return { members: n, reachable: n, skipped: { stopped: 0, unavailable: 0 } };
+  },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
   set_table_prefs(a) { S.prefs = S.prefs || {}; S.prefs[a.p_table] = a.p_prefs; return true; },
   my_following_page(a) {
@@ -375,8 +443,121 @@ const derived = {
     L.filter(l => l.kind === a.p_kind && l.target === a.p_target && l.pinned_at && (a.p_on || l.conversation_id === a.p_conversation)).forEach(l => { l.pinned_at = null; });
     if (a.p_on) L.filter(l => l.conversation_id === a.p_conversation && l.kind === a.p_kind && l.target === a.p_target).forEach(l => { l.pinned_at = new Date().toISOString(); });
     return null;
-  }
+  },
+  // ---- The directory and requests (tickets 15 and 16; contract: the header of directory_no_spam.sql) ----
+  // A test may set S.requests = { used: n, resets_at: iso } for the daily limit (20 in any 24 hours); the same count
+  // refuses a direct insert into connections (see insert above), as the database's trigger does.
+  directory_table(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
+    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null })); return x.length ? x : null; };
+    const roleTerms = p => [...new Set(String(p.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean))];
+    // as the SQL: each link checked on its own, and the state ranks connected, then a request they sent you, then one
+    // you sent them, then saved (both requests waiting shows as received); "request" prefers sent, "saved" is the save
+    const relOf = p => {
+      const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
+      const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
+        sent: pend(uid, p.id), received: pend(p.id, uid), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+      rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
+      return rel;
+    };
+    // findable only: never the caller, anyone with the switch off, or an account being deleted
+    let rows = (T.profiles || []).filter(p => p.searchable === true && p.id !== uid && !p.deleting_at).map(p => {
+      const rel = relOf(p), st = rel.state;
+      return { kind: 'member', id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
+        aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.card_photo ? (p.avatar_path || null) : null,
+        business: p.business || p.company || null, business_handle: p.business_handle || null,
+        email: null, email_hidden: true, phone: null, how_met: null, added: null, met: null,
+        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, groups: groupsOf(p.id), _roles: roleTerms(p) };
+    });
+    const q = (a.p_q || '').toLowerCase().trim();
+    if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.aka, r.business, r.roles, r.city].join(' ').toLowerCase().includes(w)));
+    const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
+    const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)) };
+    const f = a.p_filters || {};
+    if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
+    if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
+    const counts = { all: rows.length }; ['none', 'saved', 'request_sent', 'request_received', 'connected'].forEach(k => { counts[k] = rows.filter(r => r.state === k).length; });
+    const list = f.state ? rows.filter(r => r.state === f.state) : rows;
+    const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase() }[a.p_sort] || (r => r.name.toLowerCase());
+    const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
+    list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
+    const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
+    return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; return x; }), facets, requests: requestsNow() };
+  },
+  connect_request(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, cs = T.connections = T.connections || [];
+    const p = (T.profiles || []).find(x => x.id === a.p_member);
+    if (!p || p.id === uid || p.deleting_at) return { __error: { code: 'P0002', message: 'no such member' } };
+    const msg = String(a.p_message || '').trim() || null;
+    if (msg && [...msg].length > 200) return { __error: { code: '22023', message: 'message length' } };
+    const c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
+    if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
+    const r = S.requests = S.requests || { used: 0, resets_at: null };
+    if (r.used >= 20) return { __error: { code: 'FS429', message: 'daily request limit', details: r.resets_at || new Date(Date.now() + 3600e3).toISOString() } };
+    r.used++;
+    const row = { id: 'conn-' + Math.random().toString(36).slice(2), requester: uid, addressee: p.id, status: p.auto_accept ? 'accepted' : 'pending',
+      source: a.p_source === 'directory' && p.searchable ? 'directory' : 'app', message: msg, created_at: new Date().toISOString() };
+    cs.push(row);
+    return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
+  },
+  my_requests() {
+    const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
+    const shape = (c, pid) => { const p = prof[pid]; return p && !p.deleting_at ? { connection_id: c.id, id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null,
+      name: [p.first_name, p.last_name].filter(Boolean).join(' '), aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null,
+      business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null } : null; };
+    const pend = (T.connections || []).filter(c => c.status === 'pending').sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
+    return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
+      sent: pend.filter(c => c.requester === uid).map(c => shape(c, c.addressee)).filter(Boolean), requests: requestsNow() };
+  },
+  // Batch 3, tickets 18 and 19 (Settings: businesses that have you; holiday and stop; what you missed). S.bizLinks is
+  // what my_business_links() returns; the calls Settings makes change it the way the database would. S.notes is the
+  // notes list: 'holiday_over' ones only with p_all, as my_notifications, my_notification_count and notifications_seen.
+  // S.oldDb: the database before the batch 3 migration, which has no my_business_links and no p_all (PGRST202)
+  my_business_links() { return S.oldDb ? noFn('my_business_links') : S.bizLinks || []; },
+  leave_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business);
+    if (l) Object.assign(l, { left: true, can_remove: false, links: (l.links || []).filter(k => k.type !== 'added') }); return null; },
+  allow_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
+  set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
+  set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
+    if (l) { l.stopped = !a.p_on; if (a.p_on) l.holiday_until = null; } return null; },   // back on also clears snoozes (email_turn_on)
+  my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
+  my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
+  notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
+// how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
+function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
+// S.oldDb (or window.__oldInvites, its older name for invites only): the database before directory_no_spam.sql, as in
+// the moment between deploys. Its new functions, and the old ones asked with p_all, are missing (PGRST202), whatever a
+// test put in S.rpc; business_contacts_table ignores the "stopped" filter and has no stopped, invitable or how fields;
+// my_boards says nothing about businesses. Answers { data, error } for those, or null to carry on as usual.
+const BATCH3 = ['directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+  'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'];
+function beforeBatch3(name, a) {
+  if (BATCH3.includes(name) || ('p_all' in a && ['my_notifications', 'my_notification_count', 'notifications_seen'].includes(name))) return { data: null, error: noFn(name).__error };
+  const strip = (o, keys) => { if (o && typeof o === 'object') keys.forEach(k => delete o[k]); return o; };
+  if (name === 'business_contacts_table') {
+    const f = Object.assign({}, a.p_filters || {}); delete f.stopped;
+    const d = S.rpc[name] ?? derived[name](Object.assign({}, a, { p_filters: f }));
+    if (d && d.__error) return { data: null, error: d.__error };
+    const out = JSON.parse(JSON.stringify(d));
+    strip(out.counts, ['stopped']);
+    (out.rows || []).forEach(r => { strip(r, ['stopped', 'invitable']); (r.links || []).forEach(l => strip(l, ['how', 'import'])); });
+    return { data: out, error: null };
+  }
+  if (name === 'my_boards') {
+    const d = S.rpc[name] ?? (derived[name] ? derived[name](a) : null);
+    if (!d || d.__error) return null;
+    const out = JSON.parse(JSON.stringify(d));
+    ['mine', 'others'].forEach(k => (out[k] || []).forEach(b => strip(b, ['business_id', 'business'])));
+    return { data: out, error: null };
+  }
+  return null;
+}
 export function createClient() {
   return {
     auth: {
@@ -404,6 +585,7 @@ export function createClient() {
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {}); if (o) return Promise.resolve(o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
