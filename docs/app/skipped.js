@@ -34,31 +34,39 @@ export async function inviteToBoard(args) {
   return r.error ? { error: r.error } : { data: shape(r.data) };
 }
 
+// Reasons the screen knows before sending, from the rows ticked (never from the database): people not on the app on
+// Business contacts (the row doesn't carry the contact an invite would go to), contacts with no email, and people not
+// on the app for a board. Each is its own line, the same before sending and after.
+const SCREEN = [['not_on_app', 'skip.not_on_app'], ['no_email', 'skip.no_email'], ['board_off_app', 'skip.board_off_app']];
+
 // One line per reason that applies. `business`: the business's name when the event or board is a business's (the
 // "follow the business" advice and the stopped line need it); null for a personal one.
 export function skipLines(skipped, business) {
   const s = skipped || {}, out = [];
   if (num(s.not_linked)) out.push(t(business ? 'skip.not_linked_biz' : 'skip.not_linked', { count: num(s.not_linked) }));
   if (num(s.stopped)) out.push(t('skip.stopped', { count: num(s.stopped), business: business || t('skip.this_business') }));
+  for (const [k, key] of SCREEN) if (num(s[k])) out.push(t(key, { count: num(s[k]) }));
   if (num(s.unavailable)) out.push(t('skip.unavailable', { count: num(s.unavailable) }));
   if (num(s.daily_limit)) out.push(t('skip.daily_limit', { count: num(s.daily_limit) }));
   return out;
 }
 
-// Before sending (Business contacts): how many of the people picked will be skipped, as far as the list can tell.
-// `known`: { stopped, unavailable } counts.
-export const skipAheadLines = (known, business) => [
-  num(known && known.stopped) ? t('skip.ahead_stopped', { count: known.stopped, business: business || t('skip.this_business') }) : '',
-  num(known && known.unavailable) ? t('skip.ahead_other', { count: known.unavailable }) : ''].filter(Boolean);
+// Before sending: how many of the people picked will be skipped, as far as the screen can tell.
+// `known`: { stopped, unavailable, not_on_app, no_email, board_off_app } counts.
+export const skipAheadLines = (known, business) => !known ? [] : [
+  num(known.stopped) ? t('skip.ahead_stopped', { count: known.stopped, business: business || t('skip.this_business') }) : '',
+  ...SCREEN.map(([k, key]) => num(known[k]) ? t(key, { count: known[k] }) : ''),
+  num(known.unavailable) ? t('skip.ahead_other', { count: known.unavailable }) : ''].filter(Boolean);
+const anyKnown = known => !!known && Object.values(known).some(v => num(v) > 0);
 
 // The whole message after inviting. `kind`: 'event' or 'board'. `extra`: skips the screen already knew about before
-// sending (Business contacts), added to the database's own counts.
+// sending, added to the database's own counts.
 export function inviteSaid(res, { kind = 'event', business = null, extra = null } = {}) {
   const sk = Object.assign({}, res.skipped);
   for (const [k, v] of Object.entries(extra || {})) sk[k] = num(sk[k]) + num(v);
   // the old function says nothing about who was skipped: keep today's line
-  if (res.old && !extra) return t(kind === 'board' ? 'boards.invited_n' : 'groups.invited_n', { count: res.invited });
-  return [t('skip.invited', { count: res.invited }),
+  if (res.old && !anyKnown(extra)) return t(kind === 'board' ? 'boards.invited_n' : 'groups.invited_n', { count: res.invited });
+  return [res.invited ? t('skip.invited', { count: res.invited }) : t('skip.none_new'),
     res.already ? t(kind === 'board' ? 'skip.already_board' : 'skip.already', { count: res.already }) : '',
     ...skipLines(sk, business)].filter(Boolean).join(' ');
 }

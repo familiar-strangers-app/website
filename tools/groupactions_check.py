@@ -406,6 +406,34 @@ with sync_playwright() as p:
     check('a connected contact refused: no saved-only line', lastflash(pg) == 'Added 0 to Northside VIPs. 1 couldn’t be added.', lastflash(pg))
     check('no browser pop-ups', popups == [], popups)
     ctx.close()
+    # ticked rows an action doesn't apply to are said, before sending and after, never named: someone not on the app
+    # can't join a board; a contact not on the app with no email can't get an event invite
+    m = saved_mock(); NOMAIL = dict(OLGA, id=U(43), name='Pat Gray', email=None); m['tables']['offline_contacts'].append(NOMAIL)
+    m['rpc']['board_invite_people'] = {'invited': 1, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 0, 'unavailable': 0}}
+    m['rpc']['invite_people_to_event'] = {'invited': 2, 'guests': 1, 'total': 2, 'already': 0, 'skipped': sk()}
+    ctx, pg = open_page(b, m, '#/contacts')
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_selector('dialog.pickboard[open] .owneropt', timeout=4000)
+    ahead = pg.locator('dialog.pickboard[open] .skipahead')
+    check('board: says before sending who is left out, and why', ahead.count() == 1 and ahead.inner_text().strip() == '1 left out: someone not on the app can’t join a board.',
+          ahead.inner_text() if ahead.count() else '')
+    pg.locator('dialog.pickboard[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
+    check('board: only the member sent', rpcs(pg, 'board_invite_people')[-1]['p_ids'] == [SAM['id']], rpcs(pg, 'board_invite_people')[-1:])
+    check('board: and after', lastflash(pg) == 'Invited 1. 1 left out: someone not on the app can’t join a board.', lastflash(pg))
+    tick(pg, SAM['id']); tick(pg, OLGA['id']); tick(pg, NOMAIL['id'])
+    pg.locator('.dt-bar [data-bulk="invite"]').click(); pg.wait_for_selector('dialog.inviteev[open] select', timeout=4000)
+    ahead = pg.locator('dialog.inviteev[open] .skipahead')
+    check('event: the contact with no email is said before sending', ahead.count() == 1 and ahead.inner_text().strip() == '1 left out: they’re not on the app and you have no email for them.',
+          ahead.inner_text() if ahead.count() else '')
+    pg.locator('dialog.inviteev[open] button[type="submit"]').click(); pg.wait_for_timeout(800)
+    check('event: sent without them, and said after', NOMAIL['id'] not in (rpcs(pg, 'invite_people_to_event')[-1]['p_ids'] or [])
+          and lastflash(pg) == 'Invited 2. 1 left out: they’re not on the app and you have no email for them.', lastflash(pg))
+    ctx.close()
+    # nobody new: says so instead of "Invited 0."
+    ctx, pg = open_page(b, saved_mock({'invited': 0, 'guests': 0, 'total': 0, 'already': 1, 'skipped': sk()}), '#/contacts')
+    invite_from_people(pg, [SAM['id']], 'Listening night')
+    check('nobody new invited: said plainly', lastflash(pg) == 'Nobody new was invited. 1 was already invited.', lastflash(pg))
+    ctx.close()
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)

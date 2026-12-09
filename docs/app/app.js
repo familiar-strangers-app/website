@@ -2540,6 +2540,9 @@ async function groupPeople(gid) {
 // `known` (Business contacts): people picked who the screen already knows won't be invited, as { stopped, unavailable }
 // counts: said in the dialog before sending, and added to what the database skipped afterwards. Never named.
 // `business` (Business contacts): its name, for those lines.
+// People and a group's page: ticked rows the action doesn't apply to (someone not on the app with no email for an
+// event; anyone not on the app for a board), counted under `reason` so the dialog and the message say so, never who
+const leftOut = (rows, picked, reason) => ({ [reason]: Math.max(0, (picked || rows).length - rows.length) });
 async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, known, business }) {
   let list = events;
   const pick = h('select', {});
@@ -2641,9 +2644,11 @@ async function groupPageView(gid) {
   };
   const bulk = [{ key: 'takeout', label: () => t('group.take_out'), run: takeOut }];
   if (events === null || events.length) bulk.push({ key: 'invite', label: () => t('groups.invite'), applies: canEvent,
-    run: rows => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+      known: leftOut(rows, picked, 'no_email'), returnTo: () => title }) });
   if (boards === null || boards.length) bulk.push({ key: 'board', label: () => t('groups.to_board'), applies: canBoard,
-    run: rows => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id), returnTo: () => title }) });
+    run: (rows, picked) => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+      known: leftOut(rows, picked, 'board_off_app'), returnTo: () => title }) });
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
@@ -2755,9 +2760,9 @@ async function contactsView(kindArg) {
   let events, modBoards;
   const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
   const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
-    run: rows => inviteToEventDialog({ events, ids: rows.map(r => r.id) }) };
+    run: (rows, picked) => inviteToEventDialog({ events, ids: rows.map(r => r.id), known: leftOut(rows, picked, 'no_email') }) };
   const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
-    run: rows => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards }) };
+    run: (rows, picked) => inviteToBoardDialog({ ids: rows.filter(r => r.kind !== 'not_on_app').map(r => r.id), boards: modBoards, known: leftOut(rows, picked, 'board_off_app') }) };
   const offer = list => list === null || !!(list && list.length);
   const bulk = [];
   const setBulk = () => {
@@ -4033,13 +4038,13 @@ async function businessContactsView(b, role) {
   // through), never someone who took themselves out or stopped its emails. Invite is offered only when someone ticked
   // can be invited; the rest of the selection is counted before sending ("Stopped emails" apart from any other
   // reason) and in the message after, never named and never with a reason the list doesn't show. People not on the
-  // app aren't invited from here: the row doesn't carry the id of the contact an invite would go to.
+  // app aren't invited from here (the row doesn't carry the id of the contact an invite would go to) and get their own
+  // line. Invite is only offered when someone ticked can be invited, so `rows` is never empty.
   const invitable = r => r.kind === 'member' && !r.left && !r.stopped && r.invitable !== false;
   const inviteSome = open => (rows, picked) => {
-    const can = rows.filter(invitable), all = picked || rows, rest = all.filter(r => !invitable(r));
-    if (!can.length) { flash(t('bizc.none_can_invite'), 'bad'); return 'cancel'; }
-    const stopped = rest.filter(r => r.stopped).length;
-    return open(can.map(r => r.id), { stopped, unavailable: rest.length - stopped });
+    const rest = (picked || rows).filter(r => !invitable(r));
+    const stopped = rest.filter(r => r.stopped).length, offApp = rest.filter(r => !r.stopped && r.kind === 'not_on_app').length;
+    return open(rows.filter(invitable).map(r => r.id), { stopped, not_on_app: offApp, unavailable: rest.length - stopped - offApp });
   };
   const groupAct = { key: 'group', label: () => t('ct.add_to_group'), run: addToGroup };
   const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,

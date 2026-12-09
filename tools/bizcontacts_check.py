@@ -289,12 +289,12 @@ with sync_playwright() as p:
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
     opts = [x.split(' · ')[0] for x in dlg(pg).locator('option').all_inner_texts()]
     check('only this business\'s upcoming events', opts == ['Spring showcase'], opts)
-    check('says before sending how many will be skipped', dlg(pg).locator('.skipahead').inner_text().strip() == '1 of the people you picked can’t be invited, so they’ll be skipped.',
+    check('says before sending how many will be skipped', dlg(pg).locator('.skipahead').inner_text().strip() == '1 isn’t on the app, and can’t be invited from here yet.',
           dlg(pg).inner_text())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'invite_people_to_event')
     check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_group'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
-    check('says how many couldn\'t be invited', lastflash(pg) == 'Invited 2. 1 couldn’t be invited right now.', lastflash(pg))
+    check('says how many couldn\'t be invited', lastflash(pg) == 'Invited 2. 1 isn’t on the app, and can’t be invited from here yet.', lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p4')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
     check('Invite to a board: only this business\'s boards you moderate, never your own personal one', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Northside sessions'],
@@ -342,9 +342,10 @@ with sync_playwright() as p:
     check('only who can be invited is sent', len(inv) == 1 and inv[0]['p_ids'] == ['p1'], inv)
     check('after: invited, and who was skipped and why, never who', lastflash(pg) ==
           'Invited 1. 1 skipped: they’ve stopped emails from Northside Records. 1 couldn’t be invited right now.', lastflash(pg))
-    # the database skips some too: its counts and the list's add up, one line per reason
+    # the database skips some too: its counts and the list's add up, one line per reason. Jo (the one sent) turns out
+    # to have stopped too, so nobody new is invited
     m2 = copy.deepcopy(m)
-    m2['rpc']['invite_people_to_event'] = {'invited': 0, 'guests': 0, 'total': 0, 'already': 1, 'skipped': {'not_linked': 0, 'stopped': 1, 'unavailable': 1, 'daily_limit': 0}}
+    m2['rpc']['invite_people_to_event'] = {'invited': 0, 'guests': 0, 'total': 0, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 1, 'unavailable': 0, 'daily_limit': 0}}
     m2['rpc']['board_invite_people'] = {'invited': 0, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 1, 'unavailable': 0}}
     ctx.close()
     ctx, pg = open_page(b, m2, '#/b/northside/contacts')
@@ -352,12 +353,12 @@ with sync_playwright() as p:
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(500)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     check('the database\'s reasons added to the list\'s', lastflash(pg) ==
-          'Invited 0. 1 was already invited. 2 skipped: they’ve stopped emails from Northside Records. 1 couldn’t be invited right now.', lastflash(pg))
+          'Nobody new was invited. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p3')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
     check('the board dialog says it before sending too', 'won’t be invited: they’ve stopped emails from Northside Records.' in dlg(pg).inner_text(), dlg(pg).inner_text())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('and the board message after', lastflash(pg) == 'Invited 0. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
+    check('and the board message after', lastflash(pg) == 'Nobody new was invited. 2 skipped: they’ve stopped emails from Northside Records.', lastflash(pg))
     check('no browser pop-ups', popups == [], popups)
     ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
