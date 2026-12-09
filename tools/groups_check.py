@@ -87,7 +87,7 @@ with sync_playwright() as p:
     hi.locator('select').select_option(G1); pg.wait_for_timeout(300)
     hi.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(900)
     fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
-    check('event page invite box: invited, already, and the saved-only line', fl == 'Invited 2. 1 was already invited. 3 skipped: you’ve only saved them. Connect first.', fl)
+    check('event page invite box: invited, already, and the saved-only line', fl == 'Invited 2. 1 was already invited. 3 skipped: you have no link with them yet. Connect with them first.', fl)
     c.close()
 
     # 7. a guest opening an event marks their invite opened in the app

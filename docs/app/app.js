@@ -1580,7 +1580,10 @@ async function bizEmails(id, on) {
   }
   return null;
 }
-async function holidayOrStop(b, redraw) {
+// `instead` (a stopped business, ticket 19): only the lengths; Start holiday switches its emails back on, then sets the
+// holiday, so a stop can become a break. If only the first step worked, the dialog says so and Start holiday tries the
+// holiday again; the row is drawn again from the database whenever the dialog closes.
+async function holidayOrStop(b, redraw, instead) {
   const name = 'hol-' + b.business_id;
   const radios = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('bizlinks.how_long') }, HOLIDAY_LENGTHS.map((len, i) =>
     h('label', { class: 'radiorow' }, h('input', { type: 'radio', name, value: String(i), checked: i === 0 }), h('span', { text: holidayLabel(len) }))));
@@ -1594,17 +1597,24 @@ async function holidayOrStop(b, redraw) {
     if (error) { console.error(error); stopNote.textContent = t('common.error'); stopNote.hidden = false; return; }
     stopped = true; track('business_stop'); dlg.close();
   } });
-  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg', ok: t('bizlinks.holiday_start'),
-    body: h('div', {}, h('p', { class: 'hint', i18n: 'bizlinks.holiday_body' }), radios,
-      h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote),
+  let backOn = false;   // instead: their emails are switched back on already
+  const ok = await appDialog({ title: t('bizlinks.holiday_title', { name: b.name }), cls: 'holidaydlg' + (instead ? ' holidayinstead' : ''), ok: t('bizlinks.holiday_start'),
+    body: h('div', {}, h('p', { class: 'hint', i18n: instead ? 'bizlinks.instead_body' : 'bizlinks.holiday_body' }), radios,
+      instead ? null : [h('hr', { class: 'rule' }), h('p', { class: 'hint', i18n: 'bizlinks.stop_body' }), h('div', { class: 'btns' }, stop), stopNote]),
     submit: async () => {
       const i = Number((radios.querySelector('input:checked') || {}).value || 0);
+      if (instead && !backOn) {
+        const err = await bizEmails(b.business_id, true);
+        if (err) { console.error(err); return 'common.error'; }
+        backOn = true; track('business_hear_again', 'holiday');
+      }
       const { error } = await sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: b.business_id, p_kind: 'all', p_state: 'snoozed', p_until: holidayEnd(HOLIDAY_LENGTHS[i]).toISOString() });
-      if (error) { console.error(error); return 'common.error'; }
+      if (error) { console.error(error); return instead ? 'bizlinks.instead_half' : 'common.error'; }
       track('holiday_set', HOLIDAY_LENGTHS[i].join('_'));
       return true;
     } });
-  if (ok || stopped) { flash(t('common.saved')); await redraw(b.business_id, ok ? 'endholiday' : 'hearagain'); }
+  if (ok || stopped) flash(t('common.saved'));
+  if (ok || stopped || backOn) await redraw(b.business_id, ok ? 'endholiday' : stopped ? 'hearagain' : 'holidaybtn');
 }
 function bizLinkRow(b, draw) {
   const id = b.business_id;
@@ -1620,7 +1630,9 @@ function bizLinkRow(b, draw) {
   const acts = [];
   if (b.stopped) acts.push(act('hearagain', t('bizlinks.hear_again'), async () => {
     const error = await bizEmails(id, true);
-    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }));
+    if (error) { fail(error); return false; } track('business_hear_again'); await draw(id, 'holidaybtn'); return true; }),
+    // a break instead of the stop: back on, then a holiday (what the stop page's "Only wanted a break?" points to)
+    h('button', { type: 'button', class: 'btn small ghost holidayinsteadbtn', i18n: 'bizlinks.holiday_instead', onclick: () => holidayOrStop(b, draw, true) }));
   else if (onHoliday) acts.push(act('endholiday', t('bizlinks.end_holiday'), async () => {
     // a holiday is a snooze on everything from them (the sender sheet's) or on their invites: end both
     const res = await Promise.all(['all', 'invites'].map(k => sb.rpc('set_hear_from', { p_sender_kind: 'business', p_sender_id: id, p_kind: k, p_state: null })));

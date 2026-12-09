@@ -42,7 +42,8 @@ const SCREEN = [['not_on_app', 'skip.not_on_app'], ['no_email', 'skip.no_email']
 // "follow the business" advice and the stopped line need it); null for a personal one.
 export function skipLines(skipped, business) {
   const s = skipped || {}, out = [];
-  if (num(s.not_linked)) out.push(t(business ? 'skip.not_linked_biz' : 'skip.not_linked', { count: num(s.not_linked) }));
+  // the same for every inviter: no link yet (only saved, or a request still waiting), so connect first
+  if (num(s.not_linked)) out.push(t('skip.not_linked', { count: num(s.not_linked) }));
   if (num(s.stopped)) out.push(t('skip.stopped', { count: num(s.stopped), business: business || t('skip.this_business') }));
   for (const [k, key] of SCREEN) if (num(s[k])) out.push(t(key, { count: num(s[k]) }));
   if (num(s.unavailable)) out.push(t('skip.unavailable', { count: num(s.unavailable) }));

@@ -359,13 +359,13 @@ with sync_playwright() as p:
     check('saved-only: sent with the rest, the database decides', (rpcs(pg, 'invite_people_to_event') or [{}])[-1].get('p_ids') == [SAM['id'], ANA['id'], KIM['id']]
           or sorted((rpcs(pg, 'invite_people_to_event') or [{}])[-1].get('p_ids') or []) == sorted([SAM['id'], ANA['id'], KIM['id']]), rpcs(pg, 'invite_people_to_event'))
     check('a personal event: invited, already, and the saved-only line',
-          lastflash(pg) == 'Invited 1. 1 was already invited. 1 skipped: you’ve only saved them. Connect first.', lastflash(pg))
+          lastflash(pg) == 'Invited 1. 1 was already invited. 1 skipped: you have no link with them yet. Connect with them first.', lastflash(pg))
     check('never names who was skipped', 'Kim' not in lastflash(pg))
     ctx.close()
     ctx, pg = open_page(b, saved_mock({'invited': 1, 'guests': 1, 'total': 2, 'already': 0, 'skipped': sk(not_linked=2, stopped=1, unavailable=1, daily_limit=3)}), '#/contacts')
     invite_from_people(pg, [SAM['id'], KIM['id']], 'Northside night')
     check('a business\'s event: one line per reason, with its name', lastflash(pg) ==
-          'Invited 2. 2 skipped: you’ve only saved them. Connect first, or they need to follow the business or come to one of its events. '
+          'Invited 2. 2 skipped: you have no link with them yet. Connect with them first. '
           '1 skipped: they’ve stopped emails from Northside Records. 1 couldn’t be invited right now. '
           '3 people not on the app weren’t invited: that’s over today’s limit of 200 email invites.', lastflash(pg))
     check('never a holiday', 'holiday' not in lastflash(pg).lower())
@@ -383,7 +383,7 @@ with sync_playwright() as p:
     tick(pg, SAM['id']); tick(pg, KIM['id'])
     pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_selector('dialog.pickboard[open] .owneropt', timeout=4000)
     pg.locator('dialog.pickboard[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
-    check('a board: invited, already, and the saved-only line', lastflash(pg) == 'Invited 1. 2 were already in it or invited. 1 skipped: you’ve only saved them. Connect first.', lastflash(pg))
+    check('a board: invited, already, and the saved-only line', lastflash(pg) == 'Invited 1. 2 were already in it or invited. 1 skipped: you have no link with them yet. Connect with them first.', lastflash(pg))
     # Kim still goes in a personal group
     tick(pg, KIM['id'])
     pg.locator('.dt-bar [data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')

@@ -261,10 +261,54 @@ with sync_playwright() as p:
     row(BS).locator('.hearagain').click(); pg.wait_for_timeout(700)
     check('start hearing again: only the member can, and it turns back on what Stop turned off', rpcs(pg, 'set_sender_email')[-2:] == [{'p_sender_kind': 'business', 'p_sender_id': BS, 'p_kind': k, 'p_on': True} for k in ('invites', 'news')]
           and 'Stopped' not in row(BS).inner_text())
+    # A stopped business also offers a holiday instead: the lengths only, then back on and the holiday, in that order
+    hi = row(BH).locator('.holidayinsteadbtn')
+    check('stopped: Take a holiday instead beside Start hearing again', hi.count() == 1 and hi.inner_text().strip() == 'Take a holiday instead' and row(BH).locator('.hearagain').count() == 1)
+    hi.click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.holidaydlg.holidayinstead[open]')
+    dt = ' '.join(d.text_content().split()) if d.count() else ''
+    check('instead: the lengths, no second Stop', '2 weeks' in dt and 'switches their emails back on' in dt and 'Stop emails from' not in dt, dt)
+    n_se, n_hf = len(rpcs(pg, 'set_sender_email')), len(rpcs(pg, 'set_hear_from'))
+    d.get_by_label('3 months').check(); d.locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    order = [r['fn'] for r in pg.evaluate('window.__rpcs') if r['fn'] in ('set_sender_email', 'set_hear_from')][n_se + n_hf:]
+    check('instead: back on first, then the holiday', order == ['set_sender_email', 'set_sender_email', 'set_hear_from']
+          and rpcs(pg, 'set_sender_email')[-2:] == [{'p_sender_kind': 'business', 'p_sender_id': BH, 'p_kind': k, 'p_on': True} for k in ('invites', 'news')]
+          and rpcs(pg, 'set_hear_from')[-1]['p_state'] == 'snoozed', order)
+    check('instead: the row shows the holiday, no longer stopped', 'On holiday until' in row(BH).inner_text() and 'Stopped' not in row(BH).inner_text()
+          and row(BH).locator('.endholiday').count() == 1, row(BH).inner_text())
     gs.locator('input[type=checkbox]').first.uncheck(); pg.wait_for_timeout(500)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
     check('the switch off saves', upd and upd[-1] == {'business_groups': False}, upd)
     check('never a browser pop-up', not popups, popups)
+    c.close()
+
+    # Holiday instead, when the second step fails: the dialog says so plainly and stays; Start holiday tries only the
+    # holiday again; closing it shows the row as it really is (back on, no holiday)
+    m9 = mock(); m9['bizLinks'] = biz_links()
+    c, pg = ctx_for(m9)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    pg.evaluate("window.__rpcFailIf = n => n === 'set_hear_from' && !window.__ok")
+    row(BS).locator('.holidayinsteadbtn').click(); pg.wait_for_timeout(300)
+    d = pg.locator('dialog.holidayinstead[open]')
+    d.locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    dt = ' '.join(d.text_content().split()) if d.count() else ''
+    check('instead, half done: says the emails are back on but the holiday wasn\'t set', d.count() == 1 and 'Their emails are back on, but the holiday couldn’t be set.' in dt.replace("'", '’'), dt)
+    n_se = len(rpcs(pg, 'set_sender_email'))
+    pg.evaluate('window.__ok = true'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('instead, try again: only the holiday is asked again', len(rpcs(pg, 'set_sender_email')) == n_se and pg.locator('dialog.holidayinstead[open]').count() == 0
+          and 'On holiday until' in row(BS).inner_text(), row(BS).inner_text())
+    c.close()
+    m9 = mock(); m9['bizLinks'] = biz_links()
+    c, pg = ctx_for(m9)
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    pg.evaluate("window.__rpcFailIf = n => n === 'set_hear_from'")
+    row(BS).locator('.holidayinsteadbtn').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.holidayinstead[open] button[type=submit]').click(); pg.wait_for_timeout(800)
+    pg.locator('dialog.holidayinstead[open]').locator('button', has_text='Cancel').click(); pg.wait_for_timeout(800)
+    check('instead, given up: the row shows the true state (back on, no holiday)', 'Stopped' not in row(BS).inner_text() and 'On holiday' not in row(BS).inner_text()
+          and row(BS).locator('.holidaybtn').count() == 1, row(BS).inner_text())
     c.close()
 
     # Between deploys (the screens before the batch 3 migration): no my_business_links, so the list comes from what the
