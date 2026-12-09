@@ -178,6 +178,12 @@ with sync_playwright() as p:
     r2 = pg.locator(f'.wirewho .wirereach[data-group="{G2}"]')
     check('promo reach: a failed lookup says nothing', r2.count() == 1 and not r2.is_visible())
     errs.extend(pe); ctx.close()
+    # the database from before business_group_reach (S.oldDb): the same, and no page error
+    m = mk(); m['oldDb'] = True
+    ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
+    r1 = pg.locator(f'.wirewho .wirereach[data-group="{G1}"]')
+    check('promo reach, old database: nothing said, the editor works', r1.count() == 1 and not r1.is_visible() and pg.locator('.wirewho').count() == 1)
+    errs.extend(pe); ctx.close()
 
     # Preview
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')

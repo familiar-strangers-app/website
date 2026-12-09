@@ -183,9 +183,9 @@ export function backLink(href, label) {
 // showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
 // OK is running). `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
 let dlgSeq = 0;
-// The database doesn't have this function, or not with these arguments (PostgREST's PGRST202): a screen deployed
-// before its migration asks the old way instead (batch 3)
-export const noSuchFn = e => !!e && (e.code === 'PGRST202' || /could not find the function/i.test(e.message || ''));
+// The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
+// deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
+export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
 export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, cancel = true }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {

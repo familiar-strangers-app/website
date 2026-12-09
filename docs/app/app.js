@@ -2176,7 +2176,7 @@ const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + 
 const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
-  if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
   return r;
 }
 // ---------- the directory and connection requests (tickets 15 and 16) ----------
@@ -2198,15 +2198,14 @@ function connectFailed(error) {
 // PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
-const noSuchFunction = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404');
 async function myRequests() {
   let r = await sb.rpc('my_requests');
-  if (r.error && !noSuchFunction(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
+  if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('my_requests'); }
   return r;
 }
 async function requestsForMe() {
   const r = await myRequests();
-  if (r.error && !noSuchFunction(r.error)) return { error: r.error };
+  if (r.error && !noSuchFn(r.error)) return { error: r.error };
   if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
   const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
   if (error) return { error };
@@ -2908,7 +2907,7 @@ function peopleScope(current) {
 // there are no bulk actions (no business groups or invites); search never falls back to the old member search.
 const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
 function directoryView(waiting, requests0) {
-  let table = null, requests = requests0, filtersSeen = null;
+  let table = null, requests = requests0, filtersSeen = null, notYet = false;
   const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
   const showLeft = r => { if (r) requests = r; const s = requestsLeftText(requests); leftLine.textContent = s; leftLine.hidden = !s; };
   showLeft();
@@ -2983,8 +2982,12 @@ function directoryView(waiting, requests0) {
       filtersSeen = seen;
       const filters = Object.assign({}, s.filters, DIR_STATES.includes(s.status) ? { state: s.status } : {});
       const { data, error } = await rpcTry('directory_table', { p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      notYet = noSuchFn(error);   // a database from before the directory (the moment between deploys)
       return error || !data ? null : data;
     },
+    // a database without directory_table says so, rather than looking like a dropped connection
+    failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: notYet ? 'dir.not_ready' : 'common.error' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
     // only the requests line, never the address: the directory is only ever drawn at #/contacts/everyone, and a load
     // that lands after the member has left must leave the page they're on alone
     onData: d => { if (table.isConnected && d && d.requests) showLeft(d.requests); }
@@ -4226,6 +4229,9 @@ async function businessContactsView(b, role) {
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
+      // a database from before "Stopped emails" ignores that filter and has no count for it: nobody to show, rather
+      // than everyone under a "Stopped emails" chip
+      if (!error && data && s.status === 'stopped' && (data.counts || {}).stopped === undefined) return Object.assign({}, data, { total: 0, rows: [] });
       return error ? null : data;
     },
     failed: retry => h('div', { class: 'groupsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
@@ -4483,7 +4489,7 @@ async function adminFlagsView() {
   let all = null, refused = false;
   const read = async () => {
     let r = await sb.rpc('admin_request_flags');
-    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
+    if (r.error && r.error.code !== '42501' && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_request_flags'); }
     return r;
   };
   const table = dataTable({

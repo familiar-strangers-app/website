@@ -118,6 +118,14 @@ with sync_playwright() as p:
     check('Try again loads it', ids(pg) == ['m1', 'm3', 'm2'], ids(pg))
     ctx.close()
 
+    # 4b. The database from before the directory (S.oldDb): says it couldn't load, never "nobody"
+    m = mock(); m['oldDb'] = True
+    ctx, pg, pe = open_page(b, m, '#/admin/flags')
+    main = pg.locator('main').inner_text()
+    check('old database: says it couldn\'t load, never nobody', 'Directory requests couldn’t be loaded.' in main and 'Nobody is flagged' not in main, main[:300])
+    check('old database: no page errors', not pe, pe)
+    ctx.close()
+
     # 5. Only admins can call it: the database's refusal (42501) shows as that, with no Try again
     ctx, pg, pe = open_page(b, mock(), '#/admin/flags', init='window.__MOCK.rpc.admin_request_flags = {__error: {code: "42501", message: "permission denied"}};')
     main = pg.locator('main').inner_text()
