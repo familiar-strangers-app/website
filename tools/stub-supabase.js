@@ -60,16 +60,44 @@ function noteJson(biz, n) {
 // list (or already there) is skipped; one with neither name nor email is never recorded.
 function bizRecord(g, member, oc) {
   const T = S.tables, uid = S.session && S.session.user.id, list = T.business_contacts = T.business_contacts || [];
-  const live = c => c.business_id === g.business_id && !c.removed_at;
-  if (member && !list.some(c => live(c) && c.member_id === member))
-    list.push({ id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'group', added_by: uid, via_group: g.id, removed_at: null });
+  const live = c => c.business_id === g.business_id && !c.removed_at, at = new Date().toISOString();
+  if (member && !list.some(c => live(c) && c.member_id === member)) {
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    list.push(c); bizListed(g, c);
+  }
   if (!oc || oc.owner !== uid) return;
   const name = (oc.name || '').trim(), email = (oc.email || '').trim() || null;
   const emailTaken = c => !!email && !c.member_id && !!c.email && c.email.toLowerCase() === email.toLowerCase();
   const guest = list.find(c => live(c) && c.offline_id === oc.id && c.how === 'guest');
-  if (guest) { if (!list.some(c => live(c) && c !== guest && emailTaken(c))) Object.assign(guest, { how: 'group', email, added_by: uid, via_group: g.id }); return; }
-  if ((name || email) && !list.some(c => live(c) && !c.member_id && (c.offline_id === oc.id || emailTaken(c))))
-    list.push({ id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'group', added_by: uid, via_group: g.id, removed_at: null });
+  if (guest) { if (!list.some(c => live(c) && c !== guest && emailTaken(c))) { Object.assign(guest, { how: 'group', email, added_by: uid, added_at: at, via_group: g.id }); bizListed(g, guest); } return; }
+  if ((name || email) && !list.some(c => live(c) && !c.member_id && (c.offline_id === oc.id || emailTaken(c)))) {
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    list.push(c); bizListed(g, c);
+  }
+}
+// A stored row shows on the business's list the way business_contacts_table() reads it (S.bizContacts[businessId], the
+// store the stub's list reads): an "added" link with who and when, on their existing row or a new one.
+function bizListed(g, c) {
+  const T = S.tables, all = S.bizContacts = S.bizContacts || {}, list = all[g.business_id] = all[g.business_id] || [];
+  const nm = p => p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null;
+  const by = (T.profiles || []).find(p => p.id === c.added_by);
+  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, via_group: { id: g.id, name: g.name } };
+  let r = list.find(x => c.member_id ? x.id === c.member_id : (x.id === c.id || x._offline_id === c.offline_id));
+  if (!r) {
+    const p = c.member_id && (T.profiles || []).find(x => x.id === c.member_id) || {};
+    r = c.member_id
+      ? { id: c.member_id, kind: 'member', handle: p.handle || null, first_name: p.first_name || null, last_name: p.last_name || null, name: nm(p) || '', aka: null, roles: p.roles || null,
+          city: p.city || null, avatar_path: null, business: null, business_handle: null, email: null, email_hidden: true, since: c.added_at, links: [], notes: 0, left: false, can_add: true }
+      : { id: c.id, kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: c.name, aka: null, roles: null, city: null, avatar_path: null, business: null,
+          business_handle: null, email: c.email, email_hidden: !c.email, since: c.added_at, links: [{ type: 'not_on_app' }], notes: 0, left: false, can_add: false, _offline_id: c.offline_id };
+    list.push(r);
+  }
+  // already shown as added (a stored row the test gave directly): the database would have kept that row as it was
+  if ((r.links || []).some(l => l.type === 'added')) return;
+  if (!c.member_id) r.email = c.email;
+  const links = (r.links || []).filter(l => l.type !== 'added'), i = links.findIndex(l => l.type === 'not_on_app');
+  links.splice(i < 0 ? links.length : i, 0, added);
+  r.links = links;
 }
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
@@ -169,17 +197,19 @@ const derived = {
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
-      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
-      // private.group_pool would: a member who follows, was a guest or is a stored contact of the business, hasn't
-      // taken themselves out, and whose switch is on unless they follow (a row's `_switch_off`)
-      const pool = g.business_id && (S.bizContacts || {})[g.business_id];
-      if (pool) {
-        const r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
-        if (!r || r.kind !== 'member' || r.left || !(has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower'))) continue;
-      }
       // a business group (business_contacts_notes.sql): your own contacts not on the app become business contacts
       // (a copy of name and email only) but don't go in the group and aren't counted
       if (off && g.business_id) { bizRecord(g, null, (T.offline_contacts || []).find(o => o.id === id)); continue; }
+      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
+      // private.group_pool would: one of your contacts, or a member who follows, was a guest or is a stored contact of
+      // the business; never someone who took themselves out, and only with their switch on unless they follow (a row's
+      // `_switch_off`)
+      const pool = g.business_id && (S.bizContacts || {})[g.business_id];
+      if (pool) {
+        const uid = S.session && S.session.user.id, r = pool.find(x => x.id === id), has = k => !!r && (r.links || []).some(l => l.type === k);
+        const mine = (T.connections || []).some(c => c.status === 'accepted' && ((c.requester === uid && c.addressee === id) || (c.addressee === uid && c.requester === id)));
+        if (r ? r.kind !== 'member' || r.left || !(mine || has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower')) : !mine) continue;
+      }
       if (gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
       gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
       if (g.business_id) bizRecord(g, id, null);

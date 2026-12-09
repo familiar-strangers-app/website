@@ -297,6 +297,42 @@ with sync_playwright() as p:
     opts = [' '.join(x.split()) for x in pick(pg).locator('.owneropt').all_inner_texts()]
     check('Try again loads the rest', opts == ['Showcase regulars Just me', 'Northside VIPs Northside Records', 'New group…'] and "couldn't" not in pick(pg).inner_text(), opts)
     ctx.close()
+
+    # 8. End to end: from People into a new business group, then on that business's Business contacts list, marked
+    #    "Added by" you, with business notes
+    ctx, pg = open_page(b, mock(), '#/contacts')
+    bar = pg.locator('.dt-bar')
+    tick(pg, SAM['id']); tick(pg, OLGA['id'])
+    bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
+    pick(pg).locator('.owneropt', has_text='New group').click(); pick(pg).locator('button[type="submit"]').click()
+    ng = pg.locator('dialog.newgroup[open]'); ng.wait_for()
+    ng.locator('input[type="text"]').fill('Press list'); ng.locator('button[type="submit"]').click(); pg.wait_for_timeout(300)
+    ng.locator('.owneropt', has_text='Northside Records').click(); ng.locator('button[type="submit"]').click()
+    pg.wait_for_selector('dialog.teamsees[open]', timeout=3000)
+    pg.locator('dialog.teamsees[open] button[type="submit"]').click(); pg.wait_for_timeout(700)
+    check('e2e: both sent to the new business group', (rpcs(pg, 'group_add') or [{}])[-1].get('p_ids') == [SAM['id'], OLGA['id']], rpcs(pg, 'group_add'))
+    pg.evaluate("location.hash = '#/b/northside/contacts'")
+    pg.wait_for_selector('.dt[data-table^="bizcontacts"] [data-id]', timeout=6000); pg.wait_for_timeout(500)
+    BT = '.dt[data-table^="bizcontacts"]'
+    rows = pg.locator(f'{BT} [data-id]').evaluate_all("xs => xs.map(x => [x.getAttribute('data-id'), x.innerText.replace(/\\s+/g, ' ')])")
+    byname = {('Sam' if 'Sam Rivera' in txt else 'Olga' if 'Olga Petrova' in txt else txt): (i, txt) for i, txt in rows}
+    check('e2e: both are on its Business contacts list', set(byname) == {'Sam', 'Olga'}, rows)
+    check('e2e: each marked Added by you', all('Added by Tim Bern' in v[1] for v in byname.values()), rows)
+    check('e2e: Olga is marked not on the app, with the email you gave', 'Olga' in byname and 'Not on the app' in byname['Olga'][1]
+          and (PHONE or 'olga@example.com' in byname['Olga'][1]), byname.get('Olga'))
+    oid = byname.get('Olga', ('',))[0]
+    notes_sel = f'{BT} [data-id="{oid}"] ' + ('.bizc-notesbtn' if PHONE else '.bizc-notes')
+    count = lambda: pg.locator(notes_sel + (' .num' if PHONE else '')).inner_text().strip()
+    check('e2e: no notes yet', count() == '0', count())
+    pg.locator(notes_sel).click(); pg.wait_for_selector('dialog.biznotes[open]', timeout=4000); pg.wait_for_timeout(400)
+    nd = pg.locator('dialog.biznotes[open]')
+    nd.locator('textarea').fill('Met at the showcase; wants the press kit.')
+    nd.locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('e2e: the note is saved about her', [a.get('p_person') for a in rpcs(pg, 'business_note_add')] == [oid] and 'wants the press kit' in nd.inner_text(), rpcs(pg, 'business_note_add'))
+    nd.locator('button.bizn-close').click(); pg.wait_for_timeout(800)
+    check('e2e: the count shows it', count() == '1', count())
+    check('e2e: no browser pop-ups', popups == [], popups)
+    ctx.close()
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)

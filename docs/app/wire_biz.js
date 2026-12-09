@@ -144,7 +144,7 @@ export function businessWireSection(b, fail, flash) {
       live.length ? h('ul', { class: 'plain wireaddrcards' }, live.map(addr)) : null,
       groups.length
         ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_group' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
-        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/contacts/groups', i18n: 'wirebiz.make_group' })),
+        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/contacts/groups/of/' + b.id, i18n: 'wirebiz.make_group' })),
       dead.length ? h('details', { class: 'wireoff' }, h('summary', { text: t('wirebiz.switched_off_n', { count: dead.length }) }),
         h('ul', { class: 'plain wireaddrs' }, dead.map(a => h('li', { class: 'off' }, h('code', { class: 'wireaddr', text: a.address }),
           h('span', { class: 'hint', text: t('wirebiz.group_is', { group: a.group || '?' }) }))))) : null,

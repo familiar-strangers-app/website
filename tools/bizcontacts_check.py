@@ -22,7 +22,7 @@ U = lambda n: '00000000-0000-4000-8000-0000000000%02d' % n
 BIZ, B2 = U(90), U(91)
 G1, G2, G3 = U(51), U(52), U(53)
 E1, E2 = U(80), U(81)
-BOARD = U(70)
+BOARD, BBOARD = U(70), U(71)   # a personal board you moderate, and one of Northside's
 OLA, MIA = U(61), U(62)
 future = '2027-01-14T07:00:00Z'
 SAM = {'id': U(2), 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 'city': 'LA', 'roles': 'Radio'}
@@ -63,9 +63,10 @@ def mock(role='admin', people=True, boards=True, lang='en'):
                     {'id': G3, 'owner': None, 'business_id': B2, 'name': 'Apple regulars'}],
          'group_members': [{'group_id': G2, 'profile_id': 'p3', 'offline_id': None}]}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE) if people else []},
-            'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12, 'business_boards': [],
+            'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12,
+                    'business_boards': [{'id': BBOARD, 'name': 'Northside sessions', 'description': None, 'members': 3, 'member': True, 'tags': []}],
                     'business_wire_summary': None, 'invite_to_event': 2, 'board_invite': 1,
-                    'my_boards': {'mine': ([{'id': BOARD, 'name': 'Sync briefs', 'role': 'moderator'}] if boards else []), 'other': []},
+                    'my_boards': {'mine': [{'id': BOARD, 'name': 'Sync briefs', 'role': 'moderator'}] + ([{'id': BBOARD, 'name': 'Northside sessions', 'role': 'moderator'}] if boards else []), 'other': []},
                     'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []},
                     'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
 errs, popups = [], []
@@ -230,20 +231,25 @@ with sync_playwright() as p:
           and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'group')
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('only who can be added is sent', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1', 'p3']}], rpcs(pg, 'group_add'))
-    check('the message counts what the database did (Rua was already in it), without who or why',
-          lastflash(pg) == 'Added 1 to Northside VIPs. 3 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
+    check('only who can be added and isn\'t in it yet is sent (Rua is already in it)', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}], rpcs(pg, 'group_add'))
+    check('the message says who was already in it apart, and counts the rest without who or why',
+          lastflash(pg) == 'Added 1 to Northside VIPs. 1 was already in it. 2 couldn’t be added.', lastflash(pg))
     if not PHONE:
         check('the list loads again and shows the group', pg.locator(f'{TBL} [data-id="p1"] a.pill', has_text='Northside VIPs').count() == 1)
     check('selection cleared', pg.locator('.dt-bar:visible').count() == 0)
     ctx.close()
 
-    # 3a. The database adds nobody: "Added 0" always says why, in general
+    # 3a. Everyone ticked is already in it: nothing sent, said so; the database adds nobody: "Added 0" and how many
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p3')
     bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('added 0: says they couldn\'t be added', lastflash(pg) == 'Added 0 to Northside VIPs. 1 couldn’t be added: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
+    check('all already in it: nothing sent, said so', not rpcs(pg, 'group_add') and lastflash(pg) == 'They’re all already in Northside VIPs.', lastflash(pg))
+    tick(pg, 'p1'); tick(pg, 'p4')
+    pg.evaluate("window.__MOCK.rpc.group_add = 0")
+    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+    check('added 0: says they couldn\'t be added, never why', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}] and lastflash(pg) == 'Added 0 to Northside VIPs. 2 couldn’t be added.', lastflash(pg))
     ctx.close()
 
     # 3b. A new group from the picker belongs to this business: no owner step
@@ -288,14 +294,27 @@ with sync_playwright() as p:
     check('says how many couldn\'t be invited', lastflash(pg).endswith('1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.') and lastflash(pg).startswith('Invited 2.'), lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p4')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
-    check('Invite to a board: boards you moderate', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Sync briefs'])
+    check('Invite to a board: only this business\'s boards you moderate, never your own personal one', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Northside sessions'],
+          dlg(pg).locator('.owneropt').all_inner_texts())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite') == [{'p_board': BOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
+    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite') == [{'p_board': BBOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite'))
     check('and says how many couldn\'t be', lastflash(pg) == 'Invited: 1 · 1 couldn’t be invited: they’ve asked not to be, or aren’t on the app.', lastflash(pg))
     ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
     pg.wait_for_timeout(500); tick(pg, 'p1')
-    check('no board you moderate: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1, pg.locator('.dt-bar').inner_text())
+    check('only a personal board you moderate, none of this business\'s: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1, pg.locator('.dt-bar').inner_text())
+    ctx.close()
+    # its boards couldn't be checked: offered, and the dialog says so and checks again
+    ctx, pg = open_page(b, mock(), '#/b/northside/contacts', "window.__rpcFailIf = n => n === 'business_boards' && !window.__ok;")
+    pg.wait_for_timeout(1800); tick(pg, 'p1')
+    check('boards couldn\'t be checked: Invite to a board is offered', bulkbtn(pg, 'board').count() == 1, pg.locator('.dt-bar').inner_text())
+    bulkbtn(pg, 'board').click(); pg.wait_for_timeout(2200)
+    txt = dlg(pg).inner_text() if dlg(pg).count() else ''
+    check('and the dialog says they couldn\'t be loaded, not "none"', 'Your boards couldn’t be loaded.' in txt and 'don’t moderate' not in txt and dlg(pg).locator('.owneropt').count() == 0, txt)
+    pg.evaluate('window.__ok = true')
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
+    check('checking again finds only this business\'s board', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Northside sessions'] and not rpcs(pg, 'board_invite'),
+          dlg(pg).locator('.owneropt').all_inner_texts())
     ctx.close()
 
     # 5. A team member who isn't an admin uses it too

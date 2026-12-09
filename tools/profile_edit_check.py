@@ -116,6 +116,35 @@ with sync_playwright() as p:
         check(W, not row.locator('.bizoffer').is_visible(), 'click after renaming: offer still showing')
         ctx.close()
 
+        # 7. Save with a business name nobody made a page for: an app dialog asks, saying what counts as a business;
+        # Cancel saves without one; OK makes it, and it's in the menu at once
+        for answer in ('Cancel', 'Make the page'):
+            ctx, pg, dialogs = open_ctx(W, True)
+            pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+            pg.locator('button', has_text='Add a work email').click(); pg.wait_for_timeout(200)
+            row = pg.locator('.workrow').nth(1)
+            row.locator('input[type=email]').fill('tim@night.com')
+            row.locator('input[list]').fill('Night Shift')
+            pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(500)
+            d = pg.locator('dialog.bizmakedlg[open]')
+            txt = ' '.join(d.inner_text().split()) if d.count() else ''
+            check(W, 'There\'s no business page called "Night Shift" yet.' in txt and 'A business is anything you do under a name' in txt,
+                  f'save with a new business name: no app dialog with what counts: {txt!r}')
+            if d.count(): d.locator('button', has_text=answer).click()
+            pg.wait_for_timeout(900)
+            made = writes(pg, 'businesses', 'insert')
+            we = [w for w in writes(pg, 'work_emails', 'insert') if w.get('email') == 'tim@night.com']
+            if answer == 'Cancel':
+                check(W, not made and len(we) == 1 and we[0].get('business_id') is None, f'Cancel: {made} {we}')
+            else:
+                bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Night Shift') || {}).id")
+                check(W, len(made) == 1 and len(we) == 1 and we[0].get('business_id') == bid, f'OK: {made} {we}')
+                if W <= 700: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(400)
+                nav = pg.locator('#side .navbiz').inner_text() if pg.locator('#side .navbiz').count() else ''
+                check(W, 'Night Shift' in nav, f'the new business is not in the menu at once: {nav!r}')
+            check(W, not dialogs, f'save with a new business name: browser pop-up: {dialogs}')
+            ctx.close()
+
         # 4. First-time setup: after saving, the "you're set" screen and the profile don't warn
         ctx, pg, dialogs = open_ctx(W, False)
         pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
