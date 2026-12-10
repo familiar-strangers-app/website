@@ -14,6 +14,19 @@ _Avoid_: using "contact" for any member you can find.
 **Connection**
 A link between two members that both agreed to, by scanning a card or by one asking and the other accepting.
 
+**First link**
+The app's own record of the first time two people linked in the app: who, how, through what and when. Nobody edits it. It says nothing about when they first met in life.
+
+**Your history with someone**
+What you write down yourself about a contact from before or outside the app: where and roughly when you met, and anything that helps you place them. Private to you. The other person may remember it differently, and neither version is shown to the other.
+_Avoid_: treating it as part of the first link.
+
+**Trusted member**
+A member whose invites and scans let a new person in without waiting for approval. Trust is given by Tim or by staff. A trusted member can't pass it on.
+
+**Vouched for**
+How a member is marked when a trusted member brought them in, with that member's name. Being vouched for doesn't make someone trusted: the people they bring in still wait for approval.
+
 ## Groups
 
 **Group**
@@ -25,8 +38,11 @@ Either one member (a personal group, private to them) or one business (a busines
 ## Businesses
 
 **Business**
-Anything a member does under a name: a label, a band, a venue, a night, a project. It has its own page, and only a business can run events or send promos.
+Anything a member does under a name: a label, a band, a venue, a night, a project. It has its own page. Everything public is done as a business: only a business can run events, send promos or own a board. What's private (contacts, notes, personal groups) belongs to a person.
 _Avoid_: organization, brand, page.
+
+**Guest list**
+Everyone who answered an invite to an event, members and people not on the app alike. A member is marked as there by scanning in at the door; someone not on the app is ticked off by the host.
 
 **My businesses**
 The businesses you're an admin or team member of, as opposed to businesses you follow or browse.
