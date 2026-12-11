@@ -12,11 +12,24 @@ for (const name of ['replaceChildren', 'append', 'prepend']) {
   Element.prototype[name] = function (...kids) { return orig.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false)); };
 }
 
-// Build elements safely: text always goes in as text, never as HTML.
+// A web address (http or https) to link to, or null. The one check for any address a member typed.
+export const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null;
+
+// Addresses that would run code when followed or loaded. Browsers drop spaces and control characters around and
+// inside the scheme ("java\tscript:"), so those go before the test. A picture may still be a data: image.
+const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data']);
+function unsafeUrl(tag, v) {
+  const s = String(v).replace(/[\u0000- \u007f-\u009f]/g, '').toLowerCase();
+  if (tag === 'img' && /^data:image\//.test(s)) return false;
+  return /^(javascript|vbscript|data):/.test(s);
+}
+
+// Build elements safely: text always goes in as text, never as HTML, and a link never runs code.
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
+    if (URL_ATTRS.has(k.toLowerCase()) && unsafeUrl(tag.toLowerCase(), v)) continue;
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
     else if (k === 'i18n') el.textContent = t(v);
@@ -118,7 +131,7 @@ export function vcard(p) {
   if (p.email) lines.push(`EMAIL;TYPE=HOME:${esc(p.email)}`);
   if (p.work_email) lines.push(`EMAIL;TYPE=WORK:${esc(p.work_email)}`);
   if (p.city) lines.push(`ADR;TYPE=HOME:;;;${esc(p.city)};;;`);
-  if (p.linkedin) lines.push(`URL:${esc(p.linkedin)}`);
+  if (safeUrl(p.linkedin)) lines.push(`URL:${esc(safeUrl(p.linkedin))}`);
   for (const k of CHANNELS) {
     const v = p.channels && p.channels[k];
     if (v) lines.push(`X-SOCIALPROFILE;TYPE=${k}:${esc(channelLink(k, v) || cleanHandle(v))}`);

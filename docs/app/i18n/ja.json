@@ -41,6 +41,7 @@
  "profile.roles_hint": "例：音楽スーパーバイザー（映画・テレビ）",
  "profile.company": "勤務先",
  "profile.linkedin": "LinkedIn",
+ "profile.linkedin_web": "LinkedInにはhttps://で始まるウェブアドレスを入れてください。",
  "profile.work_email": "仕事用メール",
  "profile.background": "あなたについて",
  "profile.background_hint": "すべて任意です。表からは見えない、共感できる楽しい話。",

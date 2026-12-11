@@ -1,0 +1,91 @@
+# A LinkedIn value that isn't a web address never becomes a link on the public card page (personal and business
+# faces), and h() refuses to set an address that would run code, wherever it's used.
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, sys
+size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+stub = open('tools/stub-supabase.js').read()
+CODE = '00000000-0000-4000-8000-00000000c0de'
+FACE = '00000000-0000-4000-8000-0000000000f1'
+BAD = ['javascript:alert(1)', ' JaVaScRiPt:alert(1)', 'java\tscript:alert(1)', '\x01javascript:alert(1)',
+       'data:text/html,<script>alert(1)</script>', 'VBScript:msgbox(1)', 'linkedin.com/in/leo']
+def card(linkedin, face=False):
+    c = {'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'channels': {}, 'linkedin': linkedin}
+    if face: c['face'] = {'id': FACE, 'name': 'Koze Music', 'handle': 'koze', 'logo_path': None, 'description': None}
+    return c
+def mock(c):
+    return {'session': None, 'tables': {}, 'rpc': {'public_card': c}}
+errs = []
+def check(name, ok, detail=''):
+    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)))
+    if not ok: errs.append(name)
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    def ctx_for(m):
+        c = b.new_context(viewport={'width': size, 'height': 900})
+        c.add_init_script('window.__MOCK=' + json.dumps(m) + ';')
+        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+        return c, pg
+    links = lambda pg: pg.evaluate("[...document.querySelectorAll('a')].map(a => a.getAttribute('href') || '')")
+    risky = lambda hrefs: [x for x in hrefs if not x or (':' in x.split('/')[0] and not x.lower().startswith(('https:', 'http:', 'mailto:')))]
+
+    for face in (False, True):
+        kind = 'business' if face else 'personal'
+        url = f'{BASE}/app/card.html?h=leo&k={CODE}' + (f'&f={FACE}' if face else '')
+        for bad in BAD:
+            c, pg = ctx_for(mock(card(bad, face)))
+            pg.goto(url); pg.wait_for_timeout(900)
+            txt = pg.locator('main').inner_text()
+            hrefs = links(pg)
+            check(f'{kind} card: {bad!r} is not a link', 'Leo Park' in txt and not any('script' in x.lower() or x.startswith('data:') or 'linkedin.com' in x for x in hrefs) and not risky(hrefs), hrefs)
+            check(f'{kind} card: no LinkedIn link shown for {bad!r}', pg.locator('a', has_text='LinkedIn').count() == 0)
+            c.close()
+        c, pg = ctx_for(mock(card('https://www.linkedin.com/in/leo', face)))
+        pg.goto(url); pg.wait_for_timeout(900)
+        check(f'{kind} card: a web address is still a link', pg.locator('a[href="https://www.linkedin.com/in/leo"]', has_text='LinkedIn').count() == 1)
+        vc = pg.evaluate("import('./lib.js').then(m => m.vcard({ handle: 'leo', first_name: 'Leo', linkedin: 'javascript:alert(1)' }))")
+        check(f'{kind} card: saved contact leaves out a script address', 'javascript' not in vc.lower(), vc)
+        if face: pg.screenshot(path=f'/tmp/k/cardlink_{size}.png', full_page=True)
+        c.close()
+
+    # Editing your profile: a non-web LinkedIn is refused with a plain line, before anything is saved
+    me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}
+    pm = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [], 'business_members': [], 'work_emails': []},
+          'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't'}}
+    for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('https://www.linkedin.com/in/tim', True)):
+        c, pg = ctx_for(pm)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
+        pg.locator('input[name=linkedin]').fill(val)
+        pg.locator('form button[type=submit]').first.click(); pg.wait_for_timeout(900)
+        ups = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
+        err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error')].map(e => e.textContent)"))
+        if saved: check(f'profile: {val} saves', ups and 'web address' not in err, (ups, err))
+        else: check(f'profile: {val} refused, nothing saved', not ups and 'web address' in err, (ups, err))
+        c.close()
+
+    # h() on its own: unsafe addresses never land in a link or a frame; everything the app really uses still does
+    c, pg = ctx_for(mock(None))
+    pg.goto(f'{BASE}/app/card.html'); pg.wait_for_timeout(600)
+    res = pg.evaluate("""import('./lib.js').then(({ h }) => {
+      const at = (tag, k, v) => h(tag, { [k]: v }).getAttribute(k);
+      const bad = ['javascript:alert(1)', 'JAVASCRIPT:alert(1)', '  javascript:alert(1)', 'java\\nscript:alert(1)', 'java\\tscript:x', '\\u0000javascript:x',
+        'jav\\rascript:x', 'vbscript:x', 'data:text/html,<b>x</b>', 'DATA:text/html;base64,PHNjcmlwdD4=', '\\u0010data:text/html,x'];
+      const out = { leaked: [], blocked: [] };
+      for (const v of bad) for (const [tag, k] of [['a', 'href'], ['area', 'href'], ['iframe', 'src'], ['form', 'action'], ['button', 'formaction'], ['embed', 'src'], ['object', 'data']])
+        if (at(tag, k, v) != null) out.leaked.push(tag + ' ' + k + ' ' + JSON.stringify(v));
+      for (const [tag, k, v] of [['a', 'href', 'https://x.example/a'], ['a', 'href', 'http://x.example'], ['a', 'href', 'mailto:a@b.example'], ['a', 'href', '#/m/leo'],
+           ['a', 'href', '../join.html?i=leo'], ['a', 'href', './'], ['a', 'href', 'blob:https://x.example/1'], ['a', 'href', 'tel:+6421'],
+           ['img', 'src', 'data:image/svg+xml;utf-8,<svg></svg>'], ['img', 'src', 'data:image/png;base64,iVBOR'], ['img', 'src', 'https://x.example/a.png'],
+           ['a', 'title', 'javascript: is just words here'], ['img', 'alt', 'data: words']])
+        if (at(tag, k, v) !== v) out.blocked.push(tag + ' ' + k + ' ' + v);
+      if (h('img', { src: 'javascript:alert(1)' }).getAttribute('src') != null) out.leaked.push('img src javascript');
+      return out;
+    })""")
+    check('h() refuses every unsafe address', not res['leaked'], res['leaked'])
+    check('h() keeps every address the app uses', not res['blocked'], res['blocked'])
+    c.close()
+    b.close()
+print('errors:', errs)

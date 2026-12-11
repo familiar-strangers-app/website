@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn } from './lib.js?v=20261210030746';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl } from './lib.js?v=20261210030746';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261210030746';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261210030746';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261210030746';
@@ -404,6 +404,8 @@ function profileView(first) {
       if (looksLikePhone(v)) { err.textContent = `${t('channel.' + k)}: ${t('profile.phone_rejected')}`; chan[k].focus(); return; }
       channels[k] = v;
     }
+    // The browser lets any address through a url field (mailto:, javascript:); a card only links to the web
+    if (f.linkedin.value.trim() && !safeUrl(f.linkedin.value)) { err.textContent = t('profile.linkedin_web'); f.linkedin.focus(); return; }
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
@@ -612,7 +614,6 @@ function profileQrLink(card) {
 
 // Line icons, drawn in the text colour
 // ---------- shared bits ----------
-const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null;
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
 function linksList(links) {
   const ok = (links || []).filter(l => safeUrl(l.url));
