@@ -223,7 +223,7 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     ctx, pg, pe = open_page(b, guest_mock([OLD['id']]), '#/person/' + OLGA['id'])
     pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
-    txt = pg.locator('main p.guestlist').inner_text()
+    txt = pg.locator('main p.guestlist').inner_text() if pg.locator('main p.guestlist').count() else ''
     check('a guest of one event: named on its own', txt.startswith('Olga Petrova is on the guest list for Spring fair, so they can'), txt)
     errs.extend(pe); ctx.close()
     ctx, pg, pe = open_page(b, guest_mock([ev['id'], OLD['id']]), '#/person/' + PIA['id'])
