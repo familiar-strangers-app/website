@@ -3,8 +3,9 @@
 #   python3 tools/rollback_tests/wire5c_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (after applying it).
 # The timed parts (reminders, the automatic pick) run on a week ten weeks ahead, so no real week is touched.
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_5c_cover_tastemakers.sql').read()
+mig = migration('wire_5c_cover_tastemakers')
 assert '$mig$' not in mig
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; other uuid; a uuid; s1 uuid; cur date; f date; nadm int;

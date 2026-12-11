@@ -2,8 +2,9 @@
 # Rolled-back test for wire_5a2_claim_link.sql (needs W5a). Run from the repo root:
 #   python3 tools/rollback_tests/wire5a2_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (staging, after applying it).
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_5a2_claim_link.sql').read()
+mig = migration('wire_5a2_claim_link')
 assert '$mig$' not in mig
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; a uuid; s1 uuid; s2 uuid; u1 uuid; u2 uuid; u3 uuid; x uuid;

@@ -11,7 +11,7 @@
 -- invite gets a 'guest' row with their first note and stays after the inviter deletes their contact; a removed row never
 -- shows its copied email; the backfill of people already in business groups; group_add's return value; "left" and
 -- "can_add" on each row; no notes about someone who took themselves out.
--- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; note_ona uuid; bc_ona2 uuid; scan text := '';
+-- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; note_ona uuid; bc_ona2 uuid; u_real uuid; u_realb uuid; scan text := '';
   u_adm := gen_random_uuid(); u_tm := gen_random_uuid(); u_fol := gen_random_uuid(); u_fsw := gen_random_uuid(); u_con := gen_random_uuid();
   u_sw := gen_random_uuid(); u_an := gen_random_uuid(); u_mb := gen_random_uuid(); u_cx := gen_random_uuid(); u_oth := gen_random_uuid();
   u_dee := gen_random_uuid();
@@ -549,6 +549,25 @@
     reset role;
   exception when others then problems := problems || ('deleting Tom''s account failed: ' || sqlerrm); end;
   reset role;
+
+  -- 16b. the same deletion for members made the way real ones are (test_member.sql: the join form's sign-up with its
+  --      consent rows, approval, profile, card; Rob also made a business), by the path account-delete takes. Until
+  --      ticket 28 both fail, the way production fails today. No work email: see test_member.sql.
+  u_real := pg_temp.test_member('zzbc.real', 'Rae');
+  u_realb := pg_temp.test_member('zzbc.realb', 'Rob', p_business => 'Zzbc Rob Ltd');
+  insert into public.business_follows (business_id, profile_id) values (b1, u_real), (b1, u_realb);
+  begin
+    perform public.prepare_account_delete(u_real);
+    delete from auth.users where id = u_real;
+    if not exists (select 1 from public.profiles where id = u_real) and not exists (select 1 from public.business_contacts c where c.member_id = u_real)
+    then ok := ok + 1; else problems := problems || 'a member who joined through the form was deleted but their rows stayed'::text; end if;
+  exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
+  begin
+    perform public.prepare_account_delete(u_realb);
+    delete from auth.users where id = u_realb;
+    if not exists (select 1 from public.profiles where id = u_realb) then ok := ok + 1;
+    else problems := problems || 'a member who made a business was deleted but their profile stayed'::text; end if;
+  exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
 
   -- 17. the backfill: someone put in business groups directly, before the functions existed, gets one row from
   --     private.business_contacts_backfill() (the function the migration ran once): the earliest group, who and when

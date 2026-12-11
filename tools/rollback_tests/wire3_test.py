@@ -2,7 +2,8 @@
 # Run from the repo root: python3 tools/rollback_tests/<name>.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". On a staging branch this can run without the rollback.
-mig = open('supabase/migrations/wire_3_reading.sql').read()
+from migfile import migration  # finds the file with or without a date in front
+mig = migration('wire_3_reading')
 assert '$mig$' not in mig
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; biz uuid; grp uuid; x uuid := gen_random_uuid(); r jsonb; n int; c text; c2 text;

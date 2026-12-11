@@ -3,8 +3,9 @@
 #   python3 tools/rollback_tests/wire4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (staging, after applying it).
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_4_following.sql').read() + '\n' + open('supabase/migrations/wire_4b_follow_upsert_grant.sql').read()
+mig = migration('wire_4_following') + '\n' + migration('wire_4b_follow_upsert_grant')
 assert '$mig$' not in mig
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; v uuid; biz uuid; biz2 uuid; snd uuid; st timestamptz; r jsonb; n int; c record;

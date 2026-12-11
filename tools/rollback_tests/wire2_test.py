@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Rolled-back test for wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
-mig = open('supabase/migrations/wire_2_promos.sql').read()
+from migfile import migration  # finds the file with or without a date in front
+mig = migration('wire_2_promos')
 assert '$mig$' not in mig
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; grp uuid; r jsonb; n int; e text;
