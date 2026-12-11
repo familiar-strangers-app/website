@@ -536,12 +536,13 @@ const derived = {
     if (l) { l.stopped = !a.p_on; if (a.p_on) l.holiday_until = null; } return null; },   // back on also clears snoozes (email_turn_on)
   // Ticket 12: joining a team needs a yes. S.teamInvites holds the invites ({ id, business_id, profile_id, title, answer });
   // accepting puts the member on T.business_members, as team_invite_answer does. S.teamRefuse: profile ids that can't be
-  // invited (took themselves out, stopped the business).
+  // invited (took themselves out, stopped the business). S.teamDailyLimit: every new invite answers 'daily_limit'.
   team_invite(a) { const uid = S.session && S.session.user.id, T = S.tables, inv = (S.teamInvites = S.teamInvites || []);
     if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
     if (a.p_profile === uid || (S.teamRefuse || []).includes(a.p_profile)) return { status: 'unavailable' };
     if ((T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === a.p_profile)) return { status: 'on_team' };
     const w = inv.find(i => i.business_id === a.p_business && i.profile_id === a.p_profile && !i.answer); if (w) return { status: 'waiting', id: w.id };
+    if (S.teamDailyLimit) return { status: 'daily_limit' };
     const row = { id: 'ti-' + Math.random().toString(36).slice(2), business_id: a.p_business, profile_id: a.p_profile, title: a.p_title || null, answer: null, created_at: new Date().toISOString() };
     inv.push(row); return { status: 'invited', id: row.id }; },
   team_invites_waiting(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
@@ -564,6 +565,10 @@ const derived = {
     const T = S.tables, n = (T.business_members || []).length;
     T.business_members = (T.business_members || []).filter(m => !(m.business_id === a.p_business && m.profile_id === a.p_profile));
     return { status: T.business_members.length < n ? 'removed' : 'not_on_team' }; },
+  team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
+    const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
+    if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
+    T.business_members = ms.filter(m => m !== mine); return { status: 'left' }; },
   my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
