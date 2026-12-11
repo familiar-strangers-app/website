@@ -1,11 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
-// after the code check. Member roles (boards.js) and the News wire's admin screens (wire_admin.js) aren't here yet.
-import { sb, h, fullName, icon, noSuchFn } from './lib.js?v=20261210030746';
+// after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
+import './release.js?v=20261210030746';   // first: stops here if this file is from a newer release than the app that asked
+import { sb, h, fullName, icon, noSuchFn, backLink } from './lib.js?v=20261210030746';
 import { track } from './activity.js?v=20261210030746';
 import { t, locale, formatDate } from './i18n.js?v=20261210030746';
 import { avatar } from './media.js?v=20261210030746';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261210030746';
+import { ROLES, rpc } from './boards.js?v=20261210030746';
 
 // From app.js: { page, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -14,6 +16,7 @@ export function initAdmin(c) { ctx = c; }
 const page = (...k) => ctx.page(...k), fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
 const adminKind = () => ctx.adminKind();   // a table's own ctx is a different thing, so the screens call this
 const shortDay = d => ctx.shortDay(d), decidedLine = (by, at) => ctx.decidedLine(by, at), isoDay = d => ctx.isoDay(d);
+const back = (href, key) => backLink(href, t(key));
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
 
 // Admin → Blocked addresses: bounced or marked as spam. Nothing is sent to them until cleared (super admin only;
@@ -394,4 +397,38 @@ export async function feedbackInboxView() {
     empty: q => t(q.q || Object.keys(q.filters).length ? 'table.none_match' : 'feedback.empty') });
   page(h('section', { class: 'card pinned wide' }, adminNav('feedback.inbox'),
     h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' }), datalist, table, tidyBox));
+}
+
+// Admin → Member roles (internal, Tim only). Moved from boards.js (ticket 10).
+export async function adminRolesView() {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  const q = h('input', { type: 'search', maxlength: 80, placeholder: t('roles.search_ph'), 'aria-label': t('roles.search') });
+  const list = h('ul', { class: 'plain roleslist' });
+  let seq = 0;
+  const load = async () => {
+    const my = ++seq;
+    const { data, error } = await rpc('admin_member_roles', { q: q.value.trim() || null });
+    if (my !== seq) return;
+    if (error) return fail(error);
+    list.replaceChildren(...(data || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
+      h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
+        h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
+        h('div', { class: 'chips' }, ROLES.map(r => {
+          const on = (p.member_roles || []).includes(r);
+          return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), i18n: 'roles.' + r, onclick: async e => {
+            e.target.disabled = true;
+            const { error } = await sb.rpc('admin_set_role', { p_profile: p.id, p_role: r, p_on: !on });
+            e.target.disabled = false;
+            if (error) return fail(error);
+            load(); } });
+        }))))));
+    if (!(data || []).length) list.append(h('li', { class: 'typed', i18n: 'roles.none' }));
+  };
+  let timer = null;
+  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
+  page(back('#/admin', 'nav.admin'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'roles.heading' }),
+    h('p', { class: 'hint', i18n: 'roles.intro' }),
+    h('dl', { class: 'rolekey' }, ROLES.map(r => [h('dt', { i18n: 'roles.' + r }), h('dd', { class: 'hint', i18n: 'roles.' + r + '_about' })])),
+    q, list));
+  load();
 }

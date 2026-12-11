@@ -6,6 +6,7 @@
  "app.title": "Familiar Strangers",
  "app.not_found": "Esa página no existe",
  "app.not_found_home": "Ir a tu perfil",
+ "app.load_failed": "No se pudo conectar",
  "nav.card": "Mi tarjeta",
  "nav.contacts": "Contactos",
  "nav.events": "Eventos",

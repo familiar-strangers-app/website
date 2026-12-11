@@ -8,8 +8,7 @@ import { placePicker } from './places.js?v=20261210030746';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261210030746';
 import { graph, cityHeat, rsvpChart } from './network.js?v=20261210030746';
 import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261210030746';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, adminRolesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261210030746';
-import { initWireAdmin, wirePenView, wireItemView, wireClaimsView, wireCoverView, wireCoversPastView, tasteMakersView } from './wire_admin.js?v=20261210030746';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261210030746';
 import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261210030746';
 import { businessWireSection } from './wire_biz.js?v=20261210030746';
 import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261210030746';
@@ -20,6 +19,9 @@ import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=202612
 import { addPeopleButton } from './bizimport.js?v=20261210030746';
 
 const app = document.getElementById('app');
+// This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
+const STAMP = '20261210030746';
+window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
@@ -4824,7 +4826,6 @@ function setNoteCount(n) {
   if (a && n) a.append(h('span', { class: 'navcount', text: String(n), 'aria-label': t('notes_page.unseen', { count: n }) }));
 }
 initBoards({ page: (...k) => page(...k), fail, flash, me: () => me, isAdmin: () => isAdmin, noteCount: n => { noteCheckedAt = Date.now(); setNoteCount(n); } });
-initWireAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind });
 initWire({ page: (...k) => page(...k), fail, flash, me: () => me, newPromo: () => startButton('promo') });
 initWireSender({ page: (...k) => page(...k), fail, flash, me: () => me });
 initWireEditor({ page: (...k) => page(...k), fail, flash, me: () => me });
@@ -4896,18 +4897,18 @@ const ROUTES = [
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub) },
   { path: 'profile/edit', view: () => profileView(false) },
   { path: 'profile', view: () => profileReadView() },
-  // Admin: the screens in admin.js load only now, after the code check (adminScreen)
+  // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
   { path: 'admin/stats', admin: true, office: true, view: () => adminScreen('statsView') },
-  { path: 'admin/roles', admin: true, office: true, view: () => adminRolesView() },
+  { path: 'admin/roles', admin: true, office: true, view: () => adminScreen('adminRolesView') },
   { path: 'admin/blocked', admin: true, office: true, view: () => adminScreen('adminBlockedView') },
   { path: 'admin/flags', admin: true, office: true, view: () => adminScreen('adminFlagsView') },
-  { path: 'admin/wire/item/:id?', admin: true, office: true, view: p => wireItemView(p.id) },
-  { path: 'admin/wire/claims/:id?', admin: true, office: true, view: p => wireClaimsView(p.id) },
-  { path: 'admin/wire/cover/:id?', admin: true, office: true, view: p => wireCoverView(p.id) },
-  { path: 'admin/wire/covers', admin: true, office: true, view: () => wireCoversPastView() },
-  { path: 'admin/wire/tastemakers/:a?/:b?', admin: true, office: true, view: p => tasteMakersView(p.a, p.b) },
-  { path: 'admin/wire/:tab?/:q?', admin: true, office: true, view: p => wirePenView(p.tab, decodeOr(p.q)) },
+  { path: 'admin/wire/item/:id?', admin: true, office: true, view: p => wireAdminScreen('wireItemView', p.id) },
+  { path: 'admin/wire/claims/:id?', admin: true, office: true, view: p => wireAdminScreen('wireClaimsView', p.id) },
+  { path: 'admin/wire/cover/:id?', admin: true, office: true, view: p => wireAdminScreen('wireCoverView', p.id) },
+  { path: 'admin/wire/covers', admin: true, office: true, view: () => wireAdminScreen('wireCoversPastView') },
+  { path: 'admin/wire/tastemakers/:a?/:b?', admin: true, office: true, view: p => wireAdminScreen('tasteMakersView', p.a, p.b) },
+  { path: 'admin/wire/:tab?/:q?', admin: true, office: true, view: p => wireAdminScreen('wirePenView', p.tab, decodeOr(p.q)) },
   { path: 'admin/:status?', admin: true, office: true, view: p => adminScreen('adminView', p.status) },   // the join list
   { path: 'card', view: () => cardView() },
   { path: 'feedback', view: () => yourFeedbackView() },
@@ -4928,19 +4929,34 @@ function matchRoute(parts) {
   return null;
 }
 
-// The admin screens (admin.js) are fetched the first time an admin opens one, after the code check, so a member who
-// isn't an admin never downloads them. tools/stamp.py tags this import like the others, so a phone never runs a stale copy.
-let adminModule = null;
-async function adminScreen(name, ...args) {
-  if (!adminModule) adminModule = import('./admin.js?v=20261210030746').then(m => {
-    m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin, adminKind: () => adm.kind, user: () => session && session.user.id,
-      adminNav, shortDay, decidedLine, isoDay });
-    return m;
-  });
+// Files loaded later (ticket 10): the admin screens, fetched the first time an admin opens one, after the code check, so
+// a member who isn't an admin never downloads them. tools/stamp.py tags these imports like the others. Each file's
+// first import is release.js, which refuses to run a file from another release (a tab left open across a release):
+// then the page reloads into the new one, once; if it's still mixed after that, or the download fails, the screen says
+// it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
+// for as long as the page is open, so asking again in place would fail again without trying.
+const LATER = {
+  admin: { load: () => import('./admin.js?v=20261210030746'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+    adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
+  wire_admin: { load: () => import('./wire_admin.js?v=20261210030746'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+    isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
+};
+async function laterScreen(file, name, ...args) {
+  const f = LATER[file];
+  if (!f.ready) f.ready = f.load().then(m => { f.init(m); return m; });
   let m;
-  try { m = await adminModule; } catch (e) { adminModule = null; return fail(e); }
+  try { m = await f.ready; } catch (e) {
+    f.ready = null;
+    let reloaded = null; try { reloaded = sessionStorage.getItem('fs_release_reload'); } catch (x) {}
+    if (e && e.fsStale && reloaded !== STAMP) { try { sessionStorage.setItem('fs_release_reload', STAMP); } catch (x) {} location.reload(); return; }
+    console.error(e);
+    return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+      h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => location.reload() }))));
+  }
   return m[name](...args);
 }
+const adminScreen = (name, ...args) => laterScreen('admin', name, ...args);
+const wireAdminScreen = (name, ...args) => laterScreen('wire_admin', name, ...args);
 
 // An address the app doesn't know says so, with a way to your profile (it used to show the profile quietly)
 function notFoundView() {

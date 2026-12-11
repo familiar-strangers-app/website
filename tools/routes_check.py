@@ -134,6 +134,34 @@ SIGNED_OUT = {
     '#/admin': ['#/admin', ['signInView', None]],
     '#/nonsense': ['#/nonsense', ['signInView', None]],
 }
+# The office account: Admin and Help only; anywhere else goes to Admin
+OFFICE = {
+    '#/admin': ['#/admin', ['adminView', None]],
+    '#/admin/stats': ['#/admin/stats', ['statsView']],
+    '#/admin/wire': ['#/admin/wire', ['wirePenView', None, None]],
+    '#/help': ['#/help', ['helpHomeView']],
+    '#/profile': ['#/admin', ['adminView', None]],
+    '#/contacts': ['#/admin', ['adminView', None]],
+    '#/nonsense': ['#/admin', ['adminView', None]],
+}
+# On the admin list, code not entered: every Admin address asks for it first
+LOCKED = {
+    '#/admin': ['#/admin', ['lockView', 'function', 'function']],
+    '#/admin/stats': ['#/admin/stats', ['lockView', 'function', 'function']],
+    '#/admin/wire/claims': ['#/admin/wire/claims', ['lockView', 'function', 'function']],
+    '#/profile': ['#/profile', ['profileReadView']],
+}
+# Signed in, approved, no profile yet: the first-time profile form wherever you go
+NO_PROFILE = {
+    '#/profile': ['#/profile', ['profileView', True]],
+    '#/admin': ['#/admin', ['profileView', True]],
+    '#/nonsense': ['#/nonsense', ['profileView', True]],
+}
+# Signed in, not approved yet: the waiting screen
+WAITING = {
+    '#/profile': ['#/profile', ['waitingView']],
+    '#/events': ['#/events', ['waitingView']],
+}
 # A member who isn't an admin
 MEMBER = {
     '#/admin': ['#/profile', ['profileReadView']],
@@ -147,9 +175,14 @@ MEMBER = {
 THIN = {'#/boards/library', '#/log/l1', '#/person/o1'}
 
 VIEW_FN = re.compile(r'^((?:export )?(?:async )?function (\w+View)\(([^)]*)\) \{)', re.M)
-def instrument(route):
-    resp = route.fetch(); body = resp.text()
-    body = VIEW_FN.sub(lambda m: m.group(1) + " (window.__views = window.__views || []).push(['" + m.group(2) + "', ...Array.from(arguments)]);", body)
+def transform(url, body):
+    body = VIEW_FN.sub(lambda m: m.group(1) + " (window.__views = window.__views || []).push(['" + m.group(2) + "', ...Array.from(arguments, a => typeof a === 'function' ? 'function' : a)]);", body)
+    if re.search(r'/app/lib\.js', url):   # one copy of lib.js per page, never two (a second would bring a second Supabase client)
+        body = "window.__libRuns = (window.__libRuns || 0) + 1; if (window.__libRuns > 1) console.error('two copies of lib.js');\n" + body
+    return body
+def instrument(route, _request=None, change=None):
+    resp = route.fetch(); body = transform(route.request.url, resp.text())
+    if change: body = change(body)
     route.fulfill(status=200, content_type='application/javascript', body=body, headers={'cache-control': 'no-store'})
 
 def open_ctx(b, mock):
@@ -160,8 +193,11 @@ def open_ctx(b, mock):
     for u in ('https://fonts.googleapis.com/**', 'https://unpkg.com/**', 'https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
     ctx.route(re.compile(r'/app/[\w-]+\.js(\?.*)?$'), instrument)
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e))); pg.on('dialog', lambda d: d.accept())
+    pg.on('console', lambda m: pe.append(m.text) if 'two copies' in m.text else None)
     reqs = []; pg.on('request', lambda r: reqs.append(r.url))
     return ctx, pg, pe, reqs
+
+mtext = lambda pg: pg.inner_text('main')[:150] if pg.locator('main').count() else ''
 
 def visit(pg, hsh):
     pg.goto('about:blank'); pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(700)
@@ -196,6 +232,14 @@ with sync_playwright() as p:
     run(b, out, SIGNED_OUT, 'signed out')
     member = copy.deepcopy(base); member['rpc']['am_i_admin'] = False
     run(b, member, MEMBER, 'member')
+    office = copy.deepcopy(admin); office['adm'] = {'backoffice': True, 'staff': True}
+    run(b, office, OFFICE, 'office')
+    locked = copy.deepcopy(admin); locked['adm'] = {'unlocked': False}
+    run(b, locked, LOCKED, 'locked')
+    noprof = copy.deepcopy(base); noprof['tables']['profiles'] = [x for x in noprof['tables']['profiles'] if x['id'] != 'u1']; noprof['rpc']['am_i_approved'] = True
+    run(b, noprof, NO_PROFILE, 'no profile')
+    waiting = copy.deepcopy(noprof); waiting['rpc']['am_i_approved'] = False
+    run(b, waiting, WAITING, 'waiting')
 
     if not RECORD:
         # An address the app doesn't know says so, with a way to your profile; never the profile itself
@@ -210,26 +254,75 @@ with sync_playwright() as p:
             check('unknown %s: no page errors' % hsh, not pe, pe)
             ctx.close()
 
-        # The admin screens are their own file: never fetched by a member who isn't an admin, fetched by an admin once Admin opens
-        admin_js = lambda reqs: [u for u in reqs if re.search(r'/app/admin\.js(\?|$)', u)]
+        # The admin screens are files of their own (admin.js, wire_admin.js): never fetched by a member who isn't an admin,
+        # fetched by an admin once Admin opens, with the same version tag as app.js
+        later = lambda reqs, f: [u for u in reqs if re.search(r'/app/' + f + r'\.js(\?|$)', u)]
         ctx, pg, pe, reqs = open_ctx(b, member)
-        for hsh in ['#/profile', '#/contacts', '#/events', '#/admin', '#/admin/stats', '#/admin/feedback']:
+        for hsh in ['#/profile', '#/contacts', '#/events', '#/admin', '#/admin/stats', '#/admin/feedback', '#/admin/wire', '#/admin/roles']:
             pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(500)
-        check('member: never asks for admin.js', admin_js(reqs) == [], admin_js(reqs))
+        for f in ('admin', 'wire_admin'): check('member: never asks for %s.js' % f, later(reqs, f) == [], later(reqs, f))
         ctx.close()
+        tag_of_app = lambda reqs: next((re.search(r'\?v=(\w+)', u).group(1) for u in reqs if re.search(r'/app/app\.js\?v=', u)), None)
         ctx, pg, pe, reqs = open_ctx(b, admin)
         pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(700)
-        check('admin: admin.js not asked for before Admin opens', admin_js(reqs) == [], admin_js(reqs))
+        for f in ('admin', 'wire_admin'): check('admin: %s.js not asked for before Admin opens' % f, later(reqs, f) == [], later(reqs, f))
+        pg.evaluate('window.__stayed = 1')
         pg.goto(BASE + '/app/#/admin'); pg.wait_for_timeout(900)
-        got = admin_js(reqs)
+        got = later(reqs, 'admin')
         check('admin: admin.js asked for once Admin opens', len(got) == 1, got)
-        check('admin: admin.js carries the same version tag as app.js', bool(got) and re.search(r'\?v=(\w+)', got[0]) and
-              any(re.search(r'/app/app\.js\?v=' + re.search(r'\?v=(\w+)', got[0]).group(1) + '$', u) for u in reqs), got)
+        check('admin: admin.js carries the same version tag as app.js', bool(got) and got[0].endswith('?v=' + str(tag_of_app(reqs))), [got, tag_of_app(reqs)])
         check('admin: the join list is drawn', pg.locator('main a[href="#/admin/stats"]').count() == 1)
+        check('admin: same release, no reload', pg.evaluate('window.__stayed') == 1)
+        check('admin: wire_admin.js still not asked for', later(reqs, 'wire_admin') == [])
         pg.goto(BASE + '/app/#/admin/stats'); pg.wait_for_timeout(700)
         check('admin: stats drawn from admin.js', pg.locator('main .stiles').count() == 1)
+        pg.goto(BASE + '/app/#/admin/roles'); pg.wait_for_timeout(700)
+        check('admin: member roles drawn', pg.locator('main .roleslist').count() == 1)
+        pg.goto(BASE + '/app/#/admin/wire'); pg.wait_for_timeout(900)
+        got = later(reqs, 'wire_admin')
+        check('admin: wire_admin.js asked for once the holding pen opens', len(got) == 1 and got[0].endswith('?v=' + str(tag_of_app(reqs))), got)
+        check('admin: the holding pen is drawn', 'wirePenView' in [v[0] for v in pg.evaluate('window.__views')] and pg.locator('main .adminnav').count() == 1)
         check('admin: no page errors', not pe, pe)
         ctx.close()
+
+        # A failed download: a screen that says so, with Try again, which loads it for real
+        for f, hsh, drawn in (('admin', '#/admin', 'main a[href="#/admin/stats"]'), ('wire_admin', '#/admin/wire', 'main .adminnav')):
+            ctx, pg, pe, reqs = open_ctx(b, admin)
+            tries = {'n': 0}
+            def flaky(route, _request=None, tries=tries):
+                tries['n'] += 1
+                if tries['n'] == 1: return route.abort()
+                instrument(route)
+            ctx.route(re.compile(r'/app/' + f + r'\.js(\?.*)?$'), flaky)
+            pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(1200)
+            main = mtext(pg)
+            check('%s.js fails: says it couldn\'t connect' % f, "Couldn't connect" in main, main[:150])
+            btn = pg.locator('main button', has_text='Try again')
+            check('%s.js fails: Try again' % f, btn.count() == 1)
+            if btn.count(): btn.click(); pg.wait_for_timeout(1200)
+            check('%s.js fails: Try again loads it' % f, pg.locator(drawn).count() >= 1 and tries['n'] >= 2, [tries, mtext(pg)])
+            check('%s.js fails: no page errors' % f, not pe, pe)
+            ctx.close()
+
+        # A tab left open across a release: the old app.js gets the newer admin.js (Pages ignores ?v=), whose imports carry
+        # the newer tags. It must not run beside the old files (a second lib.js, a second Supabase client): the page reloads.
+        NEW = '29991231235959'
+        for f, hsh, drawn in (('admin', '#/admin', 'main a[href="#/admin/stats"]'), ('wire_admin', '#/admin/wire', 'main .adminnav')):
+            ctx, pg, pe, reqs = open_ctx(b, admin)
+            served = {'n': 0}
+            def newer(route, _request=None, served=served):
+                served['n'] += 1
+                if served['n'] > 1: return instrument(route)   # after the reload the server is up to date (the test's app.js is old and new at once)
+                instrument(route, change=lambda body: re.sub(r'\?v=\w+', '?v=' + NEW, body))
+            ctx.route(re.compile(r'/app/[\w-]+\.js\?v=' + NEW + '$'), lambda r: instrument(r, change=lambda body: re.sub(r"const STAMP = '\w+'", "const STAMP = '%s'" % NEW, body)))
+            ctx.route(re.compile(r'/app/' + f + r'\.js(\?.*)?$'), newer)
+            pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(700)
+            pg.evaluate('window.__stayed = 1')
+            pg.goto(BASE + '/app/' + hsh); pg.wait_for_timeout(2000)
+            check('%s.js from a newer release: never runs beside the old files' % f, not any('two copies' in e for e in pe), pe)
+            check('%s.js from a newer release: the page reloads' % f, pg.evaluate('window.__stayed') is None)
+            check('%s.js from a newer release: then opens' % f, pg.locator(drawn).count() >= 1, mtext(pg))
+            ctx.close()
     b.close()
 
 print('errors:', errs if errs else '[]')
