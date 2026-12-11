@@ -3,13 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261210030746';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { sb, h, backLink, icon } from './lib.js?v=20261210030746';
-import { t, formatDate, locale } from './i18n.js?v=20261210030746';
-import { track } from './activity.js?v=20261210030746';
-import { mediaUrl, avatar } from './media.js?v=20261210030746';
-import { ROLES } from './boards.js?v=20261210030746';
-import { dataTable, statusPill, kv } from './table.js?v=20261210030746';
+import './release.js?v=20261212114145';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { sb, h, backLink, icon } from './lib.js?v=20261212114145';
+import { t, formatDate, locale } from './i18n.js?v=20261212114145';
+import { track } from './activity.js?v=20261212114145';
+import { mediaUrl, avatar } from './media.js?v=20261212114145';
+import { ROLES } from './boards.js?v=20261212114145';
+import { dataTable, statusPill, kv } from './table.js?v=20261212114145';
 
 let ctx = null;   // { page, fail, flash, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
