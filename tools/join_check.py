@@ -43,7 +43,7 @@ with sync_playwright() as p:
     check('sent once', len(sent) == 1, sent)
     check('no roles or company sent', 'roles' not in s and 'company' not in s, s)
     check('no invite: invited_by and heard_about empty', s.get('invited_by') is None and s.get('heard_about') is None, s)
-    check('any link accepted', s.get('linkedin') == 'instagram.com/sam', s)
+    check('a link with no scheme is saved with https://', s.get('linkedin') == 'https://instagram.com/sam', s)
     check('email lower-cased', s.get('email') == 'sam@example.com', s)
     for k in ('invite_code', 'src_card_code', 'src_tag', 'src_event', 'src_wire_sender', 'src_wire_promo', 'first_source', 'first_landing', 'referrer', 'utm', 'language'):
         check(f'attribution field {k} kept', k in s, s)
@@ -60,6 +60,16 @@ with sync_playwright() as p:
     check('UTMs sent', (s.get('utm') or {}).get('utm_campaign') == 'leaving', s)
     check('no link: linkedin empty', s.get('linkedin') is None, s)
     check('no page errors (invite)', not errs, errs); ctx.close()
+
+    # 3b. LinkedIn: web links kept as typed, anything else refused before sending
+    ctx, pg, sent, errs = run('', 'web@example.com', linkedin='  HTTP://sam.example/x ')
+    check('http:// link kept (trimmed)', (sent[0] if sent else {}).get('linkedin') == 'HTTP://sam.example/x', sent); ctx.close()
+    for bad in ('javascript:alert(1)', 'mailto:sam@example.com', 'data:text/html,x'):
+        ctx, pg, sent, errs = run('', 'bad@example.com', linkedin=bad)
+        check(f'{bad.split(":")[0]}: link refused, nothing sent', not sent and pg.locator('#error').is_visible()
+              and pg.locator('#error').inner_text() == 'Use a web address for your LinkedIn, starting with https://', (sent, pg.locator('#error').inner_text()))
+        check(f'{bad.split(":")[0]}: the link field has focus', pg.evaluate("document.activeElement && document.activeElement.name") == 'linkedin')
+        ctx.close()
 
     # 4. Already on the list
     ctx, pg, sent, errs = run('', 'old@example.com', status=409, body=json.dumps({'message': 'duplicate key value violates unique constraint "signups_email_unique"'}))
