@@ -127,7 +127,8 @@
   if jsonb_array_length(j) = 3 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 2
      and position('example.test' in lower(j::text)) = 0
   then ok := ok + 1; else problems := problems || ('host list ' || left(j::text, 300)); end if;
-  if (public.event_invite_stats(ev) ->> 'invited')::int = 3 then   -- 1 member invite + 2 guest invites ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
+  -- invited: 1 member invite + 2 guest invites
+  if (public.event_invite_stats(ev) ->> 'invited')::int = 3 then ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
 
   -- the emails function: one email to Olga's address for this event, with both stop links
   reset role;
