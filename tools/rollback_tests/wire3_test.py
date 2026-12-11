@@ -4,7 +4,7 @@
 # It must end "TEST ok=N problems=none". On a staging branch this can run without the rollback.
 from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_3_reading')
-assert '$mig$' not in mig
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; biz uuid; grp uuid; x uuid := gen_random_uuid(); r jsonb; n int; c text; c2 text;
   st timestamptz; po uuid; pl uuid; pu uuid; pd uuid; pdup uuid; pnew uuid; v record;

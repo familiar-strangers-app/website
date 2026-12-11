@@ -249,6 +249,15 @@
 
     function val(name) { return (form[name].value || '').trim(); }
     function city() { return form.city_choice.value === 'other' ? val('city_other') : form.city_choice.value; }
+    // The LinkedIn box takes any web link. Typed with no scheme ("linkedin.com/in/x", or "x.com:8080/a" with a port)
+    // it gets https:// in front; http:// and https:// stay as typed; any other scheme (javascript:, mailto:, data:)
+    // gives false. Empty gives ''. The database holds sign-ups to the same rule (signups_linkedin_web).
+    function webLink(v) {
+      if (!v) return '';
+      if (/^https?:\/\//i.test(v)) return v;
+      if (/^[a-z][a-z0-9+.\-]*:/i.test(v) && !/^[a-z0-9.\-]+:\d+($|[\/?#])/i.test(v)) return false;
+      return 'https://' + v.replace(/^\/+/, '');
+    }
     function radio(name) { var el = form.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : null; }
 
     form.addEventListener('submit', function (e) {
@@ -267,6 +276,9 @@
         return;
       }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { form.email.focus(); showError('That email address doesn’t look right.'); return; }
+      var linkedin = webLink(val('linkedin'));
+      if (linkedin === false) { form.linkedin.focus(); showError('Use a web address for your LinkedIn, starting with https://'); return; }
+      if (linkedin.length > 300) { form.linkedin.focus(); showError('That link is too long. Please keep it to 300 characters, https:// included.'); return; }
 
 
       if (!form.consent.checked) { form.consent.focus(); showError('Please tick the box so we can keep your details.'); return; }
@@ -278,7 +290,7 @@
         last_name: val('last_name'),
         email: val('email').toLowerCase(),
         city: city(),
-        linkedin: val('linkedin') || null,
+        linkedin: linkedin || null,
         host_interest: radio('host_interest'),
         share_interest: radio('share_interest'),
         topics: topics,

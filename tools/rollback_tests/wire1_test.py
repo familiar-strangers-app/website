@@ -4,7 +4,7 @@
 from migfile import migration  # finds the file with or without a date in front
 import sys
 mig = migration('wire_1_inbound')
-assert '$mig$' not in mig
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; v uuid; v2 uuid; tim uuid; tim_email text; r jsonb; n int; s text; img uuid;

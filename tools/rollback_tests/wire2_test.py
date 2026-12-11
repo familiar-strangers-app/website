@@ -2,7 +2,7 @@
 # Rolled-back test for wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
 from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_2_promos')
-assert '$mig$' not in mig
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; grp uuid; r jsonb; n int; e text;
   i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid; p1 uuid; p2 uuid; code text;

@@ -17,30 +17,23 @@ The shared test member (test_member.sql) is created as a temporary function at t
 import glob, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
+from rbtest import ROOT, checks_body, has_before, helper, run_inner
 from blockcheck import refuse
-PRELUDE = "ok int := 0; problems text[] := '{}'; skipped text[] := '{}'; sid uuid; rid bigint; u text; has_secret boolean; tmo int;"   # as build.py
-# A checks file ends with this; skipped checks (nothing to test them on here) are listed, never counted in ok
-FINAL = ("  raise exception 'TEST ok=% problems=%', ok, case when cardinality(problems) = 0 then 'none' else array_to_string(problems, '; ') end\n"
-         "    || case when cardinality(skipped) = 0 then '' else ' skipped=' || array_to_string(skipped, '; ') end;")
-
-def helper():
-    return open(os.path.join(HERE, 'test_member.sql')).read()
 
 def tests():
     """name -> the test as one plpgsql block (declare … begin … raise exception 'TEST ok=…'; end)."""
     out = {}
     for f in sorted(glob.glob(os.path.join(HERE, '*_checks.sql'))):
         name = os.path.basename(f)[:-len('_checks.sql')]
-        checks = open(f).read()
-        refuse(checks, f)
-        decl = re.search(r'^-- declare: (.*)$', checks, re.M)
-        out[name] = f"declare {PRELUDE}{(' ' + decl.group(1)) if decl else ''}\nbegin\n{checks}\n{FINAL}\nend;"
+        # a test with a '-- before:' section checks a fix-up of old rows, so it needs its migration in the block (as
+        # build.py does); every other test runs its checks alone, against the database as it is
+        out[name] = checks_body(name, with_migration=has_before(name))
     for f in sorted(glob.glob(os.path.join(HERE, 'wire*_test.py'))):
         name = os.path.basename(f)[:-len('_test.py')]
         sql = subprocess.run([sys.executable, f, '--no-migration'], capture_output=True, text=True, check=True, cwd=ROOT).stdout.strip()
-        assert sql.startswith('do $wrap$') and sql.endswith('$wrap$;'), f
+        if not (sql.startswith('do $wrap$') and sql.endswith('$wrap$;')):
+            raise SystemExit(f'{f}: --no-migration should print one do $wrap$ … $wrap$; block')
         body = sql[len('do $wrap$'):-len('$wrap$;')].strip()
         if not body.endswith(';'): body += ';'
         refuse(body, f + ' (its --no-migration checks; line numbers count from the block)')
@@ -48,24 +41,10 @@ def tests():
     return out
 
 def wrapped(name, body):
-    # The test runs as its own DO inside the suite's block: even a RETURN in it only ends that inner DO, so the suite's
-    # last line (the raise that rolls everything back) always runs. A test that ends without its raise is reported.
-    t, x = f'$t_{name}$', f'$x_{name}$'
-    assert t not in body and x not in body, name
-    return f"""  -- ===== {name}
-  begin
-    execute {x}
-do {t}
-{body}
-{t}
-{x};
-    raise exception 'TEST ok=0 problems=ended without its result line';
-  exception when others then
-    res := res || case when sqlerrm like 'TEST ok=%' then 'TEST {name} ' || substr(sqlerrm, 6)
-                       else 'TEST {name} ok=0 problems=stopped: ' || sqlerrm end;
-  end;
-  reset role;   -- the sub-block's rollback already undid its role and claims; this is belt and braces
-"""
+    # the test runs as its own DO inside the suite's block (rbtest.run_inner): a RETURN or COMMIT in it can't end
+    # the suite's block before its last line, the raise that rolls everything back
+    return f"  -- ===== {name}\n" + run_inner(name, body, f"""    res := res || case when sqlerrm like 'TEST ok=%' then 'TEST {name} ' || substr(sqlerrm, 6)
+                       else 'TEST {name} ok=0 problems=stopped: ' || sqlerrm end;""") + "  reset role;\n"
 
 def block(parts):
     return ("do $suite$\ndeclare res text[] := '{}';\nbegin\n  execute $member$\n" + helper() + "\n$member$;\n"

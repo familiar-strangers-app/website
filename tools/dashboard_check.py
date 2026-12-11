@@ -206,29 +206,29 @@ with sync_playwright() as p:
     tile(pg, 'team').locator('a[href="#/b/northside/team"]').click(); pg.wait_for_timeout(1200)
     main = pg.locator('main').inner_text()
     check('Team opens the team screen', hsh(pg) == '#/b/northside/team' and 'Sam Rivera' in main and pg.locator('main button', has_text='Make admin').count() == 1, main[:300])
-    check('add a person and add an office are here', pg.locator('main .headrow button', has_text='Add a person').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
+    check('invite to the team and add an office are here', pg.locator('main .headrow button', has_text='Invite to the team').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
     check('back goes to the dashboard', pg.locator('main a.backlink[href="#/b/northside/manage"]').count() == 1)
     # Remove asks first, naming the person; Cancel keeps them
     pg.locator('main li.person', has_text='Sam Rivera').locator('button', has_text='Remove').click(); pg.wait_for_timeout(300)
     dl = pg.locator('dialog.appdialog[open]')
     check('Remove asks first, naming them', dl.count() == 1 and 'Sam Rivera' in dl.inner_text(), dl.inner_text() if dl.count() else '')
     dl.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(200)
-    dels = lambda: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'delete']
+    dels = lambda: rpcs(pg, 'team_remove')   # ticket 12: through team_remove, never a direct delete (teaminvite_check.py)
     check('Cancel keeps them', not dels() and pg.locator('main li.person', has_text='Sam Rivera').count() == 1)
     # a failed remove says so and keeps the dialog open
-    pg.evaluate('window.__failNextDelete = true')
+    pg.evaluate("window.__rpcFailIf = (fn) => { if (fn === 'team_remove') { window.__rpcFailIf = null; return true; } return false; }")
     pg.locator('main li.person', has_text='Sam Rivera').locator('button', has_text='Remove').click(); pg.wait_for_timeout(300)
     dl = pg.locator('dialog.appdialog[open]')
     dl.locator('button.danger').click(); pg.wait_for_timeout(400)
     check('a failed remove says so', dl.count() == 1 and dl.locator('[role=alert]').is_visible(), dl.inner_text() if dl.count() else '')
     dl.locator('button.danger').click(); pg.wait_for_timeout(800)
-    check('then removes them', len(dels()) == 2 and pg.locator('dialog.appdialog[open]').count() == 0, dels())
-    # Add a person can't be sent twice
-    pg.locator('main .headrow button', has_text='Add a person').click(); pg.wait_for_timeout(200)
+    check('then removes them', len(dels()) == 2 and not [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'delete'] and pg.locator('dialog.appdialog[open]').count() == 0, dels())
+    # An invite can't be sent twice (ticket 12: the team is joined by invite, teaminvite_check.py)
+    pg.locator('main .headrow button', has_text='Invite to the team').click(); pg.wait_for_timeout(200)
     pg.locator('main .newpanel').first.locator('input').first.fill('sam')
     pg.locator('main .newpanel').first.locator('button.btn').dblclick(); pg.wait_for_timeout(800)
-    adds = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'insert']
-    check('Add a person: one add for a double tap', len(adds) == 1, adds)
+    adds = rpcs(pg, 'team_invite')
+    check('Invite to the team: one invite for a double tap', len(adds) == 1, adds)
     ctx.close()
     # Edit page: saving a new name goes to the dashboard and the menu shows it at once
     ctx, pg = open_page(b, mock(), '#/b/northside/edit', wait='main form')

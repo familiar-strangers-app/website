@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl } from './lib.js?v=20261210030746';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261210030746';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261210030746';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261210030746';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261210030746';
@@ -59,11 +59,14 @@ function legalLinks() {
   return h('p', { class: 'hint legal' }, h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms' }), ' · ', h('a', { href: '../privacy.html', target: '_blank', i18n: 'legal.privacy' }));
 }
 
+// The menu's Sign out. Once it has worked, a card kept for later goes with it, whoever kept it.
+async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); }
+
 function header() {
   return h('header', { class: 'top' },
     h('a', { href: '../', class: 'dymo' }, t('app.title')),
     h('div', { class: 'tools' }, langPicker(),
-      session ? h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }) : null));
+      session ? h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' }) : null));
 }
 
 const openDrawer = () => document.body.classList.add('drawer');
@@ -97,7 +100,7 @@ function sidebar() {
         fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
       adm.backoffice ? null : item('nav.settings', 'settings', 'settings', 0, ' small'),
       adm.listed && !adm.backoffice ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
-      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })),
+      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })),
       legalLinks()));
 }
 
@@ -438,7 +441,11 @@ function profileView(first) {
     if (e2) return fail(e2);
     form.dispatchEvent(new Event('saved'));
     await loadMe();
-    if (first) { startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
+    if (first) {
+      startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
+      doneView();
+      return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
+    }
     flash(t('common.saved'));
     location.hash = '#/profile';
   } },
@@ -769,8 +776,16 @@ async function workEmailsEditor() {
     dl, wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
+  const listedAsMember = !!me;
   el.save = async uid => {
     const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
+    // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
+    // again now that it is, and a business that already has a page is linked rather than made twice
+    if (!listedAsMember && want.some(w => w.bizName)) {
+      const { data, error } = await sb.from('businesses').select('id,name,handle').order('name');
+      if (error) throw error;
+      for (const b of data || []) if (!known(b.name)) bizs.push(b);
+    }
     for (const [i, w] of want.entries()) {
       let business_id = null;
       if (w.bizName) {
@@ -3067,6 +3082,20 @@ async function contactsWebView(byArg) {
   await load();
 }
 
+// Why a contact can't be deleted yet: the events they're a guest of, from the refusal's detail (newest first, up to 3
+// named, then "and N more"). Without readable events it still says they're on a guest list.
+function guestListText(name, details) {
+  let evs = [];
+  try { evs = JSON.parse(details || '[]'); } catch (e) {}
+  const titles = (Array.isArray(evs) ? evs : []).map(titleOf).filter(Boolean);
+  if (!titles.length) return t('offline.guest_block_none', { name });
+  const shown = titles.slice(0, 3), more = titles.length - shown.length;
+  if (more) shown.push(t('offline.guest_block_more', { count: more }));
+  let list = shown.join(', ');
+  try { list = new Intl.ListFormat(locale(), { type: 'conjunction' }).format(shown); } catch (e) {}
+  return t(titles.length === 1 ? 'offline.guest_block_one' : 'offline.guest_block', { name, events: list });
+}
+
 // Someone who isn't a member: private record
 async function personView(id) {
   let o = { name: '', company: '', roles: '', email: '', notes: '', links: [] };
@@ -3082,6 +3111,7 @@ async function personView(id) {
     notes: h('textarea', { rows: 4, maxlength: 4000, value: o.notes || '' })
   };
   const links = linksEditor(o.links);
+  const guestNote = h('p', { class: 'error guestlist', role: 'alert' });
   const form = h('form', { 'data-guard': id === 'new' ? 'back' : '#/person/' + id, onsubmit: async e => {
     e.preventDefault();
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
@@ -3103,7 +3133,12 @@ async function personView(id) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
         if (!confirm(t('offline.delete_confirm'))) return;
-        await sb.from('offline_contacts').delete().eq('id', id); location.hash = '#/contacts'; } })));
+        guestNote.textContent = '';
+        const { error } = await sb.from('offline_contacts').delete().eq('id', id);
+        // a guest of an event can't be deleted (contact_delete_guest_guard.sql): say which events, and keep them
+        if (error && error.code === 'FS409') { guestNote.textContent = guestListText(o.name, error.details); return; }
+        if (error) return fail(error);
+        location.hash = '#/contacts'; } })), guestNote);
   const metEvents = [];
   if (id !== 'new') {
     const { data: mets } = await sb.from('met_at').select('event_id,log_event_id').eq('offline_id', id);
@@ -4006,8 +4041,26 @@ async function businessDashboardView(b, role, team, evs) {
   page(h('section', { class: 'card pinned wide' },
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path, b.name, 'lg'),
         h('div', {}, h('h1', { text: b.name }), h('p', { class: 'hint', text: t(admin ? 'biz.linked_admin' : 'biz.linked_team') + ' · ' + t('dash.only_team') }))),
-      h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })))),
+      h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })),
+        h('button', { type: 'button', class: 'btn small ghost teamleave', i18n: 'team.leave', onclick: e => leaveTeam(b, e.currentTarget) }))),
     h('div', { class: 'dash' }, bizSections(Object.assign({}, b, { role })).map(s => tiles[s.key](s)))));
+}
+
+// Ticket 12: take yourself off a business's team (team_leave), after a confirm. Its last admin is told to make someone
+// else admin first; the dialog stays open with that line.
+async function leaveTeam(b, from) {
+  const left = await appDialog({ title: t('team.leave_q', { business: b.name }), body: h('p', { text: t('team.leave_body', { business: b.name }) }),
+    ok: t('team.leave'), danger: true, cls: 'leaveteam', returnTo: () => from,
+    submit: async () => {
+      const { data, error } = await sb.rpc('team_leave', { p_business: b.id });
+      if (error) { console.error(error); return 'common.error'; }
+      const st = (data || {}).status;
+      if (st === 'last_admin') return 'team.leave_last_admin';
+      return true; } });
+  if (!left) return;
+  track('team_left'); myBizAt = 0; myBiz = undefined;
+  flash(t('team.left', { business: b.name }), 'ok');
+  location.hash = '#/b/' + b.handle;
 }
 
 // Business contacts (ticket 12), #/b/<handle>/contacts: everyone the business has a link to (followers, guests at its
@@ -4285,22 +4338,48 @@ function businessTeamView(b, team, people, offices, handle) {
           const ok = await appDialog({ title: t('biz.remove_q', { name: fullName(p) }), body: h('p', { text: t('biz.remove_body', { name: fullName(p), business: b.name }) }),
             ok: t('common.remove'), danger: true, cls: 'removeteam',
             submit: async () => {
-              const { error } = await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id);
+              const { error } = await sb.rpc('team_remove', { p_business: b.id, p_profile: m.profile_id });   // ticket 12: never a direct delete
               if (error) { console.error(error); return 'common.error'; }
               return true; } });
           if (ok) again(); } })] : null);
   }));
+  // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
+  // Updates. Invites still waiting are listed with Withdraw invite.
   const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
-  let adding = false;   // one Add at a time
-  const teamAdd = panel(h('form', { onsubmit: async e => {
+  let adding = false;   // one invite at a time
+  const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
+    daily_limit: ['team.invite_daily_limit', 'bad'], unavailable: ['team.invite_unavailable', 'bad'] };
+  const teamAdd = panel(h('form', { class: 'teaminvite', onsubmit: async e => {
     e.preventDefault(); if (adding) return;
     const btn = e.target.querySelector('button.btn'); adding = true; btn.disabled = true;
     const done = () => { adding = false; btn.disabled = false; };
     const p = await profileByHandle(th.value); if (!p) { done(); return flash(t('contacts.no_match'), 'bad'); }
-    const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
-    if (error && error.code !== '23505') { done(); return fail(error); }
-    again();   // the screen is drawn again, so the form stays shut until then
-  } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
+    const { data, error } = await sb.rpc('team_invite', { p_business: b.id, p_profile: p.id, p_title: tt.value.trim() || null });
+    if (error) { done(); return fail(error); }
+    const [key, tone] = said[(data || {}).status] || said.unavailable;
+    flash(t(key, { name: fullName(p) }), tone);
+    if ((data || {}).status === 'invited') return again();   // the screen is drawn again, so the form stays shut until then
+    done();
+  } }, h('div', { class: 'row' }, field('team.invite_who', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'team.invite_send' })));
+  // Invites still waiting; a failed read says so with Try again, never an empty list
+  const waitingList = h('ul', { class: 'plain teamwaiting' }), waitingBox = h('div', {}, waitingList);
+  const loadWaiting = async () => {
+    let r = await sb.rpc('team_invites_waiting', { p_business: b.id });
+    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('team_invites_waiting', { p_business: b.id }); }
+    if (r.error) {
+      console.error(r.error);
+      return waitingBox.replaceChildren(h('div', { class: 'groupsfailed teamwaitingfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.waiting_failed' }),
+        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { waitingBox.replaceChildren(waitingList); loadWaiting(); } })));
+    }
+    waitingList.replaceChildren(...(r.data || []).map(w => h('li', { class: 'person' }, avatar(w),
+      h('span', { text: t('team.waiting', { name: fullName(w) }) }), w.title ? h('span', { class: 'hint', text: w.title }) : null,
+      h('button', { type: 'button', class: 'link teamwithdraw', i18n: 'team.withdraw', onclick: async e => {
+        e.currentTarget.disabled = true;
+        const { error } = await sb.rpc('team_invite_withdraw', { p_invite: w.id });
+        if (error) return fail(error);
+        again(); } }))));
+  };
+  loadWaiting();
   let officeAdd = null;
   if (!b.parent_id) {
     const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
@@ -4314,8 +4393,8 @@ function businessTeamView(b, team, people, offices, handle) {
     } }, field('biz.name', on), h('div', { class: 'row' }, field('profile.handle', oh), field('profile.city', oc)), h('button', { class: 'btn small', i18n: 'biz.add_office' })));
   }
   page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' },
-    h('div', { class: 'headrow' }, h('h1', { i18n: 'dash.team' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) })),
-    teamAdd, teamList,
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'dash.team' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'team.invite', onclick: toggle(teamAdd) })),
+    teamAdd, teamList, waitingBox,
     offices.length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: offices.length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
         officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
@@ -4753,7 +4832,7 @@ async function deleteAccountNow(btn) {
   const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
   if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
   flash(t('settings.deleted'));
-  try { ['fs_face', 'fs_pending_card', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropDetour(); } catch (e) {}
+  try { ['fs_face', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropPendingCard(); dropDetour(); } catch (e) {}
   await sb.auth.signOut();
 }
 
@@ -4784,18 +4863,20 @@ async function loadMe() {
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
 }
 
-async function finishPendingScan() {
-  let pending = null;
-  try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
-  if (!pending || !me) return;
+// A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
+// stay: after first-time setup, connect and say so, but leave the welcome screen where it is.
+async function finishPendingScan(stay) {
+  if (!me) return;   // no profile yet: kept for when it's saved
+  const pending = pendingCard(me.id);   // too old, or kept by someone else: dropped
+  if (!pending) return;
   const args = { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null, p_tag: pending.t || null };
   let res = await sb.rpc('connect_by_card', args);
   if (res.error && !/own card|card not found/.test(res.error.message || '')) {   // a blip: wait and try again
     await new Promise(r => setTimeout(r, 1500));
     res = await sb.rpc('connect_by_card', args);
   }
-  if (!res.error) { track('connect_scan'); localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
-  if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
+  if (!res.error) { track('connect_scan'); dropPendingCard(); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); if (!stay) location.hash = '#/contacts'; return; }
+  if (/own card|card not found/.test(res.error.message || '')) { dropPendingCard(); return; }
   flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
 }
 
@@ -4839,8 +4920,9 @@ const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of 
 // last part is left over and ignored. view(p) gets the parts it took as p.name.
 // What a row needs: every row needs a signed-in member with a profile, unless it says
 //   open: true        it also works signed out (help)
-//   signedOut(p)      signed out, it does this instead of asking to sign in when it answers true (a real event link
-//                     goes to the public event page, CLAUDE.md rule 1)
+//   signedOut(p)      signed out, or signed in with no profile yet, it does this instead of asking to sign in (or
+//                     showing the profile form) when it answers true (a real event link goes to the public event
+//                     page, CLAUDE.md rule 1)
 //   admin: true       Admin: on the admin list, with the authenticator code entered in the last 30 minutes
 //   office: true      the office account may open it (it's sent to Admin from anywhere else)
 // Old addresses stay as rows that send you on with location.replace (rule 1: links never fail).
@@ -4974,6 +5056,10 @@ async function render() {
   if (!session && row.signedOut && row.signedOut(hit.p)) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
+    // signed in with no profile yet (loadMe read the row and found none; a failed read throws and never gets here): an
+    // event link opens the public page, so the event isn't lost behind the profile form. The public page sends people
+    // back here only when the database says member: true, so this can't bounce.
+    if (row.signedOut && row.signedOut(hit.p)) return;
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();
   }
@@ -5010,6 +5096,7 @@ async function render() {
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
+    if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { stopTracking(); me = priv = null; render(); }

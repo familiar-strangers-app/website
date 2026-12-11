@@ -6,7 +6,7 @@
 from migfile import migration  # finds the file with or without a date in front
 import sys
 mig = migration('wire_5b_editor')
-assert '$mig$' not in mig
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; v uuid; w uuid; a uuid; b uuid; g1 uuid; g2 uuid; p1 uuid; p2 uuid; p3 uuid; s1 uuid;
   ad uuid; ad2 uuid; r jsonb; j jsonb; k text; failed boolean;

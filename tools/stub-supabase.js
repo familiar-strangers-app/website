@@ -25,6 +25,15 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+      // contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
+      // FS409 with the events, newest first, as JSON in details
+      if (del && !err && table === 'offline_contacts') {
+        const evs = (S.tables.guest_invites || []).filter(g => rows.some(r => r.id === g.offline_id))
+          .map(g => (S.tables.events || []).find(e => e.id === g.event_id)).filter(Boolean)
+          .sort((x, y) => String(y.starts_at || '').localeCompare(String(x.starts_at || '')))
+          .map(e => ({ id: e.id, title: e.title, translations: e.translations || {}, starts_at: e.starts_at }));
+        if (evs.length) err = { code: 'FS409', message: 'contact is on a guest list', details: JSON.stringify(evs) };
+      }
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err }).then(res, rej);
       return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }
   };
@@ -525,6 +534,41 @@ const derived = {
     if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
   set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
     if (l) { l.stopped = !a.p_on; if (a.p_on) l.holiday_until = null; } return null; },   // back on also clears snoozes (email_turn_on)
+  // Ticket 12: joining a team needs a yes. S.teamInvites holds the invites ({ id, business_id, profile_id, title, answer });
+  // accepting puts the member on T.business_members, as team_invite_answer does. S.teamRefuse: profile ids that can't be
+  // invited (took themselves out, stopped the business). S.teamDailyLimit: every new invite answers 'daily_limit'.
+  team_invite(a) { const uid = S.session && S.session.user.id, T = S.tables, inv = (S.teamInvites = S.teamInvites || []);
+    if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    if (a.p_profile === uid || (S.teamRefuse || []).includes(a.p_profile)) return { status: 'unavailable' };
+    if ((T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === a.p_profile)) return { status: 'on_team' };
+    const w = inv.find(i => i.business_id === a.p_business && i.profile_id === a.p_profile && !i.answer); if (w) return { status: 'waiting', id: w.id };
+    if (S.teamDailyLimit) return { status: 'daily_limit' };
+    const row = { id: 'ti-' + Math.random().toString(36).slice(2), business_id: a.p_business, profile_id: a.p_profile, title: a.p_title || null, answer: null, created_at: new Date().toISOString() };
+    inv.push(row); return { status: 'invited', id: row.id }; },
+  team_invites_waiting(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    const prof = Object.fromEntries((S.tables.profiles || []).map(p => [p.id, p]));
+    return (S.teamInvites || []).filter(i => i.business_id === a.p_business && !i.answer && prof[i.profile_id]).map(i => { const p = prof[i.profile_id];
+      return { id: i.id, profile_id: p.id, handle: p.handle, first_name: p.first_name, last_name: p.last_name, avatar_path: p.avatar_path || null, title: i.title, created_at: i.created_at }; }); },
+  team_invite_withdraw(a) { const i = (S.teamInvites || []).find(x => x.id === a.p_invite);
+    if (!i || bizRole(i.business_id) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    if (i.answer) return { status: i.answer }; i.answer = 'withdrawn'; return { status: 'withdrawn' }; },
+  my_team_invites() { const uid = S.session && S.session.user.id, biz = Object.fromEntries((S.tables.businesses || []).map(b => [b.id, b]));
+    return (S.teamInvites || []).filter(i => i.profile_id === uid && !i.answer && biz[i.business_id]).map(i => ({ id: i.id, business_id: i.business_id,
+      business: biz[i.business_id].name, business_handle: biz[i.business_id].handle, title: i.title, created_at: i.created_at })); },
+  team_invite_answer(a) { const uid = S.session && S.session.user.id, i = (S.teamInvites || []).find(x => x.id === a.p_invite && x.profile_id === uid);
+    if (!i) return { __error: { code: 'P0002', message: 'not found' } };
+    if (i.answer) return { status: i.answer };
+    i.answer = a.p_accept ? 'accepted' : 'declined';
+    if (a.p_accept) (S.tables.business_members = S.tables.business_members || []).push({ business_id: i.business_id, profile_id: uid, role: 'team', title: i.title });
+    return { status: i.answer }; },
+  team_remove(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    const T = S.tables, n = (T.business_members || []).length;
+    T.business_members = (T.business_members || []).filter(m => !(m.business_id === a.p_business && m.profile_id === a.p_profile));
+    return { status: T.business_members.length < n ? 'removed' : 'not_on_team' }; },
+  team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
+    const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
+    if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
+    T.business_members = ms.filter(m => m !== mine); return { status: 'left' }; },
   my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
@@ -562,7 +606,8 @@ export function createClient() {
   return {
     auth: {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
-      onAuthStateChange: () => ({ data: { subscription: {} } }),
+      // kept so a test can play a sign-out the app didn't start (an expired session, another tab): window.__authCb('SIGNED_OUT', null)
+      onAuthStateChange: cb => { window.__authCb = cb; return { data: { subscription: {} } }; },
       signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({}),
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
       mfa: {

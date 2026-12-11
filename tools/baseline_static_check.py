@@ -149,7 +149,7 @@ def check(prod):
         text = open(os.path.join(MIG, fn), encoding='utf-8').read()
         newer = short not in date_migrations.VERSIONS
         if newer:
-            for k, n in re.findall(r'^--\s*baseline:\s*drops\s+(\w+)\s+(\S+)\s*$', text, re.M):
+            for k, n in re.findall(r'^--\s*baseline:\s*drops\s+(\w+)\s+(\S.*?)\s*$', text, re.M):
                 marked_drops.add((k, n))
         if short == BASELINE:
             first = sqlscan.split_statements(text)[0][1].lower()
@@ -204,7 +204,8 @@ def check(prod):
                 pass
     # 2. the baseline holds only what no later file makes
     for key, who in sorted(made_by.items()):
-        if key in EARLY and set(who) <= {BASELINE} | EARLY[key]:
+        # files after the snapshot may change an early object again (they aren't in VERSIONS), so they don't count here
+        if key in EARLY and {w for w in who if w == BASELINE or w in date_migrations.VERSIONS} <= {BASELINE} | EARLY[key]:
             continue
         again = sorted({w for w in who if w != BASELINE and w in date_migrations.VERSIONS})
         if who[0] == BASELINE and again:

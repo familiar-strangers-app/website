@@ -103,6 +103,12 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(4000)
     check('card loads after two failed tries', 'Tim Bern' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:80])
     c.close()
+    # signed in with no profile yet (between the welcome email and saving a profile): the card still opens
+    c, pg, errs = ctx_for(mock(session={'user':{'id':'u9'}}, tables={'profiles':[],'profile_private':[]}, rpc={'public_card':{'handle':'timbern','first_name':'Tim','last_name':'Bern','channels':{}}}))
+    pg.goto(BASE + '/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001&t=abc12345xy'); pg.wait_for_timeout(1500)
+    opened = [r for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'open_card']
+    check('no profile: card link opens', 'Tim Bern' in pg.locator('main').inner_text() and len(opened) == 1 and not errs, pg.locator('main').inner_text()[:80] + str(errs))
+    c.close()
     c, pg, errs = ctx_for(mock(session=None))
     pg.add_init_script("window.__rpcFail = 9")
     pg.goto(BASE + '/app/card.html?h=timbern&k=00000000-0000-4000-8000-000000000001'); pg.wait_for_timeout(6000)
