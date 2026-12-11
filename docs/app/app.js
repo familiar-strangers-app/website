@@ -4949,7 +4949,10 @@ async function laterScreen(file, name, ...args) {
   try { m = await f.ready; } catch (e) {
     f.ready = null;
     let reloaded = null; try { reloaded = sessionStorage.getItem('fs_release_reload'); } catch (x) {}
-    if (e && e.fsStale && reloaded !== STAMP) { try { sessionStorage.setItem('fs_release_reload', STAMP); } catch (x) {} location.reload(); return; }
+    if (e && e.fsStale && reloaded !== STAMP) {   // reload once, and only if we can remember that we did: no storage, no automatic reload
+      let kept = false; try { sessionStorage.setItem('fs_release_reload', STAMP); kept = sessionStorage.getItem('fs_release_reload') === STAMP; } catch (x) {}
+      if (kept) { location.reload(); return; }
+    }
     console.error(e);
     return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
       h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => location.reload() }))));
