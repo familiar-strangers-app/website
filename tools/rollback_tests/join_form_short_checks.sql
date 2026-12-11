@@ -1,4 +1,4 @@
--- Checks for join_form_short.sql, run as a stranger (anon) the way the join form posts.
+-- Checks for 20261206204641_join_form_short.sql, run as a stranger (anon) the way the join form posts.
 -- declare: h text; r record;
   select handle into h from public.profiles where handle is not null order by created_at limit 1;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);

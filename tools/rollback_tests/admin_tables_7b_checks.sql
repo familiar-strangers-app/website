@@ -1,4 +1,4 @@
--- Checks for admin_tables_7b.sql: paged admin lists (sort, filters, search, paging, counts), the Declined state with
+-- Checks for 20261207043843_admin_tables_7b.sql: paged admin lists (sort, filters, search, paging, counts), the Declined state with
 -- who decided and when, Undo only where safe, HELD card links, and that members, strangers and the wrong admin type are refused.
 -- declare: sup uuid; sa uuid; mem uuid; mem_email text; c_sup text; c_sa text; c_mem text; card uuid; j jsonb; j2 jsonb; ids uuid[]; s_held uuid; s_joined uuid; n int; fb uuid; ids_cy uuid[]; ids_cyana uuid[]; id_di uuid;
   select user_id into sup from private.admins where kind = 'super' order by user_id limit 1;

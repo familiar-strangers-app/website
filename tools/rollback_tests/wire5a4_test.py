@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_5a4_signup_source.sql (needs W5a and wire_5a3). Run from the repo root:
+# Rolled-back test for 20261206202809_wire_5a4_signup_source.sql (needs W5a and wire_5a3). Run from the repo root:
 #   python3 tools/rollback_tests/wire5a4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (after applying it).
 from migfile import migration  # finds the file with or without a date in front

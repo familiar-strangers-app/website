@@ -1,5 +1,5 @@
 // Inviting people, saying who was skipped and why (tickets 17 and 19; contract: the header of
-// supabase/migrations/directory_no_spam.sql). Every invite to an event or a board goes through here, so each screen
+// supabase/migrations/20261209153442_directory_no_spam.sql). Every invite to an event or a board goes through here, so each screen
 // (People, a group's page, Business contacts, the event's invite box, a board's invite) says the same thing: how many
 // were invited, how many were already, and one short line per reason anyone was skipped. Never who.
 // Nothing here ever mentions a holiday: the database counts it as "unavailable", with reasons a business isn't told.

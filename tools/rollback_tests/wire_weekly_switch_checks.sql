@@ -1,4 +1,4 @@
--- Checks for wire_weekly_switch.sql: off by default, off means nothing weekly happens, super admin only, on starts next Monday.
+-- Checks for 20261207032415_wire_weekly_switch.sql: off by default, off means nothing weekly happens, super admin only, on starts next Monday.
 -- declare: sup uuid; sa uuid; mem uuid; c_sup text; c_sa text; c_mem text; cur date; nxt date; sun timestamptz; j jsonb; n int; n2 int; nc int;
   cur := private.wire_cover_week(now()); nxt := cur + 7;
   sun := private.wire_akl(nxt - 1) + interval '19 hours';   -- Sunday 7 pm before next Monday: Sunday's reminder is due

@@ -1,5 +1,5 @@
 # Ticket 21: Add people on Business contacts (bizimport.js; business_contact_add, business_contacts_import and
-# business_imports_list in directory_no_spam.sql). Uses bizcontacts_check's mock.
+# business_imports_list in 20261209153442_directory_no_spam.sql). Uses bizcontacts_check's mock.
 #  - the CSV reader on its own: quoted commas, doubled quotes, line breaks inside quotes, CRLF, a byte order mark, empty
 #    lines, semicolons, a missing email, which row is headings and which column is which
 #  - admins only: the team never sees Add people, and the database refuses the team

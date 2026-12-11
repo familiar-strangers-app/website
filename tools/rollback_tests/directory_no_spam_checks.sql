@@ -1,4 +1,4 @@
--- Checks for directory_no_spam.sql (batch 3, tickets 15-21). Who can see and do what: a stranger (signed out), a
+-- Checks for 20261209153442_directory_no_spam.sql (batch 3, tickets 15-21). Who can see and do what: a stranger (signed out), a
 -- saved-only member (Sid), a connected member (Cora), a follower (Fay), past guests (Gil; Gwen with the switch off), a
 -- team member (Tom), the business admin (Ada) and an app admin (Pam, with the authenticator code). Covered: the
 -- directory (findable only, never self, deleted or unlisted; states; filters; no email, phone, notes or hidden photo),

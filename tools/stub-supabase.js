@@ -25,7 +25,7 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
-      // contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
+      // 20261212000002_contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
       // FS409 with the events, newest first, as JSON in details
       if (del && !err && table === 'offline_contacts') {
         const evs = (S.tables.guest_invites || []).filter(g => rows.some(r => r.id === g.offline_id))
@@ -210,7 +210,7 @@ const derived = {
   group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
-      // a business group (business_contacts_notes.sql): your own contacts not on the app become business contacts
+      // a business group (20261209021134_business_contacts_notes.sql): your own contacts not on the app become business contacts
       // (a copy of name and email only) but don't go in the group and aren't counted
       if (off && g.business_id) { bizRecord(g, null, (T.offline_contacts || []).find(o => o.id === id)); continue; }
       // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
@@ -276,7 +276,7 @@ const derived = {
     return true;
   },
   // Business contacts (ticket 12), in the shape of business_contacts_table() (contract: the header of
-  // supabase/migrations/business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
+  // supabase/migrations/20261209021134_business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
   // rows in the contract's shape without `groups`, which come from the fake group tables (this business's groups only).
   // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
   // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
@@ -304,7 +304,7 @@ const derived = {
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
     if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
     const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
-    counts.stopped = rows.filter(r => r.stopped).length;   // directory_no_spam.sql: "Stopped emails", and its filter
+    counts.stopped = rows.filter(r => r.stopped).length;   // 20261209153442_directory_no_spam.sql: "Stopped emails", and its filter
     let list = f.link ? rows.filter(r => has(r, f.link)) : rows;
     if (typeof f.stopped === 'boolean') list = list.filter(r => !!r.stopped === f.stopped);
     const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
@@ -313,7 +313,7 @@ const derived = {
     const off = a.p_offset || 0, lim = Math.min(a.p_limit || 50, 500);
     return { counts, total: list.length, rows: list.slice(off, off + lim), facets };
   },
-  // ---- Batch 3, tickets 20 and 21 (contract: the header of supabase/migrations/directory_no_spam.sql) ----
+  // ---- Batch 3, tickets 20 and 21 (contract: the header of supabase/migrations/20261209153442_directory_no_spam.sql) ----
   // Admin → Directory requests: only an admin with the code entered (am_i_admin, and S.adm not locked); the answer is
   // S.requestFlags, or nobody flagged.
   admin_request_flags() {
@@ -361,7 +361,7 @@ const derived = {
   contact_save(a) { const uid = S.session.user.id, T = S.tables; const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member);
     if (s) s.removed_at = null; else T.saved_contacts.push({ owner: uid, member: a.p_member, source: a.p_source, created_at: new Date().toISOString(), removed_at: null }); return true; },
   contact_unsave(a) { const uid = S.session.user.id, s = (S.tables.saved_contacts || []).find(x => x.owner === uid && x.member === a.p_member && !x.removed_at); if (s) s.removed_at = new Date().toISOString(); return !!s; },
-  // Invites that say who was skipped (tickets 17 and 19; contract: the header of directory_no_spam.sql). A test gives
+  // Invites that say who was skipped (tickets 17 and 19; contract: the header of 20261209153442_directory_no_spam.sql). A test gives
   // the answer as S.rpc.invite_people_to_event / board_invite_people; otherwise the old functions' number (S.rpc.
   // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
   // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys.
@@ -453,7 +453,7 @@ const derived = {
     if (a.p_on) L.filter(l => l.conversation_id === a.p_conversation && l.kind === a.p_kind && l.target === a.p_target).forEach(l => { l.pinned_at = new Date().toISOString(); });
     return null;
   },
-  // ---- The directory and requests (tickets 15 and 16; contract: the header of directory_no_spam.sql) ----
+  // ---- The directory and requests (tickets 15 and 16; contract: the header of 20261209153442_directory_no_spam.sql) ----
   // A test may set S.requests = { used: n, resets_at: iso } for the daily limit (20 in any 24 hours); the same count
   // refuses a direct insert into connections (see insert above), as the database's trigger does.
   directory_table(a) {
@@ -575,7 +575,7 @@ const derived = {
 };
 // how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
 function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
-// S.oldDb (or window.__oldInvites, its older name for invites only): the database before directory_no_spam.sql, as in
+// S.oldDb (or window.__oldInvites, its older name for invites only): the database before 20261209153442_directory_no_spam.sql, as in
 // the moment between deploys. Its new functions, and the old ones asked with p_all, are missing (PGRST202), whatever a
 // test put in S.rpc; business_contacts_table ignores the "stopped" filter and has no stopped, invitable or how fields;
 // my_boards says nothing about businesses. Answers { data, error } for those, or null to carry on as usual.

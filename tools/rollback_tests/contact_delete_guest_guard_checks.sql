@@ -1,4 +1,4 @@
--- Checks for contact_delete_guest_guard.sql (review fixes, ticket 04). Ada runs a business with a past and a coming
+-- Checks for 20261212000002_contact_delete_guest_guard.sql (review fixes, ticket 04). Ada runs a business with a past and a coming
 -- event. Her contact Gus is a guest of both (going to the past one, not going to the coming one); her contact Pia is
 -- nobody's guest. Bea, on Ada's team, has her own contact Bo, a guest of the coming event. Covered: Ada can't delete
 -- Gus (FS409, both events named, newest first) and Gus, both invites and both answers are still there; Pia deletes as

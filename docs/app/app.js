@@ -3135,7 +3135,7 @@ async function personView(id) {
         if (!confirm(t('offline.delete_confirm'))) return;
         guestNote.textContent = '';
         const { error } = await sb.from('offline_contacts').delete().eq('id', id);
-        // a guest of an event can't be deleted (contact_delete_guest_guard.sql): say which events, and keep them
+        // a guest of an event can't be deleted (20261212000002_contact_delete_guest_guard.sql): say which events, and keep them
         if (error && error.code === 'FS409') { guestNote.textContent = guestListText(o.name, error.details); return; }
         if (error) return fail(error);
         location.hash = '#/contacts'; } })), guestNote);
@@ -4065,7 +4065,7 @@ async function leaveTeam(b, from) {
 
 // Business contacts (ticket 12), #/b/<handle>/contacts: everyone the business has a link to (followers, guests at its
 // events, people a teammate added, people not on the app), for its admins and team. One database call,
-// business_contacts_table() (contract: the header of supabase/migrations/business_contacts_notes.sql), gives the chips'
+// business_contacts_table() (contract: the header of supabase/migrations/20261209021134_business_contacts_notes.sql), gives the chips'
 // counts, the filters' choices and one page of rows; search, filters, sort and paging all happen there. It decides who
 // each member of the team may see, so admins and the rest of the team use the same screen. Someone it refuses (42501:
 // not on the team) goes to the public page; any other failure says so with Try again, never an empty list.
@@ -4194,7 +4194,7 @@ async function businessContactsView(b, role) {
     flash([can.length ? t('ct.added_to_group', { count: added, name: g.name }) : '', alreadyLine,
       skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : ''].filter(Boolean).join(' '), 'ok');
   };
-  // Invites reach members in the app the list marks invitable (directory_no_spam.sql: the invite rules would let them
+  // Invites reach members in the app the list marks invitable (20261209153442_directory_no_spam.sql: the invite rules would let them
   // through), never someone who took themselves out or stopped its emails. Invite is offered only when someone ticked
   // can be invited; the rest of the selection is counted before sending ("Stopped emails" apart from any other
   // reason) and in the message after, never named and never with a reason the list doesn't show. People not on the
@@ -4269,7 +4269,7 @@ async function businessContactsView(b, role) {
       onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } }) : null];
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
-    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (directory_no_spam.sql)
+    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (20261209153442_directory_no_spam.sql)
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) })), { key: 'stopped', label: t('skip.chip_stopped') }],
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },

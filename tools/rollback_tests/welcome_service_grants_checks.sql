@@ -1,4 +1,4 @@
--- Checks for welcome_service_grants.sql. Nothing is sent, and everything rolls back.
+-- Checks for 20261207015310_welcome_service_grants.sql. Nothing is sent, and everything rolls back.
 -- declare: s1 uuid; e text; a boolean; w timestamptz;
   insert into public.signups (first_name, last_name, email, city, topics, consent, consent_text, utm, approved)
   values ('Rb', 'Welcome', 'rb-welcome@example.com', 'Auckland', '{}', true, 'test', '{}', true) returning id into s1;

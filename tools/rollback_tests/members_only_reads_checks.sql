@@ -1,4 +1,4 @@
--- Checks for members_only_reads.sql (ticket 05). Who reads what: a sign-in with no profile (Nell, an approved email
+-- Checks for 20261212000003_members_only_reads.sql (ticket 05). Who reads what: a sign-in with no profile (Nell, an approved email
 -- that hasn't saved a profile yet), two members (Mia, a business admin who hosts a members-only night; Oto, an
 -- organizer of it with a public RSVP and a work face), a member who chose "Hide for 30 days" (Dee), and a stranger.
 -- Nell reads no profile, event, RSVP, team, business, organizer, series or work face; she can still open a card link

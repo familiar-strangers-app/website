@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_5c_cover_tastemakers.sql (needs W5b). Run from the repo root:
+# Rolled-back test for 20261207005203_wire_5c_cover_tastemakers.sql (needs W5b). Run from the repo root:
 #   python3 tools/rollback_tests/wire5c_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (after applying it).
 # The timed parts (reminders, the automatic pick) run on a week ten weeks ahead, so no real week is touched.

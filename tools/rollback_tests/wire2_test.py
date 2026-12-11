@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
+# Rolled-back test for 20261206021304_wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
 from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_2_promos')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')

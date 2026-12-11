@@ -1,5 +1,5 @@
 """Finds a migration file by its name, with or without a date in front: 'wire_1_inbound' finds
-supabase/migrations/wire_1_inbound.sql or supabase/migrations/20261203_wire_1_inbound.sql (any leading run of digits,
+supabase/migrations/20261206012238_wire_1_inbound.sql or supabase/migrations/20261203_wire_1_inbound.sql (any leading run of digits,
 '-' and '_'). Works from any folder."""
 import glob, os, re
 

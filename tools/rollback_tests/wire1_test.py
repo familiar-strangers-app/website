@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Builds the rolled-back test for wire_1_inbound.sql: applies the migration inside a DO block, runs the checks,
+# Builds the rolled-back test for 20261206012238_wire_1_inbound.sql: applies the migration inside a DO block, runs the checks,
 # then raises an exception so everything is undone. Prints the SQL to run with execute_sql.
 from migfile import migration  # finds the file with or without a date in front
 import sys

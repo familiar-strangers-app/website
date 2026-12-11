@@ -1,4 +1,4 @@
--- Checks for my_contacts_table.sql: saved contacts (save, remove, save again, office account refused, never written
+-- Checks for 20261207062001_my_contacts_table.sql: saved contacts (save, remove, save again, office account refused, never written
 -- directly), person follows carried over, the Contacts table (kinds and counts, someone you have no link with left out, email
 -- rules, search, filters, sort, paging), column choices kept on the server (own only), and strangers and other members refused.
 -- declare: a uuid; b uuid; c uuid; d uuid; e uuid; x uuid; off_id uuid; grp uuid; ca text; cx text; j jsonb; n int; folls int; carried int; bo uuid;

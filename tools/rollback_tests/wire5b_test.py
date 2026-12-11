@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_5b_editor.sql (needs W1–W5a). Run from the repo root:
+# Rolled-back test for 20261206204253_wire_5b_editor.sql (needs W1–W5a). Run from the repo root:
 #   python3 tools/rollback_tests/wire5b_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (after applying it).

@@ -1,4 +1,4 @@
--- Checks for admin_lockdown_1.sql. Acts as the current admin, a member and a made-up office account; everything rolls back.
+-- Checks for 20261207023022_admin_lockdown_1.sql. Acts as the current admin, a member and a made-up office account; everything rolls back.
 -- declare: sa uuid; sl uuid; fn record; res text; c_sa text; c_sl text; tim uuid; mem uuid; bo uuid; j jsonb; n int; n2 int; c_aal1 text; c_ok text; c_old text; c_otp text; c_mem text; bo_handle text; bo_email text := 'lockdown-office@example.test';
   select user_id into tim from private.admins order by user_id limit 1;
   select p.id into mem from public.profiles p where p.id <> tim and not exists (select 1 from private.admins a where a.user_id = p.id) and p.deleting_at is null limit 1;

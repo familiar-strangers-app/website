@@ -1,4 +1,4 @@
--- Checks for signup_thanks_email.sql. Nothing is sent: the edge function isn't called, and everything rolls back.
+-- Checks for 20261206211832_signup_thanks_email.sql. Nothing is sent: the edge function isn't called, and everything rolls back.
 -- declare: j jsonb; s1 uuid; s2 uuid; n int;
   -- 1. Older sign-ups are marked done, so nobody gets a late thank-you. (Only those from before the migration, 7 Dec:
   --    later ones may wait for the job, and on staging, which sends nothing, they do.)

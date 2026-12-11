@@ -722,7 +722,7 @@ export async function notesView() {
 // ---------- inviting people to a board you moderate (a group's page, and People) ----------
 // Boards you moderate, A to Z. Tried twice; null means it couldn't be checked, which is never the same as "none".
 // Whose board it is, for the line about people who stopped a business's emails: my_boards and board_view give
-// "business" ({ name }) or "business_id" (directory_no_spam.sql); null for a personal board.
+// "business" ({ name }) or "business_id" (20261209153442_directory_no_spam.sql); null for a personal board.
 const boardBusiness = b => !b ? null : (b.business && b.business.name) || (b.business_id ? t('skip.this_business') : null);
 export async function boardsIModerate() {
   let r = await sb.rpc('my_boards');

@@ -1,4 +1,4 @@
--- Checks for groups_all_kinds.sql: groups take connected, saved, waiting and not-on-the-app people (only your own
+-- Checks for 20261207071640_groups_all_kinds.sql: groups take connected, saved, waiting and not-on-the-app people (only your own
 -- contacts, only in your own groups), the Groups list and Contacts show them, invites reach people not on the app as
 -- guest invites (no repeats, never someone else's contact), the emails function hands them out once per address, the
 -- stop links (one sender, and everything), Resend events, the guest's RSVP and address, the host's list (name, never the

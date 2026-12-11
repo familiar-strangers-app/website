@@ -1,4 +1,4 @@
--- Checks for business_contacts_notes.sql (batch 2, tickets 12-14): the Business contacts list (followers, guests, people
+-- Checks for 20261209021134_business_contacts_notes.sql (batch 2, tickets 12-14): the Business contacts list (followers, guests, people
 -- a teammate added, people not on the app; a person who is several shows each link; filters), who may read it (admins
 -- and team; never a stranger, a follower or another business's admin), emails only when shown, no phone or anyone's own
 -- notes in any output, adding through a business group (who and when, the switch, followers always), staying after

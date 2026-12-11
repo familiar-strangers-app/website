@@ -58,7 +58,7 @@ export async function adminBlockedView() {
 
 // Admin → Directory requests (ticket 20): members who hit the daily request limit on several days in a week, or whose
 // last requests were mostly ignored or declined. admin_request_flags() (contract: the header of
-// supabase/migrations/directory_no_spam.sql) answers the whole list and the rules at once; chips, search, sort and
+// supabase/migrations/20261209153442_directory_no_spam.sql) answers the whole list and the rules at once; chips, search, sort and
 // paging are done here. Counts only: never a message anyone wrote.
 const FLAG_KINDS = ['daily_limit', 'ignored_or_declined'];
 export async function adminFlagsView() {

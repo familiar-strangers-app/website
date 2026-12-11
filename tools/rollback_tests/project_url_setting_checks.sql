@@ -1,4 +1,4 @@
--- Checks for project_url_setting.sql. tools/rollback_tests/build.py puts the migration in front of these
+-- Checks for 20261206034944_project_url_setting.sql. tools/rollback_tests/build.py puts the migration in front of these
 -- inside one do-block that always ends in an exception, so nothing is kept (and nothing is sent: pg_net
 -- only sends requests that were committed).
   -- 0. Run again on a project that has its address: set it aside inside the rolled-back block, so the checks start

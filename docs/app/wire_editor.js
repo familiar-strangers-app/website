@@ -314,7 +314,7 @@ function draw(d, view) {
     countLine.textContent = st.audience === 'open' ? t('wedit.count_open', { count: c.total }) : t('wedit.count_limited', { count: c.total });
   }, 250); };
   // Under each group picked: how many a promo to it would reach, and how many are skipped (tickets 17 and 19;
-  // business_group_reach in directory_no_spam.sql). Said only when someone is skipped, and never why beyond
+  // business_group_reach in 20261209153442_directory_no_spam.sql). Said only when someone is skipped, and never why beyond
   // "stopped emails". Asked once per group while the editor is open; if it can't be had, nothing is said.
   const reachOf = {};
   const reachText = r => !r || !r.skipped || !(r.skipped.stopped || r.skipped.unavailable) ? ''
