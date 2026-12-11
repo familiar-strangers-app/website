@@ -119,6 +119,5 @@ with sync_playwright() as p:
     b.close()
 
 check('no browser pop-ups', not popups, popups)
-if errs:
-    print('\n'.join(errs)); sys.exit(1)
-print(f'TEAM INVITE CHECK ok ({W})')
+print('errors:', errs)
+if errs: sys.exit(1)
