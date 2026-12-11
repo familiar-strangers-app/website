@@ -1,5 +1,5 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl } from './lib.js?v=20261210030746';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard } from './lib.js?v=20261210030746';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261210030746';
 import { avatar, logoBox } from './media.js?v=20261210030746';
 
@@ -41,7 +41,7 @@ function show() {
   const noProfile = !!session && card.member === false;
   const add = h('button', { class: 'btn', onclick: async () => {
     if (!session || noProfile) {
-      localStorage.setItem('fs_pending_card', JSON.stringify({ h: handle, k: token, f: face, t: tag }));
+      savePendingCard(handle, token, face, tag, session && session.user.id);   // kept while signed in: only for this person
       location.href = './';
       return;
     }

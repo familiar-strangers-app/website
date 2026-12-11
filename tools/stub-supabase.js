@@ -571,7 +571,8 @@ export function createClient() {
   return {
     auth: {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
-      onAuthStateChange: () => ({ data: { subscription: {} } }),
+      // kept so a test can play a sign-out the app didn't start (an expired session, another tab): window.__authCb('SIGNED_OUT', null)
+      onAuthStateChange: cb => { window.__authCb = cb; return { data: { subscription: {} } }; },
       signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({}),
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
       mfa: {
