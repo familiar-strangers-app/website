@@ -82,7 +82,12 @@ with sync_playwright() as p:
     pg.locator('.acts .act', has_text='Copy link').click(); pg.wait_for_timeout(400)
     copied = pg.evaluate('navigator.clipboard.readText()')
     pg.evaluate('navigator.share = undefined')
-    pg.get_by_text('Save QR').click(); pg.wait_for_timeout(300)
+    try:
+        with pg.expect_download(timeout=3000) as dl: pg.get_by_text('Save QR').click()
+        d = dl.value; saved = (d.suggested_filename, open(d.path(), 'rb').read(8))
+    except Exception as e: saved = (None, str(e)[:80])
+    check('Save QR downloads a PNG', saved[0] and saved[0].endswith('.png') and saved[1] == b'\x89PNG\r\n\x1a\n', saved)
+    pg.wait_for_timeout(300)
     pg.locator('.acts .act').last.click(); pg.wait_for_timeout(300)
     by = {s['p_method']: s['p_tag'] for s in rpcs(pg, 'record_share')}
     check('copy link carries its own recorded tag', tag_of(copied) and by.get('copy') == tag_of(copied) and tag_of(copied) != t2, (copied, by))

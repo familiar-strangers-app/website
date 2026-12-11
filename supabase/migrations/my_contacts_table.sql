@@ -14,7 +14,7 @@
 --     their card; your own non-member contacts show the email you saved.
 --   my_contacts_page, my_following_page and my_network stay for app versions still open on the old files.
 
-create table public.saved_contacts (
+create table if not exists public.saved_contacts (
   owner uuid not null references public.profiles(id) on delete cascade,
   member uuid not null references public.profiles(id) on delete cascade,
   source text not null default 'member_page' check (source in ('member_page', 'search', 'card', 'event', 'contacts', 'follow')),
@@ -24,9 +24,10 @@ create table public.saved_contacts (
   primary key (owner, member),
   check (owner <> member)
 );
-create index saved_contacts_member_idx on public.saved_contacts (member);
-create index saved_contacts_event_idx on public.saved_contacts (event_id) where event_id is not null;
+create index if not exists saved_contacts_member_idx on public.saved_contacts (member);
+create index if not exists saved_contacts_event_idx on public.saved_contacts (event_id) where event_id is not null;
 alter table public.saved_contacts enable row level security;
+drop policy if exists "see own saved contacts" on public.saved_contacts;
 create policy "see own saved contacts" on public.saved_contacts for select to authenticated using (owner = (select auth.uid()));
 grant select (owner, member, source, event_id, created_at, removed_at) on public.saved_contacts to authenticated;
 
@@ -39,6 +40,7 @@ begin
   return new;
 end $$;
 revoke all on function private.saved_contacts_refuse() from public, anon, authenticated;
+drop trigger if exists saved_contacts_refuse on public.saved_contacts;
 create trigger saved_contacts_refuse before insert on public.saved_contacts for each row execute function private.saved_contacts_refuse();
 
 -- existing person follows become saved contacts (Tim, 7 Dec), keeping when they started
@@ -72,7 +74,7 @@ end $$;
 
 -- column choices, kept per member: { "<table id>": { "hidden": [...], "order": [...], "widths": { key: px } } }.
 -- Their own table, not profile_private: that one has table-wide grants and connected contacts can read its rows.
-create table public.member_prefs (
+create table if not exists public.member_prefs (
   id uuid primary key references public.profiles(id) on delete cascade,
   table_prefs jsonb not null default '{}'::jsonb check (jsonb_typeof(table_prefs) = 'object' and octet_length(table_prefs::text) <= 8000),
   updated_at timestamptz not null default now()

@@ -31,6 +31,7 @@ create table if not exists public.email_consents (
 create index if not exists email_consents_profile_idx on public.email_consents(profile_id, scope, created_at desc);
 create index if not exists email_consents_email_idx on public.email_consents(lower(email), scope, created_at desc);
 alter table public.email_consents enable row level security;
+drop policy if exists email_consents_read on public.email_consents;
 create policy email_consents_read on public.email_consents for select to authenticated
   using (profile_id = (select auth.uid()));
 grant select (id, scope, granted, source, wording, created_at) on public.email_consents to authenticated;
@@ -96,6 +97,7 @@ create table if not exists public.hear_from (
 );
 create index if not exists hear_from_sender_idx on public.hear_from(sender_kind, sender_id);
 alter table public.hear_from enable row level security;
+drop policy if exists hear_from_read on public.hear_from;
 create policy hear_from_read on public.hear_from for select to authenticated using (profile_id = (select auth.uid()));
 grant select (sender_kind, sender_id, kind, state, until, source, updated_at) on public.hear_from to authenticated;
 

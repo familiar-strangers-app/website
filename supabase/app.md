@@ -1,3 +1,5 @@
+> A description of the tables, not the source of truth: the migration files build them (baseline.sql holds everything from before the files began, including what the app_phase1 migrations below made).
+
 # Members app: what's in the database
 
 Applied to the "Familiar Strangers App" Supabase project as migrations

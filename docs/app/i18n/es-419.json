@@ -4,6 +4,9 @@
   "status": "draft — needs translator review"
  },
  "app.title": "Familiar Strangers",
+ "app.not_found": "Esa página no existe",
+ "app.not_found_home": "Ir a tu perfil",
+ "app.load_failed": "No se pudo conectar",
  "nav.card": "Mi tarjeta",
  "nav.contacts": "Contactos",
  "nav.events": "Eventos",
@@ -41,6 +44,7 @@
  "profile.roles_hint": "Por ejemplo: supervisora musical, cine y TV.",
  "profile.company": "Dónde trabajas",
  "profile.linkedin": "LinkedIn",
+ "profile.linkedin_web": "Para tu LinkedIn usa una dirección web que empiece con https://",
  "profile.work_email": "Correo de trabajo",
  "profile.background": "Tu historia",
  "profile.background_hint": "Todo es opcional. Lo divertido y cercano que hay debajo de la superficie.",

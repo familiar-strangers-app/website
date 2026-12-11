@@ -11,7 +11,7 @@ checks_only = '--checks-only' in sys.argv
 mig = '' if checks_only else migration(name)
 checks = open(f'tools/rollback_tests/{name}_checks.sql').read()
 helper = open('tools/rollback_tests/test_member.sql').read()
-mig = re.sub(r'^select (cron\.schedule|cron\.unschedule)', r'perform \1', mig, flags=re.M)
+mig = re.sub(r'^select (cron\.schedule|cron\.unschedule|set_config)', r'perform \1', mig, flags=re.M)
 decl = re.search(r'^-- declare: (.*)$', checks, re.M)
 print(f"""do $wrap$
 declare ok int := 0; problems text[] := '{{}}'; sid uuid; rid bigint; u text; has_secret boolean; tmo int;{(' ' + decl.group(1)) if decl else ''}

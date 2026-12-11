@@ -1,5 +1,5 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h } from './lib.js?v=20261210030746';
+import { sb, h, safeUrl } from './lib.js?v=20261210030746';
 import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261210030746';
 import { logoBox } from './media.js?v=20261210030746';
 
@@ -11,7 +11,6 @@ function langPicker() {
   return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
 }
-const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null;
 const hostOf = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } };
 const titleOf = ev => (ev.translations?.[locale()]?.title) || ev.title;
 
