@@ -11,6 +11,11 @@ from playwright.sync_api import sync_playwright
 import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
+# the shared event has a fixed date; "Invite to an event" only offers events still to come, so move it ahead of today
+import datetime
+_soon = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)
+for _e in [ev] + [e for e in base.get('tables', {}).get('events', []) if e.get('id') == ev['id']]:
+    _e['starts_at'] = _soon.strftime('%Y-%m-%dT09:00:00Z'); _e['ends_at'] = _soon.strftime('%Y-%m-%dT13:00:00Z')
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE = W <= 700
 stub = open('tools/stub-supabase.js').read()
