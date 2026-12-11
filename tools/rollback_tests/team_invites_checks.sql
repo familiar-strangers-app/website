@@ -8,10 +8,24 @@
 -- the migration changes no existing team row; strangers can call none of it.
 -- Every check catches its own error, so run without the migration (see the report) it lists what fails instead of
 -- stopping at the first.
--- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text;
+-- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid;
+-- before:
+  -- a team as it is today, made before the migration: its admin (by the creator trigger) and a teammate added directly
+  pa := gen_random_uuid(); pt := gen_random_uuid();
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', 'zzti.' || v.k || '@example.test', now(), '{}', '{}', now(), now()
+  from (values (pa, 'pa'), (pt, 'pt')) v(id, k);
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
+  select v.id, 'zzti_' || substr(replace(v.id::text, '-', ''), 1, 10), 'Pre', 'Zztiqa', 'Lima', 'Writer', false, 'en' from (values (pa), (pt)) v(id);
+  insert into public.businesses (name, handle, created_by) values ('Zzti Before', 'zzti' || substr(md5(random()::text), 1, 8), pa) returning id into pb;
+  insert into public.business_members (business_id, profile_id, role, title) values (pb, pt, 'team', 'Old role');
+-- end before
 
   -- 0. the migration changed no existing team row (counted in this transaction, before the test's own rows)
   if coalesce((select n_tup_del + n_tup_upd from pg_stat_xact_user_tables where relid = 'public.business_members'::regclass), 0) = 0
+     and exists (select 1 from public.business_members where business_id = pb and profile_id = pa and role = 'admin')
+     and exists (select 1 from public.business_members where business_id = pb and profile_id = pt and role = 'team' and title = 'Old role')
   then ok := ok + 1; else problems := problems || 'the migration changed or removed existing team rows'::text; end if;
 
   a := gen_random_uuid(); t := gen_random_uuid(); m := gen_random_uuid(); m2 := gen_random_uuid(); m3 := gen_random_uuid();
@@ -274,3 +288,11 @@
   exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('stranger: ' || sqlerrm); end;
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
+
+  -- 12. safe to run twice: the migration again changes nothing above
+-- migration again
+  if exists (select 1 from public.business_members where business_id = pb and profile_id = pt and title = 'Old role')
+     and (select count(*) from public.team_invites where business_id = bz) = 3
+     and not has_table_privilege('authenticated', 'public.business_members', 'INSERT')
+     and has_column_privilege('authenticated', 'public.business_members', 'role', 'UPDATE')
+  then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
