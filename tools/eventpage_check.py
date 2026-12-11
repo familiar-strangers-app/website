@@ -121,10 +121,10 @@ with sync_playwright() as p:
         check(f'{w}: Spanish', 'Agregar a mi calendario' in pg.locator('main').inner_text()); ctx.close()
 
     # a member: straight into the app
-    ctx, pg, errs = open_page(390, pub(signed_in=True, member=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': []}})
+    ctx, pg, errs = open_page(390, pub(signed_in=True, member=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
     check('members go straight to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
     # a database from before 'member': anyone signed in goes in, as before
-    ctx, pg, errs = open_page(390, pub(signed_in=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': []}})
+    ctx, pg, errs = open_page(390, pub(signed_in=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
     check('older database: signed in goes to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
     # signed in with no profile yet (between the welcome email and saving a profile): the public page stays, and a
     # members-only event shows them the short version, like a stranger
