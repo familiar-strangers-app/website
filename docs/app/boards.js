@@ -658,7 +658,29 @@ export async function notesView() {
   if (!all) ({ data, error } = await rpc('my_notifications', { lim: 60 }));
   if (error) return ctx.fail(error);
   const items = data || [];
-  const link = n => n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
+  // Ticket 12: an invite to a business's team is answered here, while it's still waiting (my_team_invites)
+  let open = {};
+  if (items.some(n => n.kind === 'team_invite')) {
+    const r = await rpc('my_team_invites');
+    if (!r.error) open = Object.fromEntries((r.data || []).map(x => [x.id, x]));
+  }
+  const answer = n => {
+    const inv = open[(n.detail || {}).invite]; if (!inv) return null;
+    const box = h('div', { class: 'row teamanswer' });
+    const go = accept => async () => {
+      box.querySelectorAll('button').forEach(b => { b.disabled = true; });
+      const { data: d, error: e } = await sb.rpc('team_invite_answer', { p_invite: inv.id, p_accept: accept });
+      if (e) { box.querySelectorAll('button').forEach(b => { b.disabled = false; }); return ctx.fail(e); }
+      const st = (d || {}).status;
+      box.replaceChildren(h('span', { class: 'hint', text: st === 'accepted' ? t('team.accepted', { business: inv.business })
+        : st === 'declined' ? t('team.declined') : t('team.gone') }));
+      if (st === 'accepted') track('team_invite_accepted'); else if (st === 'declined') track('team_invite_declined');
+    };
+    box.append(h('button', { type: 'button', class: 'btn small teamaccept', i18n: 'team.accept', onclick: go(true) }),
+      h('button', { type: 'button', class: 'btn small ghost teamdecline', i18n: 'team.decline', onclick: go(false) }));
+    return box;
+  };
+  const link = n => n.kind === 'team_invite' ? (n.business_handle ? '#/b/' + n.business_handle : '#/notes') : n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
     : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
     const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
@@ -669,13 +691,15 @@ export async function notesView() {
       return parts.length === 2 ? t('bizlinks.missed_two', { business: v.business, a: parts[0], b: parts[1] })
         : parts.length ? t('bizlinks.missed_one', { business: v.business, a: parts[0] }) : t('bizlinks.missed_none', { business: v.business });
     }
+    if (n.kind === 'team_invite') { const role = ((n.detail || {}).title || '').trim();
+      return role ? t('notes_page.team_invite_as', { business: v.business, role }) : t('notes_page.team_invite', v); }
     if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
   };
   ctx.page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'notes_page.heading' }),
     items.length ? h('ul', { class: 'plain notelist' }, items.map(n => h('li', { class: 'contact' + (n.seen ? '' : ' unseen') },
-      h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
+      h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }), n.kind === 'team_invite' ? answer(n) : null)))
       : h('p', { class: 'typed', i18n: 'notes_page.none' })));
   if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
 }
