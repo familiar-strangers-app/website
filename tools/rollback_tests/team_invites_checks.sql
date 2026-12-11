@@ -8,7 +8,7 @@
 -- the migration changes no existing team row; strangers can call none of it.
 -- Every check catches its own error, so run without the migration (see the report) it lists what fails instead of
 -- stopping at the first.
--- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid;
+-- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid; bx2 uuid; inv4 uuid; inv5 uuid; cl_p2 text; cl_q1 text; cl_q2 text; cl_x2 text;
 -- before:
   -- a team as it is today, made before the migration: its admin (by the creator trigger) and a teammate added directly
   pa := gen_random_uuid(); pt := gen_random_uuid();
@@ -277,7 +277,7 @@
     if (select bool_and(has_function_privilege('authenticated', fn::regprocedure, 'execute') and not has_function_privilege('anon', fn::regprocedure, 'execute'))
         from unnest(array['public.team_invite(uuid,uuid,text)', 'public.team_invite_withdraw(uuid)', 'public.team_invites_waiting(uuid)',
                           'public.my_team_invites()', 'public.team_invite_answer(uuid,boolean)', 'public.team_leave(uuid)', 'public.team_remove(uuid,uuid)']) fn)
-       and not has_function_privilege('authenticated', 'private.team_place_end(uuid,uuid)', 'execute')
+       and not has_function_privilege('authenticated', 'private.team_place_end(uuid,uuid,text)', 'execute')
        and not has_function_privilege('anon', 'private.may_make_business(uuid)', 'execute')
     then ok := ok + 1; else problems := problems || 'function grants'::text; end if;
   exception when others then problems := problems || ('function grants: ' || sqlerrm); end;
@@ -289,10 +289,110 @@
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
 
-  -- 12. safe to run twice: the migration again changes nothing above
+  -- Review round (13 to 17)
+  cl_p2 := json_build_object('sub', p2, 'role', 'authenticated')::text; cl_q1 := json_build_object('sub', q1, 'role', 'authenticated')::text;
+  cl_q2 := json_build_object('sub', q2, 'role', 'authenticated')::text;
+
+  -- 13. no invite spam: a withdrawn invite's note goes, and no new invite for 7 days; leaving blocks one for 30 days;
+  --     being taken off the team doesn't
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    nh := (public.team_invite(bz, m3, null) ->> 'status');                         -- withdrawn in 6.
+    nh := nh || ' ' || (public.team_invite(bz, m2, null) ->> 'status');           -- left in 9.
+    nh := nh || ' ' || (public.team_invite(bz, t, null) ->> 'status');            -- removed in 9.
+    reset role;
+    if nh = 'unavailable unavailable invited'
+       and not exists (select 1 from public.notifications where profile_id = m3 and kind = 'team_invite')
+       and exists (select 1 from public.team_places_ended e where e.business_id = bz and e.profile_id = m2 and e.how = 'left' and e.ended_by = m2)
+       and exists (select 1 from public.team_places_ended e where e.business_id = bz and e.profile_id = t and e.how = 'removed' and e.ended_by = a)
+    then ok := ok + 1; else problems := problems || ('re-invite limits: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('re-invite limits: ' || sqlerrm); end;
+  reset role;
+
+  -- 13b. 20 invites a day per business and per inviter, with their own answer
+  begin
+    insert into public.team_invites (business_id, profile_id, invited_by, answer, answered_at)
+    select bx, q1, null, 'withdrawn', now() from generate_series(1, 20);
+    perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
+    nh := public.team_invite(bx, m, null) ->> 'status';
+    reset role;
+    insert into public.businesses (name, handle, created_by) values ('Zzti Other two', 'zzti' || substr(md5(random()::text), 1, 8), x) returning id into bx2;
+    insert into public.team_invites (business_id, profile_id, invited_by, answer, answered_at)
+    select bx, q1, x, 'withdrawn', now() from generate_series(1, 20);   -- Xia's own count (bx is full already)
+    perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
+    nh := nh || ' ' || (public.team_invite(bx2, m, null) ->> 'status');
+    reset role;
+    if nh = 'daily_limit daily_limit' and not exists (select 1 from public.team_invites where profile_id = m and business_id in (bx, bx2))
+    then ok := ok + 1; else problems := problems || ('daily limit: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('daily limit: ' || sqlerrm); end;
+  reset role;
+
+  -- 14. an invite older than 30 days, or from someone no longer an admin there, can't be accepted and isn't listed
+  begin
+    insert into public.team_invites (business_id, profile_id, invited_by, title, created_at)
+    values (bz, q1, a, 'Old', now() - interval '31 days') returning id into inv4;
+    insert into public.business_members (business_id, profile_id, role) values (bz, p2, 'admin');   -- a second admin (setup)
+    perform set_config('request.jwt.claims', cl_p2, true); set local role authenticated;
+    inv5 := (public.team_invite(bz, q2, 'Late') ->> 'id')::uuid;
+    reset role;
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    update public.business_members set role = 'team' where business_id = bz and profile_id = p2;   -- Pol is no longer admin
+    j := public.team_invites_waiting(bz);
+    reset role;
+    perform set_config('request.jwt.claims', cl_q1, true); set local role authenticated;
+    nh := (select count(*)::text from jsonb_array_elements(public.my_team_invites()));
+    nh := nh || ' ' || (public.team_invite_answer(inv4, true) ->> 'status');
+    reset role;
+    perform set_config('request.jwt.claims', cl_q2, true); set local role authenticated;
+    nh := nh || ' ' || (select count(*)::text from jsonb_array_elements(public.my_team_invites()));
+    nh := nh || ' ' || (public.team_invite_answer(inv5, true) ->> 'status');
+    reset role;
+    if inv5 is not null and nh = '0 expired 0 expired'
+       and not exists (select 1 from jsonb_array_elements(j) e where e ->> 'id' in (inv4::text, inv5::text))
+       and not exists (select 1 from public.business_members where business_id = bz and profile_id in (q1, q2))
+       and (select count(*) from public.team_invites where id in (inv4, inv5) and answer = 'expired' and answered_at is not null) = 2
+    then ok := ok + 1; else problems := problems || ('stale invites: ' || coalesce(nh, 'null') || ' ' || coalesce(j::text, 'null')); end if;
+  exception when others then problems := problems || ('stale invites: ' || sqlerrm); end;
+  reset role;
+
+  -- 15. a business keeps an admin: the last admin can't take their own role away; account deletion isn't blocked
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    update public.business_members set role = 'team' where business_id = bz and profile_id = a;
+    reset role;
+    problems := problems || 'the last admin made themselves team'::text;
+  exception when check_violation then ok := ok + 1; when others then problems := problems || ('last admin: ' || sqlerrm); end;
+  reset role;
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    -- Pre (pt) becomes the only admin of "Zzti Before" (done by nobody signed in, so the trigger lets it be), then
+    -- deletes their account: the cascade takes the team row. (Its creator, pa, can't be deleted here: businesses.created_by
+    -- is not null with on delete set null, the deletion tickets' problem, not this one's.)
+    update public.business_members set role = 'admin' where business_id = pb and profile_id = pt;
+    delete from public.business_members where business_id = pb and profile_id = pa;
+    delete from auth.users where id = pt;
+    if not exists (select 1 from public.business_members where profile_id = pt) then ok := ok + 1;
+    else problems := problems || 'deleting the last admin''s account left their team row'::text; end if;
+  exception when others then problems := problems || ('deleting the last admin''s account: ' || sqlerrm); end;
+
+  -- 16. a follower who only turned event invites off can still be invited; a real stop still can't
+  begin
+    insert into public.business_follows (business_id, profile_id) values (bz, p1);
+    update public.business_follows set event_invites = false where business_id = bz and profile_id = p1;
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    nh := public.team_invite(bz, p1, null) ->> 'status';
+    nh := nh || ' ' || (public.team_invite(bz, s, null) ->> 'status');
+    reset role;
+    if nh = 'invited unavailable' then ok := ok + 1; else problems := problems || ('follower with event invites off: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('follower with event invites off: ' || sqlerrm); end;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+
+  -- 17. safe to run twice: the migration again changes nothing above
+  cnt := (select count(*) from public.team_invites where business_id = bz);
 -- migration again
-  if exists (select 1 from public.business_members where business_id = pb and profile_id = pt and title = 'Old role')
-     and (select count(*) from public.team_invites where business_id = bz) = 3
+  if (select count(*) from public.team_invites where business_id = bz) = cnt
+     and exists (select 1 from public.business_members where business_id = bz and profile_id = a and role = 'admin')
      and not has_table_privilege('authenticated', 'public.business_members', 'INSERT')
      and has_column_privilege('authenticated', 'public.business_members', 'role', 'UPDATE')
   then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
