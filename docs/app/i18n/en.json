@@ -1196,7 +1196,7 @@
   "team.invites_failed": "Couldn't load your team invites.",
   "team.leave": "Leave the team",
   "team.leave_q": "Leave the team at {business}?",
-  "team.leave_body": "You'll no longer be on the team at {business} or see its dashboard. To come back, an admin has to invite you again.",
+  "team.leave_body": "You'll no longer be on the team at {business} or see its dashboard. An admin can invite you back after 30 days.",
   "team.leave_last_admin": "You're its only admin. Make someone else admin first, then you can leave.",
   "team.left": "You left the team at {business}.",
   "biz.manage": "Manage",

@@ -1196,7 +1196,7 @@
  "team.invites_failed": "No se pudieron cargar tus invitaciones a equipos.",
  "team.leave": "Salir del equipo",
  "team.leave_q": "¿Salir del equipo de {business}?",
- "team.leave_body": "Ya no estarás en el equipo de {business} ni verás su panel. Para volver, un admin tiene que invitarte de nuevo.",
+ "team.leave_body": "Ya no estarás en el equipo de {business} ni verás su panel. Un admin podrá invitarte de nuevo después de 30 días.",
  "team.leave_last_admin": "Eres su único admin. Primero haz admin a otra persona y luego podrás salir.",
  "team.left": "Saliste del equipo de {business}.",
  "biz.manage": "Administrar",

@@ -30,20 +30,24 @@
 --   * Who can't be invited (the answer is 'unavailable', one word for every reason so the business learns nothing
 --     more): a member who took themselves out of the business (group_optouts, written by leave_business_groups, Settings
 --     "Remove me"), a member who stopped it (muted its invites or everything in hear_from; a follower who only turned
---     event invites off is not stopped for this), a member being deleted, the office account, a member who declined
---     one of its invites in the last 30 days or left its team in the last 30 days, and one whose invite from it was
---     withdrawn in the last 7 days. Someone already on the team gets 'on_team'; an invite already waiting gets
---     'waiting'. A business, and an inviter, can send 20 invites a day ('daily_limit', its own plain message). The
---     switch "Let businesses I'm linked to add me" (business_groups) covers being added to contacts and groups without
---     asking; an invite asks, so it doesn't apply here.
+--     event invites off is not stopped for this) or muted the inviter as a person, a member being deleted, the office
+--     account. Per business and person, whatever closed the last invite: 30 days after a decline or after they left
+--     the team, 7 days after an invite was withdrawn or expired; being removed by an admin keeps no wait. Per inviter
+--     and member, across all the inviter's businesses: at most 2 open invites, and none for 30 days after the member
+--     declined one of theirs. Someone already on the team gets 'on_team'; an invite already waiting gets 'waiting'. A
+--     business, and an inviter, can send 20 invites a day ('daily_limit', its own plain message). The switch "Let
+--     businesses I'm linked to add me" (business_groups) covers being added to contacts and groups without asking; an
+--     invite asks, so it doesn't apply here.
 --   * An invite stays open for 30 days, and only while whoever sent it is still an admin of the business. After that
---     it can't be accepted ('expired', kept as a dated row) and drops out of both waiting lists. A withdrawn invite's
---     note leaves the member's Updates.
+--     it is closed for good as 'expired' with its time (at the moment the sender stops being an admin, through a
+--     trigger on business_members; otherwise when it's next read), drops out of both waiting lists, and its note leaves
+--     the member's Updates, as a withdrawn invite's does. A closed invite never reopens.
 --   * team_places_ended (new): who left a team or was taken off it, how ('left' or 'removed'), by whom and when.
 --     Closed to members like team_invites.
 --   * A business always keeps an admin: a trigger refuses a signed-in member's update that would take the last
---     admin's role away. Account deletion removes team rows by DELETE and isn't touched (a business whose only admin
---     deletes is the deletion tickets' job).
+--     admin's role away. team_leave, team_remove and that trigger take one lock per business (private.team_lock)
+--     before counting admins, so two changes at once can't leave none. Account deletion removes team rows by DELETE
+--     and isn't touched (a business whose only admin deletes is the deletion tickets' job).
 --   * business_network(b): 'intros' now lists only introductions made through the business: by a team member, between
 --     two people that member is connected with through one of the business's work faces (the same links the network's
 --     'faced' list shows). A team member's other introductions are no longer visible to the business. Everything else
@@ -133,13 +137,22 @@ begin
 end $$;
 revoke all on function private.team_place_end(uuid, uuid, text) from public, anon, authenticated;
 
+-- One lock per business for every change to who its admins are (team_leave, team_remove, a role change), taken before
+-- the admins are counted, so two changes at the same moment can't both count the other as the admin who stays. It is
+-- held to the end of the transaction; taking it twice in one transaction is fine.
+create or replace function private.team_lock(p_business uuid) returns void
+language sql volatile security definer set search_path to '' as $$
+  select pg_advisory_xact_lock(hashtextextended('team_place:' || p_business::text, 0));
+$$;
+revoke all on function private.team_lock(uuid) from public, anon, authenticated;
+
 -- A business always keeps an admin: a signed-in member can't take the last admin's role away (Remove admin on
 -- someone else, or a direct update on yourself). Account deletion removes rows by DELETE and isn't touched.
 create or replace function private.team_keep_an_admin() returns trigger
 language plpgsql security definer set search_path to '' as $$
 begin
   if old.role = 'admin' and new.role is distinct from 'admin' and (select auth.uid()) is not null then
-    perform 1 from public.business_members m where m.business_id = old.business_id and m.role = 'admin' for update;
+    perform private.team_lock(old.business_id);
     if not exists (select 1 from public.business_members m
                    where m.business_id = old.business_id and m.role = 'admin' and m.profile_id <> old.profile_id) then
       raise exception 'a business needs an admin' using errcode = '23514';
@@ -160,11 +173,46 @@ returns boolean language sql stable security definer set search_path to '' as $$
 $$;
 revoke all on function private.team_invite_open(uuid, uuid, timestamptz, text) from public, anon, authenticated;
 
+-- Close for good every invite still waiting that is no longer open (over 30 days old, or its sender is no longer an admin
+-- there): answer 'expired' with the time, and its note leaves the member's Updates, as a withdrawn one's does. A closed
+-- invite never reopens. p_business / p_profile narrow it (null: any).
+create or replace function private.team_invites_expire(p_business uuid, p_profile uuid) returns void
+language plpgsql volatile security definer set search_path to '' as $$
+declare ids uuid[];
+begin
+  with gone as (
+    update public.team_invites i set answer = 'expired', answered_at = now()
+    where i.answer is null and (p_business is null or i.business_id = p_business) and (p_profile is null or i.profile_id = p_profile)
+      and not private.team_invite_open(i.business_id, i.invited_by, i.created_at, i.answer)
+    returning i.id)
+  select array_agg(id) into ids from gone;
+  if ids is not null then
+    delete from public.notifications n where n.kind = 'team_invite' and n.detail ->> 'invite' = any (ids::text[]);
+  end if;
+end $$;
+revoke all on function private.team_invites_expire(uuid, uuid) from public, anon, authenticated;
+
+-- When an admin stops being one (Remove admin, leaving, being removed, their account going), the invites they sent for
+-- that business close at that moment.
+create or replace function private.team_admin_gone() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  if old.role = 'admin' and (tg_op = 'DELETE' or new.role is distinct from 'admin') then
+    perform private.team_invites_expire(old.business_id, null);
+  end if;
+  return null;
+end $$;
+revoke all on function private.team_admin_gone() from public, anon, authenticated;
+drop trigger if exists team_admin_gone on public.business_members;
+create trigger team_admin_gone after update of role or delete on public.business_members
+  for each row execute function private.team_admin_gone();
+
 -- 6. Inviting ----------------------------------------------------------------------------------------------------------
 -- Answers: 'invited', 'waiting' (one is open already), 'on_team', 'daily_limit' (20 a day per business and per
 -- inviter), or 'unavailable' for every other reason, so the business learns nothing about why: being deleted, the
--- office account, took themselves out of the business, stopped it (muted its invites or everything), declined within
--- 30 days, an invite withdrawn within 7 days, or left its team within 30 days.
+-- office account, took themselves out of the business, stopped it (muted its invites or everything), muted the inviter
+-- as a person; at this business: declined within 30 days, left the team within 30 days, an invite withdrawn or
+-- expired within 7 days; from this inviter through any business: 2 invites already open, or one declined within 30 days.
 create or replace function public.team_invite(p_business uuid, p_profile uuid, p_title text default null) returns jsonb
 language plpgsql volatile security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); t text := nullif(trim(coalesce(p_title, '')), ''); iid uuid;
@@ -173,12 +221,11 @@ begin
     raise exception 'not allowed' using errcode = '42501'; end if;
   if length(t) > 120 then raise exception 'role too long' using errcode = '22001'; end if;
   if p_profile is null or p_profile = uid then return jsonb_build_object('status', 'unavailable'); end if;
+  -- one invite to a member at a time, whoever sends it, so the per-member counts below hold
+  perform pg_advisory_xact_lock(hashtextextended('team_invite:' || p_profile::text, 0));
   if exists (select 1 from public.business_members m where m.business_id = p_business and m.profile_id = p_profile) then
     return jsonb_build_object('status', 'on_team'); end if;
-  -- an open invite that ran out or lost its inviter is closed first, so it doesn't block a new one
-  update public.team_invites i set answer = 'expired', answered_at = now()
-  where i.business_id = p_business and i.profile_id = p_profile and i.answer is null
-    and not private.team_invite_open(i.business_id, i.invited_by, i.created_at, i.answer);
+  perform private.team_invites_expire(null, p_profile);   -- anything ran out closes first
   select i.id into iid from public.team_invites i where i.business_id = p_business and i.profile_id = p_profile and i.answer is null;
   if iid is not null then return jsonb_build_object('status', 'waiting', 'id', iid); end if;
   if (select count(*) from public.team_invites i where i.business_id = p_business and i.created_at > now() - interval '1 day') >= 20
@@ -186,13 +233,16 @@ begin
     return jsonb_build_object('status', 'daily_limit'); end if;
   if not exists (select 1 from public.profiles p where p.id = p_profile and p.deleting_at is null and not coalesce(p.backoffice, false))
      or exists (select 1 from public.group_optouts o where o.profile_id = p_profile and o.business_id = p_business)
-     or exists (select 1 from public.hear_from h where h.profile_id = p_profile and h.sender_kind = 'business' and h.sender_id = p_business
-                and h.kind in ('all', 'invites') and h.state = 'muted')
+     or exists (select 1 from public.hear_from h where h.profile_id = p_profile and h.kind in ('all', 'invites') and h.state = 'muted'
+                and ((h.sender_kind = 'business' and h.sender_id = p_business) or (h.sender_kind = 'person' and h.sender_id = uid)))
      or exists (select 1 from public.team_invites i where i.business_id = p_business and i.profile_id = p_profile
                 and ((i.answer = 'declined' and i.answered_at > now() - interval '30 days')
-                  or (i.answer = 'withdrawn' and i.answered_at > now() - interval '7 days')))
+                  or (i.answer in ('withdrawn', 'expired') and i.answered_at > now() - interval '7 days')))
      or exists (select 1 from public.team_places_ended e where e.business_id = p_business and e.profile_id = p_profile
-                and e.how = 'left' and e.ended_at > now() - interval '30 days') then
+                and e.how = 'left' and e.ended_at > now() - interval '30 days')
+     or (select count(*) from public.team_invites i where i.invited_by = uid and i.profile_id = p_profile and i.answer is null) >= 2
+     or exists (select 1 from public.team_invites i where i.invited_by = uid and i.profile_id = p_profile
+                and i.answer = 'declined' and i.answered_at > now() - interval '30 days') then
     return jsonb_build_object('status', 'unavailable'); end if;
   begin
     insert into public.team_invites (business_id, profile_id, invited_by, title) values (p_business, p_profile, uid, t) returning id into iid;
@@ -220,28 +270,33 @@ begin
 end $$;
 
 create or replace function public.team_invites_waiting(p_business uuid) returns jsonb
-language plpgsql stable security definer set search_path to '' as $$
+language plpgsql volatile security definer set search_path to '' as $$
 begin
   if (select auth.uid()) is null or not private.is_business_admin(p_business) then
     raise exception 'not allowed' using errcode = '42501'; end if;
+  perform private.team_invites_expire(p_business, null);
   return coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'profile_id', p.id, 'handle', p.handle, 'first_name', p.first_name,
       'last_name', p.last_name, 'avatar_path', p.avatar_path, 'title', i.title, 'created_at', i.created_at) order by i.created_at desc)
     from public.team_invites i join public.profiles p on p.id = i.profile_id
-    where i.business_id = p_business and private.team_invite_open(i.business_id, i.invited_by, i.created_at, i.answer)), '[]'::jsonb);
+    where i.business_id = p_business and i.answer is null), '[]'::jsonb);
 end $$;
 
 -- 7. Answering ---------------------------------------------------------------------------------------------------------
 create or replace function public.my_team_invites() returns jsonb
-language sql stable security definer set search_path to '' as $$
-  select coalesce(jsonb_agg(jsonb_build_object('id', i.id, 'business_id', b.id, 'business', b.name, 'business_handle', b.handle,
+language plpgsql volatile security definer set search_path to '' as $$
+declare uid uuid := (select auth.uid());
+begin
+  if uid is null then return '[]'::jsonb; end if;
+  perform private.team_invites_expire(null, uid);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'business_id', b.id, 'business', b.name, 'business_handle', b.handle,
       'logo_path', b.logo_path, 'title', i.title, 'created_at', i.created_at,
-      'invited_by', nullif(trim(coalesce(a.first_name, '') || ' ' || coalesce(a.last_name, '')), '')) order by i.created_at desc), '[]'::jsonb)
-  from public.team_invites i join public.businesses b on b.id = i.business_id left join public.profiles a on a.id = i.invited_by
-  where i.profile_id = (select auth.uid()) and private.team_invite_open(i.business_id, i.invited_by, i.created_at, i.answer);
-$$;
+      'invited_by', nullif(trim(coalesce(a.first_name, '') || ' ' || coalesce(a.last_name, '')), '')) order by i.created_at desc)
+    from public.team_invites i join public.businesses b on b.id = i.business_id left join public.profiles a on a.id = i.invited_by
+    where i.profile_id = uid and i.answer is null), '[]'::jsonb);
+end $$;
 
 -- An invite older than 30 days, or whose sender is no longer an admin there, can't be accepted: it's closed as
--- 'expired' and the answer is 'expired'.
+-- 'expired' (for good) and the answer is 'expired'.
 create or replace function public.team_invite_answer(p_invite uuid, p_accept boolean) returns jsonb
 language plpgsql volatile security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); r public.team_invites;
@@ -251,7 +306,7 @@ begin
   if not found then raise exception 'not found' using errcode = 'P0002'; end if;
   if r.answer is not null then return jsonb_build_object('status', r.answer); end if;
   if not private.team_invite_open(r.business_id, r.invited_by, r.created_at, r.answer) then
-    update public.team_invites set answer = 'expired', answered_at = now() where id = p_invite;
+    perform private.team_invites_expire(r.business_id, uid);
     return jsonb_build_object('status', 'expired');
   end if;
   update public.team_invites set answer = case when p_accept then 'accepted' else 'declined' end, answered_at = now(), answered_by = uid
@@ -272,7 +327,8 @@ language plpgsql volatile security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); mine text;
 begin
   if uid is null then raise exception 'not allowed' using errcode = '42501'; end if;
-  select m.role into mine from public.business_members m where m.business_id = p_business and m.profile_id = uid for update;
+  perform private.team_lock(p_business);
+  select m.role into mine from public.business_members m where m.business_id = p_business and m.profile_id = uid;
   if mine is null then return jsonb_build_object('status', 'not_on_team'); end if;
   if mine = 'admin' and not exists (select 1 from public.business_members m
                                     where m.business_id = p_business and m.role = 'admin' and m.profile_id <> uid) then
@@ -285,7 +341,9 @@ create or replace function public.team_remove(p_business uuid, p_profile uuid) r
 language plpgsql volatile security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid());
 begin
-  if uid is null or not private.is_business_admin(p_business) then raise exception 'not allowed' using errcode = '42501'; end if;
+  if uid is null or p_business is null then raise exception 'not allowed' using errcode = '42501'; end if;
+  perform private.team_lock(p_business);
+  if not private.is_business_admin(p_business) then raise exception 'not allowed' using errcode = '42501'; end if;
   if p_profile is null or p_profile = uid then raise exception 'use team_leave for yourself' using errcode = '22023'; end if;
   if not private.team_place_end(p_business, p_profile, 'removed') then return jsonb_build_object('status', 'not_on_team'); end if;
   return jsonb_build_object('status', 'removed');

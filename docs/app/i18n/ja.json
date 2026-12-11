@@ -1196,7 +1196,7 @@
  "team.invites_failed": "チームへの招待を読み込めませんでした。",
  "team.leave": "チームを抜ける",
  "team.leave_q": "{business}のチームを抜けますか？",
- "team.leave_body": "{business}のチームから外れ、ダッシュボードも見られなくなります。戻るには、管理者からもう一度招待してもらう必要があります。",
+ "team.leave_body": "{business}のチームから外れ、ダッシュボードも見られなくなります。30日たつと、管理者がまた招待できます。",
  "team.leave_last_admin": "あなたが唯一の管理者です。先にほかの人を管理者にしてから抜けてください。",
  "team.left": "{business}のチームを抜けました。",
  "biz.manage": "管理",

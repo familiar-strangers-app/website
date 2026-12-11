@@ -8,7 +8,7 @@
 -- the migration changes no existing team row; strangers can call none of it.
 -- Every check catches its own error, so run without the migration (see the report) it lists what fails instead of
 -- stopping at the first.
--- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid; bx2 uuid; inv4 uuid; inv5 uuid; cl_p2 text; cl_q1 text; cl_q2 text; cl_x2 text;
+-- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid; bx2 uuid; inv4 uuid; inv5 uuid; cl_p2 text; cl_q1 text; cl_q2 text; cl_x2 text; r1 uuid; r2 uuid; r3 uuid; r4 uuid; c1 uuid; c2 uuid; c3 uuid; inv6 uuid; inv7 uuid; cl_r1 text; cl_r2 text; cl_r3 text;
 -- before:
   -- a team as it is today, made before the migration: its admin (by the creator trigger) and a teammate added directly
   pa := gen_random_uuid(); pt := gen_random_uuid();
@@ -385,6 +385,96 @@
     reset role;
     if nh = 'invited unavailable' then ok := ok + 1; else problems := problems || ('follower with event invites off: ' || coalesce(nh, 'null')); end if;
   exception when others then problems := problems || ('follower with event invites off: ' || sqlerrm); end;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+
+  -- Re-check round (18 to 21): new people Ria, Rex (owns three businesses), Roz, Rob
+  r1 := gen_random_uuid(); r2 := gen_random_uuid(); r3 := gen_random_uuid(); r4 := gen_random_uuid();
+  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', 'zzti.' || v.k || '@example.test', now(), '{}', '{}', now(), now()
+  from (values (r1, 'r1'), (r2, 'r2'), (r3, 'r3'), (r4, 'r4')) v(id, k);
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
+  select v.id, 'zzti_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zztiqa', 'Lima', 'Writer', false, 'en'
+  from (values (r1, 'Ria'), (r2, 'Rex'), (r3, 'Roz'), (r4, 'Rob')) v(id, fn);
+  cl_r1 := json_build_object('sub', r1, 'role', 'authenticated')::text; cl_r2 := json_build_object('sub', r2, 'role', 'authenticated')::text;
+  cl_r3 := json_build_object('sub', r3, 'role', 'authenticated')::text;
+  update public.business_members set role = 'admin' where business_id = bz and profile_id = p2;   -- Pol is admin again (setup)
+
+  -- 18. expired is final: an invite from an admin who is demoted closes at once (note gone) and stays closed when
+  --     they're made admin again
+  begin
+    perform set_config('request.jwt.claims', cl_p2, true); set local role authenticated;
+    inv6 := (public.team_invite(bz, r1, null) ->> 'id')::uuid;
+    reset role;
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    update public.business_members set role = 'team' where business_id = bz and profile_id = p2;
+    reset role;
+    nh := coalesce((select answer from public.team_invites where id = inv6), 'open')
+      || ' ' || (select count(*)::text from public.notifications where profile_id = r1 and kind = 'team_invite');
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    update public.business_members set role = 'admin' where business_id = bz and profile_id = p2;
+    reset role;
+    perform set_config('request.jwt.claims', cl_r1, true); set local role authenticated;
+    nh := nh || ' ' || (select count(*)::text from jsonb_array_elements(public.my_team_invites()));
+    nh := nh || ' ' || (public.team_invite_answer(inv6, true) ->> 'status');
+    reset role;
+    if inv6 is not null and nh = 'expired 0 0 expired' and not exists (select 1 from public.business_members where business_id = bz and profile_id = r1)
+    then ok := ok + 1; else problems := problems || ('expired is final: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('expired is final: ' || sqlerrm); end;
+  reset role;
+
+  -- 19. demote dodge: after an invite closed because its sender was demoted, another admin waits 7 days too
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    nh := public.team_invite(bz, r1, null) ->> 'status';
+    reset role;
+    if nh = 'unavailable' and (select count(*) from public.notifications where profile_id = r1 and kind = 'team_invite') = 0
+    then ok := ok + 1; else problems := problems || ('demote dodge: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('demote dodge: ' || sqlerrm); end;
+  reset role;
+
+  -- 20. across businesses: one inviter, at most 2 open invites to one member; none for 30 days after a decline from
+  --     them; and none at all if the member muted them as a person
+  begin
+    insert into public.businesses (name, handle, created_by) values ('Zzti Rex one', 'zzti' || substr(md5(random()::text), 1, 8), r2) returning id into c1;
+    insert into public.businesses (name, handle, created_by) values ('Zzti Rex two', 'zzti' || substr(md5(random()::text), 1, 8), r2) returning id into c2;
+    insert into public.businesses (name, handle, created_by) values ('Zzti Rex three', 'zzti' || substr(md5(random()::text), 1, 8), r2) returning id into c3;
+    insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, source) values (r4, 'person', r2, 'invites', 'muted', 'settings');
+    perform set_config('request.jwt.claims', cl_r2, true); set local role authenticated;
+    inv7 := (public.team_invite(c1, r3, null) ->> 'id')::uuid;
+    nh := (public.team_invite(c2, r3, null) ->> 'status');
+    nh := nh || ' ' || (public.team_invite(c3, r3, null) ->> 'status');
+    reset role;
+    perform set_config('request.jwt.claims', cl_r3, true); set local role authenticated;
+    perform public.team_invite_answer(inv7, false);
+    reset role;
+    perform set_config('request.jwt.claims', cl_r2, true); set local role authenticated;
+    nh := nh || ' ' || (public.team_invite(c3, r3, null) ->> 'status');
+    nh := nh || ' ' || (public.team_invite(c1, r4, null) ->> 'status');
+    reset role;
+    if nh = 'invited unavailable unavailable unavailable'
+       and (select count(*) from public.notifications where profile_id = r3 and kind = 'team_invite') = 2
+       and not exists (select 1 from public.notifications where profile_id = r4 and kind = 'team_invite')
+    then ok := ok + 1; else problems := problems || ('across businesses: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('across businesses: ' || sqlerrm); end;
+  reset role;
+
+  -- 21. an inviting admin deletes their account, and a business with an invite waiting is deleted: neither is blocked,
+  --     the invite closes; and the admin-count paths take the business's lock
+  begin
+    perform set_config('request.jwt.claims', cl_p2, true); set local role authenticated;
+    inv7 := (public.team_invite(bz, r4, null) ->> 'id')::uuid;
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    delete from auth.users where id = p2;
+    nh := coalesce((select answer from public.team_invites where id = inv7), 'open');
+    delete from public.businesses where id = c2;   -- Roz's invite from Rex two is still waiting
+    if inv7 is not null and nh = 'expired' and not exists (select 1 from public.notifications where profile_id = r4 and kind = 'team_invite')
+       and not exists (select 1 from public.team_invites where business_id = c2)
+       and (select bool_and(pg_get_functiondef(f::regprocedure) like '%team_lock%') from unnest(array['public.team_leave(uuid)',
+            'public.team_remove(uuid,uuid)', 'private.team_keep_an_admin()']) f)
+    then ok := ok + 1; else problems := problems || ('account or business deleted: ' || coalesce(nh, 'null')); end if;
+  exception when others then problems := problems || ('account or business deleted: ' || sqlerrm); end;
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
 
