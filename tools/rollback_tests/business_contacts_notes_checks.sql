@@ -157,7 +157,7 @@
   if rw ->> 'id' = o_gus::text and rw ->> 'kind' = 'not_on_app' and jsonb_path_query_array(rw -> 'links', '$[*].type') = '["guest","not_on_app"]'::jsonb
      and rw -> 'email' = 'null'::jsonb
   then ok := ok + 1; else problems := problems || ('guest not on the app (name only) ' || coalesce(rw::text, 'missing')); end if;
-  if j -> 'counts' = '{"all":5,"follower":2,"guest":4,"added":0,"not_on_app":1}'::jsonb
+  if j -> 'counts' = '{"all":5,"follower":2,"guest":4,"added":0,"not_on_app":1,"stopped":0}'::jsonb   -- "stopped" since directory_no_spam
   then ok := ok + 1; else problems := problems || ('counts ' || (j -> 'counts')::text); end if;
 
   -- 5. filters narrow, and combine

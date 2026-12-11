@@ -5,7 +5,7 @@
   select p.id, u.email into mem, mem_email from public.profiles p join auth.users u on u.id = p.id
   where not p.backoffice and p.deleting_at is null and not exists (select 1 from private.admins a where a.user_id = p.id) limit 1;
   select code into card from public.cards where code is not null limit 1;
-  if sup is null or mem is null or card is null then problems := problems || 'no super admin, member or card to test with'; end if;
+  if sup is null or mem is null or card is null then problems := problems || 'no super admin, member or card to test with'::text; end if;
   c_sup := json_build_object('sub', sup, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   c_mem := json_build_object('sub', mem, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   sa := gen_random_uuid();
@@ -39,7 +39,7 @@
      and not has_function_privilege('anon', 'public.admin_feedback_page(text, text, uuid, text, text, text, int, int)', 'execute')
      and has_function_privilege('authenticated', 'public.admin_wire_pen_page(text, text, text, text, int, int)', 'execute')
      and not has_function_privilege('authenticated', 'private.admin_like(text)', 'execute') then ok := ok + 1;
-  else problems := problems || 'grants on new columns or functions are wrong'; end if;
+  else problems := problems || 'grants on new columns or functions are wrong'::text; end if;
 
   -- 2. a member (no admin type) is refused by every new function
   perform set_config('request.jwt.claims', c_mem, true); set local role authenticated;
@@ -54,7 +54,7 @@
   if n = 6 then ok := ok + 1; else problems := problems || ('member got through ' || (6 - n) || ' of 6'); end if;
   -- an admin without a fresh code is refused too
   perform set_config('request.jwt.claims', json_build_object('sub', sup, 'role', 'authenticated', 'aal', 'aal1')::text, true); set local role authenticated;
-  begin perform public.admin_signups_page(); problems := problems || 'admin without a code read join requests';
+  begin perform public.admin_signups_page(); problems := problems || 'admin without a code read join requests'::text;
   exception when others then ok := ok + 1; end;
   reset role;
 
@@ -66,10 +66,10 @@
   else problems := problems || ('waiting with search: ' || left(j::text, 300)); end if;
   j := public.admin_signups_page('all', 'zz7btest', null, null, 'name', 'asc');
   if j -> 'rows' -> 0 ->> 'first_name' = 'Ana' and j -> 'rows' -> 3 ->> 'first_name' = 'Di' then ok := ok + 1;
-  else problems := problems || 'sort by name'; end if;
+  else problems := problems || 'sort by name'::text; end if;
   j := public.admin_signups_page('all', 'zz7btest', null, 'Lima', 'name', 'desc');
   if (j ->> 'total')::int = 2 and j -> 'rows' -> 0 ->> 'first_name' = 'Cy' and j -> 'cities' ? 'Lima' then ok := ok + 1;
-  else problems := problems || 'city filter or descending sort'; end if;
+  else problems := problems || 'city filter or descending sort'::text; end if;
   j := public.admin_signups_page('all', 'zz7bcard', 'card', null, 'created_at', 'asc', 10, 0);
   j2 := public.admin_signups_page('all', 'zz7bcard', 'card', null, 'created_at', 'asc', 10, 10);
   if (j ->> 'total')::int = 21 and jsonb_array_length(j -> 'rows') = 10 and jsonb_array_length(j2 -> 'rows') = 10
@@ -81,14 +81,14 @@
      and j -> 'rows' -> 0 -> 'brought_by' ->> 'name' is not null then ok := ok + 1;
   else problems := problems || ('held or came through: ' || left(j::text, 300)); end if;
   j := public.admin_signups_page('all', 'Card1 Zz7bcard');
-  if not (j -> 'rows' -> 0 ->> 'held')::boolean then ok := ok + 1; else problems := problems || 'first card sign-up shown as held'; end if;
-  begin perform public.admin_signups_page('all', null, null, null, 'email; drop table x'); problems := problems || 'bad sort accepted';
+  if not (j -> 'rows' -> 0 ->> 'held')::boolean then ok := ok + 1; else problems := problems || 'first card sign-up shown as held'::text; end if;
+  begin perform public.admin_signups_page('all', null, null, null, 'email; drop table x'); problems := problems || 'bad sort accepted'::text;
   exception when others then ok := ok + 1; end;
 
   -- 4. approve two, decline one: who and when kept, counts move, logged
   j := public.admin_signup_decide(ids, 'approve');
   j2 := public.admin_signup_decide(ids, 'approve');   -- again: nothing changes
-  if jsonb_array_length(j) = 2 and jsonb_array_length(j2) = 0 then ok := ok + 1; else problems := problems || 'approve returned wrong ids'; end if;
+  if jsonb_array_length(j) = 2 and jsonb_array_length(j2) = 0 then ok := ok + 1; else problems := problems || 'approve returned wrong ids'::text; end if;
   perform public.admin_signup_decide(ids_cy, 'decline');
   j := public.admin_signups_page('all', 'zz7btest', null, null, 'name', 'asc');
   reset role;
@@ -99,23 +99,23 @@
   if (select count(*) from public.signups where id = any(ids) and approved and decided_by = sup and declined_at is null) = 2
      and (select approved from public.signups where first_name = 'Cy' and last_name = 'Zz7btest') = false
      and (select welcome_sent_at from public.signups where first_name = 'Cy' and last_name = 'Zz7btest') is null then ok := ok + 1;
-  else problems := problems || 'decision not stored'; end if;
+  else problems := problems || 'decision not stored'::text; end if;
   if exists (select 1 from private.admin_audit where action = 'admin_signup_decide' and actor = sup and args ->> 'decision' = 'approve' and at > now() - interval '1 minute')
      and exists (select 1 from private.admin_audit where action = 'admin_signups_page' and actor = sup and at > now() - interval '1 minute') then ok := ok + 1;
-  else problems := problems || 'not in the audit log'; end if;
+  else problems := problems || 'not in the audit log'::text; end if;
 
   -- 5. Undo: a decline goes back to Waiting; an approval too until they've joined; after joining it's refused
   perform set_config('request.jwt.claims', c_sup, true); set local role authenticated;
   perform public.admin_signup_decide(ids_cyana, 'undo');
   perform public.admin_signup_decide(array[s_joined], 'approve');
-  begin perform public.admin_signup_decide(array[s_joined], 'undo'); problems := problems || 'undid the approval of someone who joined';
+  begin perform public.admin_signup_decide(array[s_joined], 'undo'); problems := problems || 'undid the approval of someone who joined'::text;
   exception when others then if sqlerrm like '%already joined%' then ok := ok + 1; else problems := problems || ('undo joined: ' || sqlerrm); end if; end;
   j := public.admin_signups_page('all', mem_email, null, null, 'created_at', 'desc', 200, 0);
   reset role;
   if (select count(*) from public.signups where first_name in ('Cy', 'Ana') and last_name = 'Zz7btest' and not approved and declined_at is null and decided_by is null) = 2
-  then ok := ok + 1; else problems := problems || 'undo did not go back to waiting'; end if;
+  then ok := ok + 1; else problems := problems || 'undo did not go back to waiting'::text; end if;
   if exists (select 1 from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = s_joined::text and (r ->> 'has_card')::boolean and r ->> 'status' = 'approved')
-  then ok := ok + 1; else problems := problems || 'joined row'; end if;
+  then ok := ok + 1; else problems := problems || 'joined row'::text; end if;
 
   -- 6. a staff admin can work join requests; the old approve records who decided
   perform set_config('request.jwt.claims', c_sa, true); set local role authenticated;
@@ -123,7 +123,7 @@
   j := public.admin_signups_page('approved', 'zz7btest');
   reset role;
   if (select decided_by from public.signups where first_name = 'Di' and last_name = 'Zz7btest') = sa and (j ->> 'total')::int = 2 then ok := ok + 1;
-  else problems := problems || 'staff admin approve or old approve'; end if;
+  else problems := problems || 'staff admin approve or old approve'::text; end if;
 
   -- 7. blocked addresses: masked, searchable by the full address, blocked vs cleared counts
   insert into public.email_blocks (email, reason, detail) values ('zz7b.blocked@example.test', 'bounced', '{}'), ('zz7b.cleared@example.test', 'complained', '{}');
@@ -166,6 +166,6 @@
   exception when others then problems := problems || ('staff admin refused: ' || sqlerrm); end;
   reset role;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true); set local role anon;
-  begin perform public.admin_signups_page(); problems := problems || 'stranger read join requests';
+  begin perform public.admin_signups_page(); problems := problems || 'stranger read join requests'::text;
   exception when others then ok := ok + 1; end;
   reset role;

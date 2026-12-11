@@ -48,8 +48,7 @@ def wrapped(name, body):
     res := res || case when sqlerrm like 'TEST ok=%' then 'TEST {name} ' || substr(sqlerrm, 6)
                        else 'TEST {name} ok=0 problems=stopped: ' || sqlerrm end;
   end;
-  reset role;
-  perform set_config('request.jwt.claims', '', true);
+  reset role;   -- the sub-block's rollback already undid its role and claims; this is belt and braces
 """
 
 def block(parts):

@@ -9,7 +9,7 @@ declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; grp
   checks_pass jsonb := '{"result":"pass","dmarc":"pass"}'; parsed jsonb := '{"title":"Night Bus","summary":"Out Friday","blocks":[{"type":"text","runs":[{"text":"hi"}]}],"links":[],"look":{"colors":["#ff3366"]},"warnings":[]}';
 begin
   execute $mig$ MIGRATION $mig$;
-  select user_id into tim from private.admins limit 1;
+  select a2.user_id into tim from private.admins a2 join public.business_members m on m.profile_id = a2.user_id and m.role = 'admin' limit 1;   -- an admin who runs a business (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
   select business_id into biz from public.business_members where profile_id = tim and role = 'admin' limit 1;
   insert into public.groups (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into grp;

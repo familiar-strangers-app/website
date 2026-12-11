@@ -88,6 +88,6 @@ begin
     values (uid, lower(p_key) || '@work.example.test', 'Freelance', null, 0);
   end if;
   reset role;
-  perform set_config('request.jwt.claims', coalesce(saved, ''), true);
+  perform set_config('request.jwt.claims', coalesce(nullif(saved, ''), '{}'), true);   -- '' would break auth.uid()
   return uid;
 end $fn$;

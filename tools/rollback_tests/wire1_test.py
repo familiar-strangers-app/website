@@ -11,7 +11,7 @@ declare ok int := 0; bad text[] := '{}'; v uuid; v2 uuid; tim uuid; tim_email te
 procedure_ok boolean;
 begin
   -- helper
-  select user_id into tim from private.admins limit 1;
+  select a2.user_id into tim from private.admins a2 join public.profiles p on p.id = a2.user_id limit 1;   -- an admin with a profile (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
 
   -- tables locked down

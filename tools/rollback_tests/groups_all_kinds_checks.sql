@@ -195,7 +195,10 @@
   if (public.email_stop(gen_random_uuid()) ->> 'ok')::boolean = false then ok := ok + 1; else problems := problems || 'a made-up stop link worked'::text; end if;
 
   -- a board takes members only: a group with a contact in it doesn't break the invite
-  if pg_get_functiondef('public.board_invite(uuid, uuid[], uuid, boolean)'::regprocedure) like '%gm.profile_id is not null%' then ok := ok + 1;
+  --  (since directory_no_spam, board_invite hands over to board_invite_people, which reads the group)
+  if pg_get_functiondef('public.board_invite(uuid, uuid[], uuid, boolean)'::regprocedure)
+     || coalesce((select pg_get_functiondef(p.oid) from pg_proc p where p.oid = to_regprocedure('public.board_invite_people(uuid, uuid[], uuid, boolean)')), '')
+     like '%gm.profile_id is not null%' then ok := ok + 1;
   else problems := problems || 'board_invite still reads contacts'::text; end if;
   -- deleting your contact takes them out of your groups and invites
   delete from public.offline_contacts where id = o2;
