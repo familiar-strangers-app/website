@@ -27,6 +27,13 @@ A member whose invites and scans let a new person in without waiting for approva
 **Vouched for**
 How a member is marked when a trusted member brought them in, with that member's name. Being vouched for doesn't make someone trusted: the people they bring in still wait for approval.
 
+**Former member**
+What's left when a member deletes their account: a placeholder with no name or details, kept so that other people's history still holds together. Shown as "a former member". Someone who deletes and later comes back starts from scratch and is never tied to it.
+_Avoid_: deleted member, ghost.
+
+**No longer on the app**
+How one of your contacts is marked after they delete their account. You keep what you typed about them yourself (your notes, your history with them, the name you knew them by). Everything that came from their profile is gone.
+
 ## Groups
 
 **Group**
@@ -55,8 +62,17 @@ What a business's team writes about one of its contacts. Separate from a member'
 
 ## Finding people and hearing from businesses
 
+**Who can find you**
+Each member's choice of how other members can come across them. There are three levels:
+- _Anyone on the app_: you're in the directory and in search.
+- _Only people who know my handle or email_: you aren't listed. Someone who types your handle exactly, or your email exactly (each has its own switch), can send you an invitation to connect.
+- _Nobody_: there is no way to find you. You connect only by reaching out yourself or by showing your card.
+
+Whatever the level, your name still shows where you chose to appear (a board post, a team, an RSVP you chose to show). Unless you're on the first level, your profile opens only for people you're connected to.
+_Avoid_: searchable, opt-in search (the old single switch).
+
 **Directory**
-The list of every member who chose to be findable by other members (People › Everyone findable). Being in it is optional. It is not the same as your contacts: a contact who isn't on the app is in no directory.
+The list of every member who chose "Anyone on the app" under Who can find you (People › Everyone findable). Being in it is optional. It is not the same as your contacts: a contact who isn't on the app is in no directory.
 _Avoid_: using "directory" for the Contacts area as a whole.
 
 **Holiday**
