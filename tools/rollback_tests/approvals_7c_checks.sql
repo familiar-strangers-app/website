@@ -1,4 +1,4 @@
--- Checks for approvals_7c.sql: the business inbox and a board's join requests as paged tables. Only the business's
+-- Checks for 20261207084201_approvals_7c.sql: the business inbox and a board's join requests as paged tables. Only the business's
 -- admins and the board's moderators can read them; strangers can't call them; chips count right; status, kind,
 -- search, sort and paging work; done rows say who decided and when; a hidden Say more note is never searchable; the old
 -- readers still answer the same way.

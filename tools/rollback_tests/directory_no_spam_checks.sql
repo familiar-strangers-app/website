@@ -1,4 +1,4 @@
--- Checks for directory_no_spam.sql (batch 3, tickets 15-21). Who can see and do what: a stranger (signed out), a
+-- Checks for 20261209153442_directory_no_spam.sql (batch 3, tickets 15-21). Who can see and do what: a stranger (signed out), a
 -- saved-only member (Sid), a connected member (Cora), a follower (Fay), past guests (Gil; Gwen with the switch off), a
 -- team member (Tom), the business admin (Ada) and an app admin (Pam, with the authenticator code). Covered: the
 -- directory (findable only, never self, deleted or unlisted; states; filters; no email, phone, notes or hidden photo),
@@ -14,7 +14,7 @@
 -- banned member never in the directory; import's single "skipped" (a switch-off member, a member who left, a member
 -- with no link and a stranger who stopped all look the same); a team member and a non-staff board moderator inviting;
 -- a holiday ended early (no note); the import daily cap; "invitable" on Business contacts.
--- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; gb uuid; ga uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; scan text := '';
+-- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; gb uuid; ga uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; m_real uuid; m_realb uuid; scan text := '';
   a := gen_random_uuid(); t := gen_random_uuid(); c := gen_random_uuid(); s := gen_random_uuid(); f := gen_random_uuid();
   g := gen_random_uuid(); g2 := gen_random_uuid(); x := gen_random_uuid(); hh := gen_random_uuid(); h2 := gen_random_uuid();
   h3 := gen_random_uuid(); n := gen_random_uuid(); q := gen_random_uuid(); d := gen_random_uuid(); r := gen_random_uuid();
@@ -585,6 +585,25 @@
     else problems := problems || 'a deleted account''s requests stayed'::text; end if;
   exception when others then problems := problems || ('deleting an account with requests failed: ' || sqlerrm);
   end;
+  -- 16b. the same for members made the way real ones are (test_member.sql: the join form's sign-up with its consent
+  --      rows, approval, profile, card; Mia also made a business), with a request each, deleted by the path
+  --      account-delete takes. Until ticket 28 both fail, the way production fails today. No work email: see
+  --      test_member.sql.
+  m_real := pg_temp.test_member('zzds.real', 'Ria');
+  m_realb := pg_temp.test_member('zzds.realb', 'Mia', p_business => 'Zzds Mia Ltd');
+  insert into public.connections (requester, addressee, status, source) values (m_real, c, 'pending', 'app'), (m_realb, c, 'pending', 'app');
+  begin
+    perform public.prepare_account_delete(m_real);
+    delete from auth.users where id = m_real;
+    if not exists (select 1 from public.profiles where id = m_real) and not exists (select 1 from public.connection_requests where requester = m_real or addressee = m_real)
+    then ok := ok + 1; else problems := problems || 'a member who joined through the form was deleted but their rows stayed'::text; end if;
+  exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
+  begin
+    perform public.prepare_account_delete(m_realb);
+    delete from auth.users where id = m_realb;
+    if not exists (select 1 from public.profiles where id = m_realb) then ok := ok + 1;
+    else problems := problems || 'a member who made a business was deleted but their profile stayed'::text; end if;
+  exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
   -- Ada isn't deleted here (her events and business go through the account-delete flow); the new foreign keys say
   -- what happens: requests go with either person, an import keeps its row and forgets who made it
   if not exists (select 1 from pg_constraint k

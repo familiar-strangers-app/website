@@ -1,3 +1,5 @@
+> A description of the tables, not the source of truth: the migration files build them (20261201000001_baseline.sql holds everything from before the files began, including what the app_phase1 migrations below made).
+
 # Members app: what's in the database
 
 Applied to the "Familiar Strangers App" Supabase project as migrations
@@ -56,7 +58,7 @@ docs/app/i18n.js.
 3. `python3 tools/stamp.py` before every commit, so browsers and the home-screen app load the new files instead of cached ones.
 
 ## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
-Migrations `roles_boards.sql` and `roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
+Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
 - `member_roles`, `member_roles_log`: internal roles Tim gives (collective_member, super_connector, trusted_source, moderator, taste_maker, staff). Only admins read them (`admin_member_roles`, `admin_set_role`). `moderator` can create boards; `staff` moderates every board.
 - `boards` (public or private), `board_tags` and `board_tag_links` (subjects, reused by normalized name), `board_members` (role, how they joined, who brought them in, via which group, who made them moderator), `board_requests`, `board_invites`.
 - `board_posts` (kind rights, brief, job or discussion; `fields`; answer; pin; hidden), `board_replies` (`parent_id`: one level of replies to replies), `board_useful`, `board_mentions` (who mentioned whom), `board_reports`.

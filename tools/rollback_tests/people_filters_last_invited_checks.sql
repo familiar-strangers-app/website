@@ -1,4 +1,4 @@
--- Checks for people_filters_last_invited.sql: the People table's role and events-attended filters (roles from the
+-- Checks for 20261208194035_people_filters_last_invited.sql: the People table's role and events-attended filters (roles from the
 -- profile, a business link and your own contacts; attendance only as far as you could already see it: anonymous RSVPs
 -- hidden unless you run the event, events you weren't at left out, events still to come left out), that they combine
 -- with city, group and each other, that a member sees only their own contacts through them, and Last invited on

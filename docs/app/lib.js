@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261210030746';
+import { t } from './i18n.js?v=20261212114145';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -12,11 +12,24 @@ for (const name of ['replaceChildren', 'append', 'prepend']) {
   Element.prototype[name] = function (...kids) { return orig.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false)); };
 }
 
-// Build elements safely: text always goes in as text, never as HTML.
+// A web address (http or https) to link to, or null. The one check for any address a member typed.
+export const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null;
+
+// Addresses that would run code when followed or loaded. Browsers drop spaces and control characters around and
+// inside the scheme ("java\tscript:"), so those go before the test. A picture may still be a data: image.
+const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data']);
+function unsafeUrl(tag, v) {
+  const s = String(v).replace(/[\u0000- \u007f-\u009f]/g, '').toLowerCase();
+  if (tag === 'img' && /^data:image\//.test(s)) return false;
+  return /^(javascript|vbscript|data):/.test(s);
+}
+
+// Build elements safely: text always goes in as text, never as HTML, and a link never runs code.
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
+    if (k.toLowerCase() === 'srcdoc' || (URL_ATTRS.has(k.toLowerCase()) && unsafeUrl(tag.toLowerCase(), v))) continue;   // srcdoc is a whole page: never
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
     else if (k === 'i18n') el.textContent = t(v);
@@ -118,7 +131,7 @@ export function vcard(p) {
   if (p.email) lines.push(`EMAIL;TYPE=HOME:${esc(p.email)}`);
   if (p.work_email) lines.push(`EMAIL;TYPE=WORK:${esc(p.work_email)}`);
   if (p.city) lines.push(`ADR;TYPE=HOME:;;;${esc(p.city)};;;`);
-  if (p.linkedin) lines.push(`URL:${esc(p.linkedin)}`);
+  if (safeUrl(p.linkedin)) lines.push(`URL:${esc(safeUrl(p.linkedin))}`);
   for (const k of CHANNELS) {
     const v = p.channels && p.channels[k];
     if (v) lines.push(`X-SOCIALPROFILE;TYPE=${k}:${esc(channelLink(k, v) || cleanHandle(v))}`);
@@ -141,6 +154,34 @@ export function cardUrl(handle, code, face, tag) {
   u.hash = '';
   return u.toString();
 }
+// A card someone chose to add before they could (signed out, or signed in before saving a profile), kept in this browser
+// until the app can connect them with its code and share tag. Kept while signed out (scan-to-connect): for whoever signs
+// in next, for a day. Kept while signed in with no profile yet: only for that person, for a week, so a slow first-time
+// setup doesn't lose who brought them in. The member's own Sign out drops either kind.
+const PENDING = 'fs_pending_card', DAY = 864e5, AGE_SIGNED_OUT = DAY, AGE_OWN = 7 * DAY;
+const readPending = () => { try { return JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) { return null; } };
+const writePending = p => { try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) {} };
+export function dropPendingCard() { try { localStorage.removeItem(PENDING); } catch (e) {} }
+// For a sign-out the member didn't ask for (the library's SIGNED_OUT event): only a card kept by a signed-in person goes;
+// one kept signed out is the scan flow and stays for whoever signs in next.
+export function dropSignedInPendingCard() { const p = readPending(); if (p && typeof p === 'object' && p.by) dropPendingCard(); }
+export function savePendingCard(handle, code, face, tag, by) {
+  writePending({ h: handle, k: code, f: face || null, t: tag || null, at: Date.now(), by: by || null });
+}
+// The kept card if `uid` (the signed-in member) may use it now; anything else is dropped, silently. Left in place,
+// so a connection blip can try again next time.
+export function pendingCard(uid) {
+  const p = readPending();
+  if (!p || typeof p !== 'object' || !p.k || (p.at != null && typeof p.at !== 'number')) { dropPendingCard(); return null; }
+  if (p.by && p.by !== uid) { dropPendingCard(); return null; }
+  // No time: kept by the card page from before 12 Dec 2026, counted from when the app first sees it (this allowance can
+  // go after 19 Dec 2026). A time in the future: the clock was wrong, so counted from now. Either way stamped, so the
+  // limit runs from here and never resets.
+  if (p.at == null || p.at > Date.now()) { p.at = Date.now(); writePending(p); }
+  if (!(Date.now() - p.at < (p.by ? AGE_OWN : AGE_SIGNED_OUT))) { dropPendingCard(); return null; }
+  return p;
+}
+
 // A random share tag: 10 letters and digits
 export function newTag() {
   const a = 'abcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(10));

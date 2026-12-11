@@ -20,6 +20,10 @@ settings_check.py 390
 settings_check.py 1280
 step2_check.py 390
 step2_check.py 1280
+cardlink_check.py 390
+cardlink_check.py 1280
+noprofile_card_check.py 390
+noprofile_card_check.py 1280
 activity_check.py
 feedback_check.py 390
 feedback_check.py 1280
@@ -37,6 +41,8 @@ bizinbox_check.py 390
 bizinbox_check.py 1280
 dashboard_check.py 390
 dashboard_check.py 1280
+teaminvite_check.py 390
+teaminvite_check.py 1280
 newevent_check.py 390
 newevent_check.py 1280
 bizcontacts_check.py 390
@@ -61,6 +67,7 @@ admintables_check.py 390
 admintables_check.py 1280
 adminflags_check.py 390
 adminflags_check.py 1280
+routes_check.py
 yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
@@ -85,5 +92,8 @@ tim_check.py 390
 tim_check.py 1280
 groupactions_check.py 390
 groupactions_check.py 1280
+stamp_check.py
 words_check.py
 critical_check.py
+baseline_static_check.py
+rollback_suite_check.py

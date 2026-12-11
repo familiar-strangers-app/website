@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261210030746';
-import { t, formatDate } from './i18n.js?v=20261210030746';
-import { track } from './activity.js?v=20261210030746';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261210030746';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261210030746';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261210030746';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261212114145';
+import { t, formatDate } from './i18n.js?v=20261212114145';
+import { track } from './activity.js?v=20261212114145';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261212114145';
+import { promoBlocks, colourOf, onColour } from './wire.js?v=20261212114145';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261212114145';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireEditor(c) { ctx = c; }
@@ -314,7 +314,7 @@ function draw(d, view) {
     countLine.textContent = st.audience === 'open' ? t('wedit.count_open', { count: c.total }) : t('wedit.count_limited', { count: c.total });
   }, 250); };
   // Under each group picked: how many a promo to it would reach, and how many are skipped (tickets 17 and 19;
-  // business_group_reach in directory_no_spam.sql). Said only when someone is skipped, and never why beyond
+  // business_group_reach in 20261209153442_directory_no_spam.sql). Said only when someone is skipped, and never why beyond
   // "stopped emails". Asked once per group while the editor is open; if it can't be had, nothing is said.
   const reachOf = {};
   const reachText = r => !r || !r.skipped || !(r.skipped.stopped || r.skipped.unavailable) ? ''

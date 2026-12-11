@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_5a_senders.sql (needs W1–W4). Run from the repo root:
+# Rolled-back test for 20261206082536_wire_5a_senders.sql (needs W1–W4). Run from the repo root:
 #   python3 tools/rollback_tests/wire5a_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (staging, after applying it).
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_5a_senders.sql').read()
-assert '$mig$' not in mig
+mig = migration('wire_5a_senders')
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; v uuid; a uuid; b uuid; s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid;
   u1 uuid; u5 uuid; cl uuid; tk text; tk5 text; r jsonb; n int; x text;

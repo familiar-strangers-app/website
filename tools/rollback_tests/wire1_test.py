@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-# Builds the rolled-back test for wire_1_inbound.sql: applies the migration inside a DO block, runs the checks,
+# Builds the rolled-back test for 20261206012238_wire_1_inbound.sql: applies the migration inside a DO block, runs the checks,
 # then raises an exception so everything is undone. Prints the SQL to run with execute_sql.
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_1_inbound.sql').read()
-assert '$mig$' not in mig
+mig = migration('wire_1_inbound')
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; v uuid; v2 uuid; tim uuid; tim_email text; r jsonb; n int; s text; img uuid;
 procedure_ok boolean;
 begin
   -- helper
-  select user_id into tim from private.admins limit 1;
+  select a2.user_id into tim from private.admins a2 join public.profiles p on p.id = a2.user_id limit 1;   -- an admin with a profile (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
 
   -- tables locked down

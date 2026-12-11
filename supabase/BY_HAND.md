@@ -1,0 +1,74 @@
+# What a new project needs by hand
+
+The migration files build the database: `supabase/migrations/`, run in the order of their dated names. These are the
+steps no file can do, because they hold a secret, live outside the database, or depend on which project it is.
+Names only here; the values are in Supabase (production's settings) and in Tim's password manager.
+
+## Building a database from the files
+
+1. Make the empty project or branch. (A branch costs money while it runs; that's Tim's call.)
+2. Run every file in `supabase/migrations/` in order, as the database owner: `supabase db push` from a linked
+   checkout, or each file in turn in the SQL editor. The first two are `baseline_signups` (the join-list table)
+   and `baseline` (everything the database had before the files began). The baseline runs only on an empty
+   database: on one that is already built it stops with an error and changes nothing, since running it there would
+   put back older grants and functions that later files changed. Run it as one piece (the CLI, or the whole file
+   pasted into the SQL editor), never statement by statement: only then does that check stop the whole file.
+3. Set the vault secrets below, then deploy the edge functions and set their secrets.
+4. Check the result: run `tools/baseline_compare/catalogue.sql` on the new database, save the output, and run
+   `python3 tools/baseline_compare.py <that file> "<vault>/App/Code review/live-database"`. It should report only
+   pg_net's schema if the platform put it in `extensions`.
+
+`python3 tools/baseline_static_check.py` (part of `check.sh`) checks the same thing without a database (and that the baseline keeps its empty-database check): every name
+production had is made by exactly one file, and every file but the baseline can run twice.
+
+## Vault secrets (Database → Vault), by name
+
+- `project_url`: this project's own address. Read by `private.call_edge()`, which every scheduled job uses to call
+  an edge function. Set on each project separately, never in a migration.
+- `cron_secret`: shared with the edge functions that scheduled jobs call; `public.cron_secret_ok()` checks it.
+- `github_dispatch_token`: production only. A fine-grained GitHub token, Actions read and write on this repo only,
+  used by `private.dispatch_workflow()` to start the live link check and the weekly usage check. Elsewhere it can
+  be left out; `dispatch_workflow` does nothing outside production anyway.
+
+## Edge functions
+
+Deploy each folder in `supabase/functions/` (except `_shared`). Their secrets (Edge Functions → Secrets), by name:
+`RESEND_API_KEY`, `RESEND_RECEIVE_KEY`, `RESEND_WEBHOOK_SECRET`, `RESEND_INBOUND_WEBHOOK_SECRET`,
+`OPS_CHECK_SECRET`, `WIRE_FROM`. `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided
+by Supabase. Resend's webhooks (sending events, and inbound mail for the News wire) need pointing at the new
+project's `resend-webhook` and `wire-inbound` functions.
+
+## Auth settings (Authentication)
+
+- Custom SMTP through Resend, with the rate limit at 100 emails an hour.
+- The sign-in email: paste `supabase/email-invite.html` into the email template production uses it for (compare
+  with production's Email Templates page). The link and the code in one email share a single use.
+- Site URL and redirect URLs: the site's `/app/` address (and the staging or local address on a test project).
+- Multi-factor: TOTP on. Admin screens need a TOTP sign-in within the last 12 hours (`private.is_admin()`).
+- Anything else: copy it from production's Authentication pages.
+
+## The admin account
+
+After the owner's account has signed in once, add its row by hand in the SQL editor:
+`insert into private.admins (user_id, kind) values ('<that account id>', 'super');`
+No file does this, because the id differs on each project. On staging, the seed (`supabase/seed/staging.sql`) adds
+its own admin.
+
+## Production's migration history
+
+Production's history (Database → Migrations, or `list_migrations`) was written as changes were applied, so it
+doesn't match the files one for one. Before using `supabase db push` against production:
+
+1. Read production's list and check the dates in `tools/date_migrations.py` against it. The dates there came from
+   staging (12 Dec 2026); production's differ from `wire_3_reading` on. Put production's in, then run
+   `python3 tools/date_migrations.py` again (it renames with `git mv` and fixes every reference).
+2. Mark the baseline as already applied, since production has everything in it (if this step is skipped, the push
+   stops at the baseline with an error; nothing is changed):
+   `supabase migration repair --status applied 20261201000001`
+   (and `20261201000000` for `baseline_signups`, if production's history has it under another version).
+3. The 36 entries with no file (`app_phase1_core` through `admin_backoffice_swap`, listed in the vault's
+   `live-database/drift.md`) are what the baseline now holds. Mark each one reverted so the CLI stops looking for
+   its file: `supabase migration repair --status reverted <version>`. Production's database is not changed by
+   either repair; only the history table is.
+
+From now on, no migration is applied without its file in the same pull request (Tim, 11 Dec 2026).

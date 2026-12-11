@@ -1,22 +1,24 @@
--- Checks for wire_weekly_switch.sql: off by default, off means nothing weekly happens, super admin only, on starts next Monday.
+-- Checks for 20261207032415_wire_weekly_switch.sql: off by default, off means nothing weekly happens, super admin only, on starts next Monday.
 -- declare: sup uuid; sa uuid; mem uuid; c_sup text; c_sa text; c_mem text; cur date; nxt date; sun timestamptz; j jsonb; n int; n2 int; nc int;
   cur := private.wire_cover_week(now()); nxt := cur + 7;
   sun := private.wire_akl(nxt - 1) + interval '19 hours';   -- Sunday 7 pm before next Monday: Sunday's reminder is due
   select user_id into sup from private.admins where kind = 'super' order by user_id limit 1;
   select p.id into mem from public.profiles p where not p.backoffice and p.deleting_at is null
     and not exists (select 1 from private.admins a where a.user_id = p.id) limit 1;
-  if sup is null or mem is null then problems := problems || 'no super admin or member to test with'; end if;
+  if sup is null or mem is null then problems := problems || 'no super admin or member to test with'::text; end if;
   c_sup := json_build_object('sub', sup, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   c_mem := json_build_object('sub', mem, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
 
-  -- 1. Off once applied, and Admin sees it
+  -- 1. Off, and Admin sees it. The migration leaves it off; a re-run can't count on the live setting (Tim may have
+  --    turned it on), so the block sets it off itself first (rolled back with everything else).
+  update public.wire_settings set weekly_on = false, weekly_from = null where id;
   if not (select weekly_on from public.wire_settings where id) and (select weekly_from from public.wire_settings where id) is null then ok := ok + 1;
-  else problems := problems || 'weekly issue not off after applying'; end if;
+  else problems := problems || 'weekly issue not off after applying'::text; end if;
   perform set_config('request.jwt.claims', c_sup, true); set local role authenticated;
   j := public.admin_wire_counts();
   if j -> 'weekly' ->> 'on' = 'false' and (public.admin_wire_cover() -> 'weekly' ->> 'on') = 'false' then ok := ok + 1; else problems := problems || ('counts or cover page: ' || coalesce(j ->> 'weekly', 'null')); end if;
   -- picking a cover by hand is refused while off
-  begin perform public.admin_wire_cover_set(nxt, gen_random_uuid(), null); problems := problems || 'cover picked while off';
+  begin perform public.admin_wire_cover_set(nxt, gen_random_uuid(), null); problems := problems || 'cover picked while off'::text;
   exception when others then if sqlerrm like '%weekly%' then ok := ok + 1; else problems := problems || ('cover set while off: ' || sqlerrm); end if; end;
   reset role;
 
@@ -26,13 +28,13 @@
   j := private.wire_cover_tick(private.wire_akl(cur) + interval '1 hour');
   select count(*) into n2 from public.wire_cover_reminders;
   if n2 = n and (select count(*) from public.wire_covers) = nc and (j ->> 'weekly') = 'false' then ok := ok + 1;
-  else problems := problems || 'job picked or reminded while off'; end if;
+  else problems := problems || 'job picked or reminded while off'::text; end if;
   -- Everything shows no cover
   perform set_config('request.jwt.claims', c_mem, true); set local role authenticated;
-  if public.wire_cover_now() is null then ok := ok + 1; else problems := problems || 'cover shown while off'; end if;
+  if public.wire_cover_now() is null then ok := ok + 1; else problems := problems || 'cover shown while off'::text; end if;
 
   -- 3. Only a super admin can switch it: a member and a staff admin are refused
-  begin perform public.admin_wire_set_weekly(true); problems := problems || 'member switched the weekly issue';
+  begin perform public.admin_wire_set_weekly(true); problems := problems || 'member switched the weekly issue'::text;
   exception when others then ok := ok + 1; end;
   reset role;
   sa := gen_random_uuid();
@@ -43,12 +45,12 @@
   insert into private.admins (user_id, kind) values (sa, 'staff');
   c_sa := json_build_object('sub', sa, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   perform set_config('request.jwt.claims', c_sa, true); set local role authenticated;
-  begin perform public.admin_wire_set_weekly(true); problems := problems || 'staff admin switched the weekly issue';
+  begin perform public.admin_wire_set_weekly(true); problems := problems || 'staff admin switched the weekly issue'::text;
   exception when others then ok := ok + 1; end;
   reset role;
   if not has_function_privilege('anon', 'public.admin_wire_set_weekly(boolean)', 'execute')
      and not has_function_privilege('authenticated', 'private.wire_weekly_active(date)', 'execute') then ok := ok + 1;
-  else problems := problems || 'switch open to strangers, or helper open to members'; end if;
+  else problems := problems || 'switch open to strangers, or helper open to members'::text; end if;
 
   -- 4. The super admin turns it on: from next Monday, who and when kept, logged
   perform set_config('request.jwt.claims', c_sup, true); set local role authenticated;
@@ -58,12 +60,12 @@
      and (select weekly_by from public.wire_settings where id) = sup and (select weekly_at from public.wire_settings where id) > now() - interval '1 minute' then ok := ok + 1;
   else problems := problems || ('turning on: ' || j::text); end if;
   if exists (select 1 from public.wire_audit where action = 'weekly_on' and actor = sup and at > now() - interval '1 minute') then ok := ok + 1;
-  else problems := problems || 'turning on not logged'; end if;
+  else problems := problems || 'turning on not logged'::text; end if;
   -- no back-fill: this week stays off, next week is on
-  if not private.wire_weekly_active(cur) and private.wire_weekly_active(nxt) then ok := ok + 1; else problems := problems || 'wrong weeks covered'; end if;
+  if not private.wire_weekly_active(cur) and private.wire_weekly_active(nxt) then ok := ok + 1; else problems := problems || 'wrong weeks covered'::text; end if;
   select count(*) into nc from public.wire_covers where week = cur;
   j := private.wire_cover_tick(private.wire_akl(cur) + interval '1 hour');
-  if (select count(*) from public.wire_covers where week = cur) = nc then ok := ok + 1; else problems := problems || 'this week back-filled'; end if;
+  if (select count(*) from public.wire_covers where week = cur) = nc then ok := ok + 1; else problems := problems || 'this week back-filled'::text; end if;
   -- Sunday 7 pm: the reminder for next Monday goes to the admins
   delete from public.wire_covers where week = nxt;
   j := private.wire_cover_tick(sun);
@@ -80,5 +82,5 @@
   j := public.wire_cover_reminders_due(50);
   if not exists (select 1 from jsonb_array_elements(j) e where (e ->> 'week')::date = nxt)
      and not exists (select 1 from public.wire_cover_reminders where week = nxt and email_sent_at is null) then ok := ok + 1;
-  else problems := problems || 'reminder email still sent after turning off'; end if;
+  else problems := problems || 'reminder email still sent after turning off'::text; end if;
   perform set_config('request.jwt.claims', null, true);

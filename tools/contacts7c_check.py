@@ -11,6 +11,11 @@ from playwright.sync_api import sync_playwright
 import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
+# the shared event has a fixed date; "Invite to an event" only offers events still to come, so move it ahead of today
+import datetime
+_soon = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=30)
+for _e in [ev] + [e for e in base.get('tables', {}).get('events', []) if e.get('id') == ev['id']]:
+    _e['starts_at'] = _soon.strftime('%Y-%m-%dT09:00:00Z'); _e['ends_at'] = _soon.strftime('%Y-%m-%dT13:00:00Z')
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE = W <= 700
 stub = open('tools/stub-supabase.js').read()
@@ -201,6 +206,34 @@ with sync_playwright() as p:
     errs.extend(pe); ctx.close()
     ctx, pg, pe = open_page(b, mock(), '#/m/sam')
     check('a connected member: no Save button, no Follows you', pg.locator('main button.savecontact').count() == 0 and 'Follows you' not in pg.locator('main').inner_text())
+    errs.extend(pe); ctx.close()
+
+    # 5. Deleting a contact who is a guest of an event (ticket 04): refused, the events named, the contact kept
+    OLD = {'id': U(61), 'host_id': 'u1', 'title': 'Spring fair', 'starts_at': '2026-09-01T09:00:00Z', 'timezone': 'UTC', 'translations': {}}
+    PIA = {'id': U(42), 'owner': 'u1', 'name': 'Pia Lund', 'created_at': '2026-11-02T00:00:00Z'}
+    def guest_mock(events):
+        m = mock(); m['tables']['events'].append(copy.deepcopy(OLD)); m['tables']['offline_contacts'].append(copy.deepcopy(PIA))
+        m['tables']['guest_invites'] = [{'event_id': e, 'offline_id': OLGA['id'], 'rsvp': 'going'} for e in events]
+        return m
+    deletes = lambda pg: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'offline_contacts' and w['op'] == 'delete']
+    ctx, pg, pe = open_page(b, guest_mock([ev['id'], OLD['id']]), '#/person/' + OLGA['id'])
+    pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
+    note = pg.locator('main p.guestlist')
+    txt = note.inner_text() if note.count() else ''
+    check('a guest: the delete is asked for, then refused', len(deletes(pg)) == 1 and pg.evaluate('location.hash') == '#/person/' + OLGA['id'], pg.evaluate('location.hash'))
+    check('a guest: both events named, newest first', txt == "Olga Petrova is on the guest lists for Thursday club and Spring fair, so they can't be deleted for now. That keeps their invites and their answers with the events. You can still change their details.", txt)
+    check('a guest: the message is on screen and stays', note.is_visible() and pg.locator('p.flash.bad').count() == 0)
+    check('a guest: no sideways scrolling', nowide(pg))
+    pg.screenshot(path=f'/tmp/k/contactguest_{W}.png', full_page=True)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe = open_page(b, guest_mock([OLD['id']]), '#/person/' + OLGA['id'])
+    pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
+    txt = pg.locator('main p.guestlist').inner_text() if pg.locator('main p.guestlist').count() else ''
+    check('a guest of one event: named on its own', txt.startswith('Olga Petrova is on the guest list for Spring fair, so they can'), txt)
+    errs.extend(pe); ctx.close()
+    ctx, pg, pe = open_page(b, guest_mock([ev['id'], OLD['id']]), '#/person/' + PIA['id'])
+    pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
+    check('a contact who is nobody\'s guest deletes as before', len(deletes(pg)) == 1 and pg.evaluate('location.hash').startswith('#/contacts') and pg.locator('p.guestlist').count() == 0, pg.evaluate('location.hash'))
     errs.extend(pe); ctx.close()
     b.close()
 print('errors:', errs)

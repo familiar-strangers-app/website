@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
-mig = open('supabase/migrations/wire_2_promos.sql').read()
-assert '$mig$' not in mig
+# Rolled-back test for 20261206021304_wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
+from migfile import migration  # finds the file with or without a date in front
+mig = migration('wire_2_promos')
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; grp uuid; r jsonb; n int; e text;
   i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid; p1 uuid; p2 uuid; code text;
   checks_pass jsonb := '{"result":"pass","dmarc":"pass"}'; parsed jsonb := '{"title":"Night Bus","summary":"Out Friday","blocks":[{"type":"text","runs":[{"text":"hi"}]}],"links":[],"look":{"colors":["#ff3366"]},"warnings":[]}';
 begin
   execute $mig$ MIGRATION $mig$;
-  select user_id into tim from private.admins limit 1;
+  select a2.user_id into tim from private.admins a2 join public.business_members m on m.profile_id = a2.user_id and m.role = 'admin' limit 1;   -- an admin who runs a business (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
   select business_id into biz from public.business_members where profile_id = tim and role = 'admin' limit 1;
   insert into public.groups (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into grp;

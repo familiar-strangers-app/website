@@ -1,4 +1,4 @@
--- Checks for groups_all_kinds.sql: groups take connected, saved, waiting and not-on-the-app people (only your own
+-- Checks for 20261207071640_groups_all_kinds.sql: groups take connected, saved, waiting and not-on-the-app people (only your own
 -- contacts, only in your own groups), the Groups list and Contacts show them, invites reach people not on the app as
 -- guest invites (no repeats, never someone else's contact), the emails function hands them out once per address, the
 -- stop links (one sender, and everything), Resend events, the guest's RSVP and address, the host's list (name, never the
@@ -90,9 +90,11 @@
   if (j ->> 'total')::int = 5 and (select r -> 'groups' -> 0 ->> 'name' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = o1::text) = 'Zz7g crew'
   then ok := ok + 1; else problems := problems || ('contacts group filter ' || (j ->> 'total')); end if;
 
-  -- inviting the group: three members in the app, Olga by email; Pia has no email
+  -- inviting the group: Bea (connected) in the app, Olga by email; Pia has no email. Since directory_no_spam an invite
+  -- skips someone with no real link (private.invite_check: 'not_linked'), so Cal (only saved) and Dee (her request is
+  -- still waiting) aren't invited: 1 member + 1 guest = 2, one event_invites row.
   n := public.invite_to_event(ev, g1, null, 'Come along');
-  if n = 4 and (select count(*) from public.event_invites where event_id = ev) = 3 then ok := ok + 1; else problems := problems || ('invite the group: ' || n); end if;
+  if n = 2 and (select count(*) from public.event_invites where event_id = ev) = 1 then ok := ok + 1; else problems := problems || ('invite the group: ' || n); end if;
   reset role;
   select * into sg from public.guest_invites where event_id = ev;
   if sg.offline_id = o1 and sg.invited_by = a and sg.group_id = g1 and sg.message = 'Come along' and sg.business_id is null
@@ -119,12 +121,14 @@
     problems := problems || 'a member read guest_invites'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
 
-  -- the host's list: Olga by name, as a guest, never her email
+  -- the host's list: Olga by name, as a guest, never her email. Bea plus the two Olga guest invites (o1 from the group,
+  -- o3 one by one) = 3, 2 of them guests (Cal and Dee weren't invited; see above).
   j := public.event_invite_people(ev);
-  if jsonb_array_length(j) = 5 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 2
+  if jsonb_array_length(j) = 3 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 2
      and position('example.test' in lower(j::text)) = 0
   then ok := ok + 1; else problems := problems || ('host list ' || left(j::text, 300)); end if;
-  if (public.event_invite_stats(ev) ->> 'invited')::int = 5 then ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
+  -- invited: 1 member invite + 2 guest invites
+  if (public.event_invite_stats(ev) ->> 'invited')::int = 3 then ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
 
   -- the emails function: one email to Olga's address for this event, with both stop links
   reset role;
@@ -195,7 +199,10 @@
   if (public.email_stop(gen_random_uuid()) ->> 'ok')::boolean = false then ok := ok + 1; else problems := problems || 'a made-up stop link worked'::text; end if;
 
   -- a board takes members only: a group with a contact in it doesn't break the invite
-  if pg_get_functiondef('public.board_invite(uuid, uuid[], uuid, boolean)'::regprocedure) like '%gm.profile_id is not null%' then ok := ok + 1;
+  --  (since directory_no_spam, board_invite hands over to board_invite_people, which reads the group)
+  if pg_get_functiondef('public.board_invite(uuid, uuid[], uuid, boolean)'::regprocedure)
+     || coalesce((select pg_get_functiondef(p.oid) from pg_proc p where p.oid = to_regprocedure('public.board_invite_people(uuid, uuid[], uuid, boolean)')), '')
+     like '%gm.profile_id is not null%' then ok := ok + 1;
   else problems := problems || 'board_invite still reads contacts'::text; end if;
   -- deleting your contact takes them out of your groups and invites
   delete from public.offline_contacts where id = o2;

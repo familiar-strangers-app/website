@@ -120,7 +120,7 @@
 -- ---------------------------------------------------------------------------------------------------------------------
 
 -- 1. Tables
-create table public.business_contacts (
+create table if not exists public.business_contacts (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
   member_id uuid references public.profiles(id) on delete cascade,
@@ -140,20 +140,20 @@ create table public.business_contacts (
   check (how <> 'guest' or email is null),
   check ((removed_at is null) or (removed_at >= added_at))
 );
-create unique index business_contacts_live_member on public.business_contacts (business_id, member_id)
+create unique index if not exists business_contacts_live_member on public.business_contacts (business_id, member_id)
   where member_id is not null and removed_at is null;
-create unique index business_contacts_live_offline on public.business_contacts (business_id, offline_id)
+create unique index if not exists business_contacts_live_offline on public.business_contacts (business_id, offline_id)
   where offline_id is not null and removed_at is null;
-create unique index business_contacts_live_email on public.business_contacts (business_id, lower(email))
+create unique index if not exists business_contacts_live_email on public.business_contacts (business_id, lower(email))
   where member_id is null and email is not null and removed_at is null;
-create index business_contacts_business_idx on public.business_contacts (business_id);
-create index business_contacts_member_idx on public.business_contacts (member_id) where member_id is not null;
-create index business_contacts_offline_idx on public.business_contacts (offline_id) where offline_id is not null;
-create index business_contacts_added_by_idx on public.business_contacts (added_by);
-create index business_contacts_removed_by_idx on public.business_contacts (removed_by) where removed_by is not null;
-create index business_contacts_via_group_idx on public.business_contacts (via_group) where via_group is not null;
+create index if not exists business_contacts_business_idx on public.business_contacts (business_id);
+create index if not exists business_contacts_member_idx on public.business_contacts (member_id) where member_id is not null;
+create index if not exists business_contacts_offline_idx on public.business_contacts (offline_id) where offline_id is not null;
+create index if not exists business_contacts_added_by_idx on public.business_contacts (added_by);
+create index if not exists business_contacts_removed_by_idx on public.business_contacts (removed_by) where removed_by is not null;
+create index if not exists business_contacts_via_group_idx on public.business_contacts (via_group) where via_group is not null;
 
-create table public.business_notes (
+create table if not exists public.business_notes (
   id uuid primary key default gen_random_uuid(),
   business_id uuid not null references public.businesses(id) on delete cascade,
   member_id uuid references public.profiles(id) on delete cascade,
@@ -164,10 +164,10 @@ create table public.business_notes (
   created_at timestamptz not null default now(),
   check (num_nonnulls(member_id, contact_id) = 1)
 );
-create index business_notes_business_member_idx on public.business_notes (business_id, member_id);
-create index business_notes_member_idx on public.business_notes (member_id) where member_id is not null;
-create index business_notes_contact_idx on public.business_notes (contact_id) where contact_id is not null;
-create index business_notes_author_idx on public.business_notes (author);
+create index if not exists business_notes_business_member_idx on public.business_notes (business_id, member_id);
+create index if not exists business_notes_member_idx on public.business_notes (member_id) where member_id is not null;
+create index if not exists business_notes_contact_idx on public.business_notes (contact_id) where contact_id is not null;
+create index if not exists business_notes_author_idx on public.business_notes (author);
 
 alter table public.business_contacts enable row level security;
 alter table public.business_notes enable row level security;

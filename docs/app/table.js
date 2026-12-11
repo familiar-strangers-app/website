@@ -8,8 +8,8 @@
 //   * clicking a row opens a side panel (desktop) or a full-screen sheet (phone); on a phone rows stack with their buttons.
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // and returns { counts, total, rows }. Everything is drawn with h(), so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20261210030746';
-import { t } from './i18n.js?v=20261210030746';
+import { h, icon } from './lib.js?v=20261212114145';
+import { t } from './i18n.js?v=20261212114145';
 
 const memory = {};    // per table id: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';

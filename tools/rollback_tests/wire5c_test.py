@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-# Rolled-back test for wire_5c_cover_tastemakers.sql (needs W5b). Run from the repo root:
+# Rolled-back test for 20261207005203_wire_5c_cover_tastemakers.sql (needs W5b). Run from the repo root:
 #   python3 tools/rollback_tests/wire5c_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (after applying it).
 # The timed parts (reminders, the automatic pick) run on a week ten weeks ahead, so no real week is touched.
+from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = open('supabase/migrations/wire_5c_cover_tastemakers.sql').read()
-assert '$mig$' not in mig
+mig = migration('wire_5c_cover_tastemakers')
+if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; other uuid; a uuid; s1 uuid; cur date; f date; nadm int;
   p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; j jsonb; n int; e text;
@@ -15,6 +16,8 @@ begin
   select p.id into other from public.profiles p where not exists (select 1 from private.admins x where x.user_id = p.id) and p.deleting_at is null limit 1;
   select count(*) into nadm from private.admins a2 join public.profiles p on p.id = a2.user_id where p.deleting_at is null;
   cur := private.wire_cover_week(now()); f := cur + 70;
+  -- the weekly issue has had an off switch since wire_weekly_switch (off by default): on for this test, rolled back
+  update public.wire_settings set weekly_on = true, weekly_from = cur - 7 where id;
 
   -- grants
   if has_function_privilege('authenticated', 'public.admin_wire_cover(text, text)', 'execute') and not has_function_privilege('anon', 'public.admin_wire_cover(text, text)', 'execute')
@@ -45,11 +48,11 @@ begin
 
   -- Saturday 9 am: nothing yet. 10:05: one reminder per admin, in Updates too. Again: no doubles.
   j := private.wire_cover_tick(private.wire_akl(f - 2) + interval '9 hours');
-  if (j->>'reminded')::int = 0 and not exists (select 1 from public.wire_cover_reminders where week = f) then ok := ok + 1; else bad := bad || ('saturday 9am: ' || j)::text; end if;
+  if (j->>'reminded')::int = 0 and not exists (select 1 from public.wire_cover_reminders where week = f) then ok := ok + 1; else bad := bad || ('saturday 9am: ' || j::text); end if;
   j := private.wire_cover_tick(private.wire_akl(f - 2) + interval '10 hours 5 minutes');
   select count(*) into n from public.wire_cover_reminders where week = f and kind = 'saturday';
   if n = nadm and (j->>'reminded')::int = nadm and exists (select 1 from public.notifications where profile_id = tim and kind = 'wire_cover_due' and created_at = private.wire_akl(f - 2) + interval '10 hours 5 minutes')
-  then ok := ok + 1; else bad := bad || ('saturday 10am: ' || j)::text; end if;
+  then ok := ok + 1; else bad := bad || ('saturday 10am: ' || j::text); end if;
   j := private.wire_cover_tick(private.wire_akl(f - 2) + interval '10 hours 20 minutes');
   select count(*) into n from public.wire_cover_reminders where week = f;
   if n = nadm and (j->>'reminded')::int = 0 then ok := ok + 1; else bad := bad || 'saturday twice'::text; end if;
@@ -61,7 +64,7 @@ begin
   j := private.wire_cover_tick(private.wire_akl(f) + interval '5 minutes');
   if exists (select 1 from public.wire_covers where week = f and promo_id = p1 and automatic and picked_by is null)
      and exists (select 1 from public.wire_audit where action = 'cover_auto' and target_id = p1) and (j->>'auto')::boolean
-  then ok := ok + 1; else bad := bad || ('monday auto: ' || j)::text; end if;
+  then ok := ok + 1; else bad := bad || ('monday auto: ' || j::text); end if;
   -- a picked week gets no reminders: week f+7 picked before Saturday
   insert into public.wire_covers (week, promo_id, automatic) values (f + 7, p2, false);
   j := private.wire_cover_tick(private.wire_akl(f + 5) + interval '11 hours');
@@ -93,7 +96,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   j := public.admin_wire_cover_set(cur + 7, p6, '  Good timing for summer briefs.  ');
-  if (j->'promo'->>'id')::uuid = p6 and j->>'line' = 'Good timing for summer briefs.' and not (j->>'automatic')::boolean and j->>'picked_by' is not null then ok := ok + 1; else bad := bad || ('set: ' || j)::text; end if;
+  if (j->'promo'->>'id')::uuid = p6 and j->>'line' = 'Good timing for summer briefs.' and not (j->>'automatic')::boolean and j->>'picked_by' is not null then ok := ok + 1; else bad := bad || ('set: ' || j::text); end if;
   begin perform public.admin_wire_cover_set(f, p6, null); bad := bad || 'set a far week'::text; exception when others then if sqlerrm = 'bad week' then ok := ok + 1; else bad := bad || sqlerrm; end if; end;
   begin perform public.admin_wire_cover_set(cur + 7, p3, null); bad := bad || 'set a limited promo'::text; exception when others then if sqlerrm = 'bad promo' then ok := ok + 1; else bad := bad || sqlerrm; end if; end;
   begin perform public.admin_wire_cover_set(cur + 7, p6, repeat('x', 201)); bad := bad || 'long line'::text; exception when others then if sqlerrm = 'bad line' then ok := ok + 1; else bad := bad || sqlerrm; end if; end;

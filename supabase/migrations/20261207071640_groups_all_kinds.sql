@@ -23,14 +23,15 @@
 -- 1. group_members: members or your own contacts
 alter table public.group_members drop constraint group_members_pkey;
 alter table public.group_members alter column profile_id drop not null;
-alter table public.group_members add column id bigint generated always as identity;
+alter table public.group_members add column if not exists id bigint generated always as identity;
 alter table public.group_members add constraint group_members_pkey primary key (id);
-alter table public.group_members add column offline_id uuid references public.offline_contacts(id) on delete cascade;
+alter table public.group_members add column if not exists offline_id uuid references public.offline_contacts(id) on delete cascade;
+alter table public.group_members drop constraint if exists group_members_one_kind;
 alter table public.group_members add constraint group_members_one_kind check (num_nonnulls(profile_id, offline_id) = 1);
-create unique index group_members_member_key on public.group_members (group_id, profile_id) where profile_id is not null;
-create unique index group_members_offline_key on public.group_members (group_id, offline_id) where offline_id is not null;
-create index group_members_group_idx on public.group_members (group_id);
-create index group_members_offline_idx on public.group_members (offline_id) where offline_id is not null;
+create unique index if not exists group_members_member_key on public.group_members (group_id, profile_id) where profile_id is not null;
+create unique index if not exists group_members_offline_key on public.group_members (group_id, offline_id) where offline_id is not null;
+create index if not exists group_members_group_idx on public.group_members (group_id);
+create index if not exists group_members_offline_idx on public.group_members (offline_id) where offline_id is not null;
 grant select (id, offline_id) on public.group_members to authenticated;
 
 create or replace function private.group_members_offline_check() returns trigger language plpgsql security definer set search_path to '' as $$
@@ -43,6 +44,7 @@ begin
   return new;
 end $$;
 revoke all on function private.group_members_offline_check() from public, anon, authenticated;
+drop trigger if exists group_members_offline_check on public.group_members;
 create trigger group_members_offline_check before insert or update on public.group_members
   for each row execute function private.group_members_offline_check();
 
@@ -223,7 +225,7 @@ begin
 end $function$;
 
 -- 4. Invites to people not on the app
-create table public.guest_invites (
+create table if not exists public.guest_invites (
   id uuid primary key default gen_random_uuid(),
   event_id uuid not null references public.events(id) on delete cascade,
   offline_id uuid not null references public.offline_contacts(id) on delete cascade,
@@ -245,14 +247,14 @@ create table public.guest_invites (
   rsvp_at timestamptz,
   unique (event_id, offline_id)
 );
-create index guest_invites_offline_idx on public.guest_invites (offline_id);
-create index guest_invites_invited_by_idx on public.guest_invites (invited_by, created_at);
-create index guest_invites_business_idx on public.guest_invites (business_id) where business_id is not null;
-create index guest_invites_group_idx on public.guest_invites (group_id) where group_id is not null;
+create index if not exists guest_invites_offline_idx on public.guest_invites (offline_id);
+create index if not exists guest_invites_invited_by_idx on public.guest_invites (invited_by, created_at);
+create index if not exists guest_invites_business_idx on public.guest_invites (business_id) where business_id is not null;
+create index if not exists guest_invites_group_idx on public.guest_invites (group_id) where group_id is not null;
 alter table public.guest_invites enable row level security;
 
 -- The stop links in their emails: one per address and sender, plus one per address for "all"
-create table public.guest_email_links (
+create table if not exists public.guest_email_links (
   token uuid primary key default gen_random_uuid(),
   email text not null check (email = lower(email)),
   sender_kind text not null check (sender_kind in ('person', 'business', 'all')),
@@ -261,10 +263,10 @@ create table public.guest_email_links (
   used_at timestamptz,
   check ((sender_kind = 'all') = (sender_id is null))
 );
-create unique index guest_email_links_key on public.guest_email_links (email, sender_kind, coalesce(sender_id, '00000000-0000-0000-0000-000000000000'::uuid));
+create unique index if not exists guest_email_links_key on public.guest_email_links (email, sender_kind, coalesce(sender_id, '00000000-0000-0000-0000-000000000000'::uuid));
 alter table public.guest_email_links enable row level security;
 
-create table public.guest_email_stops (
+create table if not exists public.guest_email_stops (
   email text not null check (email = lower(email)),
   sender_kind text not null check (sender_kind in ('person', 'business')),
   sender_id uuid not null,
@@ -549,9 +551,9 @@ create or replace function public.event_invite_stats(p_event uuid)
 $function$;
 
 -- 5. Who brought them in, if they join from the invite
-alter table public.signups add column src_invite uuid;
-alter table public.signups add column guest_invite_id uuid references public.guest_invites(id) on delete set null;
-create index signups_guest_invite_idx on public.signups (guest_invite_id) where guest_invite_id is not null;
+alter table public.signups add column if not exists src_invite uuid;
+alter table public.signups add column if not exists guest_invite_id uuid references public.guest_invites(id) on delete set null;
+create index if not exists signups_guest_invite_idx on public.signups (guest_invite_id) where guest_invite_id is not null;
 grant insert (src_invite) on public.signups to anon;
 alter table public.signups drop constraint signups_came_via_check;
 alter table public.signups add constraint signups_came_via_check

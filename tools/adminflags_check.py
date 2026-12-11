@@ -1,4 +1,4 @@
-# Ticket 20: Admin → Directory requests, #/admin/flags (admin_request_flags in directory_no_spam.sql). Uses ui_check's mock.
+# Ticket 20: Admin → Directory requests, #/admin/flags (admin_request_flags in 20261209153442_directory_no_spam.sql). Uses ui_check's mock.
 #  - Admin lists flagged members with the numbers behind each flag (days at the limit, sent in 7 days, the last
 #    requests: settled, ignored, declined, accepted), and the rules from the answer in a line above
 #  - counts only: a message never shows, even if one came back by mistake
