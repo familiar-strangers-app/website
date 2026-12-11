@@ -4041,8 +4041,26 @@ async function businessDashboardView(b, role, team, evs) {
   page(h('section', { class: 'card pinned wide' },
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path, b.name, 'lg'),
         h('div', {}, h('h1', { text: b.name }), h('p', { class: 'hint', text: t(admin ? 'biz.linked_admin' : 'biz.linked_team') + ' · ' + t('dash.only_team') }))),
-      h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })))),
+      h('div', { class: 'actions' }, h('a', { class: 'btn small ghost withicon', href: at }, icon('profile', 16), h('span', { i18n: 'dash.see_public' })),
+        h('button', { type: 'button', class: 'btn small ghost teamleave', i18n: 'team.leave', onclick: e => leaveTeam(b, e.currentTarget) }))),
     h('div', { class: 'dash' }, bizSections(Object.assign({}, b, { role })).map(s => tiles[s.key](s)))));
+}
+
+// Ticket 12: take yourself off a business's team (team_leave), after a confirm. Its last admin is told to make someone
+// else admin first; the dialog stays open with that line.
+async function leaveTeam(b, from) {
+  const left = await appDialog({ title: t('team.leave_q', { business: b.name }), body: h('p', { text: t('team.leave_body', { business: b.name }) }),
+    ok: t('team.leave'), danger: true, cls: 'leaveteam', returnTo: () => from,
+    submit: async () => {
+      const { data, error } = await sb.rpc('team_leave', { p_business: b.id });
+      if (error) { console.error(error); return 'common.error'; }
+      const st = (data || {}).status;
+      if (st === 'last_admin') return 'team.leave_last_admin';
+      return true; } });
+  if (!left) return;
+  track('team_left'); myBizAt = 0; myBiz = undefined;
+  flash(t('team.left', { business: b.name }), 'ok');
+  location.hash = '#/b/' + b.handle;
 }
 
 // Business contacts (ticket 12), #/b/<handle>/contacts: everyone the business has a link to (followers, guests at its
@@ -4320,22 +4338,48 @@ function businessTeamView(b, team, people, offices, handle) {
           const ok = await appDialog({ title: t('biz.remove_q', { name: fullName(p) }), body: h('p', { text: t('biz.remove_body', { name: fullName(p), business: b.name }) }),
             ok: t('common.remove'), danger: true, cls: 'removeteam',
             submit: async () => {
-              const { error } = await sb.from('business_members').delete().eq('business_id', b.id).eq('profile_id', m.profile_id);
+              const { error } = await sb.rpc('team_remove', { p_business: b.id, p_profile: m.profile_id });   // ticket 12: never a direct delete
               if (error) { console.error(error); return 'common.error'; }
               return true; } });
           if (ok) again(); } })] : null);
   }));
+  // Ticket 12: nobody goes on the team without saying yes. The admin invites with a proposed role; the member answers in
+  // Updates. Invites still waiting are listed with Withdraw invite.
   const th = h('input', { placeholder: '@handle', maxlength: 31 }), tt = h('input', { maxlength: 120, placeholder: t('biz.title') });
-  let adding = false;   // one Add at a time
-  const teamAdd = panel(h('form', { onsubmit: async e => {
+  let adding = false;   // one invite at a time
+  const said = { invited: ['team.invite_sent', 'ok'], waiting: ['team.invite_already', 'bad'], on_team: ['team.invite_on_team', 'bad'],
+    daily_limit: ['team.invite_daily_limit', 'bad'], unavailable: ['team.invite_unavailable', 'bad'] };
+  const teamAdd = panel(h('form', { class: 'teaminvite', onsubmit: async e => {
     e.preventDefault(); if (adding) return;
     const btn = e.target.querySelector('button.btn'); adding = true; btn.disabled = true;
     const done = () => { adding = false; btn.disabled = false; };
     const p = await profileByHandle(th.value); if (!p) { done(); return flash(t('contacts.no_match'), 'bad'); }
-    const { error } = await sb.from('business_members').insert({ business_id: b.id, profile_id: p.id, title: tt.value.trim() || null, role: 'team' });
-    if (error && error.code !== '23505') { done(); return fail(error); }
-    again();   // the screen is drawn again, so the form stays shut until then
-  } }, h('div', { class: 'row' }, field('biz.add_person', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'common.add' })));
+    const { data, error } = await sb.rpc('team_invite', { p_business: b.id, p_profile: p.id, p_title: tt.value.trim() || null });
+    if (error) { done(); return fail(error); }
+    const [key, tone] = said[(data || {}).status] || said.unavailable;
+    flash(t(key, { name: fullName(p) }), tone);
+    if ((data || {}).status === 'invited') return again();   // the screen is drawn again, so the form stays shut until then
+    done();
+  } }, h('div', { class: 'row' }, field('team.invite_who', th), field('biz.title', tt)), h('button', { class: 'btn small', i18n: 'team.invite_send' })));
+  // Invites still waiting; a failed read says so with Try again, never an empty list
+  const waitingList = h('ul', { class: 'plain teamwaiting' }), waitingBox = h('div', {}, waitingList);
+  const loadWaiting = async () => {
+    let r = await sb.rpc('team_invites_waiting', { p_business: b.id });
+    if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('team_invites_waiting', { p_business: b.id }); }
+    if (r.error) {
+      console.error(r.error);
+      return waitingBox.replaceChildren(h('div', { class: 'groupsfailed teamwaitingfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.waiting_failed' }),
+        h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { waitingBox.replaceChildren(waitingList); loadWaiting(); } })));
+    }
+    waitingList.replaceChildren(...(r.data || []).map(w => h('li', { class: 'person' }, avatar(w),
+      h('span', { text: t('team.waiting', { name: fullName(w) }) }), w.title ? h('span', { class: 'hint', text: w.title }) : null,
+      h('button', { type: 'button', class: 'link teamwithdraw', i18n: 'team.withdraw', onclick: async e => {
+        e.currentTarget.disabled = true;
+        const { error } = await sb.rpc('team_invite_withdraw', { p_invite: w.id });
+        if (error) return fail(error);
+        again(); } }))));
+  };
+  loadWaiting();
   let officeAdd = null;
   if (!b.parent_id) {
     const on = h('input', { required: true, maxlength: 120, value: b.name + ' ' }), oh = h('input', { required: true, maxlength: 31 }), oc = h('input', { maxlength: 120 });
@@ -4349,8 +4393,8 @@ function businessTeamView(b, team, people, offices, handle) {
     } }, field('biz.name', on), h('div', { class: 'row' }, field('profile.handle', oh), field('profile.city', oc)), h('button', { class: 'btn small', i18n: 'biz.add_office' })));
   }
   page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' },
-    h('div', { class: 'headrow' }, h('h1', { i18n: 'dash.team' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_person_short', onclick: toggle(teamAdd) })),
-    teamAdd, teamList,
+    h('div', { class: 'headrow' }, h('h1', { i18n: 'dash.team' }), h('button', { type: 'button', class: 'btn small ghost', i18n: 'team.invite', onclick: toggle(teamAdd) })),
+    teamAdd, teamList, waitingBox,
     offices.length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: offices.length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
         officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
