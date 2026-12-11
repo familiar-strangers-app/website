@@ -58,7 +58,7 @@ def block(parts):
 
 def summary(text):
     seen = {}
-    for m in re.finditer(r'TEST (\S+) ok=(\d+) problems=(.*?)(?=\\n|\n|"|$)', text):
+    for m in re.finditer(r'TEST (\S+) ok=(\d+) problems=(.*?)(?=\\n|\n|$)', text):
         seen[m.group(1)] = (int(m.group(2)), m.group(3).strip())
     names = list(tests())
     failed = {n: v for n, v in seen.items() if v[1] != 'none'}
