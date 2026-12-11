@@ -769,8 +769,16 @@ async function workEmailsEditor() {
     dl, wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
+  const listedAsMember = !!me;
   el.save = async uid => {
     const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
+    // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
+    // again now that it is, and a business that already has a page is linked rather than made twice
+    if (!listedAsMember && want.some(w => w.bizName)) {
+      const { data, error } = await sb.from('businesses').select('id,name,handle').order('name');
+      if (error) throw error;
+      for (const b of data || []) if (!known(b.name)) bizs.push(b);
+    }
     for (const [i, w] of want.entries()) {
       let business_id = null;
       if (w.bizName) {
@@ -4839,8 +4847,9 @@ const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of 
 // last part is left over and ignored. view(p) gets the parts it took as p.name.
 // What a row needs: every row needs a signed-in member with a profile, unless it says
 //   open: true        it also works signed out (help)
-//   signedOut(p)      signed out, it does this instead of asking to sign in when it answers true (a real event link
-//                     goes to the public event page, CLAUDE.md rule 1)
+//   signedOut(p)      signed out, or signed in with no profile yet, it does this instead of asking to sign in (or
+//                     showing the profile form) when it answers true (a real event link goes to the public event
+//                     page, CLAUDE.md rule 1)
 //   admin: true       Admin: on the admin list, with the authenticator code entered in the last 30 minutes
 //   office: true      the office account may open it (it's sent to Admin from anywhere else)
 // Old addresses stay as rows that send you on with location.replace (rule 1: links never fail).
@@ -4974,6 +4983,9 @@ async function render() {
   if (!session && row.signedOut && row.signedOut(hit.p)) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
+    // signed in with no profile yet: an event link opens the public page (which doesn't send them back here), so the
+    // event isn't lost behind the profile form
+    if (row.signedOut && row.signedOut(hit.p)) return;
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();
   }

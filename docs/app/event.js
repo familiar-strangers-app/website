@@ -14,7 +14,7 @@ const validId = UUID.test(id);
 const g = (params.get('g') || '').trim().toLowerCase();
 const validG = validId && UUID.test(g);
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
-let ev = null, loadFailed = false, guest = null, saving = false, saveFailed = false;
+let ev = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
 
 function langPicker() {
   return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
@@ -121,7 +121,7 @@ function show() {
   if (!ev && loadFailed) return msg('evpage.load_failed', true);
   if (!ev) return msg('evpage.removed');
 
-  const short = ev.members_only && !ev.signed_in && !guest; // members-only, seen by a stranger (an invited guest sees it all)
+  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
   const info = { ev, host, house: !!ev.house, url: pageUrl() };
@@ -171,12 +171,15 @@ async function load() {
     }
     applyGuest();
   }
+  // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without
+  // an account). Only members: someone signed in who hasn't saved a profile yet stays on this page, or the app would
+  // show them the profile form and the event would be lost. A database from before 'member' goes by signed_in.
+  if (session && ev && !validG && (ev.member ?? ev.signed_in)) { location.replace('./#/event/' + id); return; }
   show();
 }
 
 (async function () {
   await setLocale(pickLocale());
-  let session = null;
   try { ({ data: { session } } = await sb.auth.getSession()); } catch (e) {}
   // from an invite email: mark the click on that invite (our own tracked link), signed in or not
   const inv = (params.get('i') || '').trim().toLowerCase();
@@ -184,7 +187,5 @@ async function load() {
     try { await sb.rpc('invite_clicked', { p_token: inv }); } catch (e) {}
   }
   if (validG) { try { await sb.rpc('invite_clicked', { p_token: g }); } catch (e) {} }
-  // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without an account)
-  if (session && validId && !validG) { location.replace('./#/event/' + id); return; }
-  await load();
+  await load();   // members are sent into the app from there, once the database says they're a member
 })();
