@@ -21,7 +21,7 @@ const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' })
 const back = (href, key, text) => backLink(href, text || t(key || 'common.back'));
 
 // Loads retry once, so a blip doesn't look like an empty or missing board
-async function rpc(fn, args) {
+export async function rpc(fn, args) {
   let r = await sb.rpc(fn, args);
   if (r.error && !noSuchFn(r.error) && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
   return r;
@@ -678,40 +678,6 @@ export async function notesView() {
       h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
       : h('p', { class: 'typed', i18n: 'notes_page.none' })));
   if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
-}
-
-// ---------- admin: member roles (internal, Tim only) ----------
-export async function adminRolesView() {
-  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
-  const q = h('input', { type: 'search', maxlength: 80, placeholder: t('roles.search_ph'), 'aria-label': t('roles.search') });
-  const list = h('ul', { class: 'plain roleslist' });
-  let seq = 0;
-  const load = async () => {
-    const my = ++seq;
-    const { data, error } = await rpc('admin_member_roles', { q: q.value.trim() || null });
-    if (my !== seq) return;
-    if (error) return ctx.fail(error);
-    list.replaceChildren(...(data || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
-      h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
-        h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
-        h('div', { class: 'chips' }, ROLES.map(r => {
-          const on = (p.member_roles || []).includes(r);
-          return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), i18n: 'roles.' + r, onclick: async e => {
-            e.target.disabled = true;
-            const { error } = await sb.rpc('admin_set_role', { p_profile: p.id, p_role: r, p_on: !on });
-            e.target.disabled = false;
-            if (error) return ctx.fail(error);
-            load(); } });
-        }))))));
-    if (!(data || []).length) list.append(h('li', { class: 'typed', i18n: 'roles.none' }));
-  };
-  let timer = null;
-  q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });
-  ctx.page(back('#/admin', 'nav.admin'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'roles.heading' }),
-    h('p', { class: 'hint', i18n: 'roles.intro' }),
-    h('dl', { class: 'rolekey' }, ROLES.map(r => [h('dt', { i18n: 'roles.' + r }), h('dd', { class: 'hint', i18n: 'roles.' + r + '_about' })])),
-    q, list));
-  load();
 }
 
 // ---------- inviting people to a board you moderate (a group's page, and People) ----------
