@@ -6,7 +6,7 @@ the database's migration history. Safe to run again: a file that already has its
   python3 tools/date_migrations.py --new name=20261212093000 [--new ...]
                                                    date a new file that isn't in VERSIONS below
 
-References are fixed in tools/, supabase/, .github/, docs/app/ (comments) and CLAUDE.md: "<name>.sql" becomes "<version>_<name>.sql".
+References are fixed in tools/, supabase/, .github/, CLAUDE.md and on comment lines in docs/app/: "<name>.sql" becomes "<version>_<name>.sql".
 Rolled-back tests keep their short names (tools/rollback_tests/<name>_checks.sql); build.py finds the migration
 by its short name either way.
 
@@ -122,10 +122,16 @@ def fix_references(moves):
         if not os.path.exists(path):
             continue
         text = open(path, encoding='utf-8').read()
-        new = text
-        for old, want in moves:
-            # "<name>.sql" not already part of a longer name (so a dated name, or <name>_checks.sql, is left alone)
-            new = re.sub(r'(?<![\w.-])' + re.escape(old) + r'(?![\w])', want, new)
+        def fix(t):
+            for old, want in moves:
+                # "<name>.sql" not already part of a longer name (so a dated name, or <name>_checks.sql, is left alone)
+                t = re.sub(r'(?<![\w.-])' + re.escape(old) + r'(?![\w])', want, t)
+            return t
+        if path.startswith('docs' + os.sep):   # the live app: comment lines only, never code
+            new = ''.join(fix(l) if l.lstrip().startswith(('//', '*', '/*', '<!--', '#')) else l
+                          for l in text.splitlines(keepends=True))
+        else:
+            new = fix(text)
         if new != text:
             open(path, 'w', encoding='utf-8').write(new)
             changed.append(path)
@@ -135,6 +141,10 @@ def fix_references(moves):
 def main(argv):
     extra = {}
     args = list(argv)
+    unknown = [a for i, a in enumerate(args) if a.startswith('-') and a not in ('--check', '--new')]
+    if unknown or (args and args[-1] == '--new'):
+        print(__doc__)
+        sys.exit(f'unknown option {unknown[0]}' if unknown else '--new needs <name>=<YYYYMMDDHHMMSS>')
     while '--new' in args:
         i = args.index('--new')
         name, _, version = args[i + 1].partition('=')

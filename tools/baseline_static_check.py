@@ -8,10 +8,14 @@
 What it checks, replaying every file in run order (sqlscan.py reads what each statement makes, drops or renames):
  1. Every table, view, column, index, policy, trigger, function and scheduled job production had on 11 Dec 2026 (the
     names list) is made by a file and still there at the end, and the files from before then make nothing production
-    lacked. Files after the snapshot (any file not in date_migrations.VERSIONS) may make new things; nothing needs
-    adding to the names list for them. Constraints are checked for the tables the baseline makes (where every
+    lacked. Files after the snapshot (any file not in date_migrations.VERSIONS) may make new things and change old
+    ones (replace a function, drop and re-make a rule or trigger, add columns, grants and indexes); nothing needs
+    adding to the names list for them. They may not "create table" a snapshot table, and may not leave a snapshot
+    object dropped unless the file says so on a line of its own: -- baseline: drops <kind> <schema.name>
+    (kind as in the names list, e.g. -- baseline: drops function private.old_helper). Constraints are checked for the tables the baseline makes (where every
     constraint is named); the rest use names Postgres picks, which baseline_compare.py checks on a real build.
- 2. Whatever the baseline makes, no later file makes again (so the baseline holds only what no file had).
+ 2. Whatever the baseline makes, no later file from before the snapshot makes again (so the baseline holds only
+    what no file had).
  3. The baseline refuses to run on a database that is already built: its first statement raises an error when
     public.profiles exists. (Run again there, it would put back older grants and functions.)
  4. Every other file can run twice: tables, indexes, columns and views carry if-not-exists or or-replace, a policy or
@@ -139,8 +143,14 @@ def check(prod):
     made_by = {}          # (kind, name) -> [files]
     files = files_in_order()
     warnings = []
+    marked_drops = set()
+    snapshot_tables = {n for k, n in prod if k == 'table'}
     for short, fn in files:
         text = open(os.path.join(MIG, fn), encoding='utf-8').read()
+        newer = short not in date_migrations.VERSIONS
+        if newer:
+            for k, n in re.findall(r'^--\s*baseline:\s*drops\s+(\w+)\s+(\S+)\s*$', text, re.M):
+                marked_drops.add((k, n))
         if short == BASELINE:
             first = sqlscan.split_statements(text)[0][1].lower()
             if not (first.startswith('do ') and "to_regclass('public.profiles') is not null" in first
@@ -185,6 +195,8 @@ def check(prod):
                 problems.append(f'{where}: {kind} {name} is made without dropping it first (if exists), so it can\'t run twice')
             elif kind not in ('policy', 'trigger', 'constraint', 'job') and not guarded:
                 problems.append(f'{where}: {kind} {name} has no if-not-exists or or-replace, so it can\'t run twice')
+            if newer and kind == 'table' and name in snapshot_tables:
+                problems.append(f'{where}: table {name} was already there on 11 Dec; change it with alter table instead')
             key = (kind, name)
             made_by.setdefault(key, []).append(short)
             state[key] = short
@@ -194,8 +206,9 @@ def check(prod):
     for key, who in sorted(made_by.items()):
         if key in EARLY and set(who) <= {BASELINE} | EARLY[key]:
             continue
-        if who[0] == BASELINE and len(set(who)) > 1:
-            problems.append(f'{key[0]} {key[1]}: made by the baseline and again by {", ".join(w for w in who if w != BASELINE)}')
+        again = sorted({w for w in who if w != BASELINE and w in date_migrations.VERSIONS})
+        if who[0] == BASELINE and again:
+            problems.append(f'{key[0]} {key[1]}: made by the baseline and again by {", ".join(again)}')
         elif BASELINE in who and who[0] != BASELINE:
             problems.append(f'{key[0]} {key[1]}: made by {who[0]} before the baseline')
     # 1. end state against production
@@ -208,6 +221,10 @@ def check(prod):
         if kind == 'policy' and name in PLATFORM_POLICIES:
             continue
         if kind == 'constraint' and name.rsplit('.', 1)[0] not in baseline_tables:
+            continue
+        if (kind, name) in marked_drops:
+            if (kind, name) in state:
+                problems.append(f'{kind} {name} is marked "baseline: drops" but is still there at the end')
             continue
         want.add((kind, name))
     got = {x for x in have if x[0] != 'constraint' or x[1].rsplit('.', 1)[0] in baseline_tables}

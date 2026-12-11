@@ -14,7 +14,8 @@
 -- Runs only on an empty database. On one that is already built it stops at once with an error and changes nothing,
 -- because running it again there would put back older versions of things later files changed (grants on the join
 -- list, several functions). Production and staging already have everything here: there it is marked as applied in
--- the migration history instead (supabase/BY_HAND.md).
+-- the migration history instead (supabase/BY_HAND.md). The check only stops the whole file when the file runs as one
+-- piece (the CLI, or the SQL editor with the whole file pasted), never statement by statement.
 -- tools/baseline_static_check.py checks it against the names production has; tools/baseline_compare.py compares a
 -- database built from these files with production, once one is built.
 

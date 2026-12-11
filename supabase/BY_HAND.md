@@ -11,7 +11,8 @@ Names only here; the values are in Supabase (production's settings) and in Tim's
    checkout, or each file in turn in the SQL editor. The first two are `baseline_signups` (the join-list table)
    and `baseline` (everything the database had before the files began). The baseline runs only on an empty
    database: on one that is already built it stops with an error and changes nothing, since running it there would
-   put back older grants and functions that later files changed.
+   put back older grants and functions that later files changed. Run it as one piece (the CLI, or the whole file
+   pasted into the SQL editor), never statement by statement: only then does that check stop the whole file.
 3. Set the vault secrets below, then deploy the edge functions and set their secrets.
 4. Check the result: run `tools/baseline_compare/catalogue.sql` on the new database, save the output, and run
    `python3 tools/baseline_compare.py <that file> "<vault>/App/Code review/live-database"`. It should report only
