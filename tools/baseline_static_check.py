@@ -220,8 +220,10 @@ def main(argv):
         for p in problems:
             print('  ' + p)
         print(f'BASELINE STATIC CHECK: {len(problems)} problems ({nfiles} files; the baseline makes {made})')
+        print(f'errors: [{len(problems)} problems, listed above]')   # check.sh reads this last line
         return 1
     print(f'BASELINE STATIC CHECK ok: {nfiles} files build every name production has; the baseline makes {made}; every file can run twice')
+    print('errors: []')
     return 0
 
 

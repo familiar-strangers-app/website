@@ -3,7 +3,11 @@
 -- Run it on staging with execute_sql (as the database owner). Safe to run again: fixed ids, on conflict do nothing.
 -- Never on production: it stops if production's address is set or if any account isn't on example.test.
 --
--- Making a new staging branch: the migration admin_screen (3 Dec) makes Tim's account an admin by its id, so
+-- Making a new staging branch from the files (since 12 Dec): run supabase/migrations/ in order (baseline_signups,
+-- baseline, then the rest), do the steps in supabase/BY_HAND.md that a test project needs, then this seed. No
+-- placeholder account is needed; that was only for replaying production's history, as below.
+--
+-- The older way, replaying production's history: the migration admin_screen (3 Dec) makes Tim's account an admin by its id, so
 -- a replay on an empty branch stops there. Before (or after a failed) replay, add a placeholder with that id
 -- on the branch, then rebase it:
 --   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
