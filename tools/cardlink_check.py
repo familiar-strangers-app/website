@@ -81,6 +81,8 @@ with sync_playwright() as p:
            ['img', 'src', 'data:image/svg+xml;utf-8,<svg></svg>'], ['img', 'src', 'data:image/png;base64,iVBOR'], ['img', 'src', 'https://x.example/a.png'],
            ['a', 'title', 'javascript: is just words here'], ['img', 'alt', 'data: words']])
         if (at(tag, k, v) !== v) out.blocked.push(tag + ' ' + k + ' ' + v);
+      if (h('iframe', { srcdoc: '<script>alert(1)</script>' }).hasAttribute('srcdoc')) out.leaked.push('iframe srcdoc');
+      if (h('a', { href: 'data:image/png;base64,iVBOR' }).hasAttribute('href')) out.leaked.push('a href data:image');
       if (h('img', { src: 'javascript:alert(1)' }).getAttribute('src') != null) out.leaked.push('img src javascript');
       return out;
     })""")

@@ -29,7 +29,7 @@ export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
     if (v == null || v === false) continue;
-    if (URL_ATTRS.has(k.toLowerCase()) && unsafeUrl(tag.toLowerCase(), v)) continue;
+    if (k.toLowerCase() === 'srcdoc' || (URL_ATTRS.has(k.toLowerCase()) && unsafeUrl(tag.toLowerCase(), v))) continue;   // srcdoc is a whole page: never
     if (k === 'class') el.className = v;
     else if (k === 'text') el.textContent = v;
     else if (k === 'i18n') el.textContent = t(v);

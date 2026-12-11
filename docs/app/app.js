@@ -547,7 +547,7 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
     h('div', { class: 'acts four' }, copy,
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
-        : act('download', 'card.save_qr', () => { redraw(link('save_qr')); const a = h('a', { href: canvas.toDataURL('image/png'), download: fileName }); document.body.append(a); a.click(); a.remove(); })) : null,
+        : act('download', 'card.save_qr', () => { redraw(link('save_qr')); canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
       acts.includes('print') ? act('print', printKey, () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } redraw(link('print')); window.print(); }) : null)];
 }
 function showFrame(closeHref, label, ...kids) {
