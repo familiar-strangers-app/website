@@ -41,6 +41,7 @@
   "profile.roles_hint": "For example: music supervisor, film and TV.",
   "profile.company": "Where you work",
   "profile.linkedin": "LinkedIn",
+  "profile.linkedin_web": "Use a web address for your LinkedIn, starting with https://",
   "profile.work_email": "Work email",
   "profile.background": "Your background",
   "profile.background_hint": "All optional. The relatable fun stuff under the surface.",
