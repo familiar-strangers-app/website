@@ -4,6 +4,8 @@
     "status": "source"
   },
   "app.title": "Familiar Strangers",
+  "app.not_found": "That page doesn't exist",
+  "app.not_found_home": "Go to your profile",
   "nav.card": "My card",
   "nav.contacts": "Contacts",
   "nav.events": "Events",

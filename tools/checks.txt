@@ -61,6 +61,7 @@ admintables_check.py 390
 admintables_check.py 1280
 adminflags_check.py 390
 adminflags_check.py 1280
+routes_check.py
 yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
@@ -85,5 +86,6 @@ tim_check.py 390
 tim_check.py 1280
 groupactions_check.py 390
 groupactions_check.py 1280
+stamp_check.py
 words_check.py
 critical_check.py

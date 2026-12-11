@@ -4,6 +4,8 @@
   "status": "draft — needs translator review"
  },
  "app.title": "Familiar Strangers",
+ "app.not_found": "Esa página no existe",
+ "app.not_found_home": "Ir a tu perfil",
  "nav.card": "Mi tarjeta",
  "nav.contacts": "Contactos",
  "nav.events": "Eventos",

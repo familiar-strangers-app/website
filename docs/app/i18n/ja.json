@@ -4,6 +4,8 @@
   "status": "draft — needs translator review"
  },
  "app.title": "Familiar Strangers",
+ "app.not_found": "そのページは見つかりません",
+ "app.not_found_home": "プロフィールへ",
  "nav.card": "マイカード",
  "nav.contacts": "コンタクト",
  "nav.events": "イベント",
