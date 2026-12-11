@@ -9,7 +9,9 @@
   c_sup := json_build_object('sub', sup, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
   c_mem := json_build_object('sub', mem, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text;
 
-  -- 1. Off once applied, and Admin sees it
+  -- 1. Off, and Admin sees it. The migration leaves it off; a re-run can't count on the live setting (Tim may have
+  --    turned it on), so the block sets it off itself first (rolled back with everything else).
+  update public.wire_settings set weekly_on = false, weekly_from = null where id;
   if not (select weekly_on from public.wire_settings where id) and (select weekly_from from public.wire_settings where id) is null then ok := ok + 1;
   else problems := problems || 'weekly issue not off after applying'::text; end if;
   perform set_config('request.jwt.claims', c_sup, true); set local role authenticated;

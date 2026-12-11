@@ -4,22 +4,28 @@ without a date in front, and tools/rollback_tests/<name>_checks.sql). Run the ou
 'TEST ok=… problems=none'. --checks-only leaves the migration out, for a database that already has it (suite.py runs
 every test that way). The shared test member (test_member.sql) is available as pg_temp.test_member(...)."""
 import os, re, sys
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from migfile import migration
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+from migfile import migration, migration_path
+from blockcheck import refuse
+from suite import PRELUDE, FINAL
 name = sys.argv[1]
 checks_only = '--checks-only' in sys.argv
 mig = '' if checks_only else migration(name)
-checks = open(f'tools/rollback_tests/{name}_checks.sql').read()
-helper = open('tools/rollback_tests/test_member.sql').read()
+checks_file = os.path.join(HERE, f'{name}_checks.sql')
+checks = open(checks_file).read()
+helper = open(os.path.join(HERE, 'test_member.sql')).read()
+refuse(checks, checks_file)                  # a RETURN would end the block without its raise and keep what it wrote
+if mig: refuse(mig, migration_path(name))
 mig = re.sub(r'^select (cron\.schedule|cron\.unschedule|set_config)', r'perform \1', mig, flags=re.M)
 decl = re.search(r'^-- declare: (.*)$', checks, re.M)
 print(f"""do $wrap$
-declare ok int := 0; problems text[] := '{{}}'; sid uuid; rid bigint; u text; has_secret boolean; tmo int;{(' ' + decl.group(1)) if decl else ''}
+declare {PRELUDE}{(' ' + decl.group(1)) if decl else ''}
 begin
   execute $member$
 {helper}
 $member$;
 {mig}
 {checks}
-  raise exception 'TEST ok=% problems=%', ok, case when cardinality(problems) = 0 then 'none' else array_to_string(problems, '; ') end;
+{FINAL}
 end $wrap$;""")

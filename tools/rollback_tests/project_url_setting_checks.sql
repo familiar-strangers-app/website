@@ -24,9 +24,9 @@
   begin perform private.call_edge('welcome'); problems := problems || 'unknown function allowed'::text;
   exception when others then ok := ok + 1; end;
   -- 4. Production starts the live check; a branch (another address) doesn't, and calls its own functions.
-  --    (only where the GitHub token is in the vault: production has it, staging doesn't)
-  if not exists (select 1 from vault.decrypted_secrets where name = 'github_dispatch_token') or private.dispatch_workflow('live-check.yml') is not null
-  then ok := ok + 1; else problems := problems || 'production dispatch returned null'::text; end if;
+  --    (only where the GitHub token is in the vault: production has it, staging doesn't; elsewhere it's skipped, not ok)
+  if not exists (select 1 from vault.decrypted_secrets where name = 'github_dispatch_token') then skipped := skipped || 'production dispatch (no GitHub token here)'::text;
+  elsif private.dispatch_workflow('live-check.yml') is not null then ok := ok + 1; else problems := problems || 'production dispatch returned null'::text; end if;
   perform vault.update_secret(sid, 'https://stagingref.supabase.co');
   if not private.is_production() then ok := ok + 1; else problems := problems || 'staging counted as production'::text; end if;
   if private.dispatch_workflow('live-check.yml') is null then ok := ok + 1; else problems := problems || 'staging started a workflow'::text; end if;
