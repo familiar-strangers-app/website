@@ -143,12 +143,12 @@
     j := public.team_invite_answer(inv, false);
     reset role;
     perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
-    if j ->> 'status' = 'declined'
+    nh := public.team_invite(bz, m, 'Booker') ->> 'status';   -- asked again within 30 days
+    reset role;
+    if j ->> 'status' = 'declined' and nh = 'unavailable'
        and exists (select 1 from public.team_invites i where i.id = inv and i.answer = 'declined' and i.answered_by = m and i.answered_at is not null)
        and not exists (select 1 from public.business_members where business_id = bz and profile_id = m)
-       and public.team_invite(bz, m, 'Booker') ->> 'status' = 'unavailable'
-    then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(j::text, 'null')); end if;
-    reset role;
+    then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(j::text, 'null') || ', again: ' || coalesce(nh, 'null')); end if;
   exception when others then problems := problems || ('declining: ' || sqlerrm); end;
   reset role;
 
@@ -223,13 +223,14 @@
     j := public.team_leave(bz);
     reset role;
     perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
-    if j ->> 'status' = 'left' and not exists (select 1 from public.business_members where business_id = bz and profile_id = m2)
-       and public.team_leave(bz) ->> 'status' = 'last_admin'
-       and public.team_remove(bz, t) ->> 'status' = 'removed'
+    nh := public.team_leave(bz) ->> 'status';   -- the last admin can't leave
+    nh := nh || ' ' || (public.team_remove(bz, t) ->> 'status');
+    reset role;
+    if j ->> 'status' = 'left' and nh = 'last_admin removed'
+       and not exists (select 1 from public.business_members where business_id = bz and profile_id = m2)
        and exists (select 1 from public.business_members where business_id = bz and profile_id = a and role = 'admin')
        and not exists (select 1 from public.business_members where business_id = bz and profile_id = t)
-    then ok := ok + 1; else problems := problems || ('leave or remove: ' || coalesce(j::text, 'null')); end if;
-    reset role;
+    then ok := ok + 1; else problems := problems || ('leave or remove: ' || coalesce(j::text, 'null') || ', admin: ' || coalesce(nh, 'null')); end if;
   exception when others then problems := problems || ('leaving: ' || sqlerrm); end;
   reset role;
   begin

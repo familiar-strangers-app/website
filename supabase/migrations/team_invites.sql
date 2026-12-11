@@ -79,7 +79,9 @@ alter table public.notifications add constraint notifications_kind_check check (
 -- 3. The team table: no direct joining or leaving ----------------------------------------------------------------------
 revoke insert, update, delete on public.business_members from authenticated, anon;
 grant update (role) on public.business_members to authenticated;
+-- baseline: drops policy public.business_members.admins add team
 drop policy if exists "admins add team" on public.business_members;
+-- baseline: drops policy public.business_members.admins remove team or leave
 drop policy if exists "admins remove team or leave" on public.business_members;
 
 -- 4. "May this member make a business" ---------------------------------------------------------------------------------

@@ -149,7 +149,7 @@ def check(prod):
         text = open(os.path.join(MIG, fn), encoding='utf-8').read()
         newer = short not in date_migrations.VERSIONS
         if newer:
-            for k, n in re.findall(r'^--\s*baseline:\s*drops\s+(\w+)\s+(\S+)\s*$', text, re.M):
+            for k, n in re.findall(r'^--\s*baseline:\s*drops\s+(\w+)\s+(\S.*?)\s*$', text, re.M):
                 marked_drops.add((k, n))
         if short == BASELINE:
             first = sqlscan.split_statements(text)[0][1].lower()
