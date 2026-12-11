@@ -4,7 +4,11 @@
 --   c: both                                                         d: neither
 --   e: tries to delete their own profile row straight from the table
 --   f: joins later with a's old address
--- declare: a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); e uuid := gen_random_uuid(); f uuid := gen_random_uuid(); biz_b uuid := gen_random_uuid(); biz_c uuid := gen_random_uuid(); n int; x uuid;
+--   g: has a work email (a second card face), made in this transaction, which is the case that failed (review 06)
+--   h: stays, and removes a work email the ordinary way
+--   the seed admin, when this runs on staging: a member whose rows were saved long ago, with a work email, a
+--   business they created and are the only admin of, a group, a hosted event with an RSVP, and a connection
+-- declare: a uuid := gen_random_uuid(); b uuid := gen_random_uuid(); c uuid := gen_random_uuid(); d uuid := gen_random_uuid(); e uuid := gen_random_uuid(); f uuid := gen_random_uuid(); biz_b uuid := gen_random_uuid(); biz_c uuid := gen_random_uuid(); n int; x uuid; g uuid := gen_random_uuid(); hh uuid := gen_random_uuid(); we uuid := gen_random_uuid(); seed uuid := '5eed0000-0000-4000-8000-000000000001';
   -- ---------- set up ----------
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', v.email, now(),
@@ -131,3 +135,40 @@
   if (select is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'businesses' and column_name = 'created_by') = 'YES'
      and (select confdeltype from pg_constraint where conname = 'email_consents_profile_id_fkey' and conrelid = 'public.email_consents'::regclass) = 'n'
   then ok := ok + 1; else problems := problems || 'created_by still not null, or the consent foreign key is not SET NULL'; end if;
+
+  -- ---------- work emails ----------
+  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', v.email, now(),
+         '{"provider":"email","providers":["email"]}', '{}', now(), now()
+  from (values (g, 'rb-del-g@example.test'), (hh, 'rb-del-h@example.test')) v(id, email);
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable)
+  select v.id, v.handle, 'Rb', v.handle, 'Auckland', 'Tester', 'en', false from (values (g, 'rb_del_g'), (hh, 'rb_del_h')) v(id, handle);
+  insert into public.work_emails (profile_id, email, title, position) values (g, 'g@work.example.test', 'Tester', 0);
+  insert into public.work_emails (id, profile_id, email, title, position) values (we, hh, 'h@work.example.test', 'Tester', 0);
+  -- 22. g, with a work email, is deleted
+  begin
+    perform public.prepare_account_delete(g);
+    delete from auth.users where id = g;
+    if exists (select 1 from public.profiles where id = g) or exists (select 1 from public.cards where profile_id = g)
+       or exists (select 1 from public.work_emails where profile_id = g)
+    then problems := problems || 'g (work email): something is left after the delete'; else ok := ok + 1; end if;
+  exception when others then problems := problems || ('delete failed for g (work email): ' || sqlerrm); end;
+  -- 23. h stays and removes a work email: that face's card is marked removed and kept, as before
+  delete from public.work_emails where id = we;
+  select count(*) into n from public.cards where profile_id = hh and kind = 'work' and removed_at is not null and work_email_id is null;
+  if n = 1 and exists (select 1 from public.cards where profile_id = hh and kind = 'personal' and removed_at is null) then ok := ok + 1;
+  else problems := problems || ('removing a work email for a member who stays: removed work cards ' || n || ', expected 1'); end if;
+
+  -- ---------- a member whose rows were saved long ago (staging's seed admin) ----------
+  -- 24. Skipped, and counted as passed, where there is no seed admin (production).
+  if exists (select 1 from public.profiles where id = seed) then
+    begin
+      select count(*) into n from public.work_emails where profile_id = seed;
+      if n = 0 or not exists (select 1 from public.businesses where created_by = seed) or not exists (select 1 from public.events where host_id = seed)
+      then problems := problems || 'the seed admin no longer has a work email, a business and an event: rebuild staging from the seed'; end if;
+      perform public.prepare_account_delete(seed);
+      delete from auth.users where id = seed;
+      if exists (select 1 from public.profiles where id = seed) or exists (select 1 from auth.users where id = seed)
+      then problems := problems || 'the seed admin is still here after the delete'; else ok := ok + 1; end if;
+    exception when others then problems := problems || ('delete failed for the seed admin: ' || sqlerrm); end;
+  else ok := ok + 1; end if;

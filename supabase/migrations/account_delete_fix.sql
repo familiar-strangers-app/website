@@ -13,6 +13,13 @@
 --    its creator.
 -- 3. Members can no longer delete from profiles. Deletion goes through the account-delete edge function only.
 --
+-- 4. The work-email trigger steps aside when the whole account is going. Before a work email is deleted it marks
+--    that face's card as removed, so the link falls back to the personal card. During an account delete the profile
+--    is already gone and the card is about to go too, so there is nothing to mark. For a member whose rows were
+--    saved earlier this update was harmless, but for a member made and deleted in one transaction (every
+--    rolled-back test) Postgres re-checks the card's link to the deleted profile and the delete fails (review 06,
+--    finding 1). For a member who stays, removing a work email works exactly as before.
+--
 -- Not changed here: what else goes with a deleted member (connections, shares, hosted events; report 02,
 -- finding 4). That waits for Tim's "former member" decision.
 
@@ -44,3 +51,16 @@ alter table public.businesses alter column created_by drop not null;
 -- profiles has no table-wide grants besides this DELETE (checked in information_schema.role_table_grants).
 drop policy if exists "delete own profile" on public.profiles;
 revoke delete on public.profiles from authenticated, anon;
+
+-- ---------- 4. the work-email trigger steps aside when the account is going ----------
+create or replace function private.cards_for_work_email() returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if TG_OP = 'INSERT' then
+    insert into public.cards (profile_id, work_email_id, kind) values (NEW.profile_id, NEW.id, 'work') on conflict do nothing;
+    return null;
+  end if;
+  if not exists (select 1 from public.profiles p where p.id = OLD.profile_id) then return OLD; end if;   -- the account is going: its cards go with it
+  update public.cards set removed_at = now() where work_email_id = OLD.id;   -- before delete: mark it, the link falls back to personal
+  return OLD;
+end $$;
+revoke all on function private.cards_for_work_email() from public, anon, authenticated;
