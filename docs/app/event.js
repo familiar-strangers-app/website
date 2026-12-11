@@ -172,9 +172,10 @@ async function load() {
     applyGuest();
   }
   // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without
-  // an account). Only members: someone signed in who hasn't saved a profile yet stays on this page, or the app would
-  // show them the profile form and the event would be lost. A database from before 'member' goes by signed_in.
-  if (session && ev && !validG && (ev.member ?? ev.signed_in)) { location.replace('./#/event/' + id); return; }
+  // an account). Only when the database says member: true. Someone signed in who hasn't saved a profile yet stays here
+  // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
+  // before 'member': never a bounce between the two pages, whichever goes live first. They can still sign in to RSVP.
+  if (session && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
   show();
 }
 

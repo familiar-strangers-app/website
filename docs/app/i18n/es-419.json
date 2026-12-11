@@ -79,6 +79,7 @@
  "public.add": "Agregar a mi Familiar Strangers",
  "public.added": "Ya están conectados.",
  "public.signin_to_add": "Inicia sesión para agregar a {name}",
+ "public.profile_to_add": "Completa tu perfil para agregar a {name}",
  "public.not_member": "¿Todavía no eres miembro?",
  "public.not_found": "Esta tarjeta ya no funciona. Pide una nueva.",
  "public.own_card": "Esa es tu propia tarjeta.",

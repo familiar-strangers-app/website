@@ -22,6 +22,8 @@ step2_check.py 390
 step2_check.py 1280
 cardlink_check.py 390
 cardlink_check.py 1280
+noprofile_card_check.py 390
+noprofile_card_check.py 1280
 activity_check.py
 feedback_check.py 390
 feedback_check.py 1280

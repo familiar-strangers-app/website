@@ -123,9 +123,22 @@ with sync_playwright() as p:
     # a member: straight into the app
     ctx, pg, errs = open_page(390, pub(signed_in=True, member=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
     check('members go straight to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
-    # a database from before 'member': anyone signed in goes in, as before
-    ctx, pg, errs = open_page(390, pub(signed_in=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
-    check('older database: signed in goes to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
+    # a database from before 'member' (no member field): nobody is sent on, so there's no bounce whichever goes live
+    # first. Counted: the page loads once and stays (a bounce would load event.html again and again).
+    for who, profs in (('member', [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}]), ('no profile', [])):
+        for url in (None, BASE + '#/event/' + EID):
+            ctx, pg, errs = open_page(390, pub(signed_in=True), url=url, session={'user': {'id': 'u1'}},
+                                      extra={'tables': {'profiles': profs, 'profile_private': []}, 'rpc': {'public_event': pub(signed_in=True), 'am_i_approved': True}})
+            loads = []
+            pg.on('framenavigated', lambda f: loads.append(f.url) if f == pg.main_frame else None)
+            pg.wait_for_timeout(3000)
+            where = 'event.html' if url is None else 'old #/event link'
+            if who == 'member' and url:   # a member on the old in-app link: the app's own event page, as before
+                check(f'older database, {who}, {where}: stays in the app', pg.url.endswith('/app/#/event/' + EID) and not loads, (pg.url, loads))
+            else:
+                check(f'older database, {who}, {where}: the public page, no bounce', pg.url.endswith('/app/event.html?id=' + EID) and not loads
+                      and 'Northside showcase #12' in pg.locator('main').inner_text(), (pg.url, loads))
+            ctx.close()
     # signed in with no profile yet (between the welcome email and saving a profile): the public page stays, and a
     # members-only event shows them the short version, like a stranger
     for w in (390, 1280):

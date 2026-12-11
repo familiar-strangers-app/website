@@ -4,7 +4,7 @@
 -- Nell reads no profile, event, RSVP, team, business, organizer, series or work face; she can still open a card link
 -- (with and without a share tag) and the public event page (area only, no members-only description), and save her own
 -- profile, after which she reads like any member. Members read as before; strangers keep the public functions.
--- declare: m uuid; o uuid; nl uuid; d uuid; bz uuid; ev uuid; ev2 uuid; sr uuid; ccode uuid; cl_m text; cl_o text; cl_n text; cl_d text; cnt int; j jsonb; txt text; em text;
+-- declare: m uuid; o uuid; nl uuid; d uuid; bz uuid; ev uuid; ev2 uuid; sr uuid; ccode uuid; cl_m text; cl_o text; cl_n text; cl_d text; cnt int; j jsonb; txt text; em text; lh jsonb;
   m := gen_random_uuid(); o := gen_random_uuid(); nl := gen_random_uuid(); d := gen_random_uuid();
   em := 'zzmo.n.' || substr(md5(random()::text), 1, 6) || '@example.test';
   perform set_config('request.jwt.claims', '{}', true);
@@ -72,7 +72,8 @@
   -- the card link opens, and the open is counted as a stranger's
   begin
     j := public.open_card('anything', ccode, null, null);
-    if j is not null and j ->> 'first_name' = 'Mia' then ok := ok + 1; else problems := problems || 'no profile: open_card returned no card'::text; end if;
+    if j is not null and j ->> 'first_name' = 'Mia' and (j ->> 'member')::boolean = false then ok := ok + 1;
+    else problems := problems || ('no profile: open_card returned no card, or not member=false: ' || coalesce(j::text, 'null')); end if;
     j := public.open_card('anything', ccode, null, 'zzmotag01');
     if j is not null then ok := ok + 1; else problems := problems || 'no profile: open_card with a tag returned no card'::text; end if;
   exception when others then problems := problems || ('no profile: open_card failed: ' || sqlerrm); end;
@@ -121,7 +122,7 @@
   perform set_config('request.jwt.claims', cl_o, true);
   set local role authenticated;
   j := public.open_card('anything', ccode, null, null);   -- a member opening someone's card is counted as them
-  if j is not null then ok := ok + 1; else problems := problems || 'member: open_card returned no card'::text; end if;
+  if j is not null and (j ->> 'member')::boolean then ok := ok + 1; else problems := problems || ('member: open_card returned no card, or not member=true: ' || coalesce(j::text, 'null')); end if;
   select count(*) into cnt from public.rsvps where event_id = ev and profile_id = o;
   if cnt = 1 then ok := ok + 1; else problems := problems || 'member: can''t read their own RSVP'::text; end if;
   reset role;
@@ -150,4 +151,15 @@
   select count(*) into cnt from public.events where id in (ev, ev2);
   if cnt = 1 then ok := ok + 1; else problems := problems || format('stranger: read %s events directly (1 public expected)', cnt); end if;
   reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+
+  -- 5. link_health() (run as the owner, the way the live check does) opens a card as someone signed in with no profile,
+  -- and ends clean. Its last answer is cached for 60 seconds, so that cache goes first (rolled back with the rest).
+  if position('signed in without a profile' in pg_get_functiondef('public.link_health()'::regprocedure)) > 0
+  then ok := ok + 1; else problems := problems || 'link_health doesn''t open a card as someone with no profile'::text; end if;
+  delete from private.health_runs;
+  begin
+    lh := public.link_health();
+    if (lh ->> 'ok')::boolean and not (lh ? 'cached') then ok := ok + 1; else problems := problems || ('link_health: ' || lh::text); end if;
+  exception when others then problems := problems || ('link_health failed: ' || sqlerrm); end;
   perform set_config('request.jwt.claims', '{}', true);

@@ -438,7 +438,11 @@ function profileView(first) {
     if (e2) return fail(e2);
     form.dispatchEvent(new Event('saved'));
     await loadMe();
-    if (first) { startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {} return doneView(); }
+    if (first) {
+      startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
+      doneView();
+      return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
+    }
     flash(t('common.saved'));
     location.hash = '#/profile';
   } },
@@ -4792,7 +4796,9 @@ async function loadMe() {
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
 }
 
-async function finishPendingScan() {
+// A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
+// stay: after first-time setup, connect and say so, but leave the welcome screen where it is.
+async function finishPendingScan(stay) {
   let pending = null;
   try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
   if (!pending || !me) return;
@@ -4802,7 +4808,7 @@ async function finishPendingScan() {
     await new Promise(r => setTimeout(r, 1500));
     res = await sb.rpc('connect_by_card', args);
   }
-  if (!res.error) { track('connect_scan'); localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); location.hash = '#/contacts'; return; }
+  if (!res.error) { track('connect_scan'); localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); if (!stay) location.hash = '#/contacts'; return; }
   if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
   flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
 }
@@ -4983,8 +4989,9 @@ async function render() {
   if (!session && row.signedOut && row.signedOut(hit.p)) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
   if (!me) {
-    // signed in with no profile yet: an event link opens the public page (which doesn't send them back here), so the
-    // event isn't lost behind the profile form
+    // signed in with no profile yet (loadMe read the row and found none; a failed read throws and never gets here): an
+    // event link opens the public page, so the event isn't lost behind the profile form. The public page sends people
+    // back here only when the database says member: true, so this can't bounce.
     if (row.signedOut && row.signedOut(hit.p)) return;
     const { data: ok } = await sb.rpc('am_i_approved');
     return ok ? profileView(true) : waitingView();

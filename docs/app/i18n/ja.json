@@ -79,6 +79,7 @@
  "public.add": "Familiar Strangers に追加",
  "public.added": "つながりました。",
  "public.signin_to_add": "ログインして{name}さんを追加",
+ "public.profile_to_add": "プロフィールを仕上げて{name}さんを追加",
  "public.not_member": "まだメンバーではありませんか？",
  "public.not_found": "このカードは使えなくなっています。新しいものをもらってください。",
  "public.own_card": "これはあなた自身のカードです。",
