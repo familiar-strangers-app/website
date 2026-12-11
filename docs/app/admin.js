@@ -12,6 +12,7 @@ import { dataTable, statusPill, kv as tkv } from './table.js?v=20261210030746';
 let ctx = null;
 export function initAdmin(c) { ctx = c; }
 const page = (...k) => ctx.page(...k), fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
+const adminKind = () => ctx.adminKind();   // a table's own ctx is a different thing, so the screens call this
 const shortDay = d => ctx.shortDay(d), decidedLine = (by, at) => ctx.decidedLine(by, at), isoDay = d => ctx.isoDay(d);
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
 
@@ -20,7 +21,7 @@ const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 
 // Clear works by a key, so the full address never reaches the screen.
 export async function adminBlockedView() {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
-  const clear = (b, ctx) => (ctx.adminKind() && ctx.adminKind() !== 'super') ? null : h('button', { type: 'button', class: 'btn small danger', i18n: 'blocked.clear', onclick: async e => {
+  const clear = (b, ctx) => (adminKind() && adminKind() !== 'super') ? null : h('button', { type: 'button', class: 'btn small danger', i18n: 'blocked.clear', onclick: async e => {
     e.stopPropagation();
     if (!confirm(t('blocked.clear_confirm', { email: b.email }))) return;
     const { error } = await sb.rpc('admin_email_block_clear', { p_key: b.key });
@@ -46,7 +47,7 @@ export async function adminBlockedView() {
       b.muted ? tkv(t('blocked.muted'), b.muted) : null,
       b.cleared_at ? tkv(t('blocked.st_cleared'), [b.cleared_by, dayTime(b.cleared_at)].filter(Boolean).join(' · ')) : null,
       b.status === 'blocked' ? h('div', { class: 'btns' }, clear(b, ctx)) : null,
-      b.status === 'blocked' ? h('p', { class: 'hint', i18n: (ctx.adminKind() && ctx.adminKind() !== 'super') ? 'blocked.super_only' : 'blocked.clear_hint' }) : null),
+      b.status === 'blocked' ? h('p', { class: 'hint', i18n: (adminKind() && adminKind() !== 'super') ? 'blocked.super_only' : 'blocked.clear_hint' }) : null),
     empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
   page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
     h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
