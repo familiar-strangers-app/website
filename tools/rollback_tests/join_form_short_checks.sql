@@ -21,12 +21,12 @@
   begin
     insert into public.signups (first_name, last_name, email, city, roles, topics, consent, consent_text, utm)
     values ('Test', 'Empty', 'rb-empty@example.com', 'Auckland', '', '{}', true, 'test', '{}');
-    problems := problems || 'empty roles allowed';
+    problems := problems || 'empty roles allowed'::text;
   exception when check_violation then ok := ok + 1; end;
   begin
     insert into public.signups (first_name, last_name, email, city, invited_by, topics, consent, consent_text, utm)
     values ('Test', 'Long', 'rb-long@example.com', 'Auckland', repeat('x', 201), '{}', true, 'test', '{}');
-    problems := problems || '201-character invited_by allowed';
+    problems := problems || '201-character invited_by allowed'::text;
   exception when check_violation then ok := ok + 1; end;
   reset role;
   perform set_config('request.jwt.claims', null, true);
@@ -40,4 +40,4 @@
   -- the not-null flags really are gone
   if (select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'signups'
       and column_name in ('roles', 'invited_by') and is_nullable = 'YES') = 2 then ok := ok + 1;
-  else problems := problems || 'columns still not null'; end if;
+  else problems := problems || 'columns still not null'::text; end if;

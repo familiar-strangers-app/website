@@ -96,3 +96,4 @@ stamp_check.py
 words_check.py
 critical_check.py
 baseline_static_check.py
+rollback_suite_check.py
