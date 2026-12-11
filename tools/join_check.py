@@ -64,6 +64,16 @@ with sync_playwright() as p:
     # 3b. LinkedIn: web links kept as typed, anything else refused before sending
     ctx, pg, sent, errs = run('', 'web@example.com', linkedin='  HTTP://sam.example/x ')
     check('http:// link kept (trimmed)', (sent[0] if sent else {}).get('linkedin') == 'HTTP://sam.example/x', sent); ctx.close()
+    for typed, saved in (('x.com:8080/a', 'https://x.com:8080/a'), ('localhost:3000', 'https://localhost:3000'), ('//sam.example/y', 'https://sam.example/y')):
+        ctx, pg, sent, errs = run('', 'port@example.com', linkedin=typed)
+        check(f'{typed} saved as {saved}', (sent[0] if sent else {}).get('linkedin') == saved, sent); ctx.close()
+    # 293+ characters with no scheme would pass 300 once https:// is added: refused on the page, never sent
+    ctx, pg, sent, errs = run('', 'long@example.com', linkedin='x.com/' + 'a' * 289)
+    check('long bare link refused, nothing sent', not sent and pg.locator('#error').inner_text()
+          == 'That link is too long. Please keep it to 300 characters, https:// included.', (len(sent), pg.locator('#error').inner_text()))
+    check('long bare link: the link field has focus', pg.evaluate("document.activeElement && document.activeElement.name") == 'linkedin'); ctx.close()
+    ctx, pg, sent, errs = run('', 'long2@example.com', linkedin='x.com/' + 'a' * 286)
+    check('292-character bare link saved at 300', len((sent[0] if sent else {}).get('linkedin') or '') == 300, len(sent)); ctx.close()
     for bad in ('javascript:alert(1)', 'mailto:sam@example.com', 'data:text/html,x'):
         ctx, pg, sent, errs = run('', 'bad@example.com', linkedin=bad)
         check(f'{bad.split(":")[0]}: link refused, nothing sent', not sent and pg.locator('#error').is_visible()
