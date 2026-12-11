@@ -46,8 +46,7 @@ function whoLine(me, sender, tk) {
   const who = me.handle ? '@' + me.handle : [me.first_name, me.last_name].filter(Boolean).join(' ');
   return h('p', { class: 'hint claimwho' }, h('span', { text: t('claim.signed_in_as', { who }) }), ' ',
     h('button', { type: 'button', class: 'link', i18n: 'claim.not_you', onclick: async () => {
-      dropPendingCard();
-      try { await sb.auth.signOut(); } catch (e) {}
+      try { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); } catch (e) {}
       location.replace(tk ? 'claim.html?s=' + sender + '&k=' + tk : './');
     } }));
 }

@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard } from './lib.js?v=20261210030746';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261210030746';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261210030746';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261210030746';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261210030746';
@@ -59,8 +59,8 @@ function legalLinks() {
   return h('p', { class: 'hint legal' }, h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms' }), ' · ', h('a', { href: '../privacy.html', target: '_blank', i18n: 'legal.privacy' }));
 }
 
-// The menu's Sign out. A card kept for later goes with it (and again on the SIGNED_OUT event, for every other way out).
-async function signOut() { dropPendingCard(); await sb.auth.signOut(); }
+// The menu's Sign out. Once it has worked, a card kept for later goes with it, whoever kept it.
+async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); }
 
 function header() {
   return h('header', { class: 'top' },
@@ -4823,7 +4823,7 @@ async function loadMe() {
 // stay: after first-time setup, connect and say so, but leave the welcome screen where it is.
 async function finishPendingScan(stay) {
   if (!me) return;   // no profile yet: kept for when it's saved
-  const pending = pendingCard(me.id);   // a day old, or kept by someone else: dropped
+  const pending = pendingCard(me.id);   // too old, or kept by someone else: dropped
   if (!pending) return;
   const args = { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null, p_tag: pending.t || null };
   let res = await sb.rpc('connect_by_card', args);
@@ -5052,7 +5052,7 @@ async function render() {
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
-    if (event === 'SIGNED_OUT') dropPendingCard();   // however it happened: the menu, an expired session, another tab
+    if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { stopTracking(); me = priv = null; render(); }

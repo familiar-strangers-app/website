@@ -155,24 +155,30 @@ export function cardUrl(handle, code, face, tag) {
   return u.toString();
 }
 // A card someone chose to add before they could (signed out, or signed in before saving a profile), kept in this browser
-// until the app can connect them with its code and share tag. It lasts a day, goes on sign-out, and is only for whoever
-// kept it: kept while signed in, only that person; kept while signed out, whoever signs in next (scan-to-connect).
-const PENDING = 'fs_pending_card', PENDING_AGE = 864e5;
+// until the app can connect them with its code and share tag. Kept while signed out (scan-to-connect): for whoever signs
+// in next, for a day. Kept while signed in with no profile yet: only for that person, for a week, so a slow first-time
+// setup doesn't lose who brought them in. The member's own Sign out drops either kind.
+const PENDING = 'fs_pending_card', DAY = 864e5, AGE_SIGNED_OUT = DAY, AGE_OWN = 7 * DAY;
+const readPending = () => { try { return JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) { return null; } };
+const writePending = p => { try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) {} };
 export function dropPendingCard() { try { localStorage.removeItem(PENDING); } catch (e) {} }
+// For a sign-out the member didn't ask for (the library's SIGNED_OUT event): only a card kept by a signed-in person goes;
+// one kept signed out is the scan flow and stays for whoever signs in next.
+export function dropSignedInPendingCard() { const p = readPending(); if (p && typeof p === 'object' && p.by) dropPendingCard(); }
 export function savePendingCard(handle, code, face, tag, by) {
-  try { localStorage.setItem(PENDING, JSON.stringify({ h: handle, k: code, f: face || null, t: tag || null, at: Date.now(), by: by || null })); } catch (e) {}
+  writePending({ h: handle, k: code, f: face || null, t: tag || null, at: Date.now(), by: by || null });
 }
 // The kept card if `uid` (the signed-in member) may use it now; anything else is dropped, silently. Left in place,
 // so a connection blip can try again next time.
 export function pendingCard(uid) {
-  let p = null;
-  try { p = JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) {}
-  if (!p || typeof p !== 'object' || !p.k) { dropPendingCard(); return null; }
-  // Kept by the card page from before 12 Dec 2026, with no time: counted from when the app first sees it, and stamped
-  // then, so it gets one day like any other. This allowance can go after 19 Dec 2026.
-  if (p.at == null) { p.at = Date.now(); try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) {} }
-  const age = Date.now() - p.at;
-  if (typeof p.at !== 'number' || !(age > -60000 && age < PENDING_AGE) || (p.by && p.by !== uid)) { dropPendingCard(); return null; }
+  const p = readPending();
+  if (!p || typeof p !== 'object' || !p.k || (p.at != null && typeof p.at !== 'number')) { dropPendingCard(); return null; }
+  if (p.by && p.by !== uid) { dropPendingCard(); return null; }
+  // No time: kept by the card page from before 12 Dec 2026, counted from when the app first sees it (this allowance can
+  // go after 19 Dec 2026). A time in the future: the clock was wrong, so counted from now. Either way stamped, so the
+  // limit runs from here and never resets.
+  if (p.at == null || p.at > Date.now()) { p.at = Date.now(); writePending(p); }
+  if (!(Date.now() - p.at < (p.by ? AGE_OWN : AGE_SIGNED_OUT))) { dropPendingCard(); return null; }
   return p;
 }
 
