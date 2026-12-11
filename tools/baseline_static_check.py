@@ -6,14 +6,19 @@
                                                     definitions (names only), then check
 
 What it checks, replaying every file in run order (sqlscan.py reads what each statement makes, drops or renames):
- 1. Every table, view, column, index, policy, trigger, function and scheduled job production has is made by a file,
-    and the files make nothing production lacks. Constraints are checked for the tables the baseline makes (where
-    every constraint is named); the rest use names Postgres picks, which baseline_compare.py checks on a real build.
+ 1. Every table, view, column, index, policy, trigger, function and scheduled job production had on 11 Dec 2026 (the
+    names list) is made by a file and still there at the end, and the files from before then make nothing production
+    lacked. Files after the snapshot (any file not in date_migrations.VERSIONS) may make new things; nothing needs
+    adding to the names list for them. Constraints are checked for the tables the baseline makes (where every
+    constraint is named); the rest use names Postgres picks, which baseline_compare.py checks on a real build.
  2. Whatever the baseline makes, no later file makes again (so the baseline holds only what no file had).
- 3. Every file can run twice: tables, indexes, columns and views carry if-not-exists or or-replace, a policy or
+ 3. The baseline refuses to run on a database that is already built: its first statement raises an error when
+    public.profiles exists. (Run again there, it would put back older grants and functions.)
+ 4. Every other file can run twice: tables, indexes, columns and views carry if-not-exists or or-replace, a policy or
     trigger is dropped (if exists) earlier in the same file, a named constraint is dropped first, a function is
     "create or replace", a rename sits inside a DO block that checks first, and an insert of fixed rows has
-    "on conflict" or "not exists".
+    "on conflict" or "not exists". Data steps (an update, or an insert that copies rows) are listed as warnings:
+    the check can't tell whether a second run would change data, so each is worth a look.
 Exits 1 with a list if anything fails. Runs in well under a second; no network.
 """
 import os, re, sys
@@ -133,8 +138,15 @@ def check(prod):
     state = {}            # (kind, name) -> short name of the file that made it
     made_by = {}          # (kind, name) -> [files]
     files = files_in_order()
+    warnings = []
     for short, fn in files:
         text = open(os.path.join(MIG, fn), encoding='utf-8').read()
+        if short == BASELINE:
+            first = sqlscan.split_statements(text)[0][1].lower()
+            if not (first.startswith('do ') and "to_regclass('public.profiles') is not null" in first
+                    and 'raise exception' in first):
+                problems.append(f'{fn}: the first statement must stop the baseline on a built database '
+                                "(a DO block that raises when to_regclass('public.profiles') is not null)")
         seen_drops = set()
         for line, kind, name, guarded in sqlscan.scan(text):
             where = f'{fn}:{line}'
@@ -161,6 +173,9 @@ def check(prod):
                     made_by[(k, new)] = made_by.pop((k, old), [short])   # renaming isn't making
                 if not guarded:
                     problems.append(f'{where}: rename of {old} is not inside a guarded DO block, so it can\'t run twice')
+                continue
+            if kind == 'data-step':
+                warnings.append(f'{where}: data step on {name}{" (guarded)" if guarded else ""}: check a second run changes nothing')
                 continue
             if kind in ('insert', 'update'):
                 if not guarded:
@@ -196,6 +211,8 @@ def check(prod):
             continue
         want.add((kind, name))
     got = {x for x in have if x[0] != 'constraint' or x[1].rsplit('.', 1)[0] in baseline_tables}
+    # things made after the snapshot are new, not drift
+    got = {x for x in got if x in want or made_by.get(x, [''])[-1] in date_migrations.VERSIONS}
     got = {x for x in got if not (x[0] == 'extension' and x[1] in PLATFORM_EXTENSIONS)}
     for kind, name in sorted(want - got):
         problems.append(f'missing: production has {kind} {name}, no file makes it')
@@ -205,7 +222,7 @@ def check(prod):
     for (k, n), f in state.items():
         if made_by.get((k, n), [''])[0] == BASELINE:
             counts[k] = counts.get(k, 0) + 1
-    return problems, counts, len(files)
+    return problems, counts, len(files), warnings
 
 
 def main(argv):
@@ -213,7 +230,9 @@ def main(argv):
         prod = refresh(argv[argv.index('--refresh') + 1])
     else:
         prod = load_names()
-    problems, counts, nfiles = check(prod)
+    problems, counts, nfiles, warnings = check(prod)
+    for w in warnings:
+        print('  warning: ' + w)
     plural = {'index': 'indexes', 'policy': 'policies'}
     made = ', '.join(f'{counts[k]} {plural.get(k, k + "s")}' for k in KINDS if k in counts)
     if problems:
@@ -222,7 +241,7 @@ def main(argv):
         print(f'BASELINE STATIC CHECK: {len(problems)} problems ({nfiles} files; the baseline makes {made})')
         print(f'errors: [{len(problems)} problems, listed above]')   # check.sh reads this last line
         return 1
-    print(f'BASELINE STATIC CHECK ok: {nfiles} files build every name production has; the baseline makes {made}; every file can run twice')
+    print(f'BASELINE STATIC CHECK ok: {nfiles} files build every name production has; the baseline makes {made}; the baseline stops on a built database; every other file can run twice')
     print('errors: []')
     return 0
 

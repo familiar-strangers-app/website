@@ -1,3 +1,4 @@
+-- Kept for history: the same table as supabase/migrations/baseline_signups.sql, which (with baseline.sql) is what builds a database now.
 -- Familiar Strangers: signups table
 -- Run this once in Supabase: Dashboard > SQL Editor > New query > paste > Run.
 -- The website can ADD signups but can never READ them. Only you, logged in

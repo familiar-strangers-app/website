@@ -134,14 +134,20 @@ TABLE_CONSTRAINT_WORDS = ('constraint', 'primary', 'unique', 'check', 'foreign',
 
 def events(stmt):
     """What one statement does, as a list of (kind, name, guarded) tuples.
-    kind is one of: table, view, column, index, constraint, policy, trigger, function, job, extension, bucket;
+    kind is one of: table, view, column, index, constraint, policy, trigger, function, job, extension, bucket,
+    insert (fixed rows), data-step (an update, or an insert that copies rows: listed as a warning);
     prefixed with 'drop-' or 'rename-' for those actions. guarded says the statement is safe to run twice."""
     s = strip_bodies(stmt)
     low = re.sub(r'\s+', ' ', s).strip()
     ll = low.lower()
     ev = []
     if ll.startswith('do ') or ll.startswith('do$'):
-        # The one thing read inside a DO block: a function moved under an "if ... is null then" check.
+        # Two things are read inside a DO block, and count as guarded: a function moved under an
+        # "if to_regprocedure(...) is null" check, and columns added under an "if not exists (... pg_attribute ...)"
+        # check (which is how a data step that must run only with its new column is written).
+        if re.search(r'\bif not exists\s*\(\s*select 1 from pg_attribute\b', stmt, re.I):
+            for m in re.finditer(r'alter table [^;]*? add column [^;]*', re.sub(r'--[^\n]*', '', stmt), re.I):
+                ev += [(k, n, True) for k, n, _ in events(m.group(0))]
         if re.search(r'\bif to_regprocedure\(', stmt, re.I):
             for m in re.finditer(rf'alter function ({QNAME})\s*\([^)]*\) (rename to|set schema) ({IDENT})', stmt, re.I):
                 old = qualify(m.group(1))
@@ -270,10 +276,13 @@ def events(stmt):
     m = re.match(r'insert into ([\w.]+)', low, re.I)
     if m:
         guarded = bool(re.search(r'\bon conflict\b|\bwhere not exists\b|\bnot exists\s*\(', ll))
+        if re.search(r'\bselect\b', ll) and not re.match(r'insert into [\w.]+ \([^)]*\) select \* from \(values', ll):
+            # copies rows from other tables: a second run may copy rows that arrived since, whatever the guard
+            return [('data-step', qualify(m.group(1)), guarded)]
         return [('insert', qualify(m.group(1)), guarded)]
     m = re.match(r'update ([\w.]+) set', low, re.I)
     if m:
-        return [('update', qualify(m.group(1)), True)]
+        return [('data-step', qualify(m.group(1)), False)]
     return ev
 
 

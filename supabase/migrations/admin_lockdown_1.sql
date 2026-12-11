@@ -42,13 +42,13 @@ select * from (values ('super', '*'),
   ('staff', 'adoption'), ('staff', 'stats'), ('staff', 'block'), ('staff', 'photos'), ('staff', 'export_one')) v (kind, can)
 where not exists (select 1 from private.admin_kind_can);   -- filled once; a second run leaves later changes alone
 -- Super only, by leaving them off staff: admins, staff_level, export_all, settings, unblock, accounts, claims_failed, money, audit.
--- (the setting notes whether the column is new, so a second run doesn't promote anyone)
-select set_config('fs.admins_kind_new', (to_regclass('private.admins') is not null and not exists (select 1 from pg_attribute
-  where attrelid = 'private.admins'::regclass and attname = 'kind' and not attisdropped))::text, true);
-alter table private.admins add column if not exists kind text not null default 'staff' references private.admin_kinds (kind);
+do $kind$ begin   -- the column and the promotion together, so a second run promotes nobody
+  if not exists (select 1 from pg_attribute where attrelid = 'private.admins'::regclass and attname = 'kind' and not attisdropped) then
+    alter table private.admins add column kind text not null default 'staff' references private.admin_kinds (kind);
+    update private.admins set kind = 'super';   -- whoever is admin today keeps everything until the office account takes over
+  end if;
+end $kind$;
 create index if not exists admins_kind on private.admins (kind);
-update private.admins set kind = 'super'   -- whoever is admin today keeps everything until the office account takes over
-where current_setting('fs.admins_kind_new') = 'true';
 
 create or replace function private.admin_can(p_what text) returns boolean
 language sql stable security definer set search_path = '' as $$

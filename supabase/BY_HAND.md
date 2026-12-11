@@ -9,14 +9,16 @@ Names only here; the values are in Supabase (production's settings) and in Tim's
 1. Make the empty project or branch. (A branch costs money while it runs; that's Tim's call.)
 2. Run every file in `supabase/migrations/` in order, as the database owner: `supabase db push` from a linked
    checkout, or each file in turn in the SQL editor. The first two are `baseline_signups` (the join-list table)
-   and `baseline` (everything the database had before the files began).
+   and `baseline` (everything the database had before the files began). The baseline runs only on an empty
+   database: on one that is already built it stops with an error and changes nothing, since running it there would
+   put back older grants and functions that later files changed.
 3. Set the vault secrets below, then deploy the edge functions and set their secrets.
 4. Check the result: run `tools/baseline_compare/catalogue.sql` on the new database, save the output, and run
    `python3 tools/baseline_compare.py <that file> "<vault>/App/Code review/live-database"`. It should report only
    pg_net's schema if the platform put it in `extensions`.
 
-`python3 tools/baseline_static_check.py` (part of `check.sh`) checks the same thing without a database: every name
-production has is made by exactly one file, and every file can run twice.
+`python3 tools/baseline_static_check.py` (part of `check.sh`) checks the same thing without a database (and that the baseline keeps its empty-database check): every name
+production had is made by exactly one file, and every file but the baseline can run twice.
 
 ## Vault secrets (Database → Vault), by name
 
@@ -59,7 +61,8 @@ doesn't match the files one for one. Before using `supabase db push` against pro
 1. Read production's list and check the dates in `tools/date_migrations.py` against it. The dates there came from
    staging (12 Dec 2026); production's differ from `wire_3_reading` on. Put production's in, then run
    `python3 tools/date_migrations.py` again (it renames with `git mv` and fixes every reference).
-2. Mark the baseline as already applied, since production has everything in it:
+2. Mark the baseline as already applied, since production has everything in it (if this step is skipped, the push
+   stops at the baseline with an error; nothing is changed):
    `supabase migration repair --status applied 20261201000001`
    (and `20261201000000` for `baseline_signups`, if production's history has it under another version).
 3. The 36 entries with no file (`app_phase1_core` through `admin_backoffice_swap`, listed in the vault's

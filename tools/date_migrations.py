@@ -6,7 +6,7 @@ the database's migration history. Safe to run again: a file that already has its
   python3 tools/date_migrations.py --new name=20261212093000 [--new ...]
                                                    date a new file that isn't in VERSIONS below
 
-References are fixed in tools/, supabase/, .github/ and CLAUDE.md: "<name>.sql" becomes "<version>_<name>.sql".
+References are fixed in tools/, supabase/, .github/, docs/app/ (comments) and CLAUDE.md: "<name>.sql" becomes "<version>_<name>.sql".
 Rolled-back tests keep their short names (tools/rollback_tests/<name>_checks.sql); build.py finds the migration
 by its short name either way.
 
@@ -72,7 +72,7 @@ VERSIONS = {
 
 MIG = 'supabase/migrations'
 DATED = re.compile(r'^(\d{14})_(.+)\.sql$')
-REF_DIRS = ['tools', 'supabase', '.github']
+REF_DIRS = ['tools', 'supabase', '.github', 'docs/app']
 REF_FILES = ['CLAUDE.md']
 TEXT_EXT = ('.py', '.js', '.mjs', '.sh', '.sql', '.md', '.yml', '.yaml', '.txt', '.json', '.html')
 

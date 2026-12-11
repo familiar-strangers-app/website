@@ -11,9 +11,20 @@
 -- here in the form that later file gives them, because something in this file or before that file needs them to
 -- exist; each says which file makes the final version.
 --
--- Safe to run twice: if not exists, or replace, and drop ... if exists before each rule and trigger.
+-- Runs only on an empty database. On one that is already built it stops at once with an error and changes nothing,
+-- because running it again there would put back older versions of things later files changed (grants on the join
+-- list, several functions). Production and staging already have everything here: there it is marked as applied in
+-- the migration history instead (supabase/BY_HAND.md).
 -- tools/baseline_static_check.py checks it against the names production has; tools/baseline_compare.py compares a
 -- database built from these files with production, once one is built.
+
+do $empty_only$
+begin
+  if to_regclass('public.profiles') is not null then
+    raise exception 'This database is already built, so the baseline will not run here (it would undo later changes). '
+      'Mark it as applied instead: supabase migration repair --status applied 20261201000001 (see supabase/BY_HAND.md).';
+  end if;
+end $empty_only$;
 
 -- Some functions below read tables that later files make. Their bodies are checked when they first run, not now.
 set check_function_bodies = off;
