@@ -13,7 +13,10 @@
 --     Strangers (anon) are untouched: their one direct rule ("anyone reads public events") is not changed.
 --   * member_work(p_profile) (another member's work faces): members only, where it used to be anyone signed in.
 --   * open_card(): counting the open can no longer fail the link. A viewer with no profile is counted like a stranger
---     (no viewer), and if the count can't be written at all (any error), the card still comes back.
+--     (no viewer). If the count can't be written at all (a read-only database, a fault), the card still comes back and
+--     the reason goes to the database log as a warning with its SQLSTATE. It also returns 'member', so the card page
+--     can send a signed-in person with no profile to finish it (keeping the card to connect to) instead of an error.
+--   * link_health() also opens a card as someone signed in with no profile (Tim, 12 Dec).
 --   * public_event(): returns 'member' (true for a member), so the event page sends only members into the app.
 --     A members-only event's description is for members, as it is for strangers; 'signed_in' stays as it was.
 --   * No write rules change. No new tables or columns.
@@ -74,6 +77,7 @@ create or replace function public.open_card(p_handle text, p_token uuid, p_face 
 returns jsonb language plpgsql security definer set search_path = ''
 as $$
 declare c public.cards; me uuid := auth.uid(); viewer uuid; sh uuid; t text := case when p_tag ~ '^[a-z0-9]{8,16}$' then p_tag end; via jsonb;
+  member boolean := false;
 begin
   c := private.resolve_card(p_token, p_face);
   if c.id is null then return null; end if;
@@ -83,8 +87,9 @@ begin
     from public.card_shares s join public.cards sc on sc.id = s.card_id left join public.profiles p on p.id = s.sharer_id and p.deleting_at is null
     where s.tag = t and sc.profile_id = c.profile_id;
   end if;
-  begin   -- the count: a sign-in with no profile is counted as a stranger; any failure here is dropped, never the card
-    if me is not null and exists (select 1 from public.profiles p where p.id = me) then viewer := me; end if;
+  member := me is not null and exists (select 1 from public.profiles p where p.id = me);
+  begin   -- the count: a sign-in with no profile is counted as a stranger. If it can't be saved the card still shows (rule 1)
+    if member then viewer := me; end if;
     if (me is null or me is distinct from c.profile_id) and not exists (
         select 1 from public.card_opens o where o.card_id = c.id and o.viewer_id is not distinct from viewer
           and o.tag is not distinct from t and o.opened_at > now() - interval '30 seconds') then
@@ -97,9 +102,12 @@ begin
       end if;
       insert into public.card_opens (card_id, tag, share_id, viewer_id) values (c.id, t, sh, viewer);
     end if;
-  exception when others then null;
+  exception when others then
+    -- never silent: the reason goes to the database log, so a fault in the who-brought-whom record is seen and fixed
+    raise warning 'open_card: the open of card % was not recorded: % (SQLSTATE %)', c.id, sqlerrm, sqlstate;
   end;
-  return private.card_json(c) || case when via is not null then jsonb_build_object('via', via) else '{}'::jsonb end;
+  return private.card_json(c) || case when via is not null then jsonb_build_object('via', via) else '{}'::jsonb end
+         || jsonb_build_object('member', member);   -- the card page: a signed-in person with no profile finishes it first
 end $$;
 grant execute on function public.open_card(text, uuid, uuid, text) to anon, authenticated;
 
@@ -145,3 +153,25 @@ begin
 end $function$;
 revoke all on function public.public_event(uuid) from public;
 grant execute on function public.public_event(uuid) to anon, authenticated;
+
+-- link_health(): a card opened by someone signed in with no profile yet still opens, and counts as a stranger's open.
+-- Patched in place, like link_health_hidden.sql, so the rest of the function stays exactly as it is.
+do $patch$
+declare d text := pg_get_functiondef('public.link_health()'::regprocedure);
+begin
+  if position('signed in without a profile' in d) = 0 then
+    if position('    cid := connect_by_card(ha, wcode, null, tg); n := n + 1;' in d) = 0 then raise exception 'link_health: connect pattern not found'; end if;
+    d := replace(d, '    cid := connect_by_card(ha, wcode, null, tg); n := n + 1;',
+'    declare np uuid := gen_random_uuid(); begin
+      insert into auth.users (id, email, aud, role) values (np, ''zzhealthn'' || substr(replace(np::text, ''-'', ''''), 1, 8) || ''@invalid.test'', ''authenticated'', ''authenticated'');
+      perform set_config(''request.jwt.claims'', json_build_object(''sub'', np, ''role'', ''authenticated'')::text, true);
+      c := open_card(ha, pcode, null, null); n := n + 2;
+      if c is null then problems := problems || text ''a card link fails for someone signed in without a profile''; end if;
+      if not exists (select 1 from card_opens o where o.card_id = pc and o.viewer_id is null and o.opened_at = now()) then
+        problems := problems || text ''a card opened by someone signed in without a profile was not counted''; end if;
+    end;
+    perform set_config(''request.jwt.claims'', json_build_object(''sub'', b, ''role'', ''authenticated'')::text, true);
+    cid := connect_by_card(ha, wcode, null, tg); n := n + 1;');
+    execute d;
+  end if;
+end $patch$;
