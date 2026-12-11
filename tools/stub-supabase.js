@@ -25,6 +25,15 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+      // contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
+      // FS409 with the events, newest first, as JSON in details
+      if (del && !err && table === 'offline_contacts') {
+        const evs = (S.tables.guest_invites || []).filter(g => rows.some(r => r.id === g.offline_id))
+          .map(g => (S.tables.events || []).find(e => e.id === g.event_id)).filter(Boolean)
+          .sort((x, y) => String(y.starts_at || '').localeCompare(String(x.starts_at || '')))
+          .map(e => ({ id: e.id, title: e.title, translations: e.translations || {}, starts_at: e.starts_at }));
+        if (evs.length) err = { code: 'FS409', message: 'contact is on a guest list', details: JSON.stringify(evs) };
+      }
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err }).then(res, rej);
       return Promise.resolve({ data: err ? null : rows, error: err }).then(res, rej); }
   };
