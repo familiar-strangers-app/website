@@ -89,3 +89,4 @@ groupactions_check.py 390
 groupactions_check.py 1280
 words_check.py
 critical_check.py
+baseline_static_check.py

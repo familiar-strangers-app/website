@@ -1,11 +1,15 @@
 """Builds a rolled-back test: the migration, then its checks, in one do-block that always raises, so nothing
-is kept. Usage: python3 tools/rollback_tests/build.py <name>  (reads supabase/migrations/<name>.sql and
-tools/rollback_tests/<name>_checks.sql). Run the output with execute_sql; it must end 'TEST ok=… problems=none'."""
-import re, sys
+is kept. Usage: python3 tools/rollback_tests/build.py <name>  (reads the migration by its short name,
+supabase/migrations/<version>_<name>.sql or <name>.sql, and tools/rollback_tests/<name>_checks.sql).
+Run the output with execute_sql; it must end 'TEST ok=… problems=none'."""
+import glob, re, sys
 name = sys.argv[1]
-mig = open(f'supabase/migrations/{name}.sql').read()
+found = [p for p in glob.glob('supabase/migrations/*.sql') if re.fullmatch(r'(\d{14}_)?' + re.escape(name) + r'\.sql', p.split('/')[-1])]
+if len(found) != 1:
+    sys.exit(f'no single migration named {name} in supabase/migrations (found {found or "none"})')
+mig = open(found[0]).read()
 checks = open(f'tools/rollback_tests/{name}_checks.sql').read()
-mig = re.sub(r'^select (cron\.schedule|cron\.unschedule)', r'perform \1', mig, flags=re.M)
+mig = re.sub(r'^select (cron\.schedule|cron\.unschedule|set_config)', r'perform \1', mig, flags=re.M)
 decl = re.search(r'^-- declare: (.*)$', checks, re.M)
 print(f"""do $wrap$
 declare ok int := 0; problems text[] := '{{}}'; sid uuid; rid bigint; u text; has_secret boolean; tmo int;{(' ' + decl.group(1)) if decl else ''}
