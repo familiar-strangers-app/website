@@ -36,8 +36,11 @@ function show() {
     return h('span', { class: 'chip' }, t('channel.' + k) + ': ', link ? h('a', { href: link, target: '_blank', rel: 'noopener', text: v }) : v);
   });
 
+  // signed in, but the profile isn't saved yet (open_card says member: false): they can't connect until it is, so the
+  // card waits for them like it does for someone signed out, and the app connects them once the profile is saved
+  const noProfile = !!session && card.member === false;
   const add = h('button', { class: 'btn', onclick: async () => {
-    if (!session) {
+    if (!session || noProfile) {
       localStorage.setItem('fs_pending_card', JSON.stringify({ h: handle, k: token, f: face, t: tag }));
       location.href = './';
       return;
@@ -50,7 +53,7 @@ function show() {
     if (error) { status.textContent = /own card/.test(error.message) ? t('public.own_card') : t('common.error'); return; }
     status.textContent = t('public.added');
     add.remove();
-  } }, session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
+  } }, noProfile ? t('public.profile_to_add', { name: card.first_name }) : session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
 
   // The card's own QR, so someone can scan it off this screen. Loaded on its own: if it can't load, the card still works.
   const qrBox = h('div', { class: 'pubqr' });

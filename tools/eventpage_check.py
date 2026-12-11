@@ -120,9 +120,39 @@ with sync_playwright() as p:
         pg.select_option('select.lang', 'es-419'); pg.wait_for_timeout(800)
         check(f'{w}: Spanish', 'Agregar a mi calendario' in pg.locator('main').inner_text()); ctx.close()
 
-    # signed in: straight into the app
-    ctx, pg, errs = open_page(390, pub(), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': []}})
+    # a member: straight into the app
+    ctx, pg, errs = open_page(390, pub(signed_in=True, member=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
     check('members go straight to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
+    # a database from before 'member' (no member field): nobody is sent on, so there's no bounce whichever goes live
+    # first. Counted: the page loads once and stays (a bounce would load event.html again and again).
+    for who, profs in (('member', [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}]), ('no profile', [])):
+        for url in (None, BASE + '#/event/' + EID):
+            ctx, pg, errs = open_page(390, pub(signed_in=True), url=url, session={'user': {'id': 'u1'}},
+                                      extra={'tables': {'profiles': profs, 'profile_private': []}, 'rpc': {'public_event': pub(signed_in=True), 'am_i_approved': True}})
+            loads = []
+            pg.on('framenavigated', lambda f: loads.append(f.url) if f == pg.main_frame else None)
+            pg.wait_for_timeout(3000)
+            where = 'event.html' if url is None else 'old #/event link'
+            if who == 'member' and url:   # a member on the old in-app link: the app's own event page, as before
+                check(f'older database, {who}, {where}: stays in the app', pg.url.endswith('/app/#/event/' + EID) and not loads, (pg.url, loads))
+            else:
+                check(f'older database, {who}, {where}: the public page, no bounce', pg.url.endswith('/app/event.html?id=' + EID) and not loads
+                      and 'Northside showcase #12' in pg.locator('main').inner_text(), (pg.url, loads))
+            ctx.close()
+    # signed in with no profile yet (between the welcome email and saving a profile): the public page stays, and a
+    # members-only event shows them the short version, like a stranger
+    for w in (390, 1280):
+        ctx, pg, errs = open_page(w, pub(signed_in=True, member=False, members_only=True, description=None), session={'user': {'id': 'u9'}}, extra={'tables': {'profiles': []}})
+        pg.wait_for_timeout(800)
+        txt = pg.locator('main').inner_text() if pg.locator('main').count() else ''
+        check(f'{w}: no profile: the event page stays', pg.url.endswith('/app/event.html?id=' + EID) and 'Northside showcase #12' in txt, pg.url)
+        check(f'{w}: no profile: members-only shows the short version', pg.locator('.evbtns .btn.ghost').count() == 0 and 'Foro Norte, Mexico City' in txt, txt[:200])
+        check(f'{w}: no profile: no page errors', not errs, str(errs)); ctx.close()
+    # the old in-app link, opened signed in with no profile: the public page, not the profile form
+    ctx, pg, errs = open_page(390, pub(signed_in=True, member=False), url=BASE + '#/event/' + EID, session={'user': {'id': 'u9'}},
+                              extra={'tables': {'profiles': [], 'profile_private': []}, 'rpc': {'public_event': pub(signed_in=True, member=False), 'am_i_approved': True}})
+    pg.wait_for_timeout(800)
+    check('no profile: old #/event link opens the public page', pg.url.endswith('/app/event.html?id=' + EID) and 'Northside showcase #12' in pg.locator('main').inner_text(), pg.url); ctx.close()
     # an old in-app link opened while signed out goes to the public page
     ctx, pg, errs = open_page(390, pub(), url=BASE + '#/event/' + EID)
     check('old #/event link opens the public page', pg.url.endswith('/app/event.html?id=' + EID) and 'Northside showcase #12' in pg.locator('main').inner_text(), pg.url); ctx.close()
