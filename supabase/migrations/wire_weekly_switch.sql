@@ -4,13 +4,16 @@
 -- Stays on regardless: receiving and processing promos, the holding pen, approval and claim emails, reading what's published.
 -- On: starts from the next Monday (Auckland), with no back-fill. Off once applied. Super admin only (an app-wide setting).
 
+-- (the setting notes whether the columns are new, so a second run doesn't switch the weekly issue off)
+select set_config('fs.weekly_switch_new', (not exists (select 1 from pg_attribute
+  where attrelid = 'public.wire_settings'::regclass and attname = 'weekly_on' and not attisdropped))::text, true);
 alter table public.wire_settings
-  add column weekly_on boolean not null default false,
-  add column weekly_from date,                                     -- first Monday the weekly issue runs; null while off
-  add column weekly_by uuid references public.profiles (id) on delete set null,
-  add column weekly_at timestamptz;
+  add column if not exists weekly_on boolean not null default false,
+  add column if not exists weekly_from date,                       -- first Monday the weekly issue runs; null while off
+  add column if not exists weekly_by uuid references public.profiles (id) on delete set null,
+  add column if not exists weekly_at timestamptz;
 create index if not exists wire_settings_weekly_by_idx on public.wire_settings (weekly_by);
-update public.wire_settings set weekly_on = false, weekly_from = null where id;
+update public.wire_settings set weekly_on = false, weekly_from = null where id and current_setting('fs.weekly_switch_new') = 'true';
 
 -- Is the weekly issue running for the week starting p_week (a Monday)?
 create or replace function private.wire_weekly_active(p_week date) returns boolean

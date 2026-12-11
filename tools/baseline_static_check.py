@@ -159,7 +159,8 @@ def check(prod):
                 else:
                     state[(k, new)] = state.pop((k, old), short)
                     made_by[(k, new)] = made_by.pop((k, old), [short])   # renaming isn't making
-                problems.append(f'{where}: rename of {old} is not inside a guarded DO block, so it can\'t run twice')
+                if not guarded:
+                    problems.append(f'{where}: rename of {old} is not inside a guarded DO block, so it can\'t run twice')
                 continue
             if kind in ('insert', 'update'):
                 if not guarded:

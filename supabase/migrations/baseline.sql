@@ -1538,7 +1538,6 @@ create trigger profiles_touch before update on public.profiles
   for each row execute function public.touch_updated_at();
 
 -- ---------- row-level security ----------
--- private.admins and private.health_runs have none: nobody but the database owner can reach the private schema's tables.
 alter table public.profiles enable row level security;
 alter table public.profile_private enable row level security;
 alter table public.businesses enable row level security;

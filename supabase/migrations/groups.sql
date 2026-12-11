@@ -375,14 +375,19 @@ language sql stable security definer set search_path to 'public' as $$
 $$;
 
 -- ---------- direct reads (writes only through the functions above) ----------
+drop policy if exists groups_read on public.groups;
 create policy groups_read on public.groups for select to authenticated
   using (owner = (select auth.uid()) or (business_id is not null and (select private.is_business_staff(business_id))));
+drop policy if exists group_members_read on public.group_members;
 create policy group_members_read on public.group_members for select to authenticated
   using ((select private.can_edit_group(group_id)));
+drop policy if exists group_optouts_read on public.group_optouts;
 create policy group_optouts_read on public.group_optouts for select to authenticated
   using (profile_id = (select auth.uid()));
+drop policy if exists contact_tags_read on public.contact_tags;
 create policy contact_tags_read on public.contact_tags for select to authenticated
   using (owner = (select auth.uid()));
+drop policy if exists event_invites_read on public.event_invites;
 create policy event_invites_read on public.event_invites for select to authenticated
   using (profile_id = (select auth.uid()) or (select private.can_manage_event(event_id)));
 

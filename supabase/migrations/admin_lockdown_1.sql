@@ -24,25 +24,31 @@ $$;
 -- 1b. Admin types (Tim, 7 Dec): super admin (the office account) and staff admin (day-to-day, on their own member account).
 --     A type is a name plus a list of what it can do, so more types (support, customer success, ...) are rows, not code.
 --     Every admin function still needs is_admin() (list + code); super-only actions also ask admin_can('<what>').
-create table private.admin_kinds (
+create table if not exists private.admin_kinds (
   kind text primary key check (kind ~ '^[a-z_]{2,30}$'),
   label text not null
 );
 alter table private.admin_kinds enable row level security;
-insert into private.admin_kinds (kind, label) values ('super', 'Super admin'), ('staff', 'Staff admin');
-create table private.admin_kind_can (
+insert into private.admin_kinds (kind, label) values ('super', 'Super admin'), ('staff', 'Staff admin') on conflict do nothing;
+create table if not exists private.admin_kind_can (
   kind text not null references private.admin_kinds (kind) on delete cascade,
   can text not null,              -- '*' means everything
   primary key (kind, can)
 );
 alter table private.admin_kind_can enable row level security;
-insert into private.admin_kind_can (kind, can) values ('super', '*'),
+insert into private.admin_kind_can (kind, can)
+select * from (values ('super', '*'),
   ('staff', 'signups'), ('staff', 'wire'), ('staff', 'claims'), ('staff', 'boards'), ('staff', 'roles'), ('staff', 'feedback'),
-  ('staff', 'adoption'), ('staff', 'stats'), ('staff', 'block'), ('staff', 'photos'), ('staff', 'export_one');
+  ('staff', 'adoption'), ('staff', 'stats'), ('staff', 'block'), ('staff', 'photos'), ('staff', 'export_one')) v (kind, can)
+where not exists (select 1 from private.admin_kind_can);   -- filled once; a second run leaves later changes alone
 -- Super only, by leaving them off staff: admins, staff_level, export_all, settings, unblock, accounts, claims_failed, money, audit.
-alter table private.admins add column kind text not null default 'staff' references private.admin_kinds (kind);
-create index admins_kind on private.admins (kind);
-update private.admins set kind = 'super';   -- whoever is admin today keeps everything until the office account takes over
+-- (the setting notes whether the column is new, so a second run doesn't promote anyone)
+select set_config('fs.admins_kind_new', (to_regclass('private.admins') is not null and not exists (select 1 from pg_attribute
+  where attrelid = 'private.admins'::regclass and attname = 'kind' and not attisdropped))::text, true);
+alter table private.admins add column if not exists kind text not null default 'staff' references private.admin_kinds (kind);
+create index if not exists admins_kind on private.admins (kind);
+update private.admins set kind = 'super'   -- whoever is admin today keeps everything until the office account takes over
+where current_setting('fs.admins_kind_new') = 'true';
 
 create or replace function private.admin_can(p_what text) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -57,7 +63,7 @@ $$;
 revoke all on function private.admin_can(text), private.is_super_admin() from public, anon, authenticated;
 
 -- 2. What the app needs to know about you ---------------------------------------------------------
-alter table public.profiles add column backoffice boolean not null default false;
+alter table public.profiles add column if not exists backoffice boolean not null default false;
 
 create or replace function public.admin_status() returns jsonb
 language sql stable security definer set search_path = '' as $$
@@ -72,7 +78,7 @@ revoke all on function public.admin_status() from public, anon;
 grant execute on function public.admin_status() to authenticated;
 
 -- 3. The audit log --------------------------------------------------------------------------------
-create table private.admin_audit (
+create table if not exists private.admin_audit (
   id bigint generated always as identity primary key,
   actor uuid not null,            -- no foreign key: the record outlives the account
   action text not null,
@@ -80,8 +86,8 @@ create table private.admin_audit (
   at timestamptz not null default now()
 );
 alter table private.admin_audit enable row level security;
-create index admin_audit_at on private.admin_audit (at desc);
-create index admin_audit_actor on private.admin_audit (actor, at desc);
+create index if not exists admin_audit_at on private.admin_audit (at desc);
+create index if not exists admin_audit_actor on private.admin_audit (actor, at desc);
 
 create or replace function private.admin_audit_add(p_action text, p_args jsonb) returns void
 language plpgsql volatile security definer set search_path = '' as $$
@@ -107,35 +113,59 @@ revoke all on function public.admin_audit(timestamptz, int) from public, anon;
 grant execute on function public.admin_audit(timestamptz, int) to authenticated;
 
 -- The wrappers. Each original moves to private as <name>_inner, unchanged, and is closed to members.
-alter function public.admin_signups() rename to admin_signups_inner;
-alter function public.admin_signups_inner() set schema private;
-alter function public.admin_feedback(text, text, uuid) rename to admin_feedback_inner;
-alter function public.admin_feedback_inner(text, text, uuid) set schema private;
-alter function public.admin_wire_item(uuid) rename to admin_wire_item_inner;
-alter function public.admin_wire_item_inner(uuid) set schema private;
-alter function public.admin_wire_pen(text, timestamptz) rename to admin_wire_pen_inner;
-alter function public.admin_wire_pen_inner(text, timestamptz) set schema private;
-alter function public.admin_wire_raw_path(uuid) rename to admin_wire_raw_path_inner;
-alter function public.admin_wire_raw_path_inner(uuid) set schema private;
-alter function public.admin_wire_claims(text, timestamptz) rename to admin_wire_claims_inner;
-alter function public.admin_wire_claims_inner(text, timestamptz) set schema private;
-alter function public.admin_taste_makers(int, text, text, text, int, int) rename to admin_taste_makers_inner;
-alter function public.admin_taste_makers_inner(int, text, text, text, int, int) set schema private;
-alter function public.admin_member_roles(text) rename to admin_member_roles_inner;
-alter function public.admin_member_roles_inner(text) set schema private;
-alter function public.admin_email_blocks() rename to admin_email_blocks_inner;
-alter function public.admin_email_blocks_inner() set schema private;
-alter function public.wire_promo_people(uuid, text, int, int) rename to wire_promo_people_inner;
-alter function public.wire_promo_people_inner(uuid, text, int, int) set schema private;
-alter function public.wire_stats_export(uuid, text, timestamptz, timestamptz, uuid) rename to wire_stats_export_inner;
-alter function public.wire_stats_export_inner(uuid, text, timestamptz, timestamptz, uuid) set schema private;
+do $rename$ begin   -- skipped for any function already moved, so a second run changes nothing
+  if to_regprocedure('private.admin_signups_inner()') is null then
+    alter function public.admin_signups() rename to admin_signups_inner;
+    alter function public.admin_signups_inner() set schema private;
+  end if;
+  if to_regprocedure('private.admin_feedback_inner(text, text, uuid)') is null then
+    alter function public.admin_feedback(text, text, uuid) rename to admin_feedback_inner;
+    alter function public.admin_feedback_inner(text, text, uuid) set schema private;
+  end if;
+  if to_regprocedure('private.admin_wire_item_inner(uuid)') is null then
+    alter function public.admin_wire_item(uuid) rename to admin_wire_item_inner;
+    alter function public.admin_wire_item_inner(uuid) set schema private;
+  end if;
+  if to_regprocedure('private.admin_wire_pen_inner(text, timestamptz)') is null then
+    alter function public.admin_wire_pen(text, timestamptz) rename to admin_wire_pen_inner;
+    alter function public.admin_wire_pen_inner(text, timestamptz) set schema private;
+  end if;
+  if to_regprocedure('private.admin_wire_raw_path_inner(uuid)') is null then
+    alter function public.admin_wire_raw_path(uuid) rename to admin_wire_raw_path_inner;
+    alter function public.admin_wire_raw_path_inner(uuid) set schema private;
+  end if;
+  if to_regprocedure('private.admin_wire_claims_inner(text, timestamptz)') is null then
+    alter function public.admin_wire_claims(text, timestamptz) rename to admin_wire_claims_inner;
+    alter function public.admin_wire_claims_inner(text, timestamptz) set schema private;
+  end if;
+  if to_regprocedure('private.admin_taste_makers_inner(int, text, text, text, int, int)') is null then
+    alter function public.admin_taste_makers(int, text, text, text, int, int) rename to admin_taste_makers_inner;
+    alter function public.admin_taste_makers_inner(int, text, text, text, int, int) set schema private;
+  end if;
+  if to_regprocedure('private.admin_member_roles_inner(text)') is null then
+    alter function public.admin_member_roles(text) rename to admin_member_roles_inner;
+    alter function public.admin_member_roles_inner(text) set schema private;
+  end if;
+  if to_regprocedure('private.admin_email_blocks_inner()') is null then
+    alter function public.admin_email_blocks() rename to admin_email_blocks_inner;
+    alter function public.admin_email_blocks_inner() set schema private;
+  end if;
+  if to_regprocedure('private.wire_promo_people_inner(uuid, text, int, int)') is null then
+    alter function public.wire_promo_people(uuid, text, int, int) rename to wire_promo_people_inner;
+    alter function public.wire_promo_people_inner(uuid, text, int, int) set schema private;
+  end if;
+  if to_regprocedure('private.wire_stats_export_inner(uuid, text, timestamptz, timestamptz, uuid)') is null then
+    alter function public.wire_stats_export(uuid, text, timestamptz, timestamptz, uuid) rename to wire_stats_export_inner;
+    alter function public.wire_stats_export_inner(uuid, text, timestamptz, timestamptz, uuid) set schema private;
+  end if;
+end $rename$;
 revoke all on function private.admin_signups_inner(), private.admin_feedback_inner(text, text, uuid),
   private.admin_wire_item_inner(uuid), private.admin_wire_pen_inner(text, timestamptz), private.admin_wire_raw_path_inner(uuid),
   private.admin_wire_claims_inner(text, timestamptz), private.admin_taste_makers_inner(int, text, text, text, int, int),
   private.admin_member_roles_inner(text), private.admin_email_blocks_inner(), private.wire_promo_people_inner(uuid, text, int, int),
   private.wire_stats_export_inner(uuid, text, timestamptz, timestamptz, uuid) from public, anon, authenticated;
 
-create function public.admin_signups()
+create or replace function public.admin_signups()
 returns table(id uuid, created_at timestamptz, first_name text, last_name text, email text, work_email text, company text,
   city text, roles text, linkedin text, heard_about text, host_interest text, share_interest text, topics text[],
   approved boolean, has_card boolean, handle text, welcome_sent_at timestamptz)
@@ -145,7 +175,7 @@ begin
   perform private.admin_audit_add('admin_signups', '{}'::jsonb);
 end $$;
 
-create function public.admin_feedback(p_status text default 'open', p_source text default null, p_tag uuid default null) returns jsonb
+create or replace function public.admin_feedback(p_status text default 'open', p_source text default null, p_tag uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -154,7 +184,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_wire_item(p_id uuid) returns jsonb
+create or replace function public.admin_wire_item(p_id uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -163,7 +193,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_wire_pen(p_tab text, p_before timestamptz default null) returns jsonb
+create or replace function public.admin_wire_pen(p_tab text, p_before timestamptz default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -172,7 +202,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_wire_raw_path(p_id uuid) returns text
+create or replace function public.admin_wire_raw_path(p_id uuid) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare r text;
 begin
@@ -181,7 +211,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_wire_claims(p_status text default 'needs_admin', p_before timestamptz default null) returns jsonb
+create or replace function public.admin_wire_claims(p_status text default 'needs_admin', p_before timestamptz default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -190,7 +220,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_taste_makers(p_days int default 90, p_filter text default 'untagged', p_sort text default 'reach',
+create or replace function public.admin_taste_makers(p_days int default 90, p_filter text default 'untagged', p_sort text default 'reach',
   p_dir text default 'desc', p_limit int default 50, p_offset int default 0) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
@@ -200,7 +230,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_member_roles(q text default null) returns jsonb
+create or replace function public.admin_member_roles(q text default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -209,7 +239,7 @@ begin
   return r;
 end $$;
 
-create function public.admin_email_blocks() returns jsonb
+create or replace function public.admin_email_blocks() returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -219,7 +249,7 @@ begin
 end $$;
 
 -- These two are also for business admins; only a site admin's use is logged.
-create function public.wire_promo_people(p_promo uuid, p_kind text default 'into_it', p_limit int default 50, p_offset int default 0) returns jsonb
+create or replace function public.wire_promo_people(p_promo uuid, p_kind text default 'into_it', p_limit int default 50, p_offset int default 0) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
 begin
@@ -228,7 +258,7 @@ begin
   return r;
 end $$;
 
-create function public.wire_stats_export(p_business uuid, p_kind text, p_from timestamptz default null, p_to timestamptz default null,
+create or replace function public.wire_stats_export(p_business uuid, p_kind text, p_from timestamptz default null, p_to timestamptz default null,
   p_promo uuid default null) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare r jsonb;
@@ -261,6 +291,7 @@ begin
   if new.backoffice then new.searchable := false; new.pass_on := false; new.auto_accept := false; end if;
   return new;
 end $$;
+drop trigger if exists backoffice_profile on public.profiles;
 create trigger backoffice_profile before insert or update on public.profiles
   for each row execute function private.backoffice_profile();
 
@@ -271,7 +302,9 @@ begin
   if private.is_backoffice(new.profile_id) then return null; end if;
   return new;
 end $$;
+drop trigger if exists backoffice_skip on public.cards;
 create trigger backoffice_skip before insert on public.cards for each row execute function private.backoffice_skip();
+drop trigger if exists backoffice_skip on public.work_emails;
 create trigger backoffice_skip before insert on public.work_emails for each row execute function private.backoffice_skip();
 
 -- Nobody connects, follows, groups, invites, introduces or teams up with it (nor it with them).
@@ -290,12 +323,19 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists backoffice_refuse on public.connections;
 create trigger backoffice_refuse before insert on public.connections for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.person_follows;
 create trigger backoffice_refuse before insert on public.person_follows for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.introductions;
 create trigger backoffice_refuse before insert on public.introductions for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.business_members;
 create trigger backoffice_refuse before insert on public.business_members for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.group_members;
 create trigger backoffice_refuse before insert on public.group_members for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.board_members;
 create trigger backoffice_refuse before insert on public.board_members for each row execute function private.backoffice_refuse();
+drop trigger if exists backoffice_refuse on public.event_invites;
 create trigger backoffice_refuse before insert on public.event_invites for each row execute function private.backoffice_refuse();
 revoke all on function private.backoffice_profile(), private.backoffice_skip(), private.backoffice_refuse() from public, anon, authenticated;
 
@@ -348,18 +388,28 @@ end $$;
 revoke all on function private.make_backoffice_admin(uuid, uuid) from public, anon, authenticated;
 
 -- 6. Super admin only, gated in front of the existing functions (moved to private unchanged, as above).
-alter function public.admin_wire_set_auto_publish(boolean) rename to admin_wire_set_auto_publish_inner;
-alter function public.admin_wire_set_auto_publish_inner(boolean) set schema private;
-alter function public.admin_email_block_clear(text) rename to admin_email_block_clear_inner;
-alter function public.admin_email_block_clear_inner(text) set schema private;
-alter function public.admin_set_role(uuid, text, boolean) rename to admin_set_role_inner;
-alter function public.admin_set_role_inner(uuid, text, boolean) set schema private;
-alter function public.admin_wire_claim_decide(uuid, boolean, text) rename to admin_wire_claim_decide_inner;
-alter function public.admin_wire_claim_decide_inner(uuid, boolean, text) set schema private;
+do $rename$ begin   -- skipped for any function already moved, so a second run changes nothing
+  if to_regprocedure('private.admin_wire_set_auto_publish_inner(boolean)') is null then
+    alter function public.admin_wire_set_auto_publish(boolean) rename to admin_wire_set_auto_publish_inner;
+    alter function public.admin_wire_set_auto_publish_inner(boolean) set schema private;
+  end if;
+  if to_regprocedure('private.admin_email_block_clear_inner(text)') is null then
+    alter function public.admin_email_block_clear(text) rename to admin_email_block_clear_inner;
+    alter function public.admin_email_block_clear_inner(text) set schema private;
+  end if;
+  if to_regprocedure('private.admin_set_role_inner(uuid, text, boolean)') is null then
+    alter function public.admin_set_role(uuid, text, boolean) rename to admin_set_role_inner;
+    alter function public.admin_set_role_inner(uuid, text, boolean) set schema private;
+  end if;
+  if to_regprocedure('private.admin_wire_claim_decide_inner(uuid, boolean, text)') is null then
+    alter function public.admin_wire_claim_decide(uuid, boolean, text) rename to admin_wire_claim_decide_inner;
+    alter function public.admin_wire_claim_decide_inner(uuid, boolean, text) set schema private;
+  end if;
+end $rename$;
 revoke all on function private.admin_wire_set_auto_publish_inner(boolean), private.admin_email_block_clear_inner(text),
   private.admin_set_role_inner(uuid, text, boolean), private.admin_wire_claim_decide_inner(uuid, boolean, text) from public, anon, authenticated;
 
-create function public.admin_wire_set_auto_publish(p_on boolean) returns void
+create or replace function public.admin_wire_set_auto_publish(p_on boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   if not private.admin_can('settings') then raise exception 'super admin only'; end if;
@@ -367,7 +417,7 @@ begin
 end $$;
 
 -- Unblocking reverses someone's stop or a spam complaint.
-create function public.admin_email_block_clear(p_key text) returns void
+create or replace function public.admin_email_block_clear(p_key text) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   if not private.admin_can('unblock') then raise exception 'super admin only'; end if;
@@ -375,7 +425,7 @@ begin
 end $$;
 
 -- Staff admins give out moderator, taste maker and the like; only a super admin gives or takes the staff level.
-create function public.admin_set_role(p_profile uuid, p_role text, p_on boolean) returns void
+create or replace function public.admin_set_role(p_profile uuid, p_role text, p_on boolean) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
   if not private.admin_can('roles') then raise exception 'admins only'; end if;
@@ -385,7 +435,7 @@ end $$;
 
 -- Any admin can turn a claim down. Approving one whose checks failed (inbox not proven, or the domain
 -- doesn't match the business) is super admin only.
-create function public.admin_wire_claim_decide(p_claim uuid, p_yes boolean, p_note text default null) returns text
+create or replace function public.admin_wire_claim_decide(p_claim uuid, p_yes boolean, p_note text default null) returns text
 language plpgsql volatile security definer set search_path = '' as $$
 declare c public.wire_claims; dom text;
 begin

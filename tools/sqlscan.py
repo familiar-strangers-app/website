@@ -2,7 +2,8 @@
 drops or renames. Used by baseline_static_check.py (and handy on its own: python3 tools/sqlscan.py <file.sql>).
 
 It understands the shapes our migrations use, not all of SQL. Anything inside a DO block or a function body is
-left alone (it only runs when called), so a guard written as a DO block counts as guarded.
+left alone (it only runs when called), so a guard written as a DO block counts as guarded. The exception: a DO block
+that moves functions under an "if to_regprocedure(...) is null" check is read for its renames, which count as guarded.
 """
 import re, sys
 
@@ -140,6 +141,13 @@ def events(stmt):
     ll = low.lower()
     ev = []
     if ll.startswith('do ') or ll.startswith('do$'):
+        # The one thing read inside a DO block: a function moved under an "if ... is null then" check.
+        if re.search(r'\bif to_regprocedure\(', stmt, re.I):
+            for m in re.finditer(rf'alter function ({QNAME})\s*\([^)]*\) (rename to|set schema) ({IDENT})', stmt, re.I):
+                old = qualify(m.group(1))
+                new = old.split('.')[0] + '.' + unquote(m.group(3)) if m.group(2).lower() == 'rename to' \
+                    else unquote(m.group(3)) + '.' + old.split('.')[1]
+                ev.append(('rename-function', (old, new), True))
         return ev
 
     m = re.match(rf'create (?:unlogged )?table (if not exists )?({QNAME})\s*\(', low, re.I)
