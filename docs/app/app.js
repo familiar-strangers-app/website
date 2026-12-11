@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl } from './lib.js?v=20261210030746';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard } from './lib.js?v=20261210030746';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261210030746';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261210030746';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261210030746';
@@ -59,11 +59,14 @@ function legalLinks() {
   return h('p', { class: 'hint legal' }, h('a', { href: '../terms.html', target: '_blank', i18n: 'legal.terms' }), ' · ', h('a', { href: '../privacy.html', target: '_blank', i18n: 'legal.privacy' }));
 }
 
+// The menu's Sign out. A card kept for later goes with it (and again on the SIGNED_OUT event, for every other way out).
+async function signOut() { dropPendingCard(); await sb.auth.signOut(); }
+
 function header() {
   return h('header', { class: 'top' },
     h('a', { href: '../', class: 'dymo' }, t('app.title')),
     h('div', { class: 'tools' }, langPicker(),
-      session ? h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' }) : null));
+      session ? h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' }) : null));
 }
 
 const openDrawer = () => document.body.classList.add('drawer');
@@ -97,7 +100,7 @@ function sidebar() {
         fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
       adm.backoffice ? null : item('nav.settings', 'settings', 'settings', 0, ' small'),
       adm.listed && !adm.backoffice ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
-      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: async () => { await sb.auth.signOut(); }, i18n: 'nav.signout' })),
+      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })),
       legalLinks()));
 }
 
@@ -4785,7 +4788,7 @@ async function deleteAccountNow(btn) {
   const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
   if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
   flash(t('settings.deleted'));
-  try { ['fs_face', 'fs_pending_card', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropDetour(); } catch (e) {}
+  try { ['fs_face', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropPendingCard(); dropDetour(); } catch (e) {}
   await sb.auth.signOut();
 }
 
@@ -4819,17 +4822,17 @@ async function loadMe() {
 // A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
 // stay: after first-time setup, connect and say so, but leave the welcome screen where it is.
 async function finishPendingScan(stay) {
-  let pending = null;
-  try { pending = JSON.parse(localStorage.getItem('fs_pending_card') || 'null'); } catch (e) {}
-  if (!pending || !me) return;
+  if (!me) return;   // no profile yet: kept for when it's saved
+  const pending = pendingCard(me.id);   // a day old, or kept by someone else: dropped
+  if (!pending) return;
   const args = { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null, p_tag: pending.t || null };
   let res = await sb.rpc('connect_by_card', args);
   if (res.error && !/own card|card not found/.test(res.error.message || '')) {   // a blip: wait and try again
     await new Promise(r => setTimeout(r, 1500));
     res = await sb.rpc('connect_by_card', args);
   }
-  if (!res.error) { track('connect_scan'); localStorage.removeItem('fs_pending_card'); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); if (!stay) location.hash = '#/contacts'; return; }
-  if (/own card|card not found/.test(res.error.message || '')) { localStorage.removeItem('fs_pending_card'); return; }
+  if (!res.error) { track('connect_scan'); dropPendingCard(); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); if (!stay) location.hash = '#/contacts'; return; }
+  if (/own card|card not found/.test(res.error.message || '')) { dropPendingCard(); return; }
   flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
 }
 
@@ -5049,6 +5052,7 @@ async function render() {
   }
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
+    if (event === 'SIGNED_OUT') dropPendingCard();   // however it happened: the menu, an expired session, another tab
     const was = !!session; session = s;
     if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { stopTracking(); me = priv = null; render(); }

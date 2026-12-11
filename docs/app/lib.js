@@ -154,6 +154,28 @@ export function cardUrl(handle, code, face, tag) {
   u.hash = '';
   return u.toString();
 }
+// A card someone chose to add before they could (signed out, or signed in before saving a profile), kept in this browser
+// until the app can connect them with its code and share tag. It lasts a day, goes on sign-out, and is only for whoever
+// kept it: kept while signed in, only that person; kept while signed out, whoever signs in next (scan-to-connect).
+const PENDING = 'fs_pending_card', PENDING_AGE = 864e5;
+export function dropPendingCard() { try { localStorage.removeItem(PENDING); } catch (e) {} }
+export function savePendingCard(handle, code, face, tag, by) {
+  try { localStorage.setItem(PENDING, JSON.stringify({ h: handle, k: code, f: face || null, t: tag || null, at: Date.now(), by: by || null })); } catch (e) {}
+}
+// The kept card if `uid` (the signed-in member) may use it now; anything else is dropped, silently. Left in place,
+// so a connection blip can try again next time.
+export function pendingCard(uid) {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PENDING) || 'null'); } catch (e) {}
+  if (!p || typeof p !== 'object' || !p.k) { dropPendingCard(); return null; }
+  // Kept by the card page from before 12 Dec 2026, with no time: counted from when the app first sees it, and stamped
+  // then, so it gets one day like any other. This allowance can go after 19 Dec 2026.
+  if (p.at == null) { p.at = Date.now(); try { localStorage.setItem(PENDING, JSON.stringify(p)); } catch (e) {} }
+  const age = Date.now() - p.at;
+  if (typeof p.at !== 'number' || !(age > -60000 && age < PENDING_AGE) || (p.by && p.by !== uid)) { dropPendingCard(); return null; }
+  return p;
+}
+
 // A random share tag: 10 letters and digits
 export function newTag() {
   const a = 'abcdefghijklmnopqrstuvwxyz0123456789', b = crypto.getRandomValues(new Uint8Array(10));
