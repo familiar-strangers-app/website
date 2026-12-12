@@ -341,6 +341,9 @@
           var msg = String((body && (body.message || body.details)) || '');
           if (res.status === 409 && msg.indexOf('signups_email_unique') !== -1) {
             showThanks('You’re already on the list.', 'That email is already signed up, so there’s nothing more to do. See you at the next event.');
+          } else if (res.status === 429 || (body && body.code === 'PT429')) {
+            // the database takes only so many sign-ups a minute (join_form_flood_brake)
+            showError('Lots of people are joining right now. Please try again in a minute.');
           } else {
             showError('Something went wrong sending the form. Please try again in a minute.');
           }
