@@ -70,6 +70,15 @@ VERSIONS = {
     'directory_no_spam': '20261209153442',
 }
 
+# Files from after the 11 Dec snapshot, with production's own versions (read after each was applied there). Kept apart
+# from VERSIONS on purpose: baseline_static_check.py treats every name in VERSIONS as a file from before the snapshot.
+LATER = {
+    'linkedin_web_links': '20261211233339',
+    'contact_delete_guest_guard': '20261211233350',
+    'members_only_reads': '20261211233427',
+    'team_invites': '20261211233538',
+}
+
 MIG = 'supabase/migrations'
 DATED = re.compile(r'^(\d{14})_(.+)\.sql$')
 REF_DIRS = ['tools', 'supabase', '.github', 'docs/app']
@@ -94,7 +103,7 @@ def ordered(names=None):
 
 
 def plan(extra):
-    versions = dict(VERSIONS, **extra)
+    versions = dict(VERSIONS, **LATER, **extra)
     moves, missing = [], []
     for fn in sorted(os.listdir(MIG)):
         if not fn.endswith('.sql'):

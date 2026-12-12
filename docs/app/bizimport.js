@@ -3,9 +3,9 @@
 // supabase/migrations/20261209153442_directory_no_spam.sql. The file is read in this browser; the database checks each row. A preview
 // (a dry run) saves nobody; only Confirm does. People not on the app are a list only for now: nothing here emails or
 // invites them. Addresses are never tracked, put in the URL or kept on the device.
-import { sb, h, field, icon, appDialog, dropdown } from './lib.js?v=20261212114145';
-import { t, locale } from './i18n.js?v=20261212114145';
-import { track } from './activity.js?v=20261212114145';
+import { sb, h, field, icon, appDialog, dropdown } from './lib.js?v=20261212130917';
+import { t, locale } from './i18n.js?v=20261212130917';
+import { track } from './activity.js?v=20261212130917';
 
 export const IMPORT_MAX = 1000;
 

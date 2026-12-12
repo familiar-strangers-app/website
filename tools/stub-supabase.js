@@ -25,7 +25,7 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     then(res, rej) { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
-      // 20261212000002_contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
+      // 20261211233350_contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
       // FS409 with the events, newest first, as JSON in details
       if (del && !err && table === 'offline_contacts') {
         const evs = (S.tables.guest_invites || []).filter(g => rows.some(r => r.id === g.offline_id))
