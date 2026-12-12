@@ -1028,7 +1028,9 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .dt-tools{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:14px;flex-wrap:wrap}
 .dt-searchwrap{display:flex;align-items:center;gap:8px;border-bottom:2px solid var(--ink);padding:4px 2px;flex:1 1 220px;max-width:380px}
 .dt-search{border:0;outline-offset:2px;font:inherit;font-size:13px;background:transparent;width:100%;padding:4px 0}
-.dt-menuwrap{position:relative;display:inline-block}
+.dt-menuwrap{position:relative;display:inline-block;max-width:100%}
+/* a long pick (an event's name and date) wraps inside its chip instead of pushing the page wider than a phone */
+.dt-filter{max-width:100%;text-align:left;white-space:normal}
 .dt-menu{position:absolute;z-index:30;top:calc(100% + 4px);left:0;min-width:200px;background:#fff;border:2px solid var(--ink);padding:6px;box-shadow:4px 4px 0 rgba(17,17,17,.12)}
 .dt-tools .dt-menu{left:auto;right:0}
 .dt-menuitem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font:inherit;font-size:13px;background:#fff;border:0;padding:6px 8px;cursor:pointer;color:var(--ink)}

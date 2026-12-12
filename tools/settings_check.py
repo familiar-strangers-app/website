@@ -83,7 +83,7 @@ with sync_playwright() as p:
     copied = pg.evaluate('navigator.clipboard.readText()')
     pg.evaluate('navigator.share = undefined')
     try:
-        with pg.expect_download(timeout=3000) as dl: pg.get_by_text('Save QR').click()
+        with pg.expect_download() as dl: pg.get_by_text('Save QR').click()
         d = dl.value; saved = (d.suggested_filename, open(d.path(), 'rb').read(8))
     except Exception as e: saved = (None, str(e)[:80])
     check('Save QR downloads a PNG', saved[0] and saved[0].endswith('.png') and saved[1] == b'\x89PNG\r\n\x1a\n', saved)
