@@ -152,7 +152,8 @@ with sync_playwright() as p:
     dt = pg.locator('main').inner_text().replace('’', "'")
     check('the delete screen says what happens',
           "Sign in before then" in dt and "This can't be undone." in dt and 'keep the name they knew you by and their own notes' in dt
-          and 'start fresh' in dt and 'a former member' in dt and 'are removed too' not in dt, dt[-700:])
+          and 'start fresh' in dt and 'a former member' in dt and 'are removed too' not in dt
+          and "someone else's group stays there, with their name and email." in dt, dt[-700:])
     pg.locator('.confirmbox').get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(700)
     check('hiding sets the account aside', rpcs(pg, 'set_account_deleting') == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
     txt = pg.locator('main').inner_text()

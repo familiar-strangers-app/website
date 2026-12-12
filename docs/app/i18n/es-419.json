@@ -616,7 +616,7 @@
  "settings.codes_yes": "Sí, crear códigos nuevos",
  "settings.codes_done": "Códigos nuevos listos. Vuelve a compartir tu tarjeta para dar el enlace nuevo.",
  "settings.delete_heading": "Eliminar mi cuenta",
- "settings.delete_intro": "Esto borra tu perfil, tarjeta, fotos y notas, y los contactos que agregaste, salvo el nombre y el correo de los que siguen en una lista de invitados, en los contactos de un negocio o en el grupo de otra persona. Lo que hiciste con otras personas queda en su historial, como de un exmiembro: conexiones, presentaciones, respuestas a eventos, publicaciones y respuestas en los tableros.",
+ "settings.delete_intro": "Esto borra tu perfil, tarjeta, fotos, notas y los contactos que agregaste. Un contacto que pusiste en una lista de invitados, en los contactos de un negocio o en el grupo de otra persona se queda ahí, con su nombre y correo. Lo que hiciste con otras personas queda en su historial, como de un exmiembro: conexiones, presentaciones, respuestas a eventos, publicaciones y respuestas en los tableros.",
  "settings.delete_contacts": "Quienes te guardaron como contacto conservan el nombre con el que te conocían y sus propias notas.",
  "settings.delete_return": "Si vuelves más adelante, empiezas de cero y esperas a que se apruebe tu acceso.",
  "settings.delete_button": "Eliminar mi cuenta",

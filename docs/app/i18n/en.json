@@ -616,7 +616,7 @@
   "settings.codes_yes": "Yes, make new codes",
   "settings.codes_done": "New codes made. Share your card again to give people the new link.",
   "settings.delete_heading": "Delete my account",
-  "settings.delete_intro": "This removes your profile, card, pictures and notes, and the contacts you added, except the name and email of one still on a guest list, a business's contacts or someone else's group. What you did with other people stays in their history, shown as by a former member: connections, introductions, RSVPs, board posts and replies.",
+  "settings.delete_intro": "This removes your profile, card, pictures, notes and the contacts you added. A contact you put on a guest list, in a business's contacts or in someone else's group stays there, with their name and email. What you did with other people stays in their history, shown as by a former member: connections, introductions, RSVPs, board posts and replies.",
   "settings.delete_contacts": "People who saved you as a contact keep the name they knew you by and their own notes.",
   "settings.delete_return": "If you come back later, you start fresh and wait for access to be approved.",
   "settings.delete_button": "Delete my account",
