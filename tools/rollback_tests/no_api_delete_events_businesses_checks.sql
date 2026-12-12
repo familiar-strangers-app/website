@@ -11,7 +11,7 @@
 --   The office account: the one profile with backoffice = true; if this database has none, Ofc is made one for the
 --   block (rolled back with everything else). With more than one, the office checks are skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: hal uuid; org uuid; gus uuid; oli uuid; sol uuid; nod uuid; ofc uuid; hb uuid; sb uuid; nb uuid; sh text; e_past uuid; ser uuid; n1 uuid; se uuid; sser uuid; sn uuid; ne uuid; cl_hal text; cl_org text; cl_gus text; cl_oli text; cl_sol text; cl_ofc text; n int; n0 int; j jsonb; miss text; who text; cl text; before_ text; after_ text;
+-- declare: ser2 uuid; gn uuid[]; oc uuid; hal uuid; org uuid; gus uuid; oli uuid; sol uuid; nod uuid; ofc uuid; hb uuid; sb uuid; nb uuid; sh text; e_past uuid; ser uuid; n1 uuid; se uuid; sser uuid; sn uuid; ne uuid; cl_hal text; cl_org text; cl_gus text; cl_oli text; cl_sol text; cl_ofc text; n int; n0 int; j jsonb; miss text; who text; cl text; before_ text; after_ text;
 
   -- ---------- set up ----------
   hal := pg_temp.test_member('zz30.hal', 'Hal', p_business => 'Zz30 Hal Co');
@@ -135,6 +135,30 @@
   exception when others then problems := problems || ('series edit: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
+  -- 5b. a series edit keeps a night with an email guest's answer (guest_invites.rsvp) or a member's invite, moved to
+  --     the new time with one night per date; a night nobody has a record of is still rebuilt
+  begin
+    insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on)
+      values (hb, hal, 'Zz30s guests weekly', 'UTC', '18:00', current_date + 3) returning id into ser2;
+    select array_agg(id order by occurs_on) into gn from public.events where series_id = ser2;
+    insert into public.offline_contacts (owner, name, email) values (hal, 'Zz30s Guest', 'zz30s.guest@example.test') returning id into oc;
+    insert into public.guest_invites (event_id, offline_id, invited_by, business_id, emailed_at, rsvp, rsvp_at)
+      values (gn[1], oc, hal, hb, now(), 'going', now());
+    insert into public.event_invites (event_id, profile_id, invited_by) values (gn[2], oli, hal);
+    perform set_config('request.jwt.claims', cl_hal, true); set local role authenticated;
+    update public.event_series set start_time = '20:15' where id = ser2;
+    reset role; perform set_config('request.jwt.claims', '{}', true);
+    who := concat_ws(' ',
+      case when exists (select 1 from public.guest_invites where event_id = gn[1] and offline_id = oc and rsvp = 'going') then 'guest-kept' else 'guest-GONE' end,
+      case when exists (select 1 from public.event_invites where event_id = gn[2] and profile_id = oli) then 'invite-kept' else 'invite-GONE' end,
+      case when exists (select 1 from public.events where id = gn[3]) then 'empty-night-kept' else 'empty-night-rebuilt' end,
+      case when (select bool_and(starts_at::time = '20:15') from public.events where series_id = ser2 and starts_at > now()) then 'new-time' else 'old-time-left' end,
+      case when (select count(*) = count(distinct occurs_on) from public.events where series_id = ser2) then 'one-per-date' else 'two-on-a-date' end);
+    if who = 'guest-kept invite-kept empty-night-rebuilt new-time one-per-date' then ok := ok + 1;
+    else problems := problems || ('a series edit and its invited nights: ' || who); end if;
+  exception when others then problems := problems || ('series edit with invites: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', '{}', true);
+
   -- ---------- 6. Settings tells Sol whether the office takes her business ----------
   begin
     perform set_config('request.jwt.claims', cl_sol, true); set local role authenticated;
@@ -221,6 +245,9 @@
      and (length(pg_get_functiondef('public.prepare_account_delete(uuid)'::regprocedure))
           - length(replace(pg_get_functiondef('public.prepare_account_delete(uuid)'::regprocedure), 'perform private.office_takes_businesses', '')))
          = length('perform private.office_takes_businesses')
+     and (length(pg_get_functiondef('private.series_changed()'::regprocedure))
+          - length(replace(pg_get_functiondef('private.series_changed()'::regprocedure), 'from guest_invites gi', '')))
+         = length('from guest_invites gi')
   then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
 
   -- 14. the database owner still deletes (BY_HAND.md's erase), and it takes the guests' records with it

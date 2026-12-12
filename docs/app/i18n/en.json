@@ -620,7 +620,7 @@
   "settings.delete_contacts": "People who saved you as a contact keep the name they knew you by and their own notes.",
   "settings.delete_return": "If you come back later, you start fresh and wait for access to be approved.",
   "settings.delete_button": "Delete my account",
-  "settings.delete_only_admin": "You're the only admin of {names}. If you delete your account, Familiar Strangers looks after it and its upcoming events are cancelled. To hand it to someone instead, add another admin first.",
+  "settings.delete_only_admin": "You're the only admin of {names}. If you delete your account, Familiar Strangers looks after it, and the upcoming events you host are cancelled. To hand it to someone instead, add another admin first.",
   "settings.delete_only_admin_none": "You're the only admin of {names}. Add another admin first, or nobody will be able to manage it.",
   "settings.delete_events": "Upcoming events you host on your own: {count}. They'll be cancelled. People who RSVP'd will see that.",
   "settings.delete_hide": "Hide my account now and delete it in 30 days. Sign in before then and you can keep it.",

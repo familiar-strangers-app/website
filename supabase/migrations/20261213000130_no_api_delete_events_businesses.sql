@@ -13,7 +13,8 @@
 --      Deleting one outright is a step by hand for the database owner (supabase/BY_HAND.md), only if the law required it.
 --   2. What still deletes works as before. A series edit clears the future nights nobody RSVPed to in
 --      private.series_changed, a security-definer trigger function owned by the database owner, so it deletes as its
---      owner and never needed the member's DELETE right: nothing changed there. Account deletion (27, 28) deletes no
+--      owner and never needed the member's DELETE right. It now also keeps a night with a guest's or member's invite
+--      (below), so an email guest's answer isn't wiped by an edit. Account deletion (27, 28) deletes no
 --      event, series or business (it hands them on or cancels them).
 --   3. A business whose only admin deletes their account goes to the office account (the one profile with
 --      backoffice = true), inside the deletion, at the end of prepare_account_delete: after ticket 28 has cancelled its
@@ -33,6 +34,24 @@ revoke delete on public.events, public.event_series, public.businesses from anon
 drop policy if exists "organizers delete event" on public.events;
 drop policy if exists "business admins end series" on public.event_series;
 drop policy if exists "admins delete business" on public.businesses;
+
+-- A series edit clears only the future nights nobody has a record of. It kept nights with an RSVP; it now also keeps
+-- nights with a guest's emailed invite (whose answer is in guest_invites.rsvp) or a member's invite, which a delete
+-- would take with it. A kept night is moved to the new time like the rest (fill_series makes no second night on its
+-- date). Patched in place (series_changed as 20261213000014_event_rights.sql makes it).
+do $patch$
+declare d text := pg_get_functiondef('private.series_changed()'::regprocedure);
+  anchor text := 'and not exists (select 1 from rsvps r where r.event_id = e.id);';
+begin
+  if position('guest_invites' in d) = 0 then
+    if (length(d) - length(replace(d, anchor, ''))) / length(anchor) <> 1 then raise exception 'series_changed: its delete was not found once'; end if;
+    d := replace(d, anchor, 'and not exists (select 1 from rsvps r where r.event_id = e.id)
+      -- ticket 30: nor a night with a guest''s invite or a member''s invite
+      and not exists (select 1 from guest_invites gi where gi.event_id = e.id)
+      and not exists (select 1 from event_invites ei where ei.event_id = e.id);');
+    execute d;
+  end if;
+end $patch$;
 
 -- ---------- 2. a sole admin's business goes to the office account ----------
 -- The office account is the one profile with backoffice = true (admin_lockdown_1.sql). It becomes admin of each
