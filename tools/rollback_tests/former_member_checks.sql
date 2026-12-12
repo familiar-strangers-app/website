@@ -553,7 +553,8 @@
              where k.contype = 'f' and k.confrelid = 'public.profiles'::regclass
              union select 'public.profiles', 'id' loop
       execute format('select string_agg((to_jsonb(t) - %L::text[])::text, '' '') from %s t where %I = $1',
-                     case r.tbl when 'public.wire_inbound' then '{subject,parsed}' else '{}' end, r.tbl, r.col) into miss using x;
+                     -- by the table itself, not its printed name (regclass prints it without "public." on this search path)
+                     case when to_regclass(r.tbl) = 'public.wire_inbound'::regclass then '{subject,parsed}' else '{}' end, r.tbl, r.col) into miss using x;
       if miss ~* pat then leak := coalesce(leak || '; ', '') || r.tbl || '.' || r.col || ': ' || substring(miss from '(?i)(.{0,30}' || pat || '.{0,30})'); end if;
     end loop;
     if exists (select 1 from private.search_text where owner = x or (kind = 'profile' and key = x)) then leak := coalesce(leak || '; ', '') || 'search_text'; end if;
