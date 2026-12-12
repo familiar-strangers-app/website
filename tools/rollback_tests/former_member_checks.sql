@@ -314,8 +314,8 @@
   --     member owns, hashed. "Xan's own": a column a delete or special rule names is Xan, or the row goes with (a
   --     cascade from) one of his deleted rows. Meant changes to other rows are left out here and checked on their own:
   --     his profile and cards; business events and series handed on (ticket 30); team invites to or from him that
-  --     close, and their notes; the members of his own groups; mentions of him in others' posts, replies and the
-  --     business inbox. On mail that is his (fm_rows, listed before he goes, by the same rule make_former_member uses:
+  --     close, and their notes; the members of his own groups; his own sign-up (ticket 28); mentions of him in others'
+  --     posts, replies and the business inbox. On mail that is his (fm_rows, listed before he goes, by the same rule make_former_member uses:
   --     forwarded by him, from any address of his, or from his own sender whoever forwarded it), only the sender
   --     address and name and forward (the note) may change; checked in 3g. The rule kept is make_former_member's. Anyone else's mail,
   --     even one that names him, stays exactly as it was.
@@ -362,6 +362,8 @@
       when 'public.team_invites' then '((profile_id = $1 or invited_by = $1) and answer is null)'
       when 'public.notifications' then '(kind = ''team_invite'' and detail ->> ''invite'' in (select i.id::text from public.team_invites i where (i.profile_id = $1 or i.invited_by = $1) and i.answer is null))'
       when 'public.group_members' then 'group_id in (select g.id from public.groups g where g.owner = $1)'
+      -- his own sign-up, emptied by ticket 28 (checked in deletion_works_checks.sql)
+      when 'public.signups' then '(id in (select p.joined_signup from public.profiles p where p.id = $1) or lower(email) in (select lower(u.email) from auth.users u where u.id = $1))'
       end);
     mask := case r.tbl when 'public.board_posts' then '{body}' when 'public.board_replies' then '{body}'
       when 'public.business_inbox' then '{excerpt}' else '{}' end;

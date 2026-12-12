@@ -4865,7 +4865,9 @@ async function settingsView() {
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
       h('h2', { class: 'first', i18n: 'settings.delete_heading' }),
-      h('p', { class: 'hint', i18n: 'settings.delete_intro' }), del));
+      h('p', { class: 'hint', i18n: 'settings.delete_intro' }),
+      h('p', { class: 'hint', i18n: 'settings.delete_contacts' }),
+      h('p', { class: 'hint', i18n: 'settings.delete_return' }), del));
 }
 
 async function deleteAccountNow(btn) {

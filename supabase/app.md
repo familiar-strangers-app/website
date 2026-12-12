@@ -55,6 +55,13 @@ docs/app/i18n.js.
 - Every API request first runs `public.api_request_gate()`, named by the `pgrst.db_pre_request` setting on the `authenticator` role. It refuses only a token whose member is a former member, and lets everything else through. Every role the API switches to (anon, authenticated, service_role) must be able to run it.
 - Never drop or rename the gate while the setting names it: every API call would fail. Reset the setting first (`supabase/BY_HAND.md`). `link_health()` reports it if the setting names a missing function.
 
+## Deleting an account (ticket 28, Dec 2026)
+- "Delete now" and the daily job (`account-delete-due`, accounts hidden more than 30 days) both go through the `account-delete` edge function: first the sign-in is deleted, which makes the former member in one transaction (all or nothing); only after that are the pictures under `media/u/<id>` removed. Nothing runs before the database step: `prepare_account_delete` does its work only inside `make_former_member`.
+- A business's events and series the member hosts go to another admin of that business, each move kept in `event_handovers` with `handed_by` empty. A business whose only admin deletes keeps no admin for now (ticket 30 hands it to the office account, at the "ticket 30" line in `prepare_account_delete`).
+- The member's sign-up row keeps how they came in (`came_via`, `brought_by`, card, share, event, invite, `invited_by`, dates, consent wording) and loses who they are: a random `former-…@former.invalid` email, '-' for names and city, the rest cleared, `approved` false. Coming back with the same address is a new sign-up that waits for approval.
+- Failures are kept in `private.account_delete_failures` (database step: nothing changed; pictures: the account is gone, its pictures aren't). `link_health()`, so the live check, reports how many are open. A database failure closes on its own once the account is gone or kept; close a pictures failure by hand after removing them: `update private.account_delete_failures set cleared_at = now() where id = '<id>';`
+- Not removed: business, event and series pictures (`b/`, `e/`, `s/`: the business's and event's, ticket 30), News wire images, and the stored originals of mail the member forwarded (`wire-raw`; the email's own text is never edited, Tim, 12 Dec).
+
 ## Checks after every change
 1. `python3 tools/ui_check.py 390` and `1280`: clicks through every screen with test data (local server on 8791), fails on any script error.
 2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push.

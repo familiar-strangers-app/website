@@ -2,11 +2,17 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 
 // Deletes a member's account.
 //  - From the app (Settings > Delete my account > Delete now): called with the member's own sign-in token.
-//  - From pg_cron once a day: called with x-cron-secret, deletes accounts hidden for more than 30 days.
-// Hands business events to another admin, deletes the sign-in user (the profile and what hangs off it go with
-// it through the foreign keys; consent history stays, without the link to the profile), and only then removes the
-// member's pictures (media/u/<id>/...). Pictures go last so a delete that fails leaves the account whole.
-// If the pictures can't be removed, the account is still gone: that is logged and reported, not thrown.
+//  - From pg_cron once a day: called with x-cron-secret, deletes accounts hidden for more than 30 days
+//    (accounts_due_for_delete skips former members, so nobody is picked up twice).
+// Two steps, in this order:
+//  1. The database step, all or nothing: deleting the sign-in user. A trigger on auth.users makes the former member
+//     in the same transaction (private.make_former_member: events handed to another admin and recorded, personal
+//     rows gone, the sign-up emptied, the profile emptied). If it fails, the account, its rows and its pictures are
+//     exactly as they were. Nothing is called before it (prepare_account_delete now runs inside it).
+//  2. Only then the member's pictures (media/u/<id>/...): two tries; if they can't be removed the account is still
+//     gone, and that is recorded, not thrown.
+// Every failure is recorded with account_delete_failed (private.account_delete_failures); link_health(), and so the
+// live check, reports how many are open. In the daily run one member's failure never stops the others.
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-secret',
@@ -33,12 +39,21 @@ Deno.serve(async (req) => {
     return out;
   }
 
-  async function remove(uid: string) {
-    const { error: e1 } = await admin.rpc('prepare_account_delete', { p_uid: uid });
-    if (e1) throw e1;
-    const { error: e2 } = await admin.auth.admin.deleteUser(uid);
-    if (e2) throw e2;
-    // The account is gone from here on. Two tries at the pictures; a failure must not look like a failed delete.
+  // Never throws: a failure to record must not change what the member is told.
+  async function record(uid: string, via: 'now' | 'daily', step: 'database' | 'pictures', message: string) {
+    const { error } = await admin.rpc('account_delete_failed', { p_uid: uid, p_via: via, p_step: step, p_error: message });
+    if (error) console.error(`account-delete: could not record a ${step} failure for ${uid}: ${error.message}`);
+  }
+
+  async function remove(uid: string, via: 'now' | 'daily') {
+    // 1. the database step: the whole deletion, in one transaction
+    const { error } = await admin.auth.admin.deleteUser(uid);
+    if (error) {
+      console.error(`account-delete: account ${uid} was not deleted, nothing changed: ${error.message}`);
+      await record(uid, via, 'database', error.message);
+      throw error;
+    }
+    // 2. the account is gone from here on. Two tries at the pictures; a failure must not look like a failed delete.
     for (let attempt = 1; ; attempt++) {
       try {
         const paths = await files(`u/${uid}`);
@@ -49,7 +64,9 @@ Deno.serve(async (req) => {
         return { pictures: paths.length, pictures_left: false };
       } catch (e) {
         if (attempt < 2) continue;
-        console.error(`account-delete: account ${uid} is deleted but its pictures under media/u/${uid} are not: ${(e as Error).message}`);
+        const message = (e as Error).message;
+        console.error(`account-delete: account ${uid} is deleted but its pictures under media/u/${uid} are not: ${message}`);
+        await record(uid, via, 'pictures', message);
         return { pictures: 0, pictures_left: true };
       }
     }
@@ -64,7 +81,7 @@ Deno.serve(async (req) => {
       if (error) throw error;
       let deleted = 0; const failed: string[] = []; const picturesLeft: string[] = [];
       for (const uid of (due || []) as string[]) {
-        try { const r = await remove(uid); deleted++; if (r.pictures_left) picturesLeft.push(uid); }
+        try { const r = await remove(uid, 'daily'); deleted++; if (r.pictures_left) picturesLeft.push(uid); }
         catch (e) { failed.push(`${uid}: ${(e as Error).message}`); }
       }
       return json({ due: (due || []).length, deleted, failed, pictures_left: picturesLeft });
@@ -75,7 +92,7 @@ Deno.serve(async (req) => {
     if (error || !u?.user) return json({ error: 'not signed in' }, 401);
     const body = await req.json().catch(() => ({}));
     if (body?.confirm !== 'delete') return json({ error: 'confirm missing' }, 400);
-    const r = await remove(u.user.id);
+    const r = await remove(u.user.id, 'now');
     return json({ deleted: true, ...r });
   } catch (e) {
     return json({ error: (e as Error).message }, 500);
