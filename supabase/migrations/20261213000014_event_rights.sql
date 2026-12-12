@@ -47,9 +47,11 @@ grant insert (host_id, business_id, title, description, translations, starts_at,
 alter table public.event_organizers add column if not exists added_by uuid references public.profiles(id) on delete set null;
 alter table public.event_organizers add column if not exists added_at timestamptz;
 create index if not exists event_organizers_added_by_idx on public.event_organizers (added_by);
--- rows from before: added by the event's host (rows made since carry added_at)
-update public.event_organizers o set added_by = e.host_id
-from public.events e where e.id = o.event_id and o.added_by is null and o.added_at is null;
+-- rows from before: added by the event's host, at the event's making (as early as they can have been). Only rows never
+-- stamped are touched, and this stamps them, so a second run changes nothing (an adder whose account later goes leaves
+-- a blank added_by that stays blank).
+update public.event_organizers o set added_by = coalesce(o.added_by, e.host_id), added_at = e.created_at
+from public.events e where e.id = o.event_id and o.added_at is null;
 alter table public.event_organizers alter column added_at set default now();
 grant select (added_by, added_at) on public.event_organizers to authenticated;
 
@@ -68,8 +70,8 @@ create or replace trigger event_organizer_stamp before insert on public.event_or
 -- On a business's event: does this organizer still hold their place? On the team now; or added by an admin of the
 -- business (now) or by an organizer who holds theirs, as long as they haven't left the team, or been taken off it,
 -- since they were added (team_places_ended: leaving means leaving, by rule, with nothing to clean up). Someone who
--- was never on the team keeps a place an admin gave them. Rows from before the migration have no added_at: any
--- recorded leaving counts.
+-- was never on the team keeps a place an admin gave them. Rows from before the migration take the event's making as
+-- their added_at, so any leaving recorded since counts.
 create or replace function private.event_organizer_holds(p_event uuid, p_business uuid, p_profile uuid) returns boolean
 language sql stable security definer set search_path to '' as $$
   with recursive cand as (

@@ -126,7 +126,8 @@
       if sqlerrm like 'permission denied%' then ok := ok + 1; else problems := problems || ('refused by a row rule, not by column: ' || sqlerrm); end if;
     when others then problems := problems || ('own id: ' || sqlerrm); end;
   reset role;
-  -- "can't": another business's admin moves their own event into the series, as a member, and by changing its id
+  -- another business's admin posts its own event, then "can't" move it into the series or change its id. The two
+  -- "can't"s are guards: the old column grants on update already refused both (they pass before the migration too).
   begin
     perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
     insert into public.events (host_id, business_id, title, description, starts_at, ends_at, timezone, venue, address, city, capacity, visibility, links,
@@ -354,7 +355,7 @@
     if nh = '011' then ok := ok + 1; else problems := problems || ('removing organizers (Tia removes Oli, Pam herself, Ben removes Oli): ' || nh); end if;
   exception when others then problems := problems || ('removing organizers: ' || sqlerrm); end;
   reset role;
-  begin
+  begin   -- guard: host_id was never in the update grant, so this passes before the migration too
     perform set_config('request.jwt.claims', cl_t, true); set local role authenticated;
     update public.events set host_id = ti where id = ev_h;
     problems := problems || 'an organizer changed the host'::text;
@@ -467,14 +468,17 @@
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
 
-  -- 14. safe to run twice: the migration again changes no organizer row, host or record
+  -- 14. safe to run twice: the migration again changes no organizer row, host or record, including an old row whose
+  --     adder's account has gone since (added_by blank again: it stays blank, not credited to the host a second time)
   begin
+  update public.event_organizers set added_by = null where event_id = pre_ev and profile_id = pre_o;
   cnt := (select count(*) from public.event_handovers where business_id = bz);
   nh := (select string_agg(profile_id::text || coalesce(added_by::text, '-'), ',' order by profile_id) from public.event_organizers where event_id in (ev_h, pre_ev, ev_p));
 -- migration again
   if (select count(*) from public.event_handovers where business_id = bz) = cnt
      and (select string_agg(profile_id::text || coalesce(added_by::text, '-'), ',' order by profile_id) from public.event_organizers where event_id in (ev_h, pre_ev, ev_p)) = nh
      and (select host_id from public.events where id = ev_h) = bn
+     and (select added_by from public.event_organizers where event_id = pre_ev and profile_id = pre_o) is null
      and not has_table_privilege('authenticated', 'public.events', 'INSERT')
      and has_column_privilege('authenticated', 'public.events', 'title', 'INSERT')
   then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
