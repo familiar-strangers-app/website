@@ -95,5 +95,5 @@ with sync_playwright() as p:
     check('a business keeps them by the name it knew, marked', 'Zed Former' in btxt and 'No longer on the app' in btxt, btxt[:600])
     check('no link from the business list to them', pg.locator('main a', has_text='Zed Former').count() == 0)
     b.close()
-print('CONTACT GONE CHECK ' + ('ok' if not errs else 'FAIL: ' + ', '.join(errs)) + f' ({size})')
+print('PASS []' if not errs else 'FAIL ' + json.dumps(errs))
 sys.exit(1 if errs else 0)
