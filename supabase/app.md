@@ -7,6 +7,9 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 
 ## Tables
 - signups: the join list. `approved = true` lets that email make a profile.
+  The database takes at most `private.join_form_settings.per_minute` sign-ups a minute (default 20, all addresses
+  together); past that the join form says to try again in a minute. The thank-you email goes once a sign-up is
+  `thanks_delay` old (default 5 minutes). Change either with an update on that one row; no migration needed.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   background answers (`about`), language, auto-accept setting. The card token
   (what the QR code carries) can't be read directly, only through my_card_token().

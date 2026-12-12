@@ -3,8 +3,8 @@
 //   **bold**  *italic*  - list item  [text](https://…)
 //   @[Name](m:<id>) member   @[Name](o:<id>) not a member   @[Name](b:<id>) business
 //   #[Title](e:<id>) event   #[Title](l:<id>) your logged event
-import { sb, h, icon } from './lib.js?v=20261212130917';
-import { t } from './i18n.js?v=20261212130917';
+import { sb, h, icon } from './lib.js?v=20261212184054';
+import { t } from './i18n.js?v=20261212184054';
 
 const KIND = { m: 'member', o: 'offline', b: 'business', e: 'event', l: 'log' };
 const CODE = Object.fromEntries(Object.entries(KIND).map(([k, v]) => [v, k]));

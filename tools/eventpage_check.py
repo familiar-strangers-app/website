@@ -202,12 +202,13 @@ with sync_playwright() as p:
         check(f'form {tag}: no page errors', not errs, str(errs))
         pg.screenshot(path=f'/tmp/k/lookform_{tag}.png', full_page=True)
         ctx.close()
-    # the series form has the same Look section, and saves it on the series (every night copies it)
+    # the series form has the same Look section, and saves it on the series (every night copies it). Series are run by
+    # their business's admins (tickets 14 and 15), so the host here is one.
     bz = {'id': '00000000-0000-4000-8000-0000000000b1', 'name': 'Northside Records', 'handle': 'northside', 'parent_id': None, 'links': [], 'is_house': False, 'logo_path': None}
     sr = {'id': 's1', 'host_id': 'u1', 'business_id': bz['id'], 'title': 'Thursday sessions', 'description': None, 'starts_on': '2026-12-17', 'start_time': '19:00:00', 'duration_minutes': 180,
           'every_weeks': 1, 'ends_on': None, 'venue': 'Foro Norte', 'address': None, 'city': 'Mexico City', 'links': [], 'visibility': 'public', 'timezone': 'America/Mexico_City',
           'partners': [], 'poster_path': None, 'look': {'bg': 'black', 'hi': 'white', 'logo': False}, 'poster_line': 'Every Thursday.'}
-    mock = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [bz], 'business_members': [], 'event_series': [sr]}, 'rpc': {'am_i_admin': False, 'series_regular_count': 4}}
+    mock = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [bz], 'business_members': [{'business_id': bz['id'], 'profile_id': 'u1', 'role': 'admin'}], 'event_series': [sr]}, 'rpc': {'am_i_admin': False, 'series_regular_count': 4}}
     ctx = ctx_for(390, mock); pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
     pg.goto(BASE + '#/series/s1'); pg.wait_for_timeout(1500)
     check('series form: Look section with the saved choices', pg.locator('.lookbox').count() == 1 and pg.locator('.lookbox .row select').first.input_value() == 'black'
