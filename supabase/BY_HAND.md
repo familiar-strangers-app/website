@@ -74,6 +74,17 @@ After the owner's account has signed in once, add its row by hand in the SQL edi
 No file does this, because the id differs on each project. On staging, the seed (`supabase/seed/staging.sql`) adds
 its own admin.
 
+The office account is the one profile with `backoffice = true`. A business whose only admin deletes their account is
+handed to it (ticket 30); with none, or more than one, nothing is handed over and the business is left with no admin.
+
+## Removing an event, a series or a business outright
+
+Members can't delete an event, a series or a business (ticket 30): they cancel an event or a night, or end a series.
+If the law ever required one to go, the database owner deletes it in the SQL editor, for example
+`delete from public.events where id = '<id>';` (or `event_series`, or `businesses`). This wipes the guests' records
+of it: their RSVPs, "met at", invites and guest invites go with it, and deleting a business takes its events, series,
+team, follows, contacts, notes and groups too, and frees its handle for another business.
+
 ## Production's migration history
 
 Production's history (Database → Migrations, or `list_migrations`) was written as changes were applied, so it

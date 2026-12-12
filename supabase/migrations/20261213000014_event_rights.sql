@@ -116,7 +116,14 @@ alter policy "organizers remove organizers" on public.event_organizers using (pr
 -- Series: the business's admins (series always belong to a business)
 alter policy "business admins edit series" on public.event_series
   using (private.is_business_admin(business_id)) with check (private.is_business_admin(business_id));
-alter policy "business admins end series" on public.event_series using (private.is_business_admin(business_id));
+-- (only while the rule exists: 20261213000130_no_api_delete_events_businesses.sql drops it, and this file must still
+-- run again on a database that has that one, as event_rights' rolled-back test does)
+do $end_series$
+begin
+  if exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'event_series' and policyname = 'business admins end series') then
+    alter policy "business admins end series" on public.event_series using (private.is_business_admin(business_id));
+  end if;
+end $end_series$;
 
 -- Pictures: an event's follow can_manage_event; a series' are its business's admins'
 create or replace function private.can_write_media(p_name text)

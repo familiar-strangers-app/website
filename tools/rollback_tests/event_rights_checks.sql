@@ -252,8 +252,10 @@
   reset role;
   begin
     perform set_config('request.jwt.claims', cl_h, true); set local role authenticated;
-    delete from public.events where id = ev_h;
-    get diagnostics cnt = row_count;
+    begin   -- since ticket 30 no member deletes an event through the API: refused counts as nothing deleted
+      delete from public.events where id = ev_h;
+      get diagnostics cnt = row_count;
+    exception when insufficient_privilege then cnt := 0; end;
     reset role;
     if cnt = 0 and exists (select 1 from public.events where id = ev_h) then ok := ok + 1; else problems := problems || 'a removed host deleted the business''s event'::text; end if;
   exception when others then problems := problems || ('removed host delete: ' || sqlerrm); end;
@@ -281,8 +283,10 @@
     update public.event_series set title = 'Zzer taken' where id = sr;
     get diagnostics cnt = row_count;
     nh := nh || cnt;
-    delete from public.event_series where id = sr;
-    get diagnostics cnt = row_count;
+    begin   -- since ticket 30 no member deletes a series through the API: refused counts as nothing deleted
+      delete from public.event_series where id = sr;
+      get diagnostics cnt = row_count;
+    exception when insufficient_privilege then cnt := 0; end;
     nh := nh || cnt;
     reset role;
     if nh = 'ff00' then ok := ok + 1; else problems := problems || ('a removed host still writes pictures or the series (e s edit end): ' || nh); end if;

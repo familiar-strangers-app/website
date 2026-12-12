@@ -4905,7 +4905,8 @@ async function settingsView() {
     const hide = radio('hide'), now = radio('now');
     const admins = (chk && chk.only_admin) || [], lost = (chk && chk.events_lost) || 0;
     del.replaceChildren(h('div', { class: 'confirmbox' },
-      admins.length ? h('p', { class: 'error', text: t('settings.delete_only_admin', { names: admins.map(b => b.name).join(', ') }) }) : null,
+      // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
+      admins.length ? h('p', { class: 'error', text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
       lost ? h('p', { class: 'error', text: t('settings.delete_events', { count: lost }) }) : null,
       h('label', { class: 'ch' }, hide, h('span', { i18n: 'settings.delete_hide' })),
       h('label', { class: 'ch' }, now, h('span', { i18n: 'settings.delete_now' })),
