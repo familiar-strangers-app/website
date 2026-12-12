@@ -1935,7 +1935,7 @@ async function seriesView(id) {
     hostBusiness(s.business_id).then(data => ({ data })),
     sb.from('business_members').select('role').eq('business_id', s.business_id).eq('profile_id', me.id),
     sb.rpc('series_regular_count', { p: id })]);
-  const canEdit = s.host_id === me.id || (mem || []).some(m => m.role === 'admin');
+  const canEdit = (mem || []).some(m => m.role === 'admin');   // a series is run by its business's admins (a host who left or was made team can't)
   if (!canEdit) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'series.not_yours' })));
   const st = s.start_time.slice(0, 5);
   const endMin = (Number(st.slice(0, 2)) * 60 + Number(st.slice(3, 5)) + s.duration_minutes) % 1440;
@@ -3591,6 +3591,31 @@ async function eventView(id, mode) {
     : formatDate(ev.ends_at, ev.timezone);
   const when = formatDate(ev.starts_at, ev.timezone) + (endText ? ' – ' + endText : '');
 
+  // Hand on (tickets 14 and 15): a business's admin moves the event to another admin of the business. Its RSVPs,
+  // organizers and who met whom stay; a series night takes the series and its nights still to come with it.
+  let handOn = null;
+  if (canManage && ev.business_id && !isPast) {
+    const { data: admins } = await sb.from('business_members').select('profile_id').eq('business_id', ev.business_id).eq('role', 'admin');
+    const ids = (admins || []).map(m => m.profile_id);
+    const choices = ids.filter(pid => pid !== ev.host_id);
+    if (ids.includes(me.id) && choices.length) {
+      const ppl = await profilesById(choices);
+      const pick = h('select', {}, choices.map(pid => h('option', { value: pid, text: ppl[pid] ? fullName(ppl[pid]) : '—' })));
+      handOn = h('form', { class: 'search handon', onsubmit: async e => {
+        e.preventDefault(); const to = pick.value, who = ppl[to] ? fullName(ppl[to]) : '—';
+        const ok = await appDialog({ title: t('events.hand_on_title', { name: who }), cls: 'handondlg', ok: t('events.hand_on_button'),
+          body: h('div', {}, h('p', { i18n: 'events.hand_on_body' }), ev.series_id ? h('p', { class: 'hint', i18n: 'events.hand_on_series' }) : null),
+          submit: async () => {
+            const { data, error } = await sb.rpc('event_hand_on', { p_event: id, p_to: to });
+            if (error) { console.error(error); return 'common.error'; }
+            return data && data.status === 'not_admin' ? 'events.hand_on_not_admin' : true;
+          } });
+        if (!ok) return;
+        track('event_hand_on', id); flash(t('events.handed_on', { name: who })); eventView(id);
+      } }, field('events.hand_on', pick), h('button', { class: 'btn small', i18n: 'events.hand_on_button' }));
+    }
+  }
+
   let orgAdd = null;
   if (canManage) {
     const handle = h('input', { placeholder: '@handle', maxlength: 31 });
@@ -3663,7 +3688,7 @@ async function eventView(id, mode) {
         r.checked_in_at ? h('span', { class: 'pill', i18n: 'host.checked_in' }) :
           h('button', { class: 'btn small ghost', i18n: 'host.check_in', onclick: async () => {
             const { error } = await sb.rpc('check_in', { p_event: id, p_profile: r.profile_id });
-            if (error) return fail(error); track('check_in', id); eventView(id); } })))), orgAdd) : null));
+            if (error) return fail(error); track('check_in', id); eventView(id); } })))), orgAdd, handOn) : null));
   if (insightMap) cityHeat(insightMap, insightCities, loadLeaflet, baseMap);
 }
 
