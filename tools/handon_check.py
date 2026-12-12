@@ -1,6 +1,6 @@
 # Tickets 14 and 15: a business's admin hands an event on to another admin of the business, from the event page.
 # Tim (u1) admins Northside Records with Ben (u2); Tia (u3) is on the team, not an admin; Hal (u9) hosted the night and
-# has left. Tim sees "Hand this event to another admin" listing the admins (not Tia), confirms in the app's dialog and
+# has left. Tim sees "Hand over this event to another admin" listing the admins (not Tia), confirms in the app's dialog and
 # the event's host becomes Ben. A series night says the series goes too. Someone who runs the event without being an
 # admin (an organizer) doesn't get the control.
 # Usage: FS_TEST_PORT=<port> python3 tools/handon_check.py [390|1280]
@@ -43,22 +43,22 @@ with sync_playwright() as p:
         natives = []; pg.on('dialog', lambda d: (natives.append(d.message), d.dismiss()))
         pg.goto(BASE + '/app/#/event/' + E1); pg.wait_for_timeout(1200)
         form = pg.locator('form.handon')
-        check(f'{w}: an admin gets the hand-on control', form.count() == 1 and 'Hand this event to another admin' in form.text_content())
+        check(f'{w}: an admin gets the hand-on control', form.count() == 1 and 'Hand over this event to another admin' in form.text_content())
         opts = form.locator('option').all_inner_texts() if form.count() else []
         check(f'{w}: it lists the business\'s admins, not the team or the host', sorted(opts) == ['Ben Zz', 'Tim Zz'], str(opts))
-        form.locator('select').select_option('u2'); form.locator('button', has_text='Hand on').click(); pg.wait_for_timeout(500)
+        form.locator('select').select_option('u2'); form.locator('button', has_text='Hand over').click(); pg.wait_for_timeout(500)
         dlg = pg.locator('dialog.handondlg')
         check(f'{w}: the app\'s own dialog asks first, no browser pop-up', dlg.count() == 1 and not natives
-              and 'Hand this event to Ben Zz?' in dlg.text_content() and 'RSVPs, organizers' in dlg.text_content() and 'weekly series' not in dlg.text_content(), dlg.text_content() if dlg.count() else 'no dialog')
+              and 'Hand over this event to Ben Zz?' in dlg.text_content() and 'RSVPs, organizers' in dlg.text_content() and 'weekly series' not in dlg.text_content(), dlg.text_content() if dlg.count() else 'no dialog')
         pg.screenshot(path=f'/tmp/k/handon_dialog_{w}.png')
         dlg.locator('button[type=submit]').click(); pg.wait_for_timeout(1200)
         host = pg.evaluate(f"window.__MOCK.tables.events.find(e => e.id === '{E1}').host_id")
         check(f'{w}: Ben is the host now', host == 'u2', host)
-        check(f'{w}: it says so', 'Handed on to Ben Zz' in pg.locator('body').inner_text())
+        check(f'{w}: it says so', 'Handed over to Ben Zz' in pg.locator('body').inner_text())
         check(f'{w}: the list now offers Tim only', pg.locator('form.handon option').all_inner_texts() == ['Tim Zz'], str(pg.locator('form.handon option').all_inner_texts()))
         # a series night: the dialog says the series goes too; Cancel changes nothing
         pg.goto(BASE + '/app/#/event/' + E2); pg.wait_for_timeout(1200)
-        pg.locator('form.handon button', has_text='Hand on').click(); pg.wait_for_timeout(500)
+        pg.locator('form.handon button', has_text='Hand over').click(); pg.wait_for_timeout(500)
         dlg = pg.locator('dialog.handondlg')
         check(f'{w}: a series night says the series goes too', dlg.count() == 1 and 'weekly series' in dlg.text_content())
         dlg.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
