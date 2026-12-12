@@ -10,10 +10,12 @@
 --   * private.message_kinds: every kind of message, registered once: 'sign_in' (sign-in links and the welcome email,
 --     always sent), 'transactional' (blocks and deletion only) or 'chosen' (everything: consent, all off, snooze, stops).
 --     A chosen kind names the consent it reads (email_consents.scope) and its own default when there's no row
---     (can_email treated "no row" as off; ticket 35's reminders need on).
+--     (can_email treated "no row" as off; ticket 35's reminders need on), and whether a business follow's switch for
+--     that scope counts as a stop (follow_switch).
 --   * private.send_verdict(person, address, sender kind, sender id, kind, channel): the one check. Give a person or an
---     address; an address is looked up (sign-in email, then work emails, any case), and when it's a member's, that
---     member's own rules apply. The channel is 'email' or 'app': all off, the per-kind switch and the snooze are about
+--     address; an address is looked up by sign-in email only (any case; a work email proves nothing, so it stays a
+--     plain address), and when it's a member's, that member's own rules apply, plus any stop made against the address
+--     by its email link since they joined (the stricter wins). The channel is 'email' or 'app': all off, the per-kind switch and the snooze are about
 --     email only; blocks need an address; sender stops (mute, holiday, a follow with invites off) apply to both.
 --     Answers 'ok', 'off', 'snoozed', 'stopped', 'holiday', 'blocked', 'gone' (account being deleted) or 'no_address'.
 --     private.may_send(...) is the same as a yes or no. A kind nobody registered is an error, never a yes.
@@ -24,8 +26,10 @@
 --       channel 'app'. A person's stop now covers that person's personal events and boards (it said "You won't get
 --       invites from {sender}" and didn't); that skip is counted as "unavailable", since "stopped" says "a business".
 --     - wire_approval_emails_due, wire_claim_emails_due: nothing to a blocked address (tried again every 10 minutes,
---       so it goes if the block is cleared). confirm_emails_due and signup_thanks_due: the inline block reads become the
---       check, so someone whose account is being deleted gets neither.
+--       so it goes if the block is cleared, and given up after 3 days, marked by new *_held_at columns).
+--     - public.team_invite: its stop rule asks the check (kind 'team_invite'), every answer as before.
+--     - confirm_emails_due and signup_thanks_due: the inline block reads become the check, so someone whose account is
+--       being deleted gets neither.
 --     - The rule pieces private.sender_muted / sender_snoozed are what the check reads; biz_stopped, biz_holiday and
 --       sender_on (Settings' switches) are rewritten on them, so the stop rules exist once.
 --   * The host is told nothing about any address (Tim, 12 Dec). invite_people_to_event makes a guest invite for every
@@ -52,40 +56,44 @@ create table if not exists private.message_kinds (
   class text not null check (class in ('sign_in', 'transactional', 'chosen')),
   consent_scope text,                       -- for a chosen kind: the email_consents scope and hear_from kind it reads
   default_on boolean not null default false,
+  follow_switch boolean not null default false,   -- a business follow's switch for this scope (event_invites, news) counts as a stop
   about text not null,
   check ((class = 'chosen') = (consent_scope is not null))
 );
+alter table private.message_kinds add column if not exists follow_switch boolean not null default false;
 revoke all on table private.message_kinds from public, anon, authenticated;
 
-insert into private.message_kinds (kind, class, consent_scope, default_on, about) values
-  ('sign_in', 'sign_in', null, true, 'Sign-in links and email-change confirmations (Supabase Auth). Always sent.'),
-  ('welcome', 'sign_in', null, true, 'The "You''re in" email after approval (Supabase Auth invite). A sign-in link, so always sent.'),
-  ('invites', 'chosen', 'invites', false, 'Event invites by email (to members and to guests) and in the app; board invites in the app.'),
-  ('news', 'chosen', 'news', false, 'News from a business. No email path yet.'),
-  ('email_confirm', 'transactional', null, true, 'The confirm email before turning something back on from outside the app.'),
-  ('signup_thanks', 'transactional', null, true, 'The thank-you after the join form.'),
-  ('wire_approval', 'transactional', null, true, 'The News wire''s one approval email to a remembered sender.'),
-  ('wire_claim', 'transactional', null, true, 'The News wire''s claim confirm email.')
+insert into private.message_kinds (kind, class, consent_scope, default_on, follow_switch, about) values
+  ('sign_in', 'sign_in', null, true, false, 'Sign-in links and email-change confirmations (Supabase Auth). Always sent.'),
+  ('welcome', 'sign_in', null, true, false, 'The "You''re in" email after approval (Supabase Auth invite). A sign-in link, so always sent.'),
+  ('invites', 'chosen', 'invites', false, true, 'Event invites by email (to members and to guests) and in the app; board invites in the app.'),
+  ('news', 'chosen', 'news', false, true, 'News from a business. No email path yet.'),
+  ('team_invite', 'chosen', 'invites', false, false, 'An invite to join a business''s team, in the app. A stop of the business or of the inviter refuses it; a holiday and a follow''s event-invite switch don''t (Tim, 12 Dec).'),
+  ('email_confirm', 'transactional', null, true, false, 'The confirm email before turning something back on from outside the app.'),
+  ('signup_thanks', 'transactional', null, true, false, 'The thank-you after the join form.'),
+  ('wire_approval', 'transactional', null, true, false, 'The News wire''s one approval email to a remembered sender.'),
+  ('wire_claim', 'transactional', null, true, false, 'The News wire''s claim confirm email.')
 on conflict (kind) do update set class = excluded.class, consent_scope = excluded.consent_scope,
-  default_on = excluded.default_on, about = excluded.about;
+  default_on = excluded.default_on, follow_switch = excluded.follow_switch, about = excluded.about;
 
 -- ---------- 2. the pieces it reads ----------
--- The member an address belongs to: their sign-in email, else a work email (the first one added).
+-- The member an address belongs to: only their sign-in email, the one address they've proven. work_emails has no
+-- record of being verified (any member can add any address), so a work email is a plain address here: only the
+-- stops, blocks and kept "no"s recorded against the address itself apply, and nobody's settings reach it.
 create or replace function private.address_member(p_email text) returns uuid
 language sql stable security definer set search_path to '' as $$
-  select coalesce(
-    (select p.id from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = lower(trim(p_email)) limit 1),
-    (select w.profile_id from public.work_emails w join public.profiles p on p.id = w.profile_id
-     where lower(w.email) = lower(trim(p_email)) order by w.created_at limit 1));
+  select p.id from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = lower(trim(p_email)) limit 1;
 $$;
 
--- Stopped: muted this sender (for this kind or everything), or follows the business with that kind switched off.
-create or replace function private.sender_muted(p_profile uuid, p_sender_kind text, p_sender_id uuid, p_scope text) returns boolean
+-- Stopped: muted this sender (for this kind or everything), or (when p_follow) follows the business with that kind
+-- switched off.
+create or replace function private.sender_muted(p_profile uuid, p_sender_kind text, p_sender_id uuid, p_scope text,
+  p_follow boolean default true) returns boolean
 language sql stable security definer set search_path to '' as $$
   select p_profile is not null and p_sender_id is not null and (
     exists (select 1 from public.hear_from h where h.profile_id = p_profile and h.sender_kind = p_sender_kind and h.sender_id = p_sender_id
             and h.kind in ('all', p_scope) and h.state = 'muted')
-    or (p_sender_kind = 'business' and exists (select 1 from public.business_follows f where f.profile_id = p_profile and f.business_id = p_sender_id
+    or (p_follow and p_sender_kind = 'business' and exists (select 1 from public.business_follows f where f.profile_id = p_profile and f.business_id = p_sender_id
             and ((p_scope = 'invites' and not f.event_invites) or (p_scope = 'news' and not f.news)))));
 $$;
 -- On holiday from this sender: a snooze that hasn't ended.
@@ -123,8 +131,14 @@ begin
       if not coalesce(private.newest_consent(pid, 'all'), true) then return 'off'; end if;
       if not coalesce(private.newest_consent(pid, k.consent_scope), k.default_on) then return 'off'; end if;
       if exists (select 1 from public.profile_private pp where pp.id = pid and pp.emails_snoozed_until > now()) then return 'snoozed'; end if;
+      -- a stop made against the address by its email link since they joined holds too, whatever Settings say (the
+      -- stricter wins); stops from before they joined were copied into Settings (part 6), where they can undo them
+      if p_sender_id is not null and exists (select 1 from public.guest_email_stops s join public.profiles p on p.id = pid
+           where s.email = em and s.sender_kind = p_sender_kind and s.sender_id = p_sender_id and s.created_at >= p.created_at) then
+        return 'stopped';
+      end if;
     end if;
-    if private.sender_muted(pid, p_sender_kind, p_sender_id, k.consent_scope) then return 'stopped'; end if;
+    if private.sender_muted(pid, p_sender_kind, p_sender_id, k.consent_scope, k.follow_switch) then return 'stopped'; end if;
     if private.sender_snoozed(pid, p_sender_kind, p_sender_id, k.consent_scope) then return 'holiday'; end if;
     return 'ok';
   end if;
@@ -383,22 +397,31 @@ from public.profiles p join auth.users u on u.id = p.id join public.guest_email_
 on conflict (profile_id, sender_kind, sender_id, kind) do nothing;
 
 -- ---------- 7. the other emails ask the check ----------
+-- The News wire's approval and claim emails to an address the check refuses are held: tried again every 10 minutes
+-- (so they go if the block is cleared) for 3 days from the first hold, then given up: the due time is cleared and the
+-- held time stays, so an admin sees "never sent, held since". Functions only: these tables have no member grants.
+alter table public.wire_senders add column if not exists approval_email_held_at timestamptz;
+alter table public.wire_claims add column if not exists email_held_at timestamptz;
+
 create or replace function public.wire_claim_emails_due(lim integer default 20)
 returns table (claim_id uuid, address text, business text, claimant text, token text, locale text)
 language plpgsql security definer set search_path = '' as $$
 declare r record; tk text;
 begin
-  for r in select c.id, s.address, b.name as bname, trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) as cname, p.locale as loc
+  for r in select c.id, s.address, b.name as bname, trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) as cname, p.locale as loc,
+             c.email_held_at as held
            from public.wire_claims c join public.wire_senders s on s.id = c.sender_id join public.businesses b on b.id = c.business_id
            left join public.profiles p on p.id = c.claimant
            where c.email_due_at <= now() and c.email_sent_at is null and c.status = 'waiting'
            order by c.email_due_at limit lim for update of c skip locked loop
     if not private.may_send(null, r.address, null, null, 'wire_claim', 'email') then
-      update public.wire_claims set email_due_at = now() + interval '10 minutes' where id = r.id;   -- goes if the block is cleared
+      update public.wire_claims set email_held_at = coalesce(r.held, now()),
+        email_due_at = case when r.held < now() - interval '3 days' then null else now() + interval '10 minutes' end
+      where id = r.id;
       continue;
     end if;
     tk := private.wire_token();
-    update public.wire_claims set token_hash = private.wire_hash(tk), token_expires_at = now() + interval '7 days', email_due_at = now() + interval '10 minutes' where id = r.id;
+    update public.wire_claims set email_held_at = null, token_hash = private.wire_hash(tk), token_expires_at = now() + interval '7 days', email_due_at = now() + interval '10 minutes' where id = r.id;
     claim_id := r.id; address := r.address; business := r.bname; claimant := r.cname; token := tk; locale := r.loc;
     return next;
   end loop;
@@ -410,16 +433,19 @@ language plpgsql security definer set search_path = '' as $$
 declare r record; tk text;
 begin
   for r in select s.id, s.address, coalesce(s.display_name, s.domain) as nm,
-             (select p.title from public.wire_promos p where p.sender_id = s.id and p.state in ('published', 'unclaimed') order by p.published_at desc limit 1) as ttl
+             (select p.title from public.wire_promos p where p.sender_id = s.id and p.state in ('published', 'unclaimed') order by p.published_at desc limit 1) as ttl,
+             s.approval_email_held_at as held
            from public.wire_senders s
            where s.approval_email_due_at <= now() and s.approval_email_at is null and s.status = 'remembered'
            order by s.approval_email_due_at limit lim for update of s skip locked loop
     if not private.may_send(null, r.address, null, null, 'wire_approval', 'email') then
-      update public.wire_senders set approval_email_due_at = now() + interval '10 minutes' where id = r.id;   -- goes if the block is cleared
+      update public.wire_senders set approval_email_held_at = coalesce(r.held, now()),
+        approval_email_due_at = case when r.held < now() - interval '3 days' then null else now() + interval '10 minutes' end
+      where id = r.id;
       continue;
     end if;
     tk := private.wire_token();
-    update public.wire_senders set claim_token_hash = case when business_id is null then private.wire_hash(tk) end,
+    update public.wire_senders set approval_email_held_at = null, claim_token_hash = case when business_id is null then private.wire_hash(tk) end,
       claim_token_expires_at = case when business_id is null then now() + interval '30 days' end,
       approval_email_due_at = now() + interval '10 minutes' where id = r.id;
     sender_id := r.id; address := r.address; name := r.nm; title := r.ttl; token := tk;
@@ -471,10 +497,58 @@ begin
   return out;
 end $$;
 
+-- ---------- 7b. team invites ask the check ----------
+-- public.team_invite (20261211233538_team_invites.sql) read hear_from itself. Its stop rule now comes from the check,
+-- kind 'team_invite' (channel 'app'): refused when the member muted the business or the inviter, for invites or
+-- everything; not refused for a holiday or a follow with event invites switched off. Every answer is what it was
+-- (Tim's rules of 12 Dec); everything else in it is unchanged.
+create or replace function public.team_invite(p_business uuid, p_profile uuid, p_title text default null) returns jsonb
+language plpgsql volatile security definer set search_path to '' as $$
+declare uid uuid := (select auth.uid()); t text := nullif(trim(coalesce(p_title, '')), ''); iid uuid;
+begin
+  if uid is null or p_business is null or not private.is_business_admin(p_business) then
+    raise exception 'not allowed' using errcode = '42501'; end if;
+  if length(t) > 120 then raise exception 'role too long' using errcode = '22001'; end if;
+  if p_profile is null or p_profile = uid then return jsonb_build_object('status', 'unavailable'); end if;
+  -- one invite to a member at a time, whoever sends it, so the per-member counts below hold
+  perform pg_advisory_xact_lock(hashtextextended('team_invite:' || p_profile::text, 0));
+  if exists (select 1 from public.business_members m where m.business_id = p_business and m.profile_id = p_profile) then
+    return jsonb_build_object('status', 'on_team'); end if;
+  perform private.team_invites_expire(null, p_profile);   -- anything ran out closes first
+  select i.id into iid from public.team_invites i where i.business_id = p_business and i.profile_id = p_profile and i.answer is null;
+  if iid is not null then return jsonb_build_object('status', 'waiting', 'id', iid); end if;
+  if (select count(*) from public.team_invites i where i.business_id = p_business and i.created_at > now() - interval '1 day') >= 20
+     or (select count(*) from public.team_invites i where i.invited_by = uid and i.created_at > now() - interval '1 day') >= 20 then
+    return jsonb_build_object('status', 'daily_limit'); end if;
+  if not exists (select 1 from public.profiles p where p.id = p_profile and p.deleting_at is null and not coalesce(p.backoffice, false))
+     or exists (select 1 from public.group_optouts o where o.profile_id = p_profile and o.business_id = p_business)
+     -- a stop of the business or of the inviter, asked of the one check (kind team_invite: a holiday passes, as before)
+     or private.send_verdict(p_profile, null, 'business', p_business, 'team_invite', 'app') not in ('ok', 'holiday')
+     or private.send_verdict(p_profile, null, 'person', uid, 'team_invite', 'app') not in ('ok', 'holiday')
+     or exists (select 1 from public.team_invites i where i.business_id = p_business and i.profile_id = p_profile
+                and ((i.answer = 'declined' and i.answered_at > now() - interval '30 days')
+                  or (i.answer in ('withdrawn', 'expired') and i.answered_at > now() - interval '7 days')))
+     or exists (select 1 from public.team_places_ended e where e.business_id = p_business and e.profile_id = p_profile
+                and e.how = 'left' and e.ended_at > now() - interval '30 days')
+     or (select count(*) from public.team_invites i where i.invited_by = uid and i.profile_id = p_profile and i.answer is null) >= 2
+     or exists (select 1 from public.team_invites i where i.invited_by = uid and i.profile_id = p_profile
+                and i.answer = 'declined' and i.answered_at > now() - interval '30 days') then
+    return jsonb_build_object('status', 'unavailable'); end if;
+  begin
+    insert into public.team_invites (business_id, profile_id, invited_by, title) values (p_business, p_profile, uid, t) returning id into iid;
+  exception when unique_violation then   -- two admins at once: the other one's invite is waiting
+    select i.id into iid from public.team_invites i where i.business_id = p_business and i.profile_id = p_profile and i.answer is null;
+    return jsonb_build_object('status', 'waiting', 'id', iid);
+  end;
+  insert into public.notifications (profile_id, kind, actor, business_id, detail)
+  values (p_profile, 'team_invite', uid, p_business, jsonb_build_object('invite', iid, 'title', t));
+  return jsonb_build_object('status', 'invited', 'id', iid);
+end $$;
+
 -- ---------- 8. who can call what ----------
 -- The check and its pieces are for other functions only. The public functions above keep the grants they had
 -- (create or replace keeps them): members call invite_people_to_event, event_invite_people and event_invite_stats; the
 -- email job (service role) calls the *_due functions.
-revoke all on function private.address_member(text), private.sender_muted(uuid, text, uuid, text),
+revoke all on function private.address_member(text), private.sender_muted(uuid, text, uuid, text, boolean),
   private.sender_snoozed(uuid, text, uuid, text), private.send_verdict(uuid, text, text, uuid, text, text),
   private.may_send(uuid, text, text, uuid, text, text), private.profiles_carry_guest_stops() from public, anon, authenticated;

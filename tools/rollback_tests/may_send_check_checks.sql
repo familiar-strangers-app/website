@@ -6,12 +6,12 @@
 -- (a former member whose "all off" row is kept by address).
 -- Covered: Ana invites all of them as guests from her own contacts; the host's answer, list and numbers are the same
 -- for every address; only Eve's and Gus's addresses are handed to the email job; the member rules apply to a member's
--- address (sign-in or work, any case); all off and snooze are email only, sender stops apply in the app too (a person
+-- sign-in address (any case), while a work email, which nobody proves, is a plain address; all off and snooze are email only, sender stops apply in the app too (a person
 -- stop now covers a personal invite); a guest's stop follows them into the account; blocks and deletion hold for the
 -- transactional kinds (wire approval and claim, confirm, thank-you) but not for sign-in links; can_email and
 -- can_email_guest answer through the check; the kinds table and the check are closed to members and strangers.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ana uuid; bea uuid; cal uuid; dee uuid; eve uuid; fay uuid; hal uuid; kim uuid; joy uuid; ab uuid; ev uuid; cl text; cl_a text; j jsonb; o_ids uuid[]; ws1 uuid; ws2 uuid; n int; emails text[]; gis uuid[];
+-- declare: ana uuid; bea uuid; cal uuid; dee uuid; eve uuid; fay uuid; hal uuid; kim uuid; joy uuid; ab uuid; ev uuid; cl text; cl_a text; j jsonb; o_ids uuid[]; ws1 uuid; ws2 uuid; ws3 uuid; ivy uuid; st text; n int; emails text[]; gis uuid[];
 
   perform set_config('request.jwt.claims', '{}', true);
   ana :=pg_temp.test_member('zzms.ana', 'Ana', p_business => 'Zzms Records');
@@ -93,15 +93,15 @@
   exception when others then problems := problems || ('inviting: ' || sqlerrm); end;
   reset role;
 
-  -- 3. only Eve's and Gus's addresses go to the email job; the rest are held, and marked so
+  -- 3. only Eve's, Gus's and Bea's unproven work address go to the email job; the rest are held, and marked so
   begin
     perform set_config('request.jwt.claims', '{}', true);
     j := public.guest_invite_emails_due(100);
     select coalesce(array_agg(r ->> 'email' order by r ->> 'email'), '{}'), coalesce(array_agg((r ->> 'guest_invite_id')::uuid), '{}')
       into emails, gis from jsonb_array_elements(j) r where r ->> 'event_id' = ev::text;
-    if emails = array['zzms.eve@example.test', 'zzms.gus@example.test'] then ok := ok + 1;
+    if emails = array['zzms.bea@work.example.test', 'zzms.eve@example.test', 'zzms.gus@example.test'] then ok := ok + 1;
     else problems := problems || ('guest emails handed out: ' || array_to_string(emails, ', ')); end if;
-    if (select count(*) from public.guest_invites where event_id = ev and email_held_at is not null and emailed_at is null) = 10
+    if (select count(*) from public.guest_invites where event_id = ev and email_held_at is not null and emailed_at is null) = 9
     then ok := ok + 1; else problems := problems || 'held guest invites not marked'::text; end if;
     -- the two that went: sent and delivered, as the email job and the webhook would record them
     n := 0;
@@ -141,9 +141,10 @@
     then ok := ok + 1; else problems := problems || 'can_email: wrong answer, or it doesn''t ask the one check'::text; end if;
   exception when others then problems := problems || ('can_email: ' || sqlerrm); end;
 
-  -- 6. the guest email check: a member's address (work or sign-in) gets the member's rules; a kept "no" holds
+  -- 6. the guest email check: a member's sign-in address gets the member's rules; a kept "no" holds; a work email
+  --    nobody proved is a plain address (Bea's all off doesn't reach it)
   begin
-    if not private.can_email_guest('zzms.bea@work.example.test', 'business', ab)
+    if private.can_email_guest('zzms.bea@work.example.test', 'business', ab)
        and not private.can_email_guest('Zzms.Bea@Example.Test', 'business', ab)
        and private.can_email_guest('zzms.gus@example.test', 'business', ab)
        and not private.can_email_guest('zzms.fio@example.test', 'business', ab)
@@ -222,3 +223,61 @@
     if 'zzms.eve@example.test' = any(emails) and not ('zzms.cal@example.test' = any(emails)) then ok := ok + 1;
     else problems := problems || ('thank-you emails: ' || array_to_string(emails, ', ')); end if;
   exception when others then problems := problems || ('confirm and thanks: ' || sqlerrm); end;
+
+  -- 12. a stop or block made against the address after joining still holds for a member, by email (the stricter wins)
+  begin
+    ivy := pg_temp.test_member('zzms.ivy', 'Ivy');
+    insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.ivy@example.test', 'business', ab);
+    if not private.can_email(ivy, 'invites', 'business', ab) and not private.can_email_guest('zzms.ivy@example.test', 'business', ab)
+       and private.send_verdict(ivy, null, 'business', ab, 'invites', 'email') = 'stopped'
+       and private.can_email(ivy, 'invites', 'person', ana)
+       and private.send_verdict(ivy, null, 'business', ab, 'invites', 'app') = 'ok'
+    then ok := ok + 1; else problems := problems || 'a member''s address stopped by its link after joining still gets that sender''s email'::text; end if;
+  exception when others then problems := problems || ('address stop after joining: ' || sqlerrm); end;
+
+  -- 13. an unproven work email changes nothing for the address: Ana claims Fio's address (which said no), Bea (all off)
+  --     claims Gus's
+  begin
+    insert into public.work_emails (profile_id, email, title) values (ana, 'zzms.fio@example.test', 'Zzms'), (bea, 'zzms.gus@example.test', 'Zzms');
+    if not private.can_email_guest('zzms.fio@example.test', 'business', ab) and private.can_email_guest('zzms.gus@example.test', 'business', ab)
+       and private.send_verdict(null, 'zzms.fio@example.test', null, null, 'signup_thanks', 'email') = 'ok'
+    then ok := ok + 1; else problems := problems || 'a work email nobody proved loosened or tightened what reaches that address'::text; end if;
+  exception when others then problems := problems || ('unproven work email: ' || sqlerrm); end;
+
+  -- 14. team invites ask the check, with every answer as before: a stop of the business or of the inviter refuses;
+  --     a holiday, email switches and the follow's event-invite switch don't
+  begin
+    insert into public.business_follows (business_id, profile_id) values (ab, eve) on conflict do nothing;
+    update public.business_follows set event_invites = false where business_id = ab and profile_id = eve;
+    insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, until, source)
+    values (bea, 'business', ab, 'all', 'snoozed', now() + interval '3 days', 'settings');
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    emails := array[public.team_invite(ab, dee) ->> 'status', public.team_invite(ab, fay) ->> 'status', public.team_invite(ab, kim) ->> 'status',
+                    public.team_invite(ab, hal) ->> 'status', public.team_invite(ab, eve) ->> 'status', public.team_invite(ab, bea) ->> 'status'];
+    reset role;
+    if emails = array['unavailable', 'unavailable', 'unavailable', 'invited', 'invited', 'invited']
+       and (select class from private.message_kinds where kind = 'team_invite') = 'chosen'
+       and position('send_verdict' in pg_get_functiondef('public.team_invite(uuid, uuid, text)'::regprocedure)) > 0
+       and position('hear_from' in pg_get_functiondef('public.team_invite(uuid, uuid, text)'::regprocedure)) = 0
+    then ok := ok + 1; else problems := problems || ('team_invite: decides on its own, or an answer changed: ' || array_to_string(emails, ', ')); end if;
+  exception when others then problems := problems || ('team invites: ' || sqlerrm); end;
+  reset role;
+
+  -- 15. News wire emails to a blocked address: held and tried again, then given up after 3 days, visibly
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    insert into public.email_blocks (email, reason) values ('zzms.promo3@example.test', 'bounced');
+    execute $q$insert into public.wire_senders (address, domain, status, approval_email_due_at, approval_email_held_at)
+      values ('zzms.promo3@example.test', 'example.test', 'remembered', now() - interval '1 minute', now() - interval '4 days') returning id$q$ into ws3;
+    execute $q$insert into public.wire_claims (sender_id, business_id, claimant, method, status, email_due_at, email_held_at)
+      values ($1, $2, $3, 'email', 'waiting', now() - interval '1 minute', now() - interval '4 days')$q$ using ws3, ab, ana;
+    perform count(*) from public.wire_approval_emails_due(100);
+    perform count(*) from public.wire_claim_emails_due(100);
+    execute $q$select (select approval_email_due_at is null and approval_email_held_at is not null and approval_email_at is null from public.wire_senders where id = $1)
+       and (select email_due_at is null and email_held_at is not null and email_sent_at is null and status = 'waiting' from public.wire_claims where sender_id = $1)
+       and (select approval_email_held_at is not null and approval_email_due_at > now() from public.wire_senders where id = $2)
+       and (select email_held_at is not null and email_due_at > now() from public.wire_claims where sender_id = $2)
+       and (select approval_email_held_at is null from public.wire_senders where id = $3)$q$ into st using ws3, ws1, ws2;
+    if st::boolean then ok := ok + 1;
+    else problems := problems || 'wire emails to a blocked address: not given up after 3 days, or held without a mark'::text; end if;
+  exception when others then problems := problems || ('wire give-up: ' || sqlerrm); end;
