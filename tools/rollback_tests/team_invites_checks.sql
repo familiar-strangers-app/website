@@ -1,4 +1,4 @@
--- Checks for 20261212000004_team_invites.sql (ticket 12, review fixes B 4): joining a business's team needs a yes.
+-- Checks for 20261211233538_team_invites.sql (ticket 12, review fixes B 4): joining a business's team needs a yes.
 -- People: Ada (admin of Zzti Records), Tom (on its team, with a work face for it), Mia, Max and Mel (invited), Otto
 -- (took himself out of the business), Stan (stopped it), Xia (admin of another business), Pia and Pol (Tom's contacts
 -- through the business's work face), Quy and Qin (Tom's own contacts). Covered: no direct joining, leaving or moving a

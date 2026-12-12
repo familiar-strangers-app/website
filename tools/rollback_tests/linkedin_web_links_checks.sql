@@ -1,4 +1,4 @@
--- Checks for 20261212000001_linkedin_web_links.sql (ticket 03). Old rows first: sign-ups as the join form saved them before (bare
+-- Checks for 20261211233339_linkedin_web_links.sql (ticket 03). Old rows first: sign-ups as the join form saved them before (bare
 -- links, host:port, spaces, blanks, and two the fix-up can't repair) and a profile with a mailto: link. After the
 -- migration: bare links fixed up, the left-overs untouched, no rule on either table, and those rows still change
 -- (approve, profile save). Then the left-overs are cleared by hand and the migration runs again: both rules there and
