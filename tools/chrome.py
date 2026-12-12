@@ -56,7 +56,7 @@ _QUIET = """q => { const t = window.__fsQuiet;
     && performance.now() - t.last >= q; }"""
 
 try:
-    from playwright.sync_api import Page, Browser, Error as _PWError
+    from playwright.sync_api import Page, Browser, BrowserContext, Error as _PWError
     _sleep = Page.wait_for_timeout
 
     def settle(page, timeout):
@@ -77,9 +77,21 @@ try:
     def _new_page(self, *a, **k):
         pg = _orig_page(self, *a, **k); pg.add_init_script(_TRACK); return pg
 
+    # Closing a page or context while one of the test's own route handlers is still fetching (say a file
+    # the app imports late, on a slow machine) makes that handler fail, and Playwright raises the failure
+    # at the test's next call, often the next new_context. Dropping the routes first lets the requests
+    # still in flight end quietly; nothing the test checks is lost, since the page is going anyway.
+    def _closing(orig):
+        def close(self, *a, **k):
+            try: self.unroute_all(behavior='ignoreErrors')
+            except _PWError: pass
+            return orig(self, *a, **k)
+        return close
+
     _orig_context, _orig_page = Browser.new_context, Browser.new_page
     if not getattr(Page.wait_for_timeout, '_fs', False):
         Page.wait_for_timeout = settle; settle._fs = True
         Browser.new_context, Browser.new_page = _new_context, _new_page
+        BrowserContext.close, Page.close = _closing(BrowserContext.close), _closing(Page.close)
 except ImportError:          # tools that import BASE without Playwright installed
     pass
