@@ -6,6 +6,15 @@ export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
 
+// A device still holding a deleted member's sign-in gets every call refused with this (the database's request gate,
+// ticket 27) until the token runs out. On that answer, forget the sign-in on this device only (no network needed: the
+// stored session goes first, then the client's own local sign-out) and carry on as a stranger, so links still open.
+export const isGone = e => !!e && e.code === '42501' && /this account was deleted/.test(e.message || '');
+export async function forgetGoneSession() {
+  try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+}
+
 // replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"
 for (const name of ['replaceChildren', 'append', 'prepend']) {
   const orig = Element.prototype[name];

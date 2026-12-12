@@ -258,14 +258,17 @@
     insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_vx, vic, x, 'app');
   exception when others then problems := problems || ('setup pending requests: ' || sqlerrm); end;
   begin
-    -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address
+    -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address; each has
+    -- his note above it, and the parsed copy kept a header line with his name and address (a forward not cut cleanly)
     insert into public.wire_senders (address, domain, display_name, brought_in_by, brought_in_via)
       values ('zzfm-venue@example.test', 'example.test', 'Zzfm Venue', x, 'forward') returning id into snd_v;
-    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward)
+    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward, parsed)
       values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@example.test', 'Zqxfirst Zqxlast', snd_v, x,
-              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue"}'),
+              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue", "note": "Cheers, Zqxfirst Zqxlast"}',
+              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "To: Zqxfirst Zqxlast <ZZFM.xan@example.test>"}]}, {"type": "p", "runs": [{"text": "Zzfm venue night on Friday"}]}]}'),
              ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@work.example.test', 'Zqxfirst Zqxlast', snd_v, null,
-              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue"}');
+              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue", "note": "From Zqxfirst at work"}',
+              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "zzfm.xan@work.example.test wrote: Zzfm venue night"}]}]}');
   exception when others then problems := problems || ('setup forwarded mail: ' || sqlerrm); end;
   -- he asked to go 40 days ago (check 13: the daily job never picks his former member up again)
   update public.profiles set deleting_at = now() - interval '40 days' where id = x;
@@ -479,14 +482,16 @@
        and (select count(*) from public.connection_requests where connection_id in (cr_xw, cr_vx)) = 2
     then ok := ok + 1; else problems := problems || ('after the delete: ' || coalesce(miss, 'a connection with the former member was made')); end if;
 
-    -- 3g. mail he forwarded, or that came from any address of his, no longer shows his address or name; the venue's
+    -- 3g. mail he forwarded, or that came from any address of his, no longer shows his address or name, his note above
+    --     it is gone, and his name and addresses are out of the parsed copy, which keeps the venue's words; the venue's
     --     own address stays. Mail from his own sender shows that sender's emptied address (former-…@former.invalid),
     --     which is no one's, so it's the one address allowed on a row he forwarded
     if not exists (select 1 from public.wire_inbound where lower(from_address) in ('zzfm.xan@example.test', 'zzfm.xan@work.example.test', 'zqxwork@example.test')
                    or from_name ~* 'zqx'
                    or (forwarded_by = x and from_address is not null
                        and from_address is distinct from (select s.address from public.wire_senders s where s.id = sender_id and s.profile_id = x and s.address like 'former-%@former.invalid')))
-       and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test') = 2
+       and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test'
+              and not forward ? 'note' and parsed::text !~* '(zqx|zzfm\.xan@)' and parsed::text ~ 'Zzfm venue night') = 2
        and exists (select 1 from public.wire_senders where id = snd_v and address = 'zzfm-venue@example.test')
     then ok := ok + 1; else problems := problems || 'forwarded mail still shows his address or name, or the venue''s went'::text; end if;
 
@@ -627,6 +632,29 @@
     reset role;
     if miss is null then ok := ok + 1; else problems := problems || ('the gate stopped someone it shouldn''t: ' || miss); end if;
     perform set_config('request.jwt.claims', '{}', true);
+    -- 11e. every role PostgREST can switch to (the members of authenticator) can run the gate, or every request in
+    --      that role (the service role's: account-delete, emails, wire-process) would fail; and link_health() watches it
+    select string_agg(r2.rolname, ', ') into miss from pg_auth_members m
+      join pg_roles r2 on r2.oid = m.roleid join pg_roles a on a.oid = m.member
+    where a.rolname = 'authenticator' and not has_function_privilege(r2.oid, 'public.api_request_gate()', 'execute');
+    if miss is null and exists (select 1 from pg_auth_members m join pg_roles r2 on r2.oid = m.roleid join pg_roles a on a.oid = m.member
+                                where a.rolname = 'authenticator' and r2.rolname = 'service_role')
+       and position('pre-request function' in pg_get_functiondef('public.link_health()'::regprocedure)) > 0
+    then ok := ok + 1; else problems := problems || ('roles PostgREST switches to that can''t run the gate, or link_health doesn''t watch it: ' || coalesce(miss, 'service_role isn''t one, or link_health has no pre-request check')); end if;
+    -- 11f. the gate fails open: it refuses only a signed-in former member. The service role, empty claims, no claims,
+    --      a sub that isn't a uuid and a uuid with no profile all pass
+    miss := null;
+    foreach q in array array['{"role":"service_role"}', '', '{}', '{"sub":"not-a-uuid","role":"authenticated"}', '{"sub":"","role":"authenticated"}',
+                             json_build_object('sub', gen_random_uuid(), 'role', 'authenticated')::text, 'not json'] loop
+      perform set_config('request.jwt.claims', q, true);
+      begin
+        if q like '%service_role%' then set local role service_role; else set local role authenticated; end if;
+        perform public.api_request_gate();
+      exception when others then miss := coalesce(miss || '; ', '') || quote_literal(q) || ' (' || sqlerrm || ')'; end;
+      reset role;
+    end loop;
+    perform set_config('request.jwt.claims', '{}', true);
+    if miss is null then ok := ok + 1; else problems := problems || ('the gate refused a request it should let through: ' || miss); end if;
 
     -- 12. a former member can't be brought back or written into, in any column, by anyone but make_former_member
     begin

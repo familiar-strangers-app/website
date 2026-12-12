@@ -1,7 +1,7 @@
 // An event's public page: what someone sees after scanning an event QR or opening a shared event link. Works without signing in.
 // Strangers see the area only (venue and city); the street address is for people who've RSVPed. Members-only events
 // show strangers a short version. Signed-in members go straight to the event in the app.
-import { sb, h } from './lib.js?v=20261212130917';
+import { sb, h, isGone, forgetGoneSession } from './lib.js?v=20261212130917';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261212130917';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261212130917';
 
@@ -159,6 +159,8 @@ async function load() {
     for (let i = 0; i < 3; i++) {
       const { data, error } = await sb.rpc('public_event', { p_id: id });
       if (!error) { ev = data || null; loadFailed = false; break; }
+      // a sign-in left from a deleted account: forget it here and show the page as to a stranger (doesn't use up a try)
+      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
       loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
     }
   }
@@ -167,6 +169,7 @@ async function load() {
     for (let i = 0; i < 3; i++) {
       const { data, error } = await sb.rpc('guest_invite_view', { p_token: g });
       if (!error) { guest = data && data.event_id === id ? data : null; break; }
+      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
       await new Promise(r => setTimeout(r, 800 * (i + 1)));
     }
     applyGuest();

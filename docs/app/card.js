@@ -1,5 +1,5 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard } from './lib.js?v=20261212130917';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession } from './lib.js?v=20261212130917';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261212130917';
 import { avatar, logoBox } from './media.js?v=20261212130917';
 
@@ -95,6 +95,8 @@ function show() {
       // open_card is public_card plus counting the open
       const { data: c, error } = await sb.rpc('open_card', { p_handle: handle, p_token: token, p_face: face, p_tag: tag });
       if (!error) { card = c || null; loadFailed = false; break; }
+      // a sign-in left from a deleted account: forget it here and open the card as a stranger (doesn't use up a try)
+      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
       loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
     }
   }

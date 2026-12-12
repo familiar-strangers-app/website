@@ -38,6 +38,20 @@ Deploy each folder in `supabase/functions/` (except `_shared`). Their secrets (E
 by Supabase. Resend's webhooks (sending events, and inbound mail for the News wire) need pointing at the new
 project's `resend-webhook` and `wire-inbound` functions.
 
+## The API's pre-request gate
+
+A migration sets `pgrst.db_pre_request` on the `authenticator` role to `public.api_request_gate` (ticket 27), so a
+new database gets it from the files. Before dropping or renaming that function, reset the setting first, or every
+API call fails for everyone, card and event links included:
+
+```sql
+alter role authenticator reset pgrst.db_pre_request;
+notify pgrst, 'reload config';
+```
+
+Then drop or rename it, and set the setting again to the new name if there is one. `link_health()` reports a setting
+that names a missing function.
+
 ## Auth settings (Authentication)
 
 - Custom SMTP through Resend, with the rate limit at 100 emails an hour.

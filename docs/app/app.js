@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession } from './lib.js?v=20261212130917';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212130917';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261212130917';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212130917';
@@ -39,7 +39,11 @@ function flash(msg, kind) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3500);
 }
-function fail(err) { console.error(err); flash(t('common.error'), 'bad'); }
+function fail(err) {
+  // the account was deleted on another device while this one was signed in: sign this one out and start again
+  if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
+  console.error(err); flash(t('common.error'), 'bad');
+}
 
 // ---------- header ----------
 function langPicker() {
@@ -4870,6 +4874,8 @@ async function loadMe() {
   const [r1, r2] = await Promise.all([
     sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
+  // a sign-in left from a deleted account: forget it on this device and carry on signed out
+  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; return; }
   if (r1.error) throw r1.error;
   me = r1.data; priv = r2.data; myCards = null; myBiz = undefined; myBizAt = 0;
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }

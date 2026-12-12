@@ -1,7 +1,10 @@
 const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
+// what the database's request gate answers a sign-in left from a deleted account (ticket 27)
+const GONE = { code: '42501', message: 'this account was deleted' };
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
-  if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
+  if ((window.__tableFail || {})[table]) err = { message: 'network' };
+  if (S.gone && S.session) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call   // window.__tableFail = { table: true } makes reads of that table fail
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = {
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
@@ -9,9 +12,9 @@ function q(table) {
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
-    maybeSingle() { return Promise.resolve({ data: rows[0] || null, error: null }); },
+    maybeSingle() { if (err === GONE) return Promise.resolve({ data: null, error: GONE }); return Promise.resolve({ data: rows[0] || null, error: null }); },
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
-    single() { const res = { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); },
+    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
@@ -608,7 +611,7 @@ export function createClient() {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
       // kept so a test can play a sign-out the app didn't start (an expired session, another tab): window.__authCb('SIGNED_OUT', null)
       onAuthStateChange: cb => { window.__authCb = cb; return { data: { subscription: {} } }; },
-      signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => Promise.resolve({}),
+      signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => { if (S.gone) S.session = null; return Promise.resolve({}); },
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
       mfa: {
         listFactors: () => { const v = (S.mfa && S.mfa.verified) ?? true, f = v ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [];
@@ -629,7 +632,8 @@ export function createClient() {
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+    rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
+      if (S.gone && S.session) return Promise.resolve({ data: null, error: GONE }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {}); if (o) return Promise.resolve(o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE

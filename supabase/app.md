@@ -46,6 +46,11 @@ docs/app/i18n.js.
 - Organizers can no longer change an event's host or business.
 - profiles.searchable (default off): only members who opt in appear in other people's search, unless you're connected, have met, or have notes on them.
 
+## Former members and the API gate (ticket 27, Dec 2026)
+- Deleting an account leaves a former member: the `profiles` row stays (`deleted_at` set, personal columns emptied) so other people's history can point at it. `private.make_former_member()` does it, from a trigger on `auth.users`.
+- Every API request first runs `public.api_request_gate()`, named by the `pgrst.db_pre_request` setting on the `authenticator` role. It refuses only a token whose member is a former member, and lets everything else through. Every role the API switches to (anon, authenticated, service_role) must be able to run it.
+- Never drop or rename the gate while the setting names it: every API call would fail. Reset the setting first (`supabase/BY_HAND.md`). `link_health()` reports it if the setting names a missing function.
+
 ## Checks after every change
 1. `python3 tools/ui_check.py 390` and `1280`: clicks through every screen with test data (local server on 8791), fails on any script error.
 2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push.

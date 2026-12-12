@@ -274,7 +274,7 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 -- ---------- 7. the one function a deletion goes through ----------
 create or replace function private.make_former_member(p_uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text; v_addrs text[];
+declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text; v_addrs text[]; v_terms text[]; v_fwd uuid[];
   v_mention text := '@\[[^\]\n]{1,120}\]\(m:' || p_uid::text || '\)';
   v_marker text := '@[~](m:' || p_uid::text || ')';
 begin
@@ -311,8 +311,22 @@ begin
     select u.email e from auth.users u where u.id = p_uid
     union all select we.email from public.work_emails we where we.profile_id = p_uid
     union all select pp.work_email from public.profile_private pp where pp.id = p_uid) q where e like '%@%';
-  update public.wire_inbound set from_address = null, from_name = null
+  select array_agg(id) into v_fwd from public.wire_inbound
   where forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'));
+  update public.wire_inbound set from_address = null, from_name = null where id = any (coalesce(v_fwd, '{}'));
+  -- on mail they forwarded, their own words above it (forward.note: a greeting, a signature) go too, and any of their
+  -- addresses or their name left in the parsed copy (where the forward header wasn't cut cleanly) is taken out
+  select array_agg(t) into v_terms from (
+    select unnest(coalesce(v_addrs, '{}')) t
+    union select nullif(trim(p.first_name || ' ' || coalesce(p.last_name, '')), '') from public.profiles p where p.id = p_uid
+    union select nullif(trim(p.aka), '') from public.profiles p where p.id = p_uid) q where length(t) >= 3;
+  update public.wire_inbound set forward = forward - 'note' where id = any (coalesce(v_fwd, '{}')) and forward ? 'note';
+  foreach v_name in array coalesce(v_terms, '{}') loop
+    -- the term as it is written inside JSON text, as a regular expression
+    v_name := regexp_replace(substr(to_jsonb(v_name)::text, 2, length(to_jsonb(v_name)::text) - 2), '([.\\+*?\[^\]$(){}=!<>|:#/-])', '\\\1', 'g');
+    update public.wire_inbound set parsed = regexp_replace(parsed::text, v_name, '', 'gi')::jsonb
+    where id = any (coalesce(v_fwd, '{}')) and parsed is not null and parsed::text ~* v_name;
+  end loop;
 
   -- typed-in contacts: one that another person's record points at (an event's guest list, a business contact, someone
   -- else's group) stays with what that record needs, the name and email; the rest go
@@ -494,18 +508,57 @@ grant execute on function private.is_member() to authenticated;   -- read rules 
 -- Read rules already treat it as a stranger's (section 11), but rules and functions that check only auth.uid() would
 -- still let it write until it runs out. Rather than add a check to every rule and function, one gate runs before every
 -- API request (PostgREST's db_pre_request, set on the authenticator role it signs in as): a token whose member is a
--- former member is refused outright. Strangers (no auth.uid()) and the service role pass without a lookup; a signed-in
--- request costs one primary-key lookup on profiles. Card, event and join links are strangers' or members' requests, so
+-- former member is refused outright. Strangers and the service role carry no member id, so
+-- they pass; a signed-in request costs one primary-key lookup on profiles. Card, event and join links are strangers' or members' requests, so
 -- they pass as before. (Storage uploads don't go through it: ticket 28/30 territory, noted on the board.)
 create or replace function public.api_request_gate() returns void
 language plpgsql stable security definer set search_path = '' as $$
-declare uid uuid := (select auth.uid());
+declare gone boolean := false;
 begin
-  if uid is not null and exists (select 1 from public.profiles p where p.id = uid and p.deleted_at is not null) then
+  -- Fails open: it refuses one case only, a signed-in request whose member is a former member. Anything odd (no
+  -- claims, a sub that isn't a uuid, a lookup error, no profile) lets the request through, so the gate itself can
+  -- never stop a card or event link.
+  begin
+    gone := exists (select 1 from public.profiles p
+                    where p.id = (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')::uuid
+                      and p.deleted_at is not null);
+  exception when others then gone := false;
+  end;
+  if gone then
     raise exception 'this account was deleted' using errcode = '42501';
   end if;
 end $$;
 revoke all on function public.api_request_gate() from public;
-grant execute on function public.api_request_gate() to anon, authenticated;
+-- PostgREST runs it as the request's role: every role authenticator can switch to (anon, authenticated, service_role)
+grant execute on function public.api_request_gate() to anon, authenticated, service_role;
+-- Before dropping or renaming this function, reset the setting first (supabase/BY_HAND.md): while it names a missing
+-- function, every API call fails for everyone.
 alter role authenticator set pgrst.db_pre_request = 'public.api_request_gate';
 notify pgrst, 'reload config';
+
+-- ---------- 13. link_health() watches the gate's setting ----------
+-- If the function the API's pre-request setting names were ever missing, or an API role couldn't run it, every API
+-- call would fail, card and event links included. link_health() (the smoke test and the live check) now says so.
+-- Patched in place, like link_health_hidden.sql, so the rest of the function stays exactly as it is.
+do $patch$
+declare d text := pg_get_functiondef('public.link_health()'::regprocedure);
+begin
+  if position('pre-request function' in d) = 0 then
+    if position('  res := jsonb_build_object(''ok'', cardinality(problems) = 0' in d) = 0 then raise exception 'link_health: result pattern not found'; end if;
+    d := replace(d, '  res := jsonb_build_object(''ok'', cardinality(problems) = 0',
+'  declare pre text; f regprocedure; begin
+    select substr(cfg, length(''pgrst.db_pre_request='') + 1) into pre
+    from pg_roles, unnest(rolconfig) cfg where rolname = ''authenticator'' and cfg like ''pgrst.db_pre_request=%'';
+    if pre is not null then
+      n := n + 1;
+      f := to_regprocedure(pre || ''()'');
+      if f is null then problems := problems || text ''the API pre-request function is missing'';
+      elsif exists (select 1 from unnest(array[''anon'', ''authenticated'', ''service_role'']) ro where not has_function_privilege(ro, f, ''execute'')) then
+        problems := problems || text ''an API role cannot run the pre-request function''; end if;
+    end if;
+  exception when others then problems := problems || (''pre-request check broke: '' || sqlerrm);
+  end;
+  res := jsonb_build_object(''ok'', cardinality(problems) = 0');
+    execute d;
+  end if;
+end $patch$;
