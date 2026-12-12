@@ -10,8 +10,9 @@
 --   Hid: chooses "Hide for 30 days": on day 29 he's not due and signing in brings everything back; on day 31 the job
 --        deletes him.
 --   Eve: tries the other doors to deleting a member.
--- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ann uuid; bo uuid; hid uuid; eve uuid; biz uuid; ev uuid; ser uuid; ho_old uuid; sid uuid; sid_h uuid; s0 jsonb; s1 jsonb; n int; n0 int; cl_ann text; cl_bo text; cl_hid text; cl_eve text; code_h uuid; failed boolean := false; deleted_ok boolean := false; miss text; q text;
+-- Every check catches its own error, so run without the migration it lists what fails instead of stopping. (sid, the
+-- block's own variable, holds Ann's sign-up.)
+-- declare: ann uuid; bo uuid; hid uuid; eve uuid; biz uuid; ev uuid; ser uuid; ho_old uuid; sid_h uuid; s0 jsonb; s1 jsonb; n int; n0 int; cl_ann text; cl_bo text; cl_hid text; cl_eve text; code_h uuid; failed boolean := false; deleted_ok boolean := false; miss text; q text;
 
   -- ---------- set up ----------
   ann := pg_temp.test_member('zz28.ann', 'Annzq', 'Zzdel', 'Zqcity', p_business => 'Zz28 Ann Business', p_work_email => true);
@@ -138,7 +139,7 @@
   perform set_config('request.jwt.claims', cl_bo, true); set local role authenticated;
   n := (select count(*) from public.profiles where id = hid);
   reset role; perform set_config('request.jwt.claims', '{}', true);
-  if n = 0 and not exists (select 1 from public.accounts_due_for_delete() i where i = hid) and private.resolve_card(code_h, null) is null
+  if n = 0 and not exists (select 1 from public.accounts_due_for_delete() i where i = hid) and (private.resolve_card(code_h, null)).id is null
   then ok := ok + 1; else problems := problems || 'hidden for 29 days: still seen, or already due'::text; end if;
   perform set_config('request.jwt.claims', cl_hid, true); set local role authenticated;
   begin perform public.set_account_deleting(false);
@@ -147,7 +148,7 @@
   perform set_config('request.jwt.claims', cl_bo, true); set local role authenticated;
   n := (select count(*) from public.profiles where id = hid);
   reset role; perform set_config('request.jwt.claims', '{}', true);
-  if n = 1 and (select deleting_at from public.profiles where id = hid) is null and private.resolve_card(code_h, null) is not null
+  if n = 1 and (select deleting_at from public.profiles where id = hid) is null and (private.resolve_card(code_h, null)).id is not null
      and exists (select 1 from public.connections where requester = hid and addressee = bo and status = 'accepted')
      and exists (select 1 from public.contact_notes where owner = hid and contact = bo and note = 'Hid wrote this')
      and (select approved from public.signups where id = sid_h)
