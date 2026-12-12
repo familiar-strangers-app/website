@@ -15,10 +15,19 @@
 -- foreign key (it used to cascade, taking every other person's history with it), and nothing may delete a profiles
 -- row at all, so no ON DELETE rule on any foreign key to profiles runs any more.
 --
--- Which rows go: private.former_member_rules lists every foreign key to profiles and says, for each, whether the
--- rows a former member's id sits in are the member's own (deleted: their notes, contacts, follows, settings, logs,
--- usage, work emails) or tie other people to them (kept). The rolled-back test fails when a foreign key to profiles
--- exists that the list doesn't name, so a new table has to be thought about.
+-- Which rows go: private.former_member_rules lists every foreign key to profiles (131 on 12 Dec 2026) and says, for
+-- each, whether the rows a former member's id sits in are the member's own (delete: their notes, contacts, follows,
+-- settings, logs, usage), their own but pointed at by someone else's record (special: kept, emptied of anything
+-- personal, so no ON DELETE SET NULL or CASCADE ever blanks another person's row), or tie other people to them
+-- (keep). The rolled-back test fails when a foreign key to profiles exists that the list doesn't name, so a new table
+-- has to be thought about, and when deleting changes any row that isn't the member's own.
+--
+-- Mentions of the member in other people's board posts and replies (@[Name](m:<id>)) keep the id and lose the name:
+-- @[~](m:<id>), which the app shows as "a former member"; the copy in a business's inbox becomes @~ the same way.
+--
+-- A former member's row can't be changed by anyone but make_former_member (it sets fs.former_member for its own
+-- transaction), and a former member's sign-in token, valid until it runs out, no longer counts as a member's
+-- (private.is_member). Their old handle is kept only as a hash in private.retired_handles, and no one can take it again.
 --
 -- A person who comes back gets a new sign-in, so a new id and a new profile: never their former member. Their
 -- address's consent history (email_consents, kept by address) is linked to the new profile by profiles_link_consent,
@@ -50,16 +59,18 @@ alter table public.profiles drop constraint if exists profiles_first_name_check;
 alter table public.profiles add constraint profiles_first_name_check
   check ((length(first_name) >= 1 and length(first_name) <= 80) or (deleted_at is not null and first_name = ''));
 
--- A former member never comes back to life, and nothing personal can be written into one.
+-- A former member never comes back to life and can't be changed at all, and no one is made one, except by
+-- make_former_member, which sets fs.former_member to the id for its own transaction while it works. Members can't set
+-- it: they reach the database only through the API, which runs no SET. (A migration that backfills profiles must skip
+-- former members: where deleted_at is null.)
 create or replace function private.former_member_stays() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   if tg_op = 'DELETE' then
     raise exception 'a profile is never deleted: deleting the account leaves a former member' using errcode = '42501';
   end if;
-  if old.deleted_at is not null and (new.deleted_at is null or new.first_name <> '' or new.last_name <> ''
-     or new.aka is not null or new.city is not null or new.roles is not null or new.company is not null
-     or new.linkedin is not null or new.avatar_path is not null or new.about <> '{}'::jsonb or new.interests <> '{}'::text[]) then
+  if (old.deleted_at is not null or new.deleted_at is distinct from old.deleted_at)
+     and coalesce(current_setting('fs.former_member', true), '') <> old.id::text then
     raise exception 'a former member can''t be changed' using errcode = '42501';
   end if;
   return new;
@@ -87,6 +98,32 @@ drop trigger if exists profile_has_sign_in on public.profiles;
 create trigger profile_has_sign_in before insert or update of id on public.profiles
   for each row execute function private.profile_has_sign_in();
 
+-- ---------- 5b. an old handle is never taken again ----------
+-- A former member's handle is kept only as a one-way hash (sha256 of the lower-case handle), closed to everyone, so a
+-- link or mention someone saved can never lead to a different person. The person themselves, joining again, picks a
+-- new one too. Handles starting gone_ are the former members' own. Refused as "taken" (23505), which the app already says.
+create table if not exists private.retired_handles (
+  hash text primary key,
+  retired_at timestamptz not null default now()
+);
+revoke all on private.retired_handles from public, anon, authenticated;
+comment on table private.retired_handles is 'Handles of former members, as sha256(lower(handle)) in hex. Never given out again.';
+
+create or replace function private.handle_not_retired() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.deleted_at is null and (tg_op = 'INSERT' or new.handle is distinct from old.handle)
+     and (lower(new.handle) like 'gone\_%'
+          or exists (select 1 from private.retired_handles r where r.hash = encode(sha256(convert_to(lower(new.handle), 'UTF8')), 'hex'))) then
+    raise exception 'that handle is taken' using errcode = '23505';
+  end if;
+  return new;
+end $$;
+revoke all on function private.handle_not_retired() from public, anon, authenticated;
+drop trigger if exists handle_not_retired on public.profiles;
+create trigger handle_not_retired before insert or update of handle on public.profiles
+  for each row execute function private.handle_not_retired();
+
 -- ---------- 6. which rows go and which stay ----------
 create table if not exists private.former_member_rules (
   tbl text not null,          -- schema.table
@@ -110,18 +147,15 @@ insert into private.former_member_rules (tbl, col, action, why) values
   ('public.conversations', 'owner', 'delete', 'their private conversation notes'),
   ('public.conversation_links', 'owner', 'delete', 'their private conversation notes'),
   ('public.reminders_sent', 'profile_id', 'delete', 'reminders sent to them'),
-  ('public.work_emails', 'profile_id', 'delete', 'their work emails (the work card falls back, then stops with the account)'),
   ('public.visits', 'profile_id', 'delete', 'their usage'),
   ('public.activity', 'profile_id', 'delete', 'their usage'),
   ('public.feedback', 'profile_id', 'delete', 'feedback they sent, which can hold their details'),
-  ('public.groups', 'owner', 'delete', 'their own groups'),
   ('public.group_optouts', 'profile_id', 'delete', 'their own setting'),
   ('public.hear_from', 'profile_id', 'delete', 'their own setting'),
   ('public.email_links', 'profile_id', 'delete', 'links in emails to them'),
   ('public.email_confirms', 'profile_id', 'delete', 'their email confirmations'),
   ('public.member_roles', 'profile_id', 'delete', 'roles they held'),
   ('public.business_follows', 'profile_id', 'delete', 'businesses they followed'),
-  ('public.business_members', 'profile_id', 'delete', 'their team places (ending them is logged in team_places_ended)'),
   ('public.event_organizers', 'profile_id', 'delete', 'their rights to run events'),
   ('public.series_regulars', 'profile_id', 'delete', 'their place on a series'' regulars list'),
   ('public.board_requests', 'profile_id', 'delete', 'their own requests to join boards'),
@@ -138,7 +172,11 @@ insert into private.former_member_rules (tbl, col, action, why) values
   ('public.wire_cover_reminders', 'profile_id', 'delete', 'reminders to them'),
   -- handled one by one in make_former_member
   ('public.email_consents', 'profile_id', 'special', 'kept by address, unlinked from the former member'),
-  ('public.offline_contacts', 'owner', 'special', 'their typed-in contacts go, except guests still on an event''s guest list'),
+  ('public.offline_contacts', 'owner', 'special', 'their typed-in contacts go, except one another person''s record points at (a guest list, a business contact, someone else''s group): kept with the name and email only'),
+  ('public.work_emails', 'profile_id', 'special', 'kept without the address or title: connections made through that face, and its card, point at it'),
+  ('public.groups', 'owner', 'special', 'kept without its name or members: invites, board places and business contacts made through the group point at it'),
+  ('public.business_members', 'profile_id', 'special', 'their team places end through private.team_place_end, which records them in team_places_ended'),
+  ('public.wire_senders', 'profile_id', 'special', 'their own sender address: kept without the address or name, since promos, claims and sign-ups point at it'),
   -- other people's history with them: kept, pointing at the former member
   ('public.profiles', 'brought_in_by', 'keep', 'who brought whom in'),
   ('public.signups', 'brought_by', 'keep', 'who brought whom in'),
@@ -207,7 +245,6 @@ insert into private.former_member_rules (tbl, col, action, why) values
   ('public.team_invites', 'answered_by', 'keep', 'a business''s invite record'),
   ('public.team_places_ended', 'profile_id', 'keep', 'a team place that ended'),
   ('public.team_places_ended', 'ended_by', 'keep', 'who did what, for the record'),
-  ('public.wire_senders', 'profile_id', 'keep', 'a wire sender'),
   ('public.wire_senders', 'brought_in_by', 'keep', 'who brought whom in'),
   ('public.wire_senders', 'decided_by', 'keep', 'who did what, for the record'),
   ('public.wire_inbound', 'decided_by', 'keep', 'who did what, for the record'),
@@ -237,10 +274,13 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 -- ---------- 7. the one function a deletion goes through ----------
 create or replace function private.make_former_member(p_uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record;
+declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text;
+  v_mention text := '@\[[^\]\n]{1,120}\]\(m:' || p_uid::text || '\)';
+  v_marker text := '@[~](m:' || p_uid::text || ')';
 begin
-  perform 1 from public.profiles where id = p_uid and deleted_at is null for update;
+  select handle into v_handle from public.profiles where id = p_uid and deleted_at is null for update;
   if not found then return; end if;   -- no profile, or already a former member
+  perform set_config('fs.former_member', p_uid::text, true);   -- the guard on profiles lets this, and only this, write the row
 
   -- ticket 30: hand events, series and businesses on (today: business events to another admin)
   perform public.prepare_account_delete(p_uid);
@@ -248,11 +288,48 @@ begin
   -- flagged first, so every trigger below can tell the account is going (private.is_going)
   update public.profiles set deleted_at = now(), deleting_at = coalesce(deleting_at, now()) where id = p_uid;
 
+  -- team places end the recorded way (team_places_ended; the invites they sent close with them), and invites to them close
+  for r in select business_id from public.business_members where profile_id = p_uid loop
+    perform private.team_place_end(r.business_id, p_uid, 'left');
+  end loop;
+  update public.team_invites set answer = 'expired', answered_at = now() where profile_id = p_uid and answer is null;
+
   -- consent history is the address's: kept, unlinked
   update public.email_consents set profile_id = null where profile_id = p_uid;
-  -- typed-in contacts go, except a guest still on an event's guest list (that list is the event's history)
+
+  -- typed-in contacts: one that another person's record points at (an event's guest list, a business contact, someone
+  -- else's group) stays with what that record needs, the name and email; the rest go
+  update public.offline_contacts o set company = null, roles = null, links = '[]'::jsonb, notes = null
+  where o.owner = p_uid
+    and (exists (select 1 from public.guest_invites g where g.offline_id = o.id)
+         or exists (select 1 from public.business_contacts c where c.offline_id = o.id)
+         or exists (select 1 from public.group_members gm join public.groups gr on gr.id = gm.group_id
+                    where gm.offline_id = o.id and gr.owner is distinct from p_uid));
   delete from public.offline_contacts o where o.owner = p_uid
-    and not exists (select 1 from public.guest_invites g where g.offline_id = o.id);
+    and not exists (select 1 from public.guest_invites g where g.offline_id = o.id)
+    and not exists (select 1 from public.business_contacts c where c.offline_id = o.id)
+    and not exists (select 1 from public.group_members gm join public.groups gr on gr.id = gm.group_id
+                    where gm.offline_id = o.id and gr.owner is distinct from p_uid);
+
+  -- their own groups: kept without a name or members, since invites, board places and business contacts made
+  -- through a group point at it
+  delete from public.group_members where group_id in (select id from public.groups where owner = p_uid);
+  update public.groups set name = '-', updated_at = now() where owner = p_uid;
+
+  -- their work emails: kept without the address, since connections made through that face and its card point at it
+  update public.work_emails set email = 'former-' || substr(md5(id::text), 1, 16) || '@former.invalid', title = null
+  where profile_id = p_uid;
+
+  -- their own sender address: kept without the address or name (promos, claims and sign-ups point at it), and the
+  -- copies of the address on mail that came in from it and on claims in a business's inbox go with it
+  update public.wire_senders set address = 'former-' || substr(md5(id::text), 1, 16) || '@former.invalid',
+    domain = 'former.invalid', display_name = null, claim_token_hash = null, claim_token_expires_at = null
+  where profile_id = p_uid;
+  update public.wire_inbound i set from_address = s.address, from_name = null
+  from public.wire_senders s where s.id = i.sender_id and s.profile_id = p_uid;
+  update public.business_inbox b set excerpt = s.address
+  from public.wire_claims c join public.wire_senders s on s.id = c.sender_id
+  where b.claim_id = c.id and b.kind = 'wire_claim' and s.profile_id = p_uid;
 
   -- ticket 29: other members' contacts of this person ("no longer on the app") go here
 
@@ -262,7 +339,25 @@ begin
     end if;
   end loop;
 
+  -- mentions of them in other people's posts and replies keep the id and lose the name; a business's inbox copy too
+  select array_agg(id) into v_posts from public.board_posts where body ~ v_mention;
+  select array_agg(id) into v_replies from public.board_replies where body ~ v_mention;
+  select array_agg(distinct m[1]) into v_names from (
+    select regexp_matches(body, '@\[([^\]\n]{1,120})\]\(m:' || p_uid::text || '\)', 'g') m from public.board_posts where id = any (coalesce(v_posts, '{}'))
+    union all
+    select regexp_matches(body, '@\[([^\]\n]{1,120})\]\(m:' || p_uid::text || '\)', 'g') from public.board_replies where id = any (coalesce(v_replies, '{}'))) q;
+  update public.board_posts set body = regexp_replace(body, v_mention, v_marker, 'g') where id = any (coalesce(v_posts, '{}'));
+  update public.board_replies set body = regexp_replace(body, v_mention, v_marker, 'g') where id = any (coalesce(v_replies, '{}'));
+  foreach v_name in array coalesce(v_names, '{}') loop
+    update public.business_inbox set excerpt = replace(excerpt, '@' || v_name, '@~')
+    where kind = 'board_mention' and excerpt is not null
+      and ((post_id = any (coalesce(v_posts, '{}')) and reply_id is null) or reply_id = any (coalesce(v_replies, '{}')));
+  end loop;
+
   -- ticket 28: the sign-up record (scrambled email, approved false) and pointers with no foreign key go here
+
+  -- the old handle is retired for good, as a hash
+  insert into private.retired_handles (hash) values (encode(sha256(convert_to(lower(v_handle), 'UTF8')), 'hex')) on conflict do nothing;
 
   -- emptied: nothing personal left on the row
   update public.profiles set
@@ -272,8 +367,11 @@ begin
     locale = 'en', avatar_path = null, card_photo = false, card_token = gen_random_uuid(),
     searchable = false, auto_accept = false, pass_on = false, onboard_started_at = null
   where id = p_uid;
-  delete from private.search_text where kind = 'profile' and key = p_uid;
   update public.cards set removed_at = coalesce(removed_at, now()) where profile_id = p_uid;
+  -- last, after every update above has run its search trigger: nothing of theirs stays in the search index
+  delete from private.search_text where owner = p_uid or (kind = 'profile' and key = p_uid);
+
+  perform set_config('fs.former_member', '', true);
 end $$;
 revoke all on function private.make_former_member(uuid) from public, anon, authenticated;
 
@@ -327,6 +425,26 @@ begin
 end $$;
 revoke all on function private.cards_for_work_email() from public, anon, authenticated;
 
+-- the guest-list guard on typed-in contacts (20261211233350): its "the profile is already gone, so this is the
+-- cascade" step can no longer happen, since a profile is never deleted; make_former_member keeps every contact on a
+-- guest list. Same function, with that step saying so.
+create or replace function private.offline_contact_guest_guard()
+returns trigger language plpgsql security definer set search_path = ''
+as $$
+declare evs jsonb;
+begin
+  -- an account being deleted: make_former_member deletes only contacts no guest list holds, so let it through
+  if private.is_going(old.owner) then return old; end if;
+  select jsonb_agg(jsonb_build_object('id', e.id, 'title', e.title, 'translations', e.translations, 'starts_at', e.starts_at)
+                   order by e.starts_at desc)
+    into evs
+  from public.guest_invites g join public.events e on e.id = g.event_id
+  where g.offline_id = old.id;
+  if evs is null then return old; end if;
+  raise exception 'contact is on a guest list' using errcode = 'FS409', detail = evs::text;
+end $$;
+revoke all on function private.offline_contact_guest_guard() from public, anon, authenticated;
+
 -- ---------- 9. the daily job never picks a former member up again ----------
 create or replace function public.accounts_due_for_delete()
 returns setof uuid language sql stable security definer set search_path = ''
@@ -344,3 +462,13 @@ returns setof uuid language sql stable security definer set search_path = '' as 
 $$;
 revoke all on function public.former_members(uuid[]) from public, anon;
 grant execute on function public.former_members(uuid[]) to authenticated;
+
+-- ---------- 11. a deleted member's token is no longer a member's ----------
+-- An access token stays valid until it runs out (up to an hour) after the sign-in is deleted. Every read rule that asks
+-- "is this a member?" now says no for it, so it sees what a stranger sees; and it can't write its own row back
+-- (former_member_stays). Same function as 20261211233427_members_only_reads.sql, with deleted_at added.
+create or replace function private.is_member()
+returns boolean language sql stable security definer set search_path = ''
+as $$ select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.deleted_at is null) $$;
+revoke all on function private.is_member() from public, anon;
+grant execute on function private.is_member() to authenticated;   -- read rules run as the member

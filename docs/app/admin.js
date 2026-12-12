@@ -2,7 +2,7 @@
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
 import './release.js?v=20261212130917';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, icon, noSuchFn, backLink } from './lib.js?v=20261212130917';
+import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261212130917';
 import { track } from './activity.js?v=20261212130917';
 import { t, locale, formatDate } from './i18n.js?v=20261212130917';
 import { avatar } from './media.js?v=20261212130917';
@@ -411,7 +411,7 @@ export async function adminRolesView() {
     if (my !== seq) return;
     if (error) return fail(error);
     list.replaceChildren(...(data || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
-      h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
+      h('div', {}, isFormer(p) ? h('strong', { text: t('net.former_member') }) : h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
         h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
         h('div', { class: 'chips' }, ROLES.map(r => {
           const on = (p.member_roles || []).includes(r);

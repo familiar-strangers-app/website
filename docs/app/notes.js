@@ -23,7 +23,10 @@ function inline(text, editable) {
   TOKEN.lastIndex = 0;
   while ((m = TOKEN.exec(text))) {
     if (m.index > last) out.push(text.slice(last, m.index));
-    if (m[1]) out.push(mentionEl(m[1], m[2], m[3], m[4], editable));
+    // a former member's mention keeps the id and loses the name (@[~]): said as "a former member", not a link
+    if (m[1] && m[3] === 'm' && m[2] === '~') out.push(h('span', { class: 'mention former', 'data-ref': 'm:' + m[4], 'data-name': '~', 'data-trigger': m[1],
+      contenteditable: editable ? 'false' : null, text: m[1] + t('net.former_member') }));
+    else if (m[1]) out.push(mentionEl(m[1], m[2], m[3], m[4], editable));
     else if (m[5]) out.push(h('a', { href: m[6], target: '_blank', rel: 'noopener', text: m[5] }));
     else if (m[7]) out.push(h('b', { text: m[7] }));
     else if (m[8]) out.push(h('i', { text: m[8] }));
@@ -49,7 +52,7 @@ export function renderNote(body, editable) {
 // Plain text for search results and previews
 export function plainNote(body) {
   return String(body || '').replace(TOKEN, (all, tr, name, c, id, ltext, lurl, b, i, url) =>
-    tr ? tr + name : ltext ? ltext : b ? b : i ? i : url || all).replace(/^\s*[-•]\s+/gm, '• ');
+    tr ? tr + (c === 'm' && name === '~' ? t('net.former_member') : name) : ltext ? ltext : b ? b : i ? i : url || all).replace(/^\s*[-•]\s+/gm, '• ');
 }
 
 // Every person, business and event a note points at

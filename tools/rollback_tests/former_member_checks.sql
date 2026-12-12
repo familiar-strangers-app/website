@@ -1,18 +1,22 @@
 -- Checks for 20261212200000_former_member.sql (ticket 27, with the earlier account deletion fix taken in). The standing deletion test.
 -- People, all made by pg_temp.test_member (the join form's sign-up and consent rows, approval, profile, card):
 --   Xan: deleted. Made with a business and a work email, given every personal field (marked "zqx" so a scan can find
---        any of it left behind), and a row in each table that ties him to Yan: who brought Yan in, a connection and
---        its request, an introduction, a card share, an event he hosts that Yan goes to, his RSVP to Yan's event,
---        "met at" both ways, invites both ways, a board place Yan gave him, a post, notes, saved contacts, follows,
---        groups both ways; and rows that are only his (notes, log, conversation, typed-in contact, feedback, group).
---   Yan: untouched. His history with Xan is taken before and compared after.
---   Zed: the third person in the introduction, and the second guest at Xan's event.
+--        any of it left behind), and a row in every table that points at a member (check 0c fails when a table has
+--        none), and in every table that points at a row of his own (one hop: his groups, typed-in contacts, work
+--        email, log, conversations, visits, feedback).
+--   Yan: untouched, with a business. His history with Xan is taken before and compared after.
+--   Zed: the third person in the introduction, the second guest at Xan's event, a connection made through Xan's work
+--        face, and a reply that mentions Xan.
 --   Wil: hidden for 30 days (may come back): must never look like a former member.
 --   Eve: tries to delete her own profile row straight from the table.
 --   Hal: stays, and removes a work email the ordinary way.
 --   the seed admin, when this runs on staging: a member whose rows were saved long ago.
--- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; post uuid; card_x uuid; grp_x uuid; grp_y uuid; biz_x uuid; we uuid; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; r record; cl_y text; cl_z text; cl_e text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- The general rule (check 2b): deleting Xan changes no row that isn't his own, in any table that points at a member
+-- or at a row a member owns, besides the changes listed there as meant. So a foreign key that blanks someone else's
+-- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
+-- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
+-- row is its own step too, so one that can't be written is named and the rest still run.
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -35,12 +39,16 @@
 
   -- ---------- set up ----------
   x := pg_temp.test_member('zzfm.xan', 'Zqxfirst', 'Zqxlast', 'Zqxcity', p_business => 'Zzfm Xan Business', p_work_email => true);
-  y := pg_temp.test_member('zzfm.yan', 'Yan');
+  y := pg_temp.test_member('zzfm.yan', 'Yan', p_business => 'Zzfm Yan Business');
   z := pg_temp.test_member('zzfm.zed', 'Zed');
   w := pg_temp.test_member('zzfm.wil', 'Wil');
   hdl := (select handle from public.profiles where id = x);
   biz_x := (select id from public.businesses where created_by = x);
+  biz_y := (select id from public.businesses where created_by = y);
   card_x := (select id from public.cards where profile_id = x and kind = 'personal');
+  card_y := (select id from public.cards where profile_id = y and kind = 'personal');
+  we_x := (select id from public.work_emails where profile_id = x);
+  cl_x := json_build_object('sub', x, 'role', 'authenticated')::text;
   cl_y := json_build_object('sub', y, 'role', 'authenticated')::text;
   cl_z := json_build_object('sub', z, 'role', 'authenticated')::text;
   perform set_config('request.jwt.claims', '{}', true);   -- setup rows are written by nobody signed in
@@ -63,23 +71,231 @@
   insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_x, y, 'going', 'public'), (ev_x, z, 'going', 'public'),
     (ev_y, x, 'going', 'public'), (ev_y, y, 'going', 'public');
   insert into public.met_at (owner, member_id, event_id, source) values (y, x, ev_y, 'scan'), (x, y, ev_y, 'scan');
-  insert into public.event_invites (event_id, profile_id, invited_by) values (ev_y, x, y), (ev_x, y, x);
+  insert into public.groups (owner, name, created_by) values (x, 'Zqxgroup', x) returning id into grp_x;
+  insert into public.groups (owner, name, created_by) values (y, 'Yan friends', y) returning id into grp_y;
+  insert into public.event_invites (event_id, profile_id, invited_by) values (ev_y, x, y);
+  insert into public.event_invites (event_id, profile_id, invited_by, group_id) values (ev_x, y, x, grp_x);   -- through his group
   insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm board', y, 'private') returning id into bd;
   insert into public.board_members (board_id, profile_id, joined_via, brought_by) values (bd, y, 'created', null), (bd, x, 'invite', y);
   insert into public.board_posts (board_id, author, kind, title, body) values (bd, x, 'discussion', 'A question', 'What do you all think?') returning id into post;
-  insert into public.board_replies (post_id, author, body) values (post, y, 'Good question');
+  insert into public.board_replies (post_id, author, body) values (post, y, 'Good question') returning id into rep_y;
   insert into public.contact_notes (owner, contact, how_met, note) values (y, x, 'At the night', 'Yan wrote this'), (x, y, 'zqxhowmet', 'zqxnote');
   insert into public.saved_contacts (owner, member, source) values (y, x, 'contacts'), (x, y, 'contacts');
   insert into public.person_follows (follower, followed) values (y, x), (x, y);
-  insert into public.groups (owner, name, created_by) values (x, 'Zqxgroup', x) returning id into grp_x;
-  insert into public.groups (owner, name, created_by) values (y, 'Yan friends', y) returning id into grp_y;
   insert into public.group_members (group_id, profile_id, added_by) values (grp_x, y, x), (grp_y, x, y);
   -- rows that are only Xan's
-  insert into public.offline_contacts (owner, name, notes) values (x, 'Zqxoffline', 'zqxofflinenote');
-  insert into public.conversations (owner, body) values (x, 'zqxconversation');
-  insert into public.my_log_events (owner, name, happened_on, notes) values (x, 'Zqxlog', current_date, 'zqxlognote');
-  insert into public.feedback (profile_id, source, body) values (x, 'app', 'zqxfeedback');
+  insert into public.offline_contacts (owner, name, notes) values (x, 'Zqxoffline', 'zqxofflinenote') returning id into oc_x;
+  insert into public.my_log_events (owner, name, happened_on, notes) values (x, 'Zqxlog', current_date, 'zqxlognote') returning id into lg_x;
+  insert into public.conversations (owner, body, log_event_id) values (x, 'zqxconversation', lg_x) returning id into conv_x;
+  insert into public.feedback (profile_id, source, body) values (x, 'app', 'zqxfeedback') returning id into fb_x;
   insert into public.email_consents (profile_id, email, scope, granted, source) values (x, 'zzfm.xan@example.test', 'all', false, 'settings');
+  -- a guest Xan typed in and put on his event's guest list: the list is the event's, so the guest stays (name and email only)
+  insert into public.offline_contacts (owner, name, email, company, roles, links, notes)
+    values (x, 'Gina Guest', 'gina.zzfm@example.test', 'Zqxguestco', 'zqxguestroles', '[{"url": "https://zqx.example.test/gina"}]', 'zqxguestnote')
+    returning id into oc_g;
+  -- Yan's post and Zed's reply mention Xan; Yan's business got the post in its inbox
+  body_y := 'Ask @[Zqxfirst Zqxlast](m:' || x || ') and @[Zed](m:' || z || ') about **it**';
+  body_z := 'Thanks @[Zqxfirst Zqxlast](m:' || x || ')!';
+
+  -- every other table that points at a member, or at a row of Xan's own: one row each (check 0c says which are missing)
+  begin insert into public.member_prefs (id, table_prefs) values (x, '{"contacts": {"zqx": 1}}') on conflict (id) do update set table_prefs = excluded.table_prefs;
+  exception when others then problems := problems || ('setup member_prefs: ' || sqlerrm); end;
+  begin insert into public.contact_tags (owner, contact, tag) values (x, y, 'zqxtag');
+  exception when others then problems := problems || ('setup contact_tags: ' || sqlerrm); end;
+  begin insert into public.conversation_links (conversation_id, owner, kind, target) values (conv_x, x, 'member', y);
+  exception when others then problems := problems || ('setup conversation_links: ' || sqlerrm); end;
+  begin insert into public.met_at (owner, member_id, log_event_id, source) values (x, y, lg_x, 'manual');
+  exception when others then problems := problems || ('setup met_at (log): ' || sqlerrm); end;
+  begin insert into public.met_at (owner, offline_id, event_id, source) values (x, oc_x, ev_y, 'manual');
+  exception when others then problems := problems || ('setup met_at (offline): ' || sqlerrm); end;
+  begin insert into public.reminders_sent (event_id, profile_id) values (ev_y, x);
+  exception when others then problems := problems || ('setup reminders_sent: ' || sqlerrm); end;
+  begin
+    vis_x := gen_random_uuid();
+    insert into public.visits (id, profile_id, device, locale) values (vis_x, x, 'phone', 'en');
+    insert into public.activity (visit_id, profile_id, kind, page) values (vis_x, x, 'zzfm_open', 'home');
+  exception when others then problems := problems || ('setup visits/activity: ' || sqlerrm); end;
+  begin
+    insert into public.feedback_tags (name) values ('Zzfm tag ' || substr(md5(random()::text), 1, 6)) returning id into ftag;
+    insert into public.feedback_tag_links (feedback_id, tag_id) values (fb_x, ftag);
+  exception when others then problems := problems || ('setup feedback_tag_links: ' || sqlerrm); end;
+  begin insert into public.group_optouts (profile_id, business_id) values (x, biz_y);
+  exception when others then problems := problems || ('setup group_optouts: ' || sqlerrm); end;
+  begin insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, source) values (x, 'person', y, 'all', 'muted', 'settings');
+  exception when others then problems := problems || ('setup hear_from: ' || sqlerrm); end;
+  begin insert into public.email_links (profile_id, sender_kind, sender_id, kind) values (x, 'person', y, 'invites');
+  exception when others then problems := problems || ('setup email_links: ' || sqlerrm); end;
+  begin insert into public.email_confirms (profile_id, action) values (x, '{"what": "all"}');
+  exception when others then problems := problems || ('setup email_confirms: ' || sqlerrm); end;
+  begin
+    insert into public.member_roles (profile_id, role, granted_by, source) values (x, 'moderator', y, 'admin');
+    insert into public.member_roles (profile_id, role, granted_by, source) values (z, 'taste_maker', x, 'admin');
+    insert into public.member_roles_log (profile_id, role, action, by) values (x, 'moderator', 'grant', y);
+  exception when others then problems := problems || ('setup member_roles: ' || sqlerrm); end;
+  begin insert into public.business_follows (business_id, profile_id) values (biz_y, x);
+  exception when others then problems := problems || ('setup business_follows: ' || sqlerrm); end;
+  begin insert into public.event_organizers (event_id, profile_id) values (ev_y, x);
+  exception when others then problems := problems || ('setup event_organizers: ' || sqlerrm); end;
+  begin
+    insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on)
+      values (biz_x, x, 'Zzfm Xan series', 'UTC', '19:00', current_date + 7) returning id into ser_x;
+    insert into public.series_regulars (series_id, profile_id) values (ser_x, x);
+  exception when others then problems := problems || ('setup event_series/series_regulars: ' || sqlerrm); end;
+  begin
+    insert into public.board_posts (board_id, author, kind, title, body, pinned_by, pinned_at)
+      values (bd, y, 'discussion', 'Yan asks', body_y, x, now()) returning id into post_y;
+    insert into public.board_replies (post_id, author, body, hidden_by, hidden_at) values (post_y, z, body_z, x, now()) returning id into rep_z;
+    insert into public.board_replies (post_id, author, body) values (post_y, x, 'Me too');
+    insert into public.board_mentions (post_id, by, profile_id) values (post_y, y, x), (post, x, y);
+    insert into public.board_useful (reply_id, profile_id) values (rep_y, x);
+    insert into public.board_favs (profile_id, post_id) values (x, post_y);
+    insert into public.board_bells (profile_id, post_id, scope, source) values (x, post_y, 'all', 'manual');
+    insert into public.board_bells (profile_id, post_id, person_id, source) values (y, post_y, x, 'manual');
+    insert into public.board_reports (post_id, reporter, reason) values (post_y, x, 'Off topic');
+    insert into public.board_requests (board_id, profile_id) values (bd, x);
+    insert into public.board_requests (board_id, profile_id, decided_at, decided_by, approved) values (bd, w, now(), x, true);
+    insert into public.board_members (board_id, profile_id, joined_via, brought_by, via_group, role, made_moderator_by, made_moderator_at)
+      values (bd, z, 'group_invite', x, grp_x, 'moderator', x, now());
+    insert into public.board_invites (board_id, profile_id, invited_by, via_group) values (bd, w, x, grp_x);
+    insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm Xan board', x, 'private') returning id into bdx;
+    insert into public.board_tags (name, norm, created_by) values ('Zzfm tag', 'zzfm tag ' || substr(md5(random()::text), 1, 6), x) returning id into tag_b;
+    insert into public.board_tag_links (board_id, tag_id, added_by) values (bd, tag_b, x);
+    insert into public.notifications (profile_id, kind, board_id, post_id, actor) values (x, 'board_reply', bd, post_y, y), (y, 'board_reply', bd, post, x);
+    insert into public.business_inbox (business_id, kind, board_id, post_id, from_profile, excerpt)
+      values (biz_y, 'board_mention', bd, post_y, y, private.plain_excerpt(body_y)) returning id into ii_m;
+  exception when others then problems := problems || ('setup boards: ' || sqlerrm); end;
+  begin
+    insert into public.wire_promos (business_id, state, title, came_in_as, created_by, edited_by, published_by, published_at)
+      values (biz_y, 'published', 'Zzfm promo', 'builder', x, x, x, now()) returning id into promo;
+    insert into public.wire_reach (promo_id, profile_id, via, shown_in) values (promo, x, 'everything', 'feed');
+    insert into public.wire_issue_items (profile_id, week, promo_id, position, via) values (x, wk, promo, 1, 'everything');
+    insert into public.wire_events (promo_id, profile_id, kind, source) values (promo, x, 'opened', 'feed');
+    insert into public.wire_reactions (promo_id, profile_id, reaction) values (promo, x, 'into_it');
+    insert into public.wire_prefs (profile_id) values (x) on conflict do nothing;
+    insert into public.wire_following_log (profile_id, what, value, source) values (x, 'issue', '{"on": true}', 'settings');
+    insert into public.wire_cover_reminders (week, kind, profile_id) values (wk, 'saturday', x);
+    insert into public.wire_shares (code, promo_id, profile_id) values (substr(md5(random()::text), 1, 10), promo, x);
+    insert into public.wire_notes (promo_id, profile_id, body) values (promo, x, 'Nice one');
+    insert into public.wire_covers (week, promo_id, picked_by) values (wk, promo, x) on conflict do nothing;
+    insert into public.wire_promo_tags (promo_id, facet, value, confirmed_by) values (promo, 'genre', 'zzfm', x);
+    insert into public.wire_disco_playlists (url_key, downloads, how, decided_by) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'yes', 'admin', x);
+    insert into public.wire_audit (actor, action, target_kind, target_id) values (x, 'zzfm_test', 'promo', promo);
+    insert into public.wire_business_settings (business_id, updated_by) values (biz_y, x) on conflict (business_id) do update set updated_by = x;
+    insert into public.wire_settings (id, updated_by, weekly_by) values (true, x, x) on conflict (id) do update set updated_by = x, weekly_by = x;
+    insert into public.wire_download_groups (promo_id, group_id) values (promo, grp_x);
+    insert into public.wire_promo_groups (promo_id, group_id) values (promo, grp_x);
+    insert into public.wire_audience_addresses (business_id, code, group_id, created_by, off_by, off_at)
+      values (biz_y, 'zzfm-' || substr(md5(random()::text), 1, 8), grp_x, x, x, now());
+  exception when others then problems := problems || ('setup wire: ' || sqlerrm); end;
+  begin
+    -- Xan's own sender address, a promo that came in from it, and a claim on it that Yan's business decided
+    insert into public.wire_senders (address, domain, display_name, profile_id, business_id, brought_in_by, decided_by)
+      values ('zqxsender@example.test', 'example.test', 'Zqx Sender', x, biz_x, x, x) returning id into snd_x;
+    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, decided_by)
+      values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zqxsender@example.test', 'Zqx Sender', snd_x, x, x);
+    insert into public.wire_claims (sender_id, business_id, claimant, method, status, consent_by, decided_by)
+      values (snd_x, biz_y, x, 'admin', 'approved', x, x) returning id into claim_x;
+    insert into public.business_inbox (business_id, kind, claim_id, from_profile, excerpt, handled_by, handled_at)
+      values (biz_y, 'wire_claim', claim_x, x, 'zqxsender@example.test', x, now()) returning id into ii_c;
+    insert into public.business_inbox_notes (item_id, author, body) values (ii_c, x, 'Looked at it');
+    -- what came through that address: the promo, and Yan, who joined from it
+    update public.wire_promos set sender_id = snd_x where id = promo;
+    update public.signups set wire_sender_id = snd_x where lower(email) = 'zzfm.yan@example.test';
+    update public.profiles set joined_wire_sender = snd_x where id = y;
+  exception when others then problems := problems || ('setup wire senders: ' || sqlerrm); end;
+  begin
+    insert into public.business_imports (business_id, imported_by, source) values (biz_y, x, 'one');
+    insert into public.business_contacts (business_id, member_id, how, added_by) values (biz_y, x, 'group', y);
+    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_y, z, 'group', x, grp_x);
+    insert into public.business_contacts (business_id, offline_id, name, how, added_by, removed_at, removed_by)
+      values (biz_y, oc_g, 'Gina Guest', 'guest', x, now(), x);
+    insert into public.business_notes (business_id, member_id, author, body) values (biz_y, x, x, 'Met at the night');
+  exception when others then problems := problems || ('setup business contacts: ' || sqlerrm); end;
+  begin
+    insert into public.team_invites (business_id, profile_id, invited_by) values (biz_y, x, y) returning id into ti_x;   -- open, to him
+    insert into public.team_invites (business_id, profile_id, invited_by) values (biz_x, w, x);                       -- open, from him
+    insert into public.team_invites (business_id, profile_id, invited_by, answer, answered_at, answered_by) values (biz_y, z, y, 'declined', now(), x);
+    insert into public.team_places_ended (business_id, profile_id, how, ended_by) values (biz_y, x, 'left', y);
+  exception when others then problems := problems || ('setup team: ' || sqlerrm); end;
+  begin
+    insert into public.guest_invites (event_id, offline_id, invited_by, group_id, message) values (ev_x, oc_g, x, grp_x, 'Come along');
+    insert into public.group_members (group_id, offline_id, added_by) values (grp_x, oc_x, x);
+    insert into public.groups (business_id, name, created_by) values (biz_y, 'Zzfm Yan list', x);
+    insert into public.connections (requester, addressee, status, source, accepted_at, face_id, face_owner)
+      values (z, x, 'accepted', 'scan', now(), we_x, x);   -- Zed connected through Xan's work card
+    insert into public.card_opens (card_id, viewer_id) values (card_y, x);
+    insert into public.email_blocks (email, reason, cleared_at, cleared_by) values ('zzfm.blocked@example.test', 'bounced', now(), x);
+    update public.signups set brought_by = x where lower(email) = 'zzfm.yan@example.test';
+  exception when others then problems := problems || ('setup the rest: ' || sqlerrm); end;
+  -- he asked to go 40 days ago (check 13: the daily job never picks his former member up again)
+  update public.profiles set deleting_at = now() - interval '40 days' where id = x;
+
+  -- 0c. every table that points at a member has a row for Xan, and so does every table that points at a row of his
+  --     own (one hop), so the checks below see every kind of row a deletion touches. A new table fails here until
+  --     this test writes a row into it.
+  miss := null;
+  for r in select k.conrelid, (select n2.nspname || '.' || c.relname from pg_class c join pg_namespace n2 on n2.oid = c.relnamespace where c.oid = k.conrelid) tbl,
+                  string_agg(format('%I = $1', a.attname), ' or ') cond
+           from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
+           where k.contype = 'f' and k.confrelid = 'public.profiles'::regclass group by k.conrelid loop
+    execute format('select exists (select 1 from %s where %s)', r.tbl, r.cond) into has using x;
+    if not has then miss := coalesce(miss || ', ', '') || r.tbl; end if;
+  end loop;
+  for r in select k.conrelid::regclass::text tbl, ca.attname ccol, pa.attname pcol, fr.tbl ptbl,
+                  string_agg(format('%I = $1', fr.col), ' or ') cond
+           from pg_constraint k
+           join pg_attribute ca on ca.attrelid = k.conrelid and ca.attnum = k.conkey[1]
+           join pg_attribute pa on pa.attrelid = k.confrelid and pa.attnum = k.confkey[1]
+           join private.former_member_rules fr on to_regclass(fr.tbl) = k.confrelid and fr.action in ('delete', 'special')
+           where k.contype = 'f' and k.confrelid <> 'public.profiles'::regclass
+           group by k.conrelid, ca.attname, pa.attname, fr.tbl loop
+    execute format('select exists (select 1 from %s c where c.%I in (select p.%I from %s p where %s))', r.tbl, r.ccol, r.pcol, r.ptbl, r.cond) into has using x;
+    if not has then miss := coalesce(miss || ', ', '') || r.tbl || '.' || r.ccol || ' (to ' || r.ptbl || ')'; end if;
+  end loop;
+  if miss is null then ok := ok + 1; else problems := problems || ('tables with no row for Xan in the test: ' || miss); end if;
+
+  -- 2b, before: every row that isn't Xan's own, in every table that points at a member or at a table of rows a
+  --     member owns, hashed. "Xan's own": a column a delete or special rule names is Xan, or the row goes with (a
+  --     cascade from) one of his deleted rows. Meant changes to other rows are left out here and checked on their own:
+  --     his profile and cards; business events and series handed on (ticket 30); team invites to or from him that
+  --     close, and their notes; the members of his own groups; mentions of him in others' posts, replies and the
+  --     business inbox; the address on mail that came in from his sender address.
+  create temp table fm_scope (tbl text, pred text, mask text[]);
+  create temp table fm_before (tbl text, h text);
+  create temp table fm_after (tbl text, h text);
+  for r in select distinct n2.nspname || '.' || c.relname tbl, c.oid from pg_constraint k
+           join pg_class c on c.oid = k.conrelid join pg_namespace n2 on n2.oid = c.relnamespace
+           where k.contype = 'f' and n2.nspname = 'public'
+             and (k.confrelid = 'public.profiles'::regclass
+                  or k.confrelid in (select to_regclass(fr.tbl) from private.former_member_rules fr where fr.action in ('delete', 'special')))
+           union select 'public.profiles', 'public.profiles'::regclass::oid loop
+    select string_agg(format('%I = $1', fr.col), ' or ') into pred from private.former_member_rules fr
+    where fr.tbl = r.tbl and fr.action in ('delete', 'special');
+    select string_agg(format('%I in (select p.%I from %s p where %s)', ca.attname, pa.attname, k.confrelid::regclass::text,
+                             (select string_agg(format('p.%I = $1', fr.col), ' or ') from private.former_member_rules fr
+                              where to_regclass(fr.tbl) = k.confrelid and fr.action = 'delete')), ' or ')
+      into miss from pg_constraint k
+      join pg_attribute ca on ca.attrelid = k.conrelid and ca.attnum = k.conkey[1]
+      join pg_attribute pa on pa.attrelid = k.confrelid and pa.attnum = k.confkey[1]
+    where k.contype = 'f' and k.conrelid = r.oid and k.confdeltype = 'c'
+      and exists (select 1 from private.former_member_rules fr where to_regclass(fr.tbl) = k.confrelid and fr.action = 'delete');
+    pred := concat_ws(' or ', pred, miss, case r.tbl
+      when 'public.profiles' then 'id = $1'
+      when 'public.cards' then 'profile_id = $1'
+      when 'public.events' then '(host_id = $1 and business_id is not null)'
+      when 'public.event_series' then '(host_id = $1 and business_id is not null)'
+      when 'public.team_invites' then '((profile_id = $1 or invited_by = $1) and answer is null)'
+      when 'public.notifications' then '(kind = ''team_invite'' and detail ->> ''invite'' in (select i.id::text from public.team_invites i where (i.profile_id = $1 or i.invited_by = $1) and i.answer is null))'
+      when 'public.group_members' then 'group_id in (select g.id from public.groups g where g.owner = $1)'
+      end);
+    mask := case r.tbl when 'public.board_posts' then '{body}' when 'public.board_replies' then '{body}'
+      when 'public.business_inbox' then '{excerpt}' when 'public.wire_inbound' then '{from_address,from_name}' else '{}' end;
+    insert into fm_scope values (r.tbl, coalesce(nullif(pred, ''), 'false'), mask);
+  end loop;
+  for r in select * from fm_scope loop
+    execute format('insert into fm_before select %L, md5((to_jsonb(t) - %L::text[])::text) from %s t where not coalesce((%s), false)',
+                   r.tbl, r.mask, r.tbl, r.pred) using x;
+  end loop;
 
   -- Yan's history with Xan, before
   before_y := jsonb_build_object(
@@ -92,14 +308,15 @@
     'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
     'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
     'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x)),
+    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = grp_x)),
     'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
     'post', (select count(*) from public.board_posts where id = post and author = x),
     'reply', (select count(*) from public.board_replies where post_id = post and author = y),
     'yan_note', (select count(*) from public.contact_notes where owner = y and contact = x and note = 'Yan wrote this'),
     'yan_saved', (select count(*) from public.saved_contacts where owner = y and member = x),
     'yan_follows', (select count(*) from public.person_follows where follower = y and followed = x),
-    'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y));
+    'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y),
+    'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
   if (select bool_and(v::text <> '0') from jsonb_each(before_y) j(k, v)) then ok := ok + 1;
   else problems := problems || ('setup: some history rows were not made ' || before_y::text); end if;
 
@@ -111,6 +328,14 @@
   exception when others then problems := problems || ('deleting Xan failed: ' || sqlerrm); end;
 
   if deleted_ok then
+    -- 2b, after: no row that wasn't Xan's own changed or went, besides the meant changes left out above
+    for r in select * from fm_scope loop
+      execute format('insert into fm_after select %L, md5((to_jsonb(t) - %L::text[])::text) from %s t', r.tbl, r.mask, r.tbl);
+    end loop;
+    select string_agg(tbl || ' (' || c || ')', ', ' order by tbl) into miss
+    from (select tbl, count(*) c from (select tbl, h from fm_before except all select tbl, h from fm_after) d group by tbl) s;
+    if miss is null then ok := ok + 1; else problems := problems || ('rows that weren''t Xan''s changed or went: ' || miss); end if;
+
     -- 1. the sign-in is gone; the former member is there, flagged
     if not exists (select 1 from auth.users where id = x)
        and exists (select 1 from public.profiles where id = x and deleted_at is not null and deleting_at is not null and first_name = '' and last_name = '')
@@ -127,18 +352,20 @@
       'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
       'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
       'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x)),
+      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = grp_x)),
       'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
       'post', (select count(*) from public.board_posts where id = post and author = x),
       'reply', (select count(*) from public.board_replies where post_id = post and author = y),
       'yan_note', (select count(*) from public.contact_notes where owner = y and contact = x and note = 'Yan wrote this'),
       'yan_saved', (select count(*) from public.saved_contacts where owner = y and member = x),
       'yan_follows', (select count(*) from public.person_follows where follower = y and followed = x),
-      'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y));
+      'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y),
+      'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
     if after_y = before_y then ok := ok + 1;
     else problems := problems || ('Yan''s history changed: before ' || before_y::text || ' after ' || after_y::text); end if;
 
-    -- 3. every row that was only Xan's is gone (each "delete" rule, read from the list)
+    -- 3. every row that was only Xan's is gone (each "delete" rule, read from the list), and so are his team places
+    --    and his typed-in contacts that no one else's record needs
     miss := null;
     for r in select tbl, col from private.former_member_rules where action = 'delete' loop
       if to_regclass(r.tbl) is not null then
@@ -146,8 +373,39 @@
         if n > 0 then miss := coalesce(miss || ', ', '') || r.tbl || '.' || r.col; end if;
       end if;
     end loop;
-    if miss is null and not exists (select 1 from public.offline_contacts where owner = x) then ok := ok + 1;
-    else problems := problems || ('rows of Xan''s own left: ' || coalesce(miss, 'offline_contacts')); end if;
+    if exists (select 1 from public.business_members where profile_id = x) then miss := coalesce(miss || ', ', '') || 'business_members'; end if;
+    if exists (select 1 from public.offline_contacts where id = oc_x) then miss := coalesce(miss || ', ', '') || 'offline_contacts'; end if;
+    if exists (select 1 from public.group_members where group_id = grp_x) then miss := coalesce(miss || ', ', '') || 'the members of his group'; end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('rows of Xan''s own left: ' || miss); end if;
+
+    -- 3b. what other people's records point at is kept, emptied: his work email (Zed's connection through that face),
+    --     his group (invites, board places and business contacts made through it), the guest on his event's list
+    --     (name and email only), his sender address (promos and claims)
+    if exists (select 1 from public.work_emails where id = we_x and email !~* 'zzfm|zqx' and title is null)
+       and exists (select 1 from public.groups where id = grp_x and name !~* 'zqx')
+       and exists (select 1 from public.offline_contacts where id = oc_g and name = 'Gina Guest' and email = 'gina.zzfm@example.test'
+                   and company is null and roles is null and notes is null and links = '[]'::jsonb)
+       and exists (select 1 from public.wire_senders where id = snd_x and address !~* 'zqx' and display_name is null)
+    then ok := ok + 1; else problems := problems || 'a row others point at went, or still holds his details (work email, group, guest, sender)'::text; end if;
+
+    -- 3c. his team places ended the recorded way, and the open invite to him closed
+    if exists (select 1 from public.team_places_ended where business_id = biz_x and profile_id = x and how = 'left')
+       and (select answer from public.team_invites where id = ti_x) = 'expired'
+       and not exists (select 1 from public.team_invites where profile_id = x and answer is null)
+    then ok := ok + 1; else problems := problems || 'team places not recorded as ended, or an invite to him still open'::text; end if;
+
+    -- 3d. mentions of him in other people's posts and replies, and in a business's inbox, say "a former member"
+    --     (the marker @[~]); nothing else in their text changes
+    if (select body from public.board_posts where id = post_y) = 'Ask @[~](m:' || x || ') and @[Zed](m:' || z || ') about **it**'
+       and (select body from public.board_replies where id = rep_z) = 'Thanks @[~](m:' || x || ')!'
+       and (select excerpt from public.business_inbox where id = ii_m) = 'Ask @~ and @Zed about it'
+    then ok := ok + 1; else problems := problems || ('mentions of him: ' || coalesce((select body from public.board_posts where id = post_y), '?') || ' / '
+         || coalesce((select excerpt from public.business_inbox where id = ii_m), '?')); end if;
+
+    -- 3e. mail that came in from his sender address, and the claim on it in Yan's business's inbox, no longer show it
+    if not exists (select 1 from public.wire_inbound where sender_id = snd_x and (from_address ~* 'zqx' or from_name ~* 'zqx'))
+       and (select excerpt from public.business_inbox where id = ii_c) !~* 'zqx'
+    then ok := ok + 1; else problems := problems || 'his sender address is still on incoming mail or the claim'::text; end if;
 
     -- 4. nothing personal of Xan's is left in any row that still points at him: every foreign key to profiles,
     --    walked from the catalogue, each row read whole (every text, json and array column), plus the search index (his
@@ -220,9 +478,25 @@
       problems := problems || 'a stranger could ask former_members'::text;
     exception when insufficient_privilege then ok := ok + 1; end;
     reset role;
+    -- 11b. his access token, still unexpired, is no longer a member's: the read rules see a stranger, and he can't
+    --      bring his row back into view
+    perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
+    begin
+      if not private.is_member() and not exists (select 1 from public.profiles where id = y)
+         and not exists (select 1 from public.former_members(array[x]) i)
+      then ok := ok + 1; else problems := problems || 'a deleted member''s token still reads as a member'::text; end if;
+    exception when others then problems := problems || ('reading with his token: ' || sqlerrm); end;
+    begin
+      perform public.set_account_deleting(false);
+      if exists (select 1 from public.profiles where id = x and deleting_at is null) then
+        problems := problems || 'his token brought the former member back into view'::text;
+      else ok := ok + 1; end if;
+    exception when insufficient_privilege then ok := ok + 1;
+              when others then problems := problems || ('set_account_deleting with his token: ' || sqlerrm); end;
+    reset role;
     perform set_config('request.jwt.claims', '{}', true);
 
-    -- 12. a former member can't be brought back or written into
+    -- 12. a former member can't be brought back or written into, in any column, by anyone but make_former_member
     begin
       update public.profiles set first_name = 'Back' where id = x;
       problems := problems || 'the former member could be given a name again'::text;
@@ -231,19 +505,50 @@
       update public.profiles set deleted_at = null where id = x;
       problems := problems || 'the former member could be made a member again'::text;
     exception when insufficient_privilege then ok := ok + 1; end;
+    miss := null;
+    foreach pred in array array['handle = ''zzfm_taken_back''', 'searchable = true', 'pass_on = true', 'auto_accept = true', 'deleting_at = null'] loop
+      begin
+        execute format('update public.profiles set %s where id = $1', pred) using x;
+        miss := coalesce(miss || ', ', '') || pred;
+      exception when insufficient_privilege then null;
+                when others then miss := coalesce(miss || ', ', '') || pred || ' (' || sqlerrm || ')'; end;
+    end loop;
+    if miss is null then ok := ok + 1; else problems := problems || ('the former member''s row could be changed: ' || miss); end if;
+    -- 12b. nor can a living member's row be made into one, except by a deletion
+    begin
+      update public.profiles set deleted_at = now() where id = z;
+      problems := problems || 'a member could be marked deleted directly'::text;
+    exception when insufficient_privilege then ok := ok + 1; end;
 
-    -- 13. the daily job never picks a former member up again, even long after; a hidden member is still picked up
-    update public.profiles set deleting_at = now() - interval '40 days' where id in (x, w);
+    -- 13. the daily job never picks a former member up again (he asked 40 days ago); a hidden member is still picked up
+    update public.profiles set deleting_at = now() - interval '40 days' where id = w;
     if not exists (select 1 from public.accounts_due_for_delete() i where i = x) and exists (select 1 from public.accounts_due_for_delete() i where i = w)
     then ok := ok + 1; else problems := problems || 'accounts_due_for_delete picks up a former member, or not a hidden one'::text; end if;
     update public.profiles set deleting_at = null where id = w;
 
     -- 14. the same person joins again: a new sign-in and a new member, never their former member. Their address's
-    --     consent history (not the former member's) is linked to the new profile, newest answer winning.
+    --     consent history (not the former member's) is linked to the new profile, newest answer winning. The old
+    --     handle is retired: no one gets it again, the person themselves included, and nothing starting gone_ either.
     f := gen_random_uuid();
     insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     values ('00000000-0000-0000-0000-000000000000', f, 'authenticated', 'authenticated', 'zzfm.xan@example.test', now(),
             '{"provider":"email","providers":["email"]}', '{}', now(), now());
+    begin
+      insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable) values (f, hdl, 'Xan', 'Again', 'Lima', 'Tester', 'en', false);
+      problems := problems || 'the old handle could be taken again by the person who left'::text;
+    exception when unique_violation then ok := ok + 1; end;
+    begin
+      update public.profiles set handle = upper(hdl) where id = y;
+      problems := problems || 'the old handle could be taken by someone else'::text;
+    exception when unique_violation then ok := ok + 1; end;
+    begin
+      update public.profiles set handle = 'gone_0123456789abcdef0123' where id = y;
+      problems := problems || 'a member could take a gone_ handle'::text;
+    exception when unique_violation then ok := ok + 1; end;
+    if exists (select 1 from private.retired_handles where hash = encode(sha256(convert_to(lower(hdl), 'UTF8')), 'hex'))
+       and not exists (select 1 from private.retired_handles where hash ~* 'zzfm|zqx')
+       and not has_table_privilege('authenticated', 'private.retired_handles', 'SELECT')
+    then ok := ok + 1; else problems := problems || 'the old handle isn''t kept as a hash, or the list can be read'::text; end if;
     insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable)
     values (f, 'zzfm_back_' || substr(md5(random()::text), 1, 6), 'Xan', 'Again', 'Lima', 'Tester', 'en', false);
     if f <> x and (select deleted_at from public.profiles where id = x) is not null
@@ -338,10 +643,11 @@
     exception when others then problems := problems || ('delete failed for the seed admin: ' || sqlerrm); end;
   else skipped := skipped || 'the seed admin (not on this database)'::text; end if;
 
-  -- 22. the shape: created_by may be empty, the consent link is cleared rather than cascaded, and the profile no
-  --     longer hangs off the sign-in
+  -- 22. the shape: created_by may be empty, the consent link is cleared rather than cascaded, the profile no longer
+  --     hangs off the sign-in, and the retired handles are closed to everyone
   if (select is_nullable from information_schema.columns where table_schema = 'public' and table_name = 'businesses' and column_name = 'created_by') = 'YES'
      and (select confdeltype from pg_constraint where conname = 'email_consents_profile_id_fkey' and conrelid = 'public.email_consents'::regclass) = 'n'
      and not exists (select 1 from pg_constraint where conname = 'profiles_id_fkey' and conrelid = 'public.profiles'::regclass)
      and exists (select 1 from pg_trigger where tgrelid = 'auth.users'::regclass and tgname = 'auth_user_deleting' and tgenabled <> 'D')
-  then ok := ok + 1; else problems := problems || 'the shape: created_by, the consent foreign key, profiles_id_fkey or the auth trigger'::text; end if;
+     and not exists (select 1 from information_schema.role_table_grants where table_schema = 'private' and table_name = 'retired_handles' and grantee in ('anon', 'authenticated'))
+  then ok := ok + 1; else problems := problems || 'the shape: created_by, the consent foreign key, profiles_id_fkey, the auth trigger or retired_handles grants'::text; end if;

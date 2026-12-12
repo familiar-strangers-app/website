@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212130917';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261212130917';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212130917';
@@ -4431,7 +4431,10 @@ async function inboxHandle(items, on) {
   return true;
 }
 function businessInboxView(b) {
-  const who = it => it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
+  // a former member (their account deleted): said so, no link
+  const fromName = it => it.from && isFormer(it.from) ? t('net.former_member') : (it.from && it.from.name) || t('boards.someone');
+  const who = it => it.from && isFormer(it.from) ? h('span', { text: t('net.former_member') })
+    : it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
   const person = it => it.from && (it.from.roles || it.from.company || it.from.city)
     ? h('p', { class: 'hint', text: [it.from.roles, it.from.company, it.from.city].filter(Boolean).join(' · ') }) : null;
   const notesAndDone = (it, again) => [
@@ -4444,14 +4447,14 @@ function businessInboxView(b) {
         if (error) return fail(error); track('biz_inbox_note'); again(); } },
         noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })); })(),
     it.handled_at
-      ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
+      ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && (isFormer(it.handled_by) ? t('net.former_member') : it.handled_by.name)) || '', date: shortWhen(it.handled_at) }) }), ' ',
           h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => { if (await inboxHandle([it], false)) again(); } }))
       : claimWaiting(it) ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => { if (await inboxHandle([it], true)) again(); } },
           icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' })))];
   const when = it => h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) });
   const mention = it => [
     h('p', { class: 'inboxhead' }, ...tParts('biz.inbox_mention', { name: who(it), board: it.board_id ? h('a', { href: '#/boards/' + it.board_id, text: it.board || '' }) : (it.board || '') }), when(it)),
-    it.excerpt ? h('blockquote', { class: 'excerpt', text: it.excerpt }) : null,
+    it.excerpt ? h('blockquote', { class: 'excerpt', text: formerText(it.excerpt) }) : null,
     it.can_open ? h('p', {}, h('a', { class: 'iconlink', href: '#/post/' + it.post_id + (it.reply_id ? '/' + it.reply_id : '') }, icon('reply', 16), h('span', { i18n: 'biz.inbox_open' })))
       : h('p', { class: 'hint', i18n: 'biz.inbox_not_on_board' })];
   // Say more: the note, which promo (and track), and whether they were into it too
@@ -4490,16 +4493,16 @@ function businessInboxView(b) {
     : it.kind === 'wire_note' ? ((it.promo && it.promo.title) || t('wire.untitled')) : (it.board || '—');
   const says = it => it.kind === 'wire_claim' ? h('span', { class: 'hint', i18n: claimState(it.claim || {}) })
     : it.kind === 'wire_note' && it.note && it.note.hidden ? h('span', { class: 'hint', i18n: 'biz.inbox_note_hidden' })
-    : h('span', { class: 'clip', text: (it.kind === 'wire_note' && it.note && it.note.body) || it.excerpt || '' });
+    : h('span', { class: 'clip', text: (it.kind === 'wire_note' && it.note && it.note.body) || formerText(it.excerpt) });
   const pill = it => statusPill(it.handled_at ? 'done' : 'open', t('biz.inbox_st_' + (it.handled_at ? 'done' : 'open')), !it.handled_at);
-  const statusCell = it => h('div', {}, pill(it), it.handled_at ? decidedLine(it.handled_by && it.handled_by.name, it.handled_at) : null);
+  const statusCell = it => h('div', {}, pill(it), it.handled_at ? decidedLine(it.handled_by && (isFormer(it.handled_by) ? t('net.former_member') : it.handled_by.name), it.handled_at) : null);
   const table = dataTable({
     id: 'biz_inbox:' + b.id, user: session && session.user.id,
     statuses: ['open', 'done', 'all'].map(k => ({ key: k, label: t(k === 'all' ? 'admin.all' : 'biz.inbox_st_' + k) })),
     filters: [{ key: 'kind', label: t('biz.inbox_col_kind'), options: d => INBOX_KINDS.filter(k => (d.kinds || {})[k]).map(k => [k, t('biz.inbox_kind_' + k) + ' (' + d.kinds[k] + ')']) }],
     searchLabel: t('biz.inbox_search'), sort: { key: 'created_at', dir: 'desc' },
     columns: [
-      { key: 'from', label: t('biz.inbox_col_from'), sort: 'from', always: true, cell: it => h('span', { class: 'withpic' }, avatar(it.from || {}), h('strong', { text: (it.from && it.from.name) || t('boards.someone') })) },
+      { key: 'from', label: t('biz.inbox_col_from'), sort: 'from', always: true, cell: it => h('span', { class: 'withpic' }, avatar(it.from || {}), h('strong', { text: fromName(it) })) },
       { key: 'kind', label: t('biz.inbox_col_kind'), sort: 'kind', cell: it => t('biz.inbox_k_' + it.kind) },
       { key: 'about', label: t('biz.inbox_col_about'), cell: about },
       { key: 'says', label: t('biz.inbox_col_says'), cell: says },
@@ -4509,7 +4512,7 @@ function businessInboxView(b) {
       const { data, error } = await sb.rpc('business_inbox_page', { p_business: b.id, p_status: q.status, p_kind: q.filters.kind || null, p_q: q.q || null,
         p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
       if (error) throw error; return data; },
-    rowName: it => (it.from && it.from.name) || t('boards.someone'),
+    rowName: fromName,
     bulk: [{ key: 'done', primary: true, label: n => t('biz.inbox_done_n', { count: n }), applies: it => !it.handled_at && !claimWaiting(it), run: rs => inboxHandle(rs, true) }],
     actions: (it, ctx) => it.handled_at
       ? h('button', { type: 'button', class: 'linkbtn', i18n: 'biz.inbox_unhandle', onclick: async e => { e.stopPropagation(); e.target.disabled = true; if (await inboxHandle([it], false)) ctx.reload(); else e.target.disabled = false; } })

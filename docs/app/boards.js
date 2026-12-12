@@ -2,7 +2,7 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261212130917';
 import { t, formatDate } from './i18n.js?v=20261212130917';
 import { avatar } from './media.js?v=20261212130917';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261212130917';
@@ -698,7 +698,7 @@ export async function notesView() {
   const link = n => n.kind === 'team_invite' ? (n.business_handle ? '#/b/' + n.business_handle : '#/notes') : n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
     : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
-    const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
+    const v = { name: goneHandle(n.actor_handle) ? t('net.former_member') : n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
     if (n.kind === 'holiday_over') {   // what you missed: say only the kinds that happened
       const d = n.detail || {}, parts = [];
       if (d.events > 0) parts.push(t('bizlinks.n_events', { count: d.events }));

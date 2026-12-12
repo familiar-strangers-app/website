@@ -117,7 +117,12 @@ export function channelLink(kind, name) {
 // Family name first for readers of Japanese, Korean and Chinese
 // A former member: what's left when someone deletes their account (no name, nothing personal). Only a former member
 // can have an empty first name; the app marks the ones it looked up with former_members() as { former: true }.
-export const isFormer = p => !!p && (p.former === true || (p.first_name === '' && !p.last_name) || p.name === '');
+// A former member's handle is gone_ and 20 hex characters; no one else can have one (the database refuses it).
+export const goneHandle = s => /^gone_[0-9a-f]{20}$/.test(s || '');
+export const isFormer = p => !!p && (p.former === true || (p.first_name === '' && !p.last_name) || p.name === '' || goneHandle(p.handle));
+// Text that mentioned a former member: the database keeps the mention as @[~](m:<id>), and its plain copy (a business
+// inbox's excerpt) as @~. Says "a former member" in their place.
+export const formerText = s => String(s || '').replace(/@\[~\]\(m:[0-9a-f-]{36}\)|@~(?![\w~])/g, () => '@' + t('net.former_member'));
 
 export function fullName(p) {
   if (isFormer(p)) return t('net.former_member');

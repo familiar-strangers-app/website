@@ -551,8 +551,8 @@
        and jsonb_array_length(nt) = 1 and nt -> 0 -> 'author_name' = 'null'::jsonb
        and (select jsonb_path_query_array(v -> 'links', '$[*].type') = '["guest","not_on_app"]'::jsonb and (v ->> 'notes')::int = 1
             from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = bc_gus::text)
-       and not (j -> 'rows' @> jsonb_build_array(jsonb_build_object('name', 'Ona Zzbcqa')))
-    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, un-noted Ona goes) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
+       and j -> 'rows' @> jsonb_build_array(jsonb_build_object('name', 'Ona Zzbcqa'))
+    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, and Ona, in the business''s group: her typed-in contact is kept with only her name and email) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
     reset role;
   exception when others then problems := problems || ('deleting Tom''s account failed: ' || sqlerrm); end;
   reset role;
