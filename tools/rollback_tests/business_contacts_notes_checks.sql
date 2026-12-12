@@ -59,7 +59,7 @@
   insert into public.rsvps (event_id, profile_id, status, visibility) values
     (ev1, u_fol, 'going', 'public'), (ev2, u_fol, 'going', 'public'), (ev1, u_an, 'going', 'anonymous'), (ev2, u_mb, 'maybe', 'public'),
     (ev_c, u_cx, 'going', 'public'), (ev_o, u_cx, 'going', 'public');
-  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261213000128_deletion_works.sql)
+  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261212222409_deletion_works.sql)
   update public.events set cancelled = true where id = ev_c;
   insert into public.rsvps (event_id, profile_id, status, visibility, checked_in_at) values (ev1, u_mb, 'not_going', 'public', now() - interval '5 days');
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev2, o_gus, u_tm, b1);

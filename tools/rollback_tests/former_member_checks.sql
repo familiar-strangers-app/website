@@ -1,4 +1,4 @@
--- Checks for 20261212200000_former_member.sql (ticket 27, with the earlier account deletion fix taken in). The standing deletion test.
+-- Checks for 20261212222308_former_member.sql (ticket 27, with the earlier account deletion fix taken in). The standing deletion test.
 -- People, all made by pg_temp.test_member (the join form's sign-up and consent rows, approval, profile, card):
 --   Xan: deleted. Made with a business and a work email, given every personal field (marked "zqx" so a scan can find
 --        any of it left behind), and a row in every table that points at a member (check 0c fails when a table has

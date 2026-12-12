@@ -1,4 +1,4 @@
--- Deletion that works (ticket 28; review report B 1). Builds on 20261212200000_former_member.sql (ticket 27), which made
+-- Deletion that works (ticket 28; review report B 1). Builds on 20261212222308_former_member.sql (ticket 27), which made
 -- deleting the sign-in leave a former member, in one transaction, from a trigger on auth.users.
 --
 --   1. All or nothing: public.prepare_account_delete does its work only inside the deletion itself (make_former_member
@@ -129,7 +129,7 @@ begin
   if position('private.former_member_signup' in d) = 0 then
     if (length(d) - length(replace(d, anchor, ''))) / length(anchor) <> 1 then raise exception 'make_former_member: the retired_handles insert was not found once'; end if;
     d := replace(d, anchor, '-- ticket 28: the sign-up record keeps how they came in and loses who they are (pointers with no foreign key
-  -- are kept: 20261213000128_deletion_works.sql says why, one by one)
+  -- are kept: 20261212222409_deletion_works.sql says why, one by one)
   perform private.former_member_signup(p_uid);
   ' || anchor);
     execute d;

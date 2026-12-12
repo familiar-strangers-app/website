@@ -68,7 +68,7 @@
     (ev7, a, 'not_going', 'public'), (ev7, b, 'going', 'public'),
     (evc, a, 'going', 'public'), (evc, b, 'going', 'public'),
     (ev8, d, 'going', 'anonymous'), (ev9, b, 'going', 'anonymous');
-  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261213000128_deletion_works.sql)
+  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261212222409_deletion_works.sql)
   update public.events set cancelled = true where id = evc;
   insert into public.met_at (owner, offline_id, event_id, source) values (a, off_id, ev1, 'manual'), (a, off_id, evc, 'manual');
   -- invites: the crew group to an event (3 days ago, by guest invite 6 days ago) and to a board (1 day ago); the label list to an event

@@ -1,5 +1,5 @@
--- Checks for 20261213000129_contacts_no_longer_on_app.sql (ticket 29): your contacts after someone deletes. Runs on top
--- of 20261212200000_former_member.sql (ticket 27) and 20261213000128_deletion_works.sql (ticket 28).
+-- Checks for 20261212222421_contacts_no_longer_on_app.sql (ticket 29): your contacts after someone deletes. Runs on top
+-- of 20261212222308_former_member.sql (ticket 27) and 20261212222409_deletion_works.sql (ticket 28).
 -- People, all made by pg_temp.test_member:
 --   Ann: deleted, the way account-delete does it. Every personal field filled in (marked "Zq").
 --   Bo:  connected to Ann by card scan. His own records of her: how they met and a note (contact_notes), a tag, "met at"

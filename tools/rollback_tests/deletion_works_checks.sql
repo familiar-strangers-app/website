@@ -1,5 +1,5 @@
--- Checks for 20261213000128_deletion_works.sql (ticket 28, review report B 1): deletion that works. Runs on top of
--- 20261212200000_former_member.sql (ticket 27); the standing deletion test is former_member_checks.sql, this one adds
+-- Checks for 20261212222409_deletion_works.sql (ticket 28, review report B 1): deletion that works. Runs on top of
+-- 20261212222308_former_member.sql (ticket 27); the standing deletion test is former_member_checks.sql, this one adds
 -- what ticket 28 changes.
 -- People, all made by pg_temp.test_member (sign-up and consent rows, approval, profile, card):
 --   Ann: deleted, the way "Delete now" and the daily job do it (account-delete deletes the sign-in; the earlier

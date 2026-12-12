@@ -1,9 +1,9 @@
--- Checks for 20261213000130_no_api_delete_events_businesses.sql (ticket 30, the simple version): nobody deletes an
+-- Checks for 20261212222433_no_api_delete_events_businesses.sql (ticket 30, the simple version): nobody deletes an
 -- event, a series or a business through the API, so guests keep their RSVPs and "met at"; a series edit still rebuilds
 -- its nights; a sole admin's business goes to the office account when the admin deletes their account; a business's
 -- handle is never freed.
--- Runs on top of tickets 27, 28 and 29 (20261212200000_former_member.sql, 20261213000128_deletion_works.sql,
--- 20261213000129_contacts_no_longer_on_app.sql).
+-- Runs on top of tickets 27, 28 and 29 (20261212222308_former_member.sql, 20261212222409_deletion_works.sql,
+-- 20261212222421_contacts_no_longer_on_app.sql).
 -- People, all made by pg_temp.test_member:
 --   Hal: admin of Zz30 Hal Co; hosts a past event (Gus went and met Oli there) and a weekly series (Gus answered a night).
 --   Org: an outside organizer Hal added to the past event. Gus: the guest. Oli: another member.

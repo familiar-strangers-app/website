@@ -80,6 +80,10 @@ LATER = {
     'join_form_flood_brake': '20261212060554',
     'event_rights': '20261212060607',
     'may_send_check': '20261212060651',
+    'former_member': '20261212222308',
+    'deletion_works': '20261212222409',
+    'contacts_no_longer_on_app': '20261212222421',
+    'no_api_delete_events_businesses': '20261212222433',
 }
 
 MIG = 'supabase/migrations'

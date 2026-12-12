@@ -1,6 +1,6 @@
 -- Nobody deletes an event, a series or a business through the API (ticket 30, the simple version; review report NP 1,
--- events and businesses). Builds on 20261212200000_former_member.sql (27), 20261213000128_deletion_works.sql (28) and
--- 20261213000129_contacts_no_longer_on_app.sql (29).
+-- events and businesses). Builds on 20261212222308_former_member.sql (27), 20261212222409_deletion_works.sql (28) and
+-- 20261212222421_contacts_no_longer_on_app.sql (29).
 --
 -- Before this, members had a table-wide DELETE on events, event_series and businesses, with the rules "organizers
 -- delete event", "business admins end series" and "admins delete business". The app has no button for any of them,
