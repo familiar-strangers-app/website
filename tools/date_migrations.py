@@ -77,6 +77,9 @@ LATER = {
     'contact_delete_guest_guard': '20261211233350',
     'members_only_reads': '20261211233427',
     'team_invites': '20261211233538',
+    'join_form_flood_brake': '20261212060554',
+    'event_rights': '20261212060607',
+    'may_send_check': '20261212060651',
 }
 
 MIG = 'supabase/migrations'

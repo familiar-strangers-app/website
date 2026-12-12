@@ -1,10 +1,33 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261212192736';
+import { t } from './i18n.js?v=20261213002453';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
+
+// A device still holding a deleted member's sign-in gets every call refused with this (the database's request gate,
+// ticket 27) until the token runs out. On that answer, forget the sign-in on this device only (no network needed: the
+// stored session goes first, then the client's own local sign-out) and carry on as a stranger, so links still open.
+export const isGone = e => !!e && e.code === '42501' && /this account was deleted/.test(e.message || '');
+export async function forgetGoneSession() {
+  try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
+  try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+}
+// The app's own screens (admin, business) read a 42501 as "admins only". So that a dead sign-in never shows that,
+// every database answer passes this check first: on the gate's refusal, cb runs once. Installed on the client's
+// query builder, which both from() and rpc() use; does nothing where there is no such builder (the test stub).
+export function onGoneRefusal(cb) {
+  try {
+    let o = Object.getPrototypeOf(sb.from('profiles').select('id'));
+    while (o && o !== Object.prototype && !Object.prototype.hasOwnProperty.call(o, 'then')) o = Object.getPrototypeOf(o);
+    if (!o || o === Object.prototype || o === Promise.prototype || o.__fsGone) return;
+    const orig = o.then; let fired = false; o.__fsGone = true;
+    o.then = function (ok, bad) {
+      return orig.call(this, r => { if (!fired && r && isGone(r.error)) { fired = true; cb(); } return r; }).then(ok, bad);
+    };
+  } catch (e) {}
+}
 
 // replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"
 for (const name of ['replaceChildren', 'append', 'prepend']) {
@@ -115,7 +138,17 @@ export function channelLink(kind, name) {
 }
 
 // Family name first for readers of Japanese, Korean and Chinese
+// A former member: what's left when someone deletes their account (no name, nothing personal). Only a former member
+// can have an empty first name; the app marks the ones it looked up with former_members() as { former: true }.
+// A former member's handle is gone_ and 20 hex characters; no one else can have one (the database refuses it).
+export const goneHandle = s => /^gone_[0-9a-f]{20}$/.test(s || '');
+export const isFormer = p => !!p && (p.former === true || (p.first_name === '' && !p.last_name) || p.name === '' || goneHandle(p.handle));
+// Text that mentioned a former member: the database keeps the mention as @[~](m:<id>), and its plain copy (a business
+// inbox's excerpt) as @~. Says "a former member" in their place.
+export const formerText = s => String(s || '').replace(/@\[~\]\(m:[0-9a-f-]{36}\)|@~(?![\w~])/g, () => '@' + t('net.former_member'));
+
 export function fullName(p) {
+  if (isFormer(p)) return t('net.former_member');
   const familyFirst = /^(ja|ko|zh)/.test(document.documentElement.lang || '');
   return (familyFirst ? [p.last_name, p.first_name] : [p.first_name, p.last_name]).filter(Boolean).join(' ');
 }

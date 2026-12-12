@@ -583,31 +583,36 @@
   -- 16. account deletion still works with the new rows (Rex has requests; Ada made imports)
   begin
     delete from auth.users where id = r;
-    if not exists (select 1 from public.connection_requests where requester = r or addressee = r) then ok := ok + 1;
-    else problems := problems || 'a deleted account''s requests stayed'::text; end if;
+    if exists (select 1 from public.connection_requests where requester = r or addressee = r) then ok := ok + 1;
+    else problems := problems || 'a deleted account''s requests went (since ticket 27 they stay, with a former member)'::text; end if;
   exception when others then problems := problems || ('deleting an account with requests failed: ' || sqlerrm);
   end;
   -- 16b. the same for members made the way real ones are (test_member.sql: the join form's sign-up with its consent
   --      rows, approval, profile, card; Mia also made a business), with a request each, deleted by the path
-  --      account-delete takes. Until ticket 28 both fail, the way production fails today. No work email: see
-  --      test_member.sql.
+  --      account-delete takes. Since ticket 27 each is left as a former member. Ria's open request ends: the pending
+  --      connection goes, and the request's history row (written here by hand, since connection_request_log adds
+  --      none with nobody signed in) stays, closed as withdrawn. No work email: see test_member.sql.
   m_real := pg_temp.test_member('zzds.real', 'Ria');
   m_realb := pg_temp.test_member('zzds.realb', 'Mia', p_business => 'Zzds Mia Ltd');
   insert into public.connections (requester, addressee, status, source) values (m_real, c, 'pending', 'app'), (m_realb, c, 'pending', 'app');
+  insert into public.connection_requests (connection_id, requester, addressee, source)
+  select id, requester, addressee, 'app' from public.connections where requester = m_real and addressee = c;
   begin
     perform public.prepare_account_delete(m_real);
     delete from auth.users where id = m_real;
-    if not exists (select 1 from public.profiles where id = m_real) and not exists (select 1 from public.connection_requests where requester = m_real or addressee = m_real)
-    then ok := ok + 1; else problems := problems || 'a member who joined through the form was deleted but their rows stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = m_real and deleted_at is not null)
+       and not exists (select 1 from public.connections where requester = m_real and addressee = c)
+       and exists (select 1 from public.connection_requests where requester = m_real and addressee = c and outcome = 'withdrawn')
+    then ok := ok + 1; else problems := problems || 'a member who joined through the form was not left as a former member whose open request ended (pending connection gone, request kept as withdrawn)'::text; end if;
   exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
   begin
     perform public.prepare_account_delete(m_realb);
     delete from auth.users where id = m_realb;
-    if not exists (select 1 from public.profiles where id = m_realb) then ok := ok + 1;
-    else problems := problems || 'a member who made a business was deleted but their profile stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = m_realb and deleted_at is not null) then ok := ok + 1;
+    else problems := problems || 'a member who made a business was not left as a former member'::text; end if;
   exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
   -- Ada isn't deleted here (her events and business go through the account-delete flow); the new foreign keys say
-  -- what happens: requests go with either person, an import keeps its row and forgets who made it
+  -- what would happen if a profile row were ever deleted (since ticket 27 none is: a former member stays)
   if not exists (select 1 from pg_constraint k
                  where k.contype = 'f' and k.confrelid = 'public.profiles'::regclass
                    and ((k.conrelid = 'public.connection_requests'::regclass and k.confdeltype <> 'c')

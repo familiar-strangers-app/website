@@ -19,9 +19,8 @@
 -- Call it from the block's owner role (not after "set local role"); it leaves the role reset and the caller's claims
 -- as they were. The address is p_key || '@example.test', so p_key must be unique in the block.
 --
--- Until ticket 28: a member made AND deleted in the same transaction with p_work_email fails on cards_profile_id_fkey
--- (the work-card trigger updates a card written earlier in the transaction). Production doesn't hit this, because a
--- real member's card was written long before. So deletion checks give the member they delete no work email.
+-- Since ticket 27 (20261212200000_former_member.sql) a member made with p_work_email can be deleted in the same
+-- transaction: deleting the sign-in leaves a former member, and the work-card trigger steps aside.
 create or replace function pg_temp.test_member(p_key text, p_first text default 'Test', p_last text default 'Zzmember',
   p_city text default 'Lima', p_business text default null, p_work_email boolean default false,
   p_searchable boolean default false, p_admin uuid default null) returns uuid

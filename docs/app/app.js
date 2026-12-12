@@ -1,26 +1,26 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212192736';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212192736';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261212192736';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212192736';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261213002453';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261213002453';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261213002453';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261213002453';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261212192736';
-import { placePicker } from './places.js?v=20261212192736';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261212192736';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261212192736';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261212192736';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261212192736';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261212192736';
-import { businessWireSection } from './wire_biz.js?v=20261212192736';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261212192736';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261212192736';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261212192736';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261212192736';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261212192736';
-import { addPeopleButton } from './bizimport.js?v=20261212192736';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261213002453';
+import { placePicker } from './places.js?v=20261213002453';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261213002453';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261213002453';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261213002453';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261213002453';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261213002453';
+import { businessWireSection } from './wire_biz.js?v=20261213002453';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261213002453';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261213002453';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261213002453';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213002453';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261213002453';
+import { addPeopleButton } from './bizimport.js?v=20261213002453';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261212192736';
+const STAMP = '20261213002453';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -39,7 +39,11 @@ function flash(msg, kind) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3500);
 }
-function fail(err) { console.error(err); flash(t('common.error'), 'bad'); }
+function fail(err) {
+  // the account was deleted on another device while this one was signed in: sign this one out and start again
+  if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
+  console.error(err); flash(t('common.error'), 'bad');
+}
 
 // ---------- header ----------
 function langPicker() {
@@ -679,11 +683,19 @@ async function profileByHandle(handle) {
   const { data } = await sb.from('profiles').select('id,handle,first_name,last_name').ilike('handle', cleanHandle(handle)).limit(1);
   return data && data[0];
 }
-async function profilesById(ids) {
+// With { former: true } (lines of history only, never lists of people), anyone not readable who is a former member
+// comes back as { id, former: true }, so the line can say "a former member". Someone hidden for 30 days stays missing.
+async function profilesById(ids, { former = false } = {}) {
   ids = [...new Set(ids.filter(Boolean))];
   if (!ids.length) return {};
   const { data } = await sb.from('profiles').select('id,handle,first_name,last_name,aka,roles,city,avatar_path').in('id', ids);
-  return Object.fromEntries((data || []).map(p => [p.id, p]));
+  const out = Object.fromEntries((data || []).map(p => [p.id, p]));
+  const missing = ids.filter(id => !out[id]);
+  if (former && missing.length) {
+    const { data: gone, error } = await sb.rpc('former_members', { p_ids: missing });
+    if (!error) for (const id of gone || []) out[id] = { id, former: true, first_name: '', last_name: '' };
+  }
+  return out;
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
 
@@ -847,7 +859,7 @@ async function metPicker(onPick) {
 async function metList(where) {
   const q = sb.from('met_at').select('id,member_id,offline_id,source');
   const { data } = await (where.event_id ? q.eq('event_id', where.event_id) : q.eq('log_event_id', where.log_event_id));
-  const people = await profilesById((data || []).map(m => m.member_id));
+  const people = await profilesById((data || []).map(m => m.member_id), { former: true });
   const offIds = (data || []).map(m => m.offline_id).filter(Boolean);
   const { data: offs } = offIds.length ? await sb.from('offline_contacts').select('id,name,company').in('id', offIds) : { data: [] };
   const offBy = Object.fromEntries((offs || []).map(o => [o.id, o]));
@@ -855,7 +867,7 @@ async function metList(where) {
     const p = m.member_id ? people[m.member_id] : offBy[m.offline_id];
     if (!p) return null;
     return h('li', { class: 'person' }, m.member_id ? avatar(p) : avatar({ name: p.name }),
-      m.member_id ? h('a', { href: '#/m/' + p.handle, text: fullName(p) }) : h('a', { href: '#/person/' + p.id, text: p.name }),
+      m.member_id ? (isFormer(p) ? h('span', { text: fullName(p) }) : h('a', { href: '#/m/' + p.handle, text: fullName(p) })) : h('a', { href: '#/person/' + p.id, text: p.name }),
       m.member_id ? null : h('span', { class: 'chip', i18n: 'offline.not_member' }),
       m.source === 'scan' ? h('span', { class: 'hint', i18n: 'met.scanned' }) : null,
       h('button', { class: 'link', i18n: 'common.remove', onclick: async () => { await sb.from('met_at').delete().eq('id', m.id); render(); } }));
@@ -992,12 +1004,45 @@ async function conversationsBlock(self) {
   return box;
 }
 
+// ---------- a contact who deleted their account (ticket 29) ----------
+// Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
+// they knew them by, marked "No longer on the app", how they met, their tags, where they met and their notes. Nothing
+// from the deleted profile, and nothing that sends anything (no connect, introduce, invite or card). Answers false when
+// id isn't a former member, so the page says "not found" as before.
+async function keptContactView(id) {
+  const fm = await sb.rpc('former_members', { p_ids: [id] });
+  if (fm.error || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
+  const [{ data: kept }, { data: notes }, { data: tags }, { data: mets }] = await Promise.all([
+    sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id),
+    sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id),
+    sb.from('contact_tags').select('tag').eq('owner', me.id).eq('contact', id),
+    sb.from('met_at').select('event_id,log_event_id').eq('owner', me.id).eq('member_id', id)]);
+  const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
+  const [{ data: evs }, { data: logs }] = await Promise.all([
+    evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
+    logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
+  const name = ((kept || [])[0] || {}).name || t('net.former_member');
+  const howMet = ((notes || [])[0] || {}).how_met;
+  const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
+  const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  page(backLink('#/contacts', t('contacts.heading')),
+    h('section', { class: 'card pinned keptcontact' },
+      h('div', { class: 'who' }, avatar({ name }, 'lg'), h('div', {}, h('h1', { text: name }),
+        h('p', {}, h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' })))),
+      howMet ? kv('contacts.how_met', howMet) : null,
+      (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null,
+      metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
+      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+  return true;
+}
+
 // ---------- a member's page ----------
 async function memberView(x) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
   const { data: rows } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
   const p = rows && rows[0];
+  if (!p && isUuid(x) && await keptContactView(x)) return;
   if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
@@ -1024,7 +1069,7 @@ async function memberView(x) {
 
   const { data: allIntros } = await sb.from('introductions').select('*');
   const introsHere = (allIntros || []).filter(i => [i.introducer, i.person_a, i.person_b].includes(p.id));
-  const introPeople = await profilesById(introsHere.flatMap(i => [i.introducer, i.person_a, i.person_b]));
+  const introPeople = await profilesById(introsHere.flatMap(i => [i.introducer, i.person_a, i.person_b]), { former: true });
   const nameOf = id => id === uid ? t('net.you') : introPeople[id] ? fullName(introPeople[id]) : '—';
   const introNodes = introsHere.map(i => {
     if (i.introducer !== uid && i.introducer !== p.id) return h('span', { text: t('net.introduced_by_x', { name: nameOf(i.introducer) }) });
@@ -1917,8 +1962,9 @@ async function searchView(raw, kindArg, fArg) {
 }
 
 // ---------- recurring events ----------
-const collapseSeries = list => { const seen = new Set(); return list.filter(e => {
-  if (!e.series_id) return true; if (e.cancelled || seen.has(e.series_id)) return false; seen.add(e.series_id); return true; }); };
+// keep(e): a night to list on its own even when cancelled (one you RSVPed to)
+const collapseSeries = (list, keep) => { const seen = new Set(); return list.filter(e => {
+  if (!e.series_id || (keep && keep(e))) return true; if (e.cancelled || seen.has(e.series_id)) return false; seen.add(e.series_id); return true; }); };
 function seriesLine(s, ev) {
   const tz = (ev && ev.timezone) || s.timezone;
   const at = ev ? new Date(ev.starts_at) : null;
@@ -2053,20 +2099,28 @@ async function eventsCalendarView(monthArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const base = /^\d{4}-\d{2}$/.test(monthArg || '') ? new Date(+monthArg.slice(0, 4), +monthArg.slice(5) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const next = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-  const [{ data: evs, error }, { data: mine }] = await Promise.all([
-    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled').gte('starts_at', base.toISOString()).lt('starts_at', next.toISOString()).order('starts_at'),
-    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
+  const [{ data: evs, error }, { data: mine }, { data: myOrgs }, { data: myTeams }] = await Promise.all([
+    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled,host_id,business_id').gte('starts_at', base.toISOString()).lt('starts_at', next.toISOString()).order('starts_at'),
+    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id),
+    sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
+    sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   if (error) return fail(error);
   const going = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
-  const list = (evs || []).filter(e => !e.cancelled);
+  const said = new Set((mine || []).filter(r => ['going', 'maybe'].includes(r.status)).map(r => r.event_id));
+  const orgOf = new Set((myOrgs || []).map(o => o.event_id));
+  const adminBiz = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
+  // a cancelled event stays, marked, for the people who RSVPed or run it (its host may have deleted their account)
+  const list = (evs || []).filter(e => !e.cancelled || said.has(e.id) || e.host_id === me.id || orgOf.has(e.id) || adminBiz.has(e.business_id));
+  const label = e => e.cancelled ? titleOf(e) + ' · ' + t('series.cancelled') : titleOf(e);
   const byDay = {};
-  for (const e of list) (byDay[ymd(e.starts_at)] = byDay[ymd(e.starts_at)] || []).push(h('a', { href: '#/event/' + e.id, class: 'cal-ev' + (going.has(e.id) ? ' mine' : ''), title: titleOf(e), text: titleOf(e) }));
+  for (const e of list) (byDay[ymd(e.starts_at)] = byDay[ymd(e.starts_at)] || []).push(h('a', { href: '#/event/' + e.id, class: 'cal-ev' + (going.has(e.id) ? ' mine' : '') + (e.cancelled ? ' cancelled' : ''), title: label(e), text: label(e) }));
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/events/calendar/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' }, pageHead('events.heading'),
     viewSwitch('events', 'calendar', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
     monthGrid(base.getFullYear(), base.getMonth(), byDay, go),
     list.length ? h('ol', { class: 'plain daylist' }, list.map(e => h('li', { class: going.has(e.id) ? 'mine' : '' },
       h('span', { class: 'when', text: formatDate(e.starts_at, e.timezone) }), ' ', h('a', { href: '#/event/' + e.id }, h('strong', { text: titleOf(e) })),
+      e.cancelled ? [' ', h('span', { class: 'pill', i18n: 'series.cancelled' })] : null,
       h('div', { class: 'hint', text: [e.venue, e.city].filter(Boolean).join(' · ') })))) : h('p', { class: 'hint', i18n: 'cal.nothing_this_month' })));
 }
 
@@ -2202,8 +2256,14 @@ async function businessNetworkView(handle) {
 // sort and paging happen there. Column choices are kept on the server, so they follow you between devices.
 const KINDS = ['connected', 'on_app', 'not_on_app'];
 const kindDot = k => ({ connected: 'solid', on_app: 'open', not_on_app: 'dashed' })[k] || 'open';
-const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + kindDot(k), 'aria-hidden': 'true' }), h('span', { i18n: 'ct.kind_' + k }));
-const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
+// A contact who deleted their account (ticket 29) comes as kind 'not_on_app' with no_longer_on_app: their kind reads "No
+// longer on the app", and their row opens your own page for them (#/m/<id>: memberView finds no profile and shows what's
+// yours), never their profile.
+const kindCell = (k, gone) => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + kindDot(k), 'aria-hidden': 'true' }), h('span', { i18n: gone ? 'ct.kind_no_longer' : 'ct.kind_' + k }));
+const noLonger = r => !!(r && r.no_longer_on_app);
+const noLongerPill = r => noLonger(r) ? h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' }) : null;
+const contactName = r => r.name || (noLonger(r) ? t('net.former_member') : '—');
+const contactHref = r => noLonger(r) ? '#/m/' + encodeURIComponent(r.id) : r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
   if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
@@ -2633,7 +2693,7 @@ async function readTwice(make) {
 }
 const inChunks = (ids, n = 100) => { const out = []; for (let i = 0; i < ids.length; i += n) out.push(ids.slice(i, i + n)); return out; };
 // Everyone in a group, as rows for the table, or null if any part couldn't be loaded
-async function groupPeople(gid) {
+async function groupPeople(gid, biz) {
   const gm = await readTwice(() => sb.from('group_members').select('profile_id,offline_id').eq('group_id', gid));
   if (gm.error || !gm.data) { console.error(gm.error); return null; }
   const pids = [...new Set(gm.data.map(x => x.profile_id).filter(Boolean))], oids = [...new Set(gm.data.map(x => x.offline_id).filter(Boolean))];
@@ -2646,10 +2706,24 @@ async function groupPeople(gid) {
   const bad = [...profs, ...conns, ...offs].find(r => r.error || !r.data);
   if (bad) { console.error(bad.error); return null; }
   const linked = new Set(conns.flatMap(r => r.data.map(c => c.requester === me.id ? c.addressee : c.requester)));
+  // Someone in the group who deleted their account (ticket 29) can't be read: they stay, by the name you (or, in a
+  // business's group, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
+  const seenIds = new Set(profs.flatMap(r => r.data.map(p => p.id)));
+  const unread = pids.filter(id => !seenIds.has(id));
+  let gone = [];
+  if (unread.length) {
+    const fm = await readTwice(() => sb.rpc('former_members', { p_ids: unread }));
+    const ids = fm.error ? [] : (fm.data || []).map(x => typeof x === 'string' ? x : x.former_members || x.id).filter(Boolean);
+    if (ids.length) {
+      const kept = await readTwice(() => sb.from('former_contacts').select('member,name,owner,business_id').in('member', ids));
+      const nameOf = id => ((kept.data || []).find(k => k.member === id && (biz ? k.business_id === biz : k.owner === me.id)) || {}).name || '';
+      gone = ids.map(id => ({ id, kind: 'not_on_app', no_longer_on_app: true, name: nameOf(id), roles: null, city: null, company: null, has_email: false }));
+    }
+  }
   return profs.flatMap(r => r.data).map(p => ({ id: p.id, kind: linked.has(p.id) ? 'connected' : 'on_app', handle: p.handle, first_name: p.first_name,
       last_name: p.last_name, name: fullName(p), roles: p.roles || null, city: p.city || null, company: p.company || null, avatar_path: p.avatar_path || null }))
     .concat(offs.flatMap(r => r.data).map(o => ({ id: o.id, kind: 'not_on_app', name: o.name || '', roles: o.roles || null, city: null,
-      company: o.company || null, has_email: !!(o.email || '').trim() })));
+      company: o.company || null, has_email: !!(o.email || '').trim() }))).concat(gone);
 }
 
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
@@ -2702,7 +2776,7 @@ async function groupPageView(gid) {
       h('p', {}, h('a', { href: '#/contacts/groups', i18n: 'group.to_groups' }))));
   }
   const g = gr.data;
-  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id),
+  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id, g.business_id || null),
     g.business_id ? readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()) : null,
     invitableEvents(g.business_id || undefined), boardsIModerate()]);
   let all = people || [];
@@ -2770,9 +2844,9 @@ async function groupPageView(gid) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
-      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
       h('span', { class: 'sub hint', text: [r.roles, r.company].filter(Boolean).join(' · ') }),
-      r.kind === 'not_on_app' ? h('span', { class: 'sub hint invitehow' + (r.has_email ? '' : ' warn'), i18n: r.has_email ? 'groups.email_only' : 'groups.no_email' }) : null));
+      r.kind === 'not_on_app' && !noLonger(r) ? h('span', { class: 'sub hint invitehow' + (r.has_email ? '' : ' warn'), i18n: r.has_email ? 'groups.email_only' : 'groups.no_email' }) : null));
   const order = { connected: 1, on_app: 2, not_on_app: 3 };
   const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
   const table = dataTable({
@@ -2780,12 +2854,12 @@ async function groupPageView(gid) {
     searchLabel: t('group.search'),
     columns: [
       { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
-      { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+      { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
       { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
       { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
     sort: { key: 'name', dir: 'asc' },
     rowName: r => r.name,
-    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
     bulk,
     empty: s => s.q ? t('group.none_match') : t('groups.group_empty'),
     fetch: async s => {
@@ -2857,12 +2931,12 @@ async function contactsView(kindArg) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
-      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
       r.request ? h('span', { class: 'pill small', i18n: r.request === 'received' ? 'ct.request_received' : 'contacts.requested' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   const columns = [
     { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
-    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
     { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
     { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
     { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
@@ -2876,7 +2950,7 @@ async function contactsView(kindArg) {
   // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
   // something to invite to; if that couldn't be checked (null), they're offered and the dialog says so.
   let events, modBoards;
-  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
+  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind) && !noLonger(r), run: addToGroup };
   const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
     run: (rows, picked) => inviteToEventDialog({ events, ids: rows.map(r => r.id), known: leftOut(rows, picked, 'no_email') }) };
   const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
@@ -2907,7 +2981,7 @@ async function contactsView(kindArg) {
     },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
-    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
     bulk,
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
@@ -3051,7 +3125,8 @@ async function contactsWebView(byArg) {
     const add = n => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
     add({ id: meId, label: t('net.you'), kind: 'me', href: '#/profile', avatar_path: me.avatar_path, fixed: true });
     for (const r of rows) {
-      add({ id: r.id, label: r.name, kind: r.kind, href: contactHref(r), avatar_path: r.avatar_path });
+      // a contact who deleted their account: the name you knew them by, said to be no longer on the app (ticket 29)
+      add({ id: r.id, label: noLonger(r) ? contactName(r) + ' (' + t('ct.kind_no_longer') + ')' : r.name, kind: r.kind, href: contactHref(r), avatar_path: r.avatar_path });
       links.push({ source: meId, target: r.id, kind: r.kind === 'connected' ? 'contact' : r.kind === 'on_app' ? 'saved' : 'offline', len: 130 });
       if (by === 'event') for (const m of r.met || []) { add({ id: 'e:' + m.id, label: m.kind === 'event' ? titleOf(m) : m.title, kind: 'event', href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id }); links.push({ source: 'e:' + m.id, target: r.id, kind: 'met', len: 55 }); }
       if (by === 'city' && r.city) { add({ id: 'c:' + r.city.toLowerCase(), label: r.city, kind: 'city' }); links.push({ source: 'c:' + r.city.toLowerCase(), target: r.id, kind: 'met', len: 55 }); }
@@ -3063,6 +3138,7 @@ async function contactsWebView(byArg) {
     const key = (cls, label) => h('span', { class: 'lg' }, h('span', { class: 'key ' + cls }), label);
     box.replaceChildren(nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.empty' }),
       h('p', { class: 'legend hint' }, key('k-me', t('net.key_you')), key('k-connected', t('ct.key_connected')), key('k-on_app', t('ct.key_on_app')), key('k-not_on_app', t('ct.key_not_on_app')),
+        rows.some(noLonger) ? key('k-not_on_app', t('ct.kind_no_longer')) : null,
         by === 'event' ? key('k-event', t('net.key_events')) : by === 'city' ? key('k-city', t('ct.key_cities')) : null, key('k-intro', t('net.key_intros'))));
   };
   const load = async () => {
@@ -3180,7 +3256,9 @@ async function eventsByView(handle) {
     sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
   if (e2) return fail(e2);
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
-  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= from));
+  // a cancelled event shows, marked, only to someone who RSVPed to it
+  const said = e => ['going', 'maybe'].includes(going[e.id]);
+  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= from && (!e.cancelled || said(e))), e => e.cancelled && said(e));
   const past = (evs || []).filter(e => e.starts_at < from && !e.cancelled).reverse();
   const row = ev => h('a', { class: 'event withdate', href: '#/event/' + ev.id }, dateBlock(ev.starts_at, ev.timezone),
     h('span', { class: 'evbody' }, h('strong', { text: titleOf(ev) }),
@@ -3228,7 +3306,9 @@ async function eventsView() {
   const byStart = (a, b) => new Date(a.starts_at) - new Date(b.starts_at);
   const uniq = list => [...new Map(list.map(e => [e.id, e])).values()].sort(byStart);
   const myEvents = collapseSeries(uniq([...(hosted || []), ...(organized || []), ...(bizEvents || [])]));
-  const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)));
+  // a cancelled event you RSVPed to stays in your list, marked cancelled (its host may have deleted their account)
+  const rsvped = e => e.cancelled && ['going', 'maybe'].includes(going[e.id]);
+  const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)), rsvped);
   const bizName = {};
   const loadBizNames = async evs => {
     const ids = [...new Set(evs.map(e => e.business_id).filter(id => id && !(id in bizName)))];
@@ -3267,7 +3347,7 @@ async function eventsView() {
 
   // Coming up: 30 at a time. A weekly series shows once, even across pages.
   const seriesSeen = new Set();
-  const firstOfSeries = list => list.filter(e => { if (!e.series_id) return true; if (e.cancelled || seriesSeen.has(e.series_id)) return false; seriesSeen.add(e.series_id); return true; });
+  const firstOfSeries = list => list.filter(e => { if (e.cancelled) return false; if (!e.series_id) return true; if (seriesSeen.has(e.series_id)) return false; seriesSeen.add(e.series_id); return true; });
   const list = h('div', { class: 'events' });
   let upOff = 0;
   const moreUp = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: async () => {
@@ -3305,7 +3385,7 @@ async function eventsView() {
   const invites = await invitesBlock();
   // One Coming up list: yours (tagged Hosting) and the ones you're going to sit in it by date (design review, 5 Dec)
   const pinnedIds = new Set();
-  const yours = collapseSeries(uniq([...myEvents, ...myGoing]));
+  const yours = collapseSeries(uniq([...myEvents, ...myGoing]), rsvped);
   yours.forEach(e => pinnedIds.add(e.id));
   const ownList = h('div', { class: 'events' }, yours.map(evCard));
   [...list.children].forEach(c => { const id = (c.getAttribute('href') || '').split('/').pop(); if (pinnedIds.has(id)) c.remove(); });
@@ -3508,7 +3588,7 @@ async function eventView(id, mode) {
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
-  const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id]);
+  const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
   if (mode === 'card') return eventCardView(ev, biz);
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
@@ -3521,7 +3601,8 @@ async function eventView(id, mode) {
   }
   if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
   const mine = (rsvps || []).find(r => r.profile_id === me.id);
-  const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public');
+  // a former member's "going" still counts, without a name: among the others, not in the list of names
+  const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public' && !isFormer(people[r.profile_id]));
   const goingAll = (rsvps || []).filter(r => r.status === 'going');
   const isPast = new Date(ev.ends_at || ev.starts_at) < new Date();
   const isRegular = (reg || []).length > 0;
@@ -3631,7 +3712,7 @@ async function eventView(id, mode) {
   const { el: lookEl } = posterBlock(lookInfo, { cssWidth: 540 });
   // "Thu 10 Dec · 10pm–2am": the end is just a time when it's within a day of the start
   const shortDate = shortWhen(ev.starts_at, ev.timezone) + (!ev.ends_at ? '' : new Date(ev.ends_at) - new Date(ev.starts_at) < 864e5 ? '–' + shortWhen(ev.ends_at, ev.timezone).split(' · ').pop() : ' – ' + shortWhen(ev.ends_at, ev.timezone));
-  const personLink = pid => people[pid] ? h('a', { href: '#/m/' + people[pid].handle, text: fullName(people[pid]) }) : h('span', { text: '—' });
+  const personLink = pid => isFormer(people[pid]) ? h('span', { text: fullName(people[pid]) }) : people[pid] ? h('a', { href: '#/m/' + people[pid].handle, text: fullName(people[pid]) }) : h('span', { text: '—' });
   const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
   const calendar = () => {
     const stamp = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -3660,12 +3741,12 @@ async function eventView(id, mode) {
     h('h1', { text: titleOf(ev) }),
     h('p', { class: 'when strong', text: shortDate }),
     biz ? h('p', {}, ...(() => { const [a, b] = t('events.hosted_by', { name: '\u0000' }).split('\u0000'); return [a, h('a', { href: '#/b/' + biz.handle, text: biz.name }), b]; })()) : null,
-    ev.cancelled ? h('p', { class: 'banner', i18n: 'series.cancelled_night' }) : null,
+    ev.cancelled ? h('p', { class: 'banner', i18n: series ? 'series.cancelled_night' : 'evpage.cancelled' }) : null,
     ev.venue || ev.address ? h('p', {}, ev.venue ? (venueBiz ? h('a', { href: '#/b/' + venueBiz.handle }, h('strong', { text: ev.venue })) : h('strong', { text: ev.venue })) : null, ev.venue && ev.address ? h('br') : null,
       ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     h('div', { class: 'btns' },
       h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
-      isPast ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
+      isPast || ev.cancelled ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
     lookEl,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
     linksList(ev.links),
@@ -4103,6 +4184,7 @@ function bizcLinkText(l) {
   if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
     + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
+  if (l.type === 'no_longer_on_app') return t('ct.kind_no_longer');   // ticket 29: they deleted their account
   return null;
 }
 const bizcLinks = r => h('ul', { class: 'plain bizc-links' }, (r.links || []).map(l => {
@@ -4275,7 +4357,8 @@ async function businessContactsView(b, role) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'member' ? r : { name: r.name }),
     h('span', { class: 'ct-who' },
-      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
+      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
+      noLongerPill(r),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
       r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
@@ -4447,7 +4530,10 @@ async function inboxHandle(items, on) {
   return true;
 }
 function businessInboxView(b) {
-  const who = it => it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
+  // a former member (their account deleted): said so, no link
+  const fromName = it => it.from && isFormer(it.from) ? t('net.former_member') : (it.from && it.from.name) || t('boards.someone');
+  const who = it => it.from && isFormer(it.from) ? h('span', { text: t('net.former_member') })
+    : it.from && it.from.handle ? h('a', { href: '#/m/' + it.from.handle, text: it.from.name }) : h('span', { text: (it.from && it.from.name) || t('boards.someone') });
   const person = it => it.from && (it.from.roles || it.from.company || it.from.city)
     ? h('p', { class: 'hint', text: [it.from.roles, it.from.company, it.from.city].filter(Boolean).join(' · ') }) : null;
   const notesAndDone = (it, again) => [
@@ -4460,14 +4546,14 @@ function businessInboxView(b) {
         if (error) return fail(error); track('biz_inbox_note'); again(); } },
         noteIn, h('button', { class: 'btn small ghost', i18n: 'biz.inbox_add_note' })); })(),
     it.handled_at
-      ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && it.handled_by.name) || '', date: shortWhen(it.handled_at) }) }), ' ',
+      ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('biz.inbox_handled_by', { name: (it.handled_by && (isFormer(it.handled_by) ? t('net.former_member') : it.handled_by.name)) || '', date: shortWhen(it.handled_at) }) }), ' ',
           h('button', { type: 'button', class: 'link', i18n: 'biz.inbox_unhandle', onclick: async () => { if (await inboxHandle([it], false)) again(); } }))
       : claimWaiting(it) ? null : h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost withicon', onclick: async () => { if (await inboxHandle([it], true)) again(); } },
           icon('check', 16), h('span', { i18n: 'biz.inbox_mark_handled' })))];
   const when = it => h('span', { class: 'hint', text: ' · ' + shortWhen(it.created_at) });
   const mention = it => [
     h('p', { class: 'inboxhead' }, ...tParts('biz.inbox_mention', { name: who(it), board: it.board_id ? h('a', { href: '#/boards/' + it.board_id, text: it.board || '' }) : (it.board || '') }), when(it)),
-    it.excerpt ? h('blockquote', { class: 'excerpt', text: it.excerpt }) : null,
+    it.excerpt ? h('blockquote', { class: 'excerpt', text: formerText(it.excerpt) }) : null,
     it.can_open ? h('p', {}, h('a', { class: 'iconlink', href: '#/post/' + it.post_id + (it.reply_id ? '/' + it.reply_id : '') }, icon('reply', 16), h('span', { i18n: 'biz.inbox_open' })))
       : h('p', { class: 'hint', i18n: 'biz.inbox_not_on_board' })];
   // Say more: the note, which promo (and track), and whether they were into it too
@@ -4506,16 +4592,16 @@ function businessInboxView(b) {
     : it.kind === 'wire_note' ? ((it.promo && it.promo.title) || t('wire.untitled')) : (it.board || '—');
   const says = it => it.kind === 'wire_claim' ? h('span', { class: 'hint', i18n: claimState(it.claim || {}) })
     : it.kind === 'wire_note' && it.note && it.note.hidden ? h('span', { class: 'hint', i18n: 'biz.inbox_note_hidden' })
-    : h('span', { class: 'clip', text: (it.kind === 'wire_note' && it.note && it.note.body) || it.excerpt || '' });
+    : h('span', { class: 'clip', text: (it.kind === 'wire_note' && it.note && it.note.body) || formerText(it.excerpt) });
   const pill = it => statusPill(it.handled_at ? 'done' : 'open', t('biz.inbox_st_' + (it.handled_at ? 'done' : 'open')), !it.handled_at);
-  const statusCell = it => h('div', {}, pill(it), it.handled_at ? decidedLine(it.handled_by && it.handled_by.name, it.handled_at) : null);
+  const statusCell = it => h('div', {}, pill(it), it.handled_at ? decidedLine(it.handled_by && (isFormer(it.handled_by) ? t('net.former_member') : it.handled_by.name), it.handled_at) : null);
   const table = dataTable({
     id: 'biz_inbox:' + b.id, user: session && session.user.id,
     statuses: ['open', 'done', 'all'].map(k => ({ key: k, label: t(k === 'all' ? 'admin.all' : 'biz.inbox_st_' + k) })),
     filters: [{ key: 'kind', label: t('biz.inbox_col_kind'), options: d => INBOX_KINDS.filter(k => (d.kinds || {})[k]).map(k => [k, t('biz.inbox_kind_' + k) + ' (' + d.kinds[k] + ')']) }],
     searchLabel: t('biz.inbox_search'), sort: { key: 'created_at', dir: 'desc' },
     columns: [
-      { key: 'from', label: t('biz.inbox_col_from'), sort: 'from', always: true, cell: it => h('span', { class: 'withpic' }, avatar(it.from || {}), h('strong', { text: (it.from && it.from.name) || t('boards.someone') })) },
+      { key: 'from', label: t('biz.inbox_col_from'), sort: 'from', always: true, cell: it => h('span', { class: 'withpic' }, avatar(it.from || {}), h('strong', { text: fromName(it) })) },
       { key: 'kind', label: t('biz.inbox_col_kind'), sort: 'kind', cell: it => t('biz.inbox_k_' + it.kind) },
       { key: 'about', label: t('biz.inbox_col_about'), cell: about },
       { key: 'says', label: t('biz.inbox_col_says'), cell: says },
@@ -4525,7 +4611,7 @@ function businessInboxView(b) {
       const { data, error } = await sb.rpc('business_inbox_page', { p_business: b.id, p_status: q.status, p_kind: q.filters.kind || null, p_q: q.q || null,
         p_sort: q.sort, p_dir: q.dir, p_limit: q.limit, p_offset: q.offset });
       if (error) throw error; return data; },
-    rowName: it => (it.from && it.from.name) || t('boards.someone'),
+    rowName: fromName,
     bulk: [{ key: 'done', primary: true, label: n => t('biz.inbox_done_n', { count: n }), applies: it => !it.handled_at && !claimWaiting(it), run: rs => inboxHandle(rs, true) }],
     actions: (it, ctx) => it.handled_at
       ? h('button', { type: 'button', class: 'linkbtn', i18n: 'biz.inbox_unhandle', onclick: async e => { e.stopPropagation(); e.target.disabled = true; if (await inboxHandle([it], false)) ctx.reload(); else e.target.disabled = false; } })
@@ -4819,7 +4905,8 @@ async function settingsView() {
     const hide = radio('hide'), now = radio('now');
     const admins = (chk && chk.only_admin) || [], lost = (chk && chk.events_lost) || 0;
     del.replaceChildren(h('div', { class: 'confirmbox' },
-      admins.length ? h('p', { class: 'error', text: t('settings.delete_only_admin', { names: admins.map(b => b.name).join(', ') }) }) : null,
+      // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
+      admins.length ? h('p', { class: 'error', text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
       lost ? h('p', { class: 'error', text: t('settings.delete_events', { count: lost }) }) : null,
       h('label', { class: 'ch' }, hide, h('span', { i18n: 'settings.delete_hide' })),
       h('label', { class: 'ch' }, now, h('span', { i18n: 'settings.delete_now' })),
@@ -4849,7 +4936,9 @@ async function settingsView() {
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
       h('h2', { class: 'first', i18n: 'settings.delete_heading' }),
-      h('p', { class: 'hint', i18n: 'settings.delete_intro' }), del));
+      h('p', { class: 'hint', i18n: 'settings.delete_intro' }),
+      h('p', { class: 'hint', i18n: 'settings.delete_contacts' }),
+      h('p', { class: 'hint', i18n: 'settings.delete_return' }), del));
 }
 
 async function deleteAccountNow(btn) {
@@ -4883,6 +4972,8 @@ async function loadMe() {
   const [r1, r2] = await Promise.all([
     sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
     sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
+  // a sign-in left from a deleted account: forget it on this device and carry on signed out
+  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; return; }
   if (r1.error) throw r1.error;
   me = r1.data; priv = r2.data; myCards = null; myBiz = undefined; myBizAt = 0;
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
@@ -5044,9 +5135,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261212192736'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261213002453'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261212192736'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261213002453'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -5103,6 +5194,8 @@ async function render() {
 }
 
 (async function boot() {
+  // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
+  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()));
   await setLocale(pickLocale());
   let linkProblem = null;
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));

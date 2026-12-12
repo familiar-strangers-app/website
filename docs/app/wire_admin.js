@@ -3,13 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261212192736';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { sb, h, backLink, icon } from './lib.js?v=20261212192736';
-import { t, formatDate, locale } from './i18n.js?v=20261212192736';
-import { track } from './activity.js?v=20261212192736';
-import { mediaUrl, avatar } from './media.js?v=20261212192736';
-import { ROLES } from './boards.js?v=20261212192736';
-import { dataTable, statusPill, kv } from './table.js?v=20261212192736';
+import './release.js?v=20261213002453';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { sb, h, backLink, icon, isFormer } from './lib.js?v=20261213002453';
+import { t, formatDate, locale } from './i18n.js?v=20261213002453';
+import { track } from './activity.js?v=20261213002453';
+import { mediaUrl, avatar } from './media.js?v=20261213002453';
+import { ROLES } from './boards.js?v=20261213002453';
+import { dataTable, statusPill, kv } from './table.js?v=20261213002453';
 
 let ctx = null;   // { page, fail, flash, isAdmin } from app.js
 export function initWireAdmin(c) { ctx = c; }
@@ -286,7 +286,7 @@ export async function wireClaimsView(tab) {
     return h('div', { class: 'claimpanel' }, pillOf(c),
       h('h2', { text: b.name || '?' }), h('div', { class: 'hint', text: t('aclaims.biz_since', { date: day(b.created_at) }) }),
       kv(t('aclaims.col_address'), h('code', { text: s.address || '' })),
-      kv(t('aclaims.by'), who.handle ? h('a', { href: '#/m/' + who.handle, text: who.name || '?' }) : (who.name || '?')),
+      kv(t('aclaims.by'), isFormer(who) ? t('net.former_member') : who.handle ? h('a', { href: '#/m/' + who.handle, text: who.name || '?' }) : (who.name || '?')),
       kv(t('aclaims.col_how'), t('aclaims.method_' + c.method)),
       kv(t('aclaims.col_proof'), h('div', {}, proof(c),
         h('span', { class: 'pill wirepill ' + (c.consent === 'yes' ? 'good' : c.consent === 'no' ? 'bad' : ''), text: c.consent ? t('aclaims.consent_' + c.consent, { name: c.consent_by || '' }) : t('aclaims.consent_none') }))),
@@ -308,7 +308,7 @@ export async function wireClaimsView(tab) {
     columns: [
       { key: 'business', label: t('aclaims.col_business'), sort: 'business', always: true, cell: c => h('strong', { text: (c.business || {}).name || '?' }) },
       { key: 'address', label: t('aclaims.col_address'), cell: c => h('code', { class: 'small', text: (c.sender || {}).address || '' }) },
-      { key: 'by', label: t('aclaims.by'), cell: c => (c.claimant || {}).name || '?' },
+      { key: 'by', label: t('aclaims.by'), cell: c => isFormer(c.claimant) ? t('net.former_member') : (c.claimant || {}).name || '?' },
       { key: 'proof', label: t('aclaims.col_proof'), cell: proof },
       { key: 'arrived', label: t('wire.col_arrived'), sort: 'created_at', dir: 'desc', cell: c => day(c.created_at) },
       { key: 'status', label: t('table.status'), sort: 'status', cell: pillOf }],
@@ -316,7 +316,7 @@ export async function wireClaimsView(tab) {
       if (error) throw error; return data; },
     rowName: c => (c.business || {}).name || '?',
     actions: (c, tctx) => open(c) ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'aclaims.review', onclick: e => { e.stopPropagation(); tctx.open(); } }) : null,
-    phone: c => h('div', {}, h('code', { class: 'small', text: (c.sender || {}).address || '' }), h('div', { class: 'hint small', text: [(c.claimant || {}).name, day(c.created_at)].filter(Boolean).join(' · ') }), h('div', {}, proof(c), ' ', pillOf(c))),
+    phone: c => h('div', {}, h('code', { class: 'small', text: (c.sender || {}).address || '' }), h('div', { class: 'hint small', text: [isFormer(c.claimant) ? t('net.former_member') : (c.claimant || {}).name, day(c.created_at)].filter(Boolean).join(' · ') }), h('div', {}, proof(c), ' ', pillOf(c))),
     panel,
     empty: q => t(q.q ? 'table.none_match' : 'aclaims.empty_' + (['needs_admin', 'waiting'].includes(q.status) ? q.status : 'all')) });
   ctx.page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('aclaims.heading') : backLink('#/admin/wire', t('wire.pen')),
@@ -463,13 +463,13 @@ export async function tasteMakersView(daysArg, filterArg) {
     draw();
     detail.replaceChildren(
       h('div', { class: 'contact withpic grow' }, avatar(p),
-        h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
+        h('div', {}, isFormer(p) ? h('strong', { text: t('net.former_member') }) : h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
           h('div', { class: 'hint', text: (p.rate == null ? '' : t('tm.rate', { rate: p.rate })) + tags }))),
       h('p', { class: 'lbl', i18n: 'tm.roles' }), chips, h('p', { class: 'hint', i18n: 'tm.roles_hint' }));
     detail.scrollIntoView({ block: 'nearest' });
   };
   const tr = p => h('tr', {},
-    h('td', {}, h('button', { type: 'button', class: 'link', onclick: () => show(p) }, h('strong', { text: p.name || p.handle })), p.line ? h('div', { class: 'hint', text: p.line }) : null),
+    h('td', {}, h('button', { type: 'button', class: 'link', onclick: () => show(p) }, h('strong', { text: isFormer(p) ? t('net.former_member') : p.name || p.handle })), p.line ? h('div', { class: 'hint', text: p.line }) : null),
     h('td', { text: String(p.reach) }), h('td', { text: String(p.reacted) }), h('td', { text: String(p.notes) }));
   const body = h('tbody', {}, rows.map(tr));
   const more = h('p', { hidden: rows.length >= (d.total || 0) }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'tm.more', onclick: async e => {

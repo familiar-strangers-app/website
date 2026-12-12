@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261212192736';
-import { t, formatDate } from './i18n.js?v=20261212192736';
-import { avatar } from './media.js?v=20261212192736';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261212192736';
-import { track } from './activity.js?v=20261212192736';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261212192736';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261212192736';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261213002453';
+import { t, formatDate } from './i18n.js?v=20261213002453';
+import { avatar } from './media.js?v=20261213002453';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261213002453';
+import { track } from './activity.js?v=20261213002453';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213002453';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261213002453';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -26,9 +26,10 @@ export async function rpc(fn, args) {
   if (r.error && !noSuchFn(r.error) && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
-const nameOf = p => (p && (p.name || fullName(p))) || t('boards.someone');
+// a post or reply whose author deleted their account: "a former member" (an emptied author, or none at all from before)
+const nameOf = p => !p || isFormer(p) ? t('net.former_member') : (p.name || fullName(p)) || t('boards.someone');
 const byline = (p, at) => h('div', { class: 'byline' }, avatar(p),
-  h('span', {}, p && p.handle ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
+  h('span', {}, p && p.handle && !isFormer(p) ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
     p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [p.roles, p.company].filter(Boolean).join(', ') }) : null,
     at ? h('span', { class: 'hint', text: ' · ' + formatDate(at) }) : null));
 const kindChip = k => h('span', { class: 'pill', i18n: 'boards.kind_' + k });
@@ -530,7 +531,7 @@ export async function boardPostView(postId, focusReply) {
     track('board_hide', on ? 'on' : 'off'); again();
   };
   // A bell on a person: hear only when they write in this thread (in the "…" menu)
-  const personItem = a => !a || !a.id || a.id === meId ? null : { icon: 'contacts',
+  const personItem = a => !a || !a.id || a.id === meId || isFormer(a) ? null : { icon: 'contacts',
     label: t(belledPeople.has(a.id) ? 'boards.person_bell_off' : 'boards.person_bell_on', { name: (a.name || '').split(' ')[0] || t('boards.someone') }),
     onclick: async () => { if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: !belledPeople.has(a.id) })) { track('board_bell', 'person'); again(); } } };
   const replyBox = (parent, onDone) => {
@@ -697,7 +698,7 @@ export async function notesView() {
   const link = n => n.kind === 'team_invite' ? (n.business_handle ? '#/b/' + n.business_handle : '#/notes') : n.kind === 'holiday_over' ? (n.business_handle ? '#/b/' + n.business_handle : '#/settings')
     : n.kind === 'wire_cover_due' ? '#/admin/wire/cover' : (n.kind === 'business_mention' || n.kind === 'business_claim') && n.business_handle ? '#/b/' + n.business_handle + '/inbox' : n.post_id ? '#/post/' + n.post_id + (n.reply_id ? '/' + n.reply_id : '') : n.kind === 'board_request' ? '#/boards/' + n.board_id + '/mod' : n.kind === 'board_invite' ? '#/boards' : '#/boards/' + n.board_id;
   const line = n => {
-    const v = { name: n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
+    const v = { name: goneHandle(n.actor_handle) ? t('net.former_member') : n.actor || t('boards.someone'), board: n.board || '', post: n.post || '', count: n.count || 1, others: n.others || 0, business: n.business || '' };
     if (n.kind === 'holiday_over') {   // what you missed: say only the kinds that happened
       const d = n.detail || {}, parts = [];
       if (d.events > 0) parts.push(t('bizlinks.n_events', { count: d.events }));

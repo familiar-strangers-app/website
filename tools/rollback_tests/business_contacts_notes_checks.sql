@@ -52,13 +52,15 @@
   -- b1's events: ev1 past, ev2 to come, ev_c cancelled. ev_o is b2's.
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc night one', now() - interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev1;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc night two', now() + interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev2;
-  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, cancelled) values (u_adm, b1, 'Zzbc called off', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Lima', true) returning id into ev_c;
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc called off', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev_c;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_oth, b2, 'Zzbc elsewhere', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Rome') returning id into ev_o;
   -- Fay going to both (public); Ani going anonymously; Max maybe at ev2 and checked in at ev1 though not going;
   -- Cy only at the cancelled one and at b2's. Gus (Tom's contact, not on the app) said going to a guest invite.
   insert into public.rsvps (event_id, profile_id, status, visibility) values
     (ev1, u_fol, 'going', 'public'), (ev2, u_fol, 'going', 'public'), (ev1, u_an, 'going', 'anonymous'), (ev2, u_mb, 'maybe', 'public'),
     (ev_c, u_cx, 'going', 'public'), (ev_o, u_cx, 'going', 'public');
+  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261213000128_deletion_works.sql)
+  update public.events set cancelled = true where id = ev_c;
   insert into public.rsvps (event_id, profile_id, status, visibility, checked_in_at) values (ev1, u_mb, 'not_going', 'public', now() - interval '5 days');
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev2, o_gus, u_tm, b1);
   update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev2 and offline_id = o_gus;
@@ -523,17 +525,24 @@
   end;
   reset role;
 
-  -- 16. accounts deleted: Cora's rows and the notes about her go; Tom's (the adder and author) stay without his name
+  -- 16. accounts deleted (since ticket 27 each leaves a former member): the business keeps its record of Cora and its
+  --     notes about her, and she drops out of its contacts table; Tom's (the adder and author) stay without his name
   begin
     delete from auth.users where id = u_con;
-    if not exists (select 1 from public.business_contacts c where c.member_id = u_con)
-       and not exists (select 1 from public.business_notes n where n.member_id = u_con)
-    then ok := ok + 1; else problems := problems || 'Cora''s account went but her business rows or notes stayed'::text; end if;
+    perform set_config('request.jwt.claims', cl_adm, true);
+    set local role authenticated;
+    j := public.business_contacts_table(b1);
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if exists (select 1 from public.business_contacts c where c.member_id = u_con)
+       and exists (select 1 from public.business_notes n where n.member_id = u_con)
+       and not exists (select 1 from jsonb_array_elements(j -> 'rows') v where v::text like '%' || u_con::text || '%')
+    then ok := ok + 1; else problems := problems || 'Cora''s account went and took the business''s record of her, or she is still listed'::text; end if;
   exception when others then problems := problems || ('deleting Cora''s account failed: ' || sqlerrm); end;
   begin
     delete from auth.users where id = u_tm;
-    if exists (select 1 from public.business_contacts c where c.id = bc_olive and c.added_by is null and c.offline_id is null and c.name = 'Olive Zzbcqa')
-       and exists (select 1 from public.business_notes n where n.id = note_ol and n.author is null)
+    if exists (select 1 from public.business_contacts c where c.id = bc_olive and c.added_by = u_tm and c.name = 'Olive Zzbcqa')
+       and exists (select 1 from public.business_notes n where n.id = note_ol and n.author = u_tm)
     then ok := ok + 1; else problems := problems || 'Tom''s account went and took Olive''s record or his notes with it'::text; end if;
     perform set_config('request.jwt.claims', cl_adm, true);
     set local role authenticated;
@@ -544,29 +553,29 @@
        and jsonb_array_length(nt) = 1 and nt -> 0 -> 'author_name' = 'null'::jsonb
        and (select jsonb_path_query_array(v -> 'links', '$[*].type') = '["guest","not_on_app"]'::jsonb and (v ->> 'notes')::int = 1
             from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = bc_gus::text)
-       and not (j -> 'rows' @> jsonb_build_array(jsonb_build_object('name', 'Ona Zzbcqa')))
-    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, un-noted Ona goes) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
+       and j -> 'rows' @> jsonb_build_array(jsonb_build_object('name', 'Ona Zzbcqa'))
+    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, and Ona, in the business''s group: her typed-in contact is kept with only her name and email) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
     reset role;
   exception when others then problems := problems || ('deleting Tom''s account failed: ' || sqlerrm); end;
   reset role;
 
   -- 16b. the same deletion for members made the way real ones are (test_member.sql: the join form's sign-up with its
-  --      consent rows, approval, profile, card; Rob also made a business), by the path account-delete takes. Until
-  --      ticket 28 both fail, the way production fails today. No work email: see test_member.sql.
+  --      consent rows, approval, profile, card; Rob also made a business), by the path account-delete takes. Since
+  --      ticket 27 each is left as a former member.
   u_real := pg_temp.test_member('zzbc.real', 'Rae');
   u_realb := pg_temp.test_member('zzbc.realb', 'Rob', p_business => 'Zzbc Rob Ltd');
   insert into public.business_follows (business_id, profile_id) values (b1, u_real), (b1, u_realb);
   begin
     perform public.prepare_account_delete(u_real);
     delete from auth.users where id = u_real;
-    if not exists (select 1 from public.profiles where id = u_real) and not exists (select 1 from public.business_contacts c where c.member_id = u_real)
-    then ok := ok + 1; else problems := problems || 'a member who joined through the form was deleted but their rows stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = u_real and deleted_at is not null) and not exists (select 1 from public.business_follows where profile_id = u_real)
+    then ok := ok + 1; else problems := problems || 'a member who joined through the form was not left as a former member, or their follow stayed'::text; end if;
   exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
   begin
     perform public.prepare_account_delete(u_realb);
     delete from auth.users where id = u_realb;
-    if not exists (select 1 from public.profiles where id = u_realb) then ok := ok + 1;
-    else problems := problems || 'a member who made a business was deleted but their profile stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = u_realb and deleted_at is not null) then ok := ok + 1;
+    else problems := problems || 'a member who made a business was not left as a former member'::text; end if;
   exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
 
   -- 17. the backfill: someone put in business groups directly, before the functions existed, gets one row from

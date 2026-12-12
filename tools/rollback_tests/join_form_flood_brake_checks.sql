@@ -1,4 +1,4 @@
--- Checks for 20261213000013_join_form_flood_brake.sql (ticket 13, review fixes B 5): the join form refuses a flood.
+-- Checks for 20261212060554_join_form_flood_brake.sql (ticket 13, review fixes B 5): the join form refuses a flood.
 -- Sign-ups are made as a stranger (anon), the way the join form posts. The limit is set, inside this rolled-back
 -- block only, to a few above the sign-ups already made this minute, so the test doesn't depend on the live number.
 -- Nothing is sent: no edge function is called, and the test shows no request was queued for one.
