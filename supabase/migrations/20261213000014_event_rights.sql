@@ -12,8 +12,9 @@
 --       - an event with no business (from before businesses): its host and its organizers, as before.
 --       - a business's event: the business's admins (as before), and organizers who still hold their place: those on
 --         the business's team themselves (any role), and those added by someone who is an admin there now, or by an
---         organizer who holds their place. The host's own rights come from being an admin, so a host who is removed or
---         made 'team' loses them at that moment, and so do the outside organizers they added. Nothing has to be
+--         organizer who holds their place, unless they have left the team (or been taken off it) since being added.
+--         The host's own rights come from being an admin, so a host who is removed or made 'team' loses them at that
+--         moment, and so do the outside organizers they added. Nothing has to be
 --         cleaned up when someone leaves: rights end by rule (private.can_manage_event, which every event right uses:
 --         edit and delete rules, check_in, the anonymous RSVPs, event_insights, the invite functions, public_event's
 --         address, pictures, business guests in group_pool and invite_check).
@@ -27,7 +28,7 @@
 --     that may run events). The event's id, RSVPs, "met at" records and organizers are untouched. Handing on a night of
 --     a weekly series hands on the series too, with its nights still to come that had the same host, so new nights
 --     aren't made in the old host's name. Each move is kept in event_handovers (who, from, to, by whom, when), closed
---     to members like team_places_ended.
+--     to members like team_places_ended, and kept when the event, business or people it names are deleted.
 --   * private.series_changed: an update that changes only the host no longer remakes the series' nights (the hand-on
 --     above, and account deletion, which already hands series to another admin).
 --
@@ -64,18 +65,27 @@ create or replace trigger event_organizer_stamp before insert on public.event_or
   for each row execute function private.event_organizer_stamp();
 
 -- 3. Who runs an event (ticket 15) ----------------------------------------------------------------------------------------
--- On a business's event: does this organizer still hold their place? On the team themselves, or added by an admin of
--- the business, or by an organizer who holds theirs.
+-- On a business's event: does this organizer still hold their place? On the team now; or added by an admin of the
+-- business (now) or by an organizer who holds theirs, as long as they haven't left the team, or been taken off it,
+-- since they were added (team_places_ended: leaving means leaving, by rule, with nothing to clean up). Someone who
+-- was never on the team keeps a place an admin gave them. Rows from before the migration have no added_at: any
+-- recorded leaving counts.
 create or replace function private.event_organizer_holds(p_event uuid, p_business uuid, p_profile uuid) returns boolean
 language sql stable security definer set search_path to '' as $$
-  with recursive held(pid) as (
-    select o.profile_id from public.event_organizers o
-    where o.event_id = p_event
-      and exists (select 1 from public.business_members m where m.business_id = p_business
-                  and (m.profile_id = o.profile_id or (m.profile_id = o.added_by and m.role = 'admin')))
+  with recursive cand as (
+    select o.profile_id, o.added_by,
+      exists (select 1 from public.business_members m where m.business_id = p_business and m.profile_id = o.profile_id) as on_team,
+      exists (select 1 from public.team_places_ended t where t.business_id = p_business and t.profile_id = o.profile_id
+              and t.ended_at >= coalesce(o.added_at, '-infinity'::timestamptz)) as left_since
+    from public.event_organizers o where o.event_id = p_event),
+  held(pid) as (
+    select c.profile_id from cand c
+    where c.on_team
+       or (not c.left_since and exists (select 1 from public.business_members m
+                                        where m.business_id = p_business and m.profile_id = c.added_by and m.role = 'admin'))
     union
-    select o.profile_id from public.event_organizers o join held h on o.added_by = h.pid
-    where o.event_id = p_event)
+    select c.profile_id from cand c join held h on c.added_by = h.pid
+    where c.on_team or not c.left_since)
   select p_profile is not null and exists (select 1 from held where held.pid = p_profile);
 $$;
 revoke all on function private.event_organizer_holds(uuid, uuid, uuid) from public, anon, authenticated;
@@ -149,14 +159,17 @@ begin
 end $function$;
 
 -- 5. Handing an event on -------------------------------------------------------------------------------------------------
+-- The ids are plain columns with no foreign key on purpose: a record of who handed what to whom outlives the event,
+-- series, business and people it names (a key would delete it, blank it, or block their deletion). Tickets 27 and 30
+-- make deleted events, businesses and members leave a permanent row behind; keys can be added then.
 create table if not exists public.event_handovers (
   id uuid primary key default gen_random_uuid(),
-  event_id uuid references public.events(id) on delete cascade,          -- null: the row is the series itself
-  series_id uuid references public.event_series(id) on delete set null,
-  business_id uuid not null references public.businesses(id) on delete cascade,
-  from_host uuid references public.profiles(id) on delete set null,
-  to_host uuid references public.profiles(id) on delete set null,
-  handed_by uuid references public.profiles(id) on delete set null,
+  event_id uuid,                 -- null: the row is the series itself
+  series_id uuid,
+  business_id uuid not null,
+  from_host uuid,
+  to_host uuid,
+  handed_by uuid,
   handed_at timestamptz not null default now()
 );
 create index if not exists event_handovers_event_idx on public.event_handovers (event_id);

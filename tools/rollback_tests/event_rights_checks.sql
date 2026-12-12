@@ -4,17 +4,23 @@
 -- Dan (an admin there who hosts a night, then demoted), Ben (a second admin), Tia (on the team as 'team', an organizer
 -- Hal added), Oli (an organizer Hal added, not on the team), Pam (a member Oli added as organizer; also a plain member
 -- for the "can't"s), Gus (a guest with an anonymous RSVP), Xia (admin of another business), Quinn (hosts a personal
--- event, no business). Every check catches its own error, so run without the migration it lists what fails.
+-- event, no business). Every check catches its own error, so run without the migration it lists what fails. A "can't"
+-- that the old rules already refused by a row rule (also code 42501) is told apart by its message: the new refusals
+-- are by column ("permission denied for table events"), the old ones by row ("violates row-level security").
 -- declare: a uuid; hh uuid; d uuid; bn uuid; ti uuid; o uuid; pm uuid; g uuid; x uuid; qn uuid; bz uuid; bx uuid; sr uuid; ev_h uuid; ev_d uuid; ev_p uuid; ev_x uuid; ev_a uuid; night uuid; nights uuid[]; cl_a text; cl_h text; cl_d text; cl_b text; cl_t text; cl_o text; cl_p text; cl_g text; cl_x text; cl_q text; cnt int; j jsonb; nh text; pre_h uuid; pre_o uuid; pre_ev uuid; pre_b uuid; bad text;
 -- before:
-  -- an organizer row from before the migration: Pre hosts an event at his business and added Pro as organizer
+  -- an organizer row from before the migration: Pre hosts an event at his business and added Pro as organizer. Written
+  -- with Pre signed in, so on a database that already has the migration (the suite) the trigger credits him as it would
+  -- in the app; without it, the migration's backfill must.
   pre_h := pg_temp.test_member('zzer.pre', 'Pre', p_business => 'Zzer Before');
   pre_o := pg_temp.test_member('zzer.pro', 'Pro');
   select business_id into pre_b from public.business_members where profile_id = pre_h;
   perform set_config('request.jwt.claims', '{}', true);
   insert into public.events (host_id, business_id, title, starts_at, timezone, city)
   values (pre_h, pre_b, 'Zzer before night', now() + interval '9 days', 'Pacific/Auckland', 'Lima') returning id into pre_ev;
+  perform set_config('request.jwt.claims', json_build_object('sub', pre_h, 'role', 'authenticated')::text, true);
   insert into public.event_organizers (event_id, profile_id) values (pre_ev, pre_o);
+  perform set_config('request.jwt.claims', '{}', true);
 -- end before
 
   a := pg_temp.test_member('zzer.ada', 'Ada', p_business => 'Zzer Records');
@@ -88,14 +94,18 @@
     insert into public.events (host_id, business_id, series_id, occurs_on, title, starts_at, timezone)
     values (x, bx, sr, current_date + 80, 'Zzer planted', now() + interval '80 days', 'Pacific/Auckland');
     problems := problems || 'another business''s admin planted a night in a series'::text;
-  exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('planting (other admin): ' || sqlerrm); end;
+  exception when insufficient_privilege then
+      if sqlerrm like 'permission denied%' then ok := ok + 1; else problems := problems || ('refused by a row rule, not by column: ' || sqlerrm); end if;
+    when others then problems := problems || ('planting (other admin): ' || sqlerrm); end;
   reset role;
   begin   -- and a night already due, which fill_series would then never make
     perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
     insert into public.events (host_id, business_id, series_id, occurs_on, title, starts_at, timezone, detached)
     values (x, bx, sr, current_date + 10, 'Zzer planted', now() + interval '10 days', 'Pacific/Auckland', true);
     problems := problems || 'another business''s admin planted a detached night'::text;
-  exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('planting detached: ' || sqlerrm); end;
+  exception when insufficient_privilege then
+      if sqlerrm like 'permission denied%' then ok := ok + 1; else problems := problems || ('refused by a row rule, not by column: ' || sqlerrm); end if;
+    when others then problems := problems || ('planting detached: ' || sqlerrm); end;
   reset role;
   -- "can't": a plain member does the same
   begin
@@ -103,14 +113,18 @@
     insert into public.events (host_id, business_id, series_id, occurs_on, title, starts_at, timezone)
     values (pm, bz, sr, current_date + 81, 'Zzer planted', now() + interval '81 days', 'Pacific/Auckland');
     problems := problems || 'a plain member planted a night in a series'::text;
-  exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('planting (member): ' || sqlerrm); end;
+  exception when insufficient_privilege then
+      if sqlerrm like 'permission denied%' then ok := ok + 1; else problems := problems || ('refused by a row rule, not by column: ' || sqlerrm); end if;
+    when others then problems := problems || ('planting (member): ' || sqlerrm); end;
   reset role;
   -- "can't": an event chooses its own id or date stamp
   begin
     perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
     insert into public.events (id, host_id, business_id, title, starts_at, timezone) values (gen_random_uuid(), x, bx, 'Zzer own id', now() + interval '5 days', 'Pacific/Auckland');
     problems := problems || 'a member chose an event''s id'::text;
-  exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('own id: ' || sqlerrm); end;
+  exception when insufficient_privilege then
+      if sqlerrm like 'permission denied%' then ok := ok + 1; else problems := problems || ('refused by a row rule, not by column: ' || sqlerrm); end if;
+    when others then problems := problems || ('own id: ' || sqlerrm); end;
   reset role;
   -- "can't": another business's admin moves their own event into the series, as a member, and by changing its id
   begin
@@ -410,6 +424,27 @@
   exception when insufficient_privilege then ok := ok + 1; when others then problems := problems || ('personal hand on: ' || sqlerrm); end;
   reset role;
 
+  -- 12b. leaving means leaving: a teammate an admin made an organizer loses the place when taken off the team; someone
+  --      never on the team, added by a current admin, keeps theirs
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    insert into public.event_organizers (event_id, profile_id) values (ev_d, ti), (ev_d, g);
+    reset role;
+    perform set_config('request.jwt.claims', cl_t, true);
+    nh := case when private.can_manage_event(ev_d) then 't' else 'f' end;
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    perform public.team_remove(bz, ti);
+    reset role;
+    perform set_config('request.jwt.claims', cl_t, true);
+    nh := nh || case when private.can_manage_event(ev_d) then 't' else 'f' end || case when private.can_manage_event(ev_h) then 't' else 'f' end;
+    perform set_config('request.jwt.claims', cl_g, true);
+    nh := nh || case when private.can_manage_event(ev_d) then 't' else 'f' end;
+    if nh = 'tfft' then ok := ok + 1;
+    else problems := problems || ('leaving means leaving (Tia before, Tia after on both events, Gus): ' || nh); end if;
+  exception when others then problems := problems || ('leaving means leaving: ' || sqlerrm); end;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+
   -- 13. strangers can call none of it; the record is closed to members; the helpers stay private
   begin
     if has_function_privilege('authenticated', 'public.event_hand_on(uuid,uuid)', 'execute')
@@ -444,3 +479,14 @@
      and has_column_privilege('authenticated', 'public.events', 'title', 'INSERT')
   then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
   exception when others then problems := problems || ('running twice: ' || sqlerrm); end;
+
+  -- 15. the hand-on record outlives the event it names: deleting the event neither deletes nor blanks it
+  begin
+    nh := (select string_agg(concat_ws('/', id, event_id, series_id, business_id, from_host, to_host, handed_by, handed_at), ',' order by id)
+           from public.event_handovers where event_id = ev_h);
+    delete from public.events where id = ev_h;
+    if nh is not null and not exists (select 1 from public.events where id = ev_h)
+       and (select string_agg(concat_ws('/', id, event_id, series_id, business_id, from_host, to_host, handed_by, handed_at), ',' order by id)
+            from public.event_handovers where event_id = ev_h) = nh
+    then ok := ok + 1; else problems := problems || 'deleting an event deleted or changed its hand-on record'::text; end if;
+  exception when others then problems := problems || ('hand-on record after deleting the event: ' || sqlerrm); end;
