@@ -274,7 +274,7 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 -- ---------- 7. the one function a deletion goes through ----------
 create or replace function private.make_former_member(p_uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text;
+declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text; v_addrs text[];
   v_mention text := '@\[[^\]\n]{1,120}\]\(m:' || p_uid::text || '\)';
   v_marker text := '@[~](m:' || p_uid::text || ')';
 begin
@@ -294,8 +294,25 @@ begin
   end loop;
   update public.team_invites set answer = 'expired', answered_at = now() where profile_id = p_uid and answer is null;
 
+  -- requests still waiting, either way, end the way the app ends them: one they sent is withdrawn, one sent to them is
+  -- declined. The request row (who asked whom, when) stays; the pending connection goes, so nothing is left to accept.
+  update public.connection_requests q set outcome = case when q.requester = p_uid then 'withdrawn' else 'declined' end, outcome_at = now()
+  where q.outcome is null and p_uid in (q.requester, q.addressee)
+    and not exists (select 1 from public.connections c where c.id = q.connection_id and c.status = 'accepted');
+  delete from public.connections where status = 'pending' and p_uid in (requester, addressee);
+
   -- consent history is the address's: kept, unlinked
   update public.email_consents set profile_id = null where profile_id = p_uid;
+
+  -- mail they forwarded (a venue's newsletter) came in from their own address, with their name: both go, from every
+  -- row forwarded by them or sent from an address that was theirs (sign-in, work emails). The venue's own address, in
+  -- forward and on its sender row, stays.
+  select array_agg(distinct lower(e)) into v_addrs from (
+    select u.email e from auth.users u where u.id = p_uid
+    union all select we.email from public.work_emails we where we.profile_id = p_uid
+    union all select pp.work_email from public.profile_private pp where pp.id = p_uid) q where e like '%@%';
+  update public.wire_inbound set from_address = null, from_name = null
+  where forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'));
 
   -- typed-in contacts: one that another person's record points at (an event's guest list, a business contact, someone
   -- else's group) stays with what that record needs, the name and email; the rest go
@@ -472,3 +489,23 @@ returns boolean language sql stable security definer set search_path = ''
 as $$ select exists (select 1 from public.profiles p where p.id = (select auth.uid()) and p.deleted_at is null) $$;
 revoke all on function private.is_member() from public, anon;
 grant execute on function private.is_member() to authenticated;   -- read rules run as the member
+
+-- ---------- 12. a deleted member's token can change nothing through the API ----------
+-- Read rules already treat it as a stranger's (section 11), but rules and functions that check only auth.uid() would
+-- still let it write until it runs out. Rather than add a check to every rule and function, one gate runs before every
+-- API request (PostgREST's db_pre_request, set on the authenticator role it signs in as): a token whose member is a
+-- former member is refused outright. Strangers (no auth.uid()) and the service role pass without a lookup; a signed-in
+-- request costs one primary-key lookup on profiles. Card, event and join links are strangers' or members' requests, so
+-- they pass as before. (Storage uploads don't go through it: ticket 28/30 territory, noted on the board.)
+create or replace function public.api_request_gate() returns void
+language plpgsql stable security definer set search_path = '' as $$
+declare uid uuid := (select auth.uid());
+begin
+  if uid is not null and exists (select 1 from public.profiles p where p.id = uid and p.deleted_at is not null) then
+    raise exception 'this account was deleted' using errcode = '42501';
+  end if;
+end $$;
+revoke all on function public.api_request_gate() from public;
+grant execute on function public.api_request_gate() to anon, authenticated;
+alter role authenticator set pgrst.db_pre_request = 'public.api_request_gate';
+notify pgrst, 'reload config';

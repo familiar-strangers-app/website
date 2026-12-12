@@ -16,7 +16,7 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; v uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -42,6 +42,7 @@
   y := pg_temp.test_member('zzfm.yan', 'Yan', p_business => 'Zzfm Yan Business');
   z := pg_temp.test_member('zzfm.zed', 'Zed');
   w := pg_temp.test_member('zzfm.wil', 'Wil');
+  v := pg_temp.test_member('zzfm.vic', 'Vic');
   hdl := (select handle from public.profiles where id = x);
   biz_x := (select id from public.businesses where created_by = x);
   biz_y := (select id from public.businesses where created_by = y);
@@ -49,6 +50,8 @@
   card_y := (select id from public.cards where profile_id = y and kind = 'personal');
   we_x := (select id from public.work_emails where profile_id = x);
   cl_x := json_build_object('sub', x, 'role', 'authenticated')::text;
+  cl_w := json_build_object('sub', w, 'role', 'authenticated')::text;
+  cl_v := json_build_object('sub', v, 'role', 'authenticated')::text;
   cl_y := json_build_object('sub', y, 'role', 'authenticated')::text;
   cl_z := json_build_object('sub', z, 'role', 'authenticated')::text;
   perform set_config('request.jwt.claims', '{}', true);   -- setup rows are written by nobody signed in
@@ -247,6 +250,23 @@
     insert into public.email_blocks (email, reason, cleared_at, cleared_by) values ('zzfm.blocked@example.test', 'bounced', now(), x);
     update public.signups set brought_by = x where lower(email) = 'zzfm.yan@example.test';
   exception when others then problems := problems || ('setup the rest: ' || sqlerrm); end;
+  begin
+    -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
+    insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
+    insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_xw, x, w, 'app');
+    insert into public.connections (requester, addressee, status, source) values (v, x, 'pending', 'app') returning id into cr_vx;
+    insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_vx, v, x, 'app');
+  exception when others then problems := problems || ('setup pending requests: ' || sqlerrm); end;
+  begin
+    -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address
+    insert into public.wire_senders (address, domain, display_name, brought_in_by, brought_in_via)
+      values ('zzfm-venue@example.test', 'example.test', 'Zzfm Venue', x, 'forward') returning id into snd_v;
+    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward)
+      values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@example.test', 'Zqxfirst Zqxlast', snd_v, x,
+              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue"}'),
+             ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@work.example.test', 'Zqxfirst Zqxlast', snd_v, null,
+              '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue"}');
+  exception when others then problems := problems || ('setup forwarded mail: ' || sqlerrm); end;
   -- he asked to go 40 days ago (check 13: the daily job never picks his former member up again)
   update public.profiles set deleting_at = now() - interval '40 days' where id = x;
 
@@ -302,6 +322,8 @@
     pred := concat_ws(' or ', pred, miss, case r.tbl
       when 'public.profiles' then 'id = $1'
       when 'public.cards' then 'profile_id = $1'
+      when 'public.connections' then '(status = ''pending'' and $1 in (requester, addressee))'
+      when 'public.connection_requests' then '(outcome is null and $1 in (requester, addressee))'
       when 'public.events' then '(host_id = $1 and business_id is not null)'
       when 'public.event_series' then '(host_id = $1 and business_id is not null)'
       when 'public.team_invites' then '((profile_id = $1 or invited_by = $1) and answer is null)'
@@ -427,6 +449,44 @@
        and (select excerpt from public.business_inbox where id = ii_c) !~* 'zqx'
     then ok := ok + 1; else problems := problems || 'his sender address is still on incoming mail or the claim'::text; end if;
 
+    -- 3f. requests still waiting ended the way the app ends them (his: withdrawn; to him: declined); the request rows
+    --     stay, the pending connections go, and neither Wil nor Vic can make a connection with the former member now
+    if (select outcome from public.connection_requests where connection_id = cr_xw) = 'withdrawn'
+       and (select outcome from public.connection_requests where connection_id = cr_vx) = 'declined'
+       and (select count(*) from public.connection_requests where connection_id in (cr_xw, cr_vx) and outcome_at is not null) = 2
+       and not exists (select 1 from public.connections where status = 'pending' and x in (requester, addressee))
+    then ok := ok + 1; else problems := problems || 'requests waiting on the former member weren''t ended, or their rows went'::text; end if;
+    miss := null;
+    perform set_config('request.jwt.claims', cl_w, true); set local role authenticated;
+    begin
+      update public.connections set status = 'accepted', accepted_at = now() where requester = x and addressee = w;
+      get diagnostics n = row_count;
+      if n > 0 then miss := 'Wil accepted Xan''s old request'; end if;
+    exception when others then null; end;
+    begin
+      perform public.connect_request(x);
+      miss := coalesce(miss || ', ', '') || 'Wil asked the former member';
+    exception when others then null; end;
+    reset role;
+    perform set_config('request.jwt.claims', cl_v, true); set local role authenticated;
+    begin
+      perform public.connect_request(x);
+      miss := coalesce(miss || ', ', '') || 'Vic asked the former member again';
+    exception when others then null; end;
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if miss is null and not exists (select 1 from public.connections where x in (requester, addressee) and (w in (requester, addressee) or v in (requester, addressee)))
+       and (select count(*) from public.connection_requests where connection_id in (cr_xw, cr_vx)) = 2
+    then ok := ok + 1; else problems := problems || ('after the delete: ' || coalesce(miss, 'a connection with the former member was made')); end if;
+
+    -- 3g. mail he forwarded, or that came from any address of his, no longer shows his address or name; the venue's
+    --     own address stays
+    if not exists (select 1 from public.wire_inbound where lower(from_address) in ('zzfm.xan@example.test', 'zzfm.xan@work.example.test', 'zqxwork@example.test')
+                   or from_name ~* 'zqx' or (forwarded_by = x and from_address is not null))
+       and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test') = 2
+       and exists (select 1 from public.wire_senders where id = snd_v and address = 'zzfm-venue@example.test')
+    then ok := ok + 1; else problems := problems || 'forwarded mail still shows his address or name, or the venue''s went'::text; end if;
+
     -- 4. nothing personal of Xan's is left in any row that still points at him: every foreign key to profiles,
     --    walked from the catalogue, each row read whole (every text, json and array column), plus the search index (his
     --    own entries; Yan's note about him is Yan's, ticket 29)
@@ -513,7 +573,56 @@
       else ok := ok + 1; end if;
     exception when insufficient_privilege then ok := ok + 1;
               when others then problems := problems || ('set_account_deleting with his token: ' || sqlerrm); end;
+    -- 11c. and it can change nothing through the API: every API request first runs the gate PostgREST is set to call
+    --      (db_pre_request on authenticator), here followed by each write his token could make before: his private
+    --      details, a note, a follow, an RSVP, a request (connect_request), a security-definer function
+    --      (set_account_deleting) and a plain table write (saved_contacts). Each is refused, and none is written.
+    miss := null;
+    foreach q in array array[
+      'insert into public.profile_private (id, work_email) values ($1, ''zzfm.back@example.test'')',
+      'insert into public.contact_notes (owner, contact, note) values ($1, $2, ''back'')',
+      'insert into public.person_follows (follower, followed) values ($1, $2)',
+      'insert into public.rsvps (event_id, profile_id, status, visibility) values ($3, $1, ''going'', ''public'')',
+      'select public.connect_request($4)',
+      'select public.set_account_deleting(true)',
+      'insert into public.saved_contacts (owner, member, source) values ($1, $2, ''contacts'')'] loop
+      begin
+        perform public.api_request_gate();
+        execute q using x, y, ev_x, w;
+        miss := coalesce(miss || '; ', '') || q;
+      exception when insufficient_privilege then null;
+                when others then miss := coalesce(miss || '; ', '') || q || ' (' || sqlerrm || ')'; end;
+    end loop;
     reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if miss is null and coalesce((select rolconfig from pg_roles where rolname = 'authenticator'), '{}') @> array['pgrst.db_pre_request=public.api_request_gate']
+       and not exists (select 1 from public.profile_private where id = x) and not exists (select 1 from public.contact_notes where owner = x)
+       and not exists (select 1 from public.person_follows where follower = x) and not exists (select 1 from public.rsvps where event_id = ev_x and profile_id = x)
+       and not exists (select 1 from public.saved_contacts where owner = x)
+       and not exists (select 1 from public.connections where requester = x and addressee = w)
+    then ok := ok + 1; else problems := problems || ('his token could still write: ' || coalesce(miss, 'the gate isn''t set on authenticator, or a row was written')); end if;
+    -- 11d. the gate lets everyone else through: a stranger opens a card and an event and joins; Yan reads and writes
+    miss := null;
+    code_y := (select code from public.cards where id = card_y);
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true); set local role anon;
+    begin
+      perform public.api_request_gate();
+      if (select public.public_event(ev_y)) is null then miss := 'public_event'; end if;
+      perform public.open_card(null::text, code_y, null::uuid, null::text);
+      perform public.api_request_gate();
+      insert into public.signups (first_name, last_name, email, city, host_interest, share_interest, topics, consent, consent_text, first_landing, utm, language)
+      values ('Zed', 'Joiner', 'zzfm.joiner@example.test', 'Lima', 'no', 'busy', '{}', true, 'zzfm consent', '/join.html', '{}', 'en');
+    exception when others then miss := coalesce(miss || '; ', '') || 'stranger: ' || sqlerrm; end;
+    reset role;
+    perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
+    begin
+      perform public.api_request_gate();
+      if not exists (select 1 from public.profiles where id = z) then miss := coalesce(miss || '; ', '') || 'Yan can''t read Zed'; end if;
+      perform public.api_request_gate();
+      insert into public.person_follows (follower, followed) values (y, z);
+    exception when others then miss := coalesce(miss || '; ', '') || 'Yan: ' || sqlerrm; end;
+    reset role;
+    if miss is null then ok := ok + 1; else problems := problems || ('the gate stopped someone it shouldn''t: ' || miss); end if;
     perform set_config('request.jwt.claims', '{}', true);
 
     -- 12. a former member can't be brought back or written into, in any column, by anyone but make_former_member
