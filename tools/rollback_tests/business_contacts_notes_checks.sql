@@ -52,13 +52,15 @@
   -- b1's events: ev1 past, ev2 to come, ev_c cancelled. ev_o is b2's.
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc night one', now() - interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev1;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc night two', now() + interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev2;
-  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, cancelled) values (u_adm, b1, 'Zzbc called off', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Lima', true) returning id into ev_c;
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_adm, b1, 'Zzbc called off', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev_c;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (u_oth, b2, 'Zzbc elsewhere', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Rome') returning id into ev_o;
   -- Fay going to both (public); Ani going anonymously; Max maybe at ev2 and checked in at ev1 though not going;
   -- Cy only at the cancelled one and at b2's. Gus (Tom's contact, not on the app) said going to a guest invite.
   insert into public.rsvps (event_id, profile_id, status, visibility) values
     (ev1, u_fol, 'going', 'public'), (ev2, u_fol, 'going', 'public'), (ev1, u_an, 'going', 'anonymous'), (ev2, u_mb, 'maybe', 'public'),
     (ev_c, u_cx, 'going', 'public'), (ev_o, u_cx, 'going', 'public');
+  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261213000128_deletion_works.sql)
+  update public.events set cancelled = true where id = ev_c;
   insert into public.rsvps (event_id, profile_id, status, visibility, checked_in_at) values (ev1, u_mb, 'not_going', 'public', now() - interval '5 days');
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev2, o_gus, u_tm, b1);
   update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev2 and offline_id = o_gus;

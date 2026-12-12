@@ -58,7 +58,7 @@
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 five', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev5;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 six', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev6;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 seven', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev7;
-  insert into public.events (host_id, title, starts_at, timezone, venue, city, cancelled) values (c, 'Zz09 called off', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima', true) returning id into evc;
+  insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 called off', now() - interval '4 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into evc;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city) values (b, biz2, 'Zz09 label night', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev8;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (c, 'Zz09 co-hosted', now() - interval '2 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev9;
   insert into public.event_organizers (event_id, profile_id) values (ev9, a);
@@ -68,6 +68,8 @@
     (ev7, a, 'not_going', 'public'), (ev7, b, 'going', 'public'),
     (evc, a, 'going', 'public'), (evc, b, 'going', 'public'),
     (ev8, d, 'going', 'anonymous'), (ev9, b, 'going', 'anonymous');
+  -- called off after people answered: an RSVP to an event that is already cancelled is refused (20261213000128_deletion_works.sql)
+  update public.events set cancelled = true where id = evc;
   insert into public.met_at (owner, offline_id, event_id, source) values (a, off_id, ev1, 'manual'), (a, off_id, evc, 'manual');
   -- invites: the crew group to an event (3 days ago, by guest invite 6 days ago) and to a board (1 day ago); the label list to an event
   insert into public.boards (slug, name, created_by) values ('zz09-' || substr(md5(random()::text), 1, 8), 'Zz09 board', a) returning id into bd;
