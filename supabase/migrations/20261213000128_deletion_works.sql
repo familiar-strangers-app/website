@@ -140,7 +140,7 @@ end $patch$;
 revoke delete on public.profile_private from authenticated, anon;
 
 -- ---------- 5. a deleted account's token can't touch pictures ----------
--- As in 20261213000014_event_rights.sql, plus the former member's refusal.
+-- As in 20261212060607_event_rights.sql, plus the former member's refusal.
 create or replace function private.can_write_media(p_name text)
  returns boolean language plpgsql stable security definer set search_path to 'public'
 as $function$

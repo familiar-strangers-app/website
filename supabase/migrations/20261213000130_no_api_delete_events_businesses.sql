@@ -38,7 +38,7 @@ drop policy if exists "admins delete business" on public.businesses;
 -- A series edit clears only the future nights nobody has a record of. It kept nights with an RSVP; it now also keeps
 -- nights with a guest's emailed invite (whose answer is in guest_invites.rsvp) or a member's invite, which a delete
 -- would take with it. A kept night is moved to the new time like the rest (fill_series makes no second night on its
--- date). Patched in place (series_changed as 20261213000014_event_rights.sql makes it).
+-- date). Patched in place (series_changed as 20261212060607_event_rights.sql makes it).
 do $patch$
 declare d text := pg_get_functiondef('private.series_changed()'::regprocedure);
   anchor text := 'and not exists (select 1 from rsvps r where r.event_id = e.id);';
