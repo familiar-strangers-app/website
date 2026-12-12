@@ -450,11 +450,14 @@ end $$;
 
 create or replace function public.signup_thanks_due(lim integer default 20) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare r record; out jsonb := '[]'::jsonb;
+declare r record; out jsonb := '[]'::jsonb; wait interval;
 begin
+  -- the delay from join_form_flood_brake (ticket 13): a sign-up is due once it is thanks_delay old
+  select s.thanks_delay into wait from private.join_form_settings s where s.id;
+  wait := coalesce(wait, interval '5 minutes');
   for r in
     select s.id, s.email, s.first_name from public.signups s
-    where s.thanks_sent_at is null and s.created_at > now() - interval '2 days'
+    where s.thanks_sent_at is null and s.created_at > now() - interval '2 days' and s.created_at <= now() - wait
     order by s.created_at limit least(greatest(coalesce(lim, 20), 1), 50)
     for update of s skip locked
   loop

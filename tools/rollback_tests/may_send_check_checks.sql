@@ -215,6 +215,8 @@
     from jsonb_array_elements(public.confirm_emails_due(100)) r where r ->> 'email' like 'zzms.%';
     if emails = array['zzms.eve@example.test'] then ok := ok + 1;
     else problems := problems || ('confirm emails: ' || array_to_string(emails, ', ')); end if;
+    -- the thank-you waits thanks_delay (join_form_flood_brake): these sign-ups are made 10 minutes old
+    update public.signups set created_at = now() - interval '10 minutes' where email like 'zzms.%@example.test';
     select coalesce(array_agg(r ->> 'email' order by r ->> 'email'), '{}') into emails
     from jsonb_array_elements(public.signup_thanks_due(50)) r where r ->> 'email' like 'zzms.%';
     if 'zzms.eve@example.test' = any(emails) and not ('zzms.cal@example.test' = any(emails)) then ok := ok + 1;

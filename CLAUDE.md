@@ -32,7 +32,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - Search is opt-in (`profiles.searchable`).
    - Network views show only your own relationships, or a business's to its admins.
    - Maps are city level only.
-   - Any new kind of message, by email or in the app, is registered in `private.message_kinds` and asks the one check, `private.send_verdict` (or `private.may_send`), before it's made or sent. Nothing reads consent, blocks or stops on its own (`20261212900034_may_send_check.sql`).
+   - Any new kind of message, by email or in the app, is registered in `private.message_kinds` and asks the one check, `private.send_verdict` (or `private.may_send`), before it's made or sent. Nothing reads consent, blocks or stops on its own (`20261213000034_may_send_check.sql`).
    - Never put the Supabase secret key or the Resend key in the repo or in chat.
 5. **Words:**
    - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
