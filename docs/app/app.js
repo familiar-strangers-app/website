@@ -2066,20 +2066,28 @@ async function eventsCalendarView(monthArg) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const base = /^\d{4}-\d{2}$/.test(monthArg || '') ? new Date(+monthArg.slice(0, 4), +monthArg.slice(5) - 1, 1) : new Date(new Date().getFullYear(), new Date().getMonth(), 1);
   const next = new Date(base.getFullYear(), base.getMonth() + 1, 1);
-  const [{ data: evs, error }, { data: mine }] = await Promise.all([
-    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled').gte('starts_at', base.toISOString()).lt('starts_at', next.toISOString()).order('starts_at'),
-    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
+  const [{ data: evs, error }, { data: mine }, { data: myOrgs }, { data: myTeams }] = await Promise.all([
+    sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled,host_id,business_id').gte('starts_at', base.toISOString()).lt('starts_at', next.toISOString()).order('starts_at'),
+    sb.from('rsvps').select('event_id,status').eq('profile_id', me.id),
+    sb.from('event_organizers').select('event_id').eq('profile_id', me.id),
+    sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   if (error) return fail(error);
   const going = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
-  const list = (evs || []).filter(e => !e.cancelled);
+  const said = new Set((mine || []).filter(r => ['going', 'maybe'].includes(r.status)).map(r => r.event_id));
+  const orgOf = new Set((myOrgs || []).map(o => o.event_id));
+  const adminBiz = new Set((myTeams || []).filter(x => x.role === 'admin').map(x => x.business_id));
+  // a cancelled event stays, marked, for the people who RSVPed or run it (its host may have deleted their account)
+  const list = (evs || []).filter(e => !e.cancelled || said.has(e.id) || e.host_id === me.id || orgOf.has(e.id) || adminBiz.has(e.business_id));
+  const label = e => e.cancelled ? titleOf(e) + ' · ' + t('series.cancelled') : titleOf(e);
   const byDay = {};
-  for (const e of list) (byDay[ymd(e.starts_at)] = byDay[ymd(e.starts_at)] || []).push(h('a', { href: '#/event/' + e.id, class: 'cal-ev' + (going.has(e.id) ? ' mine' : ''), title: titleOf(e), text: titleOf(e) }));
+  for (const e of list) (byDay[ymd(e.starts_at)] = byDay[ymd(e.starts_at)] || []).push(h('a', { href: '#/event/' + e.id, class: 'cal-ev' + (going.has(e.id) ? ' mine' : '') + (e.cancelled ? ' cancelled' : ''), title: label(e), text: label(e) }));
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/events/calendar/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' }, pageHead('events.heading'),
     viewSwitch('events', 'calendar', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
     monthGrid(base.getFullYear(), base.getMonth(), byDay, go),
     list.length ? h('ol', { class: 'plain daylist' }, list.map(e => h('li', { class: going.has(e.id) ? 'mine' : '' },
       h('span', { class: 'when', text: formatDate(e.starts_at, e.timezone) }), ' ', h('a', { href: '#/event/' + e.id }, h('strong', { text: titleOf(e) })),
+      e.cancelled ? [' ', h('span', { class: 'pill', i18n: 'series.cancelled' })] : null,
       h('div', { class: 'hint', text: [e.venue, e.city].filter(Boolean).join(' · ') })))) : h('p', { class: 'hint', i18n: 'cal.nothing_this_month' })));
 }
 
@@ -3193,7 +3201,9 @@ async function eventsByView(handle) {
     sb.from('rsvps').select('event_id,status').eq('profile_id', me.id)]);
   if (e2) return fail(e2);
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
-  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= from));
+  // a cancelled event shows, marked, only to someone who RSVPed to it
+  const said = e => ['going', 'maybe'].includes(going[e.id]);
+  const coming = collapseSeries((evs || []).filter(e => e.starts_at >= from && (!e.cancelled || said(e))), e => e.cancelled && said(e));
   const past = (evs || []).filter(e => e.starts_at < from && !e.cancelled).reverse();
   const row = ev => h('a', { class: 'event withdate', href: '#/event/' + ev.id }, dateBlock(ev.starts_at, ev.timezone),
     h('span', { class: 'evbody' }, h('strong', { text: titleOf(ev) }),

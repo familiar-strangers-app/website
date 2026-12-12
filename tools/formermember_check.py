@@ -92,6 +92,11 @@ with sync_playwright() as p:
     check('a cancelled event I RSVPed to stays in my events, marked cancelled', card.count() == 1 and 'Cancelled' in card.first.inner_text(),
           pg.locator('main').inner_text()[:400])
     check('a cancelled event I didn\'t RSVP to isn\'t listed', pg.locator('a.event', has_text='Basement session').count() == 0)
+    pg.goto(BASE + '/app/#/events/calendar/2027-06'); pg.wait_for_timeout(1500)
+    day = pg.locator('ol.daylist li', has_text='Rooftop session')
+    check('on my month calendar too, marked cancelled', day.count() == 1 and 'Cancelled' in day.first.inner_text()
+          and pg.locator('a.cal-ev.cancelled').count() == 1, pg.locator('main').inner_text()[:400])
+    check('the calendar doesn\'t show a cancelled event I didn\'t RSVP to', 'Basement session' not in pg.locator('main').inner_text())
     pg.goto(BASE + '/app/#/event/' + mine['id']); pg.wait_for_timeout(1500)
     txt = pg.locator('main').inner_text()
     check('its page says it\'s cancelled, with its title, and takes no RSVP', 'This event has been cancelled.' in txt and 'Rooftop session' in txt
