@@ -15,7 +15,7 @@
 -- foreign key (it used to cascade, taking every other person's history with it), and nothing may delete a profiles
 -- row at all, so no ON DELETE rule on any foreign key to profiles runs any more.
 --
--- Which rows go: private.former_member_rules lists every foreign key to profiles (131 on 12 Dec 2026) and says, for
+-- Which rows go: private.former_member_rules lists every foreign key to profiles (131 on 12 Dec 2026, 132 with ticket 14's event_organizers.added_by) and says, for
 -- each, whether the rows a former member's id sits in are the member's own (delete: their notes, contacts, follows,
 -- settings, logs, usage), their own but pointed at by someone else's record (special: kept, emptied of anything
 -- personal, so no ON DELETE SET NULL or CASCADE ever blanks another person's row), or tie other people to them
@@ -205,6 +205,7 @@ insert into private.former_member_rules (tbl, col, action, why) values
   ('public.group_members', 'added_by', 'keep', 'who added whom'),
   ('public.event_invites', 'profile_id', 'keep', 'who invited whom'),
   ('public.event_invites', 'invited_by', 'keep', 'who invited whom'),
+  ('public.event_organizers', 'added_by', 'keep', 'who made whom an organizer (ticket 14); their own place goes with the delete rule on profile_id'),
   ('public.guest_invites', 'invited_by', 'keep', 'who invited whom'),
   ('public.email_blocks', 'cleared_by', 'keep', 'who did what, for the record'),
   ('public.member_roles', 'granted_by', 'keep', 'who did what, for the record'),

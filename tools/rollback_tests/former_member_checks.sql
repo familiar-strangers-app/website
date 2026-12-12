@@ -16,7 +16,7 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -138,6 +138,7 @@
   begin insert into public.business_follows (business_id, profile_id) values (biz_y, x);
   exception when others then problems := problems || ('setup business_follows: ' || sqlerrm); end;
   begin insert into public.event_organizers (event_id, profile_id) values (ev_y, x);
+    insert into public.event_organizers (event_id, profile_id, added_by) values (ev_y, z, x);   -- Xan made Zed an organizer (ticket 14)
   exception when others then problems := problems || ('setup event_organizers: ' || sqlerrm); end;
   begin
     insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on)
@@ -541,6 +542,21 @@
       then ok := ok + 1; else problems := problems || ('a member with aka Rue: her forwarded mail changed wrongly: ' || coalesce((select format('subject=%L forward=%s parsed=%s', subject, forward, parsed) from public.wire_inbound where id = wid_t), 'row gone'));
       end if;
     exception when others then problems := problems || ('deleting a member with aka Rue failed: ' || sqlerrm); end;
+
+    -- 3i. events (ticket 14): he keeps no rights (no organizer place, no team place) and can't be handed an event; the
+    --     organizer he added stays, still saying he added them
+    insert into public.events (host_id, business_id, title, starts_at, visibility)
+    values (y, biz_y, 'Zzfm Yan business night', now() + interval '5 days', 'members') returning id into ev_b;
+    perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
+    begin
+      pred := (select public.event_hand_on(ev_b, x) ->> 'status');
+    exception when others then pred := 'error: ' || sqlerrm; end;
+    reset role; perform set_config('request.jwt.claims', '{}', true);
+    if pred = 'not_admin' and (select host_id from public.events where id = ev_b) = y
+       and not exists (select 1 from public.event_organizers where profile_id = x)
+       and not exists (select 1 from public.business_members where profile_id = x)
+       and exists (select 1 from public.event_organizers where event_id = ev_y and profile_id = z and added_by = x)
+    then ok := ok + 1; else problems := problems || ('events: the former member kept a right or was handed an event, or his record as adder went: ' || coalesce(pred, 'null')); end if;
 
     -- 4. nothing personal of Xan's is left in any row that still points at him: every foreign key to profiles,
     --    walked from the catalogue, each row read whole (every text, json and array column), plus the search index (his
