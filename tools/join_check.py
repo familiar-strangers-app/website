@@ -86,6 +86,22 @@ with sync_playwright() as p:
     check('already on the list', pg.locator('#thanks-title').inner_text().startswith('You’re already on the list'))
     ctx.close()
 
+    # 4b. Too many sign-ups this minute (the database's brake, join_form_flood_brake): a plain "try again", never thanks.
+    # PostgREST answers PT429 as HTTP 429; an older one would say 400 with the same code, so both are covered.
+    BUSY = 'Lots of people are joining right now. Please try again in a minute.'
+    for st in (429, 400):
+        ctx, pg, sent, errs = run('', 'busy@example.com', status=st, body=json.dumps({'code': 'PT429', 'message': 'signups_busy', 'details': None, 'hint': None}))
+        check(f'busy ({st}): sent once', len(sent) == 1, sent)
+        check(f'busy ({st}): the plain message', pg.locator('#error').is_visible() and pg.locator('#error').inner_text() == BUSY, pg.locator('#error').inner_text())
+        check(f'busy ({st}): no thank-you, the form stays filled in', pg.locator('#thanks').is_hidden() and pg.locator('#panel').is_visible()
+              and pg.locator('[name=email]').input_value() == 'busy@example.com')
+        check(f'busy ({st}): the button works again', pg.locator('#submit').is_enabled() and pg.locator('#submit').inner_text().startswith('Join the list'))
+        check(f'busy ({st}): no page errors', not errs, errs); ctx.close()
+    # any other failure keeps its own message
+    ctx, pg, sent, errs = run('', 'other@example.com', status=500, body=json.dumps({'message': 'boom'}))
+    check('other failure: the general message', pg.locator('#error').inner_text() == 'Something went wrong sending the form. Please try again in a minute.')
+    ctx.close()
+
     # 5. Missing a required field
     ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
