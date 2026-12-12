@@ -10,7 +10,8 @@ import { createClient } from 'npm:@supabase/supabase-js@2';
 //     rows gone, the sign-up emptied, the profile emptied). If it fails, the account, its rows and its pictures are
 //     exactly as they were. Nothing is called before it (prepare_account_delete now runs inside it).
 //  2. Only then the member's pictures (media/u/<id>/...): two tries; if they can't be removed the account is still
-//     gone, and that is recorded, not thrown.
+//     gone, and that is recorded, not thrown. The daily run also sweeps the folders of the last week's former members
+//     and of any whose pictures were left, so a run that stopped between the two steps leaves nothing for good.
 // Every failure is recorded with account_delete_failed (private.account_delete_failures); link_health(), and so the
 // live check, reports how many are open. In the daily run one member's failure never stops the others.
 const cors = {
@@ -53,7 +54,13 @@ Deno.serve(async (req) => {
       await record(uid, via, 'database', error.message);
       throw error;
     }
-    // 2. the account is gone from here on. Two tries at the pictures; a failure must not look like a failed delete.
+    // 2. the account is gone from here on. A failure must not look like a failed delete.
+    return await pictures(uid, via);
+  }
+
+  // A former member's pictures (media/u/<id>/...), two tries. Removed: any recorded pictures failure for them is
+  // cleared. Not removed: recorded, and the daily sweep tries again.
+  async function pictures(uid: string, via: 'now' | 'daily') {
     for (let attempt = 1; ; attempt++) {
       try {
         const paths = await files(`u/${uid}`);
@@ -61,6 +68,8 @@ Deno.serve(async (req) => {
           const { error } = await admin.storage.from('media').remove(paths.slice(i, i + 100));
           if (error) throw error;
         }
+        const { error } = await admin.rpc('account_delete_pictures_done', { p_uid: uid });
+        if (error) console.error(`account-delete: could not clear the pictures failure for ${uid}: ${error.message}`);
         return { pictures: paths.length, pictures_left: false };
       } catch (e) {
         if (attempt < 2) continue;
@@ -83,6 +92,14 @@ Deno.serve(async (req) => {
       for (const uid of (due || []) as string[]) {
         try { const r = await remove(uid, 'daily'); deleted++; if (r.pictures_left) picturesLeft.push(uid); }
         catch (e) { failed.push(`${uid}: ${(e as Error).message}`); }
+      }
+      // the sweep: former members of the last week, and any whose pictures were left, in case a run stopped between
+      // the two steps (the database step done, the pictures not)
+      const { data: sweep, error: sweepError } = await admin.rpc('accounts_pictures_to_sweep');
+      if (sweepError) console.error(`account-delete: no sweep: ${sweepError.message}`);
+      for (const uid of (sweep || []) as string[]) {
+        const r = await pictures(uid, 'daily');
+        if (r.pictures_left && !picturesLeft.includes(uid)) picturesLeft.push(uid);
       }
       return json({ due: (due || []).length, deleted, failed, pictures_left: picturesLeft });
     }

@@ -3,7 +3,8 @@
 # come back) never shows as a former member. Seen on an event page: the host deleted their account, and of three
 # guests who went, one deleted and one is hidden. Then where a former member turns up elsewhere: a business's inbox (an
 # item from them, a mention of them in someone's post, who marked it done), Notes for you (a note they set off), a
-# board post that mentioned them (@[~]), and the admin lists (by their gone_ handle).
+# board post that mentioned them (@[~]), and the admin lists (by their gone_ handle). Ticket 28: their upcoming events
+# are cancelled, and stay in the events of the people who RSVPed.
 # Usage: python3 tools/formermember_check.py [390|1280]   (needs the local server from check.sh on FS_TEST_PORT)
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -71,6 +72,33 @@ with sync_playwright() as p:
           and got[5] == 'email@~x and @~~', got[3:6])
     check('a gone_ handle is a former member; a handle that only starts like one is not', got[6:9] == [True, False, True], got[6:9])
     pg.screenshot(path=f'/tmp/k/formermember_{size}.png', full_page=True)
+    c.close()
+
+    # ticket 28: the host deleted their account, so their upcoming events are cancelled. One I RSVPed to stays in my
+    # events, marked cancelled, and its page says so; one I didn't RSVP to isn't listed at all.
+    m3 = copy.deepcopy(mock)
+    mine = dict(ev, id='00000000-0000-4000-8000-0000000000e8', title='Rooftop session', starts_at='2027-06-01T08:00:00Z', cancelled=True, series_id=None)
+    other = dict(ev, id='00000000-0000-4000-8000-0000000000e9', title='Basement session', starts_at='2027-06-02T08:00:00Z', cancelled=True, series_id=None)
+    m3['tables']['events'] = [ev, mine, other]
+    m3['tables']['rsvps'] = m3['tables']['rsvps'] + [{'event_id': mine['id'], 'profile_id': 'u1', 'status': 'going', 'visibility': 'public'}]
+    c = b.new_context(viewport={'width': size, 'height': 900})
+    c.add_init_script('window.__MOCK=' + json.dumps(m3) + ';')
+    c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.accept())
+    pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(1500)
+    card = pg.locator('a.event', has_text='Rooftop session')
+    check('a cancelled event I RSVPed to stays in my events, marked cancelled', card.count() == 1 and 'Cancelled' in card.first.inner_text(),
+          pg.locator('main').inner_text()[:400])
+    check('a cancelled event I didn\'t RSVP to isn\'t listed', pg.locator('a.event', has_text='Basement session').count() == 0)
+    pg.goto(BASE + '/app/#/event/' + mine['id']); pg.wait_for_timeout(1500)
+    txt = pg.locator('main').inner_text()
+    check('its page says it\'s cancelled, with its title, and takes no RSVP', 'This event has been cancelled.' in txt and 'Rooftop session' in txt
+          and pg.locator('.rsvp-seg').count() == 0, txt[:400])
+    org = pg.locator('p.hint', has_text='Organizers').first.inner_text() if pg.locator('p.hint', has_text='Organizers').count() else ''
+    check('its host shows as a former member', 'a former member' in org, org)
+    pg.screenshot(path=f'/tmp/k/formermember_cancelled_{size}.png', full_page=True)
     c.close()
 
     # a business's inbox: an item from a former member, and one mentioning them in someone's post, marked done by them

@@ -1929,8 +1929,9 @@ async function searchView(raw, kindArg, fArg) {
 }
 
 // ---------- recurring events ----------
-const collapseSeries = list => { const seen = new Set(); return list.filter(e => {
-  if (!e.series_id) return true; if (e.cancelled || seen.has(e.series_id)) return false; seen.add(e.series_id); return true; }); };
+// keep(e): a night to list on its own even when cancelled (one you RSVPed to)
+const collapseSeries = (list, keep) => { const seen = new Set(); return list.filter(e => {
+  if (!e.series_id || (keep && keep(e))) return true; if (e.cancelled || seen.has(e.series_id)) return false; seen.add(e.series_id); return true; }); };
 function seriesLine(s, ev) {
   const tz = (ev && ev.timezone) || s.timezone;
   const at = ev ? new Date(ev.starts_at) : null;
@@ -3240,7 +3241,9 @@ async function eventsView() {
   const byStart = (a, b) => new Date(a.starts_at) - new Date(b.starts_at);
   const uniq = list => [...new Map(list.map(e => [e.id, e])).values()].sort(byStart);
   const myEvents = collapseSeries(uniq([...(hosted || []), ...(organized || []), ...(bizEvents || [])]));
-  const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)));
+  // a cancelled event you RSVPed to stays in your list, marked cancelled (its host may have deleted their account)
+  const rsvped = e => e.cancelled && ['going', 'maybe'].includes(going[e.id]);
+  const myGoing = collapseSeries(uniq(goingEvents || []).filter(e => !canManage(e)), rsvped);
   const bizName = {};
   const loadBizNames = async evs => {
     const ids = [...new Set(evs.map(e => e.business_id).filter(id => id && !(id in bizName)))];
@@ -3279,7 +3282,7 @@ async function eventsView() {
 
   // Coming up: 30 at a time. A weekly series shows once, even across pages.
   const seriesSeen = new Set();
-  const firstOfSeries = list => list.filter(e => { if (!e.series_id) return true; if (e.cancelled || seriesSeen.has(e.series_id)) return false; seriesSeen.add(e.series_id); return true; });
+  const firstOfSeries = list => list.filter(e => { if (e.cancelled) return false; if (!e.series_id) return true; if (seriesSeen.has(e.series_id)) return false; seriesSeen.add(e.series_id); return true; });
   const list = h('div', { class: 'events' });
   let upOff = 0;
   const moreUp = h('button', { type: 'button', class: 'btn small ghost more', i18n: 'common.show_more', hidden: true, onclick: async () => {
@@ -3317,7 +3320,7 @@ async function eventsView() {
   const invites = await invitesBlock();
   // One Coming up list: yours (tagged Hosting) and the ones you're going to sit in it by date (design review, 5 Dec)
   const pinnedIds = new Set();
-  const yours = collapseSeries(uniq([...myEvents, ...myGoing]));
+  const yours = collapseSeries(uniq([...myEvents, ...myGoing]), rsvped);
   yours.forEach(e => pinnedIds.add(e.id));
   const ownList = h('div', { class: 'events' }, yours.map(evCard));
   [...list.children].forEach(c => { const id = (c.getAttribute('href') || '').split('/').pop(); if (pinnedIds.has(id)) c.remove(); });
@@ -3673,12 +3676,12 @@ async function eventView(id, mode) {
     h('h1', { text: titleOf(ev) }),
     h('p', { class: 'when strong', text: shortDate }),
     biz ? h('p', {}, ...(() => { const [a, b] = t('events.hosted_by', { name: '\u0000' }).split('\u0000'); return [a, h('a', { href: '#/b/' + biz.handle, text: biz.name }), b]; })()) : null,
-    ev.cancelled ? h('p', { class: 'banner', i18n: 'series.cancelled_night' }) : null,
+    ev.cancelled ? h('p', { class: 'banner', i18n: series ? 'series.cancelled_night' : 'evpage.cancelled' }) : null,
     ev.venue || ev.address ? h('p', {}, ev.venue ? (venueBiz ? h('a', { href: '#/b/' + venueBiz.handle }, h('strong', { text: ev.venue })) : h('strong', { text: ev.venue })) : null, ev.venue && ev.address ? h('br') : null,
       ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     h('div', { class: 'btns' },
       h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
-      isPast ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
+      isPast || ev.cancelled ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
     lookEl,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
     linksList(ev.links),
