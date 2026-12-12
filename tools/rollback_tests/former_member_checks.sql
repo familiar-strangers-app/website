@@ -275,7 +275,7 @@
               null);
     -- mail from Xan's own sender that Yan forwarded, with Yan's note: his sender fields go, Yan's words stay (3g)
     insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward)
-      values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zqxsender@example.test', 'Zqx Sender', snd_x, y,
+      values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.yan@example.test', 'Yan', snd_x, y,
               '{"from_address": "zqxsender@example.test", "from_name": "Zqx Sender", "note": "Yan''s own words"}');
     -- and mail Yan forwarded, whose note and parsed copy name Xan: Yan's, so it stays exactly as it was (2b)
     insert into public.wire_inbound (resend_id, from_address, from_name, forwarded_by, forward, parsed)
@@ -320,14 +320,18 @@
   --     address and name and forward (the note) may change; checked in 3g. The rule kept is make_former_member's. Anyone else's mail,
   --     even one that names him, stays exactly as it was.
   create temp table fm_scope (tbl text, pred text, mask text[], rowmask text);
-  create temp table fm_rows (id uuid, own boolean);   -- own: he forwarded it himself, so his note may go
-  insert into fm_rows select wi.id, wi.forwarded_by is not distinct from x from public.wire_inbound wi
+  -- own: forwarded by him or from an address of his, so the note is his and goes; a row his only through his sender
+  -- was forwarded by someone else, whose note stays (the same rule as make_former_member's)
+  create temp table fm_addrs as select lower(au.email) a from auth.users au where au.id = x
+    union select lower(wq.email) from public.work_emails wq where wq.profile_id = x
+    union select lower(pq.work_email) from public.profile_private pq where pq.id = x and pq.work_email like '%@%'
+    union select lower(ws.address) from public.wire_senders ws where ws.profile_id = x;
+  create temp table fm_rows (id uuid, own boolean);
+  insert into fm_rows select wi.id, wi.forwarded_by is not distinct from x or lower(wi.from_address) in (select fa.a from fm_addrs fa)
+  from public.wire_inbound wi
   where wi.forwarded_by = x
      or wi.sender_id in (select ws.id from public.wire_senders ws where ws.profile_id = x)
-     or lower(wi.from_address) in (select lower(au.email) from auth.users au where au.id = x
-                                   union select lower(wq.email) from public.work_emails wq where wq.profile_id = x
-                                   union select lower(pq.work_email) from public.profile_private pq where pq.id = x
-                                   union select lower(ws.address) from public.wire_senders ws where ws.profile_id = x);
+     or lower(wi.from_address) in (select fa.a from fm_addrs fa);
   -- the email's own text on his rows, to compare byte for byte after (3g)
   create temp table fm_mail as select wi.id, wi.subject, wi.parsed::text parsed_text, wi.forward from public.wire_inbound wi where wi.id in (select fr3.id from fm_rows fr3);
   create temp table fm_before (tbl text, h text);
@@ -512,17 +516,20 @@
 
     -- 3g. on mail that is his, the structured fields that name him go: the address and name it came from are empty (on
     --     mail from his own sender, that sender's emptied former-…@former.invalid address, which is no one's), and
-    --     on mail he forwarded himself, forward has no note but keeps its other keys. On mail someone else forwarded from
-    --     his address or sender, the note is that person's words and stays (Tim, 12 Dec: structured fields that are his
+    --     on mail forwarded by him or from an address of his (forwarded_by is set only for an address the parser knew),
+    --     forward has no note but keeps its other keys. On mail someone else forwarded from his sender, the note is
+    --     that person's words and stays (Tim, 12 Dec: structured fields that are his
     --     go, text others wrote is not edited). The email's own text, subject and parsed copy, is byte for byte what it
     --     was, even where it names him. The venue's own address stays.
     if not exists (select 1 from public.wire_inbound where id in (select fr4.id from fm_rows fr4)
                      and ((from_address is not null and from_address is distinct from (select s.address from public.wire_senders s
                             where s.id = sender_id and s.profile_id = x and s.address like 'former-%@former.invalid'))
-                          or from_name is not null or (forwarded_by = x and forward ? 'note')))
+                          or from_name is not null or (id in (select fr5.id from fm_rows fr5 where fr5.own) and forward ? 'note')))
        and not exists (select 1 from fm_mail m join public.wire_inbound wi on wi.id = m.id
                        where wi.subject is distinct from m.subject or wi.parsed::text is distinct from m.parsed_text
-                          or wi.forward is distinct from case when wi.forwarded_by = x then m.forward - 'note' else m.forward end)
+                          or wi.forward is distinct from case when m.id in (select fr6.id from fm_rows fr6 where fr6.own) then m.forward - 'note' else m.forward end)
+       and exists (select 1 from fm_mail m join fm_rows fr7 on fr7.id = m.id join public.wire_inbound wi on wi.id = m.id
+                   where fr7.own and m.forward ->> 'note' = 'From Zqxfirst at work' and not wi.forward ? 'note')
        and (select count(*) from fm_mail m join public.wire_inbound wi on wi.id = m.id) = (select count(*) from fm_rows)
        and (select count(*) from fm_mail where subject ~ 'Zqxfirst' or parsed_text ~ 'Zqxfirst') >= 1
        and exists (select 1 from public.wire_inbound where sender_id = snd_x and forwarded_by = y and forward ->> 'note' = 'Yan''s own words')

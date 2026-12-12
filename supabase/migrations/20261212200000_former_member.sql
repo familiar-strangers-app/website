@@ -309,9 +309,10 @@ begin
   -- sender), or from their own sender whoever forwarded it. Structured fields that name the forwarder go (the address
   -- and name it came from, their note above it); the stored email's own text (subject, parsed copy) is left as it is
   -- (Tim, 12 Dec: deleting removes their current information, it doesn't scrub every trace from history). The venue's
-  -- own address, in forward and on its sender row, stays. The note goes only where they forwarded the mail
-  -- themselves: on a row someone else forwarded from their address or sender, the note is that person's words, and
-  -- text others wrote is not edited. Only column updates and a key removal, and never allowed to stop a deletion.
+  -- own address, in forward and on its sender row, stays. The note goes where they wrote it: mail forwarded by them,
+  -- or sent from an address of theirs (the parser sets forwarded_by only for an address it knew at the time). On a row
+  -- that is theirs only through their sender, someone else forwarded it and the note is that person's words: text
+  -- others wrote is not edited. The note is decided in the same update, from the row's old from_address. Only column updates and a key removal, and never allowed to stop a deletion.
   begin
     select array_agg(distinct lower(e)) into v_addrs from (
       select u.email e from auth.users u where u.id = p_uid
@@ -319,7 +320,8 @@ begin
       union all select pp.work_email from public.profile_private pp where pp.id = p_uid
       union all select ws.address from public.wire_senders ws where ws.profile_id = p_uid) q where e like '%@%';
     update public.wire_inbound set from_address = null, from_name = null,
-      forward = case when forwarded_by = p_uid then forward - 'note' else forward end
+      forward = case when forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'))
+                     then forward - 'note' else forward end
     where forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'))
        or sender_id in (select ws.id from public.wire_senders ws where ws.profile_id = p_uid);
   exception when others then
