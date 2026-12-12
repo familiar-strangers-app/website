@@ -2355,6 +2355,7 @@
   "ct.kind_connected": "Connected",
   "ct.kind_on_app": "On the app",
   "ct.kind_not_on_app": "Not on the app",
+  "ct.kind_no_longer": "No longer on the app",
   "ct.col_name": "Name",
   "ct.col_kind": "On the app",
   "ct.col_role": "Role",

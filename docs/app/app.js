@@ -1004,12 +1004,45 @@ async function conversationsBlock(self) {
   return box;
 }
 
+// ---------- a contact who deleted their account (ticket 29) ----------
+// Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
+// they knew them by, marked "No longer on the app", how they met, their tags, where they met and their notes. Nothing
+// from the deleted profile, and nothing that sends anything (no connect, introduce, invite or card). Answers false when
+// id isn't a former member, so the page says "not found" as before.
+async function keptContactView(id) {
+  const fm = await sb.rpc('former_members', { p_ids: [id] });
+  if (fm.error || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
+  const [{ data: kept }, { data: notes }, { data: tags }, { data: mets }] = await Promise.all([
+    sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id),
+    sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id),
+    sb.from('contact_tags').select('tag').eq('owner', me.id).eq('contact', id),
+    sb.from('met_at').select('event_id,log_event_id').eq('owner', me.id).eq('member_id', id)]);
+  const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
+  const [{ data: evs }, { data: logs }] = await Promise.all([
+    evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
+    logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
+  const name = ((kept || [])[0] || {}).name || t('net.former_member');
+  const howMet = ((notes || [])[0] || {}).how_met;
+  const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
+  const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  page(backLink('#/contacts', t('contacts.heading')),
+    h('section', { class: 'card pinned keptcontact' },
+      h('div', { class: 'who' }, avatar({ name }, 'lg'), h('div', {}, h('h1', { text: name }),
+        h('p', {}, h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' })))),
+      howMet ? kv('contacts.how_met', howMet) : null,
+      (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null,
+      metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
+      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+  return true;
+}
+
 // ---------- a member's page ----------
 async function memberView(x) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
   const { data: rows } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
   const p = rows && rows[0];
+  if (!p && isUuid(x) && await keptContactView(x)) return;
   if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
@@ -2223,8 +2256,14 @@ async function businessNetworkView(handle) {
 // sort and paging happen there. Column choices are kept on the server, so they follow you between devices.
 const KINDS = ['connected', 'on_app', 'not_on_app'];
 const kindDot = k => ({ connected: 'solid', on_app: 'open', not_on_app: 'dashed' })[k] || 'open';
-const kindCell = k => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + kindDot(k), 'aria-hidden': 'true' }), h('span', { i18n: 'ct.kind_' + k }));
-const contactHref = r => r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
+// A contact who deleted their account (ticket 29) comes as kind 'not_on_app' with no_longer_on_app: their kind reads "No
+// longer on the app", and their row opens your own page for them (#/m/<id>: memberView finds no profile and shows what's
+// yours), never their profile.
+const kindCell = (k, gone) => h('span', { class: 'kind' }, h('span', { class: 'kdot ' + kindDot(k), 'aria-hidden': 'true' }), h('span', { i18n: gone ? 'ct.kind_no_longer' : 'ct.kind_' + k }));
+const noLonger = r => !!(r && r.no_longer_on_app);
+const noLongerPill = r => noLonger(r) ? h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' }) : null;
+const contactName = r => r.name || (noLonger(r) ? t('net.former_member') : '—');
+const contactHref = r => noLonger(r) ? '#/m/' + encodeURIComponent(r.id) : r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
   if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
@@ -2654,7 +2693,7 @@ async function readTwice(make) {
 }
 const inChunks = (ids, n = 100) => { const out = []; for (let i = 0; i < ids.length; i += n) out.push(ids.slice(i, i + n)); return out; };
 // Everyone in a group, as rows for the table, or null if any part couldn't be loaded
-async function groupPeople(gid) {
+async function groupPeople(gid, biz) {
   const gm = await readTwice(() => sb.from('group_members').select('profile_id,offline_id').eq('group_id', gid));
   if (gm.error || !gm.data) { console.error(gm.error); return null; }
   const pids = [...new Set(gm.data.map(x => x.profile_id).filter(Boolean))], oids = [...new Set(gm.data.map(x => x.offline_id).filter(Boolean))];
@@ -2667,10 +2706,24 @@ async function groupPeople(gid) {
   const bad = [...profs, ...conns, ...offs].find(r => r.error || !r.data);
   if (bad) { console.error(bad.error); return null; }
   const linked = new Set(conns.flatMap(r => r.data.map(c => c.requester === me.id ? c.addressee : c.requester)));
+  // Someone in the group who deleted their account (ticket 29) can't be read: they stay, by the name you (or, in a
+  // business's group, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
+  const seenIds = new Set(profs.flatMap(r => r.data.map(p => p.id)));
+  const unread = pids.filter(id => !seenIds.has(id));
+  let gone = [];
+  if (unread.length) {
+    const fm = await readTwice(() => sb.rpc('former_members', { p_ids: unread }));
+    const ids = fm.error ? [] : (fm.data || []).map(x => typeof x === 'string' ? x : x.former_members || x.id).filter(Boolean);
+    if (ids.length) {
+      const kept = await readTwice(() => sb.from('former_contacts').select('member,name,owner,business_id').in('member', ids));
+      const nameOf = id => ((kept.data || []).find(k => k.member === id && (biz ? k.business_id === biz : k.owner === me.id)) || {}).name || '';
+      gone = ids.map(id => ({ id, kind: 'not_on_app', no_longer_on_app: true, name: nameOf(id), roles: null, city: null, company: null, has_email: false }));
+    }
+  }
   return profs.flatMap(r => r.data).map(p => ({ id: p.id, kind: linked.has(p.id) ? 'connected' : 'on_app', handle: p.handle, first_name: p.first_name,
       last_name: p.last_name, name: fullName(p), roles: p.roles || null, city: p.city || null, company: p.company || null, avatar_path: p.avatar_path || null }))
     .concat(offs.flatMap(r => r.data).map(o => ({ id: o.id, kind: 'not_on_app', name: o.name || '', roles: o.roles || null, city: null,
-      company: o.company || null, has_email: !!(o.email || '').trim() })));
+      company: o.company || null, has_email: !!(o.email || '').trim() }))).concat(gone);
 }
 
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
@@ -2723,7 +2776,7 @@ async function groupPageView(gid) {
       h('p', {}, h('a', { href: '#/contacts/groups', i18n: 'group.to_groups' }))));
   }
   const g = gr.data;
-  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id),
+  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id, g.business_id || null),
     g.business_id ? readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()) : null,
     invitableEvents(g.business_id || undefined), boardsIModerate()]);
   let all = people || [];
@@ -2791,9 +2844,9 @@ async function groupPageView(gid) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
-      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
       h('span', { class: 'sub hint', text: [r.roles, r.company].filter(Boolean).join(' · ') }),
-      r.kind === 'not_on_app' ? h('span', { class: 'sub hint invitehow' + (r.has_email ? '' : ' warn'), i18n: r.has_email ? 'groups.email_only' : 'groups.no_email' }) : null));
+      r.kind === 'not_on_app' && !noLonger(r) ? h('span', { class: 'sub hint invitehow' + (r.has_email ? '' : ' warn'), i18n: r.has_email ? 'groups.email_only' : 'groups.no_email' }) : null));
   const order = { connected: 1, on_app: 2, not_on_app: 3 };
   const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
   const table = dataTable({
@@ -2801,12 +2854,12 @@ async function groupPageView(gid) {
     searchLabel: t('group.search'),
     columns: [
       { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
-      { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+      { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
       { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
       { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' }],
     sort: { key: 'name', dir: 'asc' },
     rowName: r => r.name,
-    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
     bulk,
     empty: s => s.q ? t('group.none_match') : t('groups.group_empty'),
     fetch: async s => {
@@ -2878,12 +2931,12 @@ async function contactsView(kindArg) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
     h('span', { class: 'ct-who' },
-      h('a', { href: contactHref(r) }, h('strong', { text: r.name || '—' })),
+      h('a', { href: contactHref(r) }, h('strong', { text: contactName(r) })), noLongerPill(r),
       r.request ? h('span', { class: 'pill small', i18n: r.request === 'received' ? 'ct.request_received' : 'contacts.requested' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   const columns = [
     { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
-    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind) },
+    { key: 'kind', label: t('ct.col_kind'), sort: 'kind', cell: r => kindCell(r.kind, noLonger(r)) },
     { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
     { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
     { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
@@ -2897,7 +2950,7 @@ async function contactsView(kindArg) {
   // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
   // something to invite to; if that couldn't be checked (null), they're offered and the dialog says so.
   let events, modBoards;
-  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind), run: addToGroup };
+  const groupAct = { key: 'group', label: n => t('ct.add_to_group'), primary: false, applies: r => KINDS.includes(r.kind) && !noLonger(r), run: addToGroup };
   const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
     run: (rows, picked) => inviteToEventDialog({ events, ids: rows.map(r => r.id), known: leftOut(rows, picked, 'no_email') }) };
   const boardAct = { key: 'board', label: n => t('groups.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
@@ -2928,7 +2981,7 @@ async function contactsView(kindArg) {
     },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
-    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind), h('span', { class: 'hint', text: r.city || '' })),
+    phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
     bulk,
     empty: s => s.q || Object.keys(s.filters || {}).length ? t('contacts.none_match') : t(s.status === 'all' ? 'contacts.empty' : 'ct.empty_' + s.status),
     onData: () => {
@@ -4129,6 +4182,7 @@ function bizcLinkText(l) {
   if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
     + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
+  if (l.type === 'no_longer_on_app') return t('ct.kind_no_longer');   // ticket 29: they deleted their account
   return null;
 }
 const bizcLinks = r => h('ul', { class: 'plain bizc-links' }, (r.links || []).map(l => {
@@ -4301,7 +4355,8 @@ async function businessContactsView(b, role) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'member' ? r : { name: r.name }),
     h('span', { class: 'ct-who' },
-      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: r.name || '—' }),
+      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
+      noLongerPill(r),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
       r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));

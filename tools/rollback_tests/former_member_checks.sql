@@ -16,7 +16,7 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false; yrow jsonb; yrow2 jsonb;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -251,6 +251,11 @@
     insert into public.email_blocks (email, reason, cleared_at, cleared_by) values ('zzfm.blocked@example.test', 'bounced', now(), x);
     update public.signups set brought_by = x where lower(email) = 'zzfm.yan@example.test';
   exception when others then problems := problems || ('setup the rest: ' || sqlerrm); end;
+  -- ticket 29: a name Xan kept for a contact of his who deleted before him (his own row: it goes with him)
+  if to_regclass('public.former_contacts') is not null then
+    begin execute 'insert into public.former_contacts (owner, member, name) values ($1, $2, ''Zqxkept'')' using x, z;
+    exception when others then problems := problems || ('setup former_contacts: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
@@ -398,6 +403,14 @@
     'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
   if (select bool_and(v::text <> '0') from jsonb_each(before_y) j(k, v)) then ok := ok + 1;
   else problems := problems || ('setup: some history rows were not made ' || before_y::text); end if;
+  -- Yan's contact of Xan, as his People list gives it (ticket 29 checks it after)
+  perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
+  begin
+    yrow := (select v from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'rows') v where v ->> 'id' = x::text);
+  exception when others then problems := problems || ('Yan''s contacts before: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', '{}', true);
+  if yrow ->> 'name' = 'Zqxfirst Zqxlast' and yrow ->> 'handle' = hdl and yrow ->> 'how_met' = 'At the night' then ok := ok + 1;
+  else problems := problems || ('setup: Yan''s contact of Xan before: ' || coalesce(yrow::text, 'missing')); end if;
 
   -- ---------- delete Xan, the way account-delete does ----------
   begin
@@ -442,6 +455,22 @@
       'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
     if after_y = before_y then ok := ok + 1;
     else problems := problems || ('Yan''s history changed: before ' || before_y::text || ' after ' || after_y::text); end if;
+
+    -- 2c. Yan's contact of Xan, after (ticket 29): still in his People list, by the name he knew him by, marked no
+    --     longer on the app, with Yan's own "how we met", group and "met at"; nothing from Xan's profile
+    if to_regclass('public.former_contacts') is null then skipped := skipped || 'Yan''s contact after (no ticket 29 here)'::text;
+    else
+      perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
+      begin
+        yrow2 := (select v from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'rows') v where v ->> 'id' = x::text);
+      exception when others then problems := problems || ('Yan''s contacts after: ' || sqlerrm); end;
+      reset role; perform set_config('request.jwt.claims', '{}', true);
+      if yrow2 ->> 'name' = yrow ->> 'name' and (yrow2 ->> 'no_longer_on_app')::boolean and yrow2 ->> 'how_met' = yrow ->> 'how_met'
+         and yrow2 -> 'groups' = yrow -> 'groups' and yrow2 -> 'met' = yrow -> 'met'
+         and coalesce(yrow2 ->> 'handle', yrow2 ->> 'first_name', yrow2 ->> 'last_name', yrow2 ->> 'aka', yrow2 ->> 'roles', yrow2 ->> 'city',
+                      yrow2 ->> 'avatar_path', yrow2 ->> 'business', yrow2 ->> 'email', yrow2 ->> 'phone') is null
+      then ok := ok + 1; else problems := problems || ('Yan''s contact of Xan: before ' || coalesce(yrow::text, 'missing') || ' after ' || coalesce(yrow2::text, 'missing')); end if;
+    end if;
 
     -- 3. every row that was only Xan's is gone (each "delete" rule, read from the list), and so are his team places
     --    and his typed-in contacts that no one else's record needs
@@ -586,7 +615,9 @@
              union select 'public.profiles', 'id' loop
       execute format('select string_agg((to_jsonb(t) - %L::text[])::text, '' '') from %s t where %I = $1',
                      -- by the table itself, not its printed name (regclass prints it without "public." on this search path)
-                     case when to_regclass(r.tbl) = 'public.wire_inbound'::regclass then '{subject,parsed}' else '{}' end, r.tbl, r.col) into miss using x;
+                     -- and the name someone else knew him by, which is theirs to keep (ticket 29; checked in 2c)
+                     case when to_regclass(r.tbl) = 'public.wire_inbound'::regclass then '{subject,parsed}'
+                          when to_regclass(r.tbl) = to_regclass('public.former_contacts') and r.col = 'member' then '{name}' else '{}' end, r.tbl, r.col) into miss using x;
       if miss ~* pat then leak := coalesce(leak || '; ', '') || r.tbl || '.' || r.col || ': ' || substring(miss from '(?i)(.{0,30}' || pat || '.{0,30})'); end if;
     end loop;
     if exists (select 1 from private.search_text where owner = x or (kind = 'profile' and key = x)) then leak := coalesce(leak || '; ', '') || 'search_text'; end if;

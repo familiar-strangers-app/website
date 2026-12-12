@@ -176,7 +176,14 @@ const derived = {
         _roles: roleTerms(p.roles, ...(T.work_emails || []).filter(w => w.profile_id === p.id).map(w => w.title)), _went: went(p.id) };
     }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
       business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: groupsOf(o.id), met: met(o.id),
-      _roles: roleTerms(o.roles), _went: went(o.id) })));
+      _roles: roleTerms(o.roles), _went: went(o.id) }))).concat(
+      // a contact who deleted their account (ticket 29): unreadable in profiles, listed by former_members (S.rpc), shown by
+      // the name kept in former_contacts, with only what you wrote
+      Object.values(m).filter(x => !prof[x.pid] && (Array.isArray(S.rpc.former_members) ? S.rpc.former_members : []).includes(x.pid)).map(x => {
+        const fc = (T.former_contacts || []).find(k => k.owner === uid && k.member === x.pid), note = (T.contact_notes || []).find(n => n.owner === uid && n.contact === x.pid);
+        return { kind: 'not_on_app', no_longer_on_app: true, id: x.pid, name: fc ? fc.name : '', roles: null, city: null, business: null, email: null, email_hidden: false, phone: null,
+          how_met: note ? note.how_met : null, added: x.since || null, request: null, groups: groupsOf(x.pid), met: met(x.pid), _roles: [], _went: [] };
+      }));
     const f = a.p_filters || {};
     const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const q = (a.p_q || '').toLowerCase().trim();

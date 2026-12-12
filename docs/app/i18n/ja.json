@@ -2355,6 +2355,7 @@
  "ct.kind_connected": "つながり済み",
  "ct.kind_on_app": "アプリ上",
  "ct.kind_not_on_app": "アプリ外",
+ "ct.kind_no_longer": "アプリを退会済み",
  "ct.col_name": "名前",
  "ct.col_kind": "アプリ",
  "ct.col_role": "役割",
