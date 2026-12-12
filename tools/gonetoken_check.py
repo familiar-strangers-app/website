@@ -1,6 +1,7 @@
 # A device still holding a deleted member's sign-in (ticket 27): the database's request gate refuses every call with
 # 42501 "this account was deleted" until the token runs out. The app, the card page and the event page forget the
 # sign-in on this device and carry on as a stranger: the app shows its sign-in screen, the card and event links open.
+# The admin and business screens, whose token dies after they open, land signed out too, never on "admins only".
 # Usage: python3 tools/gonetoken_check.py [390|1280]   (needs the local server from check.sh on FS_TEST_PORT)
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -27,8 +28,9 @@ with sync_playwright() as p:
              'tables': {'profiles': [{'id': 'u-gone', 'handle': 'gone_one', 'first_name': 'Gone', 'last_name': 'One'}], 'profile_private': []},
              'rpc': {'public_card': CARD, 'public_event': EVENT, 'am_i_approved': True}}
         c = b.new_context(viewport={'width': size, 'height': 900})
-        # the stored sign-in, as supabase-js keeps it
-        c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}}catch(e){}')
+        # the stored sign-in, as supabase-js keeps it; once it's forgotten, a reload has no session
+        c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}'
+                          'if(!localStorage.getItem("sb-test-auth-token"))window.__MOCK.session=null}catch(e){}')
         c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -71,6 +73,28 @@ with sync_playwright() as p:
     check('event: one refused call, then one as a stranger', len(calls) == 2, len(calls))
     check('event: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
     c.close()
+    # an admin screen and a business screen, when the token dies after the app opened: the app loaded as a member, then
+    # the screen's own call is refused by the gate with 42501. Those screens read a 42501 as "admins only", so the
+    # refusal must be caught before them (onGoneRefusal, lib.js): the stored sign-in goes and the app lands signed out
+    src = open('tools/ui_check.py').read().split('W=int')[0]
+    ns = {}; exec(src, ns); base = ns['mock']
+    for name, hsh, fn, words in [('admin screen', '#/admin/flags', 'admin_request_flags', 'Only admins can see this'),
+                                 ('business screen', '#/b/disco/network', 'business_network', "Only this business's admins")]:
+        m = json.loads(json.dumps(base)); m['rpc']['am_i_admin'] = True; m['requestFlags'] = {'rules': {}, 'members': []}
+        c = b.new_context(viewport={'width': size, 'height': 900})
+        c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}'
+                          'if(!localStorage.getItem("sb-test-auth-token"))window.__MOCK.session=null}catch(e){}'
+                          'window.__goneFor=n=>n===' + json.dumps(fn) + ';')
+        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        pg = c.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
+        pg.goto(f'{BASE}/app/{hsh}'); pg.wait_for_timeout(3000)
+        body = pg.locator('body').inner_text()
+        check(f'{name}: lands signed out (the sign-in screen)', pg.locator('input[type=email]').count() >= 1, body[:200])
+        check(f'{name}: never says admins only', words not in body and not pe, (body[:200], pe))
+        check(f'{name}: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
+        c.close()
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)

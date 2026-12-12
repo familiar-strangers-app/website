@@ -51,6 +51,7 @@ docs/app/i18n.js.
 
 ## Former members and the API gate (ticket 27, Dec 2026)
 - Deleting an account leaves a former member: the `profiles` row stays (`deleted_at` set, personal columns emptied) so other people's history can point at it. `private.make_former_member()` does it, from a trigger on `auth.users`.
+- A member who deletes and rejoins starts with fresh settings: their mutes, including stop links already carried into them, aren't carried again (owner, 12 Dec).
 - Every API request first runs `public.api_request_gate()`, named by the `pgrst.db_pre_request` setting on the `authenticator` role. It refuses only a token whose member is a former member, and lets everything else through. Every role the API switches to (anon, authenticated, service_role) must be able to run it.
 - Never drop or rename the gate while the setting names it: every API call would fail. Reset the setting first (`supabase/BY_HAND.md`). `link_health()` reports it if the setting names a missing function.
 
