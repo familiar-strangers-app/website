@@ -269,6 +269,11 @@
              ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@work.example.test', 'Zqxfirst Zqxlast', snd_v, null,
               '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue", "note": "From Zqxfirst at work"}',
               '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "zzfm.xan@work.example.test wrote: Zzfm venue night"}]}]}');
+    -- and mail Yan forwarded, whose note and parsed copy name Xan: Yan's, so it stays exactly as it was (2b)
+    insert into public.wire_inbound (resend_id, from_address, from_name, forwarded_by, forward, parsed)
+      values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.yan@example.test', 'Yan Zzmember', y,
+              '{"from_address": "zzfm-other@example.test", "from_name": "Zzfm Other", "note": "Zqxfirst Zqxlast (zzfm.xan@example.test) told me"}',
+              '{"title": "Zzfm other night", "blocks": [{"type": "p", "runs": [{"text": "Ask Zqxfirst Zqxlast"}]}]}');
   exception when others then problems := problems || ('setup forwarded mail: ' || sqlerrm); end;
   -- he asked to go 40 days ago (check 13: the daily job never picks his former member up again)
   update public.profiles set deleting_at = now() - interval '40 days' where id = x;
@@ -302,8 +307,17 @@
   --     cascade from) one of his deleted rows. Meant changes to other rows are left out here and checked on their own:
   --     his profile and cards; business events and series handed on (ticket 30); team invites to or from him that
   --     close, and their notes; the members of his own groups; mentions of him in others' posts, replies and the
-  --     business inbox; the address on mail that came in from his sender address.
-  create temp table fm_scope (tbl text, pred text, mask text[]);
+  --     business inbox. On mail he forwarded or that came from an address of his (fm_rows, listed before he goes),
+  --     only the sender address and name, his note and the parsed copy may change; checked in 3g. Anyone else's mail,
+  --     even one that names him, stays exactly as it was.
+  create temp table fm_scope (tbl text, pred text, mask text[], rowmask text);
+  create temp table fm_rows (id uuid);
+  insert into fm_rows select wi.id from public.wire_inbound wi
+  where wi.forwarded_by = x
+     or wi.sender_id in (select ws.id from public.wire_senders ws where ws.profile_id = x)
+     or lower(wi.from_address) in (select lower(au.email) from auth.users au where au.id = x
+                                   union select lower(wq.email) from public.work_emails wq where wq.profile_id = x
+                                   union select lower(pq.work_email) from public.profile_private pq where pq.id = x);
   create temp table fm_before (tbl text, h text);
   create temp table fm_after (tbl text, h text);
   for r in select distinct n2.nspname || '.' || c.relname tbl, c.oid from pg_constraint k
@@ -334,12 +348,14 @@
       when 'public.group_members' then 'group_id in (select g.id from public.groups g where g.owner = $1)'
       end);
     mask := case r.tbl when 'public.board_posts' then '{body}' when 'public.board_replies' then '{body}'
-      when 'public.business_inbox' then '{excerpt}' when 'public.wire_inbound' then '{from_address,from_name}' else '{}' end;
-    insert into fm_scope values (r.tbl, coalesce(nullif(pred, ''), 'false'), mask);
+      when 'public.business_inbox' then '{excerpt}' else '{}' end;
+    insert into fm_scope values (r.tbl, coalesce(nullif(pred, ''), 'false'), mask, case r.tbl
+      when 'public.wire_inbound' then 'case when t.id in (select fr2.id from fm_rows fr2) then ''{from_address,from_name,forward,parsed}''::text[] else ''{}''::text[] end'
+      else '''{}''::text[]' end);
   end loop;
   for r in select * from fm_scope loop
-    execute format('insert into fm_before select %L, md5((to_jsonb(t) - %L::text[])::text) from %s t where not coalesce((%s), false)',
-                   r.tbl, r.mask, r.tbl, r.pred) using x;
+    execute format('insert into fm_before select %L, md5((to_jsonb(t) - %L::text[] - (%s))::text) from %s t where not coalesce((%s), false)',
+                   r.tbl, r.mask, r.rowmask, r.tbl, r.pred) using x;
   end loop;
 
   -- Yan's history with Xan, before
@@ -375,7 +391,7 @@
   if deleted_ok then
     -- 2b, after: no row that wasn't Xan's own changed or went, besides the meant changes left out above
     for r in select * from fm_scope loop
-      execute format('insert into fm_after select %L, md5((to_jsonb(t) - %L::text[])::text) from %s t', r.tbl, r.mask, r.tbl);
+      execute format('insert into fm_after select %L, md5((to_jsonb(t) - %L::text[] - (%s))::text) from %s t', r.tbl, r.mask, r.rowmask, r.tbl);
     end loop;
     select string_agg(tbl || ' (' || c || ')', ', ' order by tbl) into miss
     from (select tbl, count(*) c from (select tbl, h from fm_before except all select tbl, h from fm_after) d group by tbl) s;
