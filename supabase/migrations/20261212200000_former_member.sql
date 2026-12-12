@@ -274,7 +274,7 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 -- ---------- 7. the one function a deletion goes through ----------
 create or replace function private.make_former_member(p_uid uuid) returns void
 language plpgsql security definer set search_path = '' as $$
-declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text; v_addrs text[]; v_terms text[]; v_fwd uuid[];
+declare r record; v_handle text; v_names text[]; v_posts uuid[]; v_replies uuid[]; v_name text; v_addrs text[];
   v_mention text := '@\[[^\]\n]{1,120}\]\(m:' || p_uid::text || '\)';
   v_marker text := '@[~](m:' || p_uid::text || ')';
 begin
@@ -304,29 +304,24 @@ begin
   -- consent history is the address's: kept, unlinked
   update public.email_consents set profile_id = null where profile_id = p_uid;
 
-  -- mail they forwarded (a venue's newsletter) came in from their own address, with their name: both go, from every
-  -- row forwarded by them or sent from an address that was theirs (sign-in, work emails). The venue's own address, in
-  -- forward and on its sender row, stays.
-  select array_agg(distinct lower(e)) into v_addrs from (
-    select u.email e from auth.users u where u.id = p_uid
-    union all select we.email from public.work_emails we where we.profile_id = p_uid
-    union all select pp.work_email from public.profile_private pp where pp.id = p_uid) q where e like '%@%';
-  select array_agg(id) into v_fwd from public.wire_inbound
-  where forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'));
-  update public.wire_inbound set from_address = null, from_name = null where id = any (coalesce(v_fwd, '{}'));
-  -- on mail they forwarded, their own words above it (forward.note: a greeting, a signature) go too, and any of their
-  -- addresses or their name left in the parsed copy (where the forward header wasn't cut cleanly) is taken out
-  select array_agg(t) into v_terms from (
-    select unnest(coalesce(v_addrs, '{}')) t
-    union select nullif(trim(p.first_name || ' ' || coalesce(p.last_name, '')), '') from public.profiles p where p.id = p_uid
-    union select nullif(trim(p.aka), '') from public.profiles p where p.id = p_uid) q where length(t) >= 3;
-  update public.wire_inbound set forward = forward - 'note' where id = any (coalesce(v_fwd, '{}')) and forward ? 'note';
-  foreach v_name in array coalesce(v_terms, '{}') loop
-    -- the term as it is written inside JSON text, as a regular expression
-    v_name := regexp_replace(substr(to_jsonb(v_name)::text, 2, length(to_jsonb(v_name)::text) - 2), '([.\\+*?\[^\]$(){}=!<>|:#/-])', '\\\1', 'g');
-    update public.wire_inbound set parsed = regexp_replace(parsed::text, v_name, '', 'gi')::jsonb
-    where id = any (coalesce(v_fwd, '{}')) and parsed is not null and parsed::text ~* v_name;
-  end loop;
+  -- mail that is theirs: forwarded by them, sent from an address that was theirs (sign-in, work emails, their own
+  -- sender), or from their own sender whoever forwarded it. Structured fields that name the forwarder go (the address
+  -- and name it came from, their note above it); the stored email's own text (subject, parsed copy) is left as it is
+  -- (Tim, 12 Dec: deleting removes their current information, it doesn't scrub every trace from history). The venue's
+  -- own address, in forward and on its sender row, stays. Only column updates and a key removal, and never allowed to
+  -- stop a deletion.
+  begin
+    select array_agg(distinct lower(e)) into v_addrs from (
+      select u.email e from auth.users u where u.id = p_uid
+      union all select we.email from public.work_emails we where we.profile_id = p_uid
+      union all select pp.work_email from public.profile_private pp where pp.id = p_uid
+      union all select ws.address from public.wire_senders ws where ws.profile_id = p_uid) q where e like '%@%';
+    update public.wire_inbound set from_address = null, from_name = null, forward = forward - 'note'
+    where forwarded_by = p_uid or lower(from_address) = any (coalesce(v_addrs, '{}'))
+       or sender_id in (select ws.id from public.wire_senders ws where ws.profile_id = p_uid);
+  exception when others then
+    raise warning 'make_former_member: forwarded mail not emptied for % (%)', p_uid, sqlerrm;
+  end;
 
   -- typed-in contacts: one that another person's record points at (an event's guest list, a business contact, someone
   -- else's group) stays with what that record needs, the name and email; the rest go

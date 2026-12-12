@@ -14,6 +14,20 @@ export async function forgetGoneSession() {
   try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
 }
+// The app's own screens (admin, business) read a 42501 as "admins only". So that a dead sign-in never shows that,
+// every database answer passes this check first: on the gate's refusal, cb runs once. Installed on the client's
+// query builder, which both from() and rpc() use; does nothing where there is no such builder (the test stub).
+export function onGoneRefusal(cb) {
+  try {
+    let o = Object.getPrototypeOf(sb.from('profiles').select('id'));
+    while (o && o !== Object.prototype && !Object.prototype.hasOwnProperty.call(o, 'then')) o = Object.getPrototypeOf(o);
+    if (!o || o === Object.prototype || o === Promise.prototype || o.__fsGone) return;
+    const orig = o.then; let fired = false; o.__fsGone = true;
+    o.then = function (ok, bad) {
+      return orig.call(this, r => { if (!fired && r && isGone(r.error)) { fired = true; cb(); } return r; }).then(ok, bad);
+    };
+  } catch (e) {}
+}
 
 // replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"
 for (const name of ['replaceChildren', 'append', 'prepend']) {

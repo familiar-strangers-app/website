@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261212130917';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212130917';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261212130917';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212130917';
@@ -5096,6 +5096,8 @@ async function render() {
 }
 
 (async function boot() {
+  // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
+  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()));
   await setLocale(pickLocale());
   let linkProblem = null;
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));

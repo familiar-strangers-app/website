@@ -3,8 +3,8 @@ const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
 const GONE = { code: '42501', message: 'this account was deleted' };
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
-  if ((window.__tableFail || {})[table]) err = { message: 'network' };
-  if (S.gone && S.session) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call   // window.__tableFail = { table: true } makes reads of that table fail
+  if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
+  if (S.gone && S.session) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = {
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
@@ -633,7 +633,8 @@ export function createClient() {
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
     rpc: (name, args) => { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
-      if (S.gone && S.session) return Promise.resolve({ data: null, error: GONE }); if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      if (S.gone && S.session) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {}); if (o) return Promise.resolve(o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE

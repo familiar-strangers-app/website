@@ -49,8 +49,14 @@ alter role authenticator reset pgrst.db_pre_request;
 notify pgrst, 'reload config';
 ```
 
-Then drop or rename it, and set the setting again to the new name if there is one. `link_health()` reports a setting
-that names a missing function.
+Then drop or rename it. If there is a new name, set the setting to it and reload again:
+
+```sql
+alter role authenticator set pgrst.db_pre_request = 'public.<new name>';
+notify pgrst, 'reload config';
+```
+
+`link_health()` reports a setting that names a missing function.
 
 ## Auth settings (Authentication)
 

@@ -16,7 +16,7 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -259,16 +259,19 @@
   exception when others then problems := problems || ('setup pending requests: ' || sqlerrm); end;
   begin
     -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address; each has
-    -- his note above it, and the parsed copy kept a header line with his name and address (a forward not cut cleanly)
+    -- his note above it, and the subject and parsed copy name him (a forward not cut cleanly): the email's own text,
+    -- which stays as it was (Tim, 12 Dec)
     insert into public.wire_senders (address, domain, display_name, brought_in_by, brought_in_via)
       values ('zzfm-venue@example.test', 'example.test', 'Zzfm Venue', x, 'forward') returning id into snd_v;
-    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward, parsed)
+    insert into public.wire_inbound (resend_id, from_address, from_name, sender_id, forwarded_by, forward, parsed, subject)
       values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@example.test', 'Zqxfirst Zqxlast', snd_v, x,
               '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue", "note": "Cheers, Zqxfirst Zqxlast"}',
-              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "To: Zqxfirst Zqxlast <ZZFM.xan@example.test>"}]}, {"type": "p", "runs": [{"text": "Zzfm venue night on Friday"}]}]}'),
+              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "To: Zqxfirst Zqxlast <ZZFM.xan@example.test>"}]}, {"type": "p", "runs": [{"text": "Zzfm venue night on Friday"}]}]}',
+              'Fwd: Zqxfirst Zqxlast says come along'),
              ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.xan@work.example.test', 'Zqxfirst Zqxlast', snd_v, null,
               '{"from_address": "zzfm-venue@example.test", "from_name": "Zzfm Venue", "note": "From Zqxfirst at work"}',
-              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "zzfm.xan@work.example.test wrote: Zzfm venue night"}]}]}');
+              '{"title": "Zzfm venue night", "blocks": [{"type": "p", "runs": [{"text": "zzfm.xan@work.example.test wrote: Zzfm venue night"}]}]}',
+              null);
     -- and mail Yan forwarded, whose note and parsed copy name Xan: Yan's, so it stays exactly as it was (2b)
     insert into public.wire_inbound (resend_id, from_address, from_name, forwarded_by, forward, parsed)
       values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.yan@example.test', 'Yan Zzmember', y,
@@ -307,8 +310,9 @@
   --     cascade from) one of his deleted rows. Meant changes to other rows are left out here and checked on their own:
   --     his profile and cards; business events and series handed on (ticket 30); team invites to or from him that
   --     close, and their notes; the members of his own groups; mentions of him in others' posts, replies and the
-  --     business inbox. On mail he forwarded or that came from an address of his (fm_rows, listed before he goes),
-  --     only the sender address and name, his note and the parsed copy may change; checked in 3g. Anyone else's mail,
+  --     business inbox. On mail that is his (fm_rows, listed before he goes, by the same rule make_former_member uses:
+  --     forwarded by him, from any address of his, or from his own sender whoever forwarded it), only the sender
+  --     address and name and forward (the note) may change; checked in 3g. The rule kept is make_former_member's. Anyone else's mail,
   --     even one that names him, stays exactly as it was.
   create temp table fm_scope (tbl text, pred text, mask text[], rowmask text);
   create temp table fm_rows (id uuid);
@@ -317,7 +321,10 @@
      or wi.sender_id in (select ws.id from public.wire_senders ws where ws.profile_id = x)
      or lower(wi.from_address) in (select lower(au.email) from auth.users au where au.id = x
                                    union select lower(wq.email) from public.work_emails wq where wq.profile_id = x
-                                   union select lower(pq.work_email) from public.profile_private pq where pq.id = x);
+                                   union select lower(pq.work_email) from public.profile_private pq where pq.id = x
+                                   union select lower(ws.address) from public.wire_senders ws where ws.profile_id = x);
+  -- the email's own text on his rows, to compare byte for byte after (3g)
+  create temp table fm_mail as select wi.id, wi.subject, wi.parsed::text parsed_text, wi.forward from public.wire_inbound wi where wi.id in (select fr3.id from fm_rows fr3);
   create temp table fm_before (tbl text, h text);
   create temp table fm_after (tbl text, h text);
   for r in select distinct n2.nspname || '.' || c.relname tbl, c.oid from pg_constraint k
@@ -350,7 +357,7 @@
     mask := case r.tbl when 'public.board_posts' then '{body}' when 'public.board_replies' then '{body}'
       when 'public.business_inbox' then '{excerpt}' else '{}' end;
     insert into fm_scope values (r.tbl, coalesce(nullif(pred, ''), 'false'), mask, case r.tbl
-      when 'public.wire_inbound' then 'case when t.id in (select fr2.id from fm_rows fr2) then ''{from_address,from_name,forward,parsed}''::text[] else ''{}''::text[] end'
+      when 'public.wire_inbound' then 'case when t.id in (select fr2.id from fm_rows fr2) then ''{from_address,from_name,forward}''::text[] else ''{}''::text[] end'
       else '''{}''::text[]' end);
   end loop;
   for r in select * from fm_scope loop
@@ -498,29 +505,55 @@
        and (select count(*) from public.connection_requests where connection_id in (cr_xw, cr_vx)) = 2
     then ok := ok + 1; else problems := problems || ('after the delete: ' || coalesce(miss, 'a connection with the former member was made')); end if;
 
-    -- 3g. mail he forwarded, or that came from any address of his, no longer shows his address or name, his note above
-    --     it is gone, and his name and addresses are out of the parsed copy, which keeps the venue's words; the venue's
-    --     own address stays. Mail from his own sender shows that sender's emptied address (former-…@former.invalid),
-    --     which is no one's, so it's the one address allowed on a row he forwarded
-    if not exists (select 1 from public.wire_inbound where lower(from_address) in ('zzfm.xan@example.test', 'zzfm.xan@work.example.test', 'zqxwork@example.test')
-                   or from_name ~* 'zqx'
-                   or (forwarded_by = x and from_address is not null
-                       and from_address is distinct from (select s.address from public.wire_senders s where s.id = sender_id and s.profile_id = x and s.address like 'former-%@former.invalid')))
-       and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test'
-              and not forward ? 'note' and parsed::text !~* '(zqx|zzfm\.xan@)' and parsed::text ~ 'Zzfm venue night') = 2
+    -- 3g. on mail that is his, the structured fields that name him go: the address and name it came from are empty (on
+    --     mail from his own sender, that sender's emptied former-…@former.invalid address, which is no one's), and
+    --     forward has no note but keeps its other keys. The email's own text, subject and parsed copy, is byte for byte
+    --     what it was, even where it names him (Tim, 12 Dec). The venue's own address stays.
+    if not exists (select 1 from public.wire_inbound where id in (select fr4.id from fm_rows fr4)
+                     and ((from_address is not null and from_address is distinct from (select s.address from public.wire_senders s
+                            where s.id = sender_id and s.profile_id = x and s.address like 'former-%@former.invalid'))
+                          or from_name is not null or forward ? 'note'))
+       and not exists (select 1 from fm_mail m join public.wire_inbound wi on wi.id = m.id
+                       where wi.subject is distinct from m.subject or wi.parsed::text is distinct from m.parsed_text
+                          or wi.forward is distinct from m.forward - 'note')
+       and (select count(*) from fm_mail m join public.wire_inbound wi on wi.id = m.id) = (select count(*) from fm_rows)
+       and (select count(*) from fm_mail where subject ~ 'Zqxfirst' or parsed_text ~ 'Zqxfirst') >= 1
+       and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test') = 2
        and exists (select 1 from public.wire_senders where id = snd_v and address = 'zzfm-venue@example.test')
-    then ok := ok + 1; else problems := problems || 'forwarded mail still shows his address or name, or the venue''s went'::text; end if;
+    then ok := ok + 1; else problems := problems || 'forwarded mail: his address, name or note left, the email''s own text changed, or the venue''s went'::text; end if;
+    -- 3h. the case that once broke a deletion: a member with aka "Rue" whose forwarded mail has a parsed copy with
+    --     booleans, a number, a blocks array and type keys. The deletion goes through; parsed and subject are unchanged.
+    typ := pg_temp.test_member('zzfm.typ', 'Type', 'Zqtlast');
+    update public.profiles set aka = 'Rue' where id = typ;
+    insert into public.wire_inbound (resend_id, from_address, from_name, forwarded_by, subject, forward, parsed)
+    values ('zzfm-' || substr(md5(random()::text), 1, 12), 'zzfm.typ@example.test', 'Type Zqtlast', typ, 'Type Zqtlast shares a venue night',
+      '{"from_address": "zzfm-venue2@example.test", "from_name": "Zzfm Venue", "subject": "Rue night", "note": "Type here, Rue"}',
+      '{"title": "Type Zqtlast presents", "ok": true, "n": 3, "blocks": [{"type": "p", "bold": false, "runs": [{"text": "Rue de Rivoli, Typewriter night. Contact ZZFM.typ@example.test or Type  Zqtlast."}]}, {"type": "heading", "runs": [{"text": "Locks and Rue"}]}], "look": {"type": "dark", "rue": true}}')
+    returning id into wid_t;
+    begin
+      perform public.prepare_account_delete(typ);
+      delete from auth.users where id = typ;
+      if exists (select 1 from public.profiles where id = typ and deleted_at is not null)
+         and exists (select 1 from public.wire_inbound where id = wid_t and from_address is null and from_name is null
+                       and subject = 'Type Zqtlast shares a venue night'
+                       and forward = '{"from_address": "zzfm-venue2@example.test", "from_name": "Zzfm Venue", "subject": "Rue night"}'::jsonb
+                       and parsed::text = '{"title": "Type Zqtlast presents", "ok": true, "n": 3, "blocks": [{"type": "p", "bold": false, "runs": [{"text": "Rue de Rivoli, Typewriter night. Contact ZZFM.typ@example.test or Type  Zqtlast."}]}, {"type": "heading", "runs": [{"text": "Locks and Rue"}]}], "look": {"type": "dark", "rue": true}}'::jsonb::text)
+      then ok := ok + 1; else problems := problems || ('a member with aka Rue: her forwarded mail changed wrongly: ' || coalesce((select format('subject=%L forward=%s parsed=%s', subject, forward, parsed) from public.wire_inbound where id = wid_t), 'row gone'));
+      end if;
+    exception when others then problems := problems || ('deleting a member with aka Rue failed: ' || sqlerrm); end;
 
     -- 4. nothing personal of Xan's is left in any row that still points at him: every foreign key to profiles,
     --    walked from the catalogue, each row read whole (every text, json and array column), plus the search index (his
-    --    own entries; Yan's note about him is Yan's, ticket 29)
+    --    own entries; Yan's note about him is Yan's, ticket 29). The subject and parsed copy of forwarded mail are the
+    --    email's own text, left as it was (Tim, 12 Dec; 3g)
     pat := '(zqx|' || hdl || '|zzfm\.xan@)';
     leak := null;
     for r in select k.conrelid::regclass::text tbl, a.attname col from pg_constraint k
              join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
              where k.contype = 'f' and k.confrelid = 'public.profiles'::regclass
              union select 'public.profiles', 'id' loop
-      execute format('select string_agg(to_jsonb(t)::text, '' '') from %s t where %I = $1', r.tbl, r.col) into miss using x;
+      execute format('select string_agg((to_jsonb(t) - %L::text[])::text, '' '') from %s t where %I = $1',
+                     case r.tbl when 'public.wire_inbound' then '{subject,parsed}' else '{}' end, r.tbl, r.col) into miss using x;
       if miss ~* pat then leak := coalesce(leak || '; ', '') || r.tbl || '.' || r.col || ': ' || substring(miss from '(?i)(.{0,30}' || pat || '.{0,30})'); end if;
     end loop;
     if exists (select 1 from private.search_text where owner = x or (kind = 'profile' and key = x)) then leak := coalesce(leak || '; ', '') || 'search_text'; end if;

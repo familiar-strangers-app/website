@@ -49,21 +49,26 @@ with sync_playwright() as p:
 
     # the card page: the card opens as for a stranger, with the join line
     c, pg, pe = page_for()
-    pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(1500)
+    # wait past every retry (0.8 + 1.6 + 2.4 s), so a page that only retried would have shown "couldn't load" by now
+    pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(6000)
     txt = pg.locator('main').inner_text() if pg.locator('main').count() else pg.locator('body').inner_text()
     check('card: the card shows', 'Leo Park' in txt, txt[:200])
     check('card: as to a stranger (join line)', 'Not a member yet?' in txt, txt[:300])
     check('card: no "couldn\'t load"', "couldn" not in txt.lower() and not pe, (txt[:200], pe))
+    calls = [r for r in (pg.evaluate('window.__rpcs || []') or []) if r['fn'] == 'open_card']
+    check('card: one refused call, then one as a stranger', len(calls) == 2, len(calls))
     check('card: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
     c.close()
 
     # the event page: the event shows as to a stranger
     c, pg, pe = page_for()
-    pg.goto(f'{BASE}/app/event.html?id={EID}'); pg.wait_for_timeout(1500)
+    pg.goto(f'{BASE}/app/event.html?id={EID}'); pg.wait_for_timeout(6000)
     txt = pg.locator('body').inner_text()
     check('event: the event shows', 'Northside showcase #12' in txt, txt[:200])
     check('event: no "couldn\'t load"', "couldn" not in txt.lower() and not pe, (txt[:200], pe))
     check('event: stays on the public page', 'event.html' in pg.url, pg.url)
+    calls = [r for r in (pg.evaluate('window.__rpcs || []') or []) if r['fn'] == 'public_event']
+    check('event: one refused call, then one as a stranger', len(calls) == 2, len(calls))
     check('event: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
     c.close()
     b.close()
