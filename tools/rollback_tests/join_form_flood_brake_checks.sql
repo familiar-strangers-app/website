@@ -24,6 +24,16 @@
   -- 1. A stranger can't read or change the settings.
   begin perform 1 from private.join_form_settings; problems := problems || 'anon read the settings'::text;
   exception when insufficient_privilege or undefined_table then ok := ok + 1; end;
+  -- 1b. One array insert that starts below the limit (room for 3) and crosses it (5 rows): refused whole.
+  begin
+    insert into public.signups (first_name, last_name, email, city, topics, consent, consent_text, utm)
+    select 'Rb', 'Flood', 'rb-flood+x' || g || '@example.com', 'Auckland', '{}', true, 'test', '{}' from generate_series(1, 5) g;
+    problems := problems || 'batch crossing the limit accepted'::text;
+  exception when others then
+    get stacked diagnostics st = returned_sqlstate;
+    if st = 'PT429' then ok := ok + 1; else problems := problems || ('crossing batch refusal: ' || st || ' ' || sqlerrm); end if;
+  end;
+  -- (that none of it was written is checked in 7, as the owner)
   -- 2. Below the limit: three plus-tagged sign-ups go in (different addresses, same mailbox).
   for i in 1..3 loop
     begin
@@ -74,6 +84,8 @@
   -- 7. Refused rows were never written, so they left no consent rows either.
   if not exists (select 1 from public.signups where email like 'rb-flood+b%@example.com' or email = 'rb-flood+4@example.com')
   then ok := ok + 1; else problems := problems || 'refused rows were written'::text; end if;
+  if not exists (select 1 from public.signups where email like 'rb-flood+x%@example.com') then ok := ok + 1;
+  else problems := problems || 'part of the crossing batch was written'::text; end if;
   select count(*) into n from public.signups where email like 'rb-flood+_@example.com' or email = 'rb-normal@example.com';
   if n = 4 then ok := ok + 1; else problems := problems || ('rows written: ' || n); end if;
   if (select count(*) from public.email_consents) - cons0 = 2 * n then ok := ok + 1;
