@@ -45,6 +45,8 @@ teaminvite_check.py 390
 teaminvite_check.py 1280
 newevent_check.py 390
 newevent_check.py 1280
+handon_check.py 390
+handon_check.py 1280
 bizcontacts_check.py 390
 bizcontacts_check.py 1280
 biznotes_check.py 390
