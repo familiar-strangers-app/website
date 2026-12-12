@@ -16,7 +16,7 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; v uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -42,7 +42,7 @@
   y := pg_temp.test_member('zzfm.yan', 'Yan', p_business => 'Zzfm Yan Business');
   z := pg_temp.test_member('zzfm.zed', 'Zed');
   w := pg_temp.test_member('zzfm.wil', 'Wil');
-  v := pg_temp.test_member('zzfm.vic', 'Vic');
+  vic := pg_temp.test_member('zzfm.vic', 'Vic');
   hdl := (select handle from public.profiles where id = x);
   biz_x := (select id from public.businesses where created_by = x);
   biz_y := (select id from public.businesses where created_by = y);
@@ -51,7 +51,7 @@
   we_x := (select id from public.work_emails where profile_id = x);
   cl_x := json_build_object('sub', x, 'role', 'authenticated')::text;
   cl_w := json_build_object('sub', w, 'role', 'authenticated')::text;
-  cl_v := json_build_object('sub', v, 'role', 'authenticated')::text;
+  cl_v := json_build_object('sub', vic, 'role', 'authenticated')::text;
   cl_y := json_build_object('sub', y, 'role', 'authenticated')::text;
   cl_z := json_build_object('sub', z, 'role', 'authenticated')::text;
   perform set_config('request.jwt.claims', '{}', true);   -- setup rows are written by nobody signed in
@@ -254,8 +254,8 @@
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
     insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_xw, x, w, 'app');
-    insert into public.connections (requester, addressee, status, source) values (v, x, 'pending', 'app') returning id into cr_vx;
-    insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_vx, v, x, 'app');
+    insert into public.connections (requester, addressee, status, source) values (vic, x, 'pending', 'app') returning id into cr_vx;
+    insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_vx, vic, x, 'app');
   exception when others then problems := problems || ('setup pending requests: ' || sqlerrm); end;
   begin
     -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address
@@ -475,7 +475,7 @@
     exception when others then null; end;
     reset role;
     perform set_config('request.jwt.claims', '{}', true);
-    if miss is null and not exists (select 1 from public.connections where x in (requester, addressee) and (w in (requester, addressee) or v in (requester, addressee)))
+    if miss is null and not exists (select 1 from public.connections where x in (requester, addressee) and (w in (requester, addressee) or vic in (requester, addressee)))
        and (select count(*) from public.connection_requests where connection_id in (cr_xw, cr_vx)) = 2
     then ok := ok + 1; else problems := problems || ('after the delete: ' || coalesce(miss, 'a connection with the former member was made')); end if;
 
