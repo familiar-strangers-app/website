@@ -1,0 +1,49 @@
+name: Pull request check
+# Every pull request to main runs what `sh tools/check.sh` runs: the screen tests against the stub at phone and
+# desktop sizes, critical_check.py, words_check.py, baseline_static_check.py and the rest of tools/checks.txt,
+# plus the email and wire pipeline checks. The ruleset on main requires the job below, "check", to pass before a merge.
+# It can only read the repo: no secrets, no token handed to any step, and it never reaches either Supabase project
+# (the tests use tools/stub-supabase.js; the step "No Supabase" makes sure a stray picture or call can't get out).
+# Third-party actions are pinned to a full commit SHA; the tag is in the comment beside each.
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: pr-check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      # the tests were written on Tim's Mac in Auckland; dates on screen depend on the time zone
+      TZ: Pacific/Auckland
+      FS_TEST_PORT: 8791
+      JOBS: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: No Supabase
+        run: |
+          echo "0.0.0.0 wbxeqxogzdcguwahoqnp.supabase.co qdybanmddwohqfnthvzb.supabase.co" | sudo tee -a /etc/hosts
+          for h in wbxeqxogzdcguwahoqnp.supabase.co qdybanmddwohqfnthvzb.supabase.co; do
+            getent hosts "$h" | grep -q '^0\.0\.0\.0' || { echo "$h still resolves"; exit 1; }
+          done
+      - name: Test tools (Pillow, Playwright)
+        # the screen tests drive the runner's own Chrome at /usr/bin/google-chrome (tools/chrome.py)
+        run: |
+          python -m pip install --disable-pip-version-check -q playwright==1.60.0 pillow==11.3.0
+          if [ -x /usr/bin/google-chrome ]; then /usr/bin/google-chrome --version
+          else python -m playwright install --with-deps chromium; fi
+      - name: Screen tests and checks
+        run: sh tools/check.sh
