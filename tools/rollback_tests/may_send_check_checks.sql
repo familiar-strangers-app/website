@@ -1,0 +1,222 @@
+-- Checks for the may_send_check migration (ticket 34, review fixes NP 8 and B 10): one "may we send this to them" check.
+-- People (all through pg_temp.test_member): Ana (admin of Zzms Records, the host), Bea (all emails off, with a work
+-- email), Cal (account being deleted), Dee (stopped Zzms Records), Fay (muted everything from it), Hal (emails snoozed),
+-- Eve (says yes to everything: the control), Kim (muted Ana as a person), Joy (stopped the business as a guest, then
+-- joined). Addresses not on the app: Gus (the control), Gina (complained), Gil (stopped the business by its link), Fio
+-- (a former member whose "all off" row is kept by address).
+-- Covered: Ana invites all of them as guests from her own contacts; the host's answer, list and numbers are the same
+-- for every address; only Eve's and Gus's addresses are handed to the email job; the member rules apply to a member's
+-- address (sign-in or work, any case); all off and snooze are email only, sender stops apply in the app too (a person
+-- stop now covers a personal invite); a guest's stop follows them into the account; blocks and deletion hold for the
+-- transactional kinds (wire approval and claim, confirm, thank-you) but not for sign-in links; can_email and
+-- can_email_guest answer through the check; the kinds table and the check are closed to members and strangers.
+-- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
+-- declare: ana uuid; bea uuid; cal uuid; dee uuid; eve uuid; fay uuid; hal uuid; kim uuid; joy uuid; ab uuid; ev uuid; cl text; cl_a text; j jsonb; o_ids uuid[]; ws1 uuid; ws2 uuid; n int; emails text[]; gis uuid[];
+
+  perform set_config('request.jwt.claims', '{}', true);
+  ana :=pg_temp.test_member('zzms.ana', 'Ana', p_business => 'Zzms Records');
+  select bm.business_id into ab from public.business_members bm where bm.profile_id = ana and bm.role = 'admin' limit 1;
+  -- Joy stopped the business by its link as a guest, before she joined (test_member below)
+  insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.joy@example.test', 'business', ab);
+  bea := pg_temp.test_member('zzms.bea', 'Bea', p_work_email => true);
+  cal := pg_temp.test_member('zzms.cal', 'Cal');
+  dee := pg_temp.test_member('zzms.dee', 'Dee');
+  eve := pg_temp.test_member('zzms.eve', 'Eve');
+  fay := pg_temp.test_member('zzms.fay', 'Fay');
+  hal := pg_temp.test_member('zzms.hal', 'Hal');
+  kim := pg_temp.test_member('zzms.kim', 'Kim');
+  joy := pg_temp.test_member('zzms.joy', 'Joy');
+  cl_a := json_build_object('sub', ana, 'role', 'authenticated')::text;
+
+  -- each member's own choice, made through their own Settings functions
+  perform set_config('request.jwt.claims', json_build_object('sub', bea, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_email_kind('all', false); reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', cal, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_account_deleting(true); reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', dee, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_hear_from('business', ab, 'invites', 'muted'); reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_hear_from('business', ab, 'all', 'muted'); reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', hal, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_email_snooze(now() + interval '7 days'); reset role;
+  perform set_config('request.jwt.claims', json_build_object('sub', kim, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_hear_from('person', ana, 'invites', 'muted'); reset role;
+
+  -- setup written by nobody signed in: links, the event, blocks, a former member's kept "no", Ana's contacts
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into public.connections (requester, addressee, status, source, accepted_at)
+  select ana, x, 'accepted', 'app', now() from unnest(array[bea, dee, hal, kim, eve]) x;
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city)
+  values (ana, ab, 'Zzms night', now() + interval '22 hours', 'America/Lima', 'Bar', 'Lima') returning id into ev;
+  insert into public.email_blocks (email, reason) values ('zzms.gina@example.test', 'complained'), ('zzms.promo1@example.test', 'complained');
+  insert into public.email_consents (profile_id, email, scope, granted, source) values (null, 'zzms.fio@example.test', 'all', false, 'settings');
+  insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.gil@example.test', 'business', ab);
+  with c as (
+    insert into public.offline_contacts (owner, name, email)
+    select ana, v.nm, v.em from (values ('Bea Zzmsqa', 'zzms.bea@example.test'), ('Bea Work', 'zzms.bea@work.example.test'),
+      ('Cal Zzmsqa', 'zzms.cal@example.test'), ('Dee Zzmsqa', 'ZZMS.Dee@Example.test'), ('Fay Zzmsqa', 'zzms.fay@example.test'),
+      ('Hal Zzmsqa', 'zzms.hal@example.test'), ('Eve Zzmsqa', 'zzms.eve@example.test'), ('Gus Zzmsqa', 'zzms.gus@example.test'),
+      ('Gina Zzmsqa', 'zzms.gina@example.test'), ('Gil Zzmsqa', 'zzms.gil@example.test'), ('Fio Zzmsqa', 'zzms.fio@example.test'),
+      ('Joy Zzmsqa', 'zzms.joy@example.test')) v(nm, em)
+    returning id)
+  select array_agg(id) into o_ids from c;
+
+  -- 1. the kinds are registered once each, and the check is closed to members and strangers
+  begin
+    if (select count(*) from private.message_kinds) >= 8
+       and not exists (select 1 from private.message_kinds where class not in ('sign_in', 'transactional', 'chosen')
+                       or (class = 'chosen') <> (consent_scope is not null))
+       and (select class from private.message_kinds where kind = 'sign_in') = 'sign_in'
+       and (select class from private.message_kinds where kind = 'invites') = 'chosen'
+       and (select class from private.message_kinds where kind = 'wire_approval') = 'transactional'
+       and not (select default_on from private.message_kinds where kind = 'invites')
+    then ok := ok + 1; else problems := problems || 'message_kinds: missing a kind, or a kind with the wrong class'::text; end if;
+    if not has_function_privilege('authenticated', 'private.send_verdict(uuid, text, text, uuid, text, text)', 'execute')
+       and not has_function_privilege('anon', 'private.send_verdict(uuid, text, text, uuid, text, text)', 'execute')
+       and not has_function_privilege('authenticated', 'private.may_send(uuid, text, text, uuid, text, text)', 'execute')
+       and not has_table_privilege('authenticated', 'private.message_kinds', 'SELECT')
+       and not has_table_privilege('anon', 'private.message_kinds', 'SELECT')
+       and not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name = 'guest_invites'
+                       and column_name = 'email_held_at' and grantee in ('anon', 'authenticated', 'PUBLIC'))
+    then ok := ok + 1; else problems := problems || 'the check or its kinds are open to members or strangers'::text; end if;
+  exception when others then problems := problems || ('kinds: ' || sqlerrm); end;
+
+  -- 2. Ana invites all twelve as guests: the answer counts every address, says nothing about any
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    j := public.invite_people_to_event(ev, null, o_ids);
+    reset role;
+    if (j ->> 'guests')::int = 12 and (j ->> 'total')::int = 12 and (j -> 'skipped' ->> 'stopped')::int = 0
+       and (j -> 'skipped' ->> 'unavailable')::int = 0 and (j -> 'skipped' ->> 'daily_limit')::int = 0
+       and (select count(*) from public.guest_invites where event_id = ev) = 12
+    then ok := ok + 1; else problems := problems || ('the host''s answer differs by address: ' || coalesce(j::text, 'null')); end if;
+  exception when others then problems := problems || ('inviting: ' || sqlerrm); end;
+  reset role;
+
+  -- 3. only Eve's and Gus's addresses go to the email job; the rest are held, and marked so
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    j := public.guest_invite_emails_due(100);
+    select coalesce(array_agg(r ->> 'email' order by r ->> 'email'), '{}'), coalesce(array_agg((r ->> 'guest_invite_id')::uuid), '{}')
+      into emails, gis from jsonb_array_elements(j) r where r ->> 'event_id' = ev::text;
+    if emails = array['zzms.eve@example.test', 'zzms.gus@example.test'] then ok := ok + 1;
+    else problems := problems || ('guest emails handed out: ' || array_to_string(emails, ', ')); end if;
+    if (select count(*) from public.guest_invites where event_id = ev and email_held_at is not null and emailed_at is null) = 10
+    then ok := ok + 1; else problems := problems || 'held guest invites not marked'::text; end if;
+    -- the two that went: sent and delivered, as the email job and the webhook would record them
+    n := 0;
+    foreach ws1 in array gis loop
+      n := n + 1;
+      perform public.guest_invite_email_sent(ws1, 're_zzms_' || n);
+      perform public.record_email_event('re_zzms_' || n, 'email.delivered', 'x@example.test');
+    end loop;
+  exception when others then problems := problems || ('guest emails: ' || sqlerrm); end;
+
+  -- 4. the host's list and numbers: every row looks like an email that went
+  begin
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    j := public.event_invite_people(ev);
+    reset role;
+    if jsonb_array_length(j) = 12
+       and not exists (select 1 from jsonb_array_elements(j) r where (r ->> 'emailed_at') is null or (r ->> 'delivered_at') is null
+                       or (r ->> 'bounced')::boolean or not (r ->> 'guest')::boolean)
+       and (select count(distinct (select string_agg(k, ',' order by k) from jsonb_object_keys(r) k)) from jsonb_array_elements(j) r) = 1
+       and position('example.test' in lower(j::text)) = 0 and position('held' in lower(j::text)) = 0
+    then ok := ok + 1; else problems := problems || ('the host''s list tells held addresses apart: ' || left(j::text, 400)); end if;
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    j := public.event_invite_stats(ev);
+    reset role;
+    if (j ->> 'invited')::int = 12 and (j ->> 'emailed')::int = 12 and (j ->> 'delivered')::int = 12 and (j ->> 'bounced')::int = 0
+    then ok := ok + 1; else problems := problems || ('the host''s numbers tell held addresses apart: ' || j::text); end if;
+  exception when others then problems := problems || ('host view: ' || sqlerrm); end;
+  reset role;
+
+  -- 5. the member email check (can_email) answers as before, through the one check
+  begin
+    if not private.can_email(bea, 'invites', 'business', ab) and private.can_email(eve, 'invites', 'business', ab)
+       and not private.can_email(cal, 'invites', 'business', ab) and not private.can_email(dee, 'invites', 'business', ab)
+       and not private.can_email(fay, 'invites', 'business', ab) and not private.can_email(hal, 'invites', 'business', ab)
+       and not private.can_email(kim, 'invites', 'person', ana) and private.can_email(kim, 'invites', 'business', ab)
+       and position('send_verdict' in pg_get_functiondef('private.can_email(uuid, text, text, uuid)'::regprocedure)) > 0
+    then ok := ok + 1; else problems := problems || 'can_email: wrong answer, or it doesn''t ask the one check'::text; end if;
+  exception when others then problems := problems || ('can_email: ' || sqlerrm); end;
+
+  -- 6. the guest email check: a member's address (work or sign-in) gets the member's rules; a kept "no" holds
+  begin
+    if not private.can_email_guest('zzms.bea@work.example.test', 'business', ab)
+       and not private.can_email_guest('Zzms.Bea@Example.Test', 'business', ab)
+       and private.can_email_guest('zzms.gus@example.test', 'business', ab)
+       and not private.can_email_guest('zzms.fio@example.test', 'business', ab)
+       and not private.can_email_guest('zzms.gil@example.test', 'business', ab) and private.can_email_guest('zzms.gil@example.test', 'person', ana)
+       and not private.can_email_guest('not an address', 'business', ab)
+    then ok := ok + 1; else problems := problems || 'can_email_guest: a member''s address or a kept no gets through'::text; end if;
+  exception when others then problems := problems || ('can_email_guest: ' || sqlerrm); end;
+
+  -- 7. the check itself: channels, kinds, blocks and deletion
+  begin
+    if private.send_verdict(bea, null, 'business', ab, 'invites', 'app') = 'ok'
+       and private.send_verdict(bea, null, 'business', ab, 'invites', 'email') = 'off'
+       and private.send_verdict(hal, null, 'business', ab, 'invites', 'app') = 'ok'
+       and private.send_verdict(hal, null, 'business', ab, 'invites', 'email') = 'snoozed'
+       and private.send_verdict(dee, null, 'business', ab, 'invites', 'app') = 'stopped'
+       and private.send_verdict(cal, null, 'business', ab, 'invites', 'app') = 'gone'
+       and private.send_verdict(null, 'zzms.gina@example.test', null, null, 'sign_in', 'email') = 'ok'
+       and private.send_verdict(null, 'zzms.gina@example.test', null, null, 'wire_approval', 'email') = 'blocked'
+       and private.send_verdict(null, 'zzms.cal@example.test', null, null, 'signup_thanks', 'email') = 'gone'
+       and private.send_verdict(bea, null, null, null, 'email_confirm', 'email') = 'ok'
+       and private.may_send(eve, null, 'business', ab, 'invites', 'email')
+    then ok := ok + 1; else problems := problems || 'send_verdict: a wrong answer for a channel, a kind, a block or deletion'::text; end if;
+  exception when others then problems := problems || ('send_verdict: ' || sqlerrm); end;
+  begin
+    perform private.send_verdict(eve, null, null, null, 'zzms_no_such_kind', 'email');
+    problems := problems || 'a kind nobody registered was answered'::text;
+  exception when others then ok := ok + 1; end;
+
+  -- 8. in the app: all off and snooze don't stop an invite, a stop does (a person stop now too)
+  begin
+    perform set_config('request.jwt.claims', cl_a, true);
+    if (select verdict from private.invite_check(ab, array[bea])) = 'ok'
+       and (select verdict from private.invite_check(ab, array[hal])) = 'ok'
+       and (select verdict from private.invite_check(ab, array[dee])) = 'stopped'
+       and (select verdict from private.invite_check(null, array[kim])) = 'unavailable'
+       and (select verdict from private.invite_check(null, array[eve])) = 'ok'
+    then ok := ok + 1; else problems := problems || 'invite_check: all off or snooze stops an in-app invite, or a person stop doesn''t'::text; end if;
+    perform set_config('request.jwt.claims', '{}', true);
+  exception when others then problems := problems || ('invite_check: ' || sqlerrm); end;
+
+  -- 9. a guest's stop follows them into the account, where Settings can undo it
+  begin
+    if exists (select 1 from public.hear_from where profile_id = joy and sender_kind = 'business' and sender_id = ab and kind = 'invites' and state = 'muted')
+       and not private.can_email(joy, 'invites', 'business', ab) and private.can_email(joy, 'invites', 'person', ana)
+    then ok := ok + 1; else problems := problems || 'a guest''s stop was lost when they joined'::text; end if;
+  exception when others then problems := problems || ('guest stop on joining: ' || sqlerrm); end;
+
+  -- 10. News wire approval and claim emails: none to a blocked address
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    insert into public.wire_senders (address, domain, status, approval_email_due_at)
+    values ('zzms.promo1@example.test', 'example.test', 'remembered', now() - interval '1 minute') returning id into ws1;
+    insert into public.wire_senders (address, domain, status, approval_email_due_at)
+    values ('zzms.promo2@example.test', 'example.test', 'remembered', now() - interval '1 minute') returning id into ws2;
+    insert into public.wire_claims (sender_id, business_id, claimant, method, status, email_due_at)
+    values (ws1, ab, ana, 'email', 'waiting', now() - interval '1 minute'), (ws2, ab, ana, 'email', 'waiting', now() - interval '1 minute');
+    select coalesce(array_agg(w.address order by w.address), '{}') into emails from public.wire_approval_emails_due(100) w where w.address like 'zzms.%';
+    if emails = array['zzms.promo2@example.test'] then ok := ok + 1;
+    else problems := problems || ('wire approval emails: ' || array_to_string(emails, ', ')); end if;
+    select coalesce(array_agg(w.address order by w.address), '{}') into emails from public.wire_claim_emails_due(100) w where w.address like 'zzms.%';
+    if emails = array['zzms.promo2@example.test'] then ok := ok + 1;
+    else problems := problems || ('wire claim emails: ' || array_to_string(emails, ', ')); end if;
+  exception when others then problems := problems || ('wire emails: ' || sqlerrm); end;
+
+  -- 11. confirm emails and the thank-you: none to someone whose account is being deleted
+  begin
+    insert into public.email_confirms (profile_id, action) values (cal, '{"what": "all"}'), (eve, '{"what": "all"}');
+    select coalesce(array_agg(r ->> 'email' order by r ->> 'email'), '{}') into emails
+    from jsonb_array_elements(public.confirm_emails_due(100)) r where r ->> 'email' like 'zzms.%';
+    if emails = array['zzms.eve@example.test'] then ok := ok + 1;
+    else problems := problems || ('confirm emails: ' || array_to_string(emails, ', ')); end if;
+    select coalesce(array_agg(r ->> 'email' order by r ->> 'email'), '{}') into emails
+    from jsonb_array_elements(public.signup_thanks_due(50)) r where r ->> 'email' like 'zzms.%';
+    if 'zzms.eve@example.test' = any(emails) and not ('zzms.cal@example.test' = any(emails)) then ok := ok + 1;
+    else problems := problems || ('thank-you emails: ' || array_to_string(emails, ', ')); end if;
+  exception when others then problems := problems || ('confirm and thanks: ' || sqlerrm); end;
