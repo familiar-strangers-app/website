@@ -14,8 +14,8 @@
 --     that scope counts as a stop (follow_switch).
 --   * private.send_verdict(person, address, sender kind, sender id, kind, channel): the one check. Give a person or an
 --     address; an address is looked up by sign-in email only (any case; a work email proves nothing, so it stays a
---     plain address), and when it's a member's, that member's own rules apply, plus any stop made against the address
---     by its email link since they joined (the stricter wins). The channel is 'email' or 'app': all off, the per-kind switch and the snooze are about
+--     plain address), and when it's a member's, that member's own rules apply (a stop pressed on their address is
+--     recorded as their own mute; part 6). The channel is 'email' or 'app': all off, the per-kind switch and the snooze are about
 --     email only; blocks need an address; sender stops (mute, holiday, a follow with invites off) apply to both.
 --     Answers 'ok', 'off', 'snoozed', 'stopped', 'holiday', 'blocked', 'gone' (account being deleted) or 'no_address'.
 --     private.may_send(...) is the same as a yes or no. A kind nobody registered is an error, never a yes.
@@ -37,8 +37,9 @@
 --     its guest "stopped" count is always 0 now, and a stopped or blocked address counts as invited like any other.
 --     event_invite_people and event_invite_stats show a held guest invite as emailed and delivered at the moment it was
 --     held, so no list, number or time the host sees differs by whether the address is a member's or is blocked.
---   * A guest's stop follows them into the account: when a profile is made, the guest stops on its sign-in address
---     become hear_from mutes ("invites"), which Settings lists and can undo. Existing members are backfilled.
+--   * A stop link pressed for a member's sign-in address is that member's own stop: a hear_from mute ("invites"),
+--     made when they join (for earlier presses), by a trigger on guest_email_stops (for later ones) and once for
+--     existing members. Settings lists it, lifting it there lifts it, and it covers in-app invites like any mute.
 --
 -- Left as they were, and why: private.guest_stopped (now only the business import's "stopped" verdict for someone not
 -- on the app, which is about adding to a list, not sending); import_member_verdict, business_group_reach,
@@ -131,12 +132,6 @@ begin
       if not coalesce(private.newest_consent(pid, 'all'), true) then return 'off'; end if;
       if not coalesce(private.newest_consent(pid, k.consent_scope), k.default_on) then return 'off'; end if;
       if exists (select 1 from public.profile_private pp where pp.id = pid and pp.emails_snoozed_until > now()) then return 'snoozed'; end if;
-      -- a stop made against the address by its email link since they joined holds too, whatever Settings say (the
-      -- stricter wins); stops from before they joined were copied into Settings (part 6), where they can undo them
-      if p_sender_id is not null and exists (select 1 from public.guest_email_stops s join public.profiles p on p.id = pid
-           where s.email = em and s.sender_kind = p_sender_kind and s.sender_id = p_sender_id and s.created_at >= p.created_at) then
-        return 'stopped';
-      end if;
     end if;
     if private.sender_muted(pid, p_sender_kind, p_sender_id, k.consent_scope, k.follow_switch) then return 'stopped'; end if;
     if private.sender_snoozed(pid, p_sender_kind, p_sender_id, k.consent_scope) then return 'holiday'; end if;
@@ -375,26 +370,70 @@ create or replace function public.event_invite_stats(p_event uuid)
   from a;
 $function$;
 
--- ---------- 6. a guest's stop follows them into the account ----------
+-- ---------- 6. a stop on a member's sign-in address is the member's own stop ----------
+-- A guest stop link pressed for an address that is (or later becomes) a member's sign-in email is recorded as that
+-- member's mute of the sender's invites in hear_from: Settings lists it, lifting it there truly lifts it, and it covers
+-- in-app invites from that sender exactly as a mute made in Settings does. The guest_email_stops row stays as the
+-- record of the press; send_verdict never reads it for a member. carried_at marks the rows already carried, so nothing
+-- is carried twice (a lifted stop stays lifted, even if this file runs again). For a plain address (not a member's
+-- sign-in email, including an unproven work email) the row is what holds. Blocks stay address-level (part 3).
+alter table public.guest_email_stops add column if not exists carried_at timestamptz;   -- functions only; no member grant
+
+-- carry the stops not yet carried, for one member (p_profile) or all of them
+create or replace function private.carry_guest_stops(p_profile uuid default null) returns integer
+language plpgsql security definer set search_path to '' as $$
+declare n integer;
+begin
+  with todo as (
+    select s.email, s.sender_kind, s.sender_id, s.source, p.id as pid
+    from public.guest_email_stops s
+    join auth.users u on lower(u.email) = s.email
+    join public.profiles p on p.id = u.id
+    where s.carried_at is null and (p_profile is null or p.id = p_profile)
+    for update of s),
+  ins as (
+    insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, until, source)
+    select t.pid, t.sender_kind, t.sender_id, 'invites', 'muted', null, case when t.source = 'complaint' then 'complaint' else 'email_link' end
+    from todo t
+    on conflict (profile_id, sender_kind, sender_id, kind) do nothing   -- a choice the member already made stands
+    returning 1)
+  update public.guest_email_stops s set carried_at = now()
+  from todo t where s.email = t.email and s.sender_kind = t.sender_kind and s.sender_id = t.sender_id;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+
+-- joining: the stops pressed while a guest
 create or replace function private.profiles_carry_guest_stops() returns trigger
 language plpgsql security definer set search_path to '' as $$
 begin
-  insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, until, source)
-  select new.id, s.sender_kind, s.sender_id, 'invites', 'muted', null,
-         case when s.source = 'complaint' then 'complaint' else 'email_link' end
-  from public.guest_email_stops s join auth.users u on u.id = new.id
-  where s.email = lower(u.email)
-  on conflict (profile_id, sender_kind, sender_id, kind) do nothing;
+  perform private.carry_guest_stops(new.id);
   return new;
 end $$;
 create or replace trigger profiles_carry_guest_stops after insert on public.profiles
   for each row execute function private.profiles_carry_guest_stops();
 
--- members who joined before this: their guest stops, carried over once (nothing an existing mute says is changed)
-insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, until, source)
-select p.id, s.sender_kind, s.sender_id, 'invites', 'muted', null, case when s.source = 'complaint' then 'complaint' else 'email_link' end
-from public.profiles p join auth.users u on u.id = p.id join public.guest_email_stops s on s.email = lower(u.email)
-on conflict (profile_id, sender_kind, sender_id, kind) do nothing;
+-- a link pressed after joining, whatever writes the row: the member's mute, now (pressing it is a fresh choice, so it
+-- mutes again even if they had lifted an earlier one)
+create or replace function private.guest_stop_to_member() returns trigger
+language plpgsql security definer set search_path to '' as $$
+declare pid uuid;
+begin
+  select p.id into pid from auth.users u join public.profiles p on p.id = u.id where lower(u.email) = new.email limit 1;
+  if pid is not null then
+    insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, until, source)
+    values (pid, new.sender_kind, new.sender_id, 'invites', 'muted', null, case when new.source = 'complaint' then 'complaint' else 'email_link' end)
+    on conflict (profile_id, sender_kind, sender_id, kind)
+    do update set state = 'muted', until = null, source = excluded.source, updated_at = now();
+    new.carried_at := now();
+  end if;
+  return new;
+end $$;
+create or replace trigger guest_stop_to_member before insert on public.guest_email_stops
+  for each row execute function private.guest_stop_to_member();
+
+-- members who joined before this: their stops, carried once
+select private.carry_guest_stops();
 
 -- ---------- 7. the other emails ask the check ----------
 -- The News wire's approval and claim emails to an address the check refuses are held: tried again every 10 minutes
@@ -551,4 +590,5 @@ end $$;
 -- email job (service role) calls the *_due functions.
 revoke all on function private.address_member(text), private.sender_muted(uuid, text, uuid, text, boolean),
   private.sender_snoozed(uuid, text, uuid, text), private.send_verdict(uuid, text, text, uuid, text, text),
-  private.may_send(uuid, text, text, uuid, text, text), private.profiles_carry_guest_stops() from public, anon, authenticated;
+  private.may_send(uuid, text, text, uuid, text, text), private.profiles_carry_guest_stops(),
+  private.carry_guest_stops(uuid), private.guest_stop_to_member() from public, anon, authenticated;

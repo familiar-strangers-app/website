@@ -39,7 +39,7 @@ def checks_body(name, with_migration):
     if with_migration:
         mig = migration(name)
         refuse(mig, migration_path(name))
-        mig = re.sub(r'^select (cron\.schedule|cron\.unschedule|set_config)', r'perform \1', mig, flags=re.M)
+        mig = re.sub(r'^select (cron\.schedule|cron\.unschedule|set_config|private\.carry_guest_stops)', r'perform \1', mig, flags=re.M)
     before = re.search(r'^-- before:\n(.*?)^-- end before\n', checks, re.M | re.S)
     if before: checks = checks.replace(before.group(0), '')
     checks = re.sub(r'^-- migration again$', lambda _: mig, checks, flags=re.M)

@@ -17,7 +17,7 @@
   ana :=pg_temp.test_member('zzms.ana', 'Ana', p_business => 'Zzms Records');
   select bm.business_id into ab from public.business_members bm where bm.profile_id = ana and bm.role = 'admin' limit 1;
   -- Joy stopped the business by its link as a guest, before she joined (test_member below)
-  insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.joy@example.test', 'business', ab);
+  insert into public.guest_email_stops (email, sender_kind, sender_id, created_at) values ('zzms.joy@example.test', 'business', ab, now() - interval '1 day');
   bea := pg_temp.test_member('zzms.bea', 'Bea', p_work_email => true);
   cal := pg_temp.test_member('zzms.cal', 'Cal');
   dee := pg_temp.test_member('zzms.dee', 'Dee');
@@ -79,6 +79,17 @@
        and not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name = 'guest_invites'
                        and column_name = 'email_held_at' and grantee in ('anon', 'authenticated', 'PUBLIC'))
     then ok := ok + 1; else problems := problems || 'the check or its kinds are open to members or strangers'::text; end if;
+    -- the new columns, and anything that says an address is blocked or stopped, are closed to members and strangers
+    if not exists (select 1 from (values ('authenticated'), ('anon')) r(rl), (values
+             ('private.message_kinds', 'follow_switch'), ('public.wire_senders', 'approval_email_held_at'),
+             ('public.wire_claims', 'email_held_at'), ('public.guest_invites', 'email_held_at'),
+             ('public.guest_email_stops', 'carried_at'), ('public.guest_email_stops', 'email'), ('public.email_blocks', 'email')) c(tb, col)
+           where has_column_privilege(r.rl, c.tb, c.col, 'SELECT'))
+       and not exists (select 1 from (values ('authenticated'), ('anon')) r(rl), (values
+             ('private.address_member(text)'), ('private.can_email_guest(text, text, uuid)'), ('private.can_email(uuid, text, text, uuid)'),
+             ('private.carry_guest_stops(uuid)'), ('private.guest_stop_to_member()'), ('private.sender_muted(uuid, text, uuid, text, boolean)')) f(fn)
+           where has_function_privilege(r.rl, f.fn, 'execute'))
+    then ok := ok + 1; else problems := problems || 'a new column, a block or a stop can be read by members or strangers'::text; end if;
   exception when others then problems := problems || ('kinds: ' || sqlerrm); end;
 
   -- 2. Ana invites all twelve as guests: the answer counts every address, says nothing about any
@@ -185,11 +196,16 @@
     perform set_config('request.jwt.claims', '{}', true);
   exception when others then problems := problems || ('invite_check: ' || sqlerrm); end;
 
-  -- 9. a guest's stop follows them into the account, where Settings can undo it
+  -- 9. a guest's stop (pressed a day before joining) follows them into the account, where Settings can lift it
   begin
     if exists (select 1 from public.hear_from where profile_id = joy and sender_kind = 'business' and sender_id = ab and kind = 'invites' and state = 'muted')
        and not private.can_email(joy, 'invites', 'business', ab) and private.can_email(joy, 'invites', 'person', ana)
     then ok := ok + 1; else problems := problems || 'a guest''s stop was lost when they joined'::text; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', joy, 'role', 'authenticated')::text, true);
+    set local role authenticated; perform public.set_hear_from('business', ab, 'invites', null); reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if private.can_email(joy, 'invites', 'business', ab) and private.send_verdict(joy, null, 'business', ab, 'invites', 'app') = 'ok'
+    then ok := ok + 1; else problems := problems || 'lifting a stop carried in at joining changed nothing'::text; end if;
   exception when others then problems := problems || ('guest stop on joining: ' || sqlerrm); end;
 
   -- 10. News wire approval and claim emails: none to a blocked address
@@ -224,16 +240,40 @@
     else problems := problems || ('thank-you emails: ' || array_to_string(emails, ', ')); end if;
   exception when others then problems := problems || ('confirm and thanks: ' || sqlerrm); end;
 
-  -- 12. a stop or block made against the address after joining still holds for a member, by email (the stricter wins)
+  -- 12. a stop link pressed on a member's address after joining (Ivy joined yesterday) is her own stop: in Settings,
+  --     by email and in the app like any mute, and lifting it there lifts it; the same for one carried over by the
+  --     backfill, which carries each stop once (a lifted one stays lifted)
   begin
     ivy := pg_temp.test_member('zzms.ivy', 'Ivy');
-    insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.ivy@example.test', 'business', ab);
-    if not private.can_email(ivy, 'invites', 'business', ab) and not private.can_email_guest('zzms.ivy@example.test', 'business', ab)
-       and private.send_verdict(ivy, null, 'business', ab, 'invites', 'email') = 'stopped'
+    update public.profiles set created_at = now() - interval '1 day' where id = ivy;
+    insert into public.guest_email_stops (email, sender_kind, sender_id, created_at) values ('zzms.ivy@example.test', 'business', ab, now());
+    perform set_config('request.jwt.claims', json_build_object('sub', ivy, 'role', 'authenticated')::text, true);
+    set local role authenticated; j := public.my_email_prefs(); reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if exists (select 1 from jsonb_array_elements(j -> 'senders') x where x ->> 'sender_id' = ab::text and not (x ->> 'invites')::boolean and (x ->> 'muted')::boolean)
+       and not private.can_email(ivy, 'invites', 'business', ab) and not private.can_email_guest('zzms.ivy@example.test', 'business', ab)
+       and private.send_verdict(ivy, null, 'business', ab, 'invites', 'app') = 'stopped'
        and private.can_email(ivy, 'invites', 'person', ana)
-       and private.send_verdict(ivy, null, 'business', ab, 'invites', 'app') = 'ok'
-    then ok := ok + 1; else problems := problems || 'a member''s address stopped by its link after joining still gets that sender''s email'::text; end if;
+    then ok := ok + 1; else problems := problems || ('a stop pressed after joining isn''t her own stop in Settings: ' || left(coalesce(j::text, 'null'), 300)); end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ivy, 'role', 'authenticated')::text, true);
+    set local role authenticated; perform public.set_hear_from('business', ab, 'invites', null); reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if private.can_email(ivy, 'invites', 'business', ab) and private.send_verdict(ivy, null, 'business', ab, 'invites', 'app') = 'ok'
+       and exists (select 1 from public.guest_email_stops where email = 'zzms.ivy@example.test' and sender_id = ab)
+    then ok := ok + 1; else problems := problems || 'lifting a stop pressed after joining changed nothing'::text; end if;
+    -- as if she had joined before this migration: the stop not yet carried, then the backfill
+    execute 'update public.guest_email_stops set carried_at = null where email = $1' using 'zzms.ivy@example.test';
+    execute 'select private.carry_guest_stops()';
+    if not private.can_email(ivy, 'invites', 'business', ab) then ok := ok + 1;
+    else problems := problems || 'the backfill didn''t carry a member''s stop'::text; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', ivy, 'role', 'authenticated')::text, true);
+    set local role authenticated; perform public.set_hear_from('business', ab, 'invites', null); reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    execute 'select private.carry_guest_stops()';
+    if private.can_email(ivy, 'invites', 'business', ab) then ok := ok + 1;
+    else problems := problems || 'a lifted backfilled stop came back, or lifting it changed nothing'::text; end if;
   exception when others then problems := problems || ('address stop after joining: ' || sqlerrm); end;
+  reset role;
 
   -- 13. an unproven work email changes nothing for the address: Ana claims Fio's address (which said no), Bea (all off)
   --     claims Gus's
@@ -242,6 +282,11 @@
     if not private.can_email_guest('zzms.fio@example.test', 'business', ab) and private.can_email_guest('zzms.gus@example.test', 'business', ab)
        and private.send_verdict(null, 'zzms.fio@example.test', null, null, 'signup_thanks', 'email') = 'ok'
     then ok := ok + 1; else problems := problems || 'a work email nobody proved loosened or tightened what reaches that address'::text; end if;
+    -- a stop pressed on an unproven work address holds for the address, and isn't Bea's
+    insert into public.guest_email_stops (email, sender_kind, sender_id) values ('zzms.bea@work.example.test', 'business', ab);
+    if not private.can_email_guest('zzms.bea@work.example.test', 'business', ab)
+       and not exists (select 1 from public.hear_from where profile_id = bea and sender_kind = 'business' and sender_id = ab and state = 'muted')
+    then ok := ok + 1; else problems := problems || 'a stop on an unproven work address didn''t hold, or became the member''s'::text; end if;
   exception when others then problems := problems || ('unproven work email: ' || sqlerrm); end;
 
   -- 14. team invites ask the check, with every answer as before: a stop of the business or of the inviter refuses;
