@@ -24,8 +24,11 @@ CHROME = {'executable_path': '/usr/bin/google-chrome'} if os.path.exists('/usr/b
 # settle() waits the test's own milliseconds first, as before (so nothing a test means to see
 # mid-way is skipped), then up to CAP_MIN or the same milliseconds again, whichever is longer,
 # for the page to go quiet. A page that never goes quiet just ends the wait, as before.
+# While a test holds the fake database's answer back on purpose (window.__rpcSlow or window.__slow
+# in tools/stub-supabase.js) it is watching the page mid-way, so the wait is the clock only, as before;
+# waiting on would let the held answer arrive and close the window the test is looking through.
 # FS_WAIT_LOG=1 prints each wait that ran out of time, to find a test that needs a better wait.
-QUIET, SHORT_TIMER, CAP_MIN = 100, 300, 3000
+QUIET, SHORT_TIMER, CAP_MIN = 100, 300, 1000
 _TRACK = r"""(() => {
   if (window.__fsQuiet) return;
   const t = window.__fsQuiet = { last: performance.now(), fetches: 0, timers: new Set() };
@@ -47,6 +50,8 @@ _TRACK = r"""(() => {
   };
 })()""" % SHORT_TIMER
 _QUIET = """q => { const t = window.__fsQuiet;
+  const held = o => !!o && Object.values(o).some(ms => +ms > 0);
+  if (held(window.__rpcSlow) || held(window.__slow)) return true;   // the test is watching a slowed reply: clock only
   return !!t && t.fetches <= 0 && t.timers.size === 0 && document.readyState !== 'loading'
     && performance.now() - t.last >= q; }"""
 
