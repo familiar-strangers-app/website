@@ -441,8 +441,13 @@ language plpgsql security definer set search_path to '' as $$
 begin
   if new.email is not null and lower(new.email) is distinct from lower(old.email)
      and exists (select 1 from public.profiles p where p.id = new.id) then
-    update public.guest_email_stops set carried_at = null where email = lower(new.email);
-    perform private.carry_guest_stops(new.id);
+    -- a fault here must never undo the email change itself: signing in comes first
+    begin
+      update public.guest_email_stops set carried_at = null where email = lower(new.email);
+      perform private.carry_guest_stops(new.id);
+    exception when others then
+      raise warning 'users_email_carry_stops: % (%)', sqlerrm, sqlstate;
+    end;
   end if;
   return new;
 end $$;
