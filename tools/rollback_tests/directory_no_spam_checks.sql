@@ -587,15 +587,16 @@
   end;
   -- 16b. the same for members made the way real ones are (test_member.sql: the join form's sign-up with its consent
   --      rows, approval, profile, card; Mia also made a business), with a request each, deleted by the path
-  --      account-delete takes. Since ticket 27 each is left as a former member, and keeps its request. No work email: see
-  --      test_member.sql.
+  --      account-delete takes. Since ticket 27 each is left as a former member, and keeps its request (the pending
+  --      connection: it is written here by nobody signed in, so connection_request_log adds no connection_requests row).
+  --      No work email: see test_member.sql.
   m_real := pg_temp.test_member('zzds.real', 'Ria');
   m_realb := pg_temp.test_member('zzds.realb', 'Mia', p_business => 'Zzds Mia Ltd');
   insert into public.connections (requester, addressee, status, source) values (m_real, c, 'pending', 'app'), (m_realb, c, 'pending', 'app');
   begin
     perform public.prepare_account_delete(m_real);
     delete from auth.users where id = m_real;
-    if exists (select 1 from public.profiles where id = m_real and deleted_at is not null) and exists (select 1 from public.connection_requests where requester = m_real)
+    if exists (select 1 from public.profiles where id = m_real and deleted_at is not null) and exists (select 1 from public.connections where requester = m_real and addressee = c and status = 'pending')
     then ok := ok + 1; else problems := problems || 'a member who joined through the form was not left as a former member with their request'::text; end if;
   exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
   begin

@@ -167,26 +167,46 @@
   begin
     insert into public.wire_promos (business_id, state, title, came_in_as, created_by, edited_by, published_by, published_at)
       values (biz_y, 'published', 'Zzfm promo', 'builder', x, x, x, now()) returning id into promo;
-    insert into public.wire_reach (promo_id, profile_id, via, shown_in) values (promo, x, 'everything', 'feed');
-    insert into public.wire_issue_items (profile_id, week, promo_id, position, via) values (x, wk, promo, 1, 'everything');
-    insert into public.wire_events (promo_id, profile_id, kind, source) values (promo, x, 'opened', 'feed');
-    insert into public.wire_reactions (promo_id, profile_id, reaction) values (promo, x, 'into_it');
-    insert into public.wire_prefs (profile_id) values (x) on conflict do nothing;
-    insert into public.wire_following_log (profile_id, what, value, source) values (x, 'issue', '{"on": true}', 'settings');
-    insert into public.wire_cover_reminders (week, kind, profile_id) values (wk, 'saturday', x);
-    insert into public.wire_shares (code, promo_id, profile_id) values (substr(md5(random()::text), 1, 10), promo, x);
-    insert into public.wire_notes (promo_id, profile_id, body) values (promo, x, 'Nice one');
-    insert into public.wire_covers (week, promo_id, picked_by) values (wk, promo, x) on conflict do nothing;
-    insert into public.wire_promo_tags (promo_id, facet, value, confirmed_by) values (promo, 'genre', 'zzfm', x);
-    insert into public.wire_disco_playlists (url_key, downloads, how, decided_by) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'yes', 'admin', x);
-    insert into public.wire_audit (actor, action, target_kind, target_id) values (x, 'zzfm_test', 'promo', promo);
-    insert into public.wire_business_settings (business_id, updated_by) values (biz_y, x) on conflict (business_id) do update set updated_by = x;
-    insert into public.wire_settings (id, updated_by, weekly_by) values (true, x, x) on conflict (id) do update set updated_by = x, weekly_by = x;
-    insert into public.wire_download_groups (promo_id, group_id) values (promo, grp_x);
-    insert into public.wire_promo_groups (promo_id, group_id) values (promo, grp_x);
-    insert into public.wire_audience_addresses (business_id, code, group_id, created_by, off_by, off_at)
+  exception when others then problems := problems || ('setup wire_promos: ' || sqlerrm); end;
+  begin insert into public.wire_tag_values (facet, value) values ('genre', 'zzfm_test') on conflict do nothing;
+  exception when others then problems := problems || ('setup wire_tag_values: ' || sqlerrm); end;
+  begin insert into public.wire_reach (promo_id, profile_id, via, shown_in) values (promo, x, 'everything', 'feed');
+  exception when others then problems := problems || ('setup wire_reach: ' || sqlerrm); end;
+  begin insert into public.wire_issue_items (profile_id, week, promo_id, position, via) values (x, wk, promo, 1, 'everything');
+  exception when others then problems := problems || ('setup wire_issue_items: ' || sqlerrm); end;
+  begin insert into public.wire_events (promo_id, profile_id, kind, source) values (promo, x, 'opened', 'feed');
+  exception when others then problems := problems || ('setup wire_events: ' || sqlerrm); end;
+  begin insert into public.wire_reactions (promo_id, profile_id, reaction) values (promo, x, 'into_it');
+  exception when others then problems := problems || ('setup wire_reactions: ' || sqlerrm); end;
+  begin insert into public.wire_prefs (profile_id) values (x) on conflict do nothing;
+  exception when others then problems := problems || ('setup wire_prefs: ' || sqlerrm); end;
+  begin insert into public.wire_following_log (profile_id, what, value, source) values (x, 'issue', '{"on": true}', 'settings');
+  exception when others then problems := problems || ('setup wire_following_log: ' || sqlerrm); end;
+  begin insert into public.wire_cover_reminders (week, kind, profile_id) values (wk, 'saturday', x);
+  exception when others then problems := problems || ('setup wire_cover_reminders: ' || sqlerrm); end;
+  begin insert into public.wire_shares (code, promo_id, profile_id) values (substr(md5(random()::text), 1, 10), promo, x);
+  exception when others then problems := problems || ('setup wire_shares: ' || sqlerrm); end;
+  begin insert into public.wire_notes (promo_id, profile_id, body) values (promo, x, 'Nice one');
+  exception when others then problems := problems || ('setup wire_notes: ' || sqlerrm); end;
+  begin insert into public.wire_covers (week, promo_id, picked_by) values (wk, promo, x) on conflict do nothing;
+  exception when others then problems := problems || ('setup wire_covers: ' || sqlerrm); end;
+  begin insert into public.wire_promo_tags (promo_id, facet, value, confirmed_by) values (promo, 'genre', 'zzfm_test', x);
+  exception when others then problems := problems || ('setup wire_promo_tags: ' || sqlerrm); end;
+  begin insert into public.wire_disco_playlists (url_key, downloads, how, decided_by) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'yes', 'admin', x);
+  exception when others then problems := problems || ('setup wire_disco_playlists: ' || sqlerrm); end;
+  begin insert into public.wire_audit (actor, action, target_kind, target_id) values (x, 'zzfm_test', 'promo', promo);
+  exception when others then problems := problems || ('setup wire_audit: ' || sqlerrm); end;
+  begin insert into public.wire_business_settings (business_id, updated_by) values (biz_y, x) on conflict (business_id) do update set updated_by = x;
+  exception when others then problems := problems || ('setup wire_business_settings: ' || sqlerrm); end;
+  begin insert into public.wire_settings (id, updated_by, weekly_by) values (true, x, x) on conflict (id) do update set updated_by = x, weekly_by = x;
+  exception when others then problems := problems || ('setup wire_settings: ' || sqlerrm); end;
+  begin insert into public.wire_download_groups (promo_id, group_id) values (promo, grp_x);
+  exception when others then problems := problems || ('setup wire_download_groups: ' || sqlerrm); end;
+  begin insert into public.wire_promo_groups (promo_id, group_id) values (promo, grp_x);
+  exception when others then problems := problems || ('setup wire_promo_groups: ' || sqlerrm); end;
+  begin insert into public.wire_audience_addresses (business_id, code, group_id, created_by, off_by, off_at)
       values (biz_y, 'zzfm-' || substr(md5(random()::text), 1, 8), grp_x, x, x, now());
-  exception when others then problems := problems || ('setup wire: ' || sqlerrm); end;
+  exception when others then problems := problems || ('setup wire_audience_addresses: ' || sqlerrm); end;
   begin
     -- Xan's own sender address, a promo that came in from it, and a claim on it that Yan's business decided
     insert into public.wire_senders (address, domain, display_name, profile_id, business_id, brought_in_by, decided_by)
