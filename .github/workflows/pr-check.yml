@@ -1,7 +1,7 @@
 name: Pull request check
 # Every pull request to main runs what `sh tools/check.sh` runs: the screen tests against the stub at phone and
 # desktop sizes, critical_check.py, words_check.py, baseline_static_check.py and the rest of tools/checks.txt,
-# plus the email and wire pipeline checks. The ruleset on main requires the job below, "check", to pass before a merge.
+# plus the email and wire pipeline checks. The ruleset on main requires the job below, "pr-check", to pass before a merge.
 # It can only read the repo: no secrets, no token handed to any step, and it never reaches either Supabase project
 # (the tests use tools/stub-supabase.js; the step "No Supabase" makes sure a stray picture or call can't get out).
 # Third-party actions are pinned to a full commit SHA; the tag is in the comment beside each.
@@ -14,8 +14,8 @@ concurrency:
   group: pr-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  check:
-    name: check
+  pr-check:
+    name: pr-check
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

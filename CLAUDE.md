@@ -15,7 +15,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - `python3 tools/stamp.py` (version tags, so phones fetch the new files)
    - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`). It runs three tests at a time and takes about 4 minutes; `JOBS=1 sh tools/check.sh` runs them one by one if a test looks flaky
    - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (`python3 tools/smoke.py | python3 tools/smoke_compact.py` gives the same checks in a shorter query). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none`. It also calls `link_health()`.
-   - On the pull request, GitHub's "Pull request check" (`.github/workflows/pr-check.yml`, job `check`) runs the same as `check.sh` on GitHub's machines, against the stub only.
+   - On the pull request, GitHub's "Pull request check" (`.github/workflows/pr-check.yml`, job `pr-check`) runs the same as `check.sh` on GitHub's machines, against the stub only.
    - After the push, GitHub's "Live link check" workflow (`.github/workflows/live-check.yml`) checks the live site and database. It also runs every 30 minutes, and Tim gets an email if it fails.
    - GitHub's own schedules fire only now and then, so Supabase starts both workflows: pg_cron jobs `live-link-check` (:07 and :37) and `weekly-usage-check` call `private.dispatch_workflow()`, using a fine-grained GitHub token in Supabase Vault (`github_dispatch_token`, Actions read and write on this repo only). The weekly usage check fails if the link check hasn't run on its timer for 2 hours, which is how an expired token shows up.
 3. **Database changes:**
@@ -37,7 +37,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 5. **Words:**
    - Every new string goes into `docs/app/i18n/en.json`, `ja.json` and `es-419.json`.
    - Tone is plain, relaxed and direct, not salesy. Use sentence case for headings.
-6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request; Tim reads and merges it, and the merge is what goes live. Open the PR when Tim asks to build or publish, and only after every test passes. The pull request must show the `check` job passing before Tim merges; if it fails, fix it on the branch and push again, never ask to merge past it.
+6. **Pushing:** `main` is protected, so a direct push is refused. Each batch goes on its own branch and becomes a pull request; Tim reads and merges it, and the merge is what goes live. Open the PR when Tim asks to build or publish, and only after every test passes. The pull request must show the `pr-check` job passing before Tim merges; if it fails, fix it on the branch and push again, never ask to merge past it.
 
 ## Working fast without breaking things
 Agreed with Tim, Dec 2026, while there are few members:
