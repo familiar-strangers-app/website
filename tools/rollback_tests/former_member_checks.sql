@@ -480,9 +480,12 @@
     then ok := ok + 1; else problems := problems || ('after the delete: ' || coalesce(miss, 'a connection with the former member was made')); end if;
 
     -- 3g. mail he forwarded, or that came from any address of his, no longer shows his address or name; the venue's
-    --     own address stays
+    --     own address stays. Mail from his own sender shows that sender's emptied address (former-…@former.invalid),
+    --     which is no one's, so it's the one address allowed on a row he forwarded
     if not exists (select 1 from public.wire_inbound where lower(from_address) in ('zzfm.xan@example.test', 'zzfm.xan@work.example.test', 'zqxwork@example.test')
-                   or from_name ~* 'zqx' or (forwarded_by = x and from_address is not null))
+                   or from_name ~* 'zqx'
+                   or (forwarded_by = x and from_address is not null
+                       and from_address is distinct from (select s.address from public.wire_senders s where s.id = sender_id and s.profile_id = x and s.address like 'former-%@former.invalid')))
        and (select count(*) from public.wire_inbound where sender_id = snd_v and forward ->> 'from_address' = 'zzfm-venue@example.test') = 2
        and exists (select 1 from public.wire_senders where id = snd_v and address = 'zzfm-venue@example.test')
     then ok := ok + 1; else problems := problems || 'forwarded mail still shows his address or name, or the venue''s went'::text; end if;
