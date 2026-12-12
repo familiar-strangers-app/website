@@ -1,4 +1,4 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212130917';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261212130917';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212130917';
@@ -679,11 +679,19 @@ async function profileByHandle(handle) {
   const { data } = await sb.from('profiles').select('id,handle,first_name,last_name').ilike('handle', cleanHandle(handle)).limit(1);
   return data && data[0];
 }
-async function profilesById(ids) {
+// With { former: true } (lines of history only, never lists of people), anyone not readable who is a former member
+// comes back as { id, former: true }, so the line can say "a former member". Someone hidden for 30 days stays missing.
+async function profilesById(ids, { former = false } = {}) {
   ids = [...new Set(ids.filter(Boolean))];
   if (!ids.length) return {};
   const { data } = await sb.from('profiles').select('id,handle,first_name,last_name,aka,roles,city,avatar_path').in('id', ids);
-  return Object.fromEntries((data || []).map(p => [p.id, p]));
+  const out = Object.fromEntries((data || []).map(p => [p.id, p]));
+  const missing = ids.filter(id => !out[id]);
+  if (former && missing.length) {
+    const { data: gone, error } = await sb.rpc('former_members', { p_ids: missing });
+    if (!error) for (const id of gone || []) out[id] = { id, former: true, first_name: '', last_name: '' };
+  }
+  return out;
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
 
@@ -847,7 +855,7 @@ async function metPicker(onPick) {
 async function metList(where) {
   const q = sb.from('met_at').select('id,member_id,offline_id,source');
   const { data } = await (where.event_id ? q.eq('event_id', where.event_id) : q.eq('log_event_id', where.log_event_id));
-  const people = await profilesById((data || []).map(m => m.member_id));
+  const people = await profilesById((data || []).map(m => m.member_id), { former: true });
   const offIds = (data || []).map(m => m.offline_id).filter(Boolean);
   const { data: offs } = offIds.length ? await sb.from('offline_contacts').select('id,name,company').in('id', offIds) : { data: [] };
   const offBy = Object.fromEntries((offs || []).map(o => [o.id, o]));
@@ -855,7 +863,7 @@ async function metList(where) {
     const p = m.member_id ? people[m.member_id] : offBy[m.offline_id];
     if (!p) return null;
     return h('li', { class: 'person' }, m.member_id ? avatar(p) : avatar({ name: p.name }),
-      m.member_id ? h('a', { href: '#/m/' + p.handle, text: fullName(p) }) : h('a', { href: '#/person/' + p.id, text: p.name }),
+      m.member_id ? (isFormer(p) ? h('span', { text: fullName(p) }) : h('a', { href: '#/m/' + p.handle, text: fullName(p) })) : h('a', { href: '#/person/' + p.id, text: p.name }),
       m.member_id ? null : h('span', { class: 'chip', i18n: 'offline.not_member' }),
       m.source === 'scan' ? h('span', { class: 'hint', i18n: 'met.scanned' }) : null,
       h('button', { class: 'link', i18n: 'common.remove', onclick: async () => { await sb.from('met_at').delete().eq('id', m.id); render(); } }));
@@ -1024,7 +1032,7 @@ async function memberView(x) {
 
   const { data: allIntros } = await sb.from('introductions').select('*');
   const introsHere = (allIntros || []).filter(i => [i.introducer, i.person_a, i.person_b].includes(p.id));
-  const introPeople = await profilesById(introsHere.flatMap(i => [i.introducer, i.person_a, i.person_b]));
+  const introPeople = await profilesById(introsHere.flatMap(i => [i.introducer, i.person_a, i.person_b]), { former: true });
   const nameOf = id => id === uid ? t('net.you') : introPeople[id] ? fullName(introPeople[id]) : '—';
   const introNodes = introsHere.map(i => {
     if (i.introducer !== uid && i.introducer !== p.id) return h('span', { text: t('net.introduced_by_x', { name: nameOf(i.introducer) }) });
@@ -3508,7 +3516,7 @@ async function eventView(id, mode) {
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
-  const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id]);
+  const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
   if (mode === 'card') return eventCardView(ev, biz);
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
@@ -3521,7 +3529,8 @@ async function eventView(id, mode) {
   }
   if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
   const mine = (rsvps || []).find(r => r.profile_id === me.id);
-  const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public');
+  // a former member's "going" still counts, without a name: among the others, not in the list of names
+  const goingPublic = (rsvps || []).filter(r => r.status === 'going' && r.visibility === 'public' && !isFormer(people[r.profile_id]));
   const goingAll = (rsvps || []).filter(r => r.status === 'going');
   const isPast = new Date(ev.ends_at || ev.starts_at) < new Date();
   const isRegular = (reg || []).length > 0;
@@ -3606,7 +3615,7 @@ async function eventView(id, mode) {
   const { el: lookEl } = posterBlock(lookInfo, { cssWidth: 540 });
   // "Thu 10 Dec · 10pm–2am": the end is just a time when it's within a day of the start
   const shortDate = shortWhen(ev.starts_at, ev.timezone) + (!ev.ends_at ? '' : new Date(ev.ends_at) - new Date(ev.starts_at) < 864e5 ? '–' + shortWhen(ev.ends_at, ev.timezone).split(' · ').pop() : ' – ' + shortWhen(ev.ends_at, ev.timezone));
-  const personLink = pid => people[pid] ? h('a', { href: '#/m/' + people[pid].handle, text: fullName(people[pid]) }) : h('span', { text: '—' });
+  const personLink = pid => isFormer(people[pid]) ? h('span', { text: fullName(people[pid]) }) : people[pid] ? h('a', { href: '#/m/' + people[pid].handle, text: fullName(people[pid]) }) : h('span', { text: '—' });
   const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
   const calendar = () => {
     const stamp = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');

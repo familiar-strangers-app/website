@@ -115,7 +115,12 @@ export function channelLink(kind, name) {
 }
 
 // Family name first for readers of Japanese, Korean and Chinese
+// A former member: what's left when someone deletes their account (no name, nothing personal). Only a former member
+// can have an empty first name; the app marks the ones it looked up with former_members() as { former: true }.
+export const isFormer = p => !!p && (p.former === true || (p.first_name === '' && !p.last_name) || p.name === '');
+
 export function fullName(p) {
+  if (isFormer(p)) return t('net.former_member');
   const familyFirst = /^(ja|ko|zh)/.test(document.documentElement.lang || '');
   return (familyFirst ? [p.last_name, p.first_name] : [p.first_name, p.last_name]).filter(Boolean).join(' ');
 }

@@ -523,17 +523,24 @@
   end;
   reset role;
 
-  -- 16. accounts deleted: Cora's rows and the notes about her go; Tom's (the adder and author) stay without his name
+  -- 16. accounts deleted (since ticket 27 each leaves a former member): the business keeps its record of Cora and its
+  --     notes about her, and she drops out of its contacts table; Tom's (the adder and author) stay without his name
   begin
     delete from auth.users where id = u_con;
-    if not exists (select 1 from public.business_contacts c where c.member_id = u_con)
-       and not exists (select 1 from public.business_notes n where n.member_id = u_con)
-    then ok := ok + 1; else problems := problems || 'Cora''s account went but her business rows or notes stayed'::text; end if;
+    perform set_config('request.jwt.claims', cl_adm, true);
+    set local role authenticated;
+    j := public.business_contacts_table(b1);
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if exists (select 1 from public.business_contacts c where c.member_id = u_con)
+       and exists (select 1 from public.business_notes n where n.member_id = u_con)
+       and not exists (select 1 from jsonb_array_elements(j -> 'rows') v where v::text like '%' || u_con::text || '%')
+    then ok := ok + 1; else problems := problems || 'Cora''s account went and took the business''s record of her, or she is still listed'::text; end if;
   exception when others then problems := problems || ('deleting Cora''s account failed: ' || sqlerrm); end;
   begin
     delete from auth.users where id = u_tm;
-    if exists (select 1 from public.business_contacts c where c.id = bc_olive and c.added_by is null and c.offline_id is null and c.name = 'Olive Zzbcqa')
-       and exists (select 1 from public.business_notes n where n.id = note_ol and n.author is null)
+    if exists (select 1 from public.business_contacts c where c.id = bc_olive and c.added_by = u_tm and c.name = 'Olive Zzbcqa')
+       and exists (select 1 from public.business_notes n where n.id = note_ol and n.author = u_tm)
     then ok := ok + 1; else problems := problems || 'Tom''s account went and took Olive''s record or his notes with it'::text; end if;
     perform set_config('request.jwt.claims', cl_adm, true);
     set local role authenticated;
@@ -551,22 +558,22 @@
   reset role;
 
   -- 16b. the same deletion for members made the way real ones are (test_member.sql: the join form's sign-up with its
-  --      consent rows, approval, profile, card; Rob also made a business), by the path account-delete takes. Until
-  --      ticket 28 both fail, the way production fails today. No work email: see test_member.sql.
+  --      consent rows, approval, profile, card; Rob also made a business), by the path account-delete takes. Since
+  --      ticket 27 each is left as a former member.
   u_real := pg_temp.test_member('zzbc.real', 'Rae');
   u_realb := pg_temp.test_member('zzbc.realb', 'Rob', p_business => 'Zzbc Rob Ltd');
   insert into public.business_follows (business_id, profile_id) values (b1, u_real), (b1, u_realb);
   begin
     perform public.prepare_account_delete(u_real);
     delete from auth.users where id = u_real;
-    if not exists (select 1 from public.profiles where id = u_real) and not exists (select 1 from public.business_contacts c where c.member_id = u_real)
-    then ok := ok + 1; else problems := problems || 'a member who joined through the form was deleted but their rows stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = u_real and deleted_at is not null) and not exists (select 1 from public.business_follows where profile_id = u_real)
+    then ok := ok + 1; else problems := problems || 'a member who joined through the form was not left as a former member, or their follow stayed'::text; end if;
   exception when others then problems := problems || ('deleting a member who joined through the form failed: ' || sqlerrm); end;
   begin
     perform public.prepare_account_delete(u_realb);
     delete from auth.users where id = u_realb;
-    if not exists (select 1 from public.profiles where id = u_realb) then ok := ok + 1;
-    else problems := problems || 'a member who made a business was deleted but their profile stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = u_realb and deleted_at is not null) then ok := ok + 1;
+    else problems := problems || 'a member who made a business was not left as a former member'::text; end if;
   exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
 
   -- 17. the backfill: someone put in business groups directly, before the functions existed, gets one row from

@@ -33,6 +33,8 @@ stats_check.py 1280
 stats_check.py 390
 eventcard_check.py
 eventpage_check.py
+formermember_check.py 390
+formermember_check.py 1280
 groups_check.py 390
 groups_check.py 1280
 boards_check.py 390

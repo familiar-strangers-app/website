@@ -75,12 +75,14 @@
   if not exists (select 1 from public.offline_contacts where id = pia) then ok := ok + 1;
   else problems := problems || 'a contact with no guest invites didn''t delete'::text; end if;
 
-  -- 5. a whole account going is never blocked: Bea's account takes Bo (and his invite) with it, as before
+  -- 5. a whole account going is never blocked. Since ticket 27 (former member) Bea is left as a former member, and
+  --    Bo stays with his invite: the guest list is the event's history, not only Bea's
   perform set_config('request.jwt.claims', '{}', true);
   begin
     delete from auth.users where id = bb;
-    if not exists (select 1 from public.profiles where id = bb) and not exists (select 1 from public.offline_contacts where id = bo)
-    then ok := ok + 1; else problems := problems || 'the account or its contact stayed'::text; end if;
+    if exists (select 1 from public.profiles where id = bb and deleted_at is not null) and exists (select 1 from public.offline_contacts where id = bo)
+       and exists (select 1 from public.guest_invites where offline_id = bo)
+    then ok := ok + 1; else problems := problems || 'Bea is not a former member, or her guest Bo went'::text; end if;
   exception when others then problems := problems || ('deleting an account whose contact is a guest failed: ' || sqlerrm);
   end;
   -- and Ada's guest, on the same event, is untouched by Bea going

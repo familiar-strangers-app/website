@@ -2,7 +2,7 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261212130917';
+import { sb, h, field, hintFor, fullName, isFormer, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261212130917';
 import { t, formatDate } from './i18n.js?v=20261212130917';
 import { avatar } from './media.js?v=20261212130917';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261212130917';
@@ -26,9 +26,10 @@ export async function rpc(fn, args) {
   if (r.error && !noSuchFn(r.error) && !/not allowed|not a member|hidden|admins only/.test(r.error.message || '')) { await new Promise(x => setTimeout(x, 1200)); r = await sb.rpc(fn, args); }
   return r;
 }
-const nameOf = p => (p && (p.name || fullName(p))) || t('boards.someone');
+// a post or reply whose author deleted their account: "a former member" (an emptied author, or none at all from before)
+const nameOf = p => !p || isFormer(p) ? t('net.former_member') : (p.name || fullName(p)) || t('boards.someone');
 const byline = (p, at) => h('div', { class: 'byline' }, avatar(p),
-  h('span', {}, p && p.handle ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
+  h('span', {}, p && p.handle && !isFormer(p) ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
     p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [p.roles, p.company].filter(Boolean).join(', ') }) : null,
     at ? h('span', { class: 'hint', text: ' · ' + formatDate(at) }) : null));
 const kindChip = k => h('span', { class: 'pill', i18n: 'boards.kind_' + k });
@@ -530,7 +531,7 @@ export async function boardPostView(postId, focusReply) {
     track('board_hide', on ? 'on' : 'off'); again();
   };
   // A bell on a person: hear only when they write in this thread (in the "…" menu)
-  const personItem = a => !a || !a.id || a.id === meId ? null : { icon: 'contacts',
+  const personItem = a => !a || !a.id || a.id === meId || isFormer(a) ? null : { icon: 'contacts',
     label: t(belledPeople.has(a.id) ? 'boards.person_bell_off' : 'boards.person_bell_on', { name: (a.name || '').split(' ')[0] || t('boards.someone') }),
     onclick: async () => { if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: !belledPeople.has(a.id) })) { track('board_bell', 'person'); again(); } } };
   const replyBox = (parent, onDone) => {
