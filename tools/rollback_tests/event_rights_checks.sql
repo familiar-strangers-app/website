@@ -149,6 +149,8 @@
        and (select bool_and(title = 'Zzer Thursdays two' and address = '4 Zzer Street') from public.events where series_id = sr and not detached)
        and (select count(*) from public.events where series_id = sr) = cardinality(nights)
     then ok := ok + 1; else problems := problems || 'the series'' own admin couldn''t edit a night or the series'::text; end if;
+    -- a series edit remakes the nights nobody has RSVPed to (as it always has): these are the nights from here on
+    select array_agg(id order by occurs_on) into nights from public.events where series_id = sr;
   exception when others then problems := problems || ('series team edits: ' || sqlerrm); end;
   reset role;
 
