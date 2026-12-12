@@ -221,6 +221,8 @@ begin
     where r.profile_id in (select pid from members)
       and (r.status = 'going' or r.checked_in_at is not null)
       and (se.runs or r.visibility = 'public')
+      -- a contact who deleted their account: their RSVPs are theirs, so only your own met_at below (ticket 29)
+      and not exists (select 1 from profiles gp where gp.id = r.profile_id and gp.deleted_at is not null)
     union
     select coalesce(m.member_id, m.offline_id), m.event_id from met_at m join events e on e.id = m.event_id and not coalesce(e.cancelled, false)
     where m.owner = uid and coalesce(m.member_id, m.offline_id) is not null),
@@ -379,7 +381,8 @@ begin
     -- someone on its list who deleted their account (ticket 29): the name the business knew them by, nothing of theirs
     select x.person, 'not_on_app', null, null, null, fc.name, null, null, null, null, null, null,
       null, false,
-      x.follower, x.follow_since, x.guest, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
+      -- their RSVPs to its events are theirs (counted on the event without a name, ticket 27): not shown here
+      x.follower, x.follow_since, false, 0::bigint, x.added, x.contact_id, x.offline_id, x.since,
       false, false, false, '{}'::text[], private.search_norm(fc.name), true
     from per x
     join public.profiles p on p.id = x.member_id and p.deleted_at is not null

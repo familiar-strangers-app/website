@@ -288,6 +288,15 @@
               '{"from_address": "zzfm-other@example.test", "from_name": "Zzfm Other", "note": "Zqxfirst Zqxlast (zzfm.xan@example.test) told me"}',
               '{"title": "Zzfm other night", "blocks": [{"type": "p", "runs": [{"text": "Ask Zqxfirst Zqxlast"}]}]}');
   exception when others then problems := problems || ('setup forwarded mail: ' || sqlerrm); end;
+  -- Yan's contact of Xan, as his People list gives it (ticket 29 checks it after); taken before he asks to go, since the list leaves out anyone going
+  perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
+  begin
+    yrow := (select v from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'rows') v where v ->> 'id' = x::text);
+  exception when others then problems := problems || ('Yan''s contacts before: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', '{}', true);
+  if yrow ->> 'name' = 'Zqxfirst Zqxlast' and yrow ->> 'handle' = hdl and yrow ->> 'how_met' = 'At the night' then ok := ok + 1;
+  else problems := problems || ('setup: Yan''s contact of Xan before: ' || coalesce(yrow::text, 'missing')); end if;
+
   -- he asked to go 40 days ago (check 13: the daily job never picks his former member up again)
   update public.profiles set deleting_at = now() - interval '40 days' where id = x;
 
@@ -403,15 +412,6 @@
     'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
   if (select bool_and(v::text <> '0') from jsonb_each(before_y) j(k, v)) then ok := ok + 1;
   else problems := problems || ('setup: some history rows were not made ' || before_y::text); end if;
-  -- Yan's contact of Xan, as his People list gives it (ticket 29 checks it after)
-  perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
-  begin
-    yrow := (select v from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'rows') v where v ->> 'id' = x::text);
-  exception when others then problems := problems || ('Yan''s contacts before: ' || sqlerrm); end;
-  reset role; perform set_config('request.jwt.claims', '{}', true);
-  if yrow ->> 'name' = 'Zqxfirst Zqxlast' and yrow ->> 'handle' = hdl and yrow ->> 'how_met' = 'At the night' then ok := ok + 1;
-  else problems := problems || ('setup: Yan''s contact of Xan before: ' || coalesce(yrow::text, 'missing')); end if;
-
   -- ---------- delete Xan, the way account-delete does ----------
   begin
     perform public.prepare_account_delete(x);

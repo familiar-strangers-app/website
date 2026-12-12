@@ -72,6 +72,10 @@ with sync_playwright() as p:
         tick.first.uncheck()
     else:
         check('they can\'t be ticked for a group, invite or board', True)
+    # 1b. the contact web: their dot says they're no longer on the app, and the key says what the mark means
+    pg.goto(BASE + '/app/#/contacts/web'); pg.wait_for_timeout(1800)
+    wtxt = pg.locator('main').inner_text() + ' ' + ' '.join(pg.eval_on_selector_all('main svg text, main svg title', 'es => es.map(e => e.textContent || "")'))
+    check('the web names them "no longer on the app", in the key too', 'Zed Former (No longer on the app)' in wtxt and pg.locator('.legend', has_text='No longer on the app').count() == 1, wtxt[:500])
     # 2. their page: yours only
     pg.goto(BASE + '/app/#/m/' + GONE); pg.wait_for_timeout(1500)
     main = pg.locator('main').inner_text()

@@ -12,7 +12,7 @@
 -- Each kind of contact is compared before and after: the name you knew them by stays, your own records stay exactly
 -- as they were, nothing of hers is left, and she can't be connected to, introduced, invited, saved, put in a group or
 -- read as a profile. Every check catches its own error, so run without the migration it lists what fails.
--- declare: ann uuid; bo uuid; cy uuid; dee uuid; fay uuid; eli uuid; biz_e uuid; grp_b uuid; grp_b2 uuid; grp_e uuid; ev uuid; ev_up uuid; conv_b uuid; oc_b uuid; cl_bo text; cl_cy text; cl_eli text; j jsonb; r jsonb; row_before jsonb; before_b jsonb; after_b jsonb; n int; deleted_ok boolean := false; msg text; refused boolean;
+-- declare: ann uuid; bo uuid; cy uuid; dee uuid; fay uuid; eli uuid; biz_e uuid; grp_b uuid; grp_b2 uuid; grp_e uuid; ev uuid; ev_up uuid; ev_b uuid; ev_c uuid; cy_ev_before boolean; eli_guest_before boolean; conv_b uuid; oc_b uuid; cl_bo text; cl_cy text; cl_eli text; j jsonb; r jsonb; row_before jsonb; before_b jsonb; after_b jsonb; n int; deleted_ok boolean := false; msg text; refused boolean;
 
   -- ---------- set up ----------
   ann := pg_temp.test_member('zz29.ann', 'Annzq', 'Zzgone', 'Zqcity');
@@ -32,7 +32,7 @@
     update public.profile_private set channels = '{"whatsapp": "zqchan"}' where id = ann;
     insert into public.events (host_id, title, starts_at, visibility) values (bo, 'Zz29 night', now() - interval '3 days', 'members') returning id into ev;
     insert into public.events (host_id, title, starts_at, visibility) values (bo, 'Zz29 next night', now() + interval '5 days', 'members') returning id into ev_up;
-    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev, ann, 'going', 'public'), (ev, bo, 'going', 'public'), (ev, fay, 'going', 'public');
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev, ann, 'going', 'public'), (ev, bo, 'going', 'public'), (ev, fay, 'going', 'public'), (ev, cy, 'going', 'public');
     insert into public.connections (requester, addressee, status, source, accepted_at) values (ann, bo, 'accepted', 'scan', now()), (bo, cy, 'accepted', 'app', now());
     insert into public.contact_notes (owner, contact, how_met, note) values (bo, ann, 'Zz29 at the night', 'Zz29 Bo note about zz29.ann@example.test');
     insert into public.contact_tags (owner, contact, tag) values (bo, ann, 'zz29tag');
@@ -50,6 +50,12 @@
     insert into public.group_members (group_id, profile_id, added_by) values (grp_e, ann, eli);
     insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_e, ann, 'group', eli, grp_e);
     insert into public.business_notes (business_id, member_id, author, body) values (biz_e, ann, eli, 'Met Ann at the night');
+    -- a past night of Eli's business Ann went to: her RSVP is hers
+    insert into public.events (host_id, business_id, title, starts_at, visibility) values (eli, biz_e, 'Zz29 Eli night', now() - interval '2 days', 'members') returning id into ev_b;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_b, ann, 'going', 'public');
+    -- a night only Ann and Cy went to, of the people Cy knows
+    insert into public.events (host_id, title, starts_at, visibility) values (fay, 'Zz29 small night', now() - interval '4 days', 'members') returning id into ev_c;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_c, ann, 'going', 'public'), (ev_c, cy, 'going', 'public');
   exception when others then problems := problems || ('setup: ' || sqlerrm); end;
   -- a name Ann herself kept for someone (her own row: it goes with her)
   begin insert into public.former_contacts (owner, member, name) values (ann, cy, 'Zz29 Ann kept');
@@ -67,6 +73,20 @@
   if row_before ->> 'name' = 'Annzq Zzgone' and row_before ->> 'kind' = 'connected' and row_before ->> 'handle' is not null
      and row_before ->> 'avatar_path' is not null and row_before ->> 'email' is not null
   then ok := ok + 1; else problems := problems || ('before: Bo''s row for Ann is not the full contact: ' || coalesce(row_before::text, 'missing')); end if;
+
+  -- before: Cy (who only saved Ann, and went to the night) sees Ann went to it; Eli's business sees her as its guest
+  perform set_config('request.jwt.claims', cl_cy, true); set local role authenticated;
+  begin
+    cy_ev_before := exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', null, jsonb_build_object('attended', ev), 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text)
+      and exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'facets' -> 'attended') e where e ->> 'id' = ev_c::text);
+  exception when others then problems := problems || ('before: Cy''s attended: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', cl_eli, true); set local role authenticated;
+  begin
+    eli_guest_before := (select (x -> 'links') @> '[{"type": "guest"}]'::jsonb from jsonb_array_elements(public.business_contacts_table(biz_e, null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'rows') x where x ->> 'id' = ann::text);
+  exception when others then problems := problems || ('before: Eli''s guest link: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', '{}', true);
+  if cy_ev_before and eli_guest_before then ok := ok + 1;
+  else problems := problems || ('setup: Ann''s RSVPs not seen before (Cy ' || coalesce(cy_ev_before::text, 'null') || ', Eli ' || coalesce(eli_guest_before::text, 'null') || ')'); end if;
 
   -- every record that is Bo's (or Cy's, or the business's) about Ann, before
   before_b := jsonb_build_object(
@@ -162,6 +182,20 @@
     if r ->> 'name' = 'Annzq Zzgone' and (r ->> 'no_longer_on_app')::boolean and r ->> 'how_met' is null and r ->> 'handle' is null
     then ok := ok + 1; else problems := problems || ('Cy''s row for Ann after: ' || coalesce(r::text, 'missing')); end if;
   exception when others then problems := problems || ('Cy''s list after: ' || sqlerrm); end;
+  -- 5b. her RSVPs are hers: Cy's "Events attended" no longer finds her at a night, nor offers one only she went to
+  begin
+    -- (the facet still offers the night: Bo, who Cy is connected to, went too; the small night only Ann went to goes)
+    if not exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', null, jsonb_build_object('attended', ev), 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text)
+       and not exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0) -> 'facets' -> 'attended') e where e ->> 'id' = ev_c::text)
+    then ok := ok + 1; else problems := problems || 'Cy still sees which event Ann RSVPed to'::text; end if;
+  exception when others then problems := problems || ('Cy''s attended after: ' || sqlerrm); end;
+  reset role; perform set_config('request.jwt.claims', '{}', true);
+  -- ... while Bo's own "met at" still counts
+  perform set_config('request.jwt.claims', cl_bo, true); set local role authenticated;
+  begin
+    if exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', null, jsonb_build_object('attended', ev), 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text)
+    then ok := ok + 1; else problems := problems || 'Bo''s own met_at no longer finds Ann at the night'::text; end if;
+  exception when others then problems := problems || ('Bo''s attended after: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
   -- 6. she can't be connected to, introduced, invited, saved or put in a group (as Bo)
@@ -191,6 +225,7 @@
     if r ->> 'name' = 'Annzq Zzgone' and (r ->> 'no_longer_on_app')::boolean
        and (r -> 'links') @> '[{"type": "added"}, {"type": "no_longer_on_app"}]'::jsonb
        and not (r -> 'links') @> '[{"type": "not_on_app"}]'::jsonb
+       and not (r -> 'links') @> '[{"type": "guest"}]'::jsonb
        and (r ->> 'notes')::int = 1 and not (r ->> 'invitable')::boolean and not (r ->> 'can_add')::boolean
        and coalesce(r ->> 'handle', r ->> 'avatar_path', r ->> 'email', r ->> 'city', r ->> 'roles', r ->> 'business') is null
        and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', grp_e))
@@ -201,8 +236,9 @@
   exception when others then problems := problems || ('the business''s list after: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 8. nobody can introduce her by writing the row straight in either
+  -- 8. nobody can introduce her by writing the row straight in either (a pair never introduced before, so only the
+  --    trigger can refuse it)
   refused := false;
-  begin insert into public.introductions (introducer, person_a, person_b) values (bo, ann, cy);
+  begin insert into public.introductions (introducer, person_a, person_b) values (dee, ann, fay);
   exception when others then refused := true; end;
   if refused then ok := ok + 1; else problems := problems || 'an introduction naming a former member was written'::text; end if;

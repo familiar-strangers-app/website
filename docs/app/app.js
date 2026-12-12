@@ -3125,7 +3125,8 @@ async function contactsWebView(byArg) {
     const add = n => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
     add({ id: meId, label: t('net.you'), kind: 'me', href: '#/profile', avatar_path: me.avatar_path, fixed: true });
     for (const r of rows) {
-      add({ id: r.id, label: r.name, kind: r.kind, href: contactHref(r), avatar_path: r.avatar_path });
+      // a contact who deleted their account: the name you knew them by, said to be no longer on the app (ticket 29)
+      add({ id: r.id, label: noLonger(r) ? contactName(r) + ' (' + t('ct.kind_no_longer') + ')' : r.name, kind: r.kind, href: contactHref(r), avatar_path: r.avatar_path });
       links.push({ source: meId, target: r.id, kind: r.kind === 'connected' ? 'contact' : r.kind === 'on_app' ? 'saved' : 'offline', len: 130 });
       if (by === 'event') for (const m of r.met || []) { add({ id: 'e:' + m.id, label: m.kind === 'event' ? titleOf(m) : m.title, kind: 'event', href: (m.kind === 'event' ? '#/event/' : '#/log/') + m.id }); links.push({ source: 'e:' + m.id, target: r.id, kind: 'met', len: 55 }); }
       if (by === 'city' && r.city) { add({ id: 'c:' + r.city.toLowerCase(), label: r.city, kind: 'city' }); links.push({ source: 'c:' + r.city.toLowerCase(), target: r.id, kind: 'met', len: 55 }); }
@@ -3137,6 +3138,7 @@ async function contactsWebView(byArg) {
     const key = (cls, label) => h('span', { class: 'lg' }, h('span', { class: 'key ' + cls }), label);
     box.replaceChildren(nodes.length > 1 ? graph(nodes, links) : h('p', { class: 'typed', i18n: 'net.empty' }),
       h('p', { class: 'legend hint' }, key('k-me', t('net.key_you')), key('k-connected', t('ct.key_connected')), key('k-on_app', t('ct.key_on_app')), key('k-not_on_app', t('ct.key_not_on_app')),
+        rows.some(noLonger) ? key('k-not_on_app', t('ct.kind_no_longer')) : null,
         by === 'event' ? key('k-event', t('net.key_events')) : by === 'city' ? key('k-city', t('ct.key_cities')) : null, key('k-intro', t('net.key_intros'))));
   };
   const load = async () => {
