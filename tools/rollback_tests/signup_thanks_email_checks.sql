@@ -25,6 +25,8 @@
   perform set_config('request.jwt.claims', null, true);
   select id into s1 from public.signups where email = 'rb-thanks@example.com';
   select id into s2 from public.signups where email = 'rb-blocked@example.com';
+  -- since join_form_flood_brake the thank-you waits a few minutes, so the two sign-ups are made 10 minutes old
+  update public.signups set created_at = now() - interval '10 minutes' where id in (s1, s2);
   insert into public.email_blocks (email, reason) values ('rb-blocked@example.com', 'bounced') on conflict (email) do nothing;
   set local role service_role;
   j := public.signup_thanks_due(20);

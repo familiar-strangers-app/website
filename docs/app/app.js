@@ -1,26 +1,26 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212130917';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212130917';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261212130917';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212130917';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard } from './lib.js?v=20261212184054';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261212184054';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261212184054';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261212184054';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261212130917';
-import { placePicker } from './places.js?v=20261212130917';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261212130917';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261212130917';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261212130917';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261212130917';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261212130917';
-import { businessWireSection } from './wire_biz.js?v=20261212130917';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261212130917';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261212130917';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261212130917';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261212130917';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261212130917';
-import { addPeopleButton } from './bizimport.js?v=20261212130917';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261212184054';
+import { placePicker } from './places.js?v=20261212184054';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261212184054';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261212184054';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261212184054';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261212184054';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261212184054';
+import { businessWireSection } from './wire_biz.js?v=20261212184054';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261212184054';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261212184054';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261212184054';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261212184054';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261212184054';
+import { addPeopleButton } from './bizimport.js?v=20261212184054';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261212130917';
+const STAMP = '20261212184054';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -1935,7 +1935,7 @@ async function seriesView(id) {
     hostBusiness(s.business_id).then(data => ({ data })),
     sb.from('business_members').select('role').eq('business_id', s.business_id).eq('profile_id', me.id),
     sb.rpc('series_regular_count', { p: id })]);
-  const canEdit = s.host_id === me.id || (mem || []).some(m => m.role === 'admin');
+  const canEdit = (mem || []).some(m => m.role === 'admin');   // a series is run by its business's admins (a host who left or was made team can't)
   if (!canEdit) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'series.not_yours' })));
   const st = s.start_time.slice(0, 5);
   const endMin = (Number(st.slice(0, 2)) * 60 + Number(st.slice(3, 5)) + s.duration_minutes) % 1440;
@@ -3591,6 +3591,31 @@ async function eventView(id, mode) {
     : formatDate(ev.ends_at, ev.timezone);
   const when = formatDate(ev.starts_at, ev.timezone) + (endText ? ' – ' + endText : '');
 
+  // Hand on (tickets 14 and 15): a business's admin moves the event to another admin of the business. Its RSVPs,
+  // organizers and who met whom stay; a series night takes the series and its nights still to come with it.
+  let handOn = null;
+  if (canManage && ev.business_id && !isPast) {
+    const { data: admins } = await sb.from('business_members').select('profile_id').eq('business_id', ev.business_id).eq('role', 'admin');
+    const ids = (admins || []).map(m => m.profile_id);
+    const choices = ids.filter(pid => pid !== ev.host_id);
+    if (ids.includes(me.id) && choices.length) {
+      const ppl = await profilesById(choices);
+      const pick = h('select', {}, choices.map(pid => h('option', { value: pid, text: ppl[pid] ? fullName(ppl[pid]) : '—' })));
+      handOn = h('form', { class: 'search handon', onsubmit: async e => {
+        e.preventDefault(); const to = pick.value, who = ppl[to] ? fullName(ppl[to]) : '—';
+        const ok = await appDialog({ title: t('events.hand_on_title', { name: who }), cls: 'handondlg', ok: t('events.hand_on_button'),
+          body: h('div', {}, h('p', { i18n: 'events.hand_on_body' }), ev.series_id ? h('p', { class: 'hint', i18n: 'events.hand_on_series' }) : null),
+          submit: async () => {
+            const { data, error } = await sb.rpc('event_hand_on', { p_event: id, p_to: to });
+            if (error) { console.error(error); return 'common.error'; }
+            return data && data.status === 'not_admin' ? 'events.hand_on_not_admin' : true;
+          } });
+        if (!ok) return;
+        track('event_hand_on', id); flash(t('events.handed_on', { name: who })); eventView(id);
+      } }, field('events.hand_on', pick), h('button', { class: 'btn small', i18n: 'events.hand_on_button' }));
+    }
+  }
+
   let orgAdd = null;
   if (canManage) {
     const handle = h('input', { placeholder: '@handle', maxlength: 31 });
@@ -3663,7 +3688,7 @@ async function eventView(id, mode) {
         r.checked_in_at ? h('span', { class: 'pill', i18n: 'host.checked_in' }) :
           h('button', { class: 'btn small ghost', i18n: 'host.check_in', onclick: async () => {
             const { error } = await sb.rpc('check_in', { p_event: id, p_profile: r.profile_id });
-            if (error) return fail(error); track('check_in', id); eventView(id); } })))), orgAdd) : null));
+            if (error) return fail(error); track('check_in', id); eventView(id); } })))), orgAdd, handOn) : null));
   if (insightMap) cityHeat(insightMap, insightCities, loadLeaflet, baseMap);
 }
 
@@ -5019,9 +5044,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261212130917'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261212184054'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261212130917'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261212184054'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

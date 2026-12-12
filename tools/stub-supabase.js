@@ -565,6 +565,12 @@ const derived = {
     const T = S.tables, n = (T.business_members || []).length;
     T.business_members = (T.business_members || []).filter(m => !(m.business_id === a.p_business && m.profile_id === a.p_profile));
     return { status: T.business_members.length < n ? 'removed' : 'not_on_team' }; },
+  // Tickets 14 and 15: a business admin hands an event to another admin of the business (event_hand_on)
+  event_hand_on(a) { const T = S.tables, ev = (T.events || []).find(e => e.id === a.p_event);
+    if (!ev || !ev.business_id || bizRole(ev.business_id) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    if (bizRole(ev.business_id, a.p_to) !== 'admin') return { status: 'not_admin' };
+    if (ev.host_id === a.p_to) return { status: 'unchanged' };
+    ev.host_id = a.p_to; return { status: 'handed' }; },
   team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };

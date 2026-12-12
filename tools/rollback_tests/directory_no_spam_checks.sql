@@ -344,7 +344,9 @@
   if public.invite_to_event(ev_next, gb) = 0 then ok := ok + 1;   -- Fay already invited, Xan stopped, Hal on holiday
   else problems := problems || 'a business group invite reached someone stopped or on holiday'::text; end if;
   j := public.invite_people_to_event(ev_next, null, array[o1, o2]);
-  if (j ->> 'guests')::int = 1 and (j -> 'skipped' ->> 'stopped')::int = 1 and (j ->> 'total')::int = 1 then ok := ok + 1;
+  -- since may_send_check (ticket 34, Tim 12 Dec): the host is told nothing about any address, so the one who stopped the
+  -- business is invited like the other; the email job's check holds their email back (may_send_check_checks.sql)
+  if (j ->> 'guests')::int = 2 and (j -> 'skipped' ->> 'stopped')::int = 0 and (j ->> 'total')::int = 2 then ok := ok + 1;
   else problems := problems || ('people not on the app who stopped the business ' || j::text); end if;
   -- Sid (saved by Cora) can't run Ada's event
   perform set_config('request.jwt.claims', cl_s, true);
