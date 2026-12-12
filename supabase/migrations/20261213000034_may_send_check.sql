@@ -40,6 +40,7 @@
 --   * A stop link pressed for a member's sign-in address is that member's own stop: a hear_from mute ("invites"),
 --     made when they join (for earlier presses), by a trigger on guest_email_stops (for later ones) and once for
 --     existing members. Settings lists it, lifting it there lifts it, and it covers in-app invites like any mute.
+--     A member whose sign-in email changes to such an address gets its stops the same way (trigger on auth.users).
 --
 -- Left as they were, and why: private.guest_stopped (now only the business import's "stopped" verdict for someone not
 -- on the app, which is about adding to a list, not sending); import_member_verdict, business_group_reach,
@@ -432,6 +433,22 @@ end $$;
 create or replace trigger guest_stop_to_member before insert on public.guest_email_stops
   for each row execute function private.guest_stop_to_member();
 
+-- a member's sign-in email changes to an address that had stopped senders as a guest: carry those stops now, in the
+-- same transaction (nothing else in the repo follows a sign-in email change, so this hangs on auth.users itself). The
+-- address's rows are carried afresh for the new owner, since any earlier carry was another member's
+create or replace function private.users_email_carry_stops() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  if new.email is not null and lower(new.email) is distinct from lower(old.email)
+     and exists (select 1 from public.profiles p where p.id = new.id) then
+    update public.guest_email_stops set carried_at = null where email = lower(new.email);
+    perform private.carry_guest_stops(new.id);
+  end if;
+  return new;
+end $$;
+create or replace trigger users_email_carry_stops after update of email on auth.users
+  for each row execute function private.users_email_carry_stops();
+
 -- members who joined before this: their stops, carried once
 select private.carry_guest_stops();
 
@@ -591,4 +608,5 @@ end $$;
 revoke all on function private.address_member(text), private.sender_muted(uuid, text, uuid, text, boolean),
   private.sender_snoozed(uuid, text, uuid, text), private.send_verdict(uuid, text, text, uuid, text, text),
   private.may_send(uuid, text, text, uuid, text, text), private.profiles_carry_guest_stops(),
-  private.carry_guest_stops(uuid), private.guest_stop_to_member() from public, anon, authenticated;
+  private.carry_guest_stops(uuid), private.guest_stop_to_member(), private.users_email_carry_stops()
+  from public, anon, authenticated;

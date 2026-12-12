@@ -274,6 +274,14 @@
     else problems := problems || 'a lifted backfilled stop came back, or lifting it changed nothing'::text; end if;
   exception when others then problems := problems || ('address stop after joining: ' || sqlerrm); end;
   reset role;
+  -- 12b. a member who changes their sign-in email to an address that had stopped a sender as a guest: the stop is theirs
+  begin
+    insert into public.guest_email_stops (email, sender_kind, sender_id, created_at) values ('zzms.kim2@example.test', 'business', ab, now() - interval '1 day');
+    update auth.users set email = 'zzms.kim2@example.test' where id = kim;
+    if not private.can_email(kim, 'invites', 'business', ab) and private.send_verdict(kim, null, 'business', ab, 'invites', 'app') = 'stopped'
+       and exists (select 1 from public.hear_from where profile_id = kim and sender_kind = 'business' and sender_id = ab and kind = 'invites' and state = 'muted')
+    then ok := ok + 1; else problems := problems || 'a stop on the new sign-in address was ignored after an email change'::text; end if;
+  exception when others then problems := problems || ('email change: ' || sqlerrm); end;
 
   -- 13. an unproven work email changes nothing for the address: Ana claims Fio's address (which said no), Bea (all off)
   --     claims Gus's
