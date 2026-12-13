@@ -1566,7 +1566,8 @@ async function hearFromBlock() {
     if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
     wireFollowing = wf || null;
     const tag = key => h('span', { class: 'pill', i18n: key });
-    const kindRow = (key, sub, scope, on, both = true) => switchRow(both ? h('span', {}, t(key), ' ', tag('hear.email_and_app')) : t(key), on, async v => {
+    // where = the pill that says where the kind reaches you (null for none)
+    const kindRow = (key, sub, scope, on, where = 'hear.email_and_app') => switchRow(where ? h('span', {}, t(key), ' ', tag(where)) : t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
       if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub ? t(sub) : null);
     // Promos on the News wire: off empties My issue, Everything stays open
@@ -1607,6 +1608,8 @@ async function hearFromBlock() {
       h('h3', { class: 'label', i18n: 'hear.by_kind' }),
       kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
       kindRow('hear.news', 'hear.news_hint', 'news', d.news),
+      // event reminders (ticket 35): email only, on unless turned off (an older answer without the key counts as on)
+      kindRow('hear.reminders', 'hear.reminders_hint', 'reminders', d.reminders !== false, 'hear.email_only'),
       promosRow,
       snoozeRow, snoozeArea,
       wp ? wireFiltersBlock(wp) : null,
@@ -1614,7 +1617,7 @@ async function hearFromBlock() {
       senders.length ? [senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
         : h('p', { class: 'hint', i18n: 'hear.no_senders' }),
       h('h3', { class: 'label', i18n: 'hear.everything' }),
-      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, false),
+      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, null),
       h('p', { class: 'hint', i18n: 'hear.sign_in_always' }));
   };
   await draw();
