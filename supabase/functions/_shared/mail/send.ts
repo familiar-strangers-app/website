@@ -74,23 +74,26 @@ export function md5(str: string): string {
 
 export const idempotencyKey = (kind: string, ref: string) => `fs/${kind}/${ref}`;
 
-export type Outcome = { ok: true; id: string | null } | { ok: false; error: string };
+export type Outcome = { ok: true; id: string } | { ok: false; error: string };
 
-// Resend's answer, sorted. A 409 `invalid_idempotent_request` means this key was used in the last 24 hours with a
-// different body: an earlier try of this row reached Resend, so it counts as sent (with no id of its own). A 409
-// `concurrent_idempotent_requests` (the same key still in flight) is a failure, tried again later.
+// Resend's answer, sorted. Only a 2xx is sent: a repeat with the same key and the same body gets the first answer
+// again, with its id. Every 409 is a failure (the lead's call, 14 Dec): `invalid_idempotent_request` (the key was used
+// with a different body) doesn't say the earlier try went out, so the row is tried again and, if it keeps answering
+// 409, ends up stuck where the owner sees it; `concurrent_idempotent_requests` (the same key still in flight) is tried later.
 export async function classify(res: Response): Promise<Outcome> {
   if (res.ok) {
-    try { const j = await res.json(); return { ok: true, id: j?.id ? String(j.id) : null }; }
+    try { const j = await res.json(); if (j?.id) return { ok: true, id: String(j.id) }; }
     // accepted, but the answer can't be read: tried again with the same key, Resend answers as before, with the id
-    catch (_) { return { ok: false, error: `${res.status} unreadable answer` }; }
+    catch (_) { /* below */ }
+    return { ok: false, error: `${res.status} unreadable answer` };
   }
   let text = '';
   try { text = await res.text(); } catch (_) { /* no body */ }
   if (res.status === 409) {
     let name = '';
     try { name = String(JSON.parse(text)?.name || ''); } catch (_) { /* not JSON */ }
-    if (name === 'invalid_idempotent_request' || (!name && text.includes('invalid_idempotent_request'))) return { ok: true, id: null };
+    if (name === 'invalid_idempotent_request' || (!name && text.includes('invalid_idempotent_request')))
+      return { ok: false, error: '409 the key was already used with a different email; an earlier try may have gone out' };
   }
   return { ok: false, error: scrub(`${res.status} ${text}`) };
 }

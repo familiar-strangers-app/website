@@ -84,7 +84,7 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   const e = await classify(json(500, 'oops'));
   const f = await classify(new Response('not json', { status: 200 }));
   check('200: sent, with its id', a.ok && a.id === 're_1');
-  check('409 key already used with another body: counts as sent, no id', b.ok && b.id === null);
+  check('409 key already used with another body: failed, never counted as sent', !b.ok && b.error === '409 the key was already used with a different email; an earlier try may have gone out', JSON.stringify(b));
   check('409 same key still in flight: failed, tried later', !c.ok && c.error.startsWith('409 '));
   check('429: failed with the status and reason', !d.ok && d.error.startsWith('429 ') && d.error.includes('rate_limit_exceeded'));
   check('500: failed with the status', !e.ok && e.error === '500 oops');
@@ -145,9 +145,10 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
     && of('invite').filter(c => c.fn === 'email_failed').some(c => c.args.p_key.p_profile === P2 && /RangeError/.test(c.args.p_error)), JSON.stringify(of('invite')));
   check('500: email_failed with the status, address cut', of('invite').some(c => c.fn === 'email_failed' && c.args.p_error.startsWith('500 ') && c.args.p_error.includes('[address]') && noAddress(c.args.p_error)), JSON.stringify(of('invite')));
   check('429: email_failed', of('guest_invite').length === 1 && of('guest_invite')[0].fn === 'email_failed' && of('guest_invite')[0].args.p_error.startsWith('429 '));
-  check('409 reused key: email_sent with no id', of('confirm').length === 1 && of('confirm')[0].fn === 'email_sent' && of('confirm')[0].args.p_resend_id === null);
+  check('409 reused key: email_failed with its reason, never email_sent', of('confirm').length === 1 && of('confirm')[0].fn === 'email_failed' && of('confirm')[0].args.p_error === '409 the key was already used with a different email; an earlier try may have gone out', JSON.stringify(of('confirm')));
   check('409 in flight: email_failed', of('thanks').length === 1 && of('thanks')[0].fn === 'email_failed');
-  check('counts: invites 1 sent 2 failed, guests 0/1, confirms 1/0, thanks 0/1', out.invites === 1 && out.invites_failed === 2 && out.guests_failed === 1 && out.confirms === 1 && out.thanks_failed === 1, JSON.stringify(out));
+  check('counts: invites 1 sent 2 failed, guests 0/1, confirms 0/1, thanks 0/1', out.invites === 1 && out.invites_failed === 2 && out.guests_failed === 1 && out.confirms === 0 && out.confirms_failed === 1 && out.thanks_failed === 1, JSON.stringify(out));
+  check('email_sent is never called without a Resend id', res.filter(c => c.fn === 'email_sent').every(c => typeof c.args.p_resend_id === 'string' && c.args.p_resend_id));
   check('WIRE_FROM unset: wire is the old string and the wire queues are not asked', out.wire === 'WIRE_FROM not set' && !db.calls.some(c => c.fn.startsWith('wire_approval') || c.fn.startsWith('wire_claim')) && Object.keys(out).join() === EMAIL_KEYS);
   check('every failed row reported once, every reason without an address', res.length === 8 && res.every(c => c.fn === 'email_sent' || noAddress(c.args.p_error)) && out.errors.every(noAddress), JSON.stringify(out.errors));
 }

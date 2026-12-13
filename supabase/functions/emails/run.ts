@@ -36,7 +36,8 @@ const QUEUES: Queue[] = [
     sent: 'wire_cover_reminder_sent', retry: 'wire_cover_reminder_retry' },
 ];
 // News wire W5a: only once WIRE_FROM is set (the wire's own subdomain). A row is handed out with a new token each time,
-// so a second try differs in body: if an earlier try reached Resend, Resend answers 409 and the row counts as sent.
+// so a second try differs in body: if an earlier try reached Resend, Resend answers 409, which is a failure, so a row
+// that keeps answering 409 ends up stuck where the owner sees it rather than marked sent.
 const WIRE: Queue[] = [
   { due: 'wire_approval_emails_due', lim: 20, label: 'wire approvals', count: 'approvals', kind: 'wire_approval',
     ref: r => `${r.sender_id}`, key: r => ({ p_sender: r.sender_id }), build: (r, from) => approvalEmail(r, from),
