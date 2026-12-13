@@ -89,6 +89,5 @@ with sync_playwright() as p:
     ctx.close()
     b.close()
 
-print('connections_check:', 'OK' if not errs else f'{len(errs)} FAILED')
-for e in errs: print('  ' + e)
+print('errors:', errs)   # check.sh reads this last line
 sys.exit(1 if errs else 0)
