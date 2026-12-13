@@ -193,12 +193,14 @@
 
 <div class="hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
-<label class="ch" style="font-size: 13px"><input type="checkbox" name="consent" required> <span id="consent-text">I’m happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.</span></label>
+<label class="ch" style="font-size: 13px"><input type="checkbox" name="consent" required> <span id="consent-text">I agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.</span></label>
+
+<label class="ch" style="font-size: 13px"><input type="checkbox" name="hear_from"> <span id="hear-from-text">Send me event invites, news and promotions from Familiar Strangers and the people and businesses I’m linked to. I can change this any time in Settings.</span></label>
 
 <p class="error" id="error" role="alert" hidden></p>
 
 <button class="btn" type="submit" id="submit" style="margin-top: 18px">Join the list &gt;</button>
-<p style="margin: 14px 0 0; font-size: 12px">Everyone on the list is vetted by a human before they're invited. By joining you agree to our <a href="terms.html">terms</a>. <a href="privacy.html">Privacy</a></p>
+<p style="margin: 14px 0 0; font-size: 12px">Everyone on the list is vetted by a human before they're invited.</p>
 </form>
 </div>
 
@@ -285,6 +287,7 @@
 
       var topics = Array.prototype.map.call(form.querySelectorAll('input[name="topics"]:checked'), function (el) { return el.value; });
 
+      // consent is box 1 (required); hear_from is box 2 (optional; unticked means no invites or news emails to start with)
       var row = {
         first_name: val('first_name'),
         last_name: val('last_name'),
@@ -296,6 +299,8 @@
         topics: topics,
         consent: true,
         consent_text: document.getElementById('consent-text').textContent.trim(),
+        hear_from: form.hear_from.checked,
+        hear_from_text: document.getElementById('hear-from-text').textContent.trim(),
         invited_by: invitedBy,
         heard_about: invitedBy,
         invite_code: touch.invite || null,

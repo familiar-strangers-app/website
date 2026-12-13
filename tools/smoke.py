@@ -386,7 +386,10 @@ w_update('business_members', 'cl_m', 'business_id = bm and profile_id = c', {'ro
 # 6. stranger pages, as a stranger
 JOIN = {'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'email': 'nemail', 'city': "'Lima'", 'linkedin': 'null', 'host_interest': "'no'",
         'share_interest': "'busy'", 'topics': "'{}'", 'consent': 'true',
-        'consent_text': "'I’m happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.'",
+        'consent_text': "'I agree to the terms and privacy policy, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.'",
+        # box 2 (ticket 52), ticked so Nell hears from us as before; the older form sends neither and is still taken
+        'hear_from': 'true',
+        'hear_from_text': "'Send me event invites, news and promotions from Familiar Strangers and the people and businesses I’m linked to. I can change this any time in Settings.'",
         'invited_by': 'null', 'heard_about': 'null', 'invite_code': 'null', 'src_card_code': 'null', 'src_tag': 'null', 'src_event': 'null',
         'src_wire_sender': 'null', 'src_wire_promo': 'null', 'first_source': 'null', 'first_landing': "'/join.html'", 'referrer': 'null',
         'utm': "'{}'", 'language': "'en'", 'src_invite': 'null'}
