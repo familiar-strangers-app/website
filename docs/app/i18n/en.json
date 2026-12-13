@@ -461,7 +461,7 @@
   "work_confirm.done_heading": "Work email confirmed",
   "work_confirm.done_body": "{email} is now on your profile and your cards.",
   "work_confirm.dead_heading": "This link doesn't work any more",
-  "work_confirm.dead_body": "You can send a new one from your profile.",
+  "work_confirm.dead_body": "Send a new link from your profile.",
   "work_confirm.to_profile": "Go to my profile",
   "card.faces": "Which card to show",
   "card.face_personal": "Personal",

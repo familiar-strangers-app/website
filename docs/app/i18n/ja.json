@@ -461,7 +461,7 @@
  "work_confirm.done_heading": "仕事用メールアドレスを確認しました",
  "work_confirm.done_body": "{email} がプロフィールとカードに表示されるようになりました。",
  "work_confirm.dead_heading": "このリンクはもう使えません",
- "work_confirm.dead_body": "プロフィールから新しいリンクを送れます。",
+ "work_confirm.dead_body": "プロフィールから新しいリンクを送ってください。",
  "work_confirm.to_profile": "プロフィールへ",
  "card.faces": "表示するカード",
  "card.face_personal": "個人",

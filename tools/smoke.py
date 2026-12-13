@@ -118,7 +118,7 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng', ('businesses', 'update'): 'logo_path',
          ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
-         ('work_emails', 'insert'): 'profile_id email title business_id position', ('work_emails', 'update'): 'email title business_id position',
+         ('work_emails', 'update'): 'title business_id position',
          ('business_follows', 'update'): 'event_invites news jobs creative'}
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
 
@@ -334,7 +334,10 @@ w_update('profile_private', 'cl_m', 'id = m')
 w_insert('businesses', 'cl_m', into='bm', vals={'name': "'Zzsmoke Records'", 'handle': "'zzsmoke' || substr(md5(random()::text), 1, 8)", 'city': "'Lima'",
                                                'parent_id': 'null', 'created_by': 'm'})
 w_update('businesses', 'cl_m', 'id = bm')
-w_insert('work_emails', 'cl_m', into='we', vals={'profile_id': 'm', 'email': "'zzsmoke.m@work.example.test'", 'title': "'Smoke'", 'business_id': 'bm', 'position': '99'})
+# A work email lands only once its inbox confirms it (ticket 51), so the app never inserts one: the face to edit and
+# remove is made here as the database owner, the way a confirmed one is written.
+add("  insert into public.work_emails (profile_id, email, title, business_id, position)",
+    "  values (m, 'zzsmoke.m@work.example.test', 'Smoke', bm, 99) returning id into we;")
 w_update('work_emails', 'cl_m', 'id = we')
 w_delete('work_emails', 'cl_m', 'id = we')
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})

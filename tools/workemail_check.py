@@ -94,7 +94,7 @@ with sync_playwright() as p:
         ctx, pg, dialogs = open_ctx(W, mock(workConfirm={'status': 'dead'}))
         pg.goto(BASE + '/app/#/work-email/' + TOKEN); pg.wait_for_timeout(1200)
         txt = text(pg)
-        check(W, "This link doesn't work any more" in txt and 'You can send a new one from your profile.' in txt and 'tim@' not in txt, f'dead link: {txt[:300]!r}')
+        check(W, "This link doesn't work any more" in txt and 'Send a new link from your profile.' in txt and 'tim@' not in txt, f'dead link: {txt[:300]!r}')
         pg.screenshot(path=f'/tmp/k/workemail_dead{W}.png')
         ctx.close()
         # a failing connection is tried again, then says it couldn't connect, never "doesn't work"

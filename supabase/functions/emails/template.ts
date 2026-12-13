@@ -286,7 +286,7 @@ export type WorkConfirm = { token: string; email: string; locale: string; stop_a
 export const WORK_WORDS: Record<string, { subject: string; body: string; button: string; after: string; ignore: string; why: string; stop: string }> = {
   en: {
     subject: 'Confirm your work email',
-    body: 'Someone added this address as their work email on Familiar Strangers. If that was you, open the link below while you’re signed in to the app.',
+    body: 'This address was added as a work email on Familiar Strangers. To confirm, open the link below while you’re signed into the app.',
     button: 'Confirm this work email',
     after: 'The link works once, for 7 days.',
     ignore: 'Wasn’t you? Ignore this email and nothing changes.',
@@ -295,7 +295,7 @@ export const WORK_WORDS: Record<string, { subject: string; body: string; button:
   },
   ja: {
     subject: '仕事用メールアドレスの確認',
-    body: 'このアドレスがFamiliar Strangersで仕事用メールアドレスとして追加されました。ご本人の場合は、アプリにサインインした状態で下のリンクを開いてください。',
+    body: 'このアドレスがFamiliar Strangersで仕事用メールアドレスとして追加されました。確認するには、アプリにサインインした状態で下のリンクを開いてください。',
     button: 'この仕事用メールアドレスを確認する',
     after: 'リンクは7日間、1回だけ使えます。',
     ignore: '心当たりがない場合は、このメールを無視してください。何も変わりません。',
@@ -304,7 +304,7 @@ export const WORK_WORDS: Record<string, { subject: string; body: string; button:
   },
   'es-419': {
     subject: 'Confirma tu correo de trabajo',
-    body: 'Alguien agregó esta dirección como su correo de trabajo en Familiar Strangers. Si fuiste tú, abre el enlace de abajo con tu sesión iniciada en la app.',
+    body: 'Esta dirección se agregó como correo de trabajo en Familiar Strangers. Para confirmarla, abre el enlace de abajo con tu sesión iniciada en la app.',
     button: 'Confirmar este correo de trabajo',
     after: 'El enlace sirve una vez, durante 7 días.',
     ignore: '¿No fuiste tú? Ignora este correo y nada cambia.',

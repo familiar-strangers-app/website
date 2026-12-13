@@ -461,7 +461,7 @@
  "work_confirm.done_heading": "Correo de trabajo confirmado",
  "work_confirm.done_body": "{email} ya aparece en tu perfil y en tus tarjetas.",
  "work_confirm.dead_heading": "Este enlace ya no funciona",
- "work_confirm.dead_body": "Puedes enviar uno nuevo desde tu perfil.",
+ "work_confirm.dead_body": "Envía un enlace nuevo desde tu perfil.",
  "work_confirm.to_profile": "Ir a mi perfil",
  "card.faces": "Qué tarjeta mostrar",
  "card.face_personal": "Personal",
