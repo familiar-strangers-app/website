@@ -1,5 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
-import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail } from './template.ts';
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, workConfirmEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
 
 // Runs every minute from pg_cron (job `invite-emails`). Sends invite emails (members, and contacts not on the app), confirm emails and the thank-you
@@ -26,7 +26,7 @@ Deno.serve(async (req) => {
   const key = Deno.env.get('RESEND_API_KEY');
   if (!key) return Response.json({ skipped: 'RESEND_API_KEY not set' });
 
-  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
 
   const { data: invites, error: e1 } = await admin.rpc('invite_emails_due', { lim: 40 });
   if (e1) out.errors.push('invites: ' + e1.message);
@@ -51,6 +51,16 @@ Deno.serve(async (req) => {
     const sent = await send(key, confirmEmail(r));
     if (sent.ok) { await admin.rpc('confirm_email_sent', { p_token: r.token, p_resend_id: sent.id }); out.confirms++; }
     else { await admin.rpc('confirm_email_retry', { p_token: r.token }); out.confirms_failed++; out.errors.push(sent.error!); }
+  }
+
+  // ticket 51: the link that confirms a work email, to that address. A database without the function (before the
+  // migration) answers an error, which is noted and nothing else changes.
+  const { data: works, error: e8 } = await admin.rpc('work_email_confirms_due', { lim: 20 });
+  if (e8) out.errors.push('work email confirms: ' + e8.message);
+  for (const r of works || []) {
+    const sent = await send(key, workConfirmEmail(r));
+    if (sent.ok) { await admin.rpc('work_email_confirm_sent', { p_token: r.token, p_resend_id: sent.id }); out.work_confirms++; }
+    else { await admin.rpc('work_email_confirm_retry', { p_token: r.token }); out.work_confirms_failed++; out.errors.push(sent.error!); }
   }
 
   // the thank-you to people who just joined the list

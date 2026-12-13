@@ -29,6 +29,9 @@ with sync_playwright() as p:
         pg.on('dialog', on_dialog)
         return ctx, pg, dialogs
     def writes(pg, table, op): return [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == table and w['op'] == op]
+    # a new work email goes through work_email_add (ticket 51), in the shape the old inserts were checked in
+    def added(pg): return [{'email': c['args'].get('p_email'), 'business_id': c['args'].get('p_business')}
+                           for c in pg.evaluate('window.__rpcs || []') if c['fn'] == 'work_email_add']
     def check(W, ok, what):
         if not ok: errs.append(f'{W}: {what}')
 
@@ -61,7 +64,7 @@ with sync_playwright() as p:
         # the profile is saved only now, linked to the new business, without asking again
         pg.locator('.savebar .btn', has_text='Save').click(); pg.wait_for_timeout(900)
         bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Acme Records') || {}).id")
-        we = writes(pg, 'work_emails', 'insert')
+        we = added(pg)
         check(W, any(w.get('email') == 'tim@acme.com' and w.get('business_id') == bid for w in we), f'work email not linked to the new business: {we}')
         check(W, len(writes(pg, 'businesses', 'insert')) == 1, 'business made twice')
         check(W, pg.url.endswith('#/profile'), f'save did not go to the profile: {pg.url}')
@@ -97,7 +100,7 @@ with sync_playwright() as p:
         made = writes(pg, 'businesses', 'insert')
         check(W, len(made) == 1, f'slow make then Save: {len(made)} businesses inserted, want 1')
         bid = pg.evaluate("(window.__MOCK.tables.businesses.find(b => b.name === 'Slow Records') || {}).id")
-        we = writes(pg, 'work_emails', 'insert')
+        we = added(pg)
         check(W, any(w.get('email') == 'tim@slow.com' and w.get('business_id') == bid for w in we), f'slow make then Save: work email not linked: {we}')
         check(W, not dialogs, f'slow make then Save: pop-up shown: {dialogs}')
         ctx.close()
@@ -133,7 +136,7 @@ with sync_playwright() as p:
             if d.count(): d.locator('button', has_text=answer).click()
             pg.wait_for_timeout(900)
             made = writes(pg, 'businesses', 'insert')
-            we = [w for w in writes(pg, 'work_emails', 'insert') if w.get('email') == 'tim@night.com']
+            we = [w for w in added(pg) if w.get('email') == 'tim@night.com']
             if answer == 'Cancel':
                 check(W, not made and len(we) == 1 and we[0].get('business_id') is None, f'Cancel: {made} {we}')
             else:

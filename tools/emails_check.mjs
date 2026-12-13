@@ -1,7 +1,7 @@
 // Renders the invite and confirm emails in every language and checks the webhook's signature check,
 // without sending anything. Run: node --experimental-strip-types tools/emails_check.mjs
 // Writes the English invite and confirm to /tmp/k/ so they can be looked at in a browser.
-import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, WORDS } from '../supabase/functions/emails/template.ts';
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, workConfirmEmail, WORDS, WORK_WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
@@ -71,6 +71,19 @@ check('en: guest "Hi Olga,"', gen.text.startsWith('Hi Olga,'));
 check('guest: no name still reads', guestInviteEmail({ ...gbase, locale: 'en', first_name: null }).text.startsWith('Hi,'));
 check('guest: a name can\'t inject HTML', !guestInviteEmail({ ...gbase, locale: 'en', first_name: '<b>Eve' }).html.includes('<b>Eve'));
 writeFileSync('/tmp/k/email_guest_invite.html', gen.html);
+
+// ticket 51: the work email confirmation, to the address typed in; it names nobody and carries the stop-all link
+for (const locale of Object.keys(WORK_WORDS)) {
+  const r = { token: '66666666-6666-4666-8666-666666666666', email: 'ana@work.invalid', locale, stop_all_token: '77777777-7777-4777-8777-777777777777' };
+  const m = workConfirmEmail(r), w = WORK_WORDS[locale];
+  check(`${locale}: work confirm link opens the app's confirm step`, m.html.includes('/app/#/work-email/' + r.token) && m.text.includes('/app/#/work-email/' + r.token));
+  check(`${locale}: work confirm stop-all link and one-click header`, m.html.includes('/app/email.html?stop=' + r.stop_all_token) && m.html.includes(esc4(w.stop))
+    && m.headers['List-Unsubscribe'] === '<https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1/email-stop?t=' + r.stop_all_token + '>');
+  check(`${locale}: work confirm to the address, from hello@, with postal address`, m.to === r.email && m.from === 'Familiar Strangers <hello@familiarstrangers.org>'
+    && m.subject === w.subject && m.html.includes('64 Taniwha Street'));
+}
+check('work confirm: an unknown language falls back to English', workConfirmEmail({ token: 't', email: 'e', locale: 'xx', stop_all_token: 's' }).subject === 'Confirm your work email');
+writeFileSync('/tmp/k/email_work_confirm.html', workConfirmEmail({ token: 't', email: 'e', locale: 'en', stop_all_token: 's' }).html);
 
 // the thank-you to new sign-ups
 const th = thanksEmail({ signup_id: 'x', email: 'sam@example.invalid', first_name: 'Sam Lee' });

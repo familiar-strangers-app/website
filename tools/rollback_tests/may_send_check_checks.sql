@@ -18,7 +18,14 @@
   select bm.business_id into ab from public.business_members bm where bm.profile_id = ana and bm.role = 'admin' limit 1;
   -- Joy stopped the business by its link as a guest, before she joined (test_member below)
   insert into public.guest_email_stops (email, sender_kind, sender_id, created_at) values ('zzms.joy@example.test', 'business', ab, now() - interval '1 day');
-  bea := pg_temp.test_member('zzms.bea', 'Bea', p_work_email => true);
+  bea := pg_temp.test_member('zzms.bea', 'Bea');
+  -- Bea adds a work email in the app and never confirms it (ticket 51): before that ticket a plain row, after it a
+  -- request waiting to be confirmed; either way nobody proved the address is hers
+  perform set_config('request.jwt.claims', json_build_object('sub', bea, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public.work_emails (profile_id, email, title, business_id, position) values (bea, 'zzms.bea@work.example.test', 'Freelance', null, 0);
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
   cal := pg_temp.test_member('zzms.cal', 'Cal');
   dee := pg_temp.test_member('zzms.dee', 'Dee');
   eve := pg_temp.test_member('zzms.eve', 'Eve');
@@ -286,7 +293,14 @@
   -- 13. an unproven work email changes nothing for the address: Ana claims Fio's address (which said no), Bea (all off)
   --     claims Gus's
   begin
-    insert into public.work_emails (profile_id, email, title) values (ana, 'zzms.fio@example.test', 'Zzms'), (bea, 'zzms.gus@example.test', 'Zzms');
+    -- each as the member, the way the app adds a work email (unconfirmed since ticket 51)
+    perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
+    insert into public.work_emails (profile_id, email, title) values (ana, 'zzms.fio@example.test', 'Zzms');
+    reset role;
+    perform set_config('request.jwt.claims', json_build_object('sub', bea, 'role', 'authenticated')::text, true); set local role authenticated;
+    insert into public.work_emails (profile_id, email, title) values (bea, 'zzms.gus@example.test', 'Zzms');
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
     if not private.can_email_guest('zzms.fio@example.test', 'business', ab) and private.can_email_guest('zzms.gus@example.test', 'business', ab)
        and private.send_verdict(null, 'zzms.fio@example.test', null, null, 'signup_thanks', 'email') = 'ok'
     then ok := ok + 1; else problems := problems || 'a work email nobody proved loosened or tightened what reaches that address'::text; end if;
