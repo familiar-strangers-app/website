@@ -65,7 +65,7 @@
   begin insert into public.contact_notes (owner, contact, how_met, note) values (val, hid, 'zz53howmet', 'zz53mynote');
   exception when others then skipped := skipped || ('attach: contact_notes refused: ' || sqlerrm); end;
   begin
-    insert into public.my_log_events (owner, name, happened_on) values (val, 'Zz53 dinner', current_date - 3) returning id into lg;
+    insert into public.my_log_events (name, happened_on) values ('Zz53 dinner', current_date - 3) returning id into lg;   -- owner comes from its default, as the app sends it
     insert into public.met_at (owner, member_id, log_event_id) values (val, nob, lg);
   exception when others then skipped := skipped || ('attach: met_at refused: ' || sqlerrm); end;
   -- a note of Val's linked to Hid, written as the app writes one (review, fault A)
