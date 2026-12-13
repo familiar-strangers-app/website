@@ -4759,7 +4759,7 @@ function businessInboxView(b) {
 function adminNav(cur) {
   const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
   return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
-    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
+    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/jobs', 'admin.jobs_nav'), b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
     b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
 }
 const shortDay = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
@@ -5257,6 +5257,7 @@ const ROUTES = [
   { path: 'admin/roles', admin: true, office: true, view: () => adminScreen('adminRolesView') },
   { path: 'admin/blocked', admin: true, office: true, view: () => adminScreen('adminBlockedView') },
   { path: 'admin/flags', admin: true, office: true, view: () => adminScreen('adminFlagsView') },
+  { path: 'admin/jobs', admin: true, office: true, view: () => adminScreen('adminJobsView') },
   { path: 'admin/wire/item/:id?', admin: true, office: true, view: p => wireAdminScreen('wireItemView', p.id) },
   { path: 'admin/wire/claims/:id?', admin: true, office: true, view: p => wireAdminScreen('wireClaimsView', p.id) },
   { path: 'admin/wire/cover/:id?', admin: true, office: true, view: p => wireAdminScreen('wireCoverView', p.id) },
