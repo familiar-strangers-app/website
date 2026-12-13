@@ -21,6 +21,14 @@
 --   * Words, filters, sorts and facets on a hidden detail (role, city, company, interests, handle) never match or show
 --     such a person: they behave as if the detail were empty. Their name still matches where a name search was offered
 --     (Contacts, groups, a board's @ picker, a board's join requests, a business's contacts and inbox).
+--   * Notes (search_v2's notes, search_all's conversations): a note is found by a linked member's company only if the
+--     caller sees them in full, and shows a linked member's handle only then (their name always). The match is made at
+--     search time (private.conversation_hay); the stored search text of a note is its body only, so nothing stored
+--     changes. Someone's profile text can't pull your own notes about them into search_all either.
+--   * Notes for you, event invites, who a host invited, team invites waiting, a business's network web, who you get
+--     email from, and who is into a business's promo (and its export): the person's handle (and, for promos, role,
+--     company and city) only for people the caller sees in full. A former member's gone_ handle stays in notes for
+--     you, so the screen still says "a former member". Our own admins keep the full promo lists.
 --   * Nothing new is stopped: anyone can still be saved, asked, followed or noted by id. Once the answers are closed,
 --     attaching yourself to an id gains nothing.
 -- Each function's body is its live definition (checked against staging by md5) with only these changes; the in-place
@@ -138,7 +146,7 @@ begin
   convhit as (select key as id from hit where kind = 'conversation'),
   offhit as (select key as id from hit where kind = 'offline'),
   minehit as (
-    select key as id from hit where kind = 'profile' and key in (select id from mine)
+    select key as id from hit where kind = 'profile' and key in (select id from mine) and private.sees_in_full(uid, key)
     union select key from hit where kind = 'note'
     union select l.target from conversation_links l where l.owner = uid and l.kind = 'member' and l.conversation_id in (select id from convhit)
     union select m.member_id from met_at m where m.owner = uid and m.member_id is not null
@@ -1129,3 +1137,258 @@ as $function$
   where (select auth.uid()) in (i.person_a, i.person_b) and o.deleting_at is null
     and not exists (select 1 from connections c where (c.requester = (select auth.uid()) and c.addressee = o.id) or (c.addressee = (select auth.uid()) and c.requester = o.id));
 $function$;
+
+-- ===== Second pass (review): notes in search, and the rest of the functions that named a person =====
+
+-- ---------- private.sv_notes ----------
+-- Search, your notes: a member linked to a note shows no handle unless you may see them in full.
+create or replace function private.sv_notes(uid uuid, words text[], f jsonb, sortby text)
+returns table (ord bigint, item jsonb) language sql stable security definer set search_path = '' as $$
+  select row_number() over (order by c.happened_on desc, c.created_at desc),
+    jsonb_build_object('id', c.id, 'body', left(c.body, 400), 'happened_on', c.happened_on,
+      'links', (select jsonb_agg(jsonb_build_object('kind', l.kind, 'id', l.target, 'pinned', l.pinned_at is not null,
+                  'name', case l.kind
+                    when 'member' then (select trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')) from public.profiles p where p.id = l.target)
+                    when 'offline' then (select o.name from public.offline_contacts o where o.id = l.target and o.owner = uid)
+                    when 'business' then (select b.name from public.businesses b where b.id = l.target)
+                    when 'event' then (select e.title from public.events e where e.id = l.target)
+                    when 'log' then (select g.name from public.my_log_events g where g.id = l.target and g.owner = uid) end,
+                  'handle', case l.kind when 'member' then (select case when private.sees_in_full(uid, p.id) then p.handle end from public.profiles p where p.id = l.target)
+                    when 'business' then (select b.handle from public.businesses b where b.id = l.target) end))
+                from public.conversation_links l where l.conversation_id = c.id and l.owner = uid))
+  from public.conversations c
+  where c.owner = uid
+    and (cardinality(words) = 0 or private.conversation_hay(uid, c.id) like all (words))
+    and (f->>'about' is null or exists (select 1 from public.conversation_links l where l.conversation_id = c.id and l.owner = uid and l.target::text = f->>'about'))
+    and (f->>'written' is null
+         or (f->>'written' = 'month' and c.happened_on >= current_date - 31)
+         or (f->>'written' = '3months' and c.happened_on >= current_date - 92)
+         or (f->>'written' = 'year' and c.happened_on >= current_date - 366))
+$$;
+
+-- ---------- private.conversation_hay ----------
+-- What a note is searched by: a linked member's company counts only if you may see them in full (their name always does).
+create or replace function private.conversation_hay(uid uuid, cid uuid)
+returns text language sql stable set search_path = '' as $$
+  select concat_ws(' ',
+    (select s.txt from private.search_text s where s.kind = 'conversation' and s.key = cid and s.owner = uid),
+    (select private.search_norm(e.title, g.name) from public.conversations c left join public.events e on e.id = c.event_id
+      left join public.my_log_events g on g.id = c.log_event_id where c.id = cid and c.owner = uid),
+    (select private.search_norm(variadic array_agg(concat_ws(' ', p.first_name, p.last_name, case when private.sees_in_full(uid, p.id) then p.company end))) from public.conversation_links l join public.profiles p on p.id = l.target where l.conversation_id = cid and l.kind = 'member'),
+    (select private.search_norm(variadic array_agg(concat_ws(' ', o.name, o.company))) from public.conversation_links l join public.offline_contacts o on o.id = l.target and o.owner = uid where l.conversation_id = cid and l.kind = 'offline')) $$;
+
+-- ---------- public.my_notifications ----------
+-- Notes for you: the actor's handle only if you may see them in full (a former member's gone_ handle stays, so the
+-- screen can say "a former member").
+create or replace function public.my_notifications(lim integer default 40, p_all boolean default false)
+returns jsonb language sql stable security definer set search_path to 'public' as $function$
+  select coalesce(jsonb_agg(jsonb_build_object('id', n.id, 'kind', n.kind, 'created_at', n.created_at, 'seen', n.seen_at is not null,
+      'board_id', n.board_id, 'board', b.name, 'post_id', n.post_id, 'post', p.title, 'reply_id', n.reply_id, 'count', n.count,
+      'others', coalesce(array_length(array_remove(n.others, n.actor), 1), 0),
+      'actor', trim(coalesce(a.first_name, '') || ' ' || coalesce(a.last_name, '')), 'actor_handle', case when private.sees_in_full(auth.uid(), a.id) or a.handle ~ '^gone_[0-9a-f]{20}$' then a.handle end,
+      'business_id', n.business_id, 'business', z.name, 'business_handle', z.handle, 'detail', n.detail)
+      order by n.created_at desc), '[]'::jsonb)
+  from (select * from public.notifications where profile_id = auth.uid() and (coalesce(p_all, false) or kind <> 'holiday_over')
+        order by created_at desc limit least(greatest(coalesce(lim, 40), 1), 100)) n
+  left join public.boards b on b.id = n.board_id left join public.board_posts p on p.id = n.post_id
+  left join public.profiles a on a.id = n.actor left join public.businesses z on z.id = n.business_id;
+$function$;
+
+-- ---------- public.my_invites ----------
+-- Event invites to you: the inviter's handle only if you may see them in full.
+create or replace function public.my_invites() returns jsonb
+language sql stable security definer set search_path to 'public' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('event_id', i.event_id, 'created_at', i.created_at, 'seen', i.seen_at is not null,
+      'message', i.message,
+      'from_id', p.id, 'from_name', trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), 'from_handle', case when private.sees_in_full(auth.uid(), p.id) then p.handle end,
+      'business_id', b.id, 'business_name', b.name, 'business_handle', b.handle,
+      'title', e.title, 'translations', e.translations, 'starts_at', e.starts_at, 'timezone', e.timezone, 'city', e.city)
+      order by e.starts_at), '[]'::jsonb)
+  from public.event_invites i join public.events e on e.id = i.event_id
+  left join public.profiles p on p.id = i.invited_by left join public.businesses b on b.id = i.business_id
+  where i.profile_id = auth.uid() and not coalesce(e.cancelled, false) and coalesce(e.ends_at, e.starts_at) > now()
+    and not exists (select 1 from public.rsvps r where r.event_id = i.event_id and r.profile_id = i.profile_id);
+$$;
+
+-- ---------- public.event_invite_people ----------
+-- Who an event's host invited: handle only for people the host may see in full.
+create or replace function public.event_invite_people(p_event uuid)
+ returns jsonb language sql stable security definer set search_path to 'public' as $function$
+  select case when private.can_manage_event(p_event) then coalesce(jsonb_agg(x.j order by lower(x.sortname)), '[]'::jsonb) end
+  from (
+    select coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '') as sortname, jsonb_build_object(
+      'profile_id', p.id, 'name', trim(coalesce(p.first_name, '') || ' ' || coalesce(p.last_name, '')), 'handle', case when private.sees_in_full(auth.uid(), p.id) then p.handle end,
+      'avatar_path', p.avatar_path, 'invited_at', i.created_at,
+      'emailed_at', i.emailed_at, 'delivered_at', i.delivered_at, 'opened_at', i.opened_at, 'open_count', i.open_count,
+      'clicked_at', i.clicked_at, 'bounced', i.bounced_at is not null, 'app_opened_at', i.app_opened_at,
+      'rsvp', r.status) as j
+    from public.event_invites i join public.profiles p on p.id = i.profile_id
+    left join public.rsvps r on r.event_id = i.event_id and r.profile_id = i.profile_id
+    where i.event_id = p_event
+    union all
+    select o.name, jsonb_build_object(
+      'guest', true, 'guest_id', gi.id, 'name', o.name, 'invited_at', gi.created_at,
+      'emailed_at', coalesce(gi.emailed_at, gi.email_held_at), 'delivered_at', coalesce(gi.delivered_at, gi.email_held_at),
+      'opened_at', gi.opened_at, 'open_count', gi.open_count,
+      'clicked_at', gi.clicked_at, 'bounced', gi.bounced_at is not null, 'rsvp', gi.rsvp)
+    from public.guest_invites gi join public.offline_contacts o on o.id = gi.offline_id
+    where gi.event_id = p_event) x;
+$function$;
+
+-- ---------- public.team_invites_waiting ----------
+-- Team invites waiting: handle only for people the admin may see in full.
+create or replace function public.team_invites_waiting(p_business uuid) returns jsonb
+language plpgsql volatile security definer set search_path to '' as $$
+begin
+  if (select auth.uid()) is null or not private.is_business_admin(p_business) then
+    raise exception 'not allowed' using errcode = '42501'; end if;
+  perform private.team_invites_expire(p_business, null);
+  return coalesce((select jsonb_agg(jsonb_build_object('id', i.id, 'profile_id', p.id, 'handle', case when private.sees_in_full((select auth.uid()), p.id) then p.handle end, 'first_name', p.first_name,
+      'last_name', p.last_name, 'avatar_path', p.avatar_path, 'title', i.title, 'created_at', i.created_at) order by i.created_at desc)
+    from public.team_invites i join public.profiles p on p.id = i.profile_id
+    where i.business_id = p_business and i.answer is null), '[]'::jsonb);
+end $$;
+
+-- ---------- public.business_network ----------
+-- A business's network web: handle only for people the admin may see in full.
+create or replace function public.business_network(b uuid)
+ returns jsonb
+ language plpgsql
+ stable security definer
+ set search_path to 'public'
+as $function$
+declare res jsonb;
+begin
+  if not private.is_business_admin(b) then raise exception 'not allowed'; end if;
+  with fam as (select id from businesses where id = b or parent_id = b),
+  team as (select distinct bm.profile_id as id from business_members bm where bm.business_id in (select id from fam)),
+  evs as (select e.id, e.title, e.starts_at::date as on_date from events e where e.business_id in (select id from fam) and not e.cancelled order by e.starts_at desc limit 40),
+  came as (select r.event_id, r.profile_id from rsvps r join evs on evs.id = r.event_id
+           where r.status = 'going' and (r.visibility = 'public' or r.checked_in_at is not null)),
+  faced as (select c.face_owner as member, case when c.requester = c.face_owner then c.addressee else c.requester end as contact
+            from connections c join work_emails w on w.id = c.face_id
+            where c.status = 'accepted' and w.business_id in (select id from fam) and c.face_owner in (select id from team)),
+  ids as (select id from team union select profile_id from came union select contact from faced)
+  select jsonb_build_object(
+    'people', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'handle', case when private.sees_in_full((select auth.uid()), p.id) then p.handle end, 'first_name', p.first_name, 'last_name', p.last_name, 'avatar_path', p.avatar_path, 'team', p.id in (select id from team)))
+      from profiles p where p.id in (select id from ids)), '[]'),
+    'events', coalesce((select jsonb_agg(jsonb_build_object('id', id, 'title', title, 'on', on_date)) from evs), '[]'),
+    'came', coalesce((select jsonb_agg(jsonb_build_object('event', event_id, 'person', profile_id)) from came), '[]'),
+    'faced', coalesce((select jsonb_agg(jsonb_build_object('member', member, 'contact', contact)) from faced), '[]'),
+    -- made through the business: a team member introducing two people they know through its work faces
+    'intros', coalesce((select jsonb_agg(jsonb_build_object('by', i.introducer, 'a', i.person_a, 'b', i.person_b))
+      from introductions i
+      where exists (select 1 from faced f where f.member = i.introducer and f.contact = i.person_a)
+        and exists (select 1 from faced f where f.member = i.introducer and f.contact = i.person_b)), '[]')) into res;
+  return res;
+end $function$;
+
+-- ---------- public.my_email_prefs ----------
+-- Who you get email from: a person's handle only if you may see them in full.
+create or replace function public.my_email_prefs() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  with me as (select (select auth.uid()) as id),
+  senders as (
+    select 'business'::text as sk, f.business_id as sid from public.business_follows f, me where f.profile_id = me.id
+    union select h.sender_kind, h.sender_id from public.hear_from h, me where h.profile_id = me.id and h.kind <> 'promos'
+  )
+  select case when (select id from me) is null then null else jsonb_build_object(
+    'all', coalesce(private.newest_consent((select id from me), 'all'), true),
+    'invites', coalesce(private.newest_consent((select id from me), 'invites'), false),
+    'news', coalesce(private.newest_consent((select id from me), 'news'), false),
+    'reminders', coalesce(private.newest_consent((select id from me), 'reminders'),
+                          (select k.default_on from private.message_kinds k where k.kind = 'reminders'), true),
+    'snoozed_until', (select emails_snoozed_until from public.profile_private where id = (select id from me)),
+    'senders', coalesce((select jsonb_agg(x order by lower(x->>'name')) from (
+      select jsonb_build_object('sender_kind', s.sk, 'sender_id', s.sid,
+        'name', case when s.sk = 'business' then b.name else private.person_name(s.sid) end,
+        'handle', case when s.sk = 'business' then b.handle else case when private.sees_in_full((select id from me), p.id) then p.handle end end,
+        'picture', case when s.sk = 'business' then b.logo_path else p.avatar_path end,
+        'follows', f.business_id is not null, 'since', f.created_at,
+        'invites', private.sender_on((select id from me), s.sk, s.sid, 'invites'),
+        'news', case when f.business_id is not null then private.sender_on((select id from me), s.sk, s.sid, 'news') end,
+        'muted', exists (select 1 from public.hear_from h where h.profile_id = (select id from me) and h.sender_kind = s.sk and h.sender_id = s.sid and h.state = 'muted' and h.kind <> 'promos'),
+        'snoozed_until', (select max(h.until) from public.hear_from h where h.profile_id = (select id from me) and h.sender_kind = s.sk
+                            and h.sender_id = s.sid and h.state = 'snoozed' and h.until > now()),
+        'how', case
+          when f.business_id is not null then 'follow'
+          when s.sk = 'business' and exists (select 1 from public.business_members m where m.business_id = s.sid and m.profile_id = (select id from me)) then 'team'
+          when s.sk = 'person' and exists (select 1 from public.connections c where c.status = 'accepted'
+                 and ((c.requester = (select id from me) and c.addressee = s.sid) or (c.addressee = (select id from me) and c.requester = s.sid))) then 'contact'
+          when s.sk = 'business' and exists (select 1 from public.rsvps r join public.events e on e.id = r.event_id
+                 where r.profile_id = (select id from me) and e.business_id = s.sid) then 'event'
+          else null end) as x
+      from senders s
+      left join public.businesses b on s.sk = 'business' and b.id = s.sid
+      left join public.profiles p on s.sk = 'person' and p.id = s.sid
+      left join public.business_follows f on s.sk = 'business' and f.business_id = s.sid and f.profile_id = (select id from me)
+      where (s.sk = 'business' and b.id is not null) or (s.sk = 'person' and p.id is not null)) y), '[]'::jsonb)) end;
+$$;
+
+-- ---------- private.wire_promo_people_inner ----------
+-- Who is into a promo, for its business's team: name and picture only unless they may see the person in full
+-- (our own admins see all, as before).
+create or replace function private.wire_promo_people_inner(p_promo uuid, p_kind text default 'into_it', p_limit integer default 50, p_offset integer default 0)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare p public.wire_promos; lim int := least(greatest(coalesce(p_limit, 50), 1), 500); off int := greatest(coalesce(p_offset, 0), 0);
+begin
+  select * into p from public.wire_promos where id = p_promo;
+  if p.id is null or p.business_id is null or not (private.wire_biz_member(p.business_id) or private.is_admin()) then raise exception 'team only'; end if;
+  if p_kind = 'notes' then
+    return jsonb_build_object('total', (select count(*) from public.wire_notes where promo_id = p.id and hidden_at is null),
+      'items', coalesce((select jsonb_agg(x order by (x->>'at')::timestamptz desc) from (
+        select jsonb_build_object('name', trim(coalesce(f.first_name, '') || ' ' || coalesce(f.last_name, '')), 'handle', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.handle end,
+          'roles', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.roles end, 'company', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.company end, 'city', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.city end, 'avatar_path', f.avatar_path,
+          'body', n.body, 'track', n.track, 'also_into_it', n.also_into_it, 'at', n.at,
+          'item', (select jsonb_build_object('id', i.id, 'handled', i.handled_at is not null) from public.business_inbox i where i.note_id = n.id)) x
+        from public.wire_notes n join public.profiles f on f.id = n.profile_id
+        where n.promo_id = p.id and n.hidden_at is null order by n.at desc limit lim offset off) q), '[]'::jsonb));
+  end if;
+  return jsonb_build_object('total', (select count(*) from public.wire_reactions where promo_id = p.id and reaction = 'into_it'),
+    'items', coalesce((select jsonb_agg(x order by (x->>'at')::timestamptz desc) from (
+      select jsonb_build_object('name', trim(coalesce(f.first_name, '') || ' ' || coalesce(f.last_name, '')), 'handle', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.handle end,
+        'roles', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.roles end, 'company', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.company end, 'city', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.city end, 'avatar_path', f.avatar_path, 'at', r.at,
+        'has_note', exists (select 1 from public.wire_notes n where n.promo_id = p.id and n.profile_id = r.profile_id and n.hidden_at is null)) x
+      from public.wire_reactions r join public.profiles f on f.id = r.profile_id
+      where r.promo_id = p.id and r.reaction = 'into_it' order by r.at desc limit lim offset off) q), '[]'::jsonb));
+end $$;
+
+-- ---------- private.wire_stats_export_inner ----------
+-- The same in the promo export.
+create or replace function private.wire_stats_export_inner(p_business uuid, p_kind text, p_from timestamptz default null, p_to timestamptz default null, p_promo uuid default null)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare ids uuid[];
+begin
+  if not (private.wire_biz_member(p_business) or private.is_admin()) then raise exception 'team only'; end if;
+  select coalesce(array_agg(id order by published_at), '{}') into ids from public.wire_promos
+  where business_id = p_business and published_at is not null and state in ('published', 'unclaimed', 'taken_down')
+    and (p_promo is null or id = p_promo) and (p_from is null or published_at >= p_from) and (p_to is null or published_at < p_to);
+  if p_kind = 'summary' then
+    return coalesce((select jsonb_agg(jsonb_build_object('promo', p.title, 'sent', p.published_at, 'audience', p.audience, 'state', p.state) || private.wire_promo_numbers(p.id) order by p.published_at)
+      from public.wire_promos p where p.id = any(ids)), '[]'::jsonb);
+  elsif p_kind = 'audience' then
+    return coalesce((select jsonb_agg(jsonb_build_object('promo', p.title, 'sent', p.published_at, 'route', r.via,
+        'group', case when r.via = 'group' then (select name from public.groups where id = r.via_ref) end,
+        'person', case when r.via = 'person_follow' then (select trim(coalesce(first_name, '') || ' ' || coalesce(last_name, '')) from public.profiles where id = r.via_ref) end,
+        'reached', r.n,
+        'opened', (select count(distinct e.profile_id) from public.wire_events e join public.wire_reach x on x.promo_id = e.promo_id and x.profile_id = e.profile_id
+                   where e.promo_id = p.id and e.kind = 'opened' and x.via = r.via and x.via_ref is not distinct from r.via_ref),
+        'into_it', (select count(*) from public.wire_reactions w join public.wire_reach x on x.promo_id = w.promo_id and x.profile_id = w.profile_id
+                   where w.promo_id = p.id and w.reaction = 'into_it' and x.via = r.via and x.via_ref is not distinct from r.via_ref))
+        order by p.published_at, r.n desc)
+      from public.wire_promos p join (select promo_id, via, via_ref, count(*) as n from public.wire_reach where promo_id = any(ids) group by 1, 2, 3) r on r.promo_id = p.id), '[]'::jsonb);
+  elsif p_kind = 'reactions' then
+    return coalesce((select jsonb_agg(x order by x->>'at') from (
+      select jsonb_build_object('promo', p.title, 'name', trim(coalesce(f.first_name, '') || ' ' || coalesce(f.last_name, '')), 'handle', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.handle end,
+        'roles', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.roles end, 'company', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.company end, 'city', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.city end, 'reaction', 'into_it', 'track', null, 'note', null, 'at', r.at) x
+      from public.wire_reactions r join public.wire_promos p on p.id = r.promo_id join public.profiles f on f.id = r.profile_id
+      where r.promo_id = any(ids) and r.reaction = 'into_it'
+      union all
+      select jsonb_build_object('promo', p.title, 'name', trim(coalesce(f.first_name, '') || ' ' || coalesce(f.last_name, '')), 'handle', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.handle end,
+        'roles', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.roles end, 'company', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.company end, 'city', case when private.is_admin() or private.sees_in_full((select auth.uid()), f.id) then f.city end, 'reaction', 'note', 'track', n.track, 'note', n.body, 'at', n.at)
+      from public.wire_notes n join public.wire_promos p on p.id = n.promo_id join public.profiles f on f.id = n.profile_id
+      where n.promo_id = any(ids) and n.hidden_at is null
+      limit 10000) q), '[]'::jsonb);
+  end if;
+  raise exception 'bad kind';
+end $$;

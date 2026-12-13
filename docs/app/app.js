@@ -1418,7 +1418,7 @@ async function hostInvitesBlock(id, ev, biz) {
     rows.replaceChildren(...(shown.length ? shown.map(p => h('li', { class: 'inviteperson' + (p.guest ? ' guest' : '') },
       avatar(p.guest ? { name: p.name } : { avatar_path: p.avatar_path, first_name: p.name }),
       h('div', { class: 'who' }, p.guest ? h('span', {}, h('span', { text: p.name }), ' ', h('span', { class: 'pill small', i18n: 'ct.kind_not_on_app' }))
-          : h('a', { href: '#/m/' + p.handle, text: p.name }),
+          : h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.profile_id), text: p.name }),
         p.bounced ? h('div', { class: 'error', i18n: 'invites.bounced_check' })
           : h('div', { class: 'steps' }, step(p.emailed_at, 'invites.s_emailed'), step(p.open_count, 'invites.s_opened'), step(p.clicked_at, 'invites.s_clicked'),
               p.guest ? null : step(p.app_opened_at, 'invites.s_app'))),
@@ -2334,7 +2334,7 @@ async function businessNetworkView(handle) {
   if (cErr) console.error(cErr);
   const d = data || {}; const P = Object.fromEntries((d.people || []).map(p => [p.id, p]));
   const nodes = [{ id: 'biz', label: b.name, kind: 'business', href: '#/b/' + b.handle, fixed: true }], links = [];
-  for (const p of d.people || []) { nodes.push({ id: p.id, label: fullName(p), kind: p.team ? 'team' : 'person', href: '#/m/' + p.handle, avatar_path: p.avatar_path }); if (p.team) links.push({ source: 'biz', target: p.id, kind: 'team', len: 90 }); }
+  for (const p of d.people || []) { nodes.push({ id: p.id, label: fullName(p), kind: p.team ? 'team' : 'person', href: memberHref(p), avatar_path: p.avatar_path }); if (p.team) links.push({ source: 'biz', target: p.id, kind: 'team', len: 90 }); }
   for (const e of d.events || []) { nodes.push({ id: 'e:' + e.id, label: e.title, kind: 'event', href: '#/event/' + e.id }); links.push({ source: 'biz', target: 'e:' + e.id, kind: 'event', len: 120 }); }
   for (const c of d.came || []) links.push({ source: 'e:' + c.event, target: c.person, kind: 'came', len: 60 });
   for (const f of d.faced || []) links.push({ source: f.member, target: f.contact, kind: 'face', len: 80 });

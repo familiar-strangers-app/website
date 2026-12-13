@@ -9,7 +9,7 @@
 -- board, follows Val's business and mentions it, Nob asks to join her other board, Ann introduces Val to Nob. Then
 -- nothing Val reads may hold Hid's or Nob's details or handle, while Ann's and Con's show as before; search never
 -- turns up Hid or Nob. Every check catches its own error, so run without the migration it lists what fails.
--- declare: val uuid; hid uuid; nob uuid; ann uuid; con uuid; vbiz uuid; bd uuid; bd2 uuid; post uuid; rep uuid; lg uuid; hh text; hn text; ha text; cl_val text; j jsonb; n int; txt text; leak text;
+-- declare: val uuid; hid uuid; nob uuid; ann uuid; con uuid; vbiz uuid; bd uuid; bd2 uuid; post uuid; rep uuid; lg uuid; cv uuid; vpost uuid; hh text; hn text; ha text; cl_val text; j jsonb; n int; txt text; leak text;
   val := pg_temp.test_member('zz53.val', 'Valfy', 'Zz53', p_business => 'Zz53 Valco');
   hid := pg_temp.test_member('zz53.hid', 'Hidfy', 'Zz53', p_business => 'Hidbiz53');
   nob := pg_temp.test_member('zz53.nob', 'Nobfy', 'Zz53', p_business => 'Nobbiz53');
@@ -31,6 +31,7 @@
   insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, val, 'moderator', 'created'), (bd, hid, 'member', 'admin'),
     (bd, con, 'member', 'admin'), (bd2, val, 'moderator', 'created');
   insert into public.board_posts (board_id, author, kind, title, body) values (bd, hid, 'discussion', 'Zz53 a question', 'Anyone?') returning id into post;
+  insert into public.board_posts (board_id, author, kind, title, body) values (bd, val, 'discussion', 'Zz53 Val asks', 'Who knows?') returning id into vpost;
   insert into public.board_replies (post_id, author, body) values (post, hid, 'Me again') returning id into rep;
   insert into public.board_requests (board_id, profile_id, note) values (bd2, nob, 'let me in zz53please');
   insert into public.business_follows (business_id, profile_id) values (vbiz, hid) on conflict do nothing;
@@ -67,6 +68,17 @@
     insert into public.my_log_events (owner, name, happened_on) values (val, 'Zz53 dinner', current_date - 3) returning id into lg;
     insert into public.met_at (owner, member_id, log_event_id) values (val, nob, lg);
   exception when others then skipped := skipped || ('attach: met_at refused: ' || sqlerrm); end;
+  -- a note of Val's linked to Hid, written as the app writes one (review, fault A)
+  begin
+    insert into public.conversations (owner, body, happened_on) values (val, 'zz53 a chat', current_date) returning id into cv;
+    insert into public.conversation_links (conversation_id, owner, kind, target) values (cv, val, 'member', hid);
+  exception when others then cv := null; skipped := skipped || ('attach: a note linked to Hid refused: ' || sqlerrm); end;
+  reset role;
+  -- Hid replies to Val's post and mentions her (review, fault E)
+  perform set_config('request.jwt.claims', json_build_object('sub', hid, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin perform public.board_reply_create(vpost, 'Ask @[Valfy Zz53](m:' || val || ')', null);
+  exception when others then skipped := skipped || ('Hid''s reply refused: ' || sqlerrm); end;
   reset role;
 
   perform set_config('request.jwt.claims', cl_val, true);
@@ -167,6 +179,23 @@
     if j::text like '%' || nob || '%' and pg_temp.leak53(j, 'Nob', hn) is null and j::text like '%' || ha || '%'
     then ok := ok + 1; else problems := problems || ('introductions show ' || coalesce(pg_temp.leak53(j, 'Nob', hn), 'no Nob, or not Ann''s handle')); end if;
   exception when others then problems := problems || ('introductions failed: ' || sqlerrm); end;
+  -- Val's note linked to Hid: found, but never by Hid's company, and never with her handle; nor does her profile text
+  -- pull Val's notes into search_all
+  begin
+    if cv is not null then
+      j := public.search_v2('', 'notes');
+      if j::text like '%' || cv || '%' and position(lower(hh) in lower(j::text)) = 0 then ok := ok + 1;
+      else problems := problems || 'search_v2 notes: Hid''s handle on a note, or the note missing'::text; end if;
+      j := jsonb_build_array(public.search_v2('Hidco53', 'notes'), public.search_v2('Hidco53', 'all'), public.search_all('Hidco53'));
+      if j::text not like '%' || cv || '%' then ok := ok + 1; else problems := problems || 'a note found by a hidden member''s company'::text; end if;
+    end if;
+  exception when others then problems := problems || ('notes search failed: ' || sqlerrm); end;
+  -- notes for you: Hid's reply by name, without her handle
+  begin
+    j := public.my_notifications();
+    if j::text like '%Hidfy%' and position(lower(hh) in lower(j::text)) = 0 then ok := ok + 1;
+    else problems := problems || ('my_notifications: ' || case when j::text like '%Hidfy%' then 'shows Hid''s handle' else 'no note of Hid''s reply' end); end if;
+  exception when others then problems := problems || ('my_notifications failed: ' || sqlerrm); end;
   reset role;
 
   -- 5. once Hid is on "Anyone on the app", Val sees her in full again
