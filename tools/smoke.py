@@ -461,6 +461,7 @@ cant('keep event rights after removal', 'cl_d', "update public.events set title 
 cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
 cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
 cant('delete a business', 'cl_d', "delete from public.businesses where id = bd;\nget diagnostics n = row_count;")
+cant('change a business handle', 'cl_d', "update public.businesses set handle = handle || 'x' where id = bd;\nget diagnostics n = row_count;")
 cant('read a teammate\'s other introductions through your business', 'cl_d',
      "j := public.business_network(bd);\n"
      "if j is null then raise exception using errcode = '22000', message = 'business_network gave no answer'; end if;\n"
