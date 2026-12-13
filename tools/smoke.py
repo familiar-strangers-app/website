@@ -7,7 +7,7 @@ long). It must end 'SMOKE ok=… problems=none'. Tim's id is the default (produc
 
 What it does, in one rolled-back block (it always ends by raising, so nothing is kept):
   1. Every select the app makes runs as the member.
-  2. Every column the app writes holds the members' privilege (insert, update; an upsert needs both).
+  2. Every column the app writes holds the members' privilege (insert, update; an upsert needs both unless it skips duplicates).
   3. Every function the app calls exists, members may run it, strangers too where a stranger page calls it, and it
      takes the argument names the app sends.
   4. Test people are made through the real doors (pg_temp.test_member, tools/rollback_tests/test_member.sql), so it
@@ -98,8 +98,11 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.select\(('([^']*)'|(\w+))", src):
     if cols: selects.add((m.group(1), cols))
 
 writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
+upsert_updates = set()   # tables with an upsert that updates on conflict (ignoreDuplicates needs insert only)
 for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", src):
     keys = writes.setdefault((m.group(1), m.group(2)), set())
+    if m.group(2) == 'upsert' and 'ignoreDuplicates: true' not in src[m.end():src.find(';', m.end())]:
+        upsert_updates.add(m.group(1))
     i = skip_ws(src, m.end())
     if src[i] == '[': i = skip_ws(src, i + 1)
     if src[i] == '{': keys.update(obj_keys(src, i)[0])
@@ -118,6 +121,10 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('work_emails', 'insert'): 'profile_id email title business_id position', ('work_emails', 'update'): 'email title business_id position',
          ('business_follows', 'update'): 'event_invites news jobs creative'}
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
+
+def ops(t, kind):   # privileges a write needs: an upsert needs update too, unless it skips duplicates
+    if kind == 'upsert': return ('INSERT', 'UPDATE') if t in upsert_updates else ('INSERT',)
+    return (kind.upper(),)
 
 STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
 ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
@@ -245,10 +252,10 @@ add("do $smoke$",
     f"    exception when others then bad := bad || ' | select ' || r.t || '(' || left(r.c, 40) || '): ' || {ERR}; end;",
     "  end loop;",
     f"  {BACK}",
-    "  -- 2. members hold the privilege for every column the app writes (an upsert needs insert and update)",
+    "  -- 2. members hold the privilege for every column the app writes (an upsert needs insert and update, unless it skips duplicates)",
     "  for r in select * from (values " + ",".join(
         f"({q(t)},{q(k)},{q(op)})" for (t, kind), keys in sorted(writes.items()) if kind != 'delete'
-        for op in (('INSERT', 'UPDATE') if kind == 'upsert' else (kind.upper(),)) for k in sorted(keys)
+        for op in ops(t, kind) for k in sorted(keys)
         if not (op == 'UPDATE' and k == 'id' and kind == 'update')) + ") v(t, c, p) loop",
     "    if not has_column_privilege('authenticated', 'public.' || r.t, r.c, r.p) then bad := bad || ' | ' || lower(r.p) || ' ' || r.t || '.' || r.c; else ok := ok + 1; end if;",
     "  end loop;",
@@ -579,5 +586,5 @@ print(out)
 # Compact grant check: prints one query listing anything the app writes that members aren't allowed to
 if '--grants' in sys.argv:
     vals = ',\n'.join(f"('{t}','{k}','{op}')" for (t, kind), keys in sorted(writes.items()) if kind != 'delete'
-                      for op in (('INSERT', 'UPDATE') if kind == 'upsert' else (kind.upper(),)) for k in sorted(keys))
+                      for op in ops(t, kind) for k in sorted(keys))
     print(f"select t, c, op from (values\n{vals}\n) v(t, c, op) where not has_column_privilege('authenticated', 'public.' || t, c, op);")
