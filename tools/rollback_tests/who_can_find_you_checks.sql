@@ -8,7 +8,7 @@
 -- (by id, by handle, by "not searchable"). Names still show through member_names; the exact @handle follows the
 -- ticks; the directory and search list only Ann (and, in search, Val's own connection); card links still open.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ann uuid; eve uuid; nob uuid; con uuid; val uuid; hos uuid; nl uuid; bz uuid; ev uuid; ecode uuid; n int; j jsonb; txt text; hnd_e text; hnd_n text; hnd_a text; cl_val text; cl_eve text; cl_hos text; cl_n text; em_n text;
+-- declare: gon uuid; cl_gon text; ann uuid; eve uuid; nob uuid; con uuid; val uuid; hos uuid; nl uuid; bz uuid; ev uuid; ecode uuid; n int; j jsonb; txt text; hnd_e text; hnd_n text; hnd_a text; cl_val text; cl_eve text; cl_hos text; cl_n text; em_n text;
 -- before:
   ann := pg_temp.test_member('zz32.ann', 'Annfy', 'Zzfind', p_searchable => true);
   eve := pg_temp.test_member('zz32.eve', 'Evefy', 'Zzfind');
@@ -16,6 +16,7 @@
   con := pg_temp.test_member('zz32.con', 'Confy', 'Zzfind');
   val := pg_temp.test_member('zz32.val', 'Valfy', 'Zzfind');
   hos := pg_temp.test_member('zz32.hos', 'Hosfy', 'Zzfind', p_business => 'Zz32 Hosco');
+  gon := pg_temp.test_member('zz32.gon', 'Gonfy', 'Zzfind');
 -- end before
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -183,6 +184,21 @@
     if j is not null then ok := ok + 1; else problems := problems || 'no profile: a card link failed'::text; end if;
     reset role;
   exception when others then reset role; problems := problems || ('no-profile checks failed: ' || sqlerrm); end;
+  -- a former member: his sign-in is deleted, but his token is still valid until it runs out
+  begin
+    perform set_config('request.jwt.claims', '{}', true);
+    delete from auth.users where id = gon;
+    cl_gon := json_build_object('sub', gon, 'role', 'authenticated')::text;
+    perform set_config('request.jwt.claims', cl_gon, true);
+    set local role authenticated;
+    select count(*) into n from public.profiles where id in (ann, con, val);
+    if n = 0 then ok := ok + 1; else problems := problems || format('former member''s token: read %s full profiles', n); end if;
+    select count(*) into n from public.member_names(array[ann, eve]);
+    if n = 0 then ok := ok + 1; else problems := problems || 'former member''s token: member_names gave names'::text; end if;
+    select count(*) into n from public.find_member(hnd_a);
+    if n = 0 then ok := ok + 1; else problems := problems || 'former member''s token: find_member found someone'::text; end if;
+    reset role;
+  exception when others then reset role; problems := problems || ('former-member checks failed: ' || sqlerrm); end;
   begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;

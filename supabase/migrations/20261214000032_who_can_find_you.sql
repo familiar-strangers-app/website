@@ -86,7 +86,7 @@ language sql stable security definer set search_path = '' as $$
   select case
     when p_viewer is null or p_target is null then null
     when p_viewer = p_target then 'full'
-    when not exists (select 1 from public.profiles v where v.id = p_viewer) then null
+    when not exists (select 1 from public.profiles v where v.id = p_viewer and v.deleted_at is null) then null   -- a member, as private.is_member()
     else (select case when t.deleting_at is not null or t.deleted_at is not null then null
                       when coalesce(t.find_level, 'exact') = 'anyone' or private.are_connected(p_viewer, p_target) then 'full'
                       else 'name' end
@@ -108,11 +108,11 @@ $$;
 revoke all on function private.found_by_handle(uuid, uuid) from public, anon, authenticated;
 
 -- ---------- 4. the read rule ----------
--- Ticket 05's rule was: your own row, or any row while you're a member and it isn't hidden. profile_view keeps both
--- halves (own row 'full'; no profile -> null; hidden -> null) and narrows the second to the people you may see in full.
+-- Ticket 05's rule was: your own row, or any row while you're a member (private.is_member: a profile that isn't a
+-- former member's) and it isn't hidden. This keeps both halves and narrows the second to the people you may see in full.
 drop policy if exists "members read profiles" on public.profiles;
 create policy "members read profiles" on public.profiles for select to authenticated
-  using (id = (select auth.uid()) or private.profile_view((select auth.uid()), id) = 'full');
+  using (id = (select auth.uid()) or ((select private.is_member()) and private.profile_view((select auth.uid()), id) = 'full'));
 
 -- ---------- 5. names where people chose to appear ----------
 create or replace function public.member_names(p_ids uuid[])
@@ -134,7 +134,7 @@ create or replace function public.find_member(q text)
 as $function$
 declare uid uuid := auth.uid(); s text := lower(trim(coalesce(q, ''))); pat text;
 begin
-  if uid is null or not exists (select 1 from profiles where profiles.id = uid) or length(s) < 2 then return; end if;
+  if uid is null or not private.is_member() or length(s) < 2 then return; end if;   -- not a former member's token
   if s ~ '^[^@\s]+@[^@\s]+\.[^@\s]+$' then
     -- exact email: only people you can already see in full (the email tick's invitation is ticket 33)
     return query

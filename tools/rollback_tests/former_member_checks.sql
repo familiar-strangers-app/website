@@ -635,7 +635,8 @@
     where p.id = x and jsonb_typeof(v) <> 'null'
       and k not in ('id', 'handle', 'created_at', 'updated_at', 'deleted_at', 'deleting_at', 'joined_at', 'joined_via', 'joined_signup',
                     'joined_card', 'joined_share', 'joined_event', 'joined_wire_sender', 'joined_wire_promo', 'brought_in_by',
-                    'card_token', 'locale', 'backoffice', 'searchable', 'card_photo', 'auto_accept', 'pass_on')
+                    'card_token', 'locale', 'backoffice', 'searchable', 'card_photo', 'auto_accept', 'pass_on',
+                    'find_level', 'find_by_handle', 'find_by_email')   -- who can find you (ticket 32): nothing personal
       and not (k in ('first_name', 'last_name') and v = '""'::jsonb)
       and not (k = 'about' and v = '{}'::jsonb) and not (k = 'interests' and v = '[]'::jsonb);
     if miss is null and (select not searchable and not card_photo and handle !~* 'zzfm' from public.profiles where id = x)
