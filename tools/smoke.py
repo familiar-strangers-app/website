@@ -468,6 +468,16 @@ add("  -- (c) an ordinary member (Cal)")
 cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;")
 cant('read the unlisted by asking for them', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) or handle like 'zzsmoke_una_%' or handle like 'zzsmoke_vic_%';")
 cant('filter for the unlisted', 'cl_c', "select count(*) into n from public.profiles where find_level <> 'anyone' and id <> c and not private.are_connected(c, id);")
+# ticket 53: saving or following someone by id doesn't open their details (name and picture only), and search never finds them
+cant('save an unlisted member, then read their handle, role or city', 'cl_c',
+     "perform public.contact_save(u, 'member_page', null);\n"
+     "select count(*) into n from jsonb_array_elements(public.my_contacts_table('all') -> 'rows') x\n"
+     "  where x ->> 'id' = u::text and coalesce(x ->> 'handle', x ->> 'roles', x ->> 'city') is not null;")
+cant('follow an unlisted member, then read their handle', 'cl_c',
+     "insert into public.person_follows (follower, followed) values (c, u) on conflict do nothing;\n"
+     "select count(*) into n from jsonb_array_elements(public.my_following() -> 'people') x where x ->> 'id' = u::text and x ->> 'handle' is not null;")
+cant('find an unlisted member you saved, by name', 'cl_c',
+     "select count(*) into n from jsonb_array_elements(public.search_all('Una') -> 'people') x where x ->> 'id' = u::text;")
 cant('write a first link (backdated, tied to an event)', 'cl_c',
      "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;")
 cant('change or delete a first link', 'cl_c',
