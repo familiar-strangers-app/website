@@ -15,6 +15,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   `hear_from` / `hear_from_text`. The `signups_consent` trigger turns box 2 into the address's first `email_consents`
   rows for invites and news (on or off, in box 2's words); a sign-up with no box 2 answer (an old copy of the page)
   gets them on, in `consent_text`'s words. Reminders and every functional email don't read these.
+  Sign-ups from before the two boxes have `hear_from = true` (Tim, 13 Dec: both boxes ticked) and no `hear_from_text`;
+  their consent rows were not touched, so a member's own later Settings choice stands.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   background answers (`about`), language, auto-accept setting. The card token
   (what the QR code carries) can't be read directly, only through my_card_token().

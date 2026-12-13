@@ -15,7 +15,13 @@
 -- gets no invite or announcement emails until they turn them on in Settings; sign-in, the welcome and thank-you,
 -- confirmation links, the News wire's approval and claim emails and event reminders (their own kind, on by default,
 -- ticket 35) don't read invites or news, so they still go. No reminders row is written at sign-up.
--- Existing sign-ups and consent rows are not touched. Safe to run twice.
+-- Existing sign-ups (Tim, 13 Dec: "for all existing users tick both boxes"): every row with no box 2 answer gets
+-- hear_from = true. hear_from_text stays empty: their consent_text (the old one-box wording, which named invites and
+-- news) stays the record of what they saw. No email_consents row is written or changed, so a member who has since
+-- turned invites or news off in Settings keeps that choice. The only UPDATE trigger on signups, former_signup_stays,
+-- refuses only a change to approved, declined_at or email on a deleted member's row; this sets none of them, and no
+-- email job reads hear_from. Safe to run twice; a second run also marks a later sign-up from an old cached page (no
+-- box 2 answer) true, which is how signups_consent already treats it.
 
 alter table public.signups add column if not exists hear_from boolean;
 alter table public.signups add column if not exists hear_from_text text;
@@ -35,3 +41,6 @@ begin
   return new;
 end $$;
 -- create or replace keeps its grants: closed to everyone since groups_2b_consent_hear_from.
+
+-- ---------- existing sign-ups: both boxes ticked ----------
+update public.signups set hear_from = true where hear_from is null;

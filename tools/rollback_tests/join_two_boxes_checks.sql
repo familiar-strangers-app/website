@@ -8,11 +8,20 @@
 --     functional email); they turn invites on in Settings and then get them;
 --   * joined with box 2 ticked: as today (invites and news on, in box 2's words);
 --   * a row with no box 2 answer (an old copy of the page): as today (on, in consent_text's words);
---   * existing members and sign-ups are unchanged, also after the migration runs a second time.
+--   * existing members and sign-ups are unchanged, also after the migration runs a second time, except that existing
+--     sign-ups have both boxes ticked (Tim, 13 Dec): hear_from true, no consent row written or changed, and a member who
+--     turned invites off in Settings keeps them off. Where the database already has the migration (the suite), the
+--     backfill checks are listed as skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: amy uuid; ben uuid; cy uuid; j jsonb; jb jsonb; jc jsonb; n int; mx bigint; h0 text; hs0 text; h1 text; hs1 text; box1 text; box2 text; old text;
+-- declare: amy uuid; ben uuid; cy uuid; j jsonb; jb jsonb; jc jsonb; n int; mx bigint; h0 text; hs0 text; h1 text; hs1 text; box1 text; box2 text; old text; had_col boolean; pre uuid; jp jsonb;
 
 -- before:
+  -- an existing member, joined from the one-box form, who has since turned invites off in Settings
+  had_col := exists (select 1 from pg_attribute where attrelid = 'public.signups'::regclass and attname = 'hear_from' and not attisdropped);
+  pre := pg_temp.test_member('zzj2.pre', 'Pre', p_hear_from => null);
+  perform set_config('request.jwt.claims', json_build_object('sub', pre, 'role', 'authenticated')::text, true);
+  set local role authenticated; perform public.set_email_kind('invites', false); reset role;
+  perform set_config('request.jwt.claims', '{}', true);
   -- what was there before: every consent row and every sign-up, as a fingerprint
   select coalesce(max(c.id), 0), md5(coalesce(string_agg(concat_ws('|', c.id, c.profile_id, c.email, c.scope, c.granted, c.source, c.wording, c.created_at), ',' order by c.id), ''))
     into mx, h0 from public.email_consents c;
@@ -178,9 +187,33 @@
       into h1 from public.email_consents c where c.id <= mx;
     select md5(coalesce(string_agg(concat_ws('|', s.id, s.email, s.consent, s.consent_text, s.approved, s.created_at), ',' order by s.id), ''))
       into hs1 from public.signups s where s.email not like 'zzj2.%';
-    if h1 = h0 and hs1 = hs0 and not exists (select 1 from public.signups s where s.email not like 'zzj2.%' and (s.hear_from is not null or s.hear_from_text is not null))
+    if h1 = h0 and hs1 = hs0 and not exists (select 1 from public.signups s where s.email not like 'zzj2.%' and s.hear_from_text is not null)
     then ok := ok + 1; else problems := problems || 'existing consent rows or sign-ups changed'::text; end if;
   exception when others then problems := problems || ('existing rows: ' || sqlerrm); end;
+
+  -- 9b. existing sign-ups have both boxes ticked: hear_from true, no words of box 2, and their consent rows as they were
+  begin
+    if had_col then
+      skipped := skipped || 'existing sign-ups ticked: the database already had the migration'::text;
+    elsif exists (select 1 from public.signups s where s.email = 'zzj2.pre@example.test' and s.hear_from and s.hear_from_text is null)
+       and not exists (select 1 from public.signups s where s.email not like 'zzj2.%' and s.hear_from is not true)
+    then ok := ok + 1; else problems := problems || 'existing sign-ups don''t all have box 2 ticked'::text; end if;
+    -- their consent rows: the two from the sign-up and the Settings "off", nothing added (the fingerprint above covers content)
+    if (select count(*) from public.email_consents c where c.profile_id = pre) = 3 then ok := ok + 1;
+    else problems := problems || 'the existing member''s consent rows changed in number'::text; end if;
+  exception when others then problems := problems || ('existing sign-ups ticked: ' || sqlerrm); end;
+
+  -- 9c. the existing member who turned invites off keeps them off; news stays on
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', pre, 'role', 'authenticated')::text, true);
+    set local role authenticated; jp := public.my_email_prefs(); reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if jp ->> 'invites' = 'false' and jp ->> 'news' = 'true'
+       and private.send_verdict(pre, null, 'person', ben, 'invites', 'email') = 'off'
+       and private.send_verdict(pre, null, 'person', ben, 'news', 'email') = 'ok'
+    then ok := ok + 1; else problems := problems || ('the existing member''s own choice changed: ' || coalesce(jp::text, 'nothing')); end if;
+  exception when others then problems := problems || ('existing member''s choice: ' || sqlerrm); end;
+  reset role;
 
 -- migration again
 
@@ -192,8 +225,16 @@
       into hs1 from public.signups s where s.email not like 'zzj2.%';
     if h1 = h0 and hs1 = hs0
        and (select count(*) from public.email_consents c where c.profile_id = amy) = 3
+       and (select count(*) from public.email_consents c where c.profile_id = pre) = 3
+       and private.send_verdict(pre, null, 'person', ben, 'invites', 'email') = 'off'
        and private.send_verdict(amy, null, 'person', ben, 'news', 'email') = 'off'
        and has_column_privilege('anon', 'public.signups', 'hear_from', 'INSERT')
        and not has_column_privilege('anon', 'public.signups', 'hear_from', 'SELECT')
     then ok := ok + 1; else problems := problems || 'running the migration twice changed something'::text; end if;
   exception when others then problems := problems || ('twice: ' || sqlerrm); end;
+  -- a second run also ticks a later sign-up from an old cached page, as signups_consent already treats it
+  begin
+    if had_col then skipped := skipped || 'second run ticks a later old-page sign-up: the database already had the migration'::text;
+    elsif exists (select 1 from public.signups s where s.email = 'zzj2.oldpage@example.test' and s.hear_from and s.hear_from_text is null)
+    then ok := ok + 1; else problems := problems || 'a second run didn''t tick a later old-page sign-up'::text; end if;
+  exception when others then problems := problems || ('second run: ' || sqlerrm); end;
