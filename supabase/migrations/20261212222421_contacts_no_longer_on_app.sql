@@ -1,5 +1,5 @@
 -- Your contacts after someone deletes (ticket 29; Tim's rule of 11 and 12 Dec, adr/0002). Builds on
--- 20261212200000_former_member.sql (ticket 27) and 20261213000128_deletion_works.sql (ticket 28).
+-- 20261212222308_former_member.sql (ticket 27) and 20261212222409_deletion_works.sql (ticket 28).
 --
 -- When a member deletes their account, everyone who had them as a contact keeps what they wrote themselves (their
 -- notes, how they met, their tags, where they met, the groups they put them in) and the name they knew them by.

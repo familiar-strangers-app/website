@@ -116,7 +116,7 @@ alter policy "organizers remove organizers" on public.event_organizers using (pr
 -- Series: the business's admins (series always belong to a business)
 alter policy "business admins edit series" on public.event_series
   using (private.is_business_admin(business_id)) with check (private.is_business_admin(business_id));
--- (only while the rule exists: 20261213000130_no_api_delete_events_businesses.sql drops it, and this file must still
+-- (only while the rule exists: 20261212222433_no_api_delete_events_businesses.sql drops it, and this file must still
 -- run again on a database that has that one, as event_rights' rolled-back test does)
 do $end_series$
 begin
