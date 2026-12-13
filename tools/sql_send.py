@@ -13,7 +13,8 @@ run from the table. A migration is applied by a small wrapper that refuses to ru
 
 Order of work: setup; pieces; send each piece file with execute_sql, character for character; check, and compare with
 what `pieces` printed; then run (a rolled-back test) or apply (a migration, with apply_migration). A piece that does
-not match is deleted by name and sent again. Always load from the branch you are testing: a block left in the table
+not match is loaded again under a new name, never deleted: loads are inserts only, since a `delete` can raise a
+confirmation that stalls an unattended run. Always load from the branch you are testing: a block left in the table
 from an earlier build is stale, and its result says nothing about the files now. Drop the table at the end.
 
 The text is sent as it is, so the md5 is the file's own (`md5 -q <file>`). The scratch schema is closed to anon and
