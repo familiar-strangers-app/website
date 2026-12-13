@@ -56,7 +56,7 @@ with sync_playwright() as p:
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())
     check('sender rows say what and how', 'Invites, announcements · promos · you follow them' in txt and 'Muted' in txt and 'Invites off · promos · you came to their event' in txt
           and 'On holiday until' in txt and 'a contact' in txt, txt)
-    check('sign-in emails always come through', 'Sign-in emails always come through' in txt)
+    check('emails needed to use the app always come through', 'Emails you need to use the app, like sign-in and confirmation links, always come through.' in txt)
     pg.screenshot(path=f'/tmp/k/hearfrom_{W}.png', full_page=True)
     hf.locator('label.switchrow', has_text='Announcements').first.click(); pg.wait_for_timeout(400)
     check('a kind saves at once', rpcs(pg, 'set_email_kind') == [{'p_scope': 'news', 'p_on': True}])
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     # ticket 35: event reminders, email only, on by default, saved at once like the other kinds
     rem = hf.locator('label.switchrow', has_text='Event reminders')
     check('reminders: a switch beside the other kinds, email only, on', rem.count() == 1 and rem.locator('input').is_checked()
-          and rem.locator('.pill', has_text='Email only').count() == 1 and 'The day before an event you’re going to' in rem.text_content()
+          and rem.locator('.pill', has_text='Email only').count() == 1 and 'The day before events you’ve RSVPed to or are a regular at' in rem.text_content()
           and txt.index('Announcements') < txt.index('Event reminders') < txt.index('Snooze everything'), txt[:400])
     rem.click(); pg.wait_for_timeout(400)
     check('reminders: off saves at once', rpcs(pg, 'set_email_kind')[-1] == {'p_scope': 'reminders', 'p_on': False} and not rem.locator('input').is_checked())

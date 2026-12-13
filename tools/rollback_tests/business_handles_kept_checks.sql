@@ -1,4 +1,4 @@
--- Checks for 20261214000019_business_handles_kept.sql (ticket 19, review report B 19): a business's handle is kept for
+-- Checks for 20261213033327_business_handles_kept.sql (ticket 19, review report B 19): a business's handle is kept for
 -- good. Members can't change it; every handle a business has held is kept and never given to another; an old handle
 -- still opens the same business; a staff rename (super admin with two-factor) keeps the old one.
 -- People, all made by pg_temp.test_member:
