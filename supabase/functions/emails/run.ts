@@ -1,0 +1,75 @@
+// The work of the `emails` function, with the database (`rpc`) and the network (`fetch`) passed in, so
+// tools/emails_run_check.mjs can run it with fakes. index.ts keeps only the Deno wiring.
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, workConfirmEmail } from './template.ts';
+import { approvalEmail, claimEmail } from './wire_template.ts';
+import { call, md5, reportingOn, scrub, sendRow, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
+
+type Queue = {
+  due: string; lim: number; label: string; count: string; kind: string;
+  ref: (r: any) => string; key: (r: any) => Record<string, unknown>; build: (r: any, wireFrom: string) => Record<string, unknown>;
+  sent: string; retry: string;
+};
+
+// The nine queues' kinds and refs are design Part 1's table; the key names are the old _sent / _retry arguments.
+const QUEUES: Queue[] = [
+  { due: 'invite_emails_due', lim: 40, label: 'invites', count: 'invites', kind: 'invite',
+    ref: r => `${r.event_id}:${r.profile_id}`, key: r => ({ p_event: r.event_id, p_profile: r.profile_id }), build: r => inviteEmail(r),
+    sent: 'invite_email_sent', retry: 'invite_email_retry' },
+  // 7c PR 3: invites to a member's own contacts who aren't on the app (RSVP without an account)
+  { due: 'guest_invite_emails_due', lim: 40, label: 'guest invites', count: 'guests', kind: 'guest_invite',
+    ref: r => `${r.guest_invite_id}`, key: r => ({ p_id: r.guest_invite_id }), build: r => guestInviteEmail(r),
+    sent: 'guest_invite_email_sent', retry: 'guest_invite_email_retry' },
+  { due: 'confirm_emails_due', lim: 40, label: 'confirms', count: 'confirms', kind: 'confirm',
+    ref: r => md5(String(r.token)), key: r => ({ p_token: r.token }), build: r => confirmEmail(r),
+    sent: 'confirm_email_sent', retry: 'confirm_email_retry' },
+  // ticket 51: the link that confirms a work email, to that address
+  { due: 'work_email_confirms_due', lim: 20, label: 'work email confirms', count: 'work_confirms', kind: 'work_confirm',
+    ref: r => md5(String(r.token)), key: r => ({ p_token: r.token }), build: r => workConfirmEmail(r),
+    sent: 'work_email_confirm_sent', retry: 'work_email_confirm_retry' },
+  // the thank-you to people who just joined the list
+  { due: 'signup_thanks_due', lim: 20, label: 'thanks', count: 'thanks', kind: 'thanks',
+    ref: r => `${r.signup_id}`, key: r => ({ p_signup: r.signup_id }), build: r => thanksEmail(r),
+    sent: 'signup_thanks_sent', retry: 'signup_thanks_retry' },
+  // News wire W5c: reminders to pick Monday's cover, to admins (skipped once it's picked)
+  { due: 'wire_cover_reminders_due', lim: 20, label: 'cover reminders', count: 'covers', kind: 'cover_reminder',
+    ref: r => `${r.week}:${r.kind}:${r.profile_id}`, key: r => ({ p_week: r.week, p_kind: r.kind, p_profile: r.profile_id }), build: r => coverReminderEmail(r),
+    sent: 'wire_cover_reminder_sent', retry: 'wire_cover_reminder_retry' },
+];
+// News wire W5a: only once WIRE_FROM is set (the wire's own subdomain). A row is handed out with a new token each time,
+// so a second try differs in body: if an earlier try reached Resend, Resend answers 409, which is a failure, so a row
+// that keeps answering 409 ends up stuck where the owner sees it rather than marked sent.
+const WIRE: Queue[] = [
+  { due: 'wire_approval_emails_due', lim: 20, label: 'wire approvals', count: 'approvals', kind: 'wire_approval',
+    ref: r => `${r.sender_id}`, key: r => ({ p_sender: r.sender_id }), build: (r, from) => approvalEmail(r, from),
+    sent: 'wire_approval_email_sent', retry: 'wire_approval_email_retry' },
+  { due: 'wire_claim_emails_due', lim: 20, label: 'wire claims', count: 'claims', kind: 'wire_claim',
+    ref: r => `${r.claim_id}`, key: r => ({ p_claim: r.claim_id }), build: (r, from) => claimEmail(r, from),
+    sent: 'wire_claim_email_sent', retry: 'wire_claim_email_retry' },
+];
+
+async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wireFrom: string) {
+  const { data, error } = await call(ctx.rpc, q.due, { lim: q.lim });
+  if (error) ctx.errors.push(`${q.label}: ${scrub(error)}`);
+  for (const r of (Array.isArray(data) ? data : [])) {
+    // a row whose ref or key can't be read is a failure of that row, never of the run
+    let row;
+    try { row = { kind: q.kind, ref: q.ref(r), key: q.key(r), build: () => q.build(r, wireFrom), label: q.label, oldSent: q.sent, oldRetry: q.retry }; }
+    catch (e) { counts[q.count + '_failed']++; ctx.errors.push(`${q.label}: ${scrub((e as Error)?.message ?? e)}`); continue; }
+    const out = await sendRow(ctx, row);
+    if (out.ok) counts[q.count]++;
+    else { counts[q.count + '_failed']++; ctx.errors.push(out.error); }
+  }
+}
+
+// The answer: the 12 counters, errors and wire, as before ticket 16. There is no `gave_up`: email_failed answers
+// nothing, so this function can't tell a last try from the others (the database's stuck list has them).
+export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; wireFrom: string | null | undefined }) {
+  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
+  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), errors: out.errors };
+  const counts = out as unknown as Record<string, number>;
+  for (const q of QUEUES) await runQueue(ctx, q, counts, '');
+  if (!o.wireFrom) return { ...out, wire: 'WIRE_FROM not set' };
+  const w = { approvals: 0, approvals_failed: 0, claims: 0, claims_failed: 0 };
+  for (const q of WIRE) await runQueue(ctx, q, w as unknown as Record<string, number>, o.wireFrom);
+  return { ...out, wire: w };
+}

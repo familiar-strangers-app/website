@@ -29,6 +29,10 @@ done < "$OUT/list"
 out=$(node --experimental-strip-types --no-warnings tools/emails_check.mjs 2>&1); last=$(echo "$out" | tail -1)
 echo "emails_check.mjs: $last"
 [ "$last" = "errors: []" ] || { fail=1; echo "$out" | tail -15; }
+# the emails and reminders runs with a fake database and a fake Resend: failed sends, keys, results, nothing sent
+out=$(node --experimental-strip-types --no-warnings tools/emails_run_check.mjs 2>&1); last=$(echo "$out" | tail -1)
+echo "emails_run_check.mjs: $last"
+[ "$last" = "errors: []" ] || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 # the News wire pipeline on the hostile test emails: nothing fetched or saved
 out=$(node --experimental-strip-types --no-warnings tools/wire_pipeline_check.mjs 2>&1); last=$(echo "$out" | tail -1)
 echo "wire_pipeline_check.mjs: $last"
