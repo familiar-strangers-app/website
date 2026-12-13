@@ -40,7 +40,7 @@
   -- ---------- set up ----------
   x := pg_temp.test_member('zzfm.xan', 'Zqxfirst', 'Zqxlast', 'Zqxcity', p_business => 'Zzfm Xan Business', p_work_email => true);
   y := pg_temp.test_member('zzfm.yan', 'Yan', p_business => 'Zzfm Yan Business');
-  z := pg_temp.test_member('zzfm.zed', 'Zed');
+  z := pg_temp.test_member('zzfm.zed', 'Zed', p_searchable => true);   -- listed, so Yan reads his row (ticket 32)
   w := pg_temp.test_member('zzfm.wil', 'Wil');
   vic := pg_temp.test_member('zzfm.vic', 'Vic');
   hdl := (select handle from public.profiles where id = x);
