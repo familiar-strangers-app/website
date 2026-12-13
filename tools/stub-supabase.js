@@ -550,6 +550,23 @@ const derived = {
     cs.push(row);
     return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
   },
+  // Ticket 43 (20261214000043_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
+  connection_accept(a) {
+    const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
+    if (!c || (c.status === 'pending' && c.addressee !== uid)) return { __error: { code: 'P0002', message: 'no such request' } };
+    if (c.status === 'pending') { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); }
+    return { state: 'connected', connection_id: c.id };
+  },
+  connection_decline(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
+    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && x.addressee === uid && x.status === 'pending'));
+    return { state: T.connections.length < n ? 'declined' : 'none' };
+  },
+  connection_remove(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
+    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && (x.requester === uid || x.addressee === uid)));
+    return { state: T.connections.length < n ? 'removed' : 'none' };
+  },
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const shape = (c, pid) => { const p = prof[pid]; return p && !p.deleting_at ? { connection_id: c.id, id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null,
