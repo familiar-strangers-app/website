@@ -1,4 +1,5 @@
-# The waiting-list form (/join.html): the short version (7 Dec 2026). What it asks, what it sends, the thank-you.
+# The waiting-list form (/join.html): the short version (7 Dec 2026), with two tick boxes (ticket 52, 13 Dec).
+# What it asks, what it sends, the thank-you.
 # The POST to Supabase is caught, never sent. Usage: python3 tools/join_check.py [width]  (needs the local server on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
@@ -12,7 +13,7 @@ def check(name, ok, detail=''):
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
-    def run(query, email, status=201, body='', linkedin='instagram.com/sam'):
+    def run(query, email, status=201, body='', linkedin='instagram.com/sam', box1=True, box2=False):
         ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -26,7 +27,9 @@ with sync_playwright() as p:
         f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
         f.locator('[name=email]').fill(email); f.locator('[name=city_choice]').select_option('Auckland')
         if linkedin: f.locator('[name=linkedin]').fill(linkedin)
-        f.locator('[name=consent]').check(); f.locator('#submit').click(); pg.wait_for_timeout(500)
+        if box1: f.locator('[name=consent]').check()
+        if box2: f.locator('[name=hear_from]').check()
+        f.locator('#submit').click(); pg.wait_for_timeout(500)
         return ctx, pg, sent, errs
 
     # 1. What the form asks
@@ -60,6 +63,37 @@ with sync_playwright() as p:
     check('UTMs sent', (s.get('utm') or {}).get('utm_campaign') == 'leaving', s)
     check('no link: linkedin empty', s.get('linkedin') is None, s)
     check('no page errors (invite)', not errs, errs); ctx.close()
+
+    # 3a. Two tick boxes (ticket 52): box 1 required (terms, privacy, keeping the details), box 2 optional and unticked
+    BOX1 = 'I agree to the terms and privacy policy, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.'
+    BOX2 = 'Send me event invites, news and promotions from Familiar Strangers and the people and businesses I’m linked to. I can change this any time in Settings.'
+    ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page()
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg.goto(BASE + 'join.html'); pg.wait_for_timeout(300)
+    check('box 1: its words, required, unticked', pg.locator('#consent-text').inner_text() == BOX1
+          and pg.locator('[name=consent][required]').count() == 1 and not pg.locator('[name=consent]').is_checked())
+    check('box 1: terms and privacy policy link to their pages', pg.locator('#consent-text a', has_text='terms').get_attribute('href') == 'terms.html'
+          and pg.locator('#consent-text a', has_text='privacy policy').get_attribute('href') == 'privacy.html')
+    check('box 2: its words, optional, unticked to start', pg.locator('#hear-from-text').inner_text() == BOX2
+          and pg.locator('[name=hear_from][required]').count() == 0 and not pg.locator('[name=hear_from]').is_checked())
+    under = pg.locator('#join-form p', has_text='vetted by a human').inner_text()
+    check('the line under the button keeps only the vetting', under == "Everyone on the list is vetted by a human before they're invited.", under)
+    ctx.close()
+    ctx, pg, sent, errs = run('', 'box1only@example.com')
+    s = sent[0] if sent else {}
+    check('only box 1 ticked: joins, and sends both answers and both wordings', len(sent) == 1 and s.get('consent') is True and s.get('consent_text') == BOX1
+          and s.get('hear_from') is False and s.get('hear_from_text') == BOX2 and pg.locator('#thanks').is_visible(), s)
+    check('no page errors (box 1 only)', not errs, errs); ctx.close()
+    ctx, pg, sent, errs = run('', 'both@example.com', box2=True)
+    s = sent[0] if sent else {}
+    check('both boxes ticked: hear_from true, same wordings', len(sent) == 1 and s.get('hear_from') is True and s.get('hear_from_text') == BOX2
+          and s.get('consent_text') == BOX1, s)
+    ctx.close()
+    ctx, pg, sent, errs = run('', 'nobox1@example.com', box1=False, box2=True)
+    check('box 1 unticked: nothing sent, asked to tick it', not sent and pg.locator('#error').is_visible()
+          and pg.locator('#error').inner_text() == 'Please tick the box so we can keep your details.'
+          and pg.evaluate("document.activeElement && document.activeElement.name") == 'consent', (sent, pg.locator('#error').inner_text()))
+    ctx.close()
 
     # 3b. LinkedIn: web links kept as typed, anything else refused before sending
     ctx, pg, sent, errs = run('', 'web@example.com', linkedin='  HTTP://sam.example/x ')
