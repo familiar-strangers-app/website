@@ -3,7 +3,7 @@
 -- People (all through pg_temp.test_member): Ana (admin of Zzrm Records, the host), Eve (the control), Bea (all emails
 -- off), Hal (emails snoozed), Gina (her address complained), Bo (his address bounced), Cal (account being deleted, so
 -- hidden for 30 days), Rex (reminders off in Settings), Uma (pressed the stop link in a reminder), Fay (a former
--- member), Ola (RSVPed to a second event, sent through the old reminders_due()). Everyone but Ana RSVPed going to
+-- member), Ola (RSVPed to a second event). Everyone but Ana RSVPed going to
 -- Ana's event 22 hours away.
 -- Covered: the kind is registered (chosen, on by default); only Eve's reminder is handed out, with her stop token;
 -- refused reminders aren't claimed, so turning emails back on brings them back while the event is in the window; a
@@ -106,7 +106,7 @@
   exception when others then problems := problems || ('reminder stop link: ' || sqlerrm); end;
   reset role;
 
-  -- 4. only Eve's reminder is handed out, with her own stop token, and claimed
+  -- 4. only Eve's reminder (and Ola's, for the second event) is handed out, with her own stop token, and claimed
   begin
     perform set_config('request.jwt.claims', '{}', true);
     j := public.reminder_emails_due(500);
