@@ -498,6 +498,23 @@ cant('read a teammate\'s other introductions through your business', 'cl_d',
      "if j is null then raise exception using errcode = '22000', message = 'business_network gave no answer'; end if;\n"
      "select count(*) into n from jsonb_array_elements(coalesce(j -> 'intros', '[]')) e where e ->> 'a' in (u::text, v::text) or e ->> 'b' in (u::text, v::text);")
 
+add("  -- (e) the first days' tables (ticket 47): a column the app never writes is refused, one per table")
+cant('backdate a note on a contact', 'cl_c',
+     "insert into public.contact_notes (owner, contact, how_met, updated_at) values (c, b, 'Zzsmoke', '2015-01-01');\nget diagnostics n = row_count;")
+cant('add an organizer in someone else\'s name', 'cl_b',
+     "insert into public.event_organizers (event_id, profile_id, added_by, added_at) values (ev_b, c, u, '2015-01-01');\nget diagnostics n = row_count;")
+cant('mark a met-at as scanned', 'cl_c',
+     "insert into public.met_at (owner, member_id, event_id, source) values (c, b, ev_b, 'scan');\nget diagnostics n = row_count;")
+cant('backdate a log event', 'cl_c',
+     "insert into public.my_log_events (name, happened_on, created_at) values ('Zzsmoke old', current_date, '2015-01-01');\nget diagnostics n = row_count;")
+cant('backdate a contact who isn\'t a member', 'cl_c',
+     "insert into public.offline_contacts (name, created_at) values ('Zzsmoke Old', '2015-01-01');\nget diagnostics n = row_count;")
+cant('set your own work email or snooze straight', 'cl_c',
+     "update public.profile_private set work_email = 'zzsmoke.cal@example.test', emails_snoozed_until = now() + interval '1 day' where id = c;\nget diagnostics n = row_count;")
+cant('backdate a team place', 'cl_b', "update public.business_members set added_at = '2015-01-01' where business_id = bb;\nget diagnostics n = row_count;")
+# members' direct writes on connections go once the app on main makes none (ticket 43's second half): known till then
+cant('remove a connection directly', 'cl_b', "delete from public.connections where requester = b and addressee = u;\nget diagnostics n = row_count;", known=True)
+
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
 
