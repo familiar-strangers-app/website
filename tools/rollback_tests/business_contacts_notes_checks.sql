@@ -21,7 +21,7 @@
                (u_con, 'zzbc.con@example.test'), (u_sw, 'zzbc.sw@example.test'), (u_an, 'zzbc.an@example.test'), (u_mb, 'zzbc.mb@example.test'),
                (u_cx, 'zzbc.cx@example.test'), (u_oth, 'zzbc.oth@example.test'), (u_dee, 'zzbc.dee@example.test')) v(id, em);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
-  select v.id, 'zzbc_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzbcqa', v.city, v.roles, false, 'en'
+  select v.id, 'zzbc_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzbcqa', v.city, v.roles, true, 'en'
   from (values (u_adm, 'Ada', 'Lima', 'Label boss'), (u_tm, 'Tom', 'Lima', 'Booker'), (u_fol, 'Fay', 'Oslo', 'A&R, Sync'),
                (u_fsw, 'Finn', 'Oslo', 'DJ'), (u_con, 'Cora', 'Lima', 'Producer'), (u_sw, 'Sol', 'Lima', 'Producer'),
                (u_an, 'Ani', 'Bonn', 'Writer'), (u_mb, 'Max', 'Bonn', 'Writer'), (u_cx, 'Cy', 'Rome', 'Writer'), (u_oth, 'Otto', 'Rome', 'Manager'),

@@ -15,12 +15,12 @@
   from (values (a, 'zz09.a@example.test'), (b, 'zz09.b@example.test'), (c, 'zz09.c@example.test'), (d, 'zz09.d@example.test'),
                (e, 'zz09.e@example.test'), (x, 'zz09.x@example.test')) v(id, em);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
-  values (a, 'zz09_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz09qa', 'Lima', 'Artist', false, 'en'),
-         (b, 'zz09_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz09qa', 'Lima', 'A&R, Sync', false, 'en'),
-         (c, 'zz09_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz09qa', 'Bonn', 'Producer', false, 'en'),
-         (d, 'zz09_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz09qa', 'Lima', 'DJ', false, 'en'),
-         (e, 'zz09_e_' || substr(replace(e::text, '-', ''), 1, 8), 'Eve', 'Zz09qa', 'Lima', 'Sync', false, 'en'),
-         (x, 'zz09_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz09qa', 'Rome', 'Sync', false, 'en');
+  values (a, 'zz09_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz09qa', 'Lima', 'Artist', true, 'en'),
+         (b, 'zz09_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz09qa', 'Lima', 'A&R, Sync', true, 'en'),
+         (c, 'zz09_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz09qa', 'Bonn', 'Producer', true, 'en'),
+         (d, 'zz09_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz09qa', 'Lima', 'DJ', true, 'en'),
+         (e, 'zz09_e_' || substr(replace(e::text, '-', ''), 1, 8), 'Eve', 'Zz09qa', 'Lima', 'Sync', true, 'en'),
+         (x, 'zz09_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz09qa', 'Rome', 'Sync', true, 'en');
   insert into public.connections (requester, addressee, status, source, accepted_at) values (a, b, 'accepted', 'app', now()), (d, a, 'accepted', 'app', now());
   insert into public.saved_contacts (owner, member, source) values (a, c, 'member_page');
   -- x is connected to b and e, so x has contacts of their own

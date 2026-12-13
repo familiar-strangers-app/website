@@ -7,7 +7,7 @@
 -- event, no business). Every check catches its own error, so run without the migration it lists what fails. A "can't"
 -- that the old rules already refused by a row rule (also code 42501) is told apart by its message: the new refusals
 -- are by column ("permission denied for table events"), the old ones by row ("violates row-level security").
--- declare: a uuid; hh uuid; d uuid; bn uuid; ti uuid; o uuid; pm uuid; g uuid; x uuid; qn uuid; bz uuid; bx uuid; sr uuid; ev_h uuid; ev_d uuid; ev_p uuid; ev_x uuid; ev_a uuid; night uuid; nights uuid[]; cl_a text; cl_h text; cl_d text; cl_b text; cl_t text; cl_o text; cl_p text; cl_g text; cl_x text; cl_q text; cnt int; j jsonb; nh text; pre_h uuid; pre_o uuid; pre_ev uuid; pre_b uuid; bad text;
+-- declare: a uuid; hh uuid; d uuid; bn uuid; ti uuid; o uuid; pm uuid; g uuid; x uuid; qn uuid; bz uuid; bx uuid; sr uuid; ev_h uuid; ev_d uuid; ev_p uuid; ev_x uuid; ev_a uuid; night uuid; nights uuid[]; cl_a text; cl_h text; cl_d text; cl_b text; cl_t text; cl_o text; cl_p text; cl_g text; cl_x text; cl_q text; cnt int; j jsonb; nh text; pre_h uuid; pre_o uuid; pre_ev uuid; pre_b uuid; bad text; cl_rm text;
 -- before:
   -- an organizer row from before the migration: Pre hosts an event at his business and added Pro as organizer. Written
   -- with Pre signed in, so on a database that already has the migration (the suite) the trigger credits him as it would
@@ -339,7 +339,22 @@
   exception when others then problems := problems || ('organizer edit after removal: ' || sqlerrm); end;
   reset role;
 
-  -- 10. only the business's admins remove organizers (a member may take themselves off); nobody but them changes the host
+  -- 10. only the business's admins remove organizers (a member may take themselves off); nobody but them changes the host.
+  --     Since first_days_write_grants (ticket 47) members hold no direct delete on event_organizers (no screen removes
+  --     one), so then all three are refused outright.
+  if not has_table_privilege('authenticated', 'public.event_organizers', 'DELETE') then
+    nh := '';
+    foreach cl_rm in array array[cl_t, cl_p, cl_b] loop
+      begin
+        perform set_config('request.jwt.claims', cl_rm, true); set local role authenticated;
+        delete from public.event_organizers where event_id = ev_h;
+        nh := nh || 'd';
+      exception when insufficient_privilege then nh := nh || 'r'; end;
+      reset role;
+    end loop;
+    if nh = 'rrr' then ok := ok + 1; else problems := problems || ('removing organizers with no delete grant: ' || nh); end if;
+    delete from public.event_organizers where event_id = ev_h and profile_id in (o, pm);   -- as below, for the checks after
+  else
   begin
     perform set_config('request.jwt.claims', cl_t, true); set local role authenticated;
     delete from public.event_organizers where event_id = ev_h and profile_id = o;
@@ -359,6 +374,7 @@
     if nh = '011' then ok := ok + 1; else problems := problems || ('removing organizers (Tia removes Oli, Pam herself, Ben removes Oli): ' || nh); end if;
   exception when others then problems := problems || ('removing organizers: ' || sqlerrm); end;
   reset role;
+  end if;
   begin   -- guard: host_id was never in the update grant, so this passes before the migration too
     perform set_config('request.jwt.claims', cl_t, true); set local role authenticated;
     update public.events set host_id = ti where id = ev_h;
