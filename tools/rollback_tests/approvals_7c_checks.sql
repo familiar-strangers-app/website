@@ -9,12 +9,12 @@
   from (values (a, 'zz7d.a@example.test'), (b, 'zz7d.b@example.test'), (m, 'zz7d.m@example.test'), (u1, 'zz7d.u1@example.test'),
                (u2, 'zz7d.u2@example.test'), (u3, 'zz7d.u3@example.test')) v(id, em);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
-  values (a, 'zz7d_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7dqa', 'Lima', 'Owner', false, 'en'),
-         (b, 'zz7d_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7dqa', 'Oslo', 'Team', false, 'en'),
-         (m, 'zz7d_m_' || substr(replace(m::text, '-', ''), 1, 8), 'Mia', 'Zz7dqa', 'Bonn', 'DJ', false, 'en'),
-         (u1, 'zz7d_u1_' || substr(replace(u1::text, '-', ''), 1, 8), 'Uma', 'Zz7dqa', 'Rome', 'Agent', false, 'en'),
-         (u2, 'zz7d_u2_' || substr(replace(u2::text, '-', ''), 1, 8), 'Vic', 'Zz7dqa', 'Lima', 'Writer', false, 'en'),
-         (u3, 'zz7d_u3_' || substr(replace(u3::text, '-', ''), 1, 8), 'Wes', 'Zz7dqa', 'Oslo', 'Producer', false, 'en');
+  values (a, 'zz7d_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7dqa', 'Lima', 'Owner', true, 'en'),
+         (b, 'zz7d_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7dqa', 'Oslo', 'Team', true, 'en'),
+         (m, 'zz7d_m_' || substr(replace(m::text, '-', ''), 1, 8), 'Mia', 'Zz7dqa', 'Bonn', 'DJ', true, 'en'),
+         (u1, 'zz7d_u1_' || substr(replace(u1::text, '-', ''), 1, 8), 'Uma', 'Zz7dqa', 'Rome', 'Agent', true, 'en'),
+         (u2, 'zz7d_u2_' || substr(replace(u2::text, '-', ''), 1, 8), 'Vic', 'Zz7dqa', 'Lima', 'Writer', true, 'en'),
+         (u3, 'zz7d_u3_' || substr(replace(u3::text, '-', ''), 1, 8), 'Wes', 'Zz7dqa', 'Oslo', 'Producer', true, 'en');
   insert into public.businesses (name, handle, created_by) values ('Zz7d Records', 'zz7d' || substr(md5(random()::text), 1, 6), a) returning id into biz;
   insert into public.business_members (business_id, profile_id, role) values (biz, a, 'admin'), (biz, b, 'team') on conflict do nothing;
   insert into public.business_inbox (business_id, kind, from_profile, excerpt, created_at) values (biz, 'board_mention', m, 'first zz7dneedle', now() - interval '3 hours') returning id into i1;
