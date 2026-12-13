@@ -287,6 +287,7 @@
 
       var topics = Array.prototype.map.call(form.querySelectorAll('input[name="topics"]:checked'), function (el) { return el.value; });
 
+      // consent is box 1 (required); hear_from is box 2 (optional; unticked means no invites or news emails to start with)
       var row = {
         first_name: val('first_name'),
         last_name: val('last_name'),
@@ -298,7 +299,6 @@
         topics: topics,
         consent: true,
         consent_text: document.getElementById('consent-text').textContent.trim(),
-        // box 2, optional: its answer and its words (unticked means no invites or news emails to start with)
         hear_from: form.hear_from.checked,
         hear_from_text: document.getElementById('hear-from-text').textContent.trim(),
         invited_by: invitedBy,

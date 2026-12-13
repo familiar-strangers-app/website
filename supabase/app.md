@@ -10,6 +10,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   The database takes at most `private.join_form_settings.per_minute` sign-ups a minute (default 20, all addresses
   together); past that the join form says to try again in a minute. The thank-you email goes once a sign-up is
   `thanks_delay` old (default 5 minutes). Change either with an update on that one row; no migration needed.
+  The join form has two tick boxes (ticket 52): box 1 (terms, privacy policy, keeping the details) is required and is
+  `consent` / `consent_text`; box 2 (event invites, news and promotions) is optional, unticked to start, and is
+  `hear_from` / `hear_from_text`. The `signups_consent` trigger turns box 2 into the address's first `email_consents`
+  rows for invites and news (on or off, in box 2's words); a sign-up with no box 2 answer (an old copy of the page)
+  gets them on, in `consent_text`'s words. Reminders and every functional email don't read these.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   background answers (`about`), language, auto-accept setting. The card token
   (what the QR code carries) can't be read directly, only through my_card_token().
