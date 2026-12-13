@@ -1132,6 +1132,10 @@ dialog.biznotes input[type=date]{width:auto}
 .bimp-counts{margin:6px 0 10px}.bimp-counts li{padding:3px 0}
 .bimp-pastlist{max-height:min(50vh,420px);overflow:auto}.bimp-pastlist li{padding:8px 0;border-top:1px solid rgba(17,17,17,.12);overflow-wrap:anywhere}.bimp-pastlist li:first-child{border-top:0}
 .aflags-rules{max-width:70ch}
+/* Admin → Jobs and emails (tickets 16 and 17): three read-only lists; the database's problem texts can be long and unbroken */
+.ajobs-part{margin-top:22px}.ajobs-sub{margin-top:14px}.ajobs-sub h3{font-size:15px;margin:0 0 6px}
+.ajobs-list li{padding:10px 0;border-top:1px solid #ddd;overflow-wrap:anywhere;min-width:0}
+.ajobs-list p{margin:2px 0 0}.ajobs-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.ajobs-why{max-width:70ch}
 .dt-table th.dt-sized{position:relative}
 .dt-resize{position:absolute;top:0;right:-3px;bottom:0;width:7px;cursor:col-resize;z-index:2}
 .dt-resize:hover{background:linear-gradient(to right,transparent 3px,var(--ink) 3px,var(--ink) 4px,transparent 4px)}
