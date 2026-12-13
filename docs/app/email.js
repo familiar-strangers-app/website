@@ -1,12 +1,13 @@
 // The pages links in our emails open, signed out (design chat's email row):
 //   ?stop=<token>     one click from "Stop invites from …": stops them and says so, with "Get their invites again".
 //                     For someone not on the app (a guest invite) it's final: one sender, or every email from us.
+//                     From an event reminder: reminders off, and a link to Settings to turn them back on.
 //   ?t=<token>        "Choose who you hear from": that sender's switches and "All emails" only, never the full list
 //                     (emails get forwarded). Off is at once; back on sends a confirm email first.
 //   ?confirm=<token>  the link in that confirm email
 // Every load retries, so a slow connection never looks like a dead link.
-import { sb, h } from './lib.js?v=20261213124445';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261213124445';
+import { sb, h } from './lib.js?v=20261213145253';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261213145253';
 
 const root = document.getElementById('app');
 const q = new URLSearchParams(location.search);
@@ -47,6 +48,10 @@ async function stopPage() {
   if (r.data.guest) return page(h('h1', { i18n: 'emailpage.done' }),
     h('p', { class: 'typed big', text: r.data.all ? t('guest.stopped_all') : t('guest.stopped_one', { sender }) }),
     h('p', { class: 'hint', i18n: 'guest.stop_mistake' }));
+  // the link in an event reminder: reminders are off; back on is in Settings (no sender, so no choices page)
+  if (r.data.kind === 'reminders') return page(h('h1', { i18n: 'emailpage.done' }),
+    h('p', { class: 'typed big', i18n: 'emailpage.stopped_reminders' }),
+    h('p', { class: 'hint' }, h('a', { href: './#/settings/emails', i18n: 'emailpage.reminders_back' })));
   const note = h('p', { class: 'typed', role: 'status' });
   const again = h('button', { type: 'button', class: 'btn', i18n: 'emailpage.get_again', onclick: async () => {
     again.disabled = true;

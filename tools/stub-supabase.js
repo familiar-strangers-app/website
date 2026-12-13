@@ -124,6 +124,26 @@ function bizListed(g, c) {
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
+  // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
+  // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
+  work_email_add(a) {
+    const T = S.tables, uid = S.session.user.id, list = T.work_email_requests = T.work_email_requests || [];
+    if ((T.work_emails || []).some(w => w.profile_id === uid && w.email.toLowerCase() === String(a.p_email).toLowerCase())) return { status: 'confirmed' };
+    let r = list.find(x => x.profile_id === uid && x.email === String(a.p_email).toLowerCase() && !x.confirmed_at && !x.withdrawn_at);
+    if (!r) list.push(r = { id: 'req-' + list.length, profile_id: uid, email: String(a.p_email).toLowerCase(), business_id: a.p_business, title: a.p_title,
+      position: a.p_position, replaces: a.p_replaces, confirmed_at: null, withdrawn_at: null });
+    return { id: r.id, status: S.workLimit ? 'limit' : 'sent' };
+  },
+  work_email_send() { return { status: S.workLimit ? 'limit' : 'sent' }; },
+  work_email_withdraw(a) { const r = (S.tables.work_email_requests || []).find(x => x.id === a.p_request); if (r) r.withdrawn_at = new Date().toISOString(); return null; },
+  work_email_confirm() {
+    if (S.workConfirm) return S.workConfirm;
+    const r = (S.tables.work_email_requests || []).find(x => !x.confirmed_at && !x.withdrawn_at);
+    if (!r) return { status: 'dead' };
+    r.confirmed_at = new Date().toISOString();
+    (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, position: r.position });
+    return { status: 'confirmed', email: r.email, id: 'w-' + r.id };
+  },
   my_contacts_page(a) {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));

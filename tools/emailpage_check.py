@@ -63,6 +63,16 @@ with sync_playwright() as p:
     check('guest stop: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
+    # ticket 35: the stop link in an event reminder turns reminders off, and points to Settings to turn them back on
+    ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'kind': 'reminders'}})
+    txt = pg.locator('main').inner_text()
+    check('reminder stop: one click stops reminders, and says so', rpcs(pg, 'email_stop') == [{'p_token': TOK}] and 'Done' in txt
+          and 'You won’t get event reminders by email any more.' in txt and 'invites' not in txt.lower(), txt)
+    check('reminder stop: back on is in Settings, nothing to choose here', pg.locator('a[href="./#/settings/emails"]', has_text='Changed your mind? Sign in and turn them back on in Settings.').count() == 1
+          and pg.get_by_role('button').count() == 0 and pg.locator(f'a[href="email.html?t={TOK}"]').count() == 0, txt)
+    check('reminder stop: fits the screen', not wide(pg))
+    errs.extend(pe); ctx.close()
+
     # 2. the choices for that sender, signed out
     choices = {'ok': True, 'sender_kind': 'business', 'follows': True, 'sender': 'Northside Records', 'email': 't••@example.com',
                'invites': True, 'news': False, 'all': True}

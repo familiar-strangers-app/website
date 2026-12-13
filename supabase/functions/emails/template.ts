@@ -278,3 +278,58 @@ export function coverReminderEmail(r: CoverReminder) {
   const text = [name ? `Hi ${name},` : 'Hi,', '', COVER.body, '', `${COVER.button}: ${link}`, '', '--', COVER.why, POSTAL].join('\n');
   return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: COVER.subject(r.kind), html, text };
 }
+
+// Ticket 51: the message that confirms a work email, sent to that address (work_email_confirms_due). The link opens
+// the app's confirm step, which works only for the member who added the address, signed in. It names nobody: the
+// address may not be theirs. The footer's stop link stops every Familiar Strangers email to this address (email-stop).
+export type WorkConfirm = { token: string; email: string; locale: string; stop_all_token: string };
+export const WORK_WORDS: Record<string, { subject: string; body: string; button: string; after: string; ignore: string; why: string; stop: string }> = {
+  en: {
+    subject: 'Confirm your work email',
+    body: 'This address was added as a work email on Familiar Strangers. To confirm, open the link below while you’re signed into the app.',
+    button: 'Confirm this work email',
+    after: 'The link works once, for 7 days.',
+    ignore: 'Wasn’t you? Ignore this email and nothing changes.',
+    why: 'You got this because this address was typed into Familiar Strangers.',
+    stop: 'Stop all emails from Familiar Strangers to this address',
+  },
+  ja: {
+    subject: '仕事用メールアドレスの確認',
+    body: 'このアドレスがFamiliar Strangersで仕事用メールアドレスとして追加されました。確認するには、アプリにサインインした状態で下のリンクを開いてください。',
+    button: 'この仕事用メールアドレスを確認する',
+    after: 'リンクは7日間、1回だけ使えます。',
+    ignore: '心当たりがない場合は、このメールを無視してください。何も変わりません。',
+    why: 'このアドレスがFamiliar Strangersに入力されたため、このメールが届いています。',
+    stop: 'このアドレスへのFamiliar Strangersからのメールをすべて止める',
+  },
+  'es-419': {
+    subject: 'Confirma tu correo de trabajo',
+    body: 'Esta dirección se agregó como correo de trabajo en Familiar Strangers. Para confirmarla, abre el enlace de abajo con tu sesión iniciada en la app.',
+    button: 'Confirmar este correo de trabajo',
+    after: 'El enlace sirve una vez, durante 7 días.',
+    ignore: '¿No fuiste tú? Ignora este correo y nada cambia.',
+    why: 'Te llega porque alguien escribió esta dirección en Familiar Strangers.',
+    stop: 'Dejar de recibir todos los correos de Familiar Strangers en esta dirección',
+  },
+};
+
+export function workConfirmEmail(r: WorkConfirm) {
+  const w = WORK_WORDS[r.locale] || WORK_WORDS.en;
+  const link = `${SITE}/app/#/work-email/${r.token}`;
+  const stopLink = `${SITE}/app/email.html?stop=${r.stop_all_token}`;
+  const html = `<div style="${FONT};max-width:560px">${HEAD}
+<p style="margin:0 0 12px;font-size:18px"><strong>${esc(w.subject)}</strong></p>
+<p style="margin:0 0 18px">${esc(w.body)}</p>
+<p style="margin:0 0 8px"><a href="${esc(link)}" style="${BTN}">${esc(w.button)}</a></p>
+<p style="${SMALL};margin:0 0 18px">${esc(w.after)}</p>
+<p style="${SMALL};margin:0 0 28px">${esc(w.ignore)}</p>
+<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0 0 6px">${esc(w.why)}</p>
+<p style="${SMALL};margin:0 0 6px"><a href="${esc(stopLink)}" style="color:#111">${esc(w.stop)}</a></p>
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+  const text = [w.subject, '', w.body, '', `${w.button}: ${link}`, w.after, '', w.ignore, '', '--', w.why, `${w.stop}: ${stopLink}`, POSTAL].join('\n');
+  return {
+    from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: w.subject, html, text,
+    headers: { 'List-Unsubscribe': `<${FUNCTIONS}/email-stop?t=${r.stop_all_token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+  };
+}

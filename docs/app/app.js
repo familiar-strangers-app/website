@@ -1,26 +1,26 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261213124445';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261213124445';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261213124445';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261213124445';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261213145253';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261213145253';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261213145253';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261213145253';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261213124445';
-import { placePicker } from './places.js?v=20261213124445';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261213124445';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261213124445';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261213124445';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261213124445';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261213124445';
-import { businessWireSection } from './wire_biz.js?v=20261213124445';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261213124445';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261213124445';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261213124445';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213124445';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261213124445';
-import { addPeopleButton } from './bizimport.js?v=20261213124445';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261213145253';
+import { placePicker } from './places.js?v=20261213145253';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261213145253';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261213145253';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261213145253';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261213145253';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261213145253';
+import { businessWireSection } from './wire_biz.js?v=20261213145253';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261213145253';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261213145253';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261213145253';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213145253';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261213145253';
+import { addPeopleButton } from './bizimport.js?v=20261213145253';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261213124445';
+const STAMP = '20261213145253';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -325,7 +325,8 @@ async function profileReadView() {
       pv.birth_month ? kv('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
       answers,
       !answers.length && !(p.interests || []).length ? h('p', { class: 'hint' }, h('a', { href: '#/profile/edit', i18n: 'profile.add_about' })) : null,
-      myWork.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine)] : null,
+      myWork.length || myWaiting.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine), myWaiting.map(w => waitingLine(w)),
+        myWaiting.length ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : null] : null,
 
       h('h2', { i18n: 'profile.ways' }),
       h('p', { class: 'hint', i18n: 'profile.ways_hint' }),
@@ -437,7 +438,8 @@ function profileView(first) {
       if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
       return fail(error);
     }
-    try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    let workRes = null;
+    try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
       card_shows: first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {}),
       birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
@@ -450,7 +452,7 @@ function profileView(first) {
       doneView();
       return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
     }
-    flash(t('common.saved'));
+    flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
     location.hash = '#/profile';
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
@@ -664,15 +666,38 @@ function pageHead(titleKey, ...actions) {
 function panel(...kids) { return h('div', { class: 'newpanel', hidden: true }, ...kids); }
 const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.querySelector('input,select,textarea'); if (i) i.focus(); } };
 
-// Your work emails, each linked to a business page: the faces of your card
-let myWork = [];
+// Your work emails, each linked to a business page: the faces of your card. Only confirmed ones are in work_emails;
+// ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
+let myWork = [], myWaiting = [];
 async function loadMyWork() {
-  const { data: rows } = await sb.from('work_emails').select('id,email,title,business_id,position').order('position');
-  const ids = [...new Set((rows || []).map(r => r.business_id).filter(Boolean))];
+  const [{ data: rows }, { data: waiting }] = await Promise.all([
+    sb.from('work_emails').select('id,email,title,business_id,position').order('position'),
+    sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at')]);
+  const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids) : { data: [] };
   const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
+  myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
   return myWork;
+}
+// A work email waiting to be confirmed: the address, "Waiting to be confirmed", and Send it again (and Remove, when
+// editing). Sending says so in place; over the day's limit it says try again tomorrow.
+function waitingLine(w, onRemove) {
+  const note = h('span', { class: 'hint', role: 'status' });
+  const again = h('button', { type: 'button', class: 'link', i18n: 'work.send_again', onclick: async () => {
+    again.disabled = true;
+    const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
+    again.disabled = false;
+    if (error) return fail(error);
+    note.textContent = data && data.status === 'limit' ? t('work.limit') : t('work.sent_again');
+    track('work_email_resend');
+  } });
+  return h('div', { class: 'kv work waiting' },
+    h('span', { class: 'label' }, w.biz ? w.biz.name : t('work.no_business')),
+    h('span', { class: 'value' }, h('span', { text: w.email }), h('br'),
+      h('span', { class: 'pill', i18n: 'work.waiting' }), ' ', again,
+      onRemove ? [' · ', h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: onRemove })] : null,
+      h('br'), note));
 }
 
 async function findBusiness(handle) {
@@ -784,12 +809,21 @@ async function workEmailsEditor() {
     wrap.append(row);
   };
   (rows || []).forEach(addRow);
+  // addresses waiting for their link: shown, sent again or removed here, never edited
+  const waitBox = h('div', { class: 'workwaiting' });
+  const drawWaiting = () => waitBox.replaceChildren(...(me ? myWaiting : []).map(w => waitingLine(w, async () => {
+    const { error } = await sb.rpc('work_email_withdraw', { p_request: w.id });
+    if (error) return fail(error);
+    myWaiting = myWaiting.filter(x => x.id !== w.id); drawWaiting();
+  })), myWaiting.length && me ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : '');
+  drawWaiting();
   const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    dl, wrap,
+    dl, wrap, waitBox,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
   const listedAsMember = !!me;
   el.save = async uid => {
+    const res = { sent: 0, limit: false };
     const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
     // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
     // again now that it is, and a business that already has a page is linked rather than made twice
@@ -813,13 +847,24 @@ async function workEmailsEditor() {
           if (made) { business_id = made.id; myBizAt = 0; }
         }
       }
-      const rec = { email: w.email, title: w.title, business_id, position: i };
-      const { error } = w.id ? await sb.from('work_emails').update(rec).eq('id', w.id)
-        : await sb.from('work_emails').insert(Object.assign({ profile_id: uid }, rec));
-      if (error) throw error;
+      // A new address, or a new address for a face, waits for the link sent to it (ticket 51): work_email_add. The
+      // face keeps its old address until then; its business, role and place save at once.
+      const old = w.id && (rows || []).find(r => r.id === w.id);
+      if (w.id) {
+        const { error } = await sb.from('work_emails').update({ title: w.title, business_id, position: i }).eq('id', w.id);
+        if (error) throw error;
+      }
+      if (!old || old.email.toLowerCase() !== w.email.toLowerCase()) {
+        const { data, error } = await sb.rpc('work_email_add', { p_email: w.email, p_business: business_id, p_title: w.title,
+          p_position: i, p_replaces: w.id || null });
+        if (error) throw error;
+        if (data && data.status === 'limit') res.limit = true; else if (data && data.status === 'sent') res.sent++;
+      }
     }
     const keep = new Set(want.map(w => w.id).filter(Boolean));
     for (const r of rows || []) if (!keep.has(r.id)) await sb.from('work_emails').delete().eq('id', r.id);
+    if (res.sent) track('work_email_add');
+    return res;
   };
   return el;
 }
@@ -1566,7 +1611,8 @@ async function hearFromBlock() {
     if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
     wireFollowing = wf || null;
     const tag = key => h('span', { class: 'pill', i18n: key });
-    const kindRow = (key, sub, scope, on, both = true) => switchRow(both ? h('span', {}, t(key), ' ', tag('hear.email_and_app')) : t(key), on, async v => {
+    // where = the pill that says where the kind reaches you (null for none)
+    const kindRow = (key, sub, scope, on, where = 'hear.email_and_app') => switchRow(where ? h('span', {}, t(key), ' ', tag(where)) : t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
       if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub ? t(sub) : null);
     // Promos on the News wire: off empties My issue, Everything stays open
@@ -1607,6 +1653,8 @@ async function hearFromBlock() {
       h('h3', { class: 'label', i18n: 'hear.by_kind' }),
       kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
       kindRow('hear.news', 'hear.news_hint', 'news', d.news),
+      // event reminders (ticket 35): email only, on unless turned off (an older answer without the key counts as on)
+      kindRow('hear.reminders', 'hear.reminders_hint', 'reminders', d.reminders !== false, 'hear.email_only'),
       promosRow,
       snoozeRow, snoozeArea,
       wp ? wireFiltersBlock(wp) : null,
@@ -1614,7 +1662,7 @@ async function hearFromBlock() {
       senders.length ? [senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
         : h('p', { class: 'hint', i18n: 'hear.no_senders' }),
       h('h3', { class: 'label', i18n: 'hear.everything' }),
-      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, false),
+      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, null),
       h('p', { class: 'hint', i18n: 'hear.sign_in_always' }));
   };
   await draw();
@@ -2223,7 +2271,7 @@ async function businessNetworkView(handle) {
     h('p', { class: 'typed', i18n: key }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessNetworkView(handle) })));
   const { data: rows, error: bErr } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
   if (bErr) { console.error(bErr); return failed(null, 'net.biz_failed'); }
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + '/network', () => businessNetworkView(handle));
   const [{ data, error }, { data: cities, error: cErr }] = await Promise.all([sb.rpc('business_network', { b: b.id }), sb.rpc('business_follower_cities', { b: b.id })]);
   if (error && error.code === '42501') return page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' }, h('p', { i18n: 'net.admins_only' })));
   if (error) { console.error(error); return failed(b, 'net.biz_failed'); }
@@ -3249,7 +3297,7 @@ async function eventsByView(handle) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await sb.from('businesses').select('id,name,handle').ilike('handle', handle).limit(1);
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/events/by/' + encodeURIComponent(hd), () => eventsByView(handle));
   const from = new Date(Date.now() - 12 * 3600e3).toISOString();
   const [{ data: evs, error: e2 }, { data: mine }] = await Promise.all([
     sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,series_id,cancelled').eq('business_id', b.id).order('starts_at'),
@@ -3926,11 +3974,30 @@ function businessCardView(b) {
     shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster', null, null, 'business'));
 }
 
+// A business keeps every handle it has held (ticket 19), so a link or printed QR with an old one still opens it: when
+// no business has the handle now, public_business finds the one that held it and the page moves to its current handle.
+// Returns true if it moved; false if no business ever held it; an error if that couldn't be checked.
+async function toCurrentHandle(handle, rest) {
+  if (isUuid(handle)) return false;
+  const { data, error } = await readTwice(() => sb.rpc('public_business', { p_handle: handle }));
+  if (error) return error;
+  if (!data || !data.handle || data.handle.toLowerCase() === String(handle).toLowerCase()) return false;
+  location.replace(rest(data.handle)); return true;
+}
+// The "not found" page, unless the handle is an old one (then it moves on), or that couldn't be checked (Try again).
+async function bizMissing(handle, rest, retry) {
+  const moved = await toCurrentHandle(handle, rest);
+  if (moved === true) return;
+  if (moved) { console.error(moved); return page(h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry }))); }
+  page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+}
+
 async function businessView(handle, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', handle)).limit(1);
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => businessView(handle, mode));
   if (mode === 'card') return businessCardView(b);
   const [{ data: team, error: teamErr }, { data: follow }, { data: parent }, { data: offices }, { data: evs, error: evsErr }, { data: followers }] = await Promise.all([
     readTwice(() => sb.from('business_members').select('*').eq('business_id', b.id)),
@@ -4840,6 +4907,29 @@ async function yourFeedbackView(justSent) {
       : h('p', { class: 'typed', i18n: 'feedback.none_yet' })));
 }
 
+// ---------- a work email's confirmation link (ticket 51) ----------
+// Opened signed in (signed out, the sign-in comes first and brings you back here). Confirms at once; a link that
+// doesn't work for any reason says only that. A connection that fails is tried again and never looks like a dead link.
+async function workEmailConfirmView(token) {
+  page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'work_confirm.checking' })));
+  let res = null;
+  for (let i = 0; i < 3 && !res; i++) {
+    const { data, error } = /^[0-9a-f-]{36}$/i.test(token || '') ? await sb.rpc('work_email_confirm', { p_token: token }) : { data: { status: 'dead' }, error: null };
+    if (!error && data) res = data; else await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  if (!res) return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => workEmailConfirmView(token) }))));
+  if (res.status === 'confirmed') {
+    track('work_email_confirmed'); myCards = null; await loadMyWork();
+    return page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.done_heading' }),
+      h('p', { class: 'typed', text: t('work_confirm.done_body', { email: res.email || '' }) }),
+      h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
+  }
+  page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.dead_heading' }),
+    h('p', { class: 'typed', i18n: 'work_confirm.dead_body' }),
+    h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
+}
+
 // ---------- settings: account, privacy, card links, delete ----------
 const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
 
@@ -5110,6 +5200,7 @@ const ROUTES = [
   { path: 'admin/wire/:tab?/:q?', admin: true, office: true, view: p => wireAdminScreen('wirePenView', p.tab, decodeOr(p.q)) },
   { path: 'admin/:status?', admin: true, office: true, view: p => adminScreen('adminView', p.status) },   // the join list
   { path: 'card', view: () => cardView() },
+  { path: 'work-email/:token', view: p => workEmailConfirmView(p.token) },
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
   { path: 'settings/:sub?', view: p => settingsView().then(() => { if (p.sub === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } }) },
@@ -5135,9 +5226,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261213124445'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261213145253'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261213124445'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261213145253'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
