@@ -23,7 +23,17 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - profile_private: work email, ways to reach me (usernames only), what shows on
   your card. Only you and your accepted contacts can read it.
 - connections: who's connected. A card scan connects both ways straight away;
-  an in-app request waits unless the other person auto-accepts.
+  an in-app request waits unless the other person auto-accepts. The app asks,
+  accepts and removes through `connect_request`, `connection_accept(p_connection)`
+  and `connection_remove(p_connection)` (`connection_decline` has no button yet).
+  Members' direct insert and update are narrowed to what the old app sends, on the
+  database's clock (`connections_member_door`); they go in the next batch (ticket 43).
+- first_links: the first time two members linked in the app, one row per pair
+  (`member_a` < `member_b`): who asked, the source, the event, face or share it came
+  through, and when (the database's clock). Written once by a trigger on connections
+  when a pair first becomes connected; removing and reconnecting leave it as it was.
+  Nobody changes or deletes a row. Rows carried over from connections that existed on
+  14 Dec 2026 are marked `carried_over`. Members read their own pairs; nothing shows it yet.
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.

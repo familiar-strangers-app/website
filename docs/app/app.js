@@ -1192,7 +1192,7 @@ async function memberView(x) {
     if (!saved) flash(t('member.saved_now'), 'ok'); memberView(x); };
   const doRemove = async () => {
     if (!confirm(t('member.remove_confirm'))) return;
-    const { error } = await sb.from('connections').delete().eq('id', conn.id);
+    const { error } = await sb.rpc('connection_remove', { p_connection: conn.id });
     if (error) return fail(error); track('connect_remove'); memberView(x); };
   // Status as words with a tick; the one main action is Connect when you aren't yet
   const statusLine = connected || conn && conn.requester === uid || saved
@@ -1200,10 +1200,10 @@ async function memberView(x) {
         h('span', { text: [connected ? t('member.connected') : saved ? t('member.saved') : null, !connected && conn && conn.requester === uid ? t('contacts.requested') : null].filter(Boolean).join(' · ') })) : null;
   const connectBtn = connected || (conn && conn.requester === uid) ? null
     : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-        const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', conn.id);
+        const { error } = await sb.rpc('connection_accept', { p_connection: conn.id });
         if (error) return fail(error); track('connect_accept'); memberView(x); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
-        const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
+        const { error } = await sb.rpc('connect_request', { p_member: p.id, p_message: null, p_source: 'app' });
         if (error) return connectFailed(error); track('connect_request'); memberView(x); } });
   // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
   let theirNote = null;
@@ -2994,13 +2994,13 @@ async function contactsView(kindArg) {
     h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-      const { error } = await sb.from('connections').update({ status: 'accepted', accepted_at: new Date().toISOString() }).eq('id', p.connection_id);
+      const { error } = await sb.rpc('connection_accept', { p_connection: p.connection_id });
       if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-      const { error } = await sb.from('connections').insert({ requester: uid, addressee: i.other.id, source: 'app' });
+      const { error } = await sb.rpc('connect_request', { p_member: i.other.id, p_message: null, p_source: 'app' });
       if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
@@ -3029,7 +3029,7 @@ async function contactsView(kindArg) {
       h('div', { class: 'btns' },
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-            const { error } = await sb.from('connections').insert({ requester: uid, addressee: p.id, source: 'app' });
+            const { error } = await sb.rpc('connect_request', { p_member: p.id, p_message: null, p_source: 'app' });
             if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
         h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
