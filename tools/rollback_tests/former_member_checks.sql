@@ -62,6 +62,12 @@
     host_interest = 'yes', share_interest = 'yes', searchable = true, card_photo = true
   where id = x;
   update public.profile_private set channels = '{"instagram": "zqxchan"}', work_email = 'zqxwork@example.test', birth_day = 3, birth_month = 4 where id = x;
+  -- a new address for his work face, waiting to be confirmed, with its message (ticket 51), as he adds it in the app
+  if to_regclass('public.work_email_requests') is not null then
+    perform set_config('request.jwt.claims', cl_x, true); set local role authenticated;
+    perform public.work_email_add('zzfm.xan.new@zqx.example.test', biz_x, 'Zqxtitle', 0, we_x);
+    reset role; perform set_config('request.jwt.claims', '{}', true);
+  end if;
   -- history with Yan (and Zed)
   update public.profiles set brought_in_by = x where id = y;
   insert into public.connections (requester, addressee, status, source, accepted_at) values (x, y, 'accepted', 'app', now());

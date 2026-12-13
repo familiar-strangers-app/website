@@ -325,7 +325,8 @@ async function profileReadView() {
       pv.birth_month ? kv('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
       answers,
       !answers.length && !(p.interests || []).length ? h('p', { class: 'hint' }, h('a', { href: '#/profile/edit', i18n: 'profile.add_about' })) : null,
-      myWork.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine)] : null,
+      myWork.length || myWaiting.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine), myWaiting.map(w => waitingLine(w)),
+        myWaiting.length ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : null] : null,
 
       h('h2', { i18n: 'profile.ways' }),
       h('p', { class: 'hint', i18n: 'profile.ways_hint' }),
@@ -437,7 +438,8 @@ function profileView(first) {
       if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
       return fail(error);
     }
-    try { const w = await workReady; await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    let workRes = null;
+    try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
       card_shows: first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {}),
       birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
@@ -450,7 +452,7 @@ function profileView(first) {
       doneView();
       return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
     }
-    flash(t('common.saved'));
+    flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
     location.hash = '#/profile';
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
@@ -664,15 +666,38 @@ function pageHead(titleKey, ...actions) {
 function panel(...kids) { return h('div', { class: 'newpanel', hidden: true }, ...kids); }
 const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.querySelector('input,select,textarea'); if (i) i.focus(); } };
 
-// Your work emails, each linked to a business page: the faces of your card
-let myWork = [];
+// Your work emails, each linked to a business page: the faces of your card. Only confirmed ones are in work_emails;
+// ones waiting for the link in their inbox (ticket 51) are in work_email_requests, shown as waiting and nowhere else.
+let myWork = [], myWaiting = [];
 async function loadMyWork() {
-  const { data: rows } = await sb.from('work_emails').select('id,email,title,business_id,position').order('position');
-  const ids = [...new Set((rows || []).map(r => r.business_id).filter(Boolean))];
+  const [{ data: rows }, { data: waiting }] = await Promise.all([
+    sb.from('work_emails').select('id,email,title,business_id,position').order('position'),
+    sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at')]);
+  const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
   const { data: bizs } = ids.length ? await sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids) : { data: [] };
   const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
+  myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
   return myWork;
+}
+// A work email waiting to be confirmed: the address, "Waiting to be confirmed", and Send it again (and Remove, when
+// editing). Sending says so in place; over the day's limit it says try again tomorrow.
+function waitingLine(w, onRemove) {
+  const note = h('span', { class: 'hint', role: 'status' });
+  const again = h('button', { type: 'button', class: 'link', i18n: 'work.send_again', onclick: async () => {
+    again.disabled = true;
+    const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
+    again.disabled = false;
+    if (error) return fail(error);
+    note.textContent = data && data.status === 'limit' ? t('work.limit') : t('work.sent_again');
+    track('work_email_resend');
+  } });
+  return h('div', { class: 'kv work waiting' },
+    h('span', { class: 'label' }, w.biz ? w.biz.name : t('work.no_business')),
+    h('span', { class: 'value' }, h('span', { text: w.email }), h('br'),
+      h('span', { class: 'pill', i18n: 'work.waiting' }), ' ', again,
+      onRemove ? [' · ', h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: onRemove })] : null,
+      h('br'), note));
 }
 
 async function findBusiness(handle) {
@@ -784,12 +809,21 @@ async function workEmailsEditor() {
     wrap.append(row);
   };
   (rows || []).forEach(addRow);
+  // addresses waiting for their link: shown, sent again or removed here, never edited
+  const waitBox = h('div', { class: 'workwaiting' });
+  const drawWaiting = () => waitBox.replaceChildren(...(me ? myWaiting : []).map(w => waitingLine(w, async () => {
+    const { error } = await sb.rpc('work_email_withdraw', { p_request: w.id });
+    if (error) return fail(error);
+    myWaiting = myWaiting.filter(x => x.id !== w.id); drawWaiting();
+  })), myWaiting.length && me ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : '');
+  drawWaiting();
   const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    dl, wrap,
+    dl, wrap, waitBox,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
   el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
   const listedAsMember = !!me;
   el.save = async uid => {
+    const res = { sent: 0, limit: false };
     const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
     // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
     // again now that it is, and a business that already has a page is linked rather than made twice
@@ -813,13 +847,24 @@ async function workEmailsEditor() {
           if (made) { business_id = made.id; myBizAt = 0; }
         }
       }
-      const rec = { email: w.email, title: w.title, business_id, position: i };
-      const { error } = w.id ? await sb.from('work_emails').update(rec).eq('id', w.id)
-        : await sb.from('work_emails').insert(Object.assign({ profile_id: uid }, rec));
-      if (error) throw error;
+      // A new address, or a new address for a face, waits for the link sent to it (ticket 51): work_email_add. The
+      // face keeps its old address until then; its business, role and place save at once.
+      const old = w.id && (rows || []).find(r => r.id === w.id);
+      if (w.id) {
+        const { error } = await sb.from('work_emails').update({ title: w.title, business_id, position: i }).eq('id', w.id);
+        if (error) throw error;
+      }
+      if (!old || old.email.toLowerCase() !== w.email.toLowerCase()) {
+        const { data, error } = await sb.rpc('work_email_add', { p_email: w.email, p_business: business_id, p_title: w.title,
+          p_position: i, p_replaces: w.id || null });
+        if (error) throw error;
+        if (data && data.status === 'limit') res.limit = true; else if (data && data.status === 'sent') res.sent++;
+      }
     }
     const keep = new Set(want.map(w => w.id).filter(Boolean));
     for (const r of rows || []) if (!keep.has(r.id)) await sb.from('work_emails').delete().eq('id', r.id);
+    if (res.sent) track('work_email_add');
+    return res;
   };
   return el;
 }
@@ -4862,6 +4907,29 @@ async function yourFeedbackView(justSent) {
       : h('p', { class: 'typed', i18n: 'feedback.none_yet' })));
 }
 
+// ---------- a work email's confirmation link (ticket 51) ----------
+// Opened signed in (signed out, the sign-in comes first and brings you back here). Confirms at once; a link that
+// doesn't work for any reason says only that. A connection that fails is tried again and never looks like a dead link.
+async function workEmailConfirmView(token) {
+  page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'work_confirm.checking' })));
+  let res = null;
+  for (let i = 0; i < 3 && !res; i++) {
+    const { data, error } = /^[0-9a-f-]{36}$/i.test(token || '') ? await sb.rpc('work_email_confirm', { p_token: token }) : { data: { status: 'dead' }, error: null };
+    if (!error && data) res = data; else await new Promise(r => setTimeout(r, 700 * (i + 1)));
+  }
+  if (!res) return page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => workEmailConfirmView(token) }))));
+  if (res.status === 'confirmed') {
+    track('work_email_confirmed'); myCards = null; await loadMyWork();
+    return page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.done_heading' }),
+      h('p', { class: 'typed', text: t('work_confirm.done_body', { email: res.email || '' }) }),
+      h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
+  }
+  page(h('section', { class: 'card pinned workconfirm' }, h('h1', { i18n: 'work_confirm.dead_heading' }),
+    h('p', { class: 'typed', i18n: 'work_confirm.dead_body' }),
+    h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/profile', i18n: 'work_confirm.to_profile' }))));
+}
+
 // ---------- settings: account, privacy, card links, delete ----------
 const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
 
@@ -5132,6 +5200,7 @@ const ROUTES = [
   { path: 'admin/wire/:tab?/:q?', admin: true, office: true, view: p => wireAdminScreen('wirePenView', p.tab, decodeOr(p.q)) },
   { path: 'admin/:status?', admin: true, office: true, view: p => adminScreen('adminView', p.status) },   // the join list
   { path: 'card', view: () => cardView() },
+  { path: 'work-email/:token', view: p => workEmailConfirmView(p.token) },
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
   { path: 'settings/:sub?', view: p => settingsView().then(() => { if (p.sub === 'emails') { const el = document.getElementById('emails'); if (el) el.scrollIntoView(); } }) },

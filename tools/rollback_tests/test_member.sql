@@ -15,7 +15,8 @@
 --      "approved create own profile" rule checks. Triggers link the consent rows and make the personal card.
 --      Then profile_private, as the form saves it.
 --   5. Optional, as the member: a business (businesses_after_insert makes them its admin), and a work email at it
---      (cards_for_work_email makes the work card).
+--      (cards_for_work_email makes the work card). Since ticket 51 (work_email_confirm) the app's insert waits to be
+--      confirmed: the member then opens the link in the confirmation message, as they would from that inbox.
 -- Call it from the block's owner role (not after "set local role"); it leaves the role reset and the caller's claims
 -- as they were. The address is p_key || '@example.test', so p_key must be unique in the block.
 --
@@ -29,7 +30,7 @@ declare
   em text := lower(p_key) || '@example.test';
   saved text := current_setting('request.jwt.claims', true);
   adm uuid := p_admin;
-  sid uuid; uid uuid := gen_random_uuid(); biz uuid; done jsonb;
+  sid uuid; uid uuid := gen_random_uuid(); biz uuid; done jsonb; tok uuid;
   hnd text := left(regexp_replace(lower(p_key), '[^a-z0-9_]', '_', 'g'), 22) || '_' || substr(md5(random()::text), 1, 6);
 begin
   -- 1. the join form, signed out
@@ -87,6 +88,15 @@ begin
     values (uid, lower(p_key) || '@work.example.test', 'Freelance', null, 0);
   end if;
   reset role;
+  -- 6. the work email's confirmation link, opened by the member (only where ticket 51's migration is)
+  if p_work_email and to_regclass('public.work_email_messages') is not null then
+    execute 'select m.token from public.work_email_messages m join public.work_email_requests r on r.id = m.request_id
+             where r.profile_id = $1 and not m.held order by m.created_at desc limit 1' into tok using uid;
+    set local role authenticated;
+    if tok is null or (public.work_email_confirm(tok) ->> 'status') is distinct from 'confirmed' then
+      raise exception 'test_member: the work email of % was not confirmed', em; end if;
+    reset role;
+  end if;
   perform set_config('request.jwt.claims', coalesce(nullif(saved, ''), '{}'), true);   -- '' would break auth.uid()
   return uid;
 end $fn$;
