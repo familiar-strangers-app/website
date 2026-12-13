@@ -26,8 +26,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   an in-app request waits unless the other person auto-accepts. The app asks,
   accepts and removes through `connect_request`, `connection_accept(p_connection)`
   and `connection_remove(p_connection)` (`connection_decline` has no button yet).
-  Members' direct insert and update are narrowed to what the old app sends, on the
-  database's clock (`connections_member_door`); they go in the next batch (ticket 43).
+  Members and strangers hold no direct insert, update or delete on it, and it has no
+  write rules (`20261216000043_connections_no_direct_writes.sql`); members read their own rows.
 - first_links: the first time two members linked in the app, one row per pair
   (`member_a` < `member_b`): who asked, the source, the event, face or share it came
   through, and when (the database's clock). Written once by a trigger on connections

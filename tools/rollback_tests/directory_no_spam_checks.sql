@@ -305,10 +305,15 @@
   if (j -> 'requests' ->> 'left')::int = 0 and j -> 'requests' ->> 'resets_at' is not null
      and (j -> 'requests' ->> 'resets_at')::timestamptz > now() and (j -> 'requests' ->> 'resets_at')::timestamptz < now() + interval '24 hours'
   then ok := ok + 1; else problems := problems || ('quota at the limit ' || (j -> 'requests')::text); end if;
-  -- the columns today's Connect button sends (ticket 43 narrowed members' insert to them)
+  -- the columns the old Connect button sent (ticket 43 narrowed members' insert to them; connections_no_direct_writes
+  -- took it away, and then a refusal is the right answer)
   begin insert into public.connections (requester, addressee, source) values (r, f, 'app');
     problems := problems || 'today''s Connect button got past the limit'::text;
-  exception when sqlstate 'FS429' then ok := ok + 1; when insufficient_privilege then problems := problems || 'premise: members can''t insert connections directly'::text; end;
+  exception when sqlstate 'FS429' then ok := ok + 1;
+    when insufficient_privilege then
+      if to_regprocedure('private.connections_member_door()') is null then ok := ok + 1;
+      else problems := problems || 'premise: members can''t insert connections directly'::text; end if;
+  end;
   reset role;
   select handle into nh from public.profiles where id = n;
   select code into tok from public.cards where profile_id = n and kind = 'personal' and removed_at is null;

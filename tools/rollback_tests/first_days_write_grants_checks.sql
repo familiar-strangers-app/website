@@ -5,10 +5,11 @@
 -- Covered: the grants themselves (column lists, no table-wide write, nothing for strangers, none of TRUNCATE,
 -- REFERENCES, TRIGGER or MAINTAIN); every write the app makes on these tables, for real, as the member; a write the
 -- app never makes refused on each of the eight tables; the migration run a second time.
--- The full revoke on connections (ticket 43's second half) waits until the app on main stops writing connections: its
--- check adds to skipped while members still hold the grant.
+-- Connections: members' direct writes went in connections_no_direct_writes (ticket 43's second half). Where that
+-- migration is there (the door function is gone), the connections lines expect no write and the main writes are
+-- refused (check 4); on a database from before it, they expect the narrowed grants and check 4 adds to skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
+-- declare: gone boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
 
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz47.ann', 'Ann', p_business => 'Zz47 Ann Records');
@@ -17,6 +18,7 @@
   cl_ann := json_build_object('sub', ann, 'role', 'authenticated')::text;
   cl_ben := json_build_object('sub', ben, 'role', 'authenticated')::text;
   cl_cat := json_build_object('sub', cat, 'role', 'authenticated')::text;
+  gone := to_regprocedure('private.connections_member_door()') is null;   -- connections_no_direct_writes is there
   select business_id into bz from public.business_members where profile_id = ann;
   insert into public.events (host_id, business_id, title, starts_at, timezone) values (ann, bz, 'Zz47 night', now() + interval '5 days', 'UTC') returning id into ev;
   insert into public.connections (requester, addressee, status, source, accepted_at) values (ann, ben, 'accepted', 'app', now());
@@ -37,13 +39,15 @@
         ('connections', 'INSERT', 'addressee,requester,source'), ('connections', 'UPDATE', 'accepted_at,status')) v(t, op, cols) loop
       select coalesce(string_agg(column_name, ',' order by column_name), '') into got from information_schema.column_privileges
       where table_schema = 'public' and table_name = r.t and grantee = 'authenticated' and privilege_type = r.op;
-      if got = r.cols then ok := ok + 1; else problems := problems || (r.t || ' ' || r.op || ' is (' || got || '), not (' || r.cols || ')'); end if;
+      want := case when r.t = 'connections' and gone then '' else r.cols end;
+      if got = want then ok := ok + 1; else problems := problems || (r.t || ' ' || r.op || ' is (' || got || '), not (' || want || ')'); end if;
     end loop;
     select string_agg(table_name || ' ' || grantee || ' ' || privilege_type, ', ') into got from information_schema.role_table_grants
     where table_schema = 'public' and grantee in ('anon', 'authenticated', 'PUBLIC')
       and table_name in ('contact_notes', 'event_organizers', 'met_at', 'my_log_events', 'offline_contacts', 'profile_private', 'business_members', 'connections')
       and (privilege_type in ('INSERT', 'UPDATE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') or grantee <> 'authenticated'
-           or (privilege_type = 'DELETE' and table_name not in ('met_at', 'my_log_events', 'offline_contacts', 'connections')));
+           or (privilege_type = 'DELETE' and table_name not in ('met_at', 'my_log_events', 'offline_contacts', 'connections'))
+           or (privilege_type = 'DELETE' and table_name = 'connections' and gone));
     if got is null then ok := ok + 1; else problems := problems || ('table-wide or strangers'' grants left: ' || got); end if;
     select string_agg(distinct table_name || ' ' || grantee || ' ' || privilege_type, ', ') into got from information_schema.column_privileges
     where table_schema = 'public' and grantee in ('anon', 'PUBLIC')
@@ -76,7 +80,8 @@
       ('update connections (main)', cl_cat, format('update public.connections set status = %L, accepted_at = now() where requester = %L and addressee = %L', 'accepted', ann, cat)),
       ('delete connections (main)', cl_ann, format('delete from public.connections where requester = %L and addressee = %L', ann, cat)),
       ('delete my_log_events', cl_ann, format('delete from public.my_log_events where owner = %L', ann)),
-      ('delete offline_contacts', cl_ann, format('delete from public.offline_contacts where owner = %L and name = %L', ann, 'Zz47 Quick'))) v(nm, cl, q) loop
+      ('delete offline_contacts', cl_ann, format('delete from public.offline_contacts where owner = %L and name = %L', ann, 'Zz47 Quick'))) v(nm, cl, q)
+      where not (gone and v.nm like '% connections (main)') loop   -- refused once connections_no_direct_writes is there: check 4
       begin
         perform set_config('request.jwt.claims', r.cl, true); set local role authenticated;
         execute r.q; get diagnostics n = row_count;
@@ -123,21 +128,28 @@
   exception when others then problems := problems || ('the can''t list: ' || sqlerrm); end;
   reset role;
 
-  -- 4. connections: no direct write for members once the app on main makes none (ticket 43's second half, later batch)
+  -- 4. connections: no direct write for members once connections_no_direct_writes is there (ticket 43's second half):
+  --    the three writes the app on main used to make are each refused
   begin
-    if has_table_privilege('authenticated', 'public.connections', 'DELETE')
-       or has_any_column_privilege('authenticated', 'public.connections', 'INSERT')
-       or has_any_column_privilege('authenticated', 'public.connections', 'UPDATE') then
-      skipped := skipped || 'connections: members still hold direct writes (the app on main makes them; revoke waits for ticket 43''s second half)'::text;
+    if not gone then
+      skipped := skipped || 'connections: members still hold direct writes (connections_no_direct_writes isn''t here)'::text;
     else
-      n := null;
-      perform set_config('request.jwt.claims', cl_ann, true); set local role authenticated;
-      begin
-        execute format('insert into public.connections (requester, addressee, source) values (%L, %L, %L)', ann, cat, 'app');
-        get diagnostics n = row_count;
-      exception when insufficient_privilege then n := -1; end;
-      reset role;
-      if n = -1 then ok := ok + 1; else problems := problems || 'can''t write connections directly: went through'::text; end if;
+      perform set_config('request.jwt.claims', '{}', true);
+      insert into public.connections (requester, addressee, source) values (ann, cat, 'app');
+      for r in select * from (values
+        ('insert', cl_ann, format('insert into public.connections (requester, addressee, source) values (%L, %L, %L)', cat, ben, 'app')),
+        ('update', cl_cat, format('update public.connections set status = %L, accepted_at = now() where requester = %L and addressee = %L', 'accepted', ann, cat)),
+        ('delete', cl_ann, format('delete from public.connections where requester = %L and addressee = %L', ann, cat))) v(nm, cl, q) loop
+        begin
+          n := null;
+          perform set_config('request.jwt.claims', r.cl, true); set local role authenticated;
+          begin execute r.q; get diagnostics n = row_count;
+          exception when insufficient_privilege then n := -1; end;
+          reset role;
+          if n = -1 then ok := ok + 1; else problems := problems || ('can''t ' || r.nm || ' connections directly: went through (' || n || ' rows)'); end if;
+        exception when others then problems := problems || ('can''t ' || r.nm || ' connections directly: the check broke: ' || sqlerrm); end;
+        reset role;
+      end loop;
     end if;
   exception when others then problems := problems || ('connections, no direct write: ' || sqlerrm); end;
   reset role;
