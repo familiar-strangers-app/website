@@ -11,8 +11,8 @@
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', v.e, now(), '{}', '{}', now(), now()
   from (values (m, 'zzmo.m@example.test'), (o, 'zzmo.o@example.test'), (nl, em), (d, 'zzmo.d@example.test')) v(id, e);
-  insert into public.profiles (id, handle, first_name, last_name, city, locale)
-  select v.id, 'zzmo_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzmoqa', 'Lima', 'en'
+  insert into public.profiles (id, handle, first_name, last_name, city, locale, searchable)   -- listed: since ticket 32
+  select v.id, 'zzmo_' || substr(replace(v.id::text, '-', ''), 1, 10), v.fn, 'Zzmoqa', 'Lima', 'en', true   -- members read only the listed
   from (values (m, 'Mia'), (o, 'Oto'), (d, 'Dee')) v(id, fn);
   update public.profiles set deleting_at = now() where id = d;
   insert into public.signups (first_name, last_name, email, city, consent, consent_text, approved)

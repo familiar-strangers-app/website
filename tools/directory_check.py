@@ -288,11 +288,12 @@ with sync_playwright() as p:
     check('both asked: Wants to connect, with Accept', row(pg, RAE).locator('[data-act="accept"]').count() == 1 and 'Wants to connect' in row(pg, RAE).inner_text(), row(pg, RAE).inner_text())
     ctx.close()
 
-    # 7. The profile switch says it lists you in the directory
+    # 7. Being in the directory is chosen in Settings, under Who can find you (ticket 32), not by a switch on the profile
     ctx, pg = open_page(b, mock(), '#/profile')
-    sw = pg.locator('.switchrow', has_text='List me in the directory')
-    check('the switch is called List me in the directory', sw.count() == 1, pg.locator('.switchrow').all_inner_texts())
-    check('its hint says where and what shows', sw.count() == 1 and 'Everyone findable' in sw.inner_text() and 'email is never shown' in sw.inner_text(), sw.all_inner_texts())
+    check('the old directory switch is gone from the profile', pg.locator('.switchrow', has_text='List me in the directory').count() == 0, pg.locator('.switchrow').all_inner_texts())
+    ctx.close()
+    ctx, pg = open_page(b, mock(), '#/settings', '.findctl')
+    check('Settings offers Anyone on the app under Who can find you', pg.locator('.findctl label', has_text='Anyone on the app').count() == 1)
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

@@ -440,7 +440,7 @@ h2.first{margin-top:0}
 /* settings */
 .confirmbox{border:2px solid var(--ink);background:#fff7fa;padding:12px 14px;margin:10px 0}
 .confirmbox .btns{margin-top:10px}
-.ch.indent{padding-left:22px}
+.ch.indent,.ch.findtick{padding-left:22px}
 .emailform .btn{margin-top:-8px}
 .side-foot .nav-item.small{padding:6px 10px;font-size:14px}
 /* connections in common, passed-on cards, public business page */

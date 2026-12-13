@@ -107,7 +107,7 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", src)
     if src[i] == '[': i = skip_ws(src, i + 1)
     if src[i] == '{': keys.update(obj_keys(src, i)[0])
 # saves the parser can't see because the row is built first (or spread in): keep these in step with app.js
-PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept'
+PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
@@ -461,10 +461,13 @@ w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
     'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'about': "'{}'", 'locale': "'en'", 'interests': "'{}'",
     'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
+    'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
 w_insert('profile_private', 'cl_n', vals={'id': 'nn', 'business_groups': 'true'})
 add("  -- (c) an ordinary member (Cal)")
-cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;", known=True)
+cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;")
+cant('read the unlisted by asking for them', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) or handle like 'zzsmoke_una_%' or handle like 'zzsmoke_vic_%';")
+cant('filter for the unlisted', 'cl_c', "select count(*) into n from public.profiles where find_level <> 'anyone' and id <> c and not private.are_connected(c, id);")
 cant('write a first link (backdated, tied to an event)', 'cl_c',
      "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;")
 cant('change or delete a first link', 'cl_c',

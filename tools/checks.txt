@@ -20,6 +20,8 @@ search_check.py
 paging_check.py
 settings_check.py 390
 settings_check.py 1280
+findlevel_check.py 390
+findlevel_check.py 1280
 step2_check.py 390
 step2_check.py 1280
 cardlink_check.py 390

@@ -64,7 +64,8 @@ docs/app/i18n.js.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights nobody RSVP'd to; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
-- profiles.searchable (default off): only members who opt in appear in other people's search, unless you're connected, have met, or have notes on them.
+- Who can find you (ticket 32): profiles.find_level is 'anyone' (directory and search), 'exact' (not listed; an exact @handle finds you if find_by_handle is on; find_by_email is stored for ticket 33's invitation) or 'nobody'. New members start on 'exact' with the handle tick on. The first-time profile form sends the choice; after that it's changed in Settings. profiles.searchable is kept equal to find_level = 'anyone' by a trigger until the old app stops writing it; search still also shows people you're connected to, have met, or have notes on.
+- Reading another member: `private.profile_view(viewer, target)` answers 'full' (your own row, anyone on 'anyone', or someone you're connected to), 'name' (any other living member) or nothing. The profiles read rule lets a row through only on 'full'. Elsewhere a name shows through `member_names(ids)` (members only, up to 200 ids: id, first and last name, picture). `find_member` keeps its exact matches to the levels.
 
 ## Former members and the API gate (ticket 27, Dec 2026)
 - Deleting an account leaves a former member: the `profiles` row stays (`deleted_at` set, personal columns emptied) so other people's history can point at it. `private.make_former_member()` does it, from a trigger on `auth.users`.

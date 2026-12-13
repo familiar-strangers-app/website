@@ -30,7 +30,7 @@ let adm = { listed: false, unlocked: false, staff: false, backoffice: false };  
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,find_level,find_by_handle,find_by_email,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
 
 const route = () => (location.hash.replace(/^#\/?/, '') || 'card').split('/');
 
@@ -286,6 +286,38 @@ function switchRow(label, on, save, sub) {
   };
   return h('label', { class: 'switchrow' }, h('span', { class: 'swlabel' }, label, sub ? h('span', { class: 'hint', text: sub }) : null), box, h('span', { class: 'sw', 'aria-hidden': 'true' }));
 }
+// Who can find you (ticket 32): the three choices and, under the middle one, its two ticks. The one control for
+// Settings and first-time setup. el.value() is what to save. With onChange (Settings) each change saves at once:
+// onChange(value) answers true when it worked, else the control goes back to what it was.
+function findControl(p, onChange) {
+  const levels = ['anyone', 'exact', 'nobody'];
+  const radios = levels.map(v => h('input', { type: 'radio', name: 'find_level', value: v, checked: (levels.includes(p.find_level) ? p.find_level : 'exact') === v }));
+  const byHandle = h('input', { type: 'checkbox', name: 'find_by_handle', checked: p.find_by_handle !== false });
+  const byEmail = h('input', { type: 'checkbox', name: 'find_by_email', checked: !!p.find_by_email });
+  const value = () => ({ find_level: (radios.find(r => r.checked) || radios[1]).value, find_by_handle: byHandle.checked, find_by_email: byEmail.checked });
+  const sync = () => { byHandle.disabled = byEmail.disabled = value().find_level !== 'exact'; };
+  let last = value();
+  const changed = async () => {
+    sync();
+    if (!onChange) return;
+    const next = value(), all = [...radios, byHandle, byEmail];
+    all.forEach(x => { x.disabled = true; });
+    const ok = await onChange(next);
+    all.forEach(x => { x.disabled = false; });
+    if (ok) last = next;
+    else { radios.forEach(r => { r.checked = r.value === last.find_level; }); byHandle.checked = last.find_by_handle; byEmail.checked = last.find_by_email; }
+    sync();
+  };
+  [...radios, byHandle, byEmail].forEach(x => x.addEventListener('change', changed));
+  sync();
+  const choice = (box, key, cls) => h('label', { class: 'ch' + (cls ? ' ' + cls : '') }, box, h('span', { i18n: key }));
+  const el = h('div', { class: 'findctl', role: 'radiogroup', 'aria-label': t('profile.find_heading') },
+    choice(radios[0], 'profile.find_anyone'), choice(radios[1], 'profile.find_exact'),
+    choice(byHandle, 'profile.find_by_handle', 'findtick'), choice(byEmail, 'profile.find_by_email', 'findtick'),
+    choice(radios[2], 'profile.find_nobody'));
+  el.value = value;
+  return el;
+}
 async function profileReadView() {
   const p = me, pv = priv || {};
   const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
@@ -337,7 +369,6 @@ async function profileReadView() {
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
       h('h2', { i18n: 'profile.who_sees' }),
-      switchRow(t('profile.searchable'), p.searchable, on => saveCol('searchable', on), t('profile.searchable_hint')),
       switchRow(t('settings.pass_on'), p.pass_on, on => saveCol('pass_on', on)),
       switchRow(t('profile.card_photo'), p.card_photo, on => saveCol('card_photo', on), p.avatar_path ? null : t('settings.no_photo_yet')),
       switchRow(t('profile.auto_accept'), p.auto_accept, on => saveCol('auto_accept', on)),
@@ -375,7 +406,7 @@ function profileView(first) {
     [...Array(12)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_month === i + 1, text: new Intl.DateTimeFormat(locale(), { month: 'long' }).format(new Date(2024, i, 1)) })));
   const bDay = h('select', { 'aria-label': t('profile.birth_day') }, h('option', { value: '', text: '—' }),
     [...Array(31)].map((_, i) => h('option', { value: String(i + 1), selected: pv.birth_day === i + 1, text: String(i + 1) })));
-  const findable = h('input', { type: 'checkbox', checked: !!p.searchable });
+  const findCtl = first ? findControl(p) : null;
   const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
   const cardPhoto = h('input', { type: 'checkbox', checked: !!p.card_photo });
   const topicBoxes = Object.fromEntries(TOPICS.flatMap(g => g.keys).map(k => [k, h('input', { type: 'checkbox', checked: (p.interests || []).includes(k) })]));
@@ -428,7 +459,7 @@ function profileView(first) {
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    if (first) { row.searchable = findable.checked; row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile
+    if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
     // An update must not send the id: members can't change it, so the database refuses the whole save
     const q = me ? sb.from('profiles').update(Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id'))).eq('id', me.id) : sb.from('profiles').insert(row);
@@ -475,7 +506,7 @@ function profileView(first) {
     first ? [h('h2', { i18n: 'profile.card_shows' }),
       check('profile.card_email', shows.email), check('profile.card_work_email', shows.work_email), check('profile.card_channels', shows.channels),
       h('h2', { i18n: 'profile.connections' }), check('profile.auto_accept', auto),
-      check('profile.searchable', findable), h('p', { class: 'hint', i18n: 'profile.searchable_hint' })]
+      h('h2', { i18n: 'profile.find_heading' }), findCtl]
       : h('p', { class: 'hint' }, t('profile.switches_moved') + ' ', h('a', { href: '#/profile', i18n: 'nav.profile' })),
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.into' }),
@@ -704,10 +735,29 @@ async function findBusiness(handle) {
   const { data } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', cleanHandle(handle)).limit(1);
   return data && data[0];
 }
+// An exact @handle (ticket 32): the person, by name and picture, if they let an exact handle find them, else nothing
+// (the same answer as for a handle that doesn't exist). Your own handle is you.
 async function profileByHandle(handle) {
-  const { data } = await sb.from('profiles').select('id,handle,first_name,last_name').ilike('handle', cleanHandle(handle)).limit(1);
-  return data && data[0];
+  const want = cleanHandle(handle).toLowerCase();
+  if (!want) return null;
+  if (me && (me.handle || '').toLowerCase() === want) return me;
+  const { data } = await sb.rpc('find_member', { q: '@' + want });
+  return (data || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
 }
+// Names for people whose profile row you can't read (ticket 32: they aren't listed and you aren't connected), where
+// they chose to appear: name and picture only, no handle. { id: { id, first_name, last_name, avatar_path, named: true } }
+async function namesFor(ids) {
+  ids = [...new Set(ids.filter(Boolean))];
+  const out = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await sb.rpc('member_names', { p_ids: ids.slice(i, i + 200) });
+    if (error) { console.error(error); continue; }
+    for (const p of data || []) out[p.id] = Object.assign({}, p, { named: true });
+  }
+  return out;
+}
+// A member's page: by handle when it's known, else by id (someone shown by name only has no handle here)
+const memberHref = p => '#/m/' + encodeURIComponent(p.handle || p.id);
 // With { former: true } (lines of history only, never lists of people), anyone not readable who is a former member
 // comes back as { id, former: true }, so the line can say "a former member". Someone hidden for 30 days stays missing.
 async function profilesById(ids, { former = false } = {}) {
@@ -715,7 +765,8 @@ async function profilesById(ids, { former = false } = {}) {
   if (!ids.length) return {};
   const { data } = await sb.from('profiles').select('id,handle,first_name,last_name,aka,roles,city,avatar_path').in('id', ids);
   const out = Object.fromEntries((data || []).map(p => [p.id, p]));
-  const missing = ids.filter(id => !out[id]);
+  let missing = ids.filter(id => !out[id]);
+  if (missing.length) { Object.assign(out, await namesFor(missing)); missing = missing.filter(id => !out[id]); }
   if (former && missing.length) {
     const { data: gone, error } = await sb.rpc('former_members', { p_ids: missing });
     if (!error) for (const id of gone || []) out[id] = { id, former: true, first_name: '', last_name: '' };
@@ -912,7 +963,7 @@ async function metList(where) {
     const p = m.member_id ? people[m.member_id] : offBy[m.offline_id];
     if (!p) return null;
     return h('li', { class: 'person' }, m.member_id ? avatar(p) : avatar({ name: p.name }),
-      m.member_id ? (isFormer(p) ? h('span', { text: fullName(p) }) : h('a', { href: '#/m/' + p.handle, text: fullName(p) })) : h('a', { href: '#/person/' + p.id, text: p.name }),
+      m.member_id ? (isFormer(p) ? h('span', { text: fullName(p) }) : h('a', { href: memberHref(p), text: fullName(p) })) : h('a', { href: '#/person/' + p.id, text: p.name }),
       m.member_id ? null : h('span', { class: 'chip', i18n: 'offline.not_member' }),
       m.source === 'scan' ? h('span', { class: 'hint', i18n: 'met.scanned' }) : null,
       h('button', { class: 'link', i18n: 'common.remove', onclick: async () => { await sb.from('met_at').delete().eq('id', m.id); render(); } }));
@@ -1088,7 +1139,12 @@ async function memberView(x) {
   const { data: rows } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
   const p = rows && rows[0];
   if (!p && isUuid(x) && await keptContactView(x)) return;
-  if (!p) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  if (!p) {   // not listed and not connected (ticket 32): their name and picture where they chose to appear, nothing more
+    const named = isUuid(x) ? (await namesFor([x]))[x] : await profileByHandle(x);
+    if (named) return page(h('section', { class: 'card pinned nameonly' },
+      h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
+    return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
+  }
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
   const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
@@ -2311,7 +2367,7 @@ const kindCell = (k, gone) => h('span', { class: 'kind' }, h('span', { class: 'k
 const noLonger = r => !!(r && r.no_longer_on_app);
 const noLongerPill = r => noLonger(r) ? h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' }) : null;
 const contactName = r => r.name || (noLonger(r) ? t('net.former_member') : '—');
-const contactHref = r => noLonger(r) ? '#/m/' + encodeURIComponent(r.id) : r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle);
+const contactHref = r => noLonger(r) ? '#/m/' + encodeURIComponent(r.id) : r.kind === 'not_on_app' ? '#/person/' + r.id : '#/m/' + encodeURIComponent(r.handle || r.id);
 async function rpcTry(fn, args) {
   let r = await sb.rpc(fn, args);
   if (r.error && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc(fn, args); }   // no such function: asking again won't help
@@ -2757,6 +2813,9 @@ async function groupPeople(gid, biz) {
   // Someone in the group who deleted their account (ticket 29) can't be read: they stay, by the name you (or, in a
   // business's group, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
   const seenIds = new Set(profs.flatMap(r => r.data.map(p => p.id)));
+  // someone you can't read in full (not listed, not connected: ticket 32) is still in the group, by name and picture
+  const named = Object.values(await namesFor(pids.filter(id => !seenIds.has(id))));
+  named.forEach(p => seenIds.add(p.id));
   const unread = pids.filter(id => !seenIds.has(id));
   let gone = [];
   if (unread.length) {
@@ -2768,7 +2827,7 @@ async function groupPeople(gid, biz) {
       gone = ids.map(id => ({ id, kind: 'not_on_app', no_longer_on_app: true, name: nameOf(id), roles: null, city: null, company: null, has_email: false }));
     }
   }
-  return profs.flatMap(r => r.data).map(p => ({ id: p.id, kind: linked.has(p.id) ? 'connected' : 'on_app', handle: p.handle, first_name: p.first_name,
+  return profs.flatMap(r => r.data).concat(named).map(p => ({ id: p.id, kind: linked.has(p.id) ? 'connected' : 'on_app', handle: p.handle, first_name: p.first_name,
       last_name: p.last_name, name: fullName(p), roles: p.roles || null, city: p.city || null, company: p.company || null, avatar_path: p.avatar_path || null }))
     .concat(offs.flatMap(r => r.data).map(o => ({ id: o.id, kind: 'not_on_app', name: o.name || '', roles: o.roles || null, city: null,
       company: o.company || null, has_email: !!(o.email || '').trim() }))).concat(gone);
@@ -3760,7 +3819,7 @@ async function eventView(id, mode) {
   const { el: lookEl } = posterBlock(lookInfo, { cssWidth: 540 });
   // "Thu 10 Dec · 10pm–2am": the end is just a time when it's within a day of the start
   const shortDate = shortWhen(ev.starts_at, ev.timezone) + (!ev.ends_at ? '' : new Date(ev.ends_at) - new Date(ev.starts_at) < 864e5 ? '–' + shortWhen(ev.ends_at, ev.timezone).split(' · ').pop() : ' – ' + shortWhen(ev.ends_at, ev.timezone));
-  const personLink = pid => isFormer(people[pid]) ? h('span', { text: fullName(people[pid]) }) : people[pid] ? h('a', { href: '#/m/' + people[pid].handle, text: fullName(people[pid]) }) : h('span', { text: '—' });
+  const personLink = pid => isFormer(people[pid]) ? h('span', { text: fullName(people[pid]) }) : people[pid] ? h('a', { href: memberHref(people[pid]), text: fullName(people[pid]) }) : h('span', { text: '—' });
   const joinNodes = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
   const calendar = () => {
     const stamp = d => new Date(d).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -4141,7 +4200,7 @@ async function businessView(handle, mode) {
   // The team, as anyone sees it; changing it is on the Team screen (businessTeamView)
   const teamList = h('ul', { class: 'plain' }, (team || []).slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
+    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
       m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null);
   }));
   // A business page is a static profile (Tim, 5 Dec): who they are, then links out to what they're up to.
@@ -4503,7 +4562,7 @@ function businessTeamView(b, team, people, offices, handle) {
   const again = () => businessView(handle, 'team');
   const teamList = h('ul', { class: 'plain' }, team.slice().sort((x, y) => (x.role === 'admin' ? -1 : 1)).map(m => {
     const p = people[m.profile_id]; if (!p) return null;
-    return h('li', { class: 'person' }, avatar(p), h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
+    return h('li', { class: 'person' }, avatar(p), h('a', { href: memberHref(p) }, h('strong', { text: fullName(p) })), m.title ? h('span', { class: 'hint', text: m.title }) : null,
       m.role === 'admin' ? h('span', { class: 'pill', i18n: 'biz.admin' }) : null,
       m.profile_id !== me.id ? [
         h('button', { class: 'link', i18n: m.role === 'admin' ? 'biz.make_team' : 'biz.make_admin', onclick: async () => {
@@ -5018,6 +5077,12 @@ async function settingsView() {
       h('p', { class: 'hint' }, t('settings.intro') + ' ', h('a', { href: '#/profile', i18n: 'settings.intro_link' }), ' · ', h('a', { href: '#/help/settings-and-your-account', i18n: 'common.how_it_works' })),
       h('h2', { i18n: 'settings.account' }), emailForm,
       h('div', { class: 'f' }, h('span', { i18n: 'lang.label' }), langPicker()),
+      h('hr', { class: 'rule' }),
+      h('h2', { i18n: 'profile.find_heading' }), findControl(me, async v => {
+        const { error } = await sb.from('profiles').update(v).eq('id', me.id);
+        if (error) { fail(error); return false; }
+        Object.assign(me, v, { searchable: v.find_level === 'anyone' }); track('find_level_' + v.find_level); flash(t('common.saved')); return true;
+      }),
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
       h('hr', { class: 'rule' }),
