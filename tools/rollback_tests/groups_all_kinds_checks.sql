@@ -9,11 +9,11 @@
   select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', v.em, now(), '{}', '{}', now(), now()
   from (values (a, 'zz7g.a@example.test'), (b, 'zz7g.b@example.test'), (c, 'zz7g.c@example.test'), (d, 'zz7g.d@example.test'), (x, 'zz7g.x@example.test')) v(id, em);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
-  values (a, 'zz7g_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7gqa', 'Lima', 'Artist', false, 'en'),
-         (b, 'zz7g_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7gqa', 'Oslo', 'Manager', false, 'en'),
-         (c, 'zz7g_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz7gqa', 'Bonn', 'Agent', false, 'en'),
-         (d, 'zz7g_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz7gqa', 'Lima', 'Producer', false, 'en'),
-         (x, 'zz7g_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz7gqa', 'Rome', 'Writer', false, 'en');
+  values (a, 'zz7g_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7gqa', 'Lima', 'Artist', true, 'en'),
+         (b, 'zz7g_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7gqa', 'Oslo', 'Manager', true, 'en'),
+         (c, 'zz7g_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz7gqa', 'Bonn', 'Agent', true, 'en'),
+         (d, 'zz7g_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz7gqa', 'Lima', 'Producer', true, 'en'),
+         (x, 'zz7g_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz7gqa', 'Rome', 'Writer', true, 'en');
   insert into public.connections (requester, addressee, status, source, accepted_at) values (a, b, 'accepted', 'app', now());
   insert into public.connections (requester, addressee, status, source) values (d, a, 'pending', 'app');
   insert into public.saved_contacts (owner, member, source) values (a, c, 'member_page');

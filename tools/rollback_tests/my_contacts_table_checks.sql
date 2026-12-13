@@ -9,12 +9,12 @@
   from (values (a, 'zz7c.a@example.test'), (b, 'zz7c.b@example.test'), (c, 'zz7c.c@example.test'), (d, 'zz7c.d@example.test'),
                (e, 'zz7c.e@example.test'), (x, 'zz7c.x@example.test')) v(id, em);
   insert into public.profiles (id, handle, first_name, last_name, city, roles, searchable, locale)
-  values (a, 'zz7c_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7cqa', 'Lima', 'Artist', false, 'en'),
-         (b, 'zz7c_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7cqa', 'Oslo', 'Manager', false, 'en'),
-         (c, 'zz7c_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz7cqa', 'Bonn', 'Agent', false, 'en'),
-         (d, 'zz7c_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz7cqa', 'Lima', 'Producer', false, 'en'),
-         (e, 'zz7c_e_' || substr(replace(e::text, '-', ''), 1, 8), 'Eve', 'Zz7cqa', 'Kyiv', 'DJ', false, 'en'),
-         (x, 'zz7c_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz7cqa', 'Rome', 'Writer', false, 'en');
+  values (a, 'zz7c_a_' || substr(replace(a::text, '-', ''), 1, 8), 'Ann', 'Zz7cqa', 'Lima', 'Artist', true, 'en'),
+         (b, 'zz7c_b_' || substr(replace(b::text, '-', ''), 1, 8), 'Bea', 'Zz7cqa', 'Oslo', 'Manager', true, 'en'),
+         (c, 'zz7c_c_' || substr(replace(c::text, '-', ''), 1, 8), 'Cal', 'Zz7cqa', 'Bonn', 'Agent', true, 'en'),
+         (d, 'zz7c_d_' || substr(replace(d::text, '-', ''), 1, 8), 'Dee', 'Zz7cqa', 'Lima', 'Producer', true, 'en'),
+         (e, 'zz7c_e_' || substr(replace(e::text, '-', ''), 1, 8), 'Eve', 'Zz7cqa', 'Kyiv', 'DJ', true, 'en'),
+         (x, 'zz7c_x_' || substr(replace(x::text, '-', ''), 1, 8), 'Xan', 'Zz7cqa', 'Rome', 'Writer', true, 'en');
   insert into public.connections (requester, addressee, status, source, accepted_at) values (a, b, 'accepted', 'app', now());
   insert into public.connections (requester, addressee, status, source) values (d, a, 'pending', 'app');
   insert into public.profile_private (id, channels, card_shows) values (b, '{"whatsapp":"+64 21 000 000"}', '{"email":false}'), (c, '{"whatsapp":"+1 555"}', '{"email":false}')
