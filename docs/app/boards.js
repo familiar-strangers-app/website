@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261213145253';
-import { t, formatDate } from './i18n.js?v=20261213145253';
-import { avatar } from './media.js?v=20261213145253';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261213145253';
-import { track } from './activity.js?v=20261213145253';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213145253';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261213145253';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261213181659';
+import { t, formatDate } from './i18n.js?v=20261213181659';
+import { avatar } from './media.js?v=20261213181659';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261213181659';
+import { track } from './activity.js?v=20261213181659';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213181659';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261213181659';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
