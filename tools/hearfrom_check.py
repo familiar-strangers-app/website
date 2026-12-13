@@ -66,6 +66,13 @@ with sync_playwright() as p:
     hf.get_by_role('button', name='3 months').click(); pg.wait_for_timeout(400)
     sn = rpcs(pg, 'set_email_snooze')
     check('snooze everything for 3 months', len(sn) == 1 and sn[0]['p_until'][:4] in ('2027',), sn)
+    # ticket 35: event reminders, email only, on by default, saved at once like the other kinds
+    rem = hf.locator('label.switchrow', has_text='Event reminders')
+    check('reminders: a switch beside the other kinds, email only, on', rem.count() == 1 and rem.locator('input').is_checked()
+          and rem.locator('.pill', has_text='Email only').count() == 1 and 'The day before an event you’re going to' in rem.text_content()
+          and txt.index('Announcements') < txt.index('Event reminders') < txt.index('Snooze everything'), txt[:400])
+    rem.click(); pg.wait_for_timeout(400)
+    check('reminders: off saves at once', rpcs(pg, 'set_email_kind')[-1] == {'p_scope': 'reminders', 'p_on': False} and not rem.locator('input').is_checked())
     check('settings fits the screen', not wide(pg))
 
     # 2. the sender sheet
