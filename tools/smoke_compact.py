@@ -1,7 +1,9 @@
-# Packs the SQL printed by smoke.py into a shorter query with exactly the same checks, so it fits the
+# Packs the SQL printed by an older smoke.py into a shorter query with exactly the same checks, so it fits the
 # database tool comfortably. Usage: python3 tools/smoke.py | python3 tools/smoke_compact.py
 import re, sys
 src = sys.stdin.read()
+if '-- smoke: loops' in src:   # smoke.py prints the short form itself since ticket 26: nothing to pack
+    sys.stdout.write(src); sys.exit(0)
 selects = re.findall(r"begin perform 1 from \(select (.+?) from public\.(\w+) limit 1\) x;", src)
 privs = re.findall(r"has_column_privilege\('authenticated', 'public\.(\w+)', '(\w+)', '(\w+)'\)", src)
 rpcs = re.findall(r"p\.proname = '(\w+)'", src)

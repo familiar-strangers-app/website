@@ -1,89 +1,482 @@
-"""Build a SQL check from the app's own code.
-Every select, insert, update and rpc the app makes is tried against the real
-database as a signed-in member, inside a transaction that is always rolled back.
-Usage: python3 tools/smoke.py > /tmp/smoke.sql, then run the SQL."""
-import re, sys, json
-import glob
-src = ''.join(open(f).read() for f in sorted(glob.glob('docs/app/*.js')))   # every app file, so new modules are checked too
-consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
-MEMBER = sys.argv[1] if len(sys.argv) > 1 else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
+"""Build the smoke test from the app's own code: one SQL text that acts as a member, tries for real what the live app
+does, checks that strangers and other members can't do what they mustn't, and rolls everything back.
+Usage: python3 tools/smoke.py [<member id>] > smoke.sql, then run the SQL (execute_sql, or tools/sql_send.py when it's
+long). It must end 'SMOKE ok=… problems=none'. Tim's id is the default (production); on staging use the seed admin.
+       python3 tools/smoke.py --from main [<member id>]   the same, built from a checkout of main (the live app's
+                                                         version): run it after every migration, before the merge.
 
-selects, writes, rpcs = set(), {}, set()
+What it does, in one rolled-back block (it always ends by raising, so nothing is kept):
+  1. Every select the app makes runs as the member.
+  2. Every column the app writes holds the members' privilege (insert, update; an upsert needs both unless it skips duplicates).
+  3. Every function the app calls exists, members may run it, strangers too where a stranger page calls it, and it
+     takes the argument names the app sends.
+  4. Test people are made through the real doors (pg_temp.test_member, tools/rollback_tests/test_member.sql), so it
+     works the same on production and leaves nothing.
+  5. Every direct insert, update, upsert and delete the app makes is tried for real, under the member's role and
+     claims (or the other member's, where the app does it as them). A refusal, or no row changed, fails the test.
+     A write the app makes that has no try here fails the test too, so a new screen can't slip past.
+  6. The stranger pages as a stranger: the join form's insert, the card, business and event pages, the guest invite
+     page and the email link pages.
+  7. The "can't" block, as a stranger, a sign-in with no profile, an ordinary member and another business's admin.
+     A hole still open that the lead has decided to live with for now is listed under known=, not problems=.
+  8. The older checks of the member's own lists, and link_health().
+It prints counts and the names of checks only: error messages pass through pg_temp.smoke_err, which blanks emails,
+ids and quoted text, and every row it reads or writes for other people belongs to its own test people."""
+import re, sys, os, glob, subprocess, tempfile, shutil
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+
+if '--from' in sys.argv:   # build from another commit's checkout (main: the live app), with that commit's own smoke.py
+    i = sys.argv.index('--from')
+    ref, rest = sys.argv[i + 1], sys.argv[1:i] + sys.argv[i + 2:]
+    tmp = tempfile.mkdtemp(prefix='smoke-')
+    try:
+        tar = subprocess.run(['git', '-C', ROOT, 'archive', ref, 'docs', 'tools'], check=True, capture_output=True).stdout
+        subprocess.run(['tar', '-x', '-C', tmp], input=tar, check=True)
+        out = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'smoke.py')] + rest, cwd=tmp, check=True,
+                             capture_output=True, text=True).stdout
+        if os.path.exists(os.path.join(tmp, 'tools', 'smoke_compact.py')):   # older versions print the long form
+            out = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'smoke_compact.py')], input=out, cwd=tmp,
+                                 check=True, capture_output=True, text=True).stdout
+        sys.stdout.write(out)
+    finally:
+        shutil.rmtree(tmp)
+    sys.exit(0)
+
+sys.path.insert(0, os.path.join(HERE, 'rollback_tests'))
+from blockcheck import refuse
+
+os.chdir(ROOT)
+files = sorted(glob.glob('docs/app/*.js'))
+src = ''.join(open(f).read() for f in files)   # every app file, so new modules are checked too
+consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+MEMBER = args[0] if args else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
+if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', MEMBER):
+    sys.exit('the member id must be a uuid')
+
+
+def obj_keys(s, i):
+    """Top-level keys of the JavaScript object literal at s[i] == '{', and whether some key can't be known (a spread,
+    a computed key)."""
+    depth, j, keys, unknown, expect = 0, i, [], False, True
+    while j < len(s):
+        c = s[j]
+        if c in '\'"`':
+            q = c; j += 1
+            while j < len(s) and s[j] != q:
+                if s[j] == '\\': j += 1
+                j += 1
+        elif c in '{[(':
+            depth += 1
+            if depth == 1: expect = True
+        elif c in '}])':
+            depth -= 1
+            if depth == 0: break
+        elif depth == 1 and c == ',':
+            expect = True
+        elif depth == 1 and expect and not c.isspace():
+            expect = False
+            m = re.match(r"\.\.\.|\[|(\w+)\s*(:|,|\}|\()|'(\w+)'\s*:", s[j:])
+            if not m or m.group(0) in ('...', '['): unknown = True
+            elif m.group(2) == '(': unknown = True
+            else: keys.append(m.group(1) or m.group(3))
+        j += 1
+    return keys, unknown
+
+
+def skip_ws(s, i):
+    while i < len(s) and s[i] in ' \n\t': i += 1
+    return i
+
+
+# ---------- what the app reads, writes and calls ----------
+selects = set()
 for m in re.finditer(r"\.from\('(\w+)'\)\.select\(('([^']*)'|(\w+))", src):
     cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
     if cols: selects.add((m.group(1), cols))
 
-def top_keys(s, i):
-    # keys of the object literal starting at s[i] == '{'
-    depth, keys, j, start = 0, [], i, i
-    while j < len(s):
-        c = s[j]
-        if c in '{[(': depth += 1
-        elif c in '}])':
-            depth -= 1
-            if depth == 0: break
-        elif depth == 1:
-            k = re.match(r"[{,]\s*(?:\[\w+\]|(\w+))\s*:", s[j-1:] if c != ',' else s[j:])
-        j += 1
-    body = s[i:j+1]
-    # walk again collecting depth-1 keys
-    depth, out = 0, []
-    for k in re.finditer(r"[{}\[\]()]|(?:(?<=[{,])|(?<=[{,]\s))\s*(\w+)\s*:", body):
-        t = k.group(0)
-        if t in '{[(': depth += 1
-        elif t in '}])': depth -= 1
-        elif depth == 1 and k.group(1): out.append(k.group(1))
-    return out
-
-for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert)\(", src):
-    i = m.end()
-    while src[i] in ' \n': i += 1
-    if src[i] == '[': i += 1
-    while src[i] in ' \n': i += 1
-    if src[i] == '{':
-        for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE' if m.group(2) == 'update' else 'INSERT'), set()).add(k)
-        if m.group(2) == 'upsert':
-            for k in top_keys(src, i): writes.setdefault((m.group(1), 'UPDATE'), set()).add(k)
-for m in re.finditer(r"\brpc\w*\('(\w+)'", src): rpcs.add(m.group(1))   # sb.rpc('…') and the modules' retrying rpc('…') / rpcRetry('…') helpers
-# functions the database offers members before every screen calls them (batch 2: Business contacts and business notes)
-rpcs.update({'business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete'})
-# batch 3 (the directory, no spam, import): live before its screens
-rpcs.update({'directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
-             'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'})
-# saves the parser can't see because the row is built first
-EXTRA = {('profiles', 'INSERT'): 'id handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo locale interests host_interest share_interest',
-         ('profiles', 'UPDATE'): 'handle first_name last_name city roles company linkedin about auto_accept searchable avatar_path card_photo pass_on locale interests host_interest share_interest',
-         ('conversations', 'INSERT'): 'owner body happened_on event_id log_event_id', ('conversations', 'UPDATE'): 'body happened_on event_id log_event_id updated_at',
-         ('conversation_links', 'INSERT'): 'conversation_id owner kind target',
-         ('events', 'INSERT'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners look poster_line',
-         ('events', 'UPDATE'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled cover_path poster_path partners look poster_line',
-         ('event_series', 'UPDATE'): 'cover_path poster_path partners look poster_line', ('businesses', 'UPDATE'): 'logo_path',
-         ('offline_contacts', 'INSERT'): 'name company roles email notes links', ('offline_contacts', 'UPDATE'): 'name company roles email notes links',
-         ('rsvps', 'INSERT'): 'event_id profile_id status visibility', ('met_at', 'INSERT'): 'owner member_id offline_id event_id log_event_id',
-         ('business_follows', 'INSERT'): 'business_id profile_id event_invites news jobs creative', ('business_follows', 'UPDATE'): 'business_id profile_id event_invites news jobs creative'}   # the follow upsert updates the key too
+writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
+upsert_updates = set()   # tables with an upsert that updates on conflict (ignoreDuplicates needs insert only)
+for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", src):
+    keys = writes.setdefault((m.group(1), m.group(2)), set())
+    if m.group(2) == 'upsert' and 'ignoreDuplicates: true' not in src[m.end():src.find(';', m.end())]:
+        upsert_updates.add(m.group(1))
+    i = skip_ws(src, m.end())
+    if src[i] == '[': i = skip_ws(src, i + 1)
+    if src[i] == '{': keys.update(obj_keys(src, i)[0])
+# saves the parser can't see because the row is built first (or spread in): keep these in step with app.js
+PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept'
+EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
+         ('profiles', 'update'): PROFILE + ' pass_on',
+         ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
+         ('conversation_links', 'upsert'): 'conversation_id owner kind target',
+         ('contact_notes', 'upsert'): 'owner contact how_met note',
+         ('events', 'insert'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners look poster_line venue_business_id lat lng',
+         ('events', 'update'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled cover_path poster_path partners look poster_line venue_business_id lat lng',
+         ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng', ('businesses', 'update'): 'logo_path',
+         ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
+         ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
+         ('work_emails', 'insert'): 'profile_id email title business_id position', ('work_emails', 'update'): 'email title business_id position',
+         ('business_follows', 'update'): 'event_invites news jobs creative'}
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
 
-lines = []
-for t, cols in sorted(selects):
-    cl = cols.replace("'", "''")
-    lines.append(f"  begin perform 1 from (select {cols} from public.{t} limit 1) x; ok := ok + 1; exception when others then bad := bad || ' | select {t}({cl[:60]}): ' || sqlerrm; end;")
-for (t, op), keys in sorted(writes.items()):
-    for k in sorted(keys):
-        lines.append(f"  if not has_column_privilege('authenticated', 'public.{t}', '{k}', '{op}') then bad := bad || ' | {op.lower()} {t}.{k}'; else ok := ok + 1; end if;")
-for r in sorted(rpcs):
-    lines.append(f"  if not exists (select 1 from pg_proc p where p.proname = '{r}' and p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'EXECUTE')) then bad := bad || ' | rpc {r}'; else ok := ok + 1; end if;")
-print(f"""do $$
-declare ok int := 0; bad text := '';
-begin
-  perform set_config('request.jwt.claims', json_build_object('sub', '{MEMBER}', 'role', 'authenticated')::text, true);
-  set local role authenticated;
-{chr(10).join(lines)}
-  -- actually call the things a stranger hits: your card link, with and without a face
-  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
+def ops(t, kind):   # privileges a write needs: an upsert needs update too, unless it skips duplicates
+    if kind == 'upsert': return ('INSERT', 'UPDATE') if t in upsert_updates else ('INSERT',)
+    return (kind.upper(),)
+
+STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
+ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
+calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
+for f in files:
+    text = open(f).read()
+    for m in re.finditer(r"\b(?:rpc\w*|call)\('(\w+)'\s*([,)])", text):   # sb.rpc('…') and the modules' helpers
+        keys = ()
+        if m.group(2) == ',':
+            i = skip_ws(text, m.end())
+            if text[i] == '{':
+                ks, unk = obj_keys(text, i)
+                keys = None if unk else tuple(sorted(set(ks)))
+            elif text[i] == 'n' and text.startswith('null', i): keys = ()
+            else: keys = None
+        calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
+# functions the database offers members before every screen calls them (batch 2 and batch 3)
+for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
+           'directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+           'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'):
+    calls.add((fn, None, False))
+
+# the join form (docs/join.html): one insert into signups, signed out
+join = open('docs/join.html').read()
+jm = re.search(r"var row = \{", join)
+join_keys = set(obj_keys(join, jm.end() - 1)[0]) | set(re.findall(r"\brow\.(\w+) = ", join))
+
+q = lambda s: "'" + s.replace("'", "''") + "'"
+problems_at_build = []
+
+
+# ---------- the SQL ----------
+L = []
+def add(*lines): L.extend(lines)
+def as_(cl): return f"perform pg_temp.smoke_as({cl});"   # signed in with these claims
+AS_ANON = "perform pg_temp.smoke_as(null);"                   # a stranger: no sign-in
+BACK = "perform pg_temp.smoke_as('');"                        # back to the block's owner, no claims
+ERR = "pg_temp.smoke_err(sqlerrm)"
+
+def step(label, body):
+    """One check in its own block: an error is a problem named by label, and the role it set is undone."""
+    add("  begin", *["    " + x for x in body.strip('\n').split('\n')],
+        f"  exception when others then bad := bad || ' | {label}: ' || {ERR}; end;", f"  {BACK}")
+
+# 5. writes for real. Each try names the table and kind it covers; sample values for every column the app sends.
+covered = set()
+def cols_vals(t, kind, vals):
+    keys = sorted(k for k in writes.get((t, kind), set()) if k != 'id' or kind != 'update')
+    missing = [k for k in keys if k not in vals]
+    if missing: problems_at_build.append(f'no sample value for {kind} {t}: {" ".join(missing)}')
+    keys = [k for k in keys if k in vals]
+    return keys, [vals[k] for k in keys]
+
+def w_insert(t, actor, vals, into=None, conflict=None, ignore=False, kind='insert'):
+    keys, vs = cols_vals(t, kind, vals)
+    covered.add((t, kind))
+    tail = ''
+    if kind == 'upsert':
+        tail = f" on conflict ({conflict}) do " + ('nothing' if ignore else 'update set ' + ', '.join(f'{k} = excluded.{k}' for k in keys))
+    ret = f' returning id into {into}' if into else ''
+    step(f'{kind} {t}', f"""{as_(actor)}
+insert into public.{t} ({', '.join(keys)}) values ({', '.join(vs)}){tail}{ret};
+get diagnostics n = row_count;
+if n >= 1 or ({'true' if ignore else 'false'}) then ok := ok + 1; else bad := bad || ' | {kind} {t}: no row'; end if;""")
+
+def w_update(t, actor, where, vals=None):
+    vals = vals or {}
+    keys = sorted(k for k in writes.get((t, 'update'), set()) if k != 'id')
+    covered.add((t, 'update'))
+    sets = ', '.join(f'{k} = {vals.get(k, k)}' for k in keys)
+    step(f'update {t}', f"""{as_(actor)}
+update public.{t} set {sets} where {where};
+get diagnostics n = row_count;
+if n >= 1 then ok := ok + 1; else bad := bad || ' | update {t}: no row changed'; end if;""")
+
+def w_delete(t, actor, where):
+    covered.add((t, 'delete'))
+    step(f'delete {t}', f"""{as_(actor)}
+delete from public.{t} where {where};
+get diagnostics n = row_count;
+if n >= 1 then ok := ok + 1; else bad := bad || ' | delete {t}: no row deleted'; end if;""")
+
+def cant(name, actor, sql, known=False):
+    """A "can't": sql sets n to the rows it read or changed; a refusal (42501, or a guard's raise) counts as none."""
+    hit = (f"known := known || '; ' || {q(name)};" if known else f"bad := bad || ' | can''t: ' || {q(name)};")
+    note = q(name + " (closed now: make it a plain can't)")
+    closed = f" known := known || '; ' || {note};" if known else ''
+    switch = AS_ANON if actor == 'anon' else as_(actor)
+    add("  begin", f"    {switch}", "    begin",
+        *["      " + x for x in sql.strip('\n').split('\n')],
+        "    exception when insufficient_privilege or raise_exception then n := 0; end;",
+        f"    {BACK}",
+        f"    if n = 0 then ok := ok + 1;{closed} else {hit} end if;",
+        f"  exception when others then bad := bad || ' | can''t ' || {q(name)} || ': the check broke: ' || {ERR}; end;",
+        f"  {BACK}")
+
+
+add("do $smoke$",
+    "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
+    "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
+    "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; sid uuid; nemail text;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
+    "begin",
+    "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
+    "  execute $member$",
+    re.sub(r'\A(--.*\n)+', '', open(os.path.join(HERE, 'rollback_tests', 'test_member.sql')).read()),   # without its header comment
+    "$member$;",
+    # an error message as it may be printed: no emails, ids or quoted text
+    "  execute $err$ create or replace function pg_temp.smoke_err(msg text) returns text language sql immutable as $f$",
+    "    select left(regexp_replace(regexp_replace(regexp_replace(coalesce(msg, ''), '[^\\s@'']+@[^\\s@'']+', '<email>', 'g'),",
+    "      '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}', '<id>', 'g'),",
+    "      '''[^'']*''|“[^”]*”|‘[^’]*’|\\([^()]*=[^()]*\\)', '<value>', 'g'), 200) $f$ $err$;",
+    "  -- who the next statements run as: claims (a member), null (a stranger) or '' (the block's owner, no claims)",
+    "  execute $as$ create or replace function pg_temp.smoke_as(cl text) returns void language plpgsql as $f$ begin",
+    "    if cl = '' then reset role; perform set_config('request.jwt.claims', '{}', true);",
+    "    elsif cl is null then perform set_config('request.jwt.claims', '{\"role\":\"anon\"}', true); set local role anon;",
+    "    else perform set_config('request.jwt.claims', cl, true); set local role authenticated; end if; end $f$ $as$;",
+    "  cl_m := json_build_object('sub', m, 'role', 'authenticated')::text;",
+    "",
+    "  -- 1. every select the app makes, as the member",
+    f"  {as_('cl_m')}",
+    "  for r in select * from (values " + ",".join(f"({q(t)},{q(c)})" for t, c in sorted(selects)) + ") v(t, c) loop",
+    "    begin execute format('select 1 from (select %s from public.%I limit 1) x', r.c, r.t); ok := ok + 1;",
+    f"    exception when others then bad := bad || ' | select ' || r.t || '(' || left(r.c, 40) || '): ' || {ERR}; end;",
+    "  end loop;",
+    f"  {BACK}",
+    "  -- 2. members hold the privilege for every column the app writes (an upsert needs insert and update, unless it skips duplicates)",
+    "  for r in select * from (values " + ",".join(
+        f"({q(t)},{q(k)},{q(op)})" for (t, kind), keys in sorted(writes.items()) if kind != 'delete'
+        for op in ops(t, kind) for k in sorted(keys)
+        if not (op == 'UPDATE' and k == 'id' and kind == 'update')) + ") v(t, c, p) loop",
+    "    if not has_column_privilege('authenticated', 'public.' || r.t, r.c, r.p) then bad := bad || ' | ' || lower(r.p) || ' ' || r.t || '.' || r.c; else ok := ok + 1; end if;",
+    "  end loop;",
+    "  -- 3. every function the app calls: it exists, members may run it (strangers too, from a stranger page), and it takes",
+    "  -- the argument names the app sends (all its arguments without a default among them, and none it doesn't know)",
+    "  for r in select * from (values " + ",".join(
+        f"({q(fn)},{'null' if keys is None else 'array[' + ','.join(q(k) for k in keys) + ']'}::text[],{str(anon).lower()})"
+        for fn, keys, anon in sorted(calls, key=lambda x: (x[0], x[1] is None, x[1] or (), x[2]))) + ") v(fn, keys, anon) loop",
+    "    if not exists (select 1 from pg_proc p cross join lateral (",
+    "        select coalesce(array_agg(x.nm order by x.o), '{}') as nm from unnest(p.proargnames,",
+    "          coalesce(p.proargmodes::text[], array_fill('i'::text, array[coalesce(cardinality(p.proargnames), 0)]))) with ordinality x(nm, md, o)",
+    "        where x.md in ('i', 'b', 'v')) a",
+    "      where p.proname = r.fn and p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'EXECUTE')",
+    "        and (not r.anon or has_function_privilege('anon', p.oid, 'EXECUTE'))",
+    "        and (r.keys is null or (r.keys <@ a.nm and a.nm[1:p.pronargs - p.pronargdefaults] <@ r.keys)))",
+    "    then bad := bad || ' | rpc ' || r.fn || coalesce('(' || array_to_string(r.keys, ',') || ')', '') || case when r.anon then ' for a stranger' else '' end;",
+    "    else ok := ok + 1; end if;",
+    "  end loop;",
+    "",
+    "  -- 4. test people, made through the real doors. Bea runs Zzsmoke Bea Records (an event with a street address, a weekly",
+    "  -- series, a guest invite); Cal is an ordinary member; Dov runs another business and is on Bea's team until she",
+    "  -- removes him; Una and Vic are members who aren't findable. Bea introduced Una and Vic, not through any business,",
+    "  -- and is connected to Una.",
+    "  b := pg_temp.test_member('zzsmoke.bea', 'Bea', p_business => 'Zzsmoke Bea Records');",
+    "  c := pg_temp.test_member('zzsmoke.cal', 'Cal');",
+    "  d := pg_temp.test_member('zzsmoke.dov', 'Dov', p_business => 'Zzsmoke Dov Records');",
+    "  u := pg_temp.test_member('zzsmoke.una', 'Una');",
+    "  v := pg_temp.test_member('zzsmoke.vic', 'Vic');",
+    "  select business_id into bb from public.business_members where profile_id = b;",
+    "  select business_id into bd from public.business_members where profile_id = d;",
+    "  select handle into bbh from public.businesses where id = bb;",
+    "  cl_b := json_build_object('sub', b, 'role', 'authenticated')::text; cl_c := json_build_object('sub', c, 'role', 'authenticated')::text;",
+    "  cl_d := json_build_object('sub', d, 'role', 'authenticated')::text;",
+    "  select a.user_id into adm from private.admins a join public.profiles p on p.id = a.user_id",
+    "    join private.admin_kind_can k on k.kind = a.kind and k.can in ('signups', '*') order by a.user_id limit 1;",
+    "  cl_adm := json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp',",
+    "    'timestamp', extract(epoch from now())::bigint)))::text;",
+    f"  {as_('cl_b')}",
+    "  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, address, city, visibility)",
+    "  values (b, bb, 'Zzsmoke night', now() + interval '20 days', 'Pacific/Auckland', 'Zzsmoke Bar', '1 Zzsmoke Street', 'Lima', 'public') returning id into ev_b;",
+    "  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city)",
+    "  values (bb, b, 'Zzsmoke Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 30, 'Lima') returning id into sr_b;",
+    "  insert into public.offline_contacts (name, email) values ('Zzsmoke Guest', 'zzsmoke.guest@example.test') returning id into oc_b;",
+    f"  {BACK}",
+    "  select p.handle, k.code into bh, bcode from public.profiles p join public.cards k on k.profile_id = p.id and k.kind = 'personal' where p.id = b limit 1;",
+    "  insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev_b, oc_b, b, bb) returning link_token into gtok;",
+    "  insert into public.email_links (profile_id, sender_kind, sender_id, kind) values (c, 'business', bb, 'invites') returning token into etok;",
+    "  insert into public.email_confirms (profile_id, action) values (c, jsonb_build_object('what', 'invites', 'sender_kind', 'business', 'sender_id', bb))",
+    "  returning token into ctok;",
+    "  insert into public.business_members (business_id, profile_id, role) values (bb, d, 'admin'), (bd, b, 'team');   -- as after accepted invites",
+    "  insert into public.introductions (introducer, person_a, person_b) values (b, u, v);",
+    "  insert into public.connections (requester, addressee, status, source, accepted_at) values (b, u, 'accepted', 'app', now());",
+    f"  {as_('cl_d')}",
+    "  insert into public.events (host_id, business_id, title, starts_at, timezone, city) values (d, bb, 'Zzsmoke Dov at Bea', now() + interval '21 days', 'Pacific/Auckland', 'Lima')",
+    "  returning id into ev_d;",
+    "  insert into public.events (host_id, business_id, title, starts_at, timezone, city) values (d, bd, 'Zzsmoke Dov night', now() + interval '22 days', 'Pacific/Auckland', 'Lima')",
+    "  returning id into ev_dd;",
+    "  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on) values (bd, d, 'Zzsmoke Dov weekly', 'Pacific/Auckland', '20:00', current_date + 7, current_date + 30)",
+    "  returning id into sr_d;",
+    f"  {BACK}",
+    f"  {as_('cl_b')}",
+    "  perform public.team_remove(bb, d);   -- Bea takes Dov off her team",
+    f"  {BACK}",
+    "  ok := ok + 1;",
+    "",
+    "  -- 5. every direct write the app makes, for real, as the member (rolled back with everything else)",
+)
+
+TODAY = 'current_date'
+w_update('profiles', 'cl_m', 'id = m')
+w_insert('profile_private', 'cl_m', kind='upsert', conflict='id', vals={
+    'id': 'm', 'channels': "coalesce((select x.channels from public.profile_private x where x.id = m), '{}'::jsonb)",
+    'card_shows': "coalesce((select x.card_shows from public.profile_private x where x.id = m), '{\"email\":false,\"work_email\":false,\"channels\":true}'::jsonb)",
+    'birth_day': '(select x.birth_day from public.profile_private x where x.id = m)', 'birth_month': '(select x.birth_month from public.profile_private x where x.id = m)'})
+w_update('profile_private', 'cl_m', 'id = m')
+w_insert('businesses', 'cl_m', into='bm', vals={'name': "'Zzsmoke Records'", 'handle': "'zzsmoke' || substr(md5(random()::text), 1, 8)", 'city': "'Lima'",
+                                               'parent_id': 'null', 'created_by': 'm'})
+w_update('businesses', 'cl_m', 'id = bm')
+w_insert('work_emails', 'cl_m', into='we', vals={'profile_id': 'm', 'email': "'zzsmoke.m@work.example.test'", 'title': "'Smoke'", 'business_id': 'bm', 'position': '99'})
+w_update('work_emails', 'cl_m', 'id = we')
+w_delete('work_emails', 'cl_m', 'id = we')
+w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
+w_update('offline_contacts', 'cl_m', 'id = oc')
+w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
+w_update('my_log_events', 'cl_m', 'id = le')
+w_insert('met_at', 'cl_m', into='mt', vals={'owner': 'm', 'member_id': 'null', 'offline_id': 'oc', 'event_id': 'null', 'log_event_id': 'le'})
+w_delete('met_at', 'cl_m', 'id = mt')
+w_insert('conversations', 'cl_m', into='cv', vals={'owner': 'm', 'body': "'Smoke test'", 'happened_on': TODAY, 'event_id': 'null', 'log_event_id': 'null'})
+w_update('conversations', 'cl_m', 'id = cv', {'updated_at': 'now()'})
+w_insert('conversation_links', 'cl_m', vals={'conversation_id': 'cv', 'owner': 'm', 'kind': "'offline'", 'target': 'oc'})
+w_insert('conversation_links', 'cl_m', kind='upsert', conflict='conversation_id, kind, target', ignore=True,
+         vals={'conversation_id': 'cv', 'owner': 'm', 'kind': "'offline'", 'target': 'oc'})
+w_delete('conversation_links', 'cl_m', 'conversation_id = cv')
+w_delete('conversations', 'cl_m', 'id = cv')
+w_delete('my_log_events', 'cl_m', 'id = le')
+w_delete('offline_contacts', 'cl_m', 'id = oc')
+w_insert('connections', 'cl_m', into='cn', vals={'requester': 'm', 'addressee': 'c', 'source': "'app'"})
+w_update('connections', 'cl_c', 'id = cn', {'status': "'accepted'", 'accepted_at': 'now()'})   # Cal accepts, as the app does
+w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
+w_delete('connections', 'cl_m', 'id = cn')
+w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
+         vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
+w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
+w_delete('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
+w_insert('event_series', 'cl_m', into='sm', vals={
+    'business_id': 'bm', 'host_id': 'm', 'title': "'Zzsmoke weekly'", 'description': 'null', 'venue': 'null', 'address': 'null', 'city': "'Lima'",
+    'venue_business_id': 'null', 'lat': 'null', 'lng': 'null', 'links': "'[]'", 'visibility': "'members'", 'capacity': 'null',
+    'timezone': "'Pacific/Auckland'", 'start_time': "'19:00'", 'duration_minutes': '180', 'every_weeks': '1', 'starts_on': f'{TODAY} + 7',
+    'ends_on': f'{TODAY} + 35', 'look': "'{}'", 'poster_line': 'null'})
+w_update('event_series', 'cl_m', 'id = sm')
+w_insert('series_regulars', 'cl_m', vals={'series_id': 'sm', 'profile_id': 'm'})
+w_delete('series_regulars', 'cl_m', 'series_id = sm and profile_id = m')
+w_insert('events', 'cl_m', into='em', vals={
+    'host_id': 'm', 'business_id': 'bm', 'title': "'Zzsmoke members night'", 'description': 'null', 'starts_at': "now() + interval '10 days'",
+    'ends_at': 'null', 'timezone': "'Pacific/Auckland'", 'venue': 'null', 'address': 'null', 'city': "'Lima'", 'capacity': 'null',
+    'visibility': "'members'", 'links': "'[]'", 'cover_path': 'null', 'poster_path': 'null', 'partners': "'[]'", 'look': "'{}'",
+    'poster_line': 'null', 'venue_business_id': 'null', 'lat': 'null', 'lng': 'null'})
+w_update('events', 'cl_m', 'id = em')
+w_insert('event_organizers', 'cl_m', vals={'event_id': 'em', 'profile_id': 'c'})
+w_insert('rsvps', 'cl_m', vals={'event_id': 'ev_b', 'profile_id': 'm', 'status': "'going'", 'visibility': "'public'"})
+w_update('rsvps', 'cl_m', 'event_id = ev_b and profile_id = m', {'status': "'maybe'", 'visibility': "'anonymous'"})
+add("  insert into public.business_members (business_id, profile_id, role) values (bm, c, 'team');   -- as after an accepted invite")
+w_update('business_members', 'cl_m', 'business_id = bm and profile_id = c', {'role': "'admin'"})
+
+# 6. stranger pages, as a stranger
+JOIN = {'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'email': 'nemail', 'city': "'Lima'", 'linkedin': 'null', 'host_interest': "'no'",
+        'share_interest': "'busy'", 'topics': "'{}'", 'consent': 'true',
+        'consent_text': "'I’m happy for Familiar Strangers to keep these details to send me invites and news. I can ask to be removed at any time.'",
+        'invited_by': 'null', 'heard_about': 'null', 'invite_code': 'null', 'src_card_code': 'null', 'src_tag': 'null', 'src_event': 'null',
+        'src_wire_sender': 'null', 'src_wire_promo': 'null', 'first_source': 'null', 'first_landing': "'/join.html'", 'referrer': 'null',
+        'utm': "'{}'", 'language': "'en'", 'src_invite': 'null'}
+miss = sorted(join_keys - set(JOIN))
+if miss: problems_at_build.append('no sample value for the join form: ' + ' '.join(miss))
+jk = sorted(join_keys & set(JOIN))
+add("", "  -- 6. the stranger pages, as a stranger (no sign-in): the join form, then the card, business, event, guest invite and",
+    "  -- email link pages. Nell's sign-up is approved and her sign-in made, so she is the sign-in with no profile below.",
+    "  nemail := 'zzsmoke.nell.' || substr(md5(random()::text), 1, 6) || '@example.test';")
+step('join form', f"""{AS_ANON}
+insert into public.signups ({', '.join(jk)}) values ({', '.join(JOIN[k] for k in jk)});
+reset role;
+select id into sid from public.signups where lower(email) = nemail;
+if sid is not null then ok := ok + 1; else bad := bad || ' | join form: no sign-up'; end if;""")
+add("  nn := gen_random_uuid(); cl_n := json_build_object('sub', nn, 'role', 'authenticated', 'email', nemail)::text;")
+step('approving the join form', f"""{as_('cl_adm')}
+j := public.admin_signup_decide(array[sid], 'approve');
+reset role;
+insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, invited_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+values ('00000000-0000-0000-0000-000000000000', nn, 'authenticated', 'authenticated', nemail, now(), now(), '{{"provider":"email","providers":["email"]}}', '{{}}', now(), now());
+update public.signups set welcome_sent_at = now() where id = sid;
+ok := ok + 1;""")
+step('card page', f"""{AS_ANON}
+if public.open_card(bh, bcode, null, null) is not null and public.public_card(bh, bcode, null) is not null then ok := ok + 1; else bad := bad || ' | card page: empty'; end if;""")
+step('business page', f"""{AS_ANON}
+if public.public_business(bbh) is not null then ok := ok + 1; else bad := bad || ' | business page: empty'; end if;""")
+step('event page', f"""{AS_ANON}
+j := public.public_event(ev_b);
+if j is not null and j ->> 'address' is null then ok := ok + 1; else bad := bad || ' | event page: empty, or shows the street address'; end if;""")
+step('guest invite page', f"""{AS_ANON}
+if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
+if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
+if (public.guest_rsvp(gtok, 'going') ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | guest RSVP refused'; end if;""")
+step('email link pages', f"""{AS_ANON}
+if (public.email_choices(etok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email choices page: no'; end if;
+if (public.email_choice_set(etok, 'invites', false) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email choice (off): no'; end if;
+if (public.email_stop(etok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email stop: no'; end if;
+if (public.email_confirm(ctok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email confirm: no'; end if;""")
+
+# 7. the "can't" block
+add("", "  -- 7. \"can't\": each tries what it must not do; reading or changing any row fails the test")
+add("  -- (a) a stranger")
+cant('a stranger reads profiles', 'anon', "select count(*) into n from public.profiles where id in (b, c, u);")
+cant('a stranger reads an event\'s street address', 'anon', "select count(*) into n from public.events where id = ev_b and address is not null;")
+cant('a stranger reads RSVPs', 'anon', "select count(*) into n from public.rsvps where event_id = ev_b;")
+add("  -- (b) a sign-in with no profile (Nell, approved, between the welcome email and saving her profile)")
+cant('no profile: reads profiles', 'cl_n', "select count(*) into n from public.profiles where id in (b, c, u);")
+cant('no profile: reads events or their addresses', 'cl_n', "select count(*) into n from public.events where id in (ev_b, ev_d);")
+cant('no profile: reads RSVPs', 'cl_n', "select count(*) into n from public.rsvps where event_id = ev_b;")
+cant('no profile: reads a team', 'cl_n', "select count(*) into n from public.business_members where business_id = bb;")
+add("  -- ... and then she saves her profile, the way the app's profile form does")
+w_insert('profiles', 'cl_n', vals={
+    'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
+    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'about': "'{}'", 'locale': "'en'", 'interests': "'{}'",
+    'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
+    'auto_accept': 'false', 'onboard_started_at': 'null'})
+w_insert('profile_private', 'cl_n', vals={'id': 'nn', 'business_groups': 'true'})
+add("  -- (c) an ordinary member (Cal)")
+cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;", known=True)
+cant('write a first link (backdated, tied to an event)', 'cl_c',
+     "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;", known=True)
+cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
+cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
+cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")
+cant('read another member\'s contacts', 'cl_c',
+     "select (select count(*) from public.connections where b in (requester, addressee))\n"
+     "     + (select count(*) from public.offline_contacts where owner = b) into n;")
+add("  -- (d) another business's admin (Dov)")
+cant('add a night to another business\'s series', 'cl_d',
+     "insert into public.events (host_id, business_id, series_id, occurs_on, title, starts_at, timezone)\n"
+     "values (d, bd, sr_b, current_date + 80, 'Zzsmoke planted', now() + interval '80 days', 'Pacific/Auckland');\nget diagnostics n = row_count;")
+cant('put someone on your team without their yes', 'cl_d',
+     "insert into public.business_members (business_id, profile_id, role) values (bd, c, 'team');\nget diagnostics n = row_count;")
+cant('keep event rights after removal', 'cl_d', "update public.events set title = 'Zzsmoke taken' where id = ev_d;\nget diagnostics n = row_count;")
+cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
+cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
+cant('delete a business', 'cl_d', "delete from public.businesses where id = bd;\nget diagnostics n = row_count;")
+cant('read a teammate\'s other introductions through your business', 'cl_d',
+     "j := public.business_network(bd);\n"
+     "if j is null then raise exception using errcode = '22000', message = 'business_network gave no answer'; end if;\n"
+     "select count(*) into n from jsonb_array_elements(coalesce(j -> 'intros', '[]')) e where e ->> 'a' in (u::text, v::text) or e ->> 'b' in (u::text, v::text);")
+
+uncovered = sorted(k for k in writes if k not in covered)
+for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
+
+add("", "  -- 8. the member's own lists, the card link, and the database's own checks",
+    "  -- the member's card link, as a stranger, with and without a face")
+L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     reset role;
-    select handle, card_token into hh, tk from public.profiles where id = '{MEMBER}';
-    select id into fc from public.work_emails where profile_id = '{MEMBER}' limit 1;
+    select handle, card_token into hh, tk from public.profiles where id = '@M@';
+    select id into fc from public.work_emails where profile_id = '@M@' limit 1;
     select handle into bh from public.businesses order by created_at limit 1;
+    perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;
     if public.public_card(hh, tk, null) is null then bad := bad || ' | card link (personal) empty'; else ok := ok + 1; end if;
     if fc is not null and public.public_card(hh, tk, fc) is null then bad := bad || ' | card link (face) empty'; else ok := ok + 1; end if;
@@ -91,27 +484,15 @@ begin
     -- the public event page, as a real stranger (no sign-in): it opens, and never shows the street address
     reset role;
     select id into ev from public.events where address is not null order by starts_at desc limit 1;
-    perform set_config('request.jwt.claims', '{{"role":"anon"}}', true);
     set local role anon;
     if ev is null or (public.public_event(ev) is not null and public.public_event(ev)->>'address' is null) then ok := ok + 1; else bad := bad || ' | event page shows the address or is empty'; end if;
     reset role;
-    perform set_config('request.jwt.claims', json_build_object('sub', '{MEMBER}', 'role', 'authenticated')::text, true);
-    set local role authenticated;
   exception when others then bad := bad || ' | card link: ' || sqlerrm; end;
-  -- RSVP as the member, the way the app does it: add, or change if it's already there. Rolled back with everything else.
-  declare e uuid; st text; begin
-    select id into e from public.events order by starts_at desc limit 1;
-    if e is not null then
-      begin insert into public.rsvps (event_id, profile_id, status, visibility) values (e, '{MEMBER}', 'going', 'public');
-      exception when unique_violation then update public.rsvps set status = 'going' where event_id = e and profile_id = '{MEMBER}'; end;
-      update public.rsvps set status = 'maybe', visibility = 'anonymous' where event_id = e and profile_id = '{MEMBER}';
-      select status into st from public.rsvps where event_id = e and profile_id = '{MEMBER}';
-      if st = 'maybe' then ok := ok + 1; else bad := bad || ' | rsvp not kept'; end if;
-    end if;
-  exception when others then bad := bad || ' | rsvp: ' || sqlerrm; end;
+  perform set_config('request.jwt.claims', json_build_object('sub', '@M@', 'role', 'authenticated')::text, true);
+  set local role authenticated;
   -- People filters and Last invited (ticket 09), as the member: they run and answer in the shape the app reads
   declare j jsonb; rl text; ev uuid; begin
-    j := public.my_contacts_table('all', null, '{{}}', 'name', 'asc', 5, 0);
+    j := public.my_contacts_table('all', null, '{}', 'name', 'asc', 5, 0);
     if jsonb_typeof(j -> 'facets' -> 'roles') = 'array' and jsonb_typeof(j -> 'facets' -> 'attended') = 'array' then ok := ok + 1; else bad := bad || ' | contacts: no role or events-attended facets'; end if;
     rl := j -> 'facets' -> 'roles' ->> 0; ev := (j -> 'facets' -> 'attended' -> 0 ->> 'id')::uuid;
     j := public.my_contacts_table('all', null, jsonb_strip_nulls(jsonb_build_object('role', rl, 'attended', ev, 'city', 'Nowhere')), 'name', 'asc', 5, 0);
@@ -122,16 +503,16 @@ begin
   -- Business contacts and business notes (batch 2), as the member, on the first business they're on the team of
   declare j jsonb; b uuid; pid uuid; nt jsonb; begin
     reset role;
-    select m.business_id into b from public.business_members m where m.profile_id = '{MEMBER}' order by m.business_id limit 1;
+    select m.business_id into b from public.business_members m where m.profile_id = '@M@' order by m.business_id limit 1;
     set local role authenticated;
     if b is null then ok := ok + 1; else
-      j := public.business_contacts_table(b, null, '{{}}', 'name', 'asc', 50, 0);
+      j := public.business_contacts_table(b, null, '{}', 'name', 'asc', 50, 0);
       if j ?& array['counts', 'total', 'rows', 'facets'] and jsonb_typeof(j -> 'rows') = 'array' then ok := ok + 1; else bad := bad || ' | business contacts: wrong shape'; end if;
       -- the test note goes on the first row (of 50) that hasn't taken themselves out and has a name; none: skip it
       select (x.v ->> 'id')::uuid into pid from jsonb_array_elements(j -> 'rows') x(v)
       where not coalesce((x.v ->> 'left')::boolean, false) and nullif(trim(x.v ->> 'name'), '') is not null
       order by (x.v ->> 'kind') = 'member' desc limit 1;
-      j := public.business_contacts_table(b, null, '{{"link":"follower"}}', 'since', 'desc', 5, 0);
+      j := public.business_contacts_table(b, null, '{"link":"follower"}', 'since', 'desc', 5, 0);
       if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | business contacts filter'; end if;
       if pid is null then ok := ok + 1; else
         nt := public.business_note_add(b, pid, 'Smoke test note', null);
@@ -143,9 +524,9 @@ begin
   -- The directory, requests, Settings' businesses, import (dry run only) and promo reach (batch 3), as the member.
   -- Nothing here sends a request or an invite.
   declare j jsonb; b uuid; gid uuid; begin
-    j := public.directory_table(null, '{{}}', 'name', 'asc', 5, 0);
+    j := public.directory_table(null, '{}', 'name', 'asc', 5, 0);
     if j ?& array['counts', 'total', 'rows', 'facets', 'requests'] and not exists (select 1 from jsonb_array_elements(j -> 'rows') x(v)
-         where x.v ->> 'id' = '{MEMBER}' or x.v -> 'email' <> 'null'::jsonb or x.v -> 'phone' <> 'null'::jsonb)
+         where x.v ->> 'id' = '@M@' or x.v -> 'email' <> 'null'::jsonb or x.v -> 'phone' <> 'null'::jsonb)
     then ok := ok + 1; else bad := bad || ' | directory: wrong shape, shows yourself, or an email or phone'; end if;
     j := public.my_requests();
     if j ?& array['received', 'sent', 'requests'] and (j -> 'requests' ->> 'limit')::int = 20 then ok := ok + 1; else bad := bad || ' | my_requests'; end if;
@@ -153,7 +534,7 @@ begin
     -- never a group: no group keys ("how": "group" is fine), no group id, no group name
     if jsonb_typeof(j) = 'array' and j::text !~ '"(group_id|groups|group|via_group)":'
        and not exists (select 1 from public.group_members gm join public.groups g on g.id = gm.group_id
-                       where gm.profile_id = '{MEMBER}' and g.business_id is not null
+                       where gm.profile_id = '@M@' and g.business_id is not null
                          and (position(g.id::text in j::text) > 0
                               or (length(g.name) > 3 and position(g.name in j::text) > 0
                                   and not exists (select 1 from public.businesses z where z.name = g.name))))
@@ -162,15 +543,15 @@ begin
     else bad := bad || ' | my_notifications'; end if;
     if jsonb_typeof(public.my_boards() -> 'mine') = 'array' then ok := ok + 1; else bad := bad || ' | my_boards'; end if;
     reset role;
-    select m.business_id into b from public.business_members m where m.profile_id = '{MEMBER}' and m.role = 'admin' order by m.business_id limit 1;
-    select g.id into gid from public.groups g join public.business_members m on m.business_id = g.business_id and m.profile_id = '{MEMBER}' order by g.id limit 1;
+    select m.business_id into b from public.business_members m where m.profile_id = '@M@' and m.role = 'admin' order by m.business_id limit 1;
+    select g.id into gid from public.groups g join public.business_members m on m.business_id = g.business_id and m.profile_id = '@M@' order by g.id limit 1;
     set local role authenticated;
     if b is null then ok := ok + 1; else
-      j := public.business_contacts_import(b, '[{{"name":"Smoke Test","email":"smoke.test@example.test"}}]'::jsonb, 'smoke.csv', true);
+      j := public.business_contacts_import(b, '[{"name":"Smoke Test","email":"smoke.test@example.test"}]'::jsonb, 'smoke.csv', true);
       if (j ->> 'dry_run')::boolean and j -> 'import_id' = 'null'::jsonb and (j -> 'counts' ->> 'rows')::int = 1 then ok := ok + 1;
       else bad := bad || ' | import dry run'; end if;
       if jsonb_typeof(public.business_imports_list(b)) = 'array' then ok := ok + 1; else bad := bad || ' | business_imports_list'; end if;
-      j := public.business_contacts_table(b, null, '{{"stopped":true}}', 'name', 'asc', 5, 0);
+      j := public.business_contacts_table(b, null, '{"stopped":true}', 'name', 'asc', 5, 0);
       if (j -> 'counts' ->> 'stopped') is not null then ok := ok + 1; else bad := bad || ' | business contacts: no stopped count'; end if;
     end if;
     if gid is null then ok := ok + 1; else
@@ -188,13 +569,22 @@ begin
   -- the database's own link checks
   -- run as the database owner: members and strangers can't call link_health() (security baseline, 6 Dec)
   reset role;
+  perform set_config('request.jwt.claims', '{}', true);
   declare lh jsonb; begin lh := public.link_health();
     if (lh->>'ok')::boolean then ok := ok + (lh->>'checks')::int; else bad := bad || ' | ' || (lh->'problems')::text; end if;
-  exception when others then bad := bad || ' | link_health: ' || sqlerrm; end;
-  raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none');
-end $$;""")
+  exception when others then bad := bad || ' | link_health: ' || sqlerrm; end;""".replace('|| sqlerrm', '|| ' + ERR))
+for p in problems_at_build:
+    print('smoke.py: ' + p, file=sys.stderr)
+    add(f"  bad := bad || ' | ' || {q(p)};")
+add("  raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none')",
+    "    || case when known = '' then '' else ' known=' || substr(known, 3) end;",
+    "end $smoke$;")
+out = '\n'.join(L).replace('@M@', MEMBER)
+refuse('\n'.join(L[1:-1]), 'the smoke test')   # no RETURN, COMMIT or ROLLBACK that could end it before its raise
+print(out)
 
 # Compact grant check: prints one query listing anything the app writes that members aren't allowed to
 if '--grants' in sys.argv:
-    vals = ',\n'.join(f"('{t}','{k}','{op}')" for (t, op), keys in sorted(writes.items()) for k in sorted(keys))
+    vals = ',\n'.join(f"('{t}','{k}','{op}')" for (t, kind), keys in sorted(writes.items()) if kind != 'delete'
+                      for op in ops(t, kind) for k in sorted(keys))
     print(f"select t, c, op from (values\n{vals}\n) v(t, c, op) where not has_column_privilege('authenticated', 'public.' || t, c, op);")
