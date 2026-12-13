@@ -2223,7 +2223,7 @@ async function businessNetworkView(handle) {
     h('p', { class: 'typed', i18n: key }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessNetworkView(handle) })));
   const { data: rows, error: bErr } = await sb.from('businesses').select('id,name,handle,logo_path').ilike('handle', handle).limit(1);
   if (bErr) { console.error(bErr); return failed(null, 'net.biz_failed'); }
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + '/network', () => businessNetworkView(handle));
   const [{ data, error }, { data: cities, error: cErr }] = await Promise.all([sb.rpc('business_network', { b: b.id }), sb.rpc('business_follower_cities', { b: b.id })]);
   if (error && error.code === '42501') return page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned' }, h('p', { i18n: 'net.admins_only' })));
   if (error) { console.error(error); return failed(b, 'net.biz_failed'); }
@@ -3249,7 +3249,7 @@ async function eventsByView(handle) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await sb.from('businesses').select('id,name,handle').ilike('handle', handle).limit(1);
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/events/by/' + encodeURIComponent(hd), () => eventsByView(handle));
   const from = new Date(Date.now() - 12 * 3600e3).toISOString();
   const [{ data: evs, error: e2 }, { data: mine }] = await Promise.all([
     sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,series_id,cancelled').eq('business_id', b.id).order('starts_at'),
@@ -3926,11 +3926,30 @@ function businessCardView(b) {
     shareTools(url, b.name, canvas, b.handle + '-qr.png', 'biz.print_poster', null, null, 'business'));
 }
 
+// A business keeps every handle it has held (ticket 19), so a link or printed QR with an old one still opens it: when
+// no business has the handle now, public_business finds the one that held it and the page moves to its current handle.
+// Returns true if it moved; false if no business ever held it; an error if that couldn't be checked.
+async function toCurrentHandle(handle, rest) {
+  if (isUuid(handle)) return false;
+  const { data, error } = await readTwice(() => sb.rpc('public_business', { p_handle: handle }));
+  if (error) return error;
+  if (!data || !data.handle || data.handle.toLowerCase() === String(handle).toLowerCase()) return false;
+  location.replace(rest(data.handle)); return true;
+}
+// The "not found" page, unless the handle is an old one (then it moves on), or that couldn't be checked (Try again).
+async function bizMissing(handle, rest, retry) {
+  const moved = await toCurrentHandle(handle, rest);
+  if (moved === true) return;
+  if (moved) { console.error(moved); return page(h('section', { class: 'card pinned', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizpage.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry }))); }
+  page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+}
+
 async function businessView(handle, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const { data: rows, error } = await (isUuid(handle) ? sb.from('businesses').select('*').eq('id', handle) : sb.from('businesses').select('*').ilike('handle', handle)).limit(1);
   if (error) return fail(error);
-  const b = rows && rows[0]; if (!b) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'biz.not_found' })));
+  const b = rows && rows[0]; if (!b) return bizMissing(handle, hd => '#/b/' + encodeURIComponent(hd) + (mode ? '/' + mode : ''), () => businessView(handle, mode));
   if (mode === 'card') return businessCardView(b);
   const [{ data: team, error: teamErr }, { data: follow }, { data: parent }, { data: offices }, { data: evs, error: evsErr }, { data: followers }] = await Promise.all([
     readTwice(() => sb.from('business_members').select('*').eq('business_id', b.id)),
