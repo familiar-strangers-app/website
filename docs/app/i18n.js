@@ -29,7 +29,7 @@ export function pickLocale(saved) {
 }
 
 async function loadFile(code) {
-  const res = await fetch(new URL(`./i18n/${code}.json?v=20261213124445`, import.meta.url));
+  const res = await fetch(new URL(`./i18n/${code}.json?v=20261213143655`, import.meta.url));
   if (!res.ok) throw new Error('missing ' + code);
   return res.json();
 }
