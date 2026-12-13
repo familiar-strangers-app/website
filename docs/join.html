@@ -283,7 +283,7 @@
       if (linkedin.length > 300) { form.linkedin.focus(); showError('That link is too long. Please keep it to 300 characters, https:// included.'); return; }
 
 
-      if (!form.consent.checked) { form.consent.focus(); showError('Please tick the box so we can keep your details.'); return; }
+      if (!form.consent.checked) { form.consent.focus(); showError('Please tick the first box to agree to the terms.'); return; }
 
       var topics = Array.prototype.map.call(form.querySelectorAll('input[name="topics"]:checked'), function (el) { return el.value; });
 

@@ -206,7 +206,7 @@ with sync_playwright() as p:
     tile(pg, 'team').locator('a[href="#/b/northside/team"]').click(); pg.wait_for_timeout(1200)
     main = pg.locator('main').inner_text()
     check('Team opens the team screen', hsh(pg) == '#/b/northside/team' and 'Sam Rivera' in main and pg.locator('main button', has_text='Make admin').count() == 1, main[:300])
-    check('invite to the team and add an office are here', pg.locator('main .headrow button', has_text='Invite to the team').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
+    check('invite to the team and add an office are here', pg.locator('main .headrow button', has_text='Add to the team').count() == 1 and pg.locator('main .headrow button', has_text='Add an office').count() == 1)
     check('back goes to the dashboard', pg.locator('main a.backlink[href="#/b/northside/manage"]').count() == 1)
     # Remove asks first, naming the person; Cancel keeps them
     pg.locator('main li.person', has_text='Sam Rivera').locator('button', has_text='Remove').click(); pg.wait_for_timeout(300)
@@ -224,7 +224,7 @@ with sync_playwright() as p:
     dl.locator('button.danger').click(); pg.wait_for_timeout(800)
     check('then removes them', len(dels()) == 2 and not [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'business_members' and w['op'] == 'delete'] and pg.locator('dialog.appdialog[open]').count() == 0, dels())
     # An invite can't be sent twice (ticket 12: the team is joined by invite, teaminvite_check.py)
-    pg.locator('main .headrow button', has_text='Invite to the team').click(); pg.wait_for_timeout(200)
+    pg.locator('main .headrow button', has_text='Add to the team').click(); pg.wait_for_timeout(200)
     pg.locator('main .newpanel').first.locator('input').first.fill('sam')
     pg.locator('main .newpanel').first.locator('button.btn').dblclick(); pg.wait_for_timeout(800)
     adds = rpcs(pg, 'team_invite')

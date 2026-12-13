@@ -91,7 +91,7 @@ with sync_playwright() as p:
     ctx.close()
     ctx, pg, sent, errs = run('', 'nobox1@example.com', box1=False, box2=True)
     check('box 1 unticked: nothing sent, asked to tick it', not sent and pg.locator('#error').is_visible()
-          and pg.locator('#error').inner_text() == 'Please tick the box so we can keep your details.'
+          and pg.locator('#error').inner_text() == 'Please tick the first box to agree to the terms.'
           and pg.evaluate("document.activeElement && document.activeElement.name") == 'consent', (sent, pg.locator('#error').inner_text()))
     ctx.close()
 

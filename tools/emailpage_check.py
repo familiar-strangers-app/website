@@ -1,3 +1,4 @@
+import re
 # The pages links in our emails open, signed out (/app/email.html): stop, choices, confirm, and a dead link.
 #  - stop: says what stopped, in plain words; "Get their invites again" asks for a confirm email, never turns it on
 #  - choices: that sender's switches and "All emails" only; off saves at once; on sends a confirm email and the
@@ -86,16 +87,16 @@ with sync_playwright() as p:
     check('choices: off saves at once', rpcs(pg, 'email_choice_set')[-1] == {'p_token': TOK, 'p_what': 'invites', 'p_on': False}
           and not pg.locator('label.switchrow', has_text='Event invites').locator('input').is_checked())
     pg.evaluate("window.__MOCK.rpc.email_choice_set = {ok: true, status: 'sent'}")
-    pg.locator('label.switchrow', has_text='Announcements').click(); pg.wait_for_timeout(500)
+    pg.locator('label.switchrow', has_text=re.compile(r'^\s*Announcements')).click(); pg.wait_for_timeout(500)
     check('choices: on sends a confirm email and stays off until then', rpcs(pg, 'email_choice_set')[-1] == {'p_token': TOK, 'p_what': 'news', 'p_on': True}
-          and not pg.locator('label.switchrow', has_text='Announcements').locator('input').is_checked()
+          and not pg.locator('label.switchrow', has_text=re.compile(r'^\s*Announcements')).locator('input').is_checked()
           and 'We’ve sent you an email' in pg.locator('main').inner_text())
     check('choices: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
     # a person (not a business) has invites only
     ctx, pg, pe = open_page('?t=' + TOK, {'email_choices': dict(choices, sender_kind='person', follows=False, sender='Ana Ruiz', news=None)})
-    check('choices: a person has no news switch', pg.locator('label.switchrow', has_text='Announcements').count() == 0 and 'From Ana Ruiz' in pg.locator('main').text_content())
+    check('choices: a person has no news switch', pg.locator('label.switchrow', has_text=re.compile(r'^\s*Announcements')).count() == 0 and 'From Ana Ruiz' in pg.locator('main').text_content())
     errs.extend(pe); ctx.close()
 
     # 3. the confirm email's link

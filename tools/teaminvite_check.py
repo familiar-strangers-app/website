@@ -4,7 +4,7 @@
 #    Withdraw invite; someone who can't be invited, or is already invited, gets a plain line and nothing changes
 #  - Remove goes through team_remove, never a direct delete
 #  - Updates: invites still waiting are listed at the top (from my_team_invites, so one is reachable even when its note
-#    is older than the notes Updates loads), reading "<business> invited you to join its team as <role>", with Accept
+#    is older than the notes Updates loads), reading "<business> asked you to join its team as <role>", with Accept
 #    and Decline; Accept puts you on the team; Decline leaves everything as it was; the notes below are text only
 #  - review: the daily cap has its own plain line; a failed read of the waiting invites (Team screen) or of my invites
 #    (Updates) says so with Try again, which works; "Leave the team" on the dashboard asks first, goes through
@@ -57,32 +57,32 @@ with sync_playwright() as p:
     # 1. The admin invites: no direct insert, not on the team, waiting with Withdraw
     ctx, pg = open_page(b, mock(), '#/b/northside/team')
     main = pg.locator('main')
-    btn = main.locator('button', has_text='Invite to the team')
-    check('the Team screen has "Invite to the team"', btn.count() == 1, main.inner_text()[:300])
+    btn = main.locator('button', has_text='Add to the team')
+    check('the Team screen has "Add to the team"', btn.count() == 1, main.inner_text()[:300])
     btn.click(); pg.wait_for_timeout(300)
     form = main.locator('form.teaminvite')
-    check('the form asks who and their role', form.is_visible() and 'who to invite' in form.inner_text().lower() and 'their role' in form.inner_text().lower(), form.inner_text() if form.count() else '')
+    check('the form asks who and their role', form.is_visible() and 'who to add' in form.inner_text().lower() and 'their role' in form.inner_text().lower(), form.inner_text() if form.count() else '')
     form.locator('input').nth(0).fill('@lee'); form.locator('input').nth(1).fill('Booker')
     form.locator('button.btn').dblclick(); pg.wait_for_timeout(1500)
     sent = rpcs(pg, 'team_invite')
     check('it sends one invite with the proposed role', len(sent) == 1 and sent[0] == {'p_business': BIZ, 'p_profile': LEE['id'], 'p_title': 'Booker'}, sent)
     check('never a direct insert on the team table', not writes(pg, 'business_members', 'insert'), writes(pg, 'business_members', 'insert'))
     check('Lee is not on the team until he answers', not any(m['profile_id'] == LEE['id'] for m in state(pg, 'tables.business_members')))
-    check('it says the invite went', "Invite sent to Lee Park" in flashed(pg), flashed(pg))
+    check('it says the invite went', "Request sent to Lee Park" in flashed(pg), flashed(pg))
     wl = main.locator('.teamwaiting li')
     check('the invite shows as waiting, with Withdraw invite', wl.count() == 1 and 'Waiting for Lee Park to answer' in wl.inner_text() and 'Booker' in wl.inner_text()
-          and wl.locator('button', has_text='Withdraw invite').count() == 1, wl.all_inner_texts())
+          and wl.locator('button', has_text='Withdraw request').count() == 1, wl.all_inner_texts())
     check('no sideways scroll', nowide(pg))
     # someone who took themselves out: a plain line, nothing waiting
-    main.locator('button', has_text='Invite to the team').click(); pg.wait_for_timeout(300)
+    main.locator('button', has_text='Add to the team').click(); pg.wait_for_timeout(300)
     form = main.locator('form.teaminvite')
     form.locator('input').nth(0).fill('@otto'); form.locator('button.btn').click(); pg.wait_for_timeout(1200)
-    check("someone who can't be invited: a plain line", "can't invite Otto Vance" in flashed(pg) and main.locator('.teamwaiting li').count() == 1, flashed(pg))
+    check("someone who can't be invited: a plain line", "can't add Otto Vance" in flashed(pg) and main.locator('.teamwaiting li').count() == 1, flashed(pg))
     # Lee again: already waiting
     form.locator('input').nth(0).fill('@lee'); form.locator('button.btn').click(); pg.wait_for_timeout(1200)
     check('inviting again: "already waiting"', 'already waiting' in flashed(pg) and len(state(pg, 'teamInvites')) == 1, flashed(pg))
     # Withdraw
-    main.locator('.teamwaiting button', has_text='Withdraw invite').click(); pg.wait_for_timeout(1200)
+    main.locator('.teamwaiting button', has_text='Withdraw request').click(); pg.wait_for_timeout(1200)
     check('Withdraw invite: kept as withdrawn, no longer waiting', state(pg, 'teamInvites')[0]['answer'] == 'withdrawn' and main.locator('.teamwaiting li').count() == 0,
           state(pg, 'teamInvites'))
     # Remove goes through team_remove
@@ -96,10 +96,10 @@ with sync_playwright() as p:
     m = mock(); m['teamDailyLimit'] = True
     ctx, pg = open_page(b, m, '#/b/northside/team')
     main = pg.locator('main')
-    main.locator('button', has_text='Invite to the team').click(); pg.wait_for_timeout(300)
+    main.locator('button', has_text='Add to the team').click(); pg.wait_for_timeout(300)
     form = main.locator('form.teaminvite')
     form.locator('input').nth(0).fill('@lee'); form.locator('button.btn').click(); pg.wait_for_timeout(1200)
-    check('the daily cap: its own plain line', "That's 20 team invites today" in flashed(pg) and not state(pg, 'teamInvites'), flashed(pg))
+    check('the daily cap: its own plain line', "That's 20 team requests today" in flashed(pg) and not state(pg, 'teamInvites'), flashed(pg))
     ctx.close()
 
     # 1c. The waiting invites can't be read: an error with Try again, never an empty list
@@ -108,7 +108,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(1800)
     main = pg.locator('main')
     fl = main.locator('.teamwaitingfailed')
-    check("the Team screen says it couldn't load the waiting invites, with Try again", fl.count() == 1 and "Couldn't load the invites still waiting" in fl.inner_text()
+    check("the Team screen says it couldn't load the waiting invites, with Try again", fl.count() == 1 and "Couldn't load the requests still waiting" in fl.inner_text()
           and fl.get_attribute('role') == 'alert' and fl.locator('button', has_text='Try again').count() == 1, main.inner_text()[:400])
     pg.evaluate('window.__rpcFailIf = null'); fl.locator('button', has_text='Try again').click(); pg.wait_for_timeout(1000)
     check('Try again shows them', main.locator('.teamwaitingfailed').count() == 0 and 'Waiting for Lee Park to answer' in main.locator('.teamwaiting').inner_text(),
@@ -124,10 +124,10 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(role=None, invites=inv, notes=[note(1, 'ti-1', 'Booker'), note(2, 'ti-2', None, True)]), '#/notes')
     top = pg.locator('main .teaminvitelist li')
     notes = pg.locator('main .notelist:not(.teaminvitelist) li')
-    check('the waiting invite is listed at the top, under "Team invites"', top.count() == 1 and 'team invites' in pg.locator('main .teaminvites h2').inner_text().lower()
-          and 'Northside Records invited you to join its team as Booker' in top.nth(0).inner_text(), pg.locator('main').inner_text()[:400])
-    check('the notes read plainly, with and without a role', 'invited you to join its team as Booker' in notes.nth(0).inner_text()
-          and 'Northside Records invited you to join its team' in notes.nth(1).inner_text(), notes.all_inner_texts())
+    check('the waiting invite is listed at the top, under "Team invites"', top.count() == 1 and 'team requests' in pg.locator('main .teaminvites h2').inner_text().lower()
+          and 'Northside Records asked you to join its team as Booker' in top.nth(0).inner_text(), pg.locator('main').inner_text()[:400])
+    check('the notes read plainly, with and without a role', 'asked you to join its team as Booker' in notes.nth(0).inner_text()
+          and 'Northside Records asked you to join its team' in notes.nth(1).inner_text(), notes.all_inner_texts())
     check('Accept and Decline only on the waiting invite; the notes have no buttons', top.locator('button', has_text='Accept').count() == 1
           and top.locator('button', has_text='Decline').count() == 1 and notes.locator('button').count() == 0, pg.locator('main').inner_text()[:400])
     check('not on the team before answering', not any(m['profile_id'] == 'u1' for m in state(pg, 'tables.business_members')))
@@ -152,9 +152,9 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(role=None, invites=[dict(inv[0])], notes=[note(1, 'ti-1', 'Booker')]), '#/notes', init="window.__rpcFailIf = n => n === 'my_team_invites';")
     pg.wait_for_timeout(1800)
     fl = pg.locator('main .teaminvitesfailed')
-    check("Updates says it couldn't load the team invites, with Try again", fl.count() == 1 and "Couldn't load your team invites" in fl.inner_text()
+    check("Updates says it couldn't load the team invites, with Try again", fl.count() == 1 and "Couldn't load your team requests" in fl.inner_text()
           and fl.get_attribute('role') == 'alert' and fl.locator('button', has_text='Try again').count() == 1, pg.locator('main').inner_text()[:300])
-    check('the notes still show', 'invited you to join its team as Booker' in pg.locator('main .notelist').first.inner_text())
+    check('the notes still show', 'asked you to join its team as Booker' in pg.locator('main .notelist').first.inner_text())
     pg.evaluate('window.__rpcFailIf = null'); fl.locator('button', has_text='Try again').click(); pg.wait_for_timeout(1000)
     check('Try again shows the invite with Accept', pg.locator('main .teaminvitesfailed').count() == 0
           and pg.locator('main .teaminvitelist button', has_text='Accept').count() == 1, pg.locator('main').inner_text()[:300])
