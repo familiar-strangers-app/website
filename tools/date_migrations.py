@@ -90,6 +90,8 @@ LATER = {
     'join_two_boxes': '20261213071358',
     'who_can_find_you': '20261213110403',
     'first_link_kept': '20261213110425',
+    'first_days_write_grants': '20261213213802',
+    'details_with_connections': '20261213213819',
 }
 
 MIG = 'supabase/migrations'

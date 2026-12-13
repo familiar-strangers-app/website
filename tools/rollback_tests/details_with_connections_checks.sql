@@ -1,4 +1,4 @@
--- Checks for 20261215000053_details_with_connections.sql (ticket 53, review report B 3): details beyond the name stay
+-- Checks for 20261213213819_details_with_connections.sql (ticket 53, review report B 3): details beyond the name stay
 -- with connections. People, all made by pg_temp.test_member:
 --   Val: the member asking. She runs a business (Zz53 Valco) and two boards.
 --   Hid: on "Only people who know my handle or email", not connected to Val. Runs a business, Hidbiz53.
