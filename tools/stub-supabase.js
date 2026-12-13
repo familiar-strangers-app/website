@@ -124,6 +124,13 @@ function bizListed(g, c) {
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
+  // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
+  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins)
+  member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)); },
+  find_member(a) {
+    const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
+    return (S.tables.profiles || []).filter(p => p.id !== uid && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
+  },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
   work_email_add(a) {
