@@ -1,26 +1,26 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261213231709';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261213231709';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261213231709';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261213231709';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261214085517';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261214085517';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261214085517';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261214085517';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261213231709';
-import { placePicker } from './places.js?v=20261213231709';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261213231709';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261213231709';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261213231709';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261213231709';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261213231709';
-import { businessWireSection } from './wire_biz.js?v=20261213231709';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261213231709';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261213231709';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261213231709';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213231709';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261213231709';
-import { addPeopleButton } from './bizimport.js?v=20261213231709';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261214085517';
+import { placePicker } from './places.js?v=20261214085517';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261214085517';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261214085517';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261214085517';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261214085517';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261214085517';
+import { businessWireSection } from './wire_biz.js?v=20261214085517';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261214085517';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261214085517';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261214085517';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261214085517';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261214085517';
+import { addPeopleButton } from './bizimport.js?v=20261214085517';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261213231709';
+const STAMP = '20261214085517';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -1418,7 +1418,7 @@ async function hostInvitesBlock(id, ev, biz) {
     rows.replaceChildren(...(shown.length ? shown.map(p => h('li', { class: 'inviteperson' + (p.guest ? ' guest' : '') },
       avatar(p.guest ? { name: p.name } : { avatar_path: p.avatar_path, first_name: p.name }),
       h('div', { class: 'who' }, p.guest ? h('span', {}, h('span', { text: p.name }), ' ', h('span', { class: 'pill small', i18n: 'ct.kind_not_on_app' }))
-          : h('a', { href: '#/m/' + p.handle, text: p.name }),
+          : h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.profile_id), text: p.name }),
         p.bounced ? h('div', { class: 'error', i18n: 'invites.bounced_check' })
           : h('div', { class: 'steps' }, step(p.emailed_at, 'invites.s_emailed'), step(p.open_count, 'invites.s_opened'), step(p.clicked_at, 'invites.s_clicked'),
               p.guest ? null : step(p.app_opened_at, 'invites.s_app'))),
@@ -2313,7 +2313,7 @@ async function introducePanel(preA, done) {
 }
 
 function introLine(i, P, meId) {
-  const link = id => id === meId ? h('strong', { text: t('net.you') }) : P[id] ? h('a', { href: '#/m/' + P[id].handle, text: fullName(P[id]) }) : h('span', { text: '—' });
+  const link = id => id === meId ? h('strong', { text: t('net.you') }) : P[id] ? h('a', { href: memberHref(P[id]), text: fullName(P[id]) }) : h('span', { text: '—' });
   const text = [link(i.by), ' ', t('net.introduced_verb'), ' ', link(i.a), ' ', t('net.and'), ' ', link(i.b)];
   return h('li', { class: 'tl-item' + (i.by === meId ? ' mine' : '') }, h('span', { class: 'tl-dot', 'aria-hidden': 'true' }),
     h('div', { class: 'tl-body' }, h('span', { class: 'when', text: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(i.on + 'T12:00')) }), ' ', ...text, i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null));
@@ -2334,7 +2334,7 @@ async function businessNetworkView(handle) {
   if (cErr) console.error(cErr);
   const d = data || {}; const P = Object.fromEntries((d.people || []).map(p => [p.id, p]));
   const nodes = [{ id: 'biz', label: b.name, kind: 'business', href: '#/b/' + b.handle, fixed: true }], links = [];
-  for (const p of d.people || []) { nodes.push({ id: p.id, label: fullName(p), kind: p.team ? 'team' : 'person', href: '#/m/' + p.handle, avatar_path: p.avatar_path }); if (p.team) links.push({ source: 'biz', target: p.id, kind: 'team', len: 90 }); }
+  for (const p of d.people || []) { nodes.push({ id: p.id, label: fullName(p), kind: p.team ? 'team' : 'person', href: memberHref(p), avatar_path: p.avatar_path }); if (p.team) links.push({ source: 'biz', target: p.id, kind: 'team', len: 90 }); }
   for (const e of d.events || []) { nodes.push({ id: 'e:' + e.id, label: e.title, kind: 'event', href: '#/event/' + e.id }); links.push({ source: 'biz', target: 'e:' + e.id, kind: 'event', len: 120 }); }
   for (const c of d.came || []) links.push({ source: 'e:' + c.event, target: c.person, kind: 'came', len: 60 });
   for (const f of d.faced || []) links.push({ source: f.member, target: f.contact, kind: 'face', len: 80 });
@@ -2990,14 +2990,14 @@ async function contactsView(kindArg) {
   const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = reqs.received.filter(p => p && p.handle).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
-    h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
+  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
       const { error } = await sb.rpc('connection_accept', { p_connection: p.connection_id });
       if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
-    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
+    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.rpc('connect_request', { p_member: i.other.id, p_message: null, p_source: 'app' });
@@ -3167,7 +3167,7 @@ function directoryView(waiting, requests0) {
   };
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r),
     h('span', { class: 'ct-who' },
-      h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '@' + r.handle })),
+      h('a', { href: memberHref(r) }, h('strong', { text: r.name || '@' + r.handle })),
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   table = dataTable({
     id: 'directory', user: me.id,
@@ -4483,7 +4483,7 @@ async function businessContactsView(b, role) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'member' ? r : { name: r.name }),
     h('span', { class: 'ct-who' },
-      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
+      r.kind === 'member' && (r.handle || r.id) ? h('a', { href: memberHref(r) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
       noLongerPill(r),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
       r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
@@ -5291,9 +5291,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261213231709'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261214085517'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261213231709'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261214085517'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
