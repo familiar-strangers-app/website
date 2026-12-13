@@ -7,7 +7,7 @@
 #    connect_request(member, message, 'directory'); Save sends contact_save with source 'directory'
 #  - Requests waiting for you show the sender's message (my_requests)
 #  - The daily limit: how many are left once it's 5 or fewer; the 21st request gets a plain explanation, there and on
-#    every other Connect button (they insert into connections directly), never the generic error
+#    every other Connect button (connect_request too since ticket 43), never the generic error
 #  - The profile switch says it lists you in the directory
 # FS_TEST_PORT=<port> python3 tools/directory_check.py [width]
 from chrome import CHROME, BASE
@@ -91,8 +91,8 @@ with sync_playwright() as p:
     check('Rae\'s request shows, with her message', req.count() == 1 and 'Rae Holt' in req.inner_text() and NOTE in req.inner_text(), req.all_inner_texts())
     check('the views bar is unchanged', [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()][0] == 'People')
     req.locator('button', has_text='Accept').click(); pg.wait_for_timeout(700)
-    w = [x for x in pg.evaluate('window.__writes || []') if x['table'] == 'connections' and x['op'] == 'update']
-    check('Accept updates that request', len(w) == 1 and w[0]['r'].get('status') == 'accepted', w)
+    w = [x for x in pg.evaluate('window.__writes || []') if x['table'] == 'connections']
+    check('Accept goes through connection_accept for that request (ticket 43), no direct write', rpcs(pg, 'connection_accept') == [{'p_connection': 'c3'}] and not w, [rpcs(pg, 'connection_accept'), w])
     check('fits the screen (My contacts)', nowide(pg))
     ctx.close()
 
@@ -288,11 +288,12 @@ with sync_playwright() as p:
     check('both asked: Wants to connect, with Accept', row(pg, RAE).locator('[data-act="accept"]').count() == 1 and 'Wants to connect' in row(pg, RAE).inner_text(), row(pg, RAE).inner_text())
     ctx.close()
 
-    # 7. The profile switch says it lists you in the directory
+    # 7. Being in the directory is chosen in Settings, under Who can find you (ticket 32), not by a switch on the profile
     ctx, pg = open_page(b, mock(), '#/profile')
-    sw = pg.locator('.switchrow', has_text='List me in the directory')
-    check('the switch is called List me in the directory', sw.count() == 1, pg.locator('.switchrow').all_inner_texts())
-    check('its hint says where and what shows', sw.count() == 1 and 'Everyone findable' in sw.inner_text() and 'email is never shown' in sw.inner_text(), sw.all_inner_texts())
+    check('the old directory switch is gone from the profile', pg.locator('.switchrow', has_text='List me in the directory').count() == 0, pg.locator('.switchrow').all_inner_texts())
+    ctx.close()
+    ctx, pg = open_page(b, mock(), '#/settings', '.findctl')
+    check('Settings offers Anyone on the app under Who can find you', pg.locator('.findctl label', has_text='Anyone on the app').count() == 1)
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

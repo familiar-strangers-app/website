@@ -107,7 +107,7 @@ for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", src)
     if src[i] == '[': i = skip_ws(src, i + 1)
     if src[i] == '{': keys.update(obj_keys(src, i)[0])
 # saves the parser can't see because the row is built first (or spread in): keep these in step with app.js
-PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept'
+PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
@@ -143,7 +143,7 @@ for f in files:
         calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
 # functions the database offers members before every screen calls them (batch 2 and batch 3)
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
-           'directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+           'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
            'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'):
     calls.add((fn, None, False))
 
@@ -225,7 +225,7 @@ def cant(name, actor, sql, known=False):
 add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
-    "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; sid uuid; nemail text;",
+    "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; sid uuid; nemail text;",
     "  bb uuid; bd uuid; bm uuid; ev_b uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
@@ -288,7 +288,7 @@ add("do $smoke$",
     "  select business_id into bd from public.business_members where profile_id = d;",
     "  select handle into bbh from public.businesses where id = bb;",
     "  cl_b := json_build_object('sub', b, 'role', 'authenticated')::text; cl_c := json_build_object('sub', c, 'role', 'authenticated')::text;",
-    "  cl_d := json_build_object('sub', d, 'role', 'authenticated')::text;",
+    "  cl_d := json_build_object('sub', d, 'role', 'authenticated')::text; cl_u := json_build_object('sub', u, 'role', 'authenticated')::text;",
     "  select a.user_id into adm from private.admins a join public.profiles p on p.id = a.user_id",
     "    join private.admin_kind_can k on k.kind = a.kind and k.can in ('signups', '*') order by a.user_id limit 1;",
     "  cl_adm := json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp',",
@@ -355,10 +355,26 @@ w_delete('conversation_links', 'cl_m', 'conversation_id = cv')
 w_delete('conversations', 'cl_m', 'id = cv')
 w_delete('my_log_events', 'cl_m', 'id = le')
 w_delete('offline_contacts', 'cl_m', 'id = oc')
-w_insert('connections', 'cl_m', into='cn', vals={'requester': 'm', 'addressee': 'c', 'source': "'app'"})
-w_update('connections', 'cl_c', 'id = cn', {'status': "'accepted'", 'accepted_at': 'now()'})   # Cal accepts, as the app does
+# Connecting goes through functions (ticket 43): the member asks Cal, Cal accepts, and the database writes the first link
+step('connect_request', f"""{as_('cl_m')}
+cn := (public.connect_request(c, null, 'app') ->> 'connection_id')::uuid;
+if cn is not null then ok := ok + 1; else bad := bad || ' | connect_request: no request'; end if;""")
+step('connection_accept', f"""{as_('cl_c')}
+j := public.connection_accept(cn);
+{BACK}
+if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
+then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
 w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
-w_delete('connections', 'cl_m', 'id = cn')
+step('connection_remove', f"""{as_('cl_m')}
+j := public.connection_remove(cn);
+{BACK}
+if j ->> 'state' = 'removed' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
+then ok := ok + 1; else bad := bad || ' | connection_remove: not removed, or the first link went'; end if;""")
+step('connection_decline', f"""{as_('cl_m')}
+cn := (public.connect_request(d, null, 'app') ->> 'connection_id')::uuid;
+{as_('cl_d')}
+j := public.connection_decline(cn);
+if j ->> 'state' = 'declined' then ok := ok + 1; else bad := bad || ' | connection_decline: not declined'; end if;""")
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
@@ -445,12 +461,21 @@ w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
     'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'about': "'{}'", 'locale': "'en'", 'interests': "'{}'",
     'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
+    'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
 w_insert('profile_private', 'cl_n', vals={'id': 'nn', 'business_groups': 'true'})
 add("  -- (c) an ordinary member (Cal)")
-cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;", known=True)
+cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;")
+cant('read the unlisted by asking for them', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) or handle like 'zzsmoke_una_%' or handle like 'zzsmoke_vic_%';")
+cant('filter for the unlisted', 'cl_c', "select count(*) into n from public.profiles where find_level <> 'anyone' and id <> c and not private.are_connected(c, id);")
 cant('write a first link (backdated, tied to an event)', 'cl_c',
-     "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;", known=True)
+     "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;")
+cant('change or delete a first link', 'cl_c',
+     "update public.first_links set created_at = '2015-01-01' where c in (member_a, member_b);\nget diagnostics n = row_count;\n"
+     "if n = 0 then delete from public.first_links where c in (member_a, member_b); get diagnostics n = row_count; end if;")
+cant('accept with a time of your choosing', 'cl_u',
+     "update public.connections set accepted_at = '2015-01-01' where requester = b and addressee = u;\n"
+     "select count(*) into n from public.connections where requester = b and addressee = u and accepted_at < now() - interval '1 day';")
 cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
 cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
 cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")

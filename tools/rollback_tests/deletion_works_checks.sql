@@ -18,7 +18,7 @@
   -- ---------- set up ----------
   ann := pg_temp.test_member('zz28.ann', 'Annzq', 'Zzdel', 'Zqcity', p_business => 'Zz28 Ann Business', p_work_email => true);
   bo := pg_temp.test_member('zz28.bo', 'Bo');
-  hid := pg_temp.test_member('zz28.hid', 'Hid');
+  hid := pg_temp.test_member('zz28.hid', 'Hid', p_searchable => true);   -- listed, so Bo reads his row once he's back (ticket 32)
   eve := pg_temp.test_member('zz28.eve', 'Eve');
   biz := (select id from public.businesses where created_by = ann);
   cl_ann := json_build_object('sub', ann, 'role', 'authenticated')::text;

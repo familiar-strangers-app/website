@@ -124,6 +124,13 @@ function bizListed(g, c) {
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
+  // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
+  // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins)
+  member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)); },
+  find_member(a) {
+    const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
+    return (S.tables.profiles || []).filter(p => p.id !== uid && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
+  },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
   work_email_add(a) {
@@ -549,6 +556,23 @@ const derived = {
       source: a.p_source === 'directory' && p.searchable ? 'directory' : 'app', message: msg, created_at: new Date().toISOString() };
     cs.push(row);
     return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
+  },
+  // Ticket 43 (20261213110425_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
+  connection_accept(a) {
+    const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
+    if (!c || (c.status === 'pending' && c.addressee !== uid)) return { __error: { code: 'P0002', message: 'no such request' } };
+    if (c.status === 'pending') { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); }
+    return { state: 'connected', connection_id: c.id };
+  },
+  connection_decline(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
+    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && x.addressee === uid && x.status === 'pending'));
+    return { state: T.connections.length < n ? 'declined' : 'none' };
+  },
+  connection_remove(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
+    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && (x.requester === uid || x.addressee === uid)));
+    return { state: T.connections.length < n ? 'removed' : 'none' };
   },
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));

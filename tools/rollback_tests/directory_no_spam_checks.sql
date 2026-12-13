@@ -305,7 +305,8 @@
   if (j -> 'requests' ->> 'left')::int = 0 and j -> 'requests' ->> 'resets_at' is not null
      and (j -> 'requests' ->> 'resets_at')::timestamptz > now() and (j -> 'requests' ->> 'resets_at')::timestamptz < now() + interval '24 hours'
   then ok := ok + 1; else problems := problems || ('quota at the limit ' || (j -> 'requests')::text); end if;
-  begin insert into public.connections (requester, addressee, status, source) values (r, f, 'pending', 'app');
+  -- the columns today's Connect button sends (ticket 43 narrowed members' insert to them)
+  begin insert into public.connections (requester, addressee, source) values (r, f, 'app');
     problems := problems || 'today''s Connect button got past the limit'::text;
   exception when sqlstate 'FS429' then ok := ok + 1; when insufficient_privilege then problems := problems || 'premise: members can''t insert connections directly'::text; end;
   reset role;

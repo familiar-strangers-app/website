@@ -23,7 +23,17 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - profile_private: work email, ways to reach me (usernames only), what shows on
   your card. Only you and your accepted contacts can read it.
 - connections: who's connected. A card scan connects both ways straight away;
-  an in-app request waits unless the other person auto-accepts.
+  an in-app request waits unless the other person auto-accepts. The app asks,
+  accepts and removes through `connect_request`, `connection_accept(p_connection)`
+  and `connection_remove(p_connection)` (`connection_decline` has no button yet).
+  Members' direct insert and update are narrowed to what the old app sends, on the
+  database's clock (`connections_member_door`); they go in the next batch (ticket 43).
+- first_links: the first time two members linked in the app, one row per pair
+  (`member_a` < `member_b`): who asked, the source, the event, face or share it came
+  through, and when (the database's clock). Written once by a trigger on connections
+  when a pair first becomes connected; removing and reconnecting leave it as it was.
+  Nobody changes or deletes a row. Rows carried over from connections that existed on
+  14 Dec 2026 are marked `carried_over`. Members read their own pairs; nothing shows it yet.
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
@@ -54,7 +64,8 @@ docs/app/i18n.js.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights nobody RSVP'd to; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
-- profiles.searchable (default off): only members who opt in appear in other people's search, unless you're connected, have met, or have notes on them.
+- Who can find you (ticket 32): profiles.find_level is 'anyone' (directory and search), 'exact' (not listed; an exact @handle finds you if find_by_handle is on; find_by_email is stored for ticket 33's invitation) or 'nobody'. New members start on 'exact' with the handle tick on. The first-time profile form sends the choice; after that it's changed in Settings. profiles.searchable is kept equal to find_level = 'anyone' by a trigger until the old app stops writing it; search still also shows people you're connected to, have met, or have notes on.
+- Reading another member: `private.profile_view(viewer, target)` answers 'full' (your own row, anyone on 'anyone', or someone you're connected to), 'name' (any other living member) or nothing. The profiles read rule lets a row through only on 'full'. Elsewhere a name shows through `member_names(ids)` (members only, up to 200 ids: id, first and last name, picture). `find_member` keeps its exact matches to the levels.
 
 ## Former members and the API gate (ticket 27, Dec 2026)
 - Deleting an account leaves a former member: the `profiles` row stays (`deleted_at` set, personal columns emptied) so other people's history can point at it. `private.make_former_member()` does it, from a trigger on `auth.users`.

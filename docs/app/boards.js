@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261213183940';
-import { t, formatDate } from './i18n.js?v=20261213183940';
-import { avatar } from './media.js?v=20261213183940';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261213183940';
-import { track } from './activity.js?v=20261213183940';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261213183940';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261213183940';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261214085517';
+import { t, formatDate } from './i18n.js?v=20261214085517';
+import { avatar } from './media.js?v=20261214085517';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261214085517';
+import { track } from './activity.js?v=20261214085517';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261214085517';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261214085517';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -29,7 +29,7 @@ export async function rpc(fn, args) {
 // a post or reply whose author deleted their account: "a former member" (an emptied author, or none at all from before)
 const nameOf = p => !p || isFormer(p) ? t('net.former_member') : (p.name || fullName(p)) || t('boards.someone');
 const byline = (p, at) => h('div', { class: 'byline' }, avatar(p),
-  h('span', {}, p && p.handle && !isFormer(p) ? h('a', { href: '#/m/' + p.handle, text: nameOf(p) }) : h('span', { text: nameOf(p) }),
+  h('span', {}, p && (p.handle || p.id) && !isFormer(p) ? h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.id), text: nameOf(p) }) : h('span', { text: nameOf(p) }),
     p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [p.roles, p.company].filter(Boolean).join(', ') }) : null,
     at ? h('span', { class: 'hint', text: ' · ' + formatDate(at) }) : null));
 const kindChip = k => h('span', { class: 'pill', i18n: 'boards.kind_' + k });
@@ -327,7 +327,7 @@ export async function boardMembersView(boardId) {
   ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.members_of', { name: b.name }) }),
       h('ul', { class: 'plain' }, (people || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
-        h('div', {}, h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name })),
+        h('div', {}, h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.profile_id) }, h('strong', { text: p.name })),
           p.moderator ? h('span', { class: 'chip', i18n: 'boards.moderator' }) : null,
           h('div', { class: 'hint', text: [p.roles, p.company].filter(Boolean).join(' · ') })),
         b.moderator && p.profile_id !== meId ? h('button', { class: 'btn small ghost', i18n: p.moderator ? 'boards.unmake_mod' : 'boards.make_mod', onclick: async e => {
@@ -386,7 +386,7 @@ export async function boardModView(boardId) {
       r.note ? h('p', { class: 'typed', text: '“' + r.note + '”' }) : null,
       r.status !== 'waiting' ? h('div', {}, pill(r), decided(r)) : null),
     panel: (r, c) => h('div', {}, pill(r),
-      h('h2', { class: 'h2' }, r.handle ? h('a', { href: '#/m/' + r.handle, text: r.name }) : r.name),
+      h('h2', { class: 'h2' }, r.handle || r.profile_id ? h('a', { href: '#/m/' + encodeURIComponent(r.handle || r.profile_id), text: r.name }) : r.name),
       h('div', { class: 'hint', text: [r.roles, r.company, r.city].filter(Boolean).join(' · ') }),
       r.note ? h('p', { class: 'typed', text: '“' + r.note + '”' }) : null,
       tkv(t('boards.req_col_asked'), formatDate(r.created_at)),

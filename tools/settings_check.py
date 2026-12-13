@@ -108,7 +108,7 @@ with sync_playwright() as p:
     check('privacy switches moved out of Edit profile', 'Let other members find me' not in txt)
     pg.locator('form button[type=submit]').last.click(); pg.wait_for_timeout(1000)
     upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
-    check('profile save leaves privacy alone', upd and not any(k in upd[0] for k in ('searchable', 'card_photo', 'pass_on')), upd)
+    check('profile save leaves privacy alone', upd and not any(k in upd[0] for k in ('searchable', 'find_level', 'find_by_handle', 'find_by_email', 'card_photo', 'pass_on')), upd)
     c.close()
 
     # 4. settings

@@ -88,6 +88,8 @@ LATER = {
     'reminders_through_check': '20261213033336',
     'work_email_confirm': '20261213033346',
     'join_two_boxes': '20261213071358',
+    'who_can_find_you': '20261213110403',
+    'first_link_kept': '20261213110425',
 }
 
 MIG = 'supabase/migrations'
