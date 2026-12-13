@@ -557,7 +557,7 @@ const derived = {
     cs.push(row);
     return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
   },
-  // Ticket 43 (20261214000043_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
+  // Ticket 43 (20261213110425_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
   connection_accept(a) {
     const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
     if (!c || (c.status === 'pending' && c.addressee !== uid)) return { __error: { code: 'P0002', message: 'no such request' } };

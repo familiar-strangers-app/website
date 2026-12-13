@@ -1,4 +1,4 @@
--- Checks for 20261214000032_who_can_find_you.sql (ticket 32, review report B 3): who can find you, the three levels.
+-- Checks for 20261213110403_who_can_find_you.sql (ticket 32, review report B 3): who can find you, the three levels.
 -- People, all made by pg_temp.test_member before the migration (so the fill-in finds them as old rows):
 --   Ann: search on ("Anyone on the app").      Eve: search off (lands on "Only people who know my handle or email").
 --   Nob: search off, then picks "Nobody".       Con: search off, connected to Val.
