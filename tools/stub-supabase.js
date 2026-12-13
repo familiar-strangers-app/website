@@ -201,6 +201,12 @@ const derived = {
         phone: x.connected ? ((pv.channels || {}).whatsapp || (pv.channels || {}).signal || null) : null, how_met: x.connected && note ? note.how_met : null,
         added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id),
         _roles: roleTerms(p.roles, ...(T.work_emails || []).filter(w => w.profile_id === p.id).map(w => w.title)), _went: went(p.id) };
+    }).map(r => {
+      // ticket 53: someone you aren't connected to who isn't on "Anyone on the app" (find_level set to exact or nobody
+      // here) comes back with their name and picture only
+      const p = r.kind === 'on_app' && prof[r.id];
+      return p && (p.find_level === 'exact' || p.find_level === 'nobody') ? Object.assign(r, { handle: null, aka: null, roles: null, city: null,
+        business: null, business_handle: null, email: null, email_hidden: true, _roles: [] }) : r;
     }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
       business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: groupsOf(o.id), met: met(o.id),
       _roles: roleTerms(o.roles), _went: went(o.id) }))).concat(
@@ -578,7 +584,9 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const shape = (c, pid) => { const p = prof[pid]; return p && !p.deleting_at ? { connection_id: c.id, id: p.id, handle: p.handle, first_name: p.first_name || null, last_name: p.last_name || null,
       name: [p.first_name, p.last_name].filter(Boolean).join(' '), aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null,
-      business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null } : null; };
+      business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null,
+      // ticket 53: name and picture only from someone not on "Anyone on the app" (find_level set to exact or nobody here)
+      ...(p.find_level === 'exact' || p.find_level === 'nobody' ? { handle: null, aka: null, roles: null, city: null } : {}) } : null; };
     const pend = (T.connections || []).filter(c => c.status === 'pending').sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
     return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
       sent: pend.filter(c => c.requester === uid).map(c => shape(c, c.addressee)).filter(Boolean), requests: requestsNow() };

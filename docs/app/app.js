@@ -2313,7 +2313,7 @@ async function introducePanel(preA, done) {
 }
 
 function introLine(i, P, meId) {
-  const link = id => id === meId ? h('strong', { text: t('net.you') }) : P[id] ? h('a', { href: '#/m/' + P[id].handle, text: fullName(P[id]) }) : h('span', { text: '—' });
+  const link = id => id === meId ? h('strong', { text: t('net.you') }) : P[id] ? h('a', { href: memberHref(P[id]), text: fullName(P[id]) }) : h('span', { text: '—' });
   const text = [link(i.by), ' ', t('net.introduced_verb'), ' ', link(i.a), ' ', t('net.and'), ' ', link(i.b)];
   return h('li', { class: 'tl-item' + (i.by === meId ? ' mine' : '') }, h('span', { class: 'tl-dot', 'aria-hidden': 'true' }),
     h('div', { class: 'tl-body' }, h('span', { class: 'when', text: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(i.on + 'T12:00')) }), ' ', ...text, i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null));
@@ -2990,14 +2990,14 @@ async function contactsView(kindArg) {
   const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = reqs.received.filter(p => p && p.handle).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
-    h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || fullName(p) })), ' ', h('span', { class: 'hint', text: '@' + p.handle }),
+  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
       const { error } = await sb.rpc('connection_accept', { p_connection: p.connection_id });
       if (error) return fail(error); track('connect_accept'); contactsView(kindArg); } })))));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
-    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: '#/m/' + i.other.handle }, h('strong', { text: fullName(i.other) })),
+    h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const { error } = await sb.rpc('connect_request', { p_member: i.other.id, p_message: null, p_source: 'app' });
@@ -3167,7 +3167,7 @@ function directoryView(waiting, requests0) {
   };
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r),
     h('span', { class: 'ct-who' },
-      h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '@' + r.handle })),
+      h('a', { href: memberHref(r) }, h('strong', { text: r.name || '@' + r.handle })),
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   table = dataTable({
     id: 'directory', user: me.id,
@@ -4483,7 +4483,7 @@ async function businessContactsView(b, role) {
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'member' ? r : { name: r.name }),
     h('span', { class: 'ct-who' },
-      r.kind === 'member' && r.handle ? h('a', { href: '#/m/' + encodeURIComponent(r.handle) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
+      r.kind === 'member' && (r.handle || r.id) ? h('a', { href: memberHref(r) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
       noLongerPill(r),
       r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
       r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,

@@ -47,6 +47,8 @@ groups_check.py 390
 groups_check.py 1280
 boards_check.py 390
 boards_check.py 1280
+hiddendetails_check.py 390
+hiddendetails_check.py 1280
 bizinbox_check.py 390
 bizinbox_check.py 1280
 dashboard_check.py 390
