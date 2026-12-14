@@ -343,7 +343,7 @@
     then ok := ok + 1; else problems := problems || 'emails_stuck: the wrong rows, or a reason with an address or id'::text; end if;
     if (public.job_health() ->> 'stuck_emails')::int >= 10
        and exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like 'stuck emails: %')
-       and private.email_alarm_window() = interval '24 hours'
+       and private.email_alarm_window() = interval '2 hours'
     then ok := ok + 1; else problems := problems || 'job_health does not count the stuck emails'::text; end if;
   exception when others then problems := problems || ('stuck: ' || sqlerrm); end;
 
@@ -382,7 +382,7 @@
              ('public.email_sent(text,jsonb,text)'), ('public.email_failed(text,jsonb,text)'), ('public.email_reporting_on(text)'), ('public.job_health()'),
              ('private.email_mark(text,jsonb,boolean,text,text)'), ('private.email_result(text,text,boolean,text)'), ('private.email_try(text,text)'),
              ('private.emails_stuck(interval)'), ('private.job_collect()'), ('private.job_record(text,timestamptz,timestamptz,integer,boolean,text,jsonb)'),
-             ('private.job_problem_of(text,integer,boolean,jsonb)')) f(fn)
+             ('private.job_problem_of(text,integer,boolean,jsonb)'), ('private.job_answers_since(text,timestamptz)')) f(fn)
            where has_function_privilege(r.rl, f.fn, 'execute'))
        and not has_function_privilege('anon', 'public.admin_jobs()', 'execute') and has_function_privilege('authenticated', 'public.admin_jobs()', 'execute')
        and (select bool_and(has_function_privilege('service_role', f, 'execute')) from unnest(array['public.email_sent(text,jsonb,text)', 'public.email_failed(text,jsonb,text)',
@@ -442,7 +442,7 @@
     -- on a database where the jobs already run: their open calls are set aside and their latest answers moved a day
     -- back (updates, rolled back), so the answers planted below are the newest; an older answer never replaces a newer
     update private.job_calls set collected_at = now() where collected_at is null;
-    update private.job_latest set called_at = called_at - interval '1 day';
+    update private.job_latest set called_at = called_at - interval '1 day', trouble_since = null;
     select count(*), coalesce(sum(times), 0) into n0, t0 from private.job_problems where job = 'emails' and problem = 'skipped: RESEND_API_KEY not set';
     insert into private.job_calls (id, job, called_at, timeout_ms) values (-1601, 'emails', now() - interval '3 minutes', 5000), (-1602, 'emails', now() - interval '2 minutes', 5000),
       (-1603, 'reminders', now() - interval '5 minutes', 5000);
@@ -527,9 +527,11 @@
     perform set_config('request.jwt.claims', '{}', true);
   exception when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('admin_jobs: ' || sqlerrm); end;
 
-  -- 16b. a blip waits (owner, 15 Dec): job_health counts a job's latest problem once its run has come 3 times in a row,
-  --      or was first seen more than 10 minutes ago; stuck emails at once; admin_jobs shows every blip. Jobs of the
-  --      test's own (w16-a to w16-e), answered at the times given, so the real jobs' history doesn't matter.
+  -- 16b. when the alarm sounds (owner, 15 Dec): job_health counts a job with 3 or more problem answers in the last 10
+  --      minutes (any text, whatever its latest answer) or whose latest problem was first seen more than 10 minutes
+  --      ago, only for the first 2 hours of its present trouble; a stuck email for 2 hours after it became stuck;
+  --      "job answers could not be read" at once. admin_jobs shows everything. Jobs of the test's own (w16-…),
+  --      answered at the times given, so the real jobs' history doesn't matter.
   begin
     execute $f16$create or replace function pg_temp.w16_answer(p_id bigint, p_job text, p_ago interval, p_body text) returns void language plpgsql as $q$
     begin
@@ -542,45 +544,87 @@
     execute $f16$create or replace function pg_temp.w16_counted(p_job text) returns boolean language sql as $q$
       select exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like p_job || ': %')
     $q$$f16$;
-    -- one blip, then a fine answer; then the same problem once, twice (still a blip), three times (counted)
-    perform pg_temp.w16_answer(-1621, 'w16-a', interval '6 minutes', '{"error":"boom"}');
-    if pg_temp.w16_counted('w16-a') then problems := problems || 'blip: a single problem was counted'::text; else ok := ok + 1; end if;
-    perform pg_temp.w16_answer(-1622, 'w16-a', interval '5 minutes', '{}');
-    if pg_temp.w16_counted('w16-a') or (select problem from private.job_latest where job = 'w16-a') is not null
-    then problems := problems || 'blip: a fine answer did not clear the job'::text; else ok := ok + 1; end if;
-    perform pg_temp.w16_answer(-1623, 'w16-a', interval '4 minutes', '{"error":"boom"}');
-    perform pg_temp.w16_answer(-1624, 'w16-a', interval '3 minutes', '{"error":"boom"}');
-    if pg_temp.w16_counted('w16-a') then problems := problems || 'blip: the same problem twice was counted'::text; else ok := ok + 1; end if;
-    perform pg_temp.w16_answer(-1625, 'w16-a', interval '2 minutes', '{"error":"boom"}');
-    if pg_temp.w16_counted('w16-a') and (public.job_health() -> 'problems') ? 'w16-a: error' then ok := ok + 1;
-    else problems := problems || 'blip: the same problem three times in a row was not counted'::text; end if;
-    -- a different problem in between starts the count again
-    perform pg_temp.w16_answer(-1631, 'w16-b', interval '6 minutes', '{"error":"boom"}');
-    perform pg_temp.w16_answer(-1632, 'w16-b', interval '5 minutes', '{"error":"boom"}');
-    perform pg_temp.w16_answer(-1633, 'w16-b', interval '4 minutes', '{"skipped":"not set"}');
-    perform pg_temp.w16_answer(-1634, 'w16-b', interval '3 minutes', '{"error":"boom"}');
-    if pg_temp.w16_counted('w16-b') then problems := problems || 'blip: a different problem in between did not start the count again'::text; else ok := ok + 1; end if;
-    -- one problem first seen 11 minutes ago and still the latest answer (an hourly or daily job)
-    perform pg_temp.w16_answer(-1641, 'w16-c', interval '11 minutes', '{"error":"boom"}');
-    if pg_temp.w16_counted('w16-c') then ok := ok + 1; else problems := problems || 'blip: a problem standing 11 minutes was not counted'::text; end if;
-    -- "no answer" follows the same rule: a call 3 minutes old with no answer is a blip
-    perform pg_temp.w16_answer(-1651, 'w16-e', interval '3 minutes', null);
-    if (select problem from private.job_latest where job = 'w16-e') = 'no answer' and not pg_temp.w16_counted('w16-e') then ok := ok + 1;
-    else problems := problems || 'blip: a single "no answer" was counted, or not recorded'::text; end if;
-    -- stuck emails still count at once (the rows from section 9)
-    if exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like 'stuck emails: %') then ok := ok + 1;
-    else problems := problems || 'blip: stuck emails no longer counted at once'::text; end if;
-    -- Admin still shows the single blip
-    perform pg_temp.w16_answer(-1661, 'w16-d', interval '1 minute', '{"error":"boom"}');
+    -- a. a per-minute job: one blip, then a fine answer: quiet
+    perform pg_temp.w16_answer(-1621, 'w16-a', interval '3 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1622, 'w16-a', interval '2 minutes', '{}');
+    if pg_temp.w16_counted('w16-a') then problems := problems || 'alarm a: one blip then fine was counted'::text; else ok := ok + 1; end if;
+    -- b. three problem answers in 10 minutes, mixed texts: counted, by the latest; fail, fine, fail, fine, fail: counted;
+    --    three mixed then a fine answer: counted, by the newest problem
+    perform pg_temp.w16_answer(-1631, 'w16-b', interval '8 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1632, 'w16-b', interval '6 minutes', '{"skipped":"not set"}');
+    if pg_temp.w16_counted('w16-b') then problems := problems || 'alarm b: two problems were counted'::text; else ok := ok + 1; end if;
+    perform pg_temp.w16_answer(-1633, 'w16-b', interval '4 minutes', '{"errors":["x"]}');
+    if (public.job_health() -> 'problems') ? 'w16-b: errors' then ok := ok + 1; else problems := problems || 'alarm b: three mixed problems in 10 minutes were not counted'::text; end if;
+    perform pg_temp.w16_answer(-1641, 'w16-f', interval '9 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1642, 'w16-f', interval '8 minutes', '{}');
+    perform pg_temp.w16_answer(-1643, 'w16-f', interval '7 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1644, 'w16-f', interval '6 minutes', '{}');
+    perform pg_temp.w16_answer(-1645, 'w16-f', interval '5 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-f') then ok := ok + 1; else problems := problems || 'alarm b: fail, fine, fail, fine, fail was not counted'::text; end if;
+    perform pg_temp.w16_answer(-1651, 'w16-g', interval '6 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1652, 'w16-g', interval '5 minutes', '{"skipped":"not set"}');
+    perform pg_temp.w16_answer(-1653, 'w16-g', interval '4 minutes', '{"errors":["x"]}');
+    perform pg_temp.w16_answer(-1654, 'w16-g', interval '3 minutes', '{}');
+    if (public.job_health() -> 'problems') ? 'w16-g: errors' then ok := ok + 1;
+    else problems := problems || 'alarm b: three problems then a fine answer were not counted by the newest problem'::text; end if;
+    -- c. a single problem still the latest answer: quiet at 5 minutes, counted at 11, quiet at 2 hours and 1 minute
+    perform pg_temp.w16_answer(-1661, 'w16-c1', interval '5 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1662, 'w16-c2', interval '11 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1663, 'w16-c3', interval '121 minutes', '{"error":"boom"}');
+    if not pg_temp.w16_counted('w16-c1') and pg_temp.w16_counted('w16-c2') and not pg_temp.w16_counted('w16-c3') then ok := ok + 1;
+    else problems := problems || 'alarm c: a single standing problem not quiet for 10 minutes, counted until 2 hours, quiet after'::text; end if;
+    -- d. trouble without a break for more than 2 hours, the same text and mixed texts (some in the last 10 minutes): quiet
+    perform pg_temp.w16_answer(-1671, 'w16-d1', interval '150 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1672, 'w16-d1', interval '90 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1673, 'w16-d1', interval '30 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1674, 'w16-d1', interval '2 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1681, 'w16-d2', interval '150 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1682, 'w16-d2', interval '90 minutes', '{"skipped":"not set"}');
+    perform pg_temp.w16_answer(-1683, 'w16-d2', interval '30 minutes', '{"errors":["x"]}');
+    perform pg_temp.w16_answer(-1684, 'w16-d2', interval '9 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1685, 'w16-d2', interval '6 minutes', '{"skipped":"not set"}');
+    perform pg_temp.w16_answer(-1686, 'w16-d2', interval '3 minutes', '{"errors":["x"]}');
+    if not pg_temp.w16_counted('w16-d1') and not pg_temp.w16_counted('w16-d2')
+       and (select trouble_since from private.job_latest where job = 'w16-d2') = now() - interval '150 minutes'
+    then ok := ok + 1; else problems := problems || 'alarm d: trouble standing more than 2 hours was still counted'::text; end if;
+    -- e. a job that recovered and fails again later: new trouble, counted again by rule c (and b)
+    perform pg_temp.w16_answer(-1691, 'w16-e', interval '180 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1692, 'w16-e', interval '120 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1693, 'w16-e', interval '60 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1694, 'w16-e', interval '50 minutes', '{}');
+    perform pg_temp.w16_answer(-1695, 'w16-e', interval '40 minutes', '{}');
+    perform pg_temp.w16_answer(-1696, 'w16-e', interval '12 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1697, 'w16-e', interval '11 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-e') and (select trouble_since from private.job_latest where job = 'w16-e') = now() - interval '12 minutes'
+    then ok := ok + 1; else problems := problems || 'alarm e: a job that failed again after recovering was not counted'::text; end if;
+    -- "no answer" follows the same rules: one call with no answer is a blip
+    perform pg_temp.w16_answer(-1701, 'w16-n', interval '3 minutes', null);
+    if (select problem from private.job_latest where job = 'w16-n') = 'no answer' and not pg_temp.w16_counted('w16-n') then ok := ok + 1;
+    else problems := problems || 'alarm: a single "no answer" was counted, or not recorded'::text; end if;
+    -- f. a stuck email counts for 2 hours after it became stuck, not after (Thanks A, given up in section 9)
+    n0 := (public.job_health() ->> 'stuck_emails')::int;
+    update private.email_tries set gave_up_at = now() - interval '119 minutes' where kind = 'thanks' and ref = s1::text;
+    n := (public.job_health() ->> 'stuck_emails')::int;
+    update private.email_tries set gave_up_at = now() - interval '121 minutes' where kind = 'thanks' and ref = s1::text;
+    if n = n0 and (public.job_health() ->> 'stuck_emails')::int = n0 - 1
+       and exists (select 1 from private.emails_stuck(interval '30 days') s where s.kind = 'thanks' and s.stuck_at = now() - interval '121 minutes')
+    then ok := ok + 1; else problems := problems || 'alarm f: a stuck email not counted for 2 hours, or counted after'::text; end if;
+    -- Admin → Jobs still shows everything: a blip, old trouble and the email stuck more than 2 hours
     perform set_config('request.jwt.claims', cl_adm, true);
     set local role authenticated;
     j := public.admin_jobs();
     reset role;
     perform set_config('request.jwt.claims', '{}', true);
-    if not pg_temp.w16_counted('w16-d') and j -> 'jobs' @> '[{"job":"w16-d","ok":false,"problem":"error"}]'
-       and j -> 'problems' @> '[{"job":"w16-d","problem":"error","times":1}]'
-    then ok := ok + 1; else problems := problems || 'blip: admin_jobs does not show the single blip, or job_health counted it'::text; end if;
-  exception when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('blips: ' || sqlerrm); end;
+    if j -> 'jobs' @> '[{"job":"w16-c1","ok":false,"problem":"error"}]' and j -> 'jobs' @> '[{"job":"w16-d1","ok":false,"problem":"error"}]'
+       and j -> 'problems' @> '[{"job":"w16-c1","problem":"error","times":1}]' and j -> 'stuck' @> '[{"kind":"thanks","tries":5}]'
+    then ok := ok + 1; else problems := problems || 'alarm: admin_jobs does not show every blip and old trouble'::text; end if;
+    -- g. answers that can't be read count at once (job_collect broken for a moment, then put back as it was)
+    x := pg_get_functiondef('private.job_collect()'::regprocedure);
+    execute $f16$create or replace function private.job_collect() returns void language plpgsql security definer set search_path = '' as $q$ begin raise exception 'broken in test'; end $q$$f16$;
+    j := public.job_health();
+    execute x;
+    if j -> 'problems' ? 'job answers could not be read' then ok := ok + 1; else problems := problems || 'alarm g: unreadable answers were not counted at once'::text; end if;
+  exception when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('alarm: ' || sqlerrm); end;
 
   -- the migration a second time: nothing it made or kept changes, and link_health isn't patched twice
   begin
