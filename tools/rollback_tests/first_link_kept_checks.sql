@@ -117,7 +117,9 @@
   --    Fay accepts with the app's update sending her phone's time; the database's clock wins, the first link is written.
   --    Once connections_no_direct_writes is there these writes are refused (its own test checks that), so this skips.
   begin
-    if gone then
+    -- the suite runs this file's migration in front (for the carry-over), which brings the door and the grants back
+    -- inside the block but not the write rules, so the rules being gone also means the later migration is there
+    if gone or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'connections' and policyname = 'send a request') then
       skipped := skipped || 'the old app''s direct writes (connections_no_direct_writes took them away)'::text;
     else
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
