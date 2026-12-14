@@ -66,7 +66,7 @@ with sync_playwright() as p:
 
     # 3a. Two tick boxes (ticket 52): box 1 required (terms, privacy, keeping the details), box 2 optional and unticked
     BOX1 = 'I agree to the terms and privacy policy, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.'
-    BOX2 = 'Send me event invites, news and promotions from Familiar Strangers and the people and businesses I’m linked to. I can change this any time in Settings.'
+    BOX2 = 'Send me event invites, news and promotions from Familiar Strangers.'
     ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page()
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg.goto(BASE + 'join.html'); pg.wait_for_timeout(300)
