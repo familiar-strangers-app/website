@@ -573,6 +573,28 @@
     perform pg_temp.w16_answer(-1663, 'w16-c3', interval '121 minutes', '{"error":"boom"}');
     if not pg_temp.w16_counted('w16-c1') and pg_temp.w16_counted('w16-c2') and not pg_temp.w16_counted('w16-c3') then ok := ok + 1;
     else problems := problems || 'alarm c: a single standing problem not quiet for 10 minutes, counted until 2 hours, quiet after'::text; end if;
+    -- c'. a steady one-text failure inside the 2 hours is counted: 3, 2 and 1 minutes ago (rule X); first seen 100
+    --     minutes ago and still failing (X and Y); the same but fine a minute ago (X alone); and an hourly one first
+    --     seen 100 minutes ago, last 40 (Y alone). A bound shorter than 2 hours in X or Y fails one of the last two.
+    perform pg_temp.w16_answer(-1711, 'w16-s1', interval '3 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1712, 'w16-s1', interval '2 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1713, 'w16-s1', interval '1 minute', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1721, 'w16-s2', interval '100 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1722, 'w16-s2', interval '60 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1723, 'w16-s2', interval '30 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1724, 'w16-s2', interval '1 minute', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1731, 'w16-sx', interval '100 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1732, 'w16-sx', interval '9 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1733, 'w16-sx', interval '2 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1734, 'w16-sx', interval '1 minute', '{}');
+    perform pg_temp.w16_answer(-1741, 'w16-sy', interval '100 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1742, 'w16-sy', interval '40 minutes', '{"error":"boom"}');
+    if (select first_at from private.job_problems where job = 'w16-s2') = now() - interval '100 minutes'
+       and (select last_at from private.job_problems where job = 'w16-s2') = now() - interval '1 minute'
+       and pg_temp.w16_counted('w16-s1') and pg_temp.w16_counted('w16-s2') and pg_temp.w16_counted('w16-sx') and pg_temp.w16_counted('w16-sy')
+    then ok := ok + 1;
+    else problems := problems || ('alarm c'': a steady failure inside 2 hours not counted: s1 ' || pg_temp.w16_counted('w16-s1') || ', s2 ' || pg_temp.w16_counted('w16-s2')
+                                  || ', x ' || pg_temp.w16_counted('w16-sx') || ', y ' || pg_temp.w16_counted('w16-sy'))::text; end if;
     -- d. a steady failure with one text for more than 2 hours (the last answer 2 minutes ago): quiet
     perform pg_temp.w16_answer(-1671, 'w16-d1', interval '150 minutes', '{"error":"boom"}');
     perform pg_temp.w16_answer(-1672, 'w16-d1', interval '90 minutes', '{"error":"boom"}');
