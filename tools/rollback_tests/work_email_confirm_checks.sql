@@ -255,6 +255,11 @@
     then ok := ok + 1; else problems := problems || ('the email job: ' || array_to_string(emails, ', ')); end if;
     tk := (select (r ->> 'token')::uuid from jsonb_array_elements(j) r where r ->> 'email' = 'zz51.bob@bobco.example.test' limit 1);
     perform public.work_email_confirm_retry(tk);
+    -- since emails_retried_jobs_kept a failed send waits (1 minute after the first): that wait is over here
+    if to_regclass('private.email_tries') is not null then
+      execute 'update private.email_tries set next_try_at = now() where kind = $1 and ref = private.email_ref($1, $2)'
+        using 'work_confirm', jsonb_build_object('p_token', tk);
+    end if;
     n := (select count(*) from jsonb_array_elements(public.work_email_confirms_due(50)) r where (r ->> 'token')::uuid = tk);
     perform public.work_email_confirm_sent(tk, 're_zz51');
     if n = 1 and (select resend_id = 're_zz51' and sent_at is not null from public.work_email_messages where token = tk)
