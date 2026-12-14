@@ -36,13 +36,14 @@
 --     back for earlier calls (net._http_response, by id) into private.job_latest (one row per job) and
 --     private.job_problems (one row per run of the same problem; kept 30 days). private.job_problem_of reads a body.
 --     A call 2 minutes old (or older than its own timeout) with no answer is "no answer".
---   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. The alarm (owner, 15 Dec): a
---     job counts when it had 3 or more problem answers in the last 10 minutes, whatever their text and whatever its
---     latest answer, or when its latest answer is a problem first seen more than 10 minutes ago; so a single timeout
---     or 520 is a blip. It counts only for the first 2 hours of the job's present trouble (job_latest.trouble_since,
---     kept by job_record; trouble ends once a problem answer follows a fine one with under 3 problems in the 10
---     minutes before), then goes quiet. A stuck email counts for 2 hours after it became stuck. "job answers could
---     not be read" counts at once. Admin → Jobs shows everything. public.link_health() adds its
+--   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. The alarm (owner, 15 Dec):
+--     a job counts when its problem answers in the last 10 minutes add up to 3 or more, whatever their text and
+--     whatever its latest answer, or when its latest answer is a problem first seen between 10 minutes and 2 hours
+--     ago. So a single timeout or 520 is a blip, and a steady failure with one text goes quiet after 2 hours. Problem
+--     runs first seen more than 2 hours ago don't count. Known and accepted: a job that flaps or changes its text
+--     for hours keeps raising the alarm, since each new run is new; the rule errs toward telling the owner. A stuck
+--     email counts for 2 hours after it became stuck; "job answers could not be read" counts at once. Admin → Jobs
+--     shows everything. public.link_health() adds its
 --     problems on production only (staging has no sending key and says "skipped" every minute).
 --   * public.admin_jobs(): admins only (as admin_request_flags): each job's latest answer, problems and stuck emails
 --     of the last 30 days, open failed deletions. Nothing about any member in it.
@@ -667,13 +668,6 @@ create table if not exists private.job_latest (
   body jsonb
 );
 comment on table private.job_latest is 'Ticket 17: each job''s latest answer. The body may name members (account-delete); never shown.';
--- when the job's present trouble began (job_record): set by a problem answer that starts it, kept while it lasts, and
--- read by job_health for the alarm's 2 hours. A fine answer leaves it as it is.
-alter table private.job_latest add column if not exists trouble_since timestamptz;
--- a job already showing a problem where this column is new: its trouble began when its current run did
-update private.job_latest l set trouble_since = (select p.first_at from private.job_problems p where p.job = l.job and p.problem = l.problem
-                                                  order by p.last_at desc, p.id desc limit 1)
-where l.problem is not null and l.trouble_since is null;
 
 create table if not exists private.job_problems (
   id bigint generated always as identity primary key,
@@ -725,36 +719,19 @@ begin
   return case when cardinality(out) = 0 then null else left(array_to_string(out, '; '), 200) end;
 end $$;
 
--- How many problem answers a job had from p_since on. A run that began earlier counts its share, as if its answers
--- were evenly spread (job_problems keeps runs, not single answers); a run touching the window counts at least one.
-create or replace function private.job_answers_since(p_job text, p_since timestamptz) returns int
-language sql stable security definer set search_path = '' as $$
-  select coalesce(sum(case when p.first_at >= p_since or p.last_at <= p.first_at then p.times
-                           else greatest(1, round(p.times * extract(epoch from p.last_at - p_since)
-                                                  / extract(epoch from p.last_at - p.first_at)))::int end), 0)::int
-  from private.job_problems p where p.job = p_job and p.last_at >= p_since
-$$;
-
 -- One answer (or "no answer") for a call: the job's latest, unless a newer call already answered; a problem the same
 -- as the job's last one adds to that run, a new one starts a run.
 create or replace function private.job_record(p_job text, p_called_at timestamptz, p_answered_at timestamptz, p_status int,
   p_timed_out boolean, p_problem text, p_body jsonb) returns void
 language plpgsql security definer set search_path = '' as $$
-declare prev private.job_latest; t_at timestamptz := coalesce(p_answered_at, now()); pid bigint; since timestamptz;
+declare prev private.job_latest; t_at timestamptz := coalesce(p_answered_at, now()); pid bigint;
 begin
   select * into prev from private.job_latest where job = p_job for update;
   if prev.job is not null and prev.called_at > p_called_at then return; end if;
-  -- the present trouble goes on while the answer before was a problem too, or while the job has had 3 or more problem
-  -- answers in the 10 minutes before this one; otherwise a problem answer starts new trouble
-  since := case when p_problem is null then prev.trouble_since
-                when prev.trouble_since is not null
-                     and (prev.problem is not null or private.job_answers_since(p_job, t_at - interval '10 minutes') >= 3)
-                then prev.trouble_since
-                else t_at end;
-  insert into private.job_latest (job, called_at, answered_at, status, timed_out, problem, body, trouble_since)
-  values (p_job, p_called_at, p_answered_at, p_status, p_timed_out, p_problem, p_body, since)
+  insert into private.job_latest (job, called_at, answered_at, status, timed_out, problem, body)
+  values (p_job, p_called_at, p_answered_at, p_status, p_timed_out, p_problem, p_body)
   on conflict (job) do update set called_at = excluded.called_at, answered_at = excluded.answered_at, status = excluded.status,
-    timed_out = excluded.timed_out, problem = excluded.problem, body = excluded.body, trouble_since = excluded.trouble_since;
+    timed_out = excluded.timed_out, problem = excluded.problem, body = excluded.body;
   if p_problem is null then return; end if;
   if prev.job is not null and prev.problem is not distinct from p_problem then
     select id into pid from private.job_problems where job = p_job and problem = p_problem order by last_at desc limit 1;
@@ -790,7 +767,6 @@ begin
   delete from private.job_problems where last_at < now() - interval '30 days';
 end $$;
 
-revoke all on function private.job_answers_since(text, timestamptz) from public, anon, authenticated;
 revoke all on function private.job_problem_of(text, integer, boolean, jsonb),
   private.job_record(text, timestamptz, timestamptz, integer, boolean, text, jsonb), private.job_collect()
   from public, anon, authenticated;
@@ -825,18 +801,20 @@ declare problems text[] := '{}'; stuck int;
 begin
   begin perform private.job_collect();
   exception when others then problems := problems || 'job answers could not be read'::text; end;
-  -- the alarm (owner, 15 Dec): a job counts while its present trouble is under 2 hours old, and either it had 3 or
-  -- more problem answers in the last 10 minutes (any text, whatever its latest answer), or its latest answer is a
-  -- problem whose run was first seen more than 10 minutes ago. Named by its latest problem, or its newest one.
+  -- the alarm (owner, 15 Dec): (X) problem answers adding up to 3 or more over the job's runs seen in the last 10
+  -- minutes and begun in the last 2 hours, whatever its latest answer; or (Y) a latest problem whose run (the newest
+  -- job_problems row for that job and text) was first seen between 10 minutes and 2 hours ago, or has no row at all.
+  -- Named by the latest problem, or else the newest one.
   problems := problems || array(
     select l.job || ': ' || coalesce(l.problem, (select p.problem from private.job_problems p where p.job = l.job
                                                  order by p.last_at desc, p.id desc limit 1), 'problem')
     from private.job_latest l
     left join lateral (select p.first_at from private.job_problems p
                        where p.job = l.job and p.problem = l.problem order by p.last_at desc, p.id desc limit 1) r on true
-    where l.trouble_since > now() - interval '2 hours'
-      and (private.job_answers_since(l.job, now() - interval '10 minutes') >= 3
-           or (l.problem is not null and coalesce(r.first_at, l.trouble_since) < now() - interval '10 minutes'))
+    where (select coalesce(sum(p.times), 0) from private.job_problems p
+           where p.job = l.job and p.last_at > now() - interval '10 minutes' and p.first_at > now() - interval '2 hours') >= 3
+       or (l.problem is not null
+           and (r.first_at is null or r.first_at between now() - interval '2 hours' and now() - interval '10 minutes'))
     order by l.job);
   select count(*)::int into stuck from private.emails_stuck(private.email_alarm_window());
   if stuck > 0 then problems := problems || ('stuck emails: ' || stuck); end if;
