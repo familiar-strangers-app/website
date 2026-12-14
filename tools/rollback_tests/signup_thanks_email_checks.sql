@@ -40,6 +40,13 @@
   else problems := problems || 'sent twice'::text; end if;
   -- 4. A failed send goes back in the queue; a sent one stays done.
   perform public.signup_thanks_retry(s1);
+  -- since emails_retried_jobs_kept a failed send waits (1 minute after the first): that wait is over here
+  reset role;
+  if to_regclass('private.email_tries') is not null then
+    execute 'update private.email_tries set next_try_at = now() where kind = $1 and ref = private.email_ref($1, $2)'
+      using 'thanks', jsonb_build_object('p_signup', s1);
+  end if;
+  set local role service_role;
   j := public.signup_thanks_due(20);
   if exists (select 1 from jsonb_array_elements(j) e where e->>'email' = 'rb-thanks@example.com') then ok := ok + 1;
   else problems := problems || 'retry not re-queued'::text; end if;

@@ -144,7 +144,8 @@ for f in files:
 # functions the database offers members before every screen calls them (batch 2 and batch 3)
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
            'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
-           'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'):
+           'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags',
+           'admin_jobs'):
     calls.add((fn, None, False))
 
 # the join form (docs/join.html): one insert into signups, signed out
@@ -524,6 +525,12 @@ cant('set your own work email or snooze straight', 'cl_c',
 cant('backdate a team place', 'cl_b', "update public.business_members set added_at = '2015-01-01' where business_id = bb;\nget diagnostics n = row_count;")
 # members hold no direct write on connections (ticket 43's second half, connections_no_direct_writes)
 cant('remove a connection directly', 'cl_b', "delete from public.connections where requester = b and addressee = u;\nget diagnostics n = row_count;")
+# the email job's results and the jobs' health are the edge functions' and the database's own (emails_retried_jobs_kept)
+for who in ('anon', 'cl_c'):
+    for fn, call in (('email_sent', "public.email_sent('invite', '{}'::jsonb, null)"),
+                     ('email_failed', "public.email_failed('invite', '{}'::jsonb, null)"),
+                     ('email_reporting_on', "public.email_reporting_on('emails')"), ('job_health', 'public.job_health()')):
+        cant(f"call {fn} ({'a stranger' if who == 'anon' else 'a member'})", who, f"perform {call};\nn := 1;")
 
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
@@ -620,6 +627,17 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     -- the admin flags need the authenticator code, which this session doesn't have: refused, never another error
     begin perform public.admin_request_flags(); ok := ok + 1;
     exception when insufficient_privilege then ok := ok + 1; end;
+    -- the jobs page (emails_retried_jobs_kept): an admin with the authenticator code reads it; an ordinary member is refused
+    if adm is null then ok := ok + 1; else
+      perform pg_temp.smoke_as(cl_adm);
+      j := public.admin_jobs();
+      if j ?& array['jobs', 'problems', 'stuck', 'deletions'] and jsonb_typeof(j -> 'jobs') = 'array' then ok := ok + 1;
+      else bad := bad || ' | admin_jobs: wrong shape'; end if;
+    end if;
+    perform pg_temp.smoke_as(cl_c);
+    begin perform public.admin_jobs(); bad := bad || ' | admin_jobs open to a member';
+    exception when insufficient_privilege then ok := ok + 1; end;
+    perform pg_temp.smoke_as(cl_m);
     reset role;
     perform private.holiday_notes_due();   -- the hourly job runs (rolled back with everything else)
     ok := ok + 1;
