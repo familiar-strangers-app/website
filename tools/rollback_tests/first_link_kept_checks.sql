@@ -6,8 +6,10 @@
 -- on the database's clock; removing and reconnecting (by scan) leave it as it was; scan connects at once; the old
 -- app's direct writes still work but take the database's clock and only source 'app'; the "can't" list; existing
 -- connections carried over; a former member's first links stay; declining.
+-- Where connections_no_direct_writes is there (the door function is gone: members hold no direct write on
+-- connections), check 1 expects no member write on connections, check 5 adds to skipped and check 11 counts one trigger.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; ev uuid; cid uuid; cid2 uuid; fl jsonb; fl2 jsonb; n int; m int; j jsonb; st text; miss text; dh text; dcode uuid; bh text; bcode uuid; cl_ada text; cl_bob text; cl_cy text; cl_eve text; cl_fay text;
+-- declare: gone boolean; ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; ev uuid; cid uuid; cid2 uuid; fl jsonb; fl2 jsonb; n int; m int; j jsonb; st text; miss text; dh text; dcode uuid; bh text; bcode uuid; cl_ada text; cl_bob text; cl_cy text; cl_eve text; cl_fay text;
 
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
@@ -28,6 +30,7 @@
   cl_cy := json_build_object('sub', cy, 'role', 'authenticated')::text;
   cl_eve := json_build_object('sub', eve, 'role', 'authenticated')::text;
   cl_fay := json_build_object('sub', fay, 'role', 'authenticated')::text;
+  gone := to_regprocedure('private.connections_member_door()') is null;   -- connections_no_direct_writes is there
   insert into public.events (host_id, title, starts_at, timezone) values (ada, 'Zz43 night', now() + interval '5 days', 'UTC') returning id into ev;
   select p.handle, k.code into dh, dcode from public.profiles p join public.cards k on k.profile_id = p.id and k.kind = 'personal' where p.id = dee;
   select p.handle, k.code into bh, bcode from public.profiles p join public.cards k on k.profile_id = p.id and k.kind = 'personal' where p.id = bob;
@@ -45,10 +48,12 @@
                        and grantee in ('authenticated', 'anon') and privilege_type <> 'SELECT')
        and not exists (select 1 from information_schema.role_table_grants where table_schema = 'public' and table_name = 'connections'
                        and grantee in ('authenticated', 'anon') and privilege_type in ('INSERT', 'UPDATE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))
-       and (select string_agg(column_name, ',' order by column_name) from information_schema.column_privileges
-            where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'INSERT') = 'addressee,requester,source'
-       and (select string_agg(column_name, ',' order by column_name) from information_schema.column_privileges
-            where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'UPDATE') = 'accepted_at,status'
+       and (select coalesce(string_agg(column_name, ',' order by column_name), '') from information_schema.column_privileges
+            where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'INSERT')
+           = (case when gone then '' else 'addressee,requester,source' end)
+       and (select coalesce(string_agg(column_name, ',' order by column_name), '') from information_schema.column_privileges
+            where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'UPDATE')
+           = (case when gone then '' else 'accepted_at,status' end)
        and not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name = 'connections'
                        and grantee = 'anon' and privilege_type in ('INSERT', 'UPDATE'))
        and has_function_privilege('authenticated', 'public.connection_accept(uuid)', 'execute')
@@ -109,8 +114,14 @@
   reset role;
 
   -- 5. the old app's direct writes still work (the live app until the merge): Eve asks Fay with the app's insert,
-  --    Fay accepts with the app's update sending her phone's time; the database's clock wins, the first link is written
+  --    Fay accepts with the app's update sending her phone's time; the database's clock wins, the first link is written.
+  --    Once connections_no_direct_writes is there these writes are refused (its own test checks that), so this skips.
   begin
+    -- the suite runs this file's migration in front (for the carry-over), which brings the door and the grants back
+    -- inside the block but not the write rules, so the rules being gone also means the later migration is there
+    if gone or not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'connections' and policyname = 'send a request') then
+      skipped := skipped || 'the old app''s direct writes (connections_no_direct_writes took them away)'::text;
+    else
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     insert into public.connections (requester, addressee, source) values (eve, fay, 'app') returning id into cid;
     reset role;
@@ -122,6 +133,7 @@
        and exists (select 1 from public.first_links f where f.member_a = least(eve, fay) and f.member_b = greatest(eve, fay)
                    and f.requester = eve and f.source = 'app' and f.created_at = now())
     then ok := ok + 1; else problems := problems || 'the old app''s insert and accept: refused, or the phone''s time stood'::text; end if;
+    end if;
   exception when others then problems := problems || ('the old app''s writes: ' || sqlerrm); end;
   reset role;
 
@@ -230,7 +242,8 @@
   begin
     if (select to_jsonb(f) from public.first_links f where f.member_a = least(ada, bob) and f.member_b = greatest(ada, bob)) = fl
        and (select to_jsonb(f) from public.first_links f where f.member_a = least(fay, gil) and f.member_b = greatest(fay, gil)) = fl2
-       and (select count(*) from pg_trigger where tgrelid = 'public.connections'::regclass and tgname in ('first_link_write', 'connections_member_door')) = 2
+       and (select count(*) from pg_trigger where tgrelid = 'public.connections'::regclass and tgname in ('first_link_write', 'connections_member_door'))
+           = (case when gone then 1 else 2 end)
     then ok := ok + 1; else problems := problems || 'running the migration again changed a first link'::text; end if;
   exception when others then problems := problems || ('run twice: ' || sqlerrm); end;
 

@@ -92,6 +92,8 @@ LATER = {
     'first_link_kept': '20261213110425',
     'first_days_write_grants': '20261213213802',
     'details_with_connections': '20261213213819',
+    'connections_no_direct_writes': '20261214023337',
+    'emails_retried_jobs_kept': '20261214195534',
 }
 
 MIG = 'supabase/migrations'

@@ -370,6 +370,26 @@ const derived = {
     if (!S.rpc.am_i_admin || (S.adm && (S.adm.unlocked === false || S.adm.listed === false))) return { __error: { code: '42501', message: 'not allowed' } };
     return S.requestFlags || { rules: { daily_limit: 20, limit_days: 2, window_days: 7, last: 20, min: 6, ignored_after_days: 7 }, members: [] };
   },
+  // Admin → Jobs and emails (tickets 16 and 17; contract: Part 3 of the tickets' design, admin_jobs()): gated as
+  // admin_request_flags is. The answer is S.adminJobs, or a few rows of each kind; a test gives S.adminJobs with empty
+  // lists for the empty states, and S.rpc.admin_jobs = { __error } for a refusal or a missing function.
+  admin_jobs() {
+    if (!S.rpc.am_i_admin || (S.adm && (S.adm.unlocked === false || S.adm.listed === false))) return { __error: { code: '42501', message: 'not allowed' } };
+    return S.adminJobs || {
+      jobs: [
+        { job: 'emails', called_at: '2026-12-14T09:01:00Z', answered_at: '2026-12-14T09:01:02Z', ok: true, problem: null },
+        { job: 'reminders', called_at: '2026-12-14T09:00:00Z', answered_at: '2026-12-14T09:00:03Z', ok: true, problem: null },
+        { job: 'account-delete', called_at: '2026-12-14T03:00:00Z', answered_at: '2026-12-14T03:00:20Z', ok: false, problem: 'failed: 1' },
+        { job: 'wire-process', called_at: '2026-12-14T09:00:00Z', answered_at: '2026-12-14T09:00:01Z', ok: false, problem: 'wire: WIRE_FROM not set' }],
+      problems: [
+        { job: 'wire-process', problem: 'wire: WIRE_FROM not set', first_at: '2026-12-10T08:00:00Z', last_at: '2026-12-14T09:00:01Z', times: 5761 },
+        { job: 'account-delete', problem: 'failed: 1', first_at: '2026-12-14T03:00:20Z', last_at: '2026-12-14T03:00:20Z', times: 1 },
+        { job: 'emails', problem: 'timed out', first_at: '2026-12-12T14:05:00Z', last_at: '2026-12-12T14:06:00Z', times: 2 }],
+      stuck: [
+        { kind: 'invite', tries: 5, last_try_at: '2026-12-13T22:10:00Z', reason: '500 internal server error' },
+        { kind: 'wire_claim', tries: 3, last_try_at: '2026-12-13T08:00:00Z', reason: '429 rate limited' }],
+      deletions: [{ step: 'pictures', failed_at: '2026-12-14T03:00:19Z', error: 'storage: timed out' }] };
+  },
   // Adding people to Business contacts: admins of the business only. Emails in S.importSkip are "skipped" (blocked,
   // stopped, or a member the rules refuse); window.__importCap = an ISO time refuses every call with FS430. A real run
   // keeps its record in S.bizImports and puts the people added on S.bizContacts[business] as imported, not on the app.

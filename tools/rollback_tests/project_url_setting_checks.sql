@@ -37,10 +37,12 @@
   --    (later migrations add their own jobs, so this counts the four this one rewrote, not every job)
   if (select count(*) from cron.job where jobname in ('invite-emails', 'event-reminders', 'account-delete-due', 'wire-process')) = 4 then ok := ok + 1; else problems := problems || 'job count changed'::text; end if;
   if not exists (select 1 from cron.job where command ilike '%supabase.co%') then ok := ok + 1; else problems := problems || 'a job still has an address'::text; end if;
+  --    (emails_retried_jobs_kept gives account-delete a 60-second timeout: either command is this one's)
   if (select count(*) from cron.job where (jobname, schedule, command) in (
         ('invite-emails', '* * * * *', ' select private.call_edge(''emails'') '),
         ('event-reminders', '7 * * * *', ' select private.call_edge(''reminders'') '),
         ('account-delete-due', '43 15 * * *', ' select private.call_edge(''account-delete'') '),
+        ('account-delete-due', '43 15 * * *', ' select private.call_edge(''account-delete'', 60000) '),
         ('wire-process', '* * * * *', ' select private.call_edge(''wire-process'', 60000) '))) = 4
   then ok := ok + 1; else problems := problems || 'job commands or times'::text; end if;
   if (select count(*) from cron.job where jobname in ('live-link-check', 'weekly-usage-check', 'activity-rollup', 'fill-series')) = 4 then ok := ok + 1; else problems := problems || 'other jobs touched'::text; end if;

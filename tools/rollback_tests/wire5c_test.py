@@ -82,6 +82,11 @@ begin
   if jsonb_array_length(public.wire_cover_reminders_due(50)) = 0 then ok := ok + 1; else bad := bad || 'claimed reminder came back'::text; end if;
   perform public.wire_cover_reminder_retry(f, 'saturday', tim);
   update public.wire_cover_reminders set email_due_at = now() where week = f and kind = 'saturday' and profile_id = tim;
+  -- since emails_retried_jobs_kept a failed send waits (1 minute after the first): that wait is over here
+  if to_regclass('private.email_tries') is not null then
+    execute 'update private.email_tries set next_try_at = now() where kind = $1 and ref = private.email_ref($1, $2)'
+      using 'cover_reminder', jsonb_build_object('p_week', f, 'p_kind', 'saturday', 'p_profile', tim);
+  end if;
   perform public.wire_cover_reminder_sent(f, 'sunday', tim, 're_test');
   j := public.wire_cover_reminders_due(50);
   if exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'saturday')

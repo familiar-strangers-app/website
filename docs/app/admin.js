@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261214103941';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261214103941';
-import { track } from './activity.js?v=20261214103941';
-import { t, locale, formatDate } from './i18n.js?v=20261214103941';
-import { avatar } from './media.js?v=20261214103941';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261214103941';
-import { ROLES, rpc } from './boards.js?v=20261214103941';
+import './release.js?v=20261215092103';   // first: stops here if this file is from a newer release than the app that asked
+import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261215092103';
+import { track } from './activity.js?v=20261215092103';
+import { t, locale, formatDate } from './i18n.js?v=20261215092103';
+import { avatar } from './media.js?v=20261215092103';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261215092103';
+import { ROLES, rpc } from './boards.js?v=20261215092103';
 
 // From app.js: { page, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -113,6 +113,60 @@ export async function adminFlagsView() {
     empty: s => t(s.q ? 'table.none_match' : 'aflags.none') });
   page(h('section', { class: 'card pinned wide aflags' }, adminNav('aflags.heading'),
     h('h1', { i18n: 'aflags.heading' }), h('p', { class: 'hint', i18n: 'aflags.intro' }), rules, table));
+}
+
+// Admin → Jobs and emails (tickets 16 and 17): read only. admin_jobs() (contract: Part 3 of the tickets' design) answers
+// each scheduled job's latest answer, the problems of the last 30 days, the emails that gave up and the open failed
+// deletions, in one call. Nothing in it names a member; the problem and reason texts are the database's own English.
+// Nothing here changes anything: no send again, no clear.
+const JOB_NAMES = ['emails', 'reminders', 'account-delete', 'wire-process'];
+const EMAIL_KINDS = ['invite', 'guest_invite', 'confirm', 'work_confirm', 'thanks', 'cover_reminder', 'wire_approval', 'wire_claim', 'reminder'];
+const DELETE_STEPS = ['database', 'pictures'];
+export async function adminJobsView() {
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  track('admin_jobs');
+  const named = (list, prefix, v) => list.includes(v) ? t(prefix + String(v).replace(/-/g, '_')) : String(v ?? '—');   // an unknown name shows as it is
+  const when = d => d ? dayTime(d) : '—';
+  const body = h('div', { class: 'ajobs-body' }, h('p', { class: 'hint', i18n: 'common.loading' }));
+  page(h('section', { class: 'card pinned wide ajobs' }, adminNav('admin.jobs_nav'),
+    h('h1', { i18n: 'admin.jobs_heading' }), h('p', { class: 'hint', i18n: 'admin.jobs_intro' }), body));
+  const read = async () => {
+    let r = await sb.rpc('admin_jobs');
+    if (r.error && r.error.code !== '42501' && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_jobs'); }
+    return r;
+  };
+  const { data, error } = await read();
+  if (!body.isConnected) return;   // they went elsewhere while it loaded
+  if (error) {   // a refusal says so; anything else (a database without admin_jobs() included) is the usual error, with Try again
+    console.error(error);
+    const refused = error.code === '42501';
+    return body.replaceChildren(h('div', { role: 'alert', class: 'ajobs-failed' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'common.error' }),
+      refused ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => adminJobsView() }))));
+  }
+  const d = data || {}, arr = k => Array.isArray(d[k]) ? d[k] : [];
+  const part = (key, rows, emptyKey, line) => h('section', { class: 'ajobs-part', 'data-part': key }, h('h2', { class: 'h2', i18n: 'admin.jobs_' + key }),
+    rows.length ? h('ul', { class: 'plain ajobs-list' }, rows.map(line)) : h('p', { class: 'hint ajobs-empty', i18n: emptyKey }));
+  const jobs = part('scheduled', arr('jobs'), 'admin.jobs_none', j => h('li', { 'data-job': j.job },
+    h('div', { class: 'ajobs-head' }, h('strong', { text: named(JOB_NAMES, 'admin.job_', j.job) }), ' ',
+      j.ok ? statusPill('ok', t('admin.jobs_fine')) : statusPill('problem', t('admin.jobs_problem'), true)),
+    h('p', { class: 'hint small', text: j.answered_at ? t('admin.jobs_answered', { when: when(j.answered_at) }) : t('admin.jobs_never') }),
+    j.ok ? null : h('p', { class: 'ajobs-why', text: j.problem || '—' })));
+  const problems = h('div', { class: 'ajobs-sub', 'data-part': 'problems' }, h('h3', { i18n: 'admin.jobs_problems' }),
+    arr('problems').length ? h('ul', { class: 'plain ajobs-list' }, arr('problems').map(p => h('li', {},
+      h('div', { class: 'ajobs-head' }, h('strong', { text: named(JOB_NAMES, 'admin.job_', p.job) })),
+      h('p', { class: 'ajobs-why', text: p.problem || '—' }),
+      h('p', { class: 'hint small', text: t('admin.jobs_problem_line', { first: when(p.first_at), last: when(p.last_at), times: p.times ?? 1 }) }))))
+      : h('p', { class: 'hint ajobs-empty', i18n: 'admin.jobs_problems_none' }));
+  jobs.append(problems);
+  const stuck = part('stuck', arr('stuck'), 'admin.jobs_stuck_none', s => h('li', {},
+    h('div', { class: 'ajobs-head' }, h('strong', { text: named(EMAIL_KINDS, 'admin.kind_', s.kind) })),
+    h('p', { class: 'hint small', text: t('admin.jobs_stuck_line', { tries: s.tries ?? 0, when: when(s.last_try_at) }) }),
+    s.reason ? h('p', { class: 'ajobs-why', text: s.reason }) : null));
+  const deletions = part('deletions', arr('deletions'), 'admin.jobs_deletions_none', x => h('li', {},
+    h('div', { class: 'ajobs-head' }, h('strong', { text: named(DELETE_STEPS, 'admin.step_', x.step) })),
+    h('p', { class: 'hint small', text: when(x.failed_at) }),
+    x.error ? h('p', { class: 'ajobs-why', text: x.error }) : null));
+  body.replaceChildren(jobs, stuck, deletions);
 }
 
 // Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay
