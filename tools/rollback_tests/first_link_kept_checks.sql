@@ -50,10 +50,10 @@
                        and grantee in ('authenticated', 'anon') and privilege_type in ('INSERT', 'UPDATE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))
        and (select coalesce(string_agg(column_name, ',' order by column_name), '') from information_schema.column_privileges
             where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'INSERT')
-           = case when gone then '' else 'addressee,requester,source' end
+           = (case when gone then '' else 'addressee,requester,source' end)
        and (select coalesce(string_agg(column_name, ',' order by column_name), '') from information_schema.column_privileges
             where table_schema = 'public' and table_name = 'connections' and grantee = 'authenticated' and privilege_type = 'UPDATE')
-           = case when gone then '' else 'accepted_at,status' end
+           = (case when gone then '' else 'accepted_at,status' end)
        and not exists (select 1 from information_schema.column_privileges where table_schema = 'public' and table_name = 'connections'
                        and grantee = 'anon' and privilege_type in ('INSERT', 'UPDATE'))
        and has_function_privilege('authenticated', 'public.connection_accept(uuid)', 'execute')
@@ -241,7 +241,7 @@
     if (select to_jsonb(f) from public.first_links f where f.member_a = least(ada, bob) and f.member_b = greatest(ada, bob)) = fl
        and (select to_jsonb(f) from public.first_links f where f.member_a = least(fay, gil) and f.member_b = greatest(fay, gil)) = fl2
        and (select count(*) from pg_trigger where tgrelid = 'public.connections'::regclass and tgname in ('first_link_write', 'connections_member_door'))
-           = case when gone then 1 else 2 end
+           = (case when gone then 1 else 2 end)
     then ok := ok + 1; else problems := problems || 'running the migration again changed a first link'::text; end if;
   exception when others then problems := problems || ('run twice: ' || sqlerrm); end;
 
