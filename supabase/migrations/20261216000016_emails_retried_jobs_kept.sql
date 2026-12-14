@@ -36,7 +36,14 @@
 --     back for earlier calls (net._http_response, by id) into private.job_latest (one row per job) and
 --     private.job_problems (one row per run of the same problem; kept 30 days). private.job_problem_of reads a body.
 --     A call 2 minutes old (or older than its own timeout) with no answer is "no answer".
---   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. public.link_health() adds its
+--   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. The alarm (owner, 15 Dec):
+--     a job counts when its problem answers in the last 10 minutes add up to 3 or more, whatever their text and
+--     whatever its latest answer, or when its latest answer is a problem first seen between 10 minutes and 2 hours
+--     ago. So a single timeout or 520 is a blip, and a steady failure with one text goes quiet after 2 hours. Problem
+--     runs first seen more than 2 hours ago don't count. Known and accepted: a job that flaps or changes its text
+--     for hours keeps raising the alarm, since each new run is new; the rule errs toward telling the owner. A stuck
+--     email counts for 2 hours after it became stuck; "job answers could not be read" counts at once. Admin → Jobs
+--     shows everything. public.link_health() adds its
 --     problems on production only (staging has no sending key and says "skipped" every minute).
 --   * public.admin_jobs(): admins only (as admin_request_flags): each job's latest answer, problems and stuck emails
 --     of the last 30 days, open failed deletions. Nothing about any member in it.
@@ -617,9 +624,10 @@ begin
 end $$;
 
 -- ---------- 5. stuck emails ----------
--- How far back the alarm looks (the 30-minute live check). One constant; a question for Tim on his return.
+-- How long a stuck email keeps the alarm (the 30-minute live check) going: 2 hours after it became stuck, about 4
+-- checks (owner, 15 Dec). Admin → Jobs keeps 30 days.
 create or replace function private.email_alarm_window() returns interval
-language sql immutable set search_path = '' as $$ select interval '24 hours' $$;
+language sql immutable set search_path = '' as $$ select interval '2 hours' $$;
 
 -- Stuck: not sent, not let go, and gave up or last tried more than 12 hours ago. A reminder tried before the reminders
 -- function announced itself counts only if it gave up (the old function reports no result). Newest first.
@@ -793,7 +801,21 @@ declare problems text[] := '{}'; stuck int;
 begin
   begin perform private.job_collect();
   exception when others then problems := problems || 'job answers could not be read'::text; end;
-  problems := problems || array(select l.job || ': ' || l.problem from private.job_latest l where l.problem is not null order by l.job);
+  -- the alarm (owner, 15 Dec): (X) problem answers adding up to 3 or more over the job's runs seen in the last 10
+  -- minutes and begun in the last 2 hours, whatever its latest answer; or (Y) a latest problem whose run (the newest
+  -- job_problems row for that job and text) was first seen between 10 minutes and 2 hours ago, or has no row at all.
+  -- Named by the latest problem, or else the newest one.
+  problems := problems || array(
+    select l.job || ': ' || coalesce(l.problem, (select p.problem from private.job_problems p where p.job = l.job
+                                                 order by p.last_at desc, p.id desc limit 1), 'problem')
+    from private.job_latest l
+    left join lateral (select p.first_at from private.job_problems p
+                       where p.job = l.job and p.problem = l.problem order by p.last_at desc, p.id desc limit 1) r on true
+    where (select coalesce(sum(p.times), 0) from private.job_problems p
+           where p.job = l.job and p.last_at > now() - interval '10 minutes' and p.first_at > now() - interval '2 hours') >= 3
+       or (l.problem is not null
+           and (r.first_at is null or r.first_at between now() - interval '2 hours' and now() - interval '10 minutes'))
+    order by l.job);
   select count(*)::int into stuck from private.emails_stuck(private.email_alarm_window());
   if stuck > 0 then problems := problems || ('stuck emails: ' || stuck); end if;
   return jsonb_build_object('ok', cardinality(problems) = 0, 'problems', to_jsonb(problems),
