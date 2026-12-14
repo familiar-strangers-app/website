@@ -439,6 +439,10 @@
   --     clears the job; "WIRE_FROM not set" is caught
   begin
     perform private.job_collect();   -- whatever was waiting first, so only this block's calls are counted below
+    -- on a database where the jobs already run: their open calls are set aside and their latest answers moved a day
+    -- back (updates, rolled back), so the answers planted below are the newest; an older answer never replaces a newer
+    update private.job_calls set collected_at = now() where collected_at is null;
+    update private.job_latest set called_at = called_at - interval '1 day';
     select count(*), coalesce(sum(times), 0) into n0, t0 from private.job_problems where job = 'emails' and problem = 'skipped: RESEND_API_KEY not set';
     insert into private.job_calls (id, job, called_at, timeout_ms) values (-1601, 'emails', now() - interval '3 minutes', 5000), (-1602, 'emails', now() - interval '2 minutes', 5000),
       (-1603, 'reminders', now() - interval '5 minutes', 5000);
