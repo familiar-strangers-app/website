@@ -36,7 +36,10 @@
 --     back for earlier calls (net._http_response, by id) into private.job_latest (one row per job) and
 --     private.job_problems (one row per run of the same problem; kept 30 days). private.job_problem_of reads a body.
 --     A call 2 minutes old (or older than its own timeout) with no answer is "no answer".
---   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. public.link_health() adds its
+--   * public.job_health(): {ok, problems, jobs, stuck_emails}, counts and job names only. A job's latest problem counts
+--     only once its current run (the newest job_problems row for that job and problem) has come 3 times in a row, or
+--     was first seen more than 10 minutes ago and is still the latest answer (owner, 15 Dec: a single timeout or 520
+--     is a blip). Stuck emails and "job answers could not be read" count at once. public.link_health() adds its
 --     problems on production only (staging has no sending key and says "skipped" every minute).
 --   * public.admin_jobs(): admins only (as admin_request_flags): each job's latest answer, problems and stuck emails
 --     of the last 30 days, open failed deletions. Nothing about any member in it.
@@ -793,7 +796,16 @@ declare problems text[] := '{}'; stuck int;
 begin
   begin perform private.job_collect();
   exception when others then problems := problems || 'job answers could not be read'::text; end;
-  problems := problems || array(select l.job || ': ' || l.problem from private.job_latest l where l.problem is not null order by l.job);
+  -- a blip waits: a job's latest problem counts once its current run (the newest job_problems row for that job and
+  -- problem, the one job_record adds to) has come 3 times in a row, or was first seen more than 10 minutes ago
+  problems := problems || array(
+    select l.job || ': ' || l.problem
+    from private.job_latest l
+    left join lateral (select p.times, p.first_at from private.job_problems p
+                       where p.job = l.job and p.problem = l.problem order by p.last_at desc, p.id desc limit 1) r on true
+    where l.problem is not null
+      and (r.times is null or r.times >= 3 or r.first_at < now() - interval '10 minutes')
+    order by l.job);
   select count(*)::int into stuck from private.emails_stuck(private.email_alarm_window());
   if stuck > 0 then problems := problems || ('stuck emails: ' || stuck); end if;
   return jsonb_build_object('ok', cardinality(problems) = 0, 'problems', to_jsonb(problems),

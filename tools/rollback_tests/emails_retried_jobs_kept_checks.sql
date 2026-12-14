@@ -455,11 +455,13 @@
     then ok := ok + 1; else problems := problems || ('the same problem twice: ' || n || ' new rows, ' || i || ' more times')::text; end if;
     if (select problem from private.job_latest where job = 'reminders') = 'no answer' then ok := ok + 1;
     else problems := problems || 'a call with no answer was not "no answer"'::text; end if;
+    -- "WIRE_FROM not set" three times in a row, so job_health counts it (one or two would be a blip)
     insert into private.job_calls (id, job, called_at, timeout_ms) values (-1604, 'reminders', now() - interval '1 minute', 5000),
-      (-1605, 'emails', now() - interval '1 minute', 5000), (-1606, 'wire-process', now() - interval '1 minute', 60000);
+      (-1605, 'emails', now() - interval '80 seconds', 5000), (-1607, 'emails', now() - interval '70 seconds', 5000),
+      (-1608, 'emails', now() - interval '1 minute', 5000), (-1606, 'wire-process', now() - interval '1 minute', 60000);
+    x := '{"invites":0,"invites_failed":0,"guests":0,"guests_failed":0,"confirms":0,"confirms_failed":0,"work_confirms":0,"work_confirms_failed":0,"thanks":0,"thanks_failed":0,"covers":0,"covers_failed":0,"errors":[],"wire":"WIRE_FROM not set"}';
     insert into net._http_response (id, status_code, content, timed_out, created)
-    values (-1604, 200, '{"due":0,"sent":0}', false, now()),
-           (-1605, 200, '{"invites":0,"invites_failed":0,"guests":0,"guests_failed":0,"confirms":0,"confirms_failed":0,"work_confirms":0,"work_confirms_failed":0,"thanks":0,"thanks_failed":0,"covers":0,"covers_failed":0,"errors":[],"wire":"WIRE_FROM not set"}', false, now());
+    values (-1604, 200, '{"due":0,"sent":0}', false, now()), (-1605, 200, x, false, now()), (-1607, 200, x, false, now()), (-1608, 200, x, false, now());
     perform private.job_collect();
     if (select problem from private.job_latest where job = 'reminders') is null and (select status from private.job_latest where job = 'reminders') = 200
     then ok := ok + 1; else problems := problems || 'a healthy answer did not clear the job'::text; end if;
@@ -524,6 +526,61 @@
     reset role;
     perform set_config('request.jwt.claims', '{}', true);
   exception when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('admin_jobs: ' || sqlerrm); end;
+
+  -- 16b. a blip waits (owner, 15 Dec): job_health counts a job's latest problem once its run has come 3 times in a row,
+  --      or was first seen more than 10 minutes ago; stuck emails at once; admin_jobs shows every blip. Jobs of the
+  --      test's own (w16-a to w16-e), answered at the times given, so the real jobs' history doesn't matter.
+  begin
+    execute $f16$create or replace function pg_temp.w16_answer(p_id bigint, p_job text, p_ago interval, p_body text) returns void language plpgsql as $q$
+    begin
+      insert into private.job_calls (id, job, called_at, timeout_ms) values (p_id, p_job, now() - p_ago, 5000);
+      if p_body is not null then
+        insert into net._http_response (id, status_code, content, timed_out, created) values (p_id, 200, p_body, false, now() - p_ago);
+      end if;
+      perform private.job_collect();
+    end $q$$f16$;
+    execute $f16$create or replace function pg_temp.w16_counted(p_job text) returns boolean language sql as $q$
+      select exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like p_job || ': %')
+    $q$$f16$;
+    -- one blip, then a fine answer; then the same problem once, twice (still a blip), three times (counted)
+    perform pg_temp.w16_answer(-1621, 'w16-a', interval '6 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-a') then problems := problems || 'blip: a single problem was counted'::text; else ok := ok + 1; end if;
+    perform pg_temp.w16_answer(-1622, 'w16-a', interval '5 minutes', '{}');
+    if pg_temp.w16_counted('w16-a') or (select problem from private.job_latest where job = 'w16-a') is not null
+    then problems := problems || 'blip: a fine answer did not clear the job'::text; else ok := ok + 1; end if;
+    perform pg_temp.w16_answer(-1623, 'w16-a', interval '4 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1624, 'w16-a', interval '3 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-a') then problems := problems || 'blip: the same problem twice was counted'::text; else ok := ok + 1; end if;
+    perform pg_temp.w16_answer(-1625, 'w16-a', interval '2 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-a') and (public.job_health() -> 'problems') ? 'w16-a: error' then ok := ok + 1;
+    else problems := problems || 'blip: the same problem three times in a row was not counted'::text; end if;
+    -- a different problem in between starts the count again
+    perform pg_temp.w16_answer(-1631, 'w16-b', interval '6 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1632, 'w16-b', interval '5 minutes', '{"error":"boom"}');
+    perform pg_temp.w16_answer(-1633, 'w16-b', interval '4 minutes', '{"skipped":"not set"}');
+    perform pg_temp.w16_answer(-1634, 'w16-b', interval '3 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-b') then problems := problems || 'blip: a different problem in between did not start the count again'::text; else ok := ok + 1; end if;
+    -- one problem first seen 11 minutes ago and still the latest answer (an hourly or daily job)
+    perform pg_temp.w16_answer(-1641, 'w16-c', interval '11 minutes', '{"error":"boom"}');
+    if pg_temp.w16_counted('w16-c') then ok := ok + 1; else problems := problems || 'blip: a problem standing 11 minutes was not counted'::text; end if;
+    -- "no answer" follows the same rule: a call 3 minutes old with no answer is a blip
+    perform pg_temp.w16_answer(-1651, 'w16-e', interval '3 minutes', null);
+    if (select problem from private.job_latest where job = 'w16-e') = 'no answer' and not pg_temp.w16_counted('w16-e') then ok := ok + 1;
+    else problems := problems || 'blip: a single "no answer" was counted, or not recorded'::text; end if;
+    -- stuck emails still count at once (the rows from section 9)
+    if exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like 'stuck emails: %') then ok := ok + 1;
+    else problems := problems || 'blip: stuck emails no longer counted at once'::text; end if;
+    -- Admin still shows the single blip
+    perform pg_temp.w16_answer(-1661, 'w16-d', interval '1 minute', '{"error":"boom"}');
+    perform set_config('request.jwt.claims', cl_adm, true);
+    set local role authenticated;
+    j := public.admin_jobs();
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    if not pg_temp.w16_counted('w16-d') and j -> 'jobs' @> '[{"job":"w16-d","ok":false,"problem":"error"}]'
+       and j -> 'problems' @> '[{"job":"w16-d","problem":"error","times":1}]'
+    then ok := ok + 1; else problems := problems || 'blip: admin_jobs does not show the single blip, or job_health counted it'::text; end if;
+  exception when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('blips: ' || sqlerrm); end;
 
   -- the migration a second time: nothing it made or kept changes, and link_health isn't patched twice
   begin
