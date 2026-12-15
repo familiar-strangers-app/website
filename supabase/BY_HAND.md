@@ -96,9 +96,9 @@ agent. Staging only; production keeps the md5-checked loads through `tools/sql_s
 2. The key: staging's secret key (Project Settings → API Keys on the staging branch; it acts as `service_role`). Tim
    stores it in the Mac's Keychain with
    `security add-generic-password -s fs-staging-key -a familiar-strangers -w`
-   which asks for the value without showing it. Never in the repo, a brief, chat or a file. To use another key for
-   one run, set `FS_STAGING_KEY` in that shell. A new staging branch has a new key: store it again (add `-U` to
-   replace the old one).
+   which asks for the value without showing it. It is kept in the Mac's Keychain (`fs-staging-key`) and nowhere
+   else: never in the repo, a brief, chat or a file. A new staging branch has a new key: store it again (add `-U`
+   to replace the old one).
 
 ## Production's migration history
 

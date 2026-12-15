@@ -26,6 +26,7 @@ class Fake:
         self.calls = []              # (function, args) in order
         self.mode = None             # None, 'corrupt', '401', '500', 'slow', 'echo'
         self.fail_left = 0           # for '500' / 'slow': how many calls misbehave before it answers properly
+        self.redirect = None         # (status, address) to answer every call with a redirect
 
 
 def make_server(fake):
@@ -35,10 +36,16 @@ def make_server(fake):
             body = json.dumps(obj).encode()
             self.send_response(code); self.send_header('Content-Type', 'application/json')
             self.send_header('Content-Length', str(len(body))); self.end_headers(); self.wfile.write(body)
+        def do_GET(self):
+            fake.calls.append(('GET ' + self.path, dict(self.headers)))
+            return self.send(404, {'message': 'no GET here'})
         def do_POST(self):
             fn = self.path.rsplit('/', 1)[-1]
             args = json.loads(self.rfile.read(int(self.headers.get('Content-Length', 0))) or b'{}')
             fake.calls.append((fn, args))
+            if fake.redirect:
+                self.send_response(fake.redirect[0]); self.send_header('Location', fake.redirect[1])
+                self.send_header('Content-Length', '0'); self.end_headers(); return
             if self.path.startswith('/rest/v1/rpc/') is False:
                 return self.send(404, {'message': 'not an rpc'})
             if self.headers.get('apikey') != KEY or self.headers.get('Authorization') != 'Bearer ' + KEY:
@@ -69,7 +76,9 @@ def make_server(fake):
                     if ps:
                         text = ''.join(b for _, b in ps)
                         out.append({'block': nm, 'pieces': len(ps), 'chars': len(text),
-                                    'md5sum': hashlib.md5(text.encode('utf-8')).hexdigest()})
+                                    'md5sum': KEY if fake.mode == 'echo_differs' else hashlib.md5(text.encode('utf-8')).hexdigest()})
+                if fake.mode == 'echo_loaded':
+                    out.append({'block': 'zz_' + KEY, 'pieces': 1, 'chars': 1, 'md5sum': KEY})
                 return self.send(200, out)
             return self.send(404, {'message': 'no such function'})
     return H
@@ -86,6 +95,11 @@ port = free_port()
 server = ThreadingHTTPServer(('127.0.0.1', port), make_server(fake))
 thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
 BASE = f'http://127.0.0.1:{port}'
+other = Fake()                       # a second host a redirect points at: it must never hear from the script
+oport = free_port()
+oserver = ThreadingHTTPServer(('127.0.0.1', oport), make_server(other))
+othread = threading.Thread(target=oserver.serve_forever, daemon=True); othread.start()
+OTHER = f'http://127.0.0.1:{oport}'
 sleeps = []
 
 
@@ -215,6 +229,25 @@ with tempfile.TemporaryDirectory() as d:
     want('--base' not in open(staging_send.__file__).read() and '--ref' not in open(staging_send.__file__).read(),
          'there is a command-line option for another address')
 
+    # 8b. a redirect of any status, to another host or to the same one, is a plain failure: no retry, nothing follows it
+    for status, target in ((302, OTHER), (301, BASE), (303, OTHER), (307, OTHER), (308, BASE)):
+        fake.redirect = (status, target + '/rest/v1/rpc/zz_scratch_check'); before = len(fake.calls); sleeps.clear()
+        code, out = run(['zz_r=' + small])
+        fake.redirect = None
+        want(code == 1 and 'redirect' in out and str(status) in out and len(lines(out)) == 1 and KEY not in out,
+             f'a {status} redirect was not one plain failure: ' + out)
+        want(len(fake.calls) - before == 1 and not sleeps, f'a {status} redirect was followed or retried')
+    want(other.calls == [], 'the host a redirect pointed at heard from the script (it carries the key)')
+
+    # 8c. a 200 reply that echoes the key: every printed line goes through the scrub
+    fake.mode = 'echo_loaded'
+    code, out = run(['zz_k=' + small])
+    want(code == 1 and 'already loaded' in out and KEY not in out, 'a block name echoing the key was printed: ' + out)
+    fake.mode = 'echo_differs'
+    code, out = run(['zz_l=' + small])
+    fake.mode = None
+    want(code == 1 and 'differs' in out and KEY not in out, 'a server md5 echoing the key was printed: ' + out)
+
     # 9. the key never printed, in any case above or in usage
     code, out = run([])
     want(code == 2 and KEY not in out, 'usage printed the key or did not exit 2')
@@ -256,8 +289,10 @@ want(not any('zz_scratch_put' in open(os.path.join(mig, f), encoding='utf-8').re
      'the helper is in a migration (migrations reach production)')
 
 server.shutdown(); server.server_close(); thread.join(5)
-s = socket.socket()
-want(s.connect_ex(('127.0.0.1', port)) != 0, f'the fake server port {port} is still open')
-s.close()
+oserver.shutdown(); oserver.server_close(); othread.join(5)
+for p_ in (port, oport):
+    s = socket.socket()
+    want(s.connect_ex(('127.0.0.1', p_)) != 0, f'the fake server port {p_} is still open')
+    s.close()
 print('errors:', errors)
 sys.exit(1 if errors else 0)

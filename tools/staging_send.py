@@ -17,10 +17,11 @@ arrived wrong is loaded again under a new name, never deleted.
 Staging only: the project ref is fixed below and there is no option for another address. Production keeps the
 md5-checked loads through sql_send.py and Tim's yes.
 
-The key (staging's secret key, which acts as service_role) comes from the environment variable FS_STAGING_KEY if set,
-else from the macOS Keychain item `fs-staging-key`. Store it once with
+The key (staging's secret key, which acts as service_role) lives in the Mac's Keychain, item `fs-staging-key`, and
+nowhere else. Store it once with
   security add-generic-password -s fs-staging-key -a familiar-strangers -w
-which asks for the value without showing it. The key is never printed, logged or written to a file.
+which asks for the value without showing it. FS_STAGING_KEY is read first, for an automated runner; never typed into
+a shell. The key is never printed, logged or written to a file. A redirect is refused, so the key goes to staging only.
 """
 import glob, hashlib, ipaddress, json, os, shutil, socket, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
@@ -67,7 +68,7 @@ def rpc_url(fn, ref=REF, base=None):
 
 
 def read_key(env=None, run=subprocess.run):
-    """The key from FS_STAGING_KEY, else from the Keychain; None if neither has it. Never prints it."""
+    """The key (see the docstring at the top), else from the Keychain; None if neither has it. Never prints it."""
     env = os.environ if env is None else env
     k = (env.get(KEY_ENV) or '').strip()
     if k:
@@ -78,6 +79,40 @@ def read_key(env=None, run=subprocess.run):
         return None
     k = (r.stdout or '').strip() if r.returncode == 0 else ''
     return k or None
+
+
+def redirect_refused(code):
+    return Failed(f'refused: staging answered with a redirect (HTTP {code}); the key is never sent on')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Every redirect, of any status, to any host (this one included), is a plain failure: urllib's own handler
+    would carry the apikey and Authorization headers to the new address."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise redirect_refused(code)
+
+    def refuse(self, req, fp, code, msg, headers):
+        raise redirect_refused(code)
+
+    http_error_301 = http_error_302 = http_error_303 = http_error_307 = http_error_308 = refuse
+
+
+OPENER = urllib.request.build_opener(NoRedirect)
+
+
+class Scrubbed:
+    """Where the script prints: every line goes through the key scrub, whatever the server's reply put in it."""
+    def __init__(self, out):
+        self.out, self.key = out, None
+
+    def write(self, text):
+        text = str(text)
+        if self.key:
+            text = text.replace(self.key, '[key hidden]')
+        return self.out.write(text)
+
+    def flush(self):
+        getattr(self.out, 'flush', lambda: None)()
 
 
 class Client:
@@ -94,9 +129,11 @@ class Client:
                                      headers={'apikey': self.key, 'Authorization': 'Bearer ' + self.key,
                                               'Content-Type': 'application/json', 'Accept': 'application/json'})
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout) as r:
+            with OPENER.open(req, timeout=self.timeout) as r:
                 raw = r.read()
         except urllib.error.HTTPError as e:
+            if 300 <= e.code < 400:
+                raise redirect_refused(e.code)
             try:
                 msg = json.loads(e.read() or b'{}').get('message', '')
             except (ValueError, AttributeError, OSError):
@@ -276,7 +313,7 @@ USAGE = __doc__.split('\n\n')[1]
 def main(argv, out=None, _base=None, _ref=REF, _key_reader=read_key, _timeout=TIMEOUT, _sleep=time.sleep):
     """The command. The underscored arguments are for tools/staging_send_check.py only (a local fake server, a
     stand-in for the Keychain); the command line can't reach them."""
-    out = out or sys.stdout
+    out = Scrubbed(out or sys.stdout)
     if argv[:1] == ['--helper-sql'] and len(argv) == 1:
         out.write(helper_sql()); return 0
     if not argv or argv[0] in ('-h', '--help'):
@@ -310,6 +347,7 @@ def main(argv, out=None, _base=None, _ref=REF, _key_reader=read_key, _timeout=TI
         key = _key_reader()
         if not key:
             print(NO_KEY, file=out); return 1
+        out.key = key
         client = Client(key, **client_args)
         code = load(pairs, client, out)
         if argv[0] == '--suite':
