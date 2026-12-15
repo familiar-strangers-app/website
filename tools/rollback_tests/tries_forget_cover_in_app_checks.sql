@@ -1,4 +1,4 @@
--- Checks for 20261215120000_tries_forget_cover_in_app.sql (review fixes, tickets 55 and 56): the email ledger forgets
+-- Checks for 20261215082822_tries_forget_cover_in_app.sql (review fixes, tickets 55 and 56): the email ledger forgets
 -- a deleted member and is pruned; the cover reminder is in the app only, after the one check.
 -- People (all through pg_temp.test_member): Dee (deleted), Oto (stays; rows that look like Dee's but aren't), and three
 -- admins made for the test: Ada (ordinary), Del (account being deleted), Blo (her sign-in address is blocked for email).

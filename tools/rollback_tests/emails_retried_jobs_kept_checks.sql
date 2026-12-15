@@ -147,7 +147,7 @@
               jsonb_build_object('p_sender', wb), jsonb_build_object('p_claim', wk2)];
   err := 'Resend said 422: zz16.leak@example.test is not allowed (550e8400-e29b-41d4-a716-446655440000, key re_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123) ' || repeat('more ', 80);
 
-  -- since 20261215120000_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
+  -- since 20261215082822_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
   -- an address): its rows here are skipped where that is in. Read from the queue itself, so a build of this file with its
   -- own migration still runs them.
   cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
@@ -341,13 +341,13 @@
     perform pg_temp.w16_rewind('wire_approval', a);
     if pg_temp.w16_due('wire_approval') @> jsonb_build_array(a) then raise exception 'a blocked address was handed out'; end if;
     update private.email_tries set last_try_at = now() - interval '13 hours' where kind = 'wire_approval' and ref = wg::text;
-    if (select count(distinct s.kind) from private.emails_stuck(interval '24 hours') s where s.stuck_at = now() and s.tries = 5) = case when cover_off then 8 else 9 end
+    if (select count(distinct s.kind) from private.emails_stuck(interval '24 hours') s where s.stuck_at = now() and s.tries = 5) = (case when cover_off then 8 else 9 end)
        and exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'invite' and s.last_try_at = now() - interval '13 hours' and s.reason = 'no answer')
        and not exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'reminder' and s.last_try_at = now() - interval '13 hours')
        and not exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'wire_approval' and s.last_try_at = now() - interval '13 hours')
        and not exists (select 1 from private.emails_stuck(interval '30 days') s where position('@' in s.reason) > 0 or s.reason ~ '[0-9a-f]{8}-[0-9a-f]{4}-')
     then ok := ok + 1; else problems := problems || 'emails_stuck: the wrong rows, or a reason with an address or id'::text; end if;
-    if (public.job_health() ->> 'stuck_emails')::int >= case when cover_off then 9 else 10 end
+    if (public.job_health() ->> 'stuck_emails')::int >= (case when cover_off then 9 else 10 end)
        and exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like 'stuck emails: %')
        and private.email_alarm_window() = interval '2 hours'
     then ok := ok + 1; else problems := problems || 'job_health does not count the stuck emails'::text; end if;
