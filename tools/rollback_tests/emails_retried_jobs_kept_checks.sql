@@ -147,7 +147,7 @@
               jsonb_build_object('p_sender', wb), jsonb_build_object('p_claim', wk2)];
   err := 'Resend said 422: zz16.leak@example.test is not allowed (550e8400-e29b-41d4-a716-446655440000, key re_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123) ' || repeat('more ', 80);
 
-  -- since 20261215120000_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
+  -- since 20261215082822_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
   -- an address): its rows here are skipped where that is in. Read from the queue itself, so a build of this file with its
   -- own migration still runs them.
   cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
