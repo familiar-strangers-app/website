@@ -15,7 +15,7 @@
 -- (as if) on production, admin_jobs for an admin, a member and a stranger; the deletion job's 60-second timeout.
 -- Nothing is sent: call_edge's request is queued inside this rolled-back block, and pg_net sends only committed ones.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ana uuid; ab uuid; bob uuid; cal uuid; dan uuid; kim uuid; lee uuid; eve uuid; fay uuid; gus uuid; hal uuid; ida uuid; jo uuid; adm uuid; ev uuid; evr uuid; evs uuid; o1 uuid; o2 uuid; od1 uuid; od2 uuid; g1 uuid; g2 uuid; gd1 uuid; gd2 uuid; s1 uuid; s2 uuid; wa uuid; wb uuid; we uuid; wg uuid; ca uuid; cb uuid; ta uuid; tb uuid; rq uuid; wk1 uuid; wk2 uuid; kinds text[]; ka jsonb[]; kb jsonb[]; k text; a jsonb; b jsonb; j jsonb; i int; n int; n0 int; t0 int; t jsonb; err text; st text; x text; lh jsonb; cl_adm text; rid2 bigint; prod boolean;
+-- declare: ana uuid; ab uuid; bob uuid; cal uuid; dan uuid; kim uuid; lee uuid; eve uuid; fay uuid; gus uuid; hal uuid; ida uuid; jo uuid; adm uuid; ev uuid; evr uuid; evs uuid; o1 uuid; o2 uuid; od1 uuid; od2 uuid; g1 uuid; g2 uuid; gd1 uuid; gd2 uuid; s1 uuid; s2 uuid; wa uuid; wb uuid; we uuid; wg uuid; ca uuid; cb uuid; ta uuid; tb uuid; rq uuid; wk1 uuid; wk2 uuid; kinds text[]; ka jsonb[]; kb jsonb[]; k text; a jsonb; b jsonb; j jsonb; i int; n int; n0 int; t0 int; t jsonb; err text; st text; x text; lh jsonb; cl_adm text; rid2 bigint; prod boolean; cover_off boolean;
 
   perform set_config('request.jwt.claims', '{}', true);
   ana := pg_temp.test_member('zz16.ana', 'Ana', p_business => 'Zz16 Records');
@@ -147,9 +147,15 @@
               jsonb_build_object('p_sender', wb), jsonb_build_object('p_claim', wk2)];
   err := 'Resend said 422: zz16.leak@example.test is not allowed (550e8400-e29b-41d4-a716-446655440000, key re_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123) ' || repeat('more ', 80);
 
+  -- since 20261215082822_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
+  -- an address): its rows here are skipped where that is in. Read from the queue itself, so a build of this file with its
+  -- own migration still runs them.
+  cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
+
   -- 1. the eight email kinds, before either function announced itself: row A fails five times, row B is sent
   for i in 1 .. 8 loop
     k := kinds[i]; a := ka[i]; b := kb[i];
+    if k = 'cover_reminder' and cover_off then skipped := skipped || 'cover_reminder tries (the queue is retired, ticket 56)'::text; continue; end if;
     begin
       st := 'first hand-out';
       j := pg_temp.w16_due(k);
@@ -335,13 +341,13 @@
     perform pg_temp.w16_rewind('wire_approval', a);
     if pg_temp.w16_due('wire_approval') @> jsonb_build_array(a) then raise exception 'a blocked address was handed out'; end if;
     update private.email_tries set last_try_at = now() - interval '13 hours' where kind = 'wire_approval' and ref = wg::text;
-    if (select count(distinct s.kind) from private.emails_stuck(interval '24 hours') s where s.stuck_at = now() and s.tries = 5) = 9
+    if (select count(distinct s.kind) from private.emails_stuck(interval '24 hours') s where s.stuck_at = now() and s.tries = 5) = (case when cover_off then 8 else 9 end)
        and exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'invite' and s.last_try_at = now() - interval '13 hours' and s.reason = 'no answer')
        and not exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'reminder' and s.last_try_at = now() - interval '13 hours')
        and not exists (select 1 from private.emails_stuck(interval '24 hours') s where s.kind = 'wire_approval' and s.last_try_at = now() - interval '13 hours')
        and not exists (select 1 from private.emails_stuck(interval '30 days') s where position('@' in s.reason) > 0 or s.reason ~ '[0-9a-f]{8}-[0-9a-f]{4}-')
     then ok := ok + 1; else problems := problems || 'emails_stuck: the wrong rows, or a reason with an address or id'::text; end if;
-    if (public.job_health() ->> 'stuck_emails')::int >= 10
+    if (public.job_health() ->> 'stuck_emails')::int >= (case when cover_off then 9 else 10 end)
        and exists (select 1 from jsonb_array_elements_text(public.job_health() -> 'problems') p where p like 'stuck emails: %')
        and private.email_alarm_window() = interval '2 hours'
     then ok := ok + 1; else problems := problems || 'job_health does not count the stuck emails'::text; end if;

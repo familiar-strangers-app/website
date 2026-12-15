@@ -85,6 +85,21 @@ If the law ever required one to go, the database owner deletes it in the SQL edi
 of it: their RSVPs, "met at", invites and guest invites go with it, and deleting a business takes its events, series,
 team, follows, contacts, notes and groups too, and frees its handle for another business.
 
+## Staging's scratch loader (ticket 54)
+
+`tools/staging_send.py` stores built test blocks on staging from Tim's Mac, so their text doesn't pass through an
+agent. Staging only; production keeps the md5-checked loads through `tools/sql_send.py` and Tim's yes.
+
+1. The helper functions: the staging seed makes them. On a branch that already has its seed, send
+   `supabase/seed/staging_helper.sql` once with execute_sql (it holds `revoke`, so it may ask for a confirmation at
+   the Mac). It stops on production. Never put it in `supabase/migrations/`.
+2. The key: staging's secret key (Project Settings → API Keys on the staging branch; it acts as `service_role`). Tim
+   stores it in the Mac's Keychain with
+   `security add-generic-password -s fs-staging-key -a familiar-strangers -w`
+   which asks for the value without showing it. It is kept in the Mac's Keychain (`fs-staging-key`) and nowhere
+   else: never in the repo, a brief, chat or a file. A new staging branch has a new key: store it again (add `-U`
+   to replace the old one).
+
 ## Production's migration history
 
 Production's history (Database → Migrations, or `list_migrations`) was written as changes were applied, so it

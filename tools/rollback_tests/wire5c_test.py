@@ -9,7 +9,7 @@ mig = migration('wire_5c_cover_tastemakers')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; other uuid; a uuid; s1 uuid; cur date; f date; nadm int;
-  p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; j jsonb; n int; e text;
+  p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; j jsonb; n int; e text; cover_off boolean;
 begin
   MIGRATION
   select a2.user_id into tim from private.admins a2 join public.profiles p on p.id = a2.user_id limit 1;
@@ -77,20 +77,29 @@ begin
   -- the reminder emails: due once, with the address; retry puts it back; sent keeps it sent; picked weeks are skipped
   update public.wire_cover_reminders set created_at = now(), email_due_at = now() where week in (f, f + 14) and profile_id = tim;
   delete from public.wire_covers where week = f;
-  j := public.wire_cover_reminders_due(50);
-  if exists (select 1 from jsonb_array_elements(j) x where (x->>'profile_id')::uuid = tim and (x->>'week')::date = f and x->>'email' like '%@%') then ok := ok + 1; else bad := bad || 'reminders due'::text; end if;
-  if jsonb_array_length(public.wire_cover_reminders_due(50)) = 0 then ok := ok + 1; else bad := bad || 'claimed reminder came back'::text; end if;
-  perform public.wire_cover_reminder_retry(f, 'saturday', tim);
-  update public.wire_cover_reminders set email_due_at = now() where week = f and kind = 'saturday' and profile_id = tim;
-  -- since emails_retried_jobs_kept a failed send waits (1 minute after the first): that wait is over here
-  if to_regclass('private.email_tries') is not null then
-    execute 'update private.email_tries set next_try_at = now() where kind = $1 and ref = private.email_ref($1, $2)'
-      using 'cover_reminder', jsonb_build_object('p_week', f, 'p_kind', 'saturday', 'p_profile', tim);
+  -- since tries_forget_cover_in_app (ticket 56) the reminder is in the app only: the queue hands out nothing and lets
+  -- what waited go (read from the queue itself: the retired one no longer reads an address)
+  cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
+  if cover_off then
+    j := public.wire_cover_reminders_due(50);
+    if jsonb_array_length(j) = 0 and not exists (select 1 from public.wire_cover_reminders where week in (f, f + 14) and email_sent_at is null)
+    then ok := ok + 1; else bad := bad || 'the retired cover queue handed out or kept a row'::text; end if;
+  else
+    j := public.wire_cover_reminders_due(50);
+    if exists (select 1 from jsonb_array_elements(j) x where (x->>'profile_id')::uuid = tim and (x->>'week')::date = f and x->>'email' like '%@%') then ok := ok + 1; else bad := bad || 'reminders due'::text; end if;
+    if jsonb_array_length(public.wire_cover_reminders_due(50)) = 0 then ok := ok + 1; else bad := bad || 'claimed reminder came back'::text; end if;
+    perform public.wire_cover_reminder_retry(f, 'saturday', tim);
+    update public.wire_cover_reminders set email_due_at = now() where week = f and kind = 'saturday' and profile_id = tim;
+    -- since emails_retried_jobs_kept a failed send waits (1 minute after the first): that wait is over here
+    if to_regclass('private.email_tries') is not null then
+      execute 'update private.email_tries set next_try_at = now() where kind = $1 and ref = private.email_ref($1, $2)'
+        using 'cover_reminder', jsonb_build_object('p_week', f, 'p_kind', 'saturday', 'p_profile', tim);
+    end if;
+    perform public.wire_cover_reminder_sent(f, 'sunday', tim, 're_test');
+    j := public.wire_cover_reminders_due(50);
+    if exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'saturday')
+       and not exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'sunday') then ok := ok + 1; else bad := bad || 'retry and sent'::text; end if;
   end if;
-  perform public.wire_cover_reminder_sent(f, 'sunday', tim, 're_test');
-  j := public.wire_cover_reminders_due(50);
-  if exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'saturday')
-     and not exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'sunday') then ok := ok + 1; else bad := bad || 'retry and sent'::text; end if;
   insert into public.wire_covers (week, promo_id) values (f + 14, p2);
   update public.wire_cover_reminders set email_due_at = now() where week = f + 14;
   perform public.wire_cover_reminders_due(50);
