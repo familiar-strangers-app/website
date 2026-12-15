@@ -95,6 +95,7 @@ LATER = {
     'connections_no_direct_writes': '20261214023337',
     'emails_retried_jobs_kept': '20261214195534',
     'tries_forget_cover_in_app': '20261215082822',
+    'series_keeps_reminded_nights': '20261215203401',
 }
 
 MIG = 'supabase/migrations'
