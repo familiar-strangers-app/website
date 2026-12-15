@@ -20,6 +20,12 @@ from an earlier build is stale, and its result says nothing about the files now.
 The text is sent as it is, so the md5 is the file's own (`md5 -q <file>`). The scratch schema is closed to anon and
 authenticated. `run` is for blocks that roll themselves back by raising (`raise exception 'TEST …'`); it catches the
 raise and raises it again as its own message, so nothing a block did is kept.
+
+On staging, `tools/staging_send.py` does the setup, pieces and check steps from the Mac over HTTPS (15 Dec, ticket 54),
+so a block's text never passes through an agent; only `run` is still sent with execute_sql. Production keeps the steps
+above, with Tim's yes. setup_sql() is also the text the staging helper makes the table with: after changing it, run
+`python3 tools/staging_send.py --helper-sql` into supabase/seed/staging_helper.sql and the seed (staging_send_check.py
+fails until both match).
 """
 import hashlib, os, sys
 

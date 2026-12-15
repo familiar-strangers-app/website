@@ -18,6 +18,7 @@
 -- Smoke test on staging, signed in as the seed admin:
 --   python3 tools/smoke.py 5eed0000-0000-4000-8000-000000000001 | python3 tools/smoke_compact.py
 -- Nobody can sign in as these people: the addresses are on example.test, which takes no mail.
+-- It also makes the scratch loader's helper functions (see supabase/seed/staging_helper.sql and tools/staging_send.py).
 
 do $seed$
 declare
@@ -73,6 +74,63 @@ begin
   on conflict (id) do nothing;
   insert into public.rsvps (event_id, profile_id, status, visibility) values (ev, member, 'going', 'public') on conflict do nothing;
 end $seed$;
+
+-- The scratch loader (ticket 54): the same text as supabase/seed/staging_helper.sql, which can also be sent alone.
+-- Staging only: the scratch loader's two functions (ticket 54, 15 Dec 2026). Made by
+-- `python3 tools/staging_send.py --helper-sql`; tools/staging_send_check.py checks this file and the staging seed
+-- hold that text word for word. Never in supabase/migrations/, which reach production.
+-- zz_scratch_put stores one piece of text in zz_scratch.blocks (making the table with the text of
+-- `sql_send.py setup` when it is missing) and refuses a piece that is already there. zz_scratch_check reports each
+-- name's pieces, characters and md5. Neither runs the text: running stays with `sql_send.py run` through
+-- execute_sql. Only service_role (staging's secret key) may call them. Safe to run again.
+do $guard$ begin
+  if private.is_production() or exists (select 1 from auth.users where email not like '%@example.test') then
+    raise exception 'This is production. The scratch loader is for staging only.';
+  end if;
+end $guard$;
+
+create or replace function public.zz_scratch_put(p_name text, p_n integer, p_body text) returns integer
+language plpgsql security definer set search_path = '' as $f$
+begin
+  if private.is_production() then
+    raise exception 'zz_scratch_put: this is production; the scratch loader is for staging only';
+  end if;
+  if p_name is null or p_name !~ '^[A-Za-z0-9_]+$' or p_n is null or p_n < 1 or p_body is null then
+    raise exception 'zz_scratch_put: a name is letters, digits and _ only, pieces count from 1, and a piece has text';
+  end if;
+  if to_regclass('zz_scratch.blocks') is null then
+    create schema if not exists zz_scratch;
+    revoke all on schema zz_scratch from public, anon, authenticated;
+    create table if not exists zz_scratch.blocks(name text not null, n integer not null, body text not null, primary key (name, n));
+    revoke all on zz_scratch.blocks from public, anon, authenticated;
+  end if;
+  if exists (select 1 from zz_scratch.blocks b where b.name = p_name and b.n = p_n) then
+    raise exception 'zz_scratch_put: % piece % is already loaded; load again under a new name', p_name, p_n;
+  end if;
+  insert into zz_scratch.blocks(name, n, body) values (p_name, p_n, p_body);
+  return length(p_body);
+end $f$;
+
+create or replace function public.zz_scratch_check(p_names text[])
+returns table(block text, pieces bigint, chars bigint, md5sum text)
+language plpgsql stable security definer set search_path = '' as $f$
+begin
+  if private.is_production() then
+    raise exception 'zz_scratch_check: this is production; the scratch loader is for staging only';
+  end if;
+  if to_regclass('zz_scratch.blocks') is null then
+    return;
+  end if;
+  return query
+    select b.name, count(*), sum(length(b.body))::bigint, pg_catalog.md5(string_agg(b.body, '' order by b.n))
+    from zz_scratch.blocks b where b.name = any(p_names) group by b.name order by b.name;
+end $f$;
+
+revoke all on function public.zz_scratch_put(text, integer, text) from public, anon, authenticated;
+revoke all on function public.zz_scratch_check(text[]) from public, anon, authenticated;
+grant execute on function public.zz_scratch_put(text, integer, text) to service_role;
+grant execute on function public.zz_scratch_check(text[]) to service_role;
+notify pgrst, 'reload schema';
 
 select (select count(*) from public.profiles where id::text like '5eed%') as profiles,
        (select count(*) from public.cards where profile_id::text like '5eed%') as cards,
