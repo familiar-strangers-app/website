@@ -5,7 +5,6 @@ import { runEmails } from './run.ts';
 // to new sign-ups (signup_thanks_due) through Resend.
 // The database decides who may be emailed (private.can_email); this only sends what invite_emails_due() hands it.
 // News wire (W5a): the approval email and claim confirm emails, only once WIRE_FROM is set (the wire's own subdomain).
-// News wire (W5c): reminders to admins to pick Monday's cover (wire_cover_reminders_due), from hello@.
 // Each one is claimed before sending, so two runs never send the same email. Ticket 16: each send is caught on its own,
 // carries an idempotency key, and reports its result (run.ts, ../_shared/mail/send.ts).
 Deno.serve(async (req) => {
