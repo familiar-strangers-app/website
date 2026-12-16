@@ -256,29 +256,6 @@ export function thanksEmail(r: Thanks) {
   return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: THANKS.subject, html, text };
 }
 
-// News wire W5c: the reminder to pick Monday's cover, to each admin. Saturday 10 am Auckland, and again Sunday 6 pm
-// if nothing is picked. English only (admins). From hello@, like the other app emails.
-export type CoverReminder = { week: string; kind: 'saturday' | 'sunday'; profile_id: string; email: string; first_name: string | null; deadline: string };
-export const COVER = {
-  subject: (kind: string) => kind === 'sunday' ? 'Last call: pick Monday’s News wire cover' : 'Pick Monday’s News wire cover',
-  body: 'Monday’s cover for the News wire isn’t picked yet. Pick it by Sunday at 11:59 pm (Auckland), or the promo most people were into goes up.',
-  button: 'Pick the cover',
-  why: 'You got this because you’re an admin of Familiar Strangers.',
-};
-export function coverReminderEmail(r: CoverReminder) {
-  const name = safeName(r.first_name).split(/\s+/)[0] || '';
-  const link = `${SITE}/app/#/admin/wire/cover`;
-  const html = `<div style="${FONT};max-width:560px">${HEAD}
-<p style="margin:0 0 12px">${esc(name ? `Hi ${name},` : 'Hi,')}</p>
-<p style="margin:0 0 18px">${esc(COVER.body)}</p>
-<p style="margin:0 0 28px"><a href="${esc(link)}" style="${BTN}">${esc(COVER.button)}</a></p>
-<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
-<p style="${SMALL};margin:0 0 6px">${esc(COVER.why)}</p>
-<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
-  const text = [name ? `Hi ${name},` : 'Hi,', '', COVER.body, '', `${COVER.button}: ${link}`, '', '--', COVER.why, POSTAL].join('\n');
-  return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: COVER.subject(r.kind), html, text };
-}
-
 // Ticket 51: the message that confirms a work email, sent to that address (work_email_confirms_due). The link opens
 // the app's confirm step, which works only for the member who added the address, signed in. It names nobody: the
 // address may not be theirs. The footer's stop link stops every Familiar Strangers email to this address (email-stop).

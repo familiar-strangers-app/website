@@ -38,6 +38,13 @@ Deploy each folder in `supabase/functions/` (except `_shared`). Their secrets (E
 by Supabase. Resend's webhooks (sending events, and inbound mail for the News wire) need pointing at the new
 project's `resend-webhook` and `wire-inbound` functions.
 
+From Tim's Mac, `python3 tools/deploy_functions.py <function> --staging|--production` deploys one function from the
+commit's files (production only from a clean `main` equal to `origin/main`) and keeps its `verify_jwt` as the target
+has it; `--dry-run`, `--diff <function>` and `--list` read only. It refuses a function not yet on the target, so a new
+project's first deploy of each function is done by hand, with each `verify_jwt` as `--list --production` shows it
+(on staging, 16 Dec 2026, it was on for `welcome` and `wire-admin` only). Its token is the Keychain item `fs-supabase-token` (the script's
+docstring says how to store it).
+
 ## The API's pre-request gate
 
 A migration sets `pgrst.db_pre_request` on the `authenticator` role to `public.api_request_gate` (ticket 27), so a

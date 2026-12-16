@@ -22,6 +22,7 @@ const rows = () => ({
   confirm_emails_due: [{ token: TOKEN_C, email: 'c@example.invalid', locale: 'en', what: 'all', sender: null }],
   work_email_confirms_due: [{ token: TOKEN_W, email: 'w@example.invalid', locale: 'en', stop_all_token: U('b') }],
   signup_thanks_due: [{ signup_id: U('c'), email: 't@example.invalid', first_name: 'Kim' }],
+  // ticket 60: the cover reminder queue left the function; a row here would be ignored, never sent
   wire_cover_reminders_due: [{ week: '2026-12-21', kind: 'saturday', profile_id: P1, email: 'admin@example.invalid', first_name: 'Tim', deadline: 'x' }],
   wire_approval_emails_due: [{ sender_id: U('d'), address: 'news@north.invalid', name: 'North', title: 'Promo', token: 'e'.repeat(64) }],
   wire_claim_emails_due: [{ claim_id: U('e'), address: 'claim@north.invalid', business: 'North', claimant: 'Sam', token: 'f'.repeat(64), locale: 'en' }],
@@ -68,7 +69,7 @@ function fakeResend(answer = () => null) {
 const json = (status, body) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
 const results = calls => calls.filter(c => c.fn === 'email_sent' || c.fn === 'email_failed');
 const noAddress = s => !/@/.test(s) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(s);
-const EMAIL_KEYS = 'invites,invites_failed,guests,guests_failed,confirms,confirms_failed,work_confirms,work_confirms_failed,thanks,thanks_failed,covers,covers_failed,errors,wire';
+const EMAIL_KEYS = 'invites,invites_failed,guests,guests_failed,confirms,confirms_failed,work_confirms,work_confirms_failed,thanks,thanks_failed,errors,wire';
 
 // ---------- the pieces ----------
 for (const s of ['', 'a', 'abc', U(7), 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(64), 'ünïcødé ✓ 日本'])
@@ -98,11 +99,12 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   const out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', wireFrom: 'Wire <wire@wire.example.invalid>' });
   check('emails: announces itself first', db.calls[0].fn === 'email_reporting_on' && db.calls[0].args.p_fn === 'emails');
   check('emails: the 3rd invite is sent after the 2nd threw', rs.sent.some(s => s.body.to === 'three@example.invalid') && out.invites === 2 && out.invites_failed === 1, JSON.stringify(out));
-  check('emails: the later queues still run', out.guests === 1 && out.confirms === 1 && out.work_confirms === 1 && out.thanks === 1 && out.covers === 1 && out.wire.approvals === 1 && out.wire.claims === 1, JSON.stringify(out));
-  check('emails: exactly one result call per row (10 rows)', results(db.calls).length === 10, JSON.stringify(results(db.calls).map(c => c.fn)));
+  check('emails: the later queues still run', out.guests === 1 && out.confirms === 1 && out.work_confirms === 1 && out.thanks === 1 && out.wire.approvals === 1 && out.wire.claims === 1, JSON.stringify(out));
+  check('emails: the cover reminder queue is never asked (ticket 60)', !db.calls.some(c => c.fn.startsWith('wire_cover_reminder')) && !rs.sent.some(s => s.body.to === 'admin@example.invalid'), db.calls.map(c => c.fn).join());
+  check('emails: exactly one result call per row (9 rows)', results(db.calls).length === 9, JSON.stringify(results(db.calls).map(c => c.fn)));
   const byRow = new Map();
   for (const c of results(db.calls)) { const k = c.args.p_kind + JSON.stringify(c.args.p_key); byRow.set(k, (byRow.get(k) || 0) + 1); }
-  check('emails: no row reported twice', [...byRow.values()].every(n => n === 1) && byRow.size === 10);
+  check('emails: no row reported twice', [...byRow.values()].every(n => n === 1) && byRow.size === 9);
   const f = results(db.calls).filter(c => c.fn === 'email_failed');
   check('emails: the thrown send is reported failed, with no address', f.length === 1 && f[0].args.p_kind === 'invite' && f[0].args.p_key.p_profile === P2 && f[0].args.p_error.startsWith('TypeError: ') && noAddress(f[0].args.p_error), JSON.stringify(f));
   check('emails: no old _sent or _retry calls once reporting is on', !db.calls.some(c => /_(sent|retry)$/.test(c.fn) && c.fn !== 'email_sent'));
@@ -116,7 +118,7 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   const want = {
     'one@example.invalid': `fs/invite/${EV}:${P1}`, 'guest@example.invalid': `fs/guest_invite/${U(9)}`,
     'c@example.invalid': `fs/confirm/${createHash('md5').update(TOKEN_C).digest('hex')}`, 'w@example.invalid': `fs/work_confirm/${createHash('md5').update(TOKEN_W).digest('hex')}`,
-    't@example.invalid': `fs/thanks/${U('c')}`, 'admin@example.invalid': `fs/cover_reminder/2026-12-21:saturday:${P1}`,
+    't@example.invalid': `fs/thanks/${U('c')}`,
     'news@north.invalid': `fs/wire_approval/${U('d')}`, 'claim@north.invalid': `fs/wire_claim/${U('e')}`,
   };
   for (const [to, k] of Object.entries(want)) check(`key: ${k.split('/')[1]} is ${k.slice(0, 40)}…`, keyOf(to) === k, keyOf(to));
@@ -150,7 +152,7 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   check('counts: invites 1 sent 2 failed, guests 0/1, confirms 0/1, thanks 0/1', out.invites === 1 && out.invites_failed === 2 && out.guests_failed === 1 && out.confirms === 0 && out.confirms_failed === 1 && out.thanks_failed === 1, JSON.stringify(out));
   check('email_sent is never called without a Resend id', res.filter(c => c.fn === 'email_sent').every(c => typeof c.args.p_resend_id === 'string' && c.args.p_resend_id));
   check('WIRE_FROM unset: wire is the old string and the wire queues are not asked', out.wire === 'WIRE_FROM not set' && !db.calls.some(c => c.fn.startsWith('wire_approval') || c.fn.startsWith('wire_claim')) && Object.keys(out).join() === EMAIL_KEYS);
-  check('every failed row reported once, every reason without an address', res.length === 8 && res.every(c => c.fn === 'email_sent' || noAddress(c.args.p_error)) && out.errors.every(noAddress), JSON.stringify(out.errors));
+  check('every failed row reported once, every reason without an address', res.length === 7 && res.every(c => c.fn === 'email_sent' || noAddress(c.args.p_error)) && out.errors.every(noAddress), JSON.stringify(out.errors));
 }
 
 // ---------- emails: a _due that fails, a result call that fails, then the row comes back ----------
@@ -159,7 +161,7 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   const rs = fakeResend();
   const out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', wireFrom: 'W <w@w.invalid>' });
   check('a failed _due is noted, without an address, and the rest run', out.errors.some(e => e.startsWith('guest invites: ')) && out.confirms === 1 && out.errors.every(noAddress), JSON.stringify(out.errors));
-  check('a thrown email_sent is noted per row and the run goes on', out.errors.filter(e => e.includes('result not saved')).length === 9 && out.invites === 3 && out.wire.claims === 1, JSON.stringify(out.errors.slice(0, 3)));
+  check('a thrown email_sent is noted per row and the run goes on', out.errors.filter(e => e.includes('result not saved')).length === 8 && out.invites === 3 && out.wire.claims === 1, JSON.stringify(out.errors.slice(0, 3)));
   // 10 minutes later the database hands the same rows out again: the same key, the same body, so Resend answers as before
   const db2 = fakeDb();
   const before = rs.sent.length;
@@ -180,9 +182,9 @@ for (const how of ['answers an error', 'throws']) {
   check(`fall-back (email_reporting_on ${how}): no email_sent or email_failed`, !names.includes('email_sent') && !names.includes('email_failed'));
   check(`fall-back (${how}): the old calls, as before`, names.filter(n => n === 'invite_email_sent').length === 2 && names.filter(n => n === 'invite_email_retry').length === 1
     && names.includes('guest_invite_email_sent') && names.includes('confirm_email_sent') && names.includes('work_email_confirm_retry') && names.includes('signup_thanks_sent')
-    && names.includes('wire_cover_reminder_sent') && names.includes('wire_approval_email_sent') && names.includes('wire_claim_email_sent'), names.join());
-  const s = db.calls.find(c => c.fn === 'wire_cover_reminder_sent'), r = db.calls.find(c => c.fn === 'invite_email_retry');
-  check(`fall-back (${how}): the old arguments, by their names`, JSON.stringify(s.args) === JSON.stringify({ p_week: '2026-12-21', p_kind: 'saturday', p_profile: P1, p_resend_id: s.args.p_resend_id }) && /^re_/.test(s.args.p_resend_id)
+    && !names.some(n => n.startsWith('wire_cover_reminder')) && names.includes('wire_approval_email_sent') && names.includes('wire_claim_email_sent'), names.join());
+  const s = db.calls.find(c => c.fn === 'signup_thanks_sent'), r = db.calls.find(c => c.fn === 'invite_email_retry');
+  check(`fall-back (${how}): the old arguments, by their names`, JSON.stringify(s.args) === JSON.stringify({ p_signup: U('c'), p_resend_id: s.args.p_resend_id }) && /^re_/.test(s.args.p_resend_id)
     && JSON.stringify(r.args) === JSON.stringify({ p_event: EV, p_profile: P2 }), JSON.stringify([s.args, r.args]));
   check(`fall-back (${how}): the answer keeps its shape, and the 3rd invite went`, Object.keys(out).join() === EMAIL_KEYS && out.invites === 2 && out.work_confirms_failed === 1 && out.errors.length === 2, JSON.stringify(out));
   check(`fall-back (${how}): the old answer's errors are not added to`, !out.errors.some(e => e.includes('email_reporting_on')));

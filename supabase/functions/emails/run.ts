@@ -1,6 +1,6 @@
 // The work of the `emails` function, with the database (`rpc`) and the network (`fetch`) passed in, so
 // tools/emails_run_check.mjs can run it with fakes. index.ts keeps only the Deno wiring.
-import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, coverReminderEmail, workConfirmEmail } from './template.ts';
+import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
 import { call, md5, reportingOn, scrub, sendRow, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
 
@@ -30,10 +30,6 @@ const QUEUES: Queue[] = [
   { due: 'signup_thanks_due', lim: 20, label: 'thanks', count: 'thanks', kind: 'thanks',
     ref: r => `${r.signup_id}`, key: r => ({ p_signup: r.signup_id }), build: r => thanksEmail(r),
     sent: 'signup_thanks_sent', retry: 'signup_thanks_retry' },
-  // News wire W5c: reminders to pick Monday's cover, to admins (skipped once it's picked)
-  { due: 'wire_cover_reminders_due', lim: 20, label: 'cover reminders', count: 'covers', kind: 'cover_reminder',
-    ref: r => `${r.week}:${r.kind}:${r.profile_id}`, key: r => ({ p_week: r.week, p_kind: r.kind, p_profile: r.profile_id }), build: r => coverReminderEmail(r),
-    sent: 'wire_cover_reminder_sent', retry: 'wire_cover_reminder_retry' },
 ];
 // News wire W5a: only once WIRE_FROM is set (the wire's own subdomain). A row is handed out with a new token each time,
 // so a second try differs in body: if an earlier try reached Resend, Resend answers 409, which is a failure, so a row
@@ -61,10 +57,10 @@ async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wire
   }
 }
 
-// The answer: the 12 counters, errors and wire, as before ticket 16. There is no `gave_up`: email_failed answers
+// The answer: the 10 counters, errors and wire (ticket 60 took out the cover reminder's two). There is no `gave_up`: email_failed answers
 // nothing, so this function can't tell a last try from the others (the database's stuck list has them).
 export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; wireFrom: string | null | undefined }) {
-  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, covers: 0, covers_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
   const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), errors: out.errors };
   const counts = out as unknown as Record<string, number>;
   for (const q of QUEUES) await runQueue(ctx, q, counts, '');
