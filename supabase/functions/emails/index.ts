@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { runEmails } from './run.ts';
+import { isProduction } from '../_shared/mail/send.ts';
 
 // Runs every minute from pg_cron (job `invite-emails`). Sends invite emails (members, and contacts not on the app), confirm emails and the thank-you
 // to new sign-ups (signup_thanks_due) through Resend.
@@ -17,6 +18,7 @@ Deno.serve(async (req) => {
     rpc: (fn, args) => admin.rpc(fn, args) as any,
     fetch: (url, init) => fetch(url, init),
     key,
+    allowAll: isProduction(Deno.env.get('SUPABASE_URL')),
     wireFrom: Deno.env.get('WIRE_FROM'),
   });
   return Response.json(out);

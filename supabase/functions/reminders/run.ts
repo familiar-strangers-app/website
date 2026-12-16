@@ -35,20 +35,26 @@ export function reminderEmail(r: any, functions: string) {
 // The answer: {due, sent, failed, errors}. Before ticket 16's migration (email_reporting_on fails) nothing is
 // reported, as before: a failed reminder is lost, never sent twice. After it, every row reports, and the database
 // hands a failed one out again while the event hasn't started.
-export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; functions: string }) {
+// Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
+// because their address isn't one of Resend's test addresses, and `due` leaves them out: private.job_problem_of
+// reports a reminders answer whose sent is below its due. Production's answer is as before.
+export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; functions: string }) {
   const errors: string[] = [];
-  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'reminders'), errors };
+  const allowAll = o.allowAll === true;
+  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'reminders'), allowAll, errors };
   const { data, error } = await call(o.rpc, 'reminder_emails_due', { lim: 200 });
   if (error) return { status: 500, body: { error: scrub(error) } };
   const due = Array.isArray(data) ? data : [];
-  let sent = 0, failed = 0;
+  let sent = 0, failed = 0, skipped = 0;
   for (const r of due) {
     let out;
     try {
       out = await sendRow(ctx, { kind: 'reminder', ref: `${r.event_id}:${r.profile_id}`, key: { p_event: r.event_id, p_profile: r.profile_id }, build: () => reminderEmail(r, o.functions), label: 'reminders' });
     } catch (e) { out = { ok: false as const, error: scrub((e as Error)?.message ?? e) }; }
-    if (out.ok) sent++;
+    if (out.ok && out.skipped) skipped++;
+    else if (out.ok) sent++;
     else { failed++; errors.push(out.error); }
   }
-  return { status: 200, body: { due: due.length, sent, failed, errors } };
+  if (allowAll) return { status: 200, body: { due: due.length, sent, failed, errors } };
+  return { status: 200, body: { due: due.length - skipped, sent, failed, errors, not_sent_here: skipped } };
 }
