@@ -179,5 +179,12 @@ except d.Failed as e:
 src = open(os.path.join(ROOT, 'tools', 'deploy_functions.py')).read()
 want('@latest' not in src and src.count("'npx', '--yes', CLI") == 1 and not re.search(r'supabase@[\^~><=x*]', src), 'npx runs only the pinned CLI, never @latest or a range')
 
+# the real export of this commit (git archive), into a folder that doesn't exist yet
+with tempfile.TemporaryDirectory() as t:
+    sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    base = d.export_commit(sha, os.path.join(t, 'repo'))
+    fs = d.files_of('emails', base)
+    want('emails/index.ts' in fs and '_shared/mail/send.ts' in fs and not any(f.startswith('reminders/') for f in fs), f'the real export: {fs}')
+
 print('errors:', errors)
 sys.exit(1 if errors else 0)

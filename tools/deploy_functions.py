@@ -173,6 +173,7 @@ def source_check(target, git=git):
 
 def export_commit(sha, folder):
     """The commit's supabase/functions/ unpacked into `folder` (so folder/supabase/functions/...)."""
+    os.makedirs(folder, exist_ok=True)
     tar = os.path.join(folder, 'functions.tar')
     r = subprocess.run(['git', 'archive', '--format=tar', '-o', tar, sha, 'supabase/functions'], cwd=ROOT,
                        capture_output=True, text=True)
