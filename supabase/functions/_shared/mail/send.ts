@@ -17,10 +17,11 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 export const RESEND_URL = 'https://api.resend.com/emails';
 
 // Ticket 61: outside production the functions hand an email to Resend only when its one recipient is one of Resend's
-// test addresses; every other row is recorded as done with SKIPPED_ID and never sent. Production is this project's
+// test addresses; every other row is recorded as done with SKIPPED_PREFIX + md5 of its idempotency key (its own id, the
+// same on every try: event_invites.resend_id and guest_invites.resend_id are unique) and never sent. Production is this project's
 // address, the same one private.is_production() compares against. Missing, empty or anything else is not production.
 export const PRODUCTION_URL = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
-export const SKIPPED_ID = 'skipped:not-production';
+export const SKIPPED_PREFIX = 'skipped:not-production:';
 // Every answer says which mode the run went in (`sending_to`), so production recording real email as skipped can't go unseen.
 export const sendingTo = (allowAll: boolean) => (allowAll ? 'everyone' : 'test addresses only');
 
@@ -142,8 +143,8 @@ export async function sendRow(ctx: Ctx, row: Row): Promise<Outcome> {
   try {
     const payload = row.build();
     if (ctx.allowAll !== true && !mayHandOver(payload)) {
-      // not production and not a test address: done, never handed to Resend (reported below as sent, with SKIPPED_ID)
-      out = { ok: true, id: SKIPPED_ID, skipped: true };
+      // not production and not a test address: done, never handed to Resend (reported below as sent, with the row's own skip id)
+      out = { ok: true, id: SKIPPED_PREFIX + md5(idempotencyKey(row.kind, row.ref)), skipped: true };
     } else {
       const res = await ctx.fetch(RESEND_URL, {
         method: 'POST',

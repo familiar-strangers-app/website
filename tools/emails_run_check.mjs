@@ -37,12 +37,24 @@ const rows = () => ({
 
 // A fake database: answers each _due from `data`, records every call. `fail` names calls that answer an error,
 // `throws` calls that throw.
+// event_invites.resend_id and guest_invites.resend_id are `text unique`: like them, an id already stored on another row
+// of the same table is refused (ticket 61's send-back).
 function fakeDb({ data = rows(), fail = {}, throws = {} } = {}) {
   const calls = [];
+  const unique = { invite: new Map(), guest_invite: new Map() };
+  const uniqueOf = (fn, args) => fn === 'email_sent' ? [args.p_kind, JSON.stringify(args.p_key)]
+    : fn === 'invite_email_sent' ? ['invite', JSON.stringify({ p_event: args.p_event, p_profile: args.p_profile })]
+    : fn === 'guest_invite_email_sent' ? ['guest_invite', JSON.stringify({ p_id: args.p_id })] : [null, null];
   const rpc = async (fn, args) => {
     calls.push({ fn, args });
     if (throws[fn]) throw new Error(throws[fn]);
     if (fail[fn]) return { data: null, error: { message: fail[fn] } };
+    const [table, row] = uniqueOf(fn, args || {});
+    if (unique[table] && args.p_resend_id != null) {
+      const had = unique[table].get(args.p_resend_id);
+      if (had !== undefined && had !== row) return { data: null, error: { message: `duplicate key value violates unique constraint "${table}s_resend_id_key"` } };
+      unique[table].set(args.p_resend_id, row);
+    }
     if (fn.endsWith('_due')) return { data: data[fn] ?? [], error: null };
     return { data: null, error: null };
   };
@@ -237,7 +249,8 @@ for (const how of ['answers an error', 'throws']) {
 check('reminderEmail: no address part when there is none', !reminderEmail({ ...rows().reminder_emails_due[2] }, 'x').html.includes('<br>,'));
 
 // ---------- ticket 61: outside production, only Resend's three test addresses are handed to Resend ----------
-const SKIP = 'skipped:not-production';
+const SKIP = 'skipped:not-production:';
+const isSkip = id => typeof id === 'string' && id.startsWith(SKIP) && /^[0-9a-f]{32}$/.test(id.slice(SKIP.length));
 {
   const PROD = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
   const isProd = v => (typeof send.isProduction === 'function' ? send.isProduction(v) : 'missing');
@@ -288,8 +301,8 @@ for (const allowAll of [false, undefined]) {
   check(`emails, ${how}: only the test addresses reach Resend`, JSON.stringify(sentTo) === JSON.stringify(SENT_TO), JSON.stringify(sentTo));
   check(`emails, ${how}: delivered and delivered+label are sent with Resend's id`, ['invite', 'guest_invite'].every(k => res.some(c => c.fn === 'email_sent' && c.args.p_kind === k && /^re_\d+$/.test(c.args.p_resend_id))), JSON.stringify(res));
   check(`emails, ${how}: bounced and complained (and +label) are sent with Resend's id`, ['confirm', 'work_confirm', 'wire_claim'].every(k => res.some(c => c.fn === 'email_sent' && c.args.p_kind === k && /^re_\d+$/.test(c.args.p_resend_id))), JSON.stringify(res));
-  const sk = res.filter(c => c.args.p_resend_id === SKIP);
-  check(`emails, ${how}: made-up, real-looking and other @resend.dev rows are done with id ${SKIP}`, sk.length === 4 && sk.every(c => c.fn === 'email_sent')
+  const sk = res.filter(c => isSkip(c.args.p_resend_id));
+  check(`emails, ${how}: made-up, real-looking and other @resend.dev rows are done with an id ${SKIP}<md5>`, sk.length === 4 && sk.every(c => c.fn === 'email_sent')
     && sk.some(c => c.args.p_kind === 'invite' && c.args.p_key.p_profile === P2) && sk.some(c => c.args.p_kind === 'invite' && c.args.p_key.p_profile === P3)
     && sk.some(c => c.args.p_kind === 'thanks' && c.args.p_key.p_signup === U('c')) && sk.some(c => c.args.p_kind === 'wire_approval' && c.args.p_key.p_sender === U('d')), JSON.stringify(sk));
   check(`emails, ${how}: no row failed, none retried, none reported twice`, res.length === 9 && !res.some(c => c.fn === 'email_failed') && new Set(res.map(c => c.args.p_kind + JSON.stringify(c.args.p_key))).size === 9);
@@ -304,7 +317,7 @@ for (const allowAll of [false, undefined]) {
   const rs = fakeResend();
   const out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', allowAll: true, wireFrom: 'W <w@w.invalid>' });
   check('emails, production: every address is handed to Resend, made-up and real-looking ones too', rs.sent.length === 9 && rs.sent.some(x => x.body.to === 'ana.ruiz@gmail.com') && rs.sent.some(x => x.body.to === 'kim@example.test'), rs.sent.length);
-  check(`emails, production: no ${SKIP} and the answer keeps its shape`, !results(db.calls).some(c => c.args.p_resend_id === SKIP) && Object.keys(out).join() === EMAIL_KEYS && out.invites === 3, JSON.stringify(out));
+  check(`emails, production: no ${SKIP} and the answer keeps its shape`, !results(db.calls).some(c => String(c.args.p_resend_id).startsWith('skipped')) && Object.keys(out).join() === EMAIL_KEYS && out.invites === 3, JSON.stringify(out));
 }
 {
   // the old path (a database without ticket 16's migration): the skip goes through the queue's old _sent call
@@ -312,8 +325,8 @@ for (const allowAll of [false, undefined]) {
   const rs = fakeResend();
   const out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', allowAll: false, wireFrom: 'W <w@w.invalid>' });
   const olds = db.calls.filter(c => c.fn === 'invite_email_sent');
-  check('emails, not production, old path: skipped rows go through the old _sent with the skip id', olds.length === 3 && olds.filter(c => c.args.p_resend_id === SKIP).length === 2
-    && db.calls.some(c => c.fn === 'signup_thanks_sent' && c.args.p_resend_id === SKIP) && db.calls.some(c => c.fn === 'wire_approval_email_sent' && c.args.p_resend_id === SKIP), JSON.stringify(olds));
+  check('emails, not production, old path: skipped rows go through the old _sent with the skip id', olds.length === 3 && olds.filter(c => isSkip(c.args.p_resend_id)).length === 2 && new Set(olds.map(c => c.args.p_resend_id)).size === 3
+    && db.calls.some(c => c.fn === 'signup_thanks_sent' && isSkip(c.args.p_resend_id)) && db.calls.some(c => c.fn === 'wire_approval_email_sent' && isSkip(c.args.p_resend_id)), JSON.stringify(olds));
   check('emails, not production, old path: nothing retried, Resend called for the test addresses only', !db.calls.some(c => c.fn.endsWith('_retry')) && rs.sent.length === 5 && out.not_sent_here === 4, JSON.stringify(out));
 }
 {
@@ -323,8 +336,8 @@ for (const allowAll of [false, undefined]) {
   const { status, body } = await runReminders({ rpc: db.rpc, fetch: rs.fetch, key: 'k', allowAll: false, functions: 'https://p.invalid/functions/v1' });
   const res = results(db.calls);
   check('reminders, not production: only delivered+label reaches Resend', rs.sent.length === 1 && rs.sent[0].body.to === 'delivered+r1@resend.dev', JSON.stringify(rs.sent.map(x => x.body.to)));
-  check(`reminders, not production: the made-up and real-looking ones are done with id ${SKIP}`, res.length === 3 && res.every(c => c.fn === 'email_sent')
-    && res.filter(c => c.args.p_resend_id === SKIP).map(c => c.args.p_key.p_profile).join() === [P2, P3].join() && /^re_\d+$/.test(res.find(c => c.args.p_key.p_profile === P1).args.p_resend_id), JSON.stringify(res));
+  check(`reminders, not production: the made-up and real-looking ones are done with an id ${SKIP}<md5>`, res.length === 3 && res.every(c => c.fn === 'email_sent')
+    && res.filter(c => isSkip(c.args.p_resend_id)).map(c => c.args.p_key.p_profile).join() === [P2, P3].join() && /^re_\d+$/.test(res.find(c => c.args.p_key.p_profile === P1).args.p_resend_id), JSON.stringify(res));
   check('reminders, not production: sent leaves them out, and sent is not fewer than due (job_problem_of healthy)', status === 200 && body.sent === 1 && body.failed === 0 && body.due === 1 && body.not_sent_here === 2
     && body.errors.length === 0 && !('skipped' in body), JSON.stringify(body));
   const db2 = fakeDb({ data: mixed() });
@@ -349,8 +362,8 @@ for (const allowAll of [false, undefined]) {
     const db = fakeDb(); const rs = fakeResend();
     const ctx = { rpc: db.rpc, fetch: rs.fetch, key: 'k', reporting: true, allowAll: false, errors: [] };
     const out = await send.sendRow(ctx, row(payload, i));
-    check(`sendRow, not production, ${what}: skipped, Resend never called`, rs.sent.length === 0 && out.ok && out.skipped === true && out.id === SKIP
-      && db.calls.length === 1 && db.calls[0].fn === 'email_sent' && db.calls[0].args.p_resend_id === SKIP, JSON.stringify([out, db.calls]));
+    check(`sendRow, not production, ${what}: skipped, Resend never called`, rs.sent.length === 0 && out.ok && out.skipped === true && out.id === SKIP + createHash('md5').update(`fs/invite/r${i}`).digest('hex')
+      && db.calls.length === 1 && db.calls[0].fn === 'email_sent' && db.calls[0].args.p_resend_id === out.id, JSON.stringify([out, db.calls]));
   }
   const db = fakeDb(); const rs = fakeResend();
   const out = await send.sendRow({ rpc: db.rpc, fetch: rs.fetch, key: 'k', reporting: true, allowAll: true, errors: [] }, row(cases[2][1], 9));
@@ -390,6 +403,32 @@ for (const [allowAll, want] of [[true, 'everyone'], [false, 'test addresses only
   const data = rows(); data.reminder_emails_due[0].email = 'delivered@resend.dev'; data.reminder_emails_due[1].email = 'x@example.test'; data.reminder_emails_due[2].email = 'bounced@resend.dev';
   const { body } = await runReminders({ rpc: fakeDb({ data }).rpc, fetch: fakeResend((i, req) => req.body.to === 'bounced@resend.dev' ? json(500, 'down') : null).fetch, key: 'k', allowAll: false, functions: 'x' });
   check('reminders due, not production: a real failure still leaves sent below due', body.due === 2 && body.sent === 1 && body.failed === 1 && body.not_sent_here === 1, JSON.stringify(body));
+}
+{
+  // the unique columns: two skipped invites and two skipped guest invites in one run, each saved with its own id
+  const data = rows();
+  data.invite_emails_due[0].email = 'a@example.test'; data.invite_emails_due[1].email = 'b@gmail.com'; data.invite_emails_due[2].email = 'delivered@resend.dev';
+  data.guest_invite_emails_due = [{ ...data.guest_invite_emails_due[0], email: 'g1@example.test' }, { ...data.guest_invite_emails_due[0], guest_invite_id: U('f'), email: 'g2@example.test' }];
+  for (const reporting of [true, false]) {
+    const how = reporting ? 'email_sent' : 'old path';
+    const db = fakeDb({ data, ...(reporting ? {} : { fail: { email_reporting_on: 'Could not find the function' } }) });
+    const rs = fakeResend();
+    const out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', allowAll: false, wireFrom: null });
+    const ids = db.calls.filter(c => ['email_sent', 'invite_email_sent', 'guest_invite_email_sent'].includes(c.fn) && (c.fn !== 'email_sent' || ['invite', 'guest_invite'].includes(c.args.p_kind)))
+      .map(c => c.args.p_resend_id).filter(isSkip);
+    check(`unique ids (${how}): two skipped invites and two skipped guest invites all saved`, ids.length === 4 && !out.errors.some(e => e.includes('result not saved')) && out.errors.length === 0, JSON.stringify(out.errors));
+    check(`unique ids (${how}): four different ids, each the prefix and an md5`, new Set(ids).size === 4 && ids.every(isSkip), JSON.stringify(ids));
+    check(`unique ids (${how}): each is md5 of the row's idempotency key`, ids.includes(SKIP + createHash('md5').update(`fs/invite/${EV}:${P1}`).digest('hex'))
+      && ids.includes(SKIP + createHash('md5').update(`fs/guest_invite/${U('f')}`).digest('hex')), JSON.stringify(ids));
+  }
+  // the same row tried twice gets the same id (and a database that already holds it takes it again)
+  const db = fakeDb({ data });
+  await runEmails({ rpc: db.rpc, fetch: fakeResend().fetch, key: 'k', allowAll: false, wireFrom: null });
+  const first = results(db.calls).filter(c => isSkip(c.args.p_resend_id)).map(c => c.args.p_resend_id);
+  const before = db.calls.length;
+  const again = await runEmails({ rpc: db.rpc, fetch: fakeResend().fetch, key: 'k', allowAll: false, wireFrom: null });
+  const second = results(db.calls.slice(before)).filter(c => isSkip(c.args.p_resend_id)).map(c => c.args.p_resend_id);
+  check('unique ids: the same rows tried again get the same ids, and are saved', first.length === 7 && new Set(first).size === 7 && JSON.stringify(first) === JSON.stringify(second) && again.errors.length === 0, JSON.stringify([first, second, again.errors]));
 }
 // the two index.ts files: the flag comes from SUPABASE_URL through isProduction, after the key check (no key: the run stops first)
 for (const f of ['emails', 'reminders']) {
