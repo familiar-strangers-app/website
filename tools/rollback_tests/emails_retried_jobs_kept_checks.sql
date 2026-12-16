@@ -149,8 +149,9 @@
 
   -- since 20261215082822_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
   -- an address): its rows here are skipped where that is in. Read from the queue itself, so a build of this file with its
-  -- own migration still runs them.
-  cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
+  -- own migration still runs them. Since 20261216150000_cover_queue_functions_dropped.sql (ticket 60) the queue is gone:
+  -- skipped the same way.
+  cover_off := coalesce(position('auth.users' in (select prosrc from pg_proc where oid = to_regprocedure('public.wire_cover_reminders_due(integer)'))) = 0, true);
 
   -- 1. the eight email kinds, before either function announced itself: row A fails five times, row B is sent
   for i in 1 .. 8 loop
@@ -380,7 +381,12 @@
     join pg_proc p on p.oid = to_regprocedure(v.fn)
     where pg_get_function_arguments(p.oid) = v.args and pg_get_function_result(p.oid) = v.res and p.prosecdef
       and p.proacl::text = '{postgres=X/postgres,service_role=X/postgres}';
-    if n = 26 then ok := ok + 1; else problems := problems || ('existing functions changed shape or grants: ' || (26 - n) || ' of 26')::text; end if;
+    -- the cover queue's three are counted while they exist; dropped together by ticket 60, then skipped
+    i := (select count(*) from unnest(array['public.wire_cover_reminder_retry(date,text,uuid)', 'public.wire_cover_reminder_sent(date,text,uuid,text)',
+                                             'public.wire_cover_reminders_due(integer)']) f where to_regprocedure(f) is not null);
+    if i = 0 then skipped := skipped || 'the cover queue''s three shapes (dropped, ticket 60)'::text;
+    elsif i < 3 then problems := problems || ('the cover queue''s three are partly dropped: ' || i || ' of 3 left')::text; end if;
+    if n = 23 + i then ok := ok + 1; else problems := problems || ('existing functions changed shape or grants: ' || (23 + i - n) || ' of ' || (23 + i))::text; end if;
     if (select pg_get_function_arguments(p.oid) = 'fn text, timeout_ms integer DEFAULT 5000' and pg_get_function_result(p.oid) = 'bigint'
           and p.proacl::text = '{postgres=X/postgres}' from pg_proc p where p.oid = to_regprocedure('private.call_edge(text,integer)'))
     then ok := ok + 1; else problems := problems || 'call_edge changed shape or grants'::text; end if;
