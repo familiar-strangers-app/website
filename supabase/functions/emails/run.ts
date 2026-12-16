@@ -2,7 +2,7 @@
 // tools/emails_run_check.mjs can run it with fakes. index.ts keeps only the Deno wiring.
 import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
-import { call, md5, reportingOn, scrub, sendRow, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
+import { call, md5, reportingOn, scrub, sendRow, sendingTo, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
 
 type Queue = {
   due: string; lim: number; label: string; count: string; kind: string;
@@ -62,14 +62,15 @@ async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wire
 // nothing, so this function can't tell a last try from the others (the database's stuck list has them).
 // Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
 // because their address isn't one of Resend's test addresses (all queues, wire included). Not `skipped`: a top-level
-// `skipped` means the whole run was skipped, and private.job_problem_of reports it as a problem. Production's answer is as before.
+// `skipped` means the whole run was skipped, and private.job_problem_of reports it as a problem. Every answer also has
+// `sending_to`: 'everyone' (production) or 'test addresses only'.
 export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; wireFrom: string | null | undefined }) {
   const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
   const allowAll = o.allowAll === true;
   const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), allowAll, errors: out.errors };
   const counts = out as unknown as Record<string, number>;
   const skipped = { n: 0 };
-  const extra = () => (allowAll ? {} : { not_sent_here: skipped.n });
+  const extra = () => (allowAll ? { sending_to: sendingTo(allowAll) } : { sending_to: sendingTo(allowAll), not_sent_here: skipped.n });
   for (const q of QUEUES) await runQueue(ctx, q, counts, '', skipped);
   if (!o.wireFrom) return { ...out, wire: 'WIRE_FROM not set', ...extra() };
   const w = { approvals: 0, approvals_failed: 0, claims: 0, claims_failed: 0 };

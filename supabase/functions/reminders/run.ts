@@ -1,6 +1,6 @@
 // The work of the `reminders` function, with the database (`rpc`) and the network (`fetch`) passed in, so
 // tools/emails_run_check.mjs can run it with fakes. index.ts keeps only the Deno wiring.
-import { call, reportingOn, scrub, sendRow, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
+import { call, reportingOn, scrub, sendRow, sendingTo, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
 
 const words: Record<string, any> = {
   en: { subject: (t: string) => `Tomorrow: ${t}`, hi: (n: string) => `Hi ${n},`, body: 'A reminder that this is on tomorrow.', regular: 'You get these because you are a regular. You can turn that off on the event page.', open: 'Open the event', bye: 'See you there.', stop: 'Stop event reminders' },
@@ -37,13 +37,15 @@ export function reminderEmail(r: any, functions: string) {
 // hands a failed one out again while the event hasn't started.
 // Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
 // because their address isn't one of Resend's test addresses, and `due` leaves them out: private.job_problem_of
-// reports a reminders answer whose sent is below its due. Production's answer is as before.
+// reports a reminders answer whose sent is below its due. Every answer, the failed queue's too, has `sending_to`:
+// 'everyone' (production) or 'test addresses only'.
 export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; functions: string }) {
   const errors: string[] = [];
   const allowAll = o.allowAll === true;
   const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'reminders'), allowAll, errors };
   const { data, error } = await call(o.rpc, 'reminder_emails_due', { lim: 200 });
-  if (error) return { status: 500, body: { error: scrub(error) } };
+  const sending_to = sendingTo(allowAll);
+  if (error) return { status: 500, body: { error: scrub(error), sending_to } };
   const due = Array.isArray(data) ? data : [];
   let sent = 0, failed = 0, skipped = 0;
   for (const r of due) {
@@ -55,6 +57,6 @@ export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; all
     else if (out.ok) sent++;
     else { failed++; errors.push(out.error); }
   }
-  if (allowAll) return { status: 200, body: { due: due.length, sent, failed, errors } };
-  return { status: 200, body: { due: due.length - skipped, sent, failed, errors, not_sent_here: skipped } };
+  if (allowAll) return { status: 200, body: { due: due.length, sent, failed, errors, sending_to } };
+  return { status: 200, body: { due: due.length - skipped, sent, failed, errors, sending_to, not_sent_here: skipped } };
 }

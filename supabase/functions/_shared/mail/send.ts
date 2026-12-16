@@ -21,6 +21,8 @@ export const RESEND_URL = 'https://api.resend.com/emails';
 // address, the same one private.is_production() compares against. Missing, empty or anything else is not production.
 export const PRODUCTION_URL = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
 export const SKIPPED_ID = 'skipped:not-production';
+// Every answer says which mode the run went in (`sending_to`), so production recording real email as skipped can't go unseen.
+export const sendingTo = (allowAll: boolean) => (allowAll ? 'everyone' : 'test addresses only');
 
 // True only for production's address (SUPABASE_URL), a trailing slash allowed.
 export function isProduction(url: unknown): boolean {
