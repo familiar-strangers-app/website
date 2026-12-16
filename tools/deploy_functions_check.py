@@ -160,6 +160,33 @@ want('emails version=7 verify_jwt=false' in text and '2 functions on staging' in
 code, text, api, cli = run(['--list', '--production'])
 want(api.calls == ['/v1/projects/wbxeqxogzdcguwahoqnp/functions'], '--list --production asks production')
 
+# the tool's environment: an allowlist plus the token, whatever the parent's environment holds
+HOSTILE = {'SUPABASE_CLI_BINARY_OVERRIDE': '/tmp/evil', 'SUPABASE_PROFILE': 'elsewhere', 'NODE_OPTIONS': '--require /tmp/evil.js',
+           'npm_config_registry': 'https://registry.evil.invalid', 'HTTPS_PROXY': 'http://proxy.evil.invalid:8080',
+           'SUPABASE_TRACE_FILE': '/tmp/trace', 'https_proxy': 'http://proxy.evil.invalid:8080', 'SUPABASE_CA_SKIP_VERIFY': 'true'}
+saved = dict(os.environ)
+try:
+    os.environ.update(HOSTILE)
+    env = d.cli_env(TOKEN)
+finally:
+    os.environ.clear(); os.environ.update(saved)
+leaked = sorted(k for k in HOSTILE if k in env)
+want(not leaked, f'no hostile variable reaches the tool: {leaked}')
+extra = sorted(set(env) - {'PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'USER', 'SUPABASE_ACCESS_TOKEN'})
+want(not extra, f'the tool\'s environment holds only allowlisted names and the token: {extra}')
+want(env.get('SUPABASE_ACCESS_TOKEN') == TOKEN and 'PATH' in env, 'the tool still gets the token and PATH')
+# the API opener, made with proxy variables set: it still goes straight to the API
+import importlib.util, urllib.request
+saved = dict(os.environ)
+try:
+    os.environ.update({'HTTPS_PROXY': 'http://proxy.evil.invalid:8080', 'https_proxy': 'http://proxy.evil.invalid:8080'})
+    spec = importlib.util.spec_from_file_location('deploy_functions_fresh', d.__file__)
+    fresh = importlib.util.module_from_spec(spec); spec.loader.exec_module(fresh)
+finally:
+    os.environ.clear(); os.environ.update(saved)
+proxied = [h.proxies for h in fresh.OPENER.handlers if isinstance(h, urllib.request.ProxyHandler) and h.proxies]
+want(not proxied, f'the API opener ignores proxy variables: {proxied}')
+
 # ---------- the token: environment only, Keychain stand-in ----------
 env = d.cli_env(TOKEN)
 want(env.get('SUPABASE_ACCESS_TOKEN') == TOKEN and d.TOKEN_ENV not in env, 'the tool gets the token in its environment')

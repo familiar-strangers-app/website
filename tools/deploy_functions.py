@@ -6,7 +6,8 @@ never passes through an agent (ticket 60, 16 Dec 2026).
   python3 tools/deploy_functions.py <function> --staging|--production --dry-run
       what a deploy would send: function, target, commit, sign-in check, and each file by name and md5. Sends nothing.
   python3 tools/deploy_functions.py --diff <function> --staging|--production
-      fetches the deployed source and says, by file name and md5 only, whether it differs from the commit's.
+      fetches the deployed source and says, by file name and md5 only, whether it differs from the commit's. Exits 0
+      when it compared (same or different), 1 when it couldn't.
   python3 tools/deploy_functions.py <function> --staging|--production [--record <path>]
       deploys it, then prints one line (function, target, commit, the version deployed, sign-in check) and appends
       that line to <path> when --record is given. Never the source.
@@ -28,8 +29,9 @@ with
   security add-generic-password -a "$USER" -s fs-supabase-token -w
 which asks for the value without showing it. FS_SUPABASE_TOKEN is read first, for an automated runner; never typed
 into a shell. The token is never printed, logged, written to a file or put on a command line: the tool gets it as
-SUPABASE_ACCESS_TOKEN in its environment only, and everything printed is scrubbed of it. A redirect from the API is
-refused, so the token goes to api.supabase.com only.
+SUPABASE_ACCESS_TOKEN in an environment built from a short list (CLI_ENV) and nothing else, and everything printed
+is scrubbed of it. The API calls ignore proxy variables and refuse a redirect, so the token goes to api.supabase.com
+only.
 """
 import hashlib, json, os, re, shutil, socket, subprocess, sys, tarfile, tempfile, time
 import urllib.error, urllib.request
@@ -100,7 +102,8 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         raise Failed(f'refused: the API answered with a redirect (HTTP {code}); the token is never sent on')
 
 
-OPENER = urllib.request.build_opener(NoRedirect)
+# An empty ProxyHandler: proxy variables are ignored, so the token goes straight to api.supabase.com.
+OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect)
 
 
 def api_get(path, token, timeout=TIMEOUT, sleep=time.sleep):
@@ -224,11 +227,15 @@ def md5_file(path):
         return hashlib.md5(f.read()).hexdigest()
 
 
+# The tool's whole environment: these names from ours, plus the token. Nothing else is copied: the tool, npx and Node
+# read variables that could send the token elsewhere or run another program with it (SUPABASE_*, npm_config_*,
+# NODE_*, the *_PROXY ones).
+CLI_ENV = ('PATH', 'HOME', 'TMPDIR', 'LANG', 'LC_ALL', 'USER')
+
+
 def cli_env(token):
-    env = {k: v for k, v in os.environ.items() if k not in (TOKEN_ENV, 'SUPABASE_ACCESS_TOKEN')}
+    env = {k: os.environ[k] for k in CLI_ENV if k in os.environ}
     env['SUPABASE_ACCESS_TOKEN'] = token
-    env['SUPABASE_YES'] = '1'
-    env['DO_NOT_TRACK'] = '1'
     return env
 
 
@@ -375,7 +382,7 @@ def main(argv, out=None, _token_reader=read_token, _get=None, _cli=None, _git=gi
             verdict = 'the same' if same == len(mine) == len(theirs) else 'different'
             print(f'{fn} on {target} vs commit {sha[:7]}: {verdict} ({same} of {len(mine)} repo files match, '
                   f'{len(theirs)} deployed files)', file=out)
-            return 0 if verdict == 'the same' else 1
+            return 0                  # a difference is an answer, not an error; a failure to compare exits 1
 
         before = current(fn, ref, get)
         vj = before['verify_jwt']
