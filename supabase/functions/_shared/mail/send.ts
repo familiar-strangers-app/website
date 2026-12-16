@@ -16,6 +16,30 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 
 export const RESEND_URL = 'https://api.resend.com/emails';
 
+// Ticket 61: outside production the functions hand an email to Resend only when its one recipient is one of Resend's
+// test addresses; every other row is recorded as done with SKIPPED_PREFIX + md5 of its idempotency key (its own id, the
+// same on every try: event_invites.resend_id and guest_invites.resend_id are unique) and never sent. Production is this project's
+// address, the same one private.is_production() compares against. Missing, empty or anything else is not production.
+export const PRODUCTION_URL = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
+export const SKIPPED_PREFIX = 'skipped:not-production:';
+// Every answer says which mode the run went in (`sending_to`), so production recording real email as skipped can't go unseen.
+export const sendingTo = (allowAll: boolean) => (allowAll ? 'everyone' : 'test addresses only');
+
+// True only for production's address (SUPABASE_URL), a trailing slash allowed.
+export function isProduction(url: unknown): boolean {
+  return typeof url === 'string' && url.replace(/\/+$/, '') === PRODUCTION_URL;
+}
+
+// delivered@, bounced@ or complained@resend.dev, each with an optional +label; case and spaces around don't matter.
+export function isResendTestAddress(to: unknown): boolean {
+  return typeof to === 'string' && /^(delivered|bounced|complained)(\+[a-z0-9._-]+)?@resend\.dev$/.test(to.trim().toLowerCase());
+}
+
+// Outside production: one string `to` that is a test address, and no cc or bcc.
+function mayHandOver(payload: Record<string, unknown>): boolean {
+  return isResendTestAddress(payload?.to) && payload.cc == null && payload.bcc == null;
+}
+
 // An rpc that never throws: a thrown call (network) becomes an error message.
 export async function call(rpc: Rpc, fn: string, args?: Record<string, unknown>): Promise<{ data: any; error: string | null }> {
   try {
@@ -74,7 +98,7 @@ export function md5(str: string): string {
 
 export const idempotencyKey = (kind: string, ref: string) => `fs/${kind}/${ref}`;
 
-export type Outcome = { ok: true; id: string } | { ok: false; error: string };
+export type Outcome = { ok: true; id: string; skipped?: true } | { ok: false; error: string };
 
 // Resend's answer, sorted. Only a 2xx is sent: a repeat with the same key and the same body gets the first answer
 // again, with its id. Every 409 is a failure (the lead's call, 14 Dec): `invalid_idempotent_request` (the key was used
@@ -98,7 +122,8 @@ export async function classify(res: Response): Promise<Outcome> {
   return { ok: false, error: scrub(`${res.status} ${text}`) };
 }
 
-export type Ctx = { rpc: Rpc; fetch: Fetch; key: string; reporting: boolean; errors: string[] };
+// allowAll: true only on production (isProduction(SUPABASE_URL)); otherwise only Resend's test addresses are sent to.
+export type Ctx = { rpc: Rpc; fetch: Fetch; key: string; reporting: boolean; allowAll: boolean; errors: string[] };
 export type Row = {
   kind: string; // the ledger's kind
   ref: string; // the ledger's ref, as design Part 1's table
@@ -117,12 +142,17 @@ export async function sendRow(ctx: Ctx, row: Row): Promise<Outcome> {
   let out: Outcome;
   try {
     const payload = row.build();
-    const res = await ctx.fetch(RESEND_URL, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${ctx.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey(row.kind, row.ref) },
-      body: JSON.stringify(payload),
-    });
-    out = await classify(res);
+    if (ctx.allowAll !== true && !mayHandOver(payload)) {
+      // not production and not a test address: done, never handed to Resend (reported below as sent, with the row's own skip id)
+      out = { ok: true, id: SKIPPED_PREFIX + md5(idempotencyKey(row.kind, row.ref)), skipped: true };
+    } else {
+      const res = await ctx.fetch(RESEND_URL, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${ctx.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey(row.kind, row.ref) },
+        body: JSON.stringify(payload),
+      });
+      out = await classify(res);
+    }
   } catch (e) {
     const err = e as Error;
     out = { ok: false, error: scrub(`${err?.name || 'Error'}: ${err?.message ?? e}`) };

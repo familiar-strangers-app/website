@@ -37,6 +37,9 @@ Deploy each folder in `supabase/functions/` (except `_shared`). Their secrets (E
 `OPS_CHECK_SECRET`, `WIRE_FROM`. `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` are provided
 by Supabase. Resend's webhooks (sending events, and inbound mail for the News wire) need pointing at the new
 project's `resend-webhook` and `wire-inbound` functions.
+Outside production (any `SUPABASE_URL` but production's), `emails` and `reminders` send only to Resend's three test
+addresses (`delivered@`, `bounced@`, `complained@resend.dev`, with or without a `+label`), whatever key is set; every
+other row is marked done with the id `skipped:not-production:<md5 of its idempotency key>` and never sent (ticket 61).
 
 From Tim's Mac, `python3 tools/deploy_functions.py <function> --staging|--production` deploys one function from the
 commit's files (production only from a clean `main` equal to `origin/main`) and keeps its `verify_jwt` as the target

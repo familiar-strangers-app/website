@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { runReminders } from './run.ts';
+import { isProduction } from '../_shared/mail/send.ts';
 
 // Runs hourly from pg_cron. Emails a reminder the day before an event
 // to people who RSVP'd going/maybe and to regulars of a weekly series.
@@ -18,6 +19,7 @@ Deno.serve(async (req) => {
     rpc: (fn, args) => admin.rpc(fn, args) as any,
     fetch: (url, init) => fetch(url, init),
     key,
+    allowAll: isProduction(Deno.env.get('SUPABASE_URL')),
     functions: `${Deno.env.get('SUPABASE_URL')}/functions/v1`,
   });
   return Response.json(body, { status });
