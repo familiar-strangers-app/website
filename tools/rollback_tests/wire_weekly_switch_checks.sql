@@ -79,7 +79,7 @@
   if (j ->> 'on') = 'false' and j ->> 'from' is null and (select weekly_by from public.wire_settings where id) = sup then ok := ok + 1;
   else problems := problems || ('turning off: ' || j::text); end if;
   update public.wire_cover_reminders set email_due_at = now() - interval '1 minute', created_at = now() where week = nxt and email_sent_at is null;
-  -- the queue was dropped by ticket 60 (20261216150000_cover_queue_functions_dropped.sql): skipped where it's gone
+  -- the queue was dropped by ticket 60 (20261216103318_cover_queue_functions_dropped.sql): skipped where it's gone
   if to_regprocedure('public.wire_cover_reminders_due(integer)') is null then
     skipped := skipped || 'reminder emails dropped when off (the cover queue is gone, ticket 60)'::text;
   else

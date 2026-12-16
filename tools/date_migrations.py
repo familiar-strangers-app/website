@@ -97,6 +97,7 @@ LATER = {
     'tries_forget_cover_in_app': '20261215082822',
     'series_keeps_reminded_nights': '20261215203401',
     'in_app_notices_ask_check': '20261215232231',
+    'cover_queue_functions_dropped': '20261216103318',
 }
 
 MIG = 'supabase/migrations'

@@ -130,7 +130,7 @@
   exception when others then problems := problems || ('tick: ' || sqlerrm); end;
 
   -- 7. the queue hands out nothing: a reminder waiting from before (handed out once, no answer for 13 hours) is let go,
-  --    and isn't stuck; with run.ts's argument name. Since ticket 60 (20261216150000_cover_queue_functions_dropped.sql)
+  --    and isn't stuck; with run.ts's argument name. Since ticket 60 (20261216103318_cover_queue_functions_dropped.sql)
   --    the queue's three functions are gone: 7 and the old calls in 8 are skipped there, and called with execute.
   begin
    if to_regprocedure('public.wire_cover_reminders_due(integer)') is null then

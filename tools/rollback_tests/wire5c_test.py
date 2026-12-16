@@ -20,7 +20,7 @@ begin
   update public.wire_settings set weekly_on = true, weekly_from = cur - 7 where id;
 
   -- the cover queue (wire_cover_reminders_due, _sent, _retry) was dropped by ticket 60
-  -- (20261216150000_cover_queue_functions_dropped.sql): its checks are skipped where it's gone
+  -- (20261216103318_cover_queue_functions_dropped.sql): its checks are skipped where it's gone
   cover_gone := to_regprocedure('public.wire_cover_reminders_due(integer)') is null;
   -- grants
   if has_function_privilege('authenticated', 'public.admin_wire_cover(text, text)', 'execute') and not has_function_privilege('anon', 'public.admin_wire_cover(text, text)', 'execute')

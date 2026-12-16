@@ -1,4 +1,4 @@
--- Checks for 20261216150000_cover_queue_functions_dropped.sql (review fixes, ticket 60 step 2): the News wire's cover
+-- Checks for 20261216103318_cover_queue_functions_dropped.sql (review fixes, ticket 60 step 2): the News wire's cover
 -- reminder queue (wire_cover_reminders_due, wire_cover_reminder_sent, wire_cover_reminder_retry) is gone, and nothing
 -- that stays named them. What the tick does in the app is proved by tries_forget_cover_in_app_checks.sql; here only
 -- that it still runs with the three gone.

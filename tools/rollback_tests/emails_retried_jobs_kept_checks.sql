@@ -149,7 +149,7 @@
 
   -- since 20261215082822_tries_forget_cover_in_app.sql (ticket 56) the cover queue hands out nothing (it no longer reads
   -- an address): its rows here are skipped where that is in. Read from the queue itself, so a build of this file with its
-  -- own migration still runs them. Since 20261216150000_cover_queue_functions_dropped.sql (ticket 60) the queue is gone:
+  -- own migration still runs them. Since 20261216103318_cover_queue_functions_dropped.sql (ticket 60) the queue is gone:
   -- skipped the same way.
   cover_off := coalesce(position('auth.users' in (select prosrc from pg_proc where oid = to_regprocedure('public.wire_cover_reminders_due(integer)'))) = 0, true);
 
