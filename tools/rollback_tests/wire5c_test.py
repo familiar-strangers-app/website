@@ -9,7 +9,7 @@ mig = migration('wire_5c_cover_tastemakers')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; other uuid; a uuid; s1 uuid; cur date; f date; nadm int;
-  p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; j jsonb; n int; e text; cover_off boolean;
+  p1 uuid; p2 uuid; p3 uuid; p4 uuid; p5 uuid; p6 uuid; j jsonb; n int; e text; cover_off boolean; cover_gone boolean; skipped text[] := '{}';
 begin
   MIGRATION
   select a2.user_id into tim from private.admins a2 join public.profiles p on p.id = a2.user_id limit 1;
@@ -19,12 +19,15 @@ begin
   -- the weekly issue has had an off switch since wire_weekly_switch (off by default): on for this test, rolled back
   update public.wire_settings set weekly_on = true, weekly_from = cur - 7 where id;
 
+  -- the cover queue (wire_cover_reminders_due, _sent, _retry) was dropped by ticket 60
+  -- (20261216103318_cover_queue_functions_dropped.sql): its checks are skipped where it's gone
+  cover_gone := to_regprocedure('public.wire_cover_reminders_due(integer)') is null;
   -- grants
   if has_function_privilege('authenticated', 'public.admin_wire_cover(text, text)', 'execute') and not has_function_privilege('anon', 'public.admin_wire_cover(text, text)', 'execute')
      and has_function_privilege('authenticated', 'public.wire_cover_now()', 'execute') and not has_function_privilege('anon', 'public.wire_cover_now()', 'execute')
      and has_function_privilege('authenticated', 'public.admin_taste_makers(integer, text, text, text, integer, integer)', 'execute')
-     and not has_function_privilege('authenticated', 'public.wire_cover_reminders_due(integer)', 'execute')
-     and has_function_privilege('service_role', 'public.wire_cover_reminders_due(integer)', 'execute')
+     and (cover_gone or (not has_function_privilege('authenticated', 'public.wire_cover_reminders_due(integer)', 'execute')
+          and has_function_privilege('service_role', 'public.wire_cover_reminders_due(integer)', 'execute')))
      and not has_function_privilege('authenticated', 'private.wire_cover_tick(timestamptz)', 'execute')
      and not has_table_privilege('authenticated', 'public.wire_covers', 'select') and not has_table_privilege('anon', 'public.wire_cover_reminders', 'select')
   then ok := ok + 1; else bad := bad || 'grants'::text; end if;
@@ -79,9 +82,11 @@ begin
   delete from public.wire_covers where week = f;
   -- since tries_forget_cover_in_app (ticket 56) the reminder is in the app only: the queue hands out nothing and lets
   -- what waited go (read from the queue itself: the retired one no longer reads an address)
-  cover_off := position('auth.users' in (select prosrc from pg_proc where oid = 'public.wire_cover_reminders_due(integer)'::regprocedure)) = 0;
-  if cover_off then
-    j := public.wire_cover_reminders_due(50);
+  cover_off := position('auth.users' in (select prosrc from pg_proc where oid = to_regprocedure('public.wire_cover_reminders_due(integer)'))) = 0;
+  if cover_gone then
+    skipped := skipped || 'cover queue grants, hand-out and picked weeks (the queue is gone, ticket 60)'::text;
+  elsif cover_off then
+    execute 'select public.wire_cover_reminders_due(50)' into j;
     if jsonb_array_length(j) = 0 and not exists (select 1 from public.wire_cover_reminders where week in (f, f + 14) and email_sent_at is null)
     then ok := ok + 1; else bad := bad || 'the retired cover queue handed out or kept a row'::text; end if;
   else
@@ -101,9 +106,11 @@ begin
        and not exists (select 1 from jsonb_array_elements(j) x where (x->>'week')::date = f and x->>'kind' = 'sunday') then ok := ok + 1; else bad := bad || 'retry and sent'::text; end if;
   end if;
   insert into public.wire_covers (week, promo_id) values (f + 14, p2);
-  update public.wire_cover_reminders set email_due_at = now() where week = f + 14;
-  perform public.wire_cover_reminders_due(50);
-  if not exists (select 1 from public.wire_cover_reminders where week = f + 14 and (email_id is distinct from 'not-needed')) then ok := ok + 1; else bad := bad || 'picked week still emailed'::text; end if;
+  if not cover_gone then
+    update public.wire_cover_reminders set email_due_at = now() where week = f + 14;
+    execute 'select public.wire_cover_reminders_due(50)';
+    if not exists (select 1 from public.wire_cover_reminders where week = f + 14 and (email_id is distinct from 'not-needed')) then ok := ok + 1; else bad := bad || 'picked week still emailed'::text; end if;
+  end if;
 
   -- picking, as an admin: this week or next only, open live promos only, line up to 200 characters
   insert into public.wire_promos (sender_id, business_id, state, title, audience, published_at) values (s1, a, 'published', 'This week', 'open', now() - interval '1 minute') returning id into p6;
@@ -156,7 +163,8 @@ begin
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   begin perform public.wire_cover_now(); bad := bad || 'stranger got the cover'::text; exception when others then if sqlerrm = 'not signed in' then ok := ok + 1; else bad := bad || sqlerrm; end if; end;
 
-  raise exception 'TEST ok=% problems=%', ok, case when cardinality(bad) = 0 then 'none' else array_to_string(bad, ' | ') end;
+  raise exception 'TEST ok=% problems=%', ok, case when cardinality(bad) = 0 then 'none' else array_to_string(bad, ' | ') end
+    || case when cardinality(skipped) = 0 then '' else ' skipped=' || array_to_string(skipped, '; ') end;
 end
 """
 body = tests.replace('  MIGRATION\n', '' if '--no-migration' in sys.argv else '  execute $mig$ ' + mig + ' $mig$;\n')

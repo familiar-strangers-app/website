@@ -130,14 +130,19 @@
   exception when others then problems := problems || ('tick: ' || sqlerrm); end;
 
   -- 7. the queue hands out nothing: a reminder waiting from before (handed out once, no answer for 13 hours) is let go,
-  --    and isn't stuck; with run.ts's argument name
+  --    and isn't stuck; with run.ts's argument name. Since ticket 60 (20261216103318_cover_queue_functions_dropped.sql)
+  --    the queue's three functions are gone: 7 and the old calls in 8 are skipped there, and called with execute.
   begin
+   if to_regprocedure('public.wire_cover_reminders_due(integer)') is null then
+    skipped := skipped || '7 the retired cover queue (dropped, ticket 60)'::text;
+   else
     insert into public.wire_cover_reminders (week, kind, profile_id, created_at, email_due_at) values (wk, 'sunday', ada, now(), now() - interval '1 minute');
     perform private.email_try('cover_reminder', to_char(wk, 'YYYY-MM-DD') || ':sunday:' || ada::text);
     update private.email_tries set last_try_at = now() - interval '13 hours', next_try_at = now() - interval '13 hours' + interval '10 minutes'
     where kind = 'cover_reminder' and ref = to_char(wk, 'YYYY-MM-DD') || ':sunday:' || ada::text;
-    j := public.wire_cover_reminders_due(lim => 20);
-    if j = '[]'::jsonb and jsonb_array_length(public.wire_cover_reminders_due()) = 0 then ok := ok + 1;
+    execute 'select public.wire_cover_reminders_due(lim => 20)' into j;
+    execute 'select public.wire_cover_reminders_due()' into x;
+    if j = '[]'::jsonb and jsonb_array_length(x::jsonb) = 0 then ok := ok + 1;
     else problems := problems || ('the cover queue handed something out: ' || left(j::text, 200))::text; end if;
     if exists (select 1 from public.wire_cover_reminders where week = wk and kind = 'sunday' and profile_id = ada and email_sent_at is not null and email_id = 'not-needed')
        and exists (select 1 from private.email_tries where kind = 'cover_reminder' and ref = to_char(wk, 'YYYY-MM-DD') || ':sunday:' || ada::text
@@ -145,15 +150,20 @@
        and not exists (select 1 from private.emails_stuck(interval '1 day') s where s.kind = 'cover_reminder' and s.last_try_at = now() - interval '13 hours')
        and not exists (select 1 from public.wire_cover_reminders where email_sent_at is null)
     then ok := ok + 1; else problems := problems || 'a waiting cover reminder was not let go, or looks stuck'::text; end if;
+   end if;
   exception when others then problems := problems || ('queue retired: ' || sqlerrm); end;
 
   -- 8. the `emails` function's other calls still work, with the argument names run.ts sends (an email handed out just
   --    before this migration reports back afterwards); shapes and grants as they were
   begin
     insert into public.wire_cover_reminders (week, kind, profile_id, created_at, email_due_at) values (wk + 7, 'saturday', ada, now(), now());
-    perform public.wire_cover_reminder_retry(p_week => wk + 7, p_kind => 'saturday', p_profile => ada);
+    if to_regprocedure('public.wire_cover_reminder_retry(date,text,uuid)') is not null then
+      execute 'select public.wire_cover_reminder_retry(p_week => $1, p_kind => $2, p_profile => $3)' using wk + 7, 'saturday', ada;
+    end if;
     perform public.email_failed(p_kind => 'cover_reminder', p_key => jsonb_build_object('p_week', wk + 7, 'p_kind', 'saturday', 'p_profile', ada), p_error => 'zz55 test');
-    perform public.wire_cover_reminder_sent(p_week => wk + 7, p_kind => 'saturday', p_profile => ada, p_resend_id => 're_zz55');
+    if to_regprocedure('public.wire_cover_reminder_sent(date,text,uuid,text)') is not null then
+      execute 'select public.wire_cover_reminder_sent(p_week => $1, p_kind => $2, p_profile => $3, p_resend_id => $4)' using wk + 7, 'saturday', ada, 're_zz55';
+    end if;
     perform public.email_sent(p_kind => 'cover_reminder', p_key => jsonb_build_object('p_week', wk + 7, 'p_kind', 'saturday', 'p_profile', ada), p_resend_id => 're_zz55');
     if exists (select 1 from public.wire_cover_reminders where week = wk + 7 and profile_id = ada and email_sent_at is not null and email_id = 're_zz55')
        and exists (select 1 from private.email_tries where kind = 'cover_reminder' and ref = to_char(wk + 7, 'YYYY-MM-DD') || ':saturday:' || ada::text and sent_at is not null)
@@ -166,7 +176,10 @@
     where pg_get_function_arguments(p.oid) = v.args and pg_get_function_result(p.oid) = v.res and p.prosecdef
       and has_function_privilege('service_role', p.oid, 'execute')
       and not has_function_privilege('authenticated', p.oid, 'execute') and not has_function_privilege('anon', p.oid, 'execute');
-    if n = 3 then ok := ok + 1; else problems := problems || ('the three cover calls changed shape or grants: ' || (3 - n) || ' of 3')::text; end if;
+    if n = 0 and to_regprocedure('public.wire_cover_reminders_due(integer)') is null and to_regprocedure('public.wire_cover_reminder_sent(date,text,uuid,text)') is null
+       and to_regprocedure('public.wire_cover_reminder_retry(date,text,uuid)') is null
+    then skipped := skipped || '8 the three cover calls'' shapes (dropped, ticket 60)'::text;
+    elsif n = 3 then ok := ok + 1; else problems := problems || ('the three cover calls changed shape or grants: ' || (3 - n) || ' of 3')::text; end if;
     if not has_function_privilege('authenticated', 'private.wire_cover_tick(timestamptz)', 'execute')
        and not has_function_privilege('anon', 'private.wire_cover_tick(timestamptz)', 'execute')
     then ok := ok + 1; else problems := problems || 'wire_cover_tick is open to members or strangers'::text; end if;
@@ -205,7 +218,9 @@
       pass := true;
       for n in 1 .. cardinality(r.fns) loop
         if to_regprocedure(r.fns[n]) is null then
-          if n = 1 then pass := false; problems := problems || ('the queue ' || r.fns[n] || ' does not exist')::text; end if;
+          -- the retired cover queue was dropped by ticket 60: nothing hands that kind out, so nothing to read
+          if n = 1 and r.retired then pass := false; skipped := skipped || ('9 the retired queue ' || r.fns[n] || ' (dropped, ticket 60)')::text;
+          elsif n = 1 then pass := false; problems := problems || ('the queue ' || r.fns[n] || ' does not exist')::text; end if;
           continue;
         end if;
         src := regexp_replace((select prosrc from pg_proc where oid = to_regprocedure(r.fns[n])), '--[^\n]*', '', 'g');
