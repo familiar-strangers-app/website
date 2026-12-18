@@ -18,7 +18,7 @@ def person(n, first, **kw):
                  'deleting_at': None, 'searchable': True, 'card_photo': True, 'avatar_path': None}, **kw)
 ANA, BEA, RAE, SAM = person(31, 'Ana'), person(32, 'Bea'), person(35, 'Rae'), person(36, 'Sam')
 def mock():
-    T = {'profiles': [dict(me), ANA, BEA, RAE, SAM], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_groups': True}],
+    T = {'profiles': [dict(me), ANA, BEA, RAE, SAM], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_lists': True}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': BEA['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z', 'source': 'scan'},
                          {'id': 'c3', 'requester': RAE['id'], 'addressee': 'u1', 'status': 'pending', 'source': 'app', 'created_at': '2026-12-09T10:00:00Z'}],
          'saved_contacts': [], 'businesses': [], 'business_members': [], 'lists': [], 'list_members': [], 'offline_contacts': [], 'events': [], 'rsvps': [],

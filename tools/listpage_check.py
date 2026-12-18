@@ -11,11 +11,6 @@
 # FS_TEST_PORT=<port> python3 tools/listpage_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE = W <= 700
@@ -33,7 +28,7 @@ def person(i, first, last, roles, city):
 def mock(events=True, boards=True, lang='en'):
     T = {'profiles': [dict(me, locale=lang), person('p1', 'Jo', 'Marsh', 'Music supervisor', 'Auckland'), person('p2', 'Sam', 'Kim', 'Sync agent', 'Auckland'),
                       person('p4', 'Rua', 'Tane', 'Promoter', 'Wellington')],
-         'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_groups': True}],
+         'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_lists': True}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None, 'parent_id': None}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'team'}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': 'p1', 'status': 'accepted'}],
@@ -68,7 +63,7 @@ def open_page(b, m, hsh, init='', lang='en'):
     pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(900)
     return ctx, pg
-rpcs = lambda pg, fn: sent_once([r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 rows = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt[data-table="list"] [data-id]').all_inner_texts()]
 names = lambda pg: pg.locator('.dt[data-table="list"] [data-id] .ct-who strong').all_text_contents()
@@ -262,28 +257,25 @@ with sync_playwright() as p:
     check('a list of 60: invited as the whole list', len(inv) == 1 and inv[0]['p_list'] == G2 and inv[0]['p_ids'] is None, inv)
     ctx.close()
 
-    # 8c. Lists between 02 and 04 (lists-rename 03): the whole list invited to an event, then to a board. Today the
-    # database takes p_group, so each goes with p_list, is refused as no such function, and goes again with p_group;
-    # after 04 (S.after04) p_list goes through the first time. Either way it reaches the database once, the older
-    # function is never asked, and the message is the same.
-    for after04 in (False, True):
-        m = mock(); m['after04'] = after04; tag = 'after 04' if after04 else 'today'
-        raw = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
-        for kind, fn, older, key, args, said in (
-                ('invite', 'invite_people_to_event', 'invite_to_event', 'p_list', {'p_event': EV, 'p_ids': None, 'p_message': "I'd like to invite you to:"}, 'Invited 3.'),
-                ('board', 'board_invite_people', 'board_invite', 'p_list', {'p_board': BOARD, 'p_ids': None, 'p_as_moderator': False}, 'Invited 1.')):
-            ctx, pg = open_page(b, m, f'#/contacts/list/{G1}')
-            pg.locator('.dt[data-table="list"] input.dt-all').check() if not PHONE else [tick(pg, x) for x in ('p1', 'p2', O1, O2)]
-            pg.wait_for_timeout(200)
-            bulkbtn(pg, kind).click(); pg.wait_for_timeout(400)
-            dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-            want = [dict(args, p_list=G1)] + ([] if after04 else [dict(args, p_group=G1)])
-            got = raw(pg, fn)
-            check(f'{tag}: the whole list to {"a board" if kind == "board" else "an event"}: p_list first' + ('' if after04 else ', then p_group, once'),
-                  [json.dumps(x, sort_keys=True) for x in got] == [json.dumps(x, sort_keys=True) for x in want] and got[0].get('p_list') == G1 and not raw(pg, older), [got, raw(pg, older)])
-            fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
-            check(f'{tag}: the {"board" if kind == "board" else "event"} invite says the same', fl.startswith(said), fl)
-            ctx.close()
+    # 8c. The whole list invited to an event, then to a board (lists-rename): it goes once, as p_list, the older
+    # function is never asked, and the message says how many.
+    m = mock()
+    raw = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+    for kind, fn, older, args, said in (
+            ('invite', 'invite_people_to_event', 'invite_to_event', {'p_event': EV, 'p_ids': None, 'p_message': "I'd like to invite you to:"}, 'Invited 3.'),
+            ('board', 'board_invite_people', 'board_invite', {'p_board': BOARD, 'p_ids': None, 'p_as_moderator': False}, 'Invited 1.')):
+        ctx, pg = open_page(b, m, f'#/contacts/list/{G1}')
+        pg.locator('.dt[data-table="list"] input.dt-all').check() if not PHONE else [tick(pg, x) for x in ('p1', 'p2', O1, O2)]
+        pg.wait_for_timeout(200)
+        bulkbtn(pg, kind).click(); pg.wait_for_timeout(400)
+        dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
+        want = [dict(args, p_list=G1)]
+        got = raw(pg, fn)
+        check(f'the whole list to {"a board" if kind == "board" else "an event"}: once, as p_list',
+              [json.dumps(x, sort_keys=True) for x in got] == [json.dumps(x, sort_keys=True) for x in want] and not raw(pg, older), [got, raw(pg, older)])
+        fl = (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
+        check(f'the {"board" if kind == "board" else "event"} invite says how many', fl.startswith(said), fl)
+        ctx.close()
 
     # 9. Nothing to invite to: the invite buttons are left out
     ctx, pg = open_page(b, mock(events=False, boards=False), f'#/contacts/list/{G1}')

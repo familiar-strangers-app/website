@@ -134,20 +134,18 @@ with sync_playwright() as p:
     pg.screenshot(path=f'/tmp/k/w5promo_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()
 
-    # Lists between 02 and 04 (lists-rename 03): today the database says a promo reached someone through a list with
-    # via / route 'group' and names the CSV column group; after 04 (S.after04) 'list'. The labels read the same.
+    # Lists (lists-rename): the database says a promo reached someone through a list with via / route 'list' and names
+    # the CSV column list.
     aud = [{'promo': 'Night Bus', 'sent': '2026-12-04T03:00:00Z', 'route': 'list', 'list': 'Sync friends', 'person': 'Ana Ruiz', 'reached': 1, 'opened': 1, 'into_it': 0}]
-    for after04 in (False, True):
-        tag = 'after 04' if after04 else 'today'
-        m4 = copy.deepcopy(m); m4['after04'] = after04; m4['rpc']['wire_stats_export'] = aud
-        ctx, pg, pe, dl = open_page(b, m4, f'#/b/disco/stats/{P1}', dl=True)
-        txt = pg.locator('main').inner_text()
-        check(f'{tag}: a route through a list says List and its name', 'List: Sync friends' in txt, txt[:500])
-        with pg.expect_download() as d:
-            pg.locator('.statexports button', has_text='By audience').click()
-        body = open(d.value.path(), encoding='utf-8-sig').read()
-        check(f'{tag}: the audience CSV has the List column and says A list', body.startswith('Promo,Sent,Route,List,Person') and 'A list,Sync friends,Ana Ruiz' in body, body[:300])
-        errs.extend(pe); ctx.close()
+    m4 = copy.deepcopy(m); m4['rpc']['wire_stats_export'] = aud
+    ctx, pg, pe, dl = open_page(b, m4, f'#/b/disco/stats/{P1}', dl=True)
+    txt = pg.locator('main').inner_text()
+    check('a route through a list says List and its name', 'List: Sync friends' in txt, txt[:500])
+    with pg.expect_download() as d:
+        pg.locator('.statexports button', has_text='By audience').click()
+    body = open(d.value.path(), encoding='utf-8-sig').read()
+    check('the audience CSV has the List column and says A list', body.startswith('Promo,Sent,Route,List,Person') and 'A list,Sync friends,Ana Ruiz' in body, body[:300])
+    errs.extend(pe); ctx.close()
 
     # not on the team: no stats
     m3 = copy.deepcopy(m); m3['tables']['business_members'] = []; m3['rpc']['am_i_admin'] = False

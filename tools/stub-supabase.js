@@ -620,13 +620,12 @@ const derived = {
     if (l) Object.assign(l, { left: true, can_remove: false, links: (l.links || []).filter(k => k.type !== 'added') }); return null; },
   allow_business_lists(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
   // Settings' switch (20261218055719_lists_names_added.sql): your own profile_private row; on unless it says false.
-  // Until 04 the column is business_groups (S.after04: business_lists).
   business_lists_setting() { const uid = S.session && S.session.user.id, r = (S.tables.profile_private || []).find(x => x.id === uid);
-    return !r || r[LIST_COL()] !== false; },
+    return !r || r.business_lists !== false; },
   business_lists_set(a) { const uid = S.session && S.session.user.id, T = S.tables, all = T.profile_private = T.profile_private || [];
     if (typeof a.p_on !== 'boolean') return { __error: { code: '22004', message: 'p_on is null' } };
     let r = all.find(x => x.id === uid); if (!r) all.push(r = { id: uid });
-    r[LIST_COL()] = a.p_on; return null; },
+    r.business_lists = a.p_on; return null; },
   set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
     if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
   set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
@@ -735,52 +734,25 @@ export function createClient() {
     rpc: (name, args) => answer(rpcAnswer(name, args)),
   };
 }
-// ---- Lists, between 02 and 04 (lists-rename): what the database answers today, or after 04 with S.after04 ----
-// Today six functions still take their list as p_group / p_groups, so a call with p_list / p_lists finds no function
-// (PGRST202), as PostgREST answers; after 04 it's the other way round. The stub's own functions and fake tables speak
-// list throughout; answers go out under today's keys and values (groups, download_groups, group, via_group, group_id;
-// 'group' for how / via / route; needs kind 'groups'), or as they are after 04. The contacts tables read the filter
-// `list` first, then `group` (after 04: `list` only).
+// ---- Lists (lists-rename 04): the database knows only the list names ----
+// Six functions take their list as p_list / p_lists. A call without that argument finds no function (PGRST202), as
+// PostgREST answers. The stub's functions and fake tables speak list throughout, and a test's own S.rpc answer goes
+// out as it is.
 const LIST_ARGS = { invite_people_to_event: 'p_list', invite_to_event: 'p_list', board_invite_people: 'p_list', board_invite: 'p_list',
   business_audience_address_new: 'p_list', wire_audience_count: 'p_lists' };
-const TODAY_ARG = { p_list: 'p_group', p_lists: 'p_groups' };   // 04: remove
-const LIST_COL = () => S.after04 ? 'business_lists' : 'business_groups';   // 04: remove (business_lists)
-const LIST_KEYED = ['my_contacts_table', 'business_contacts_table', 'directory_table', 'business_wire_settings', 'wire_promo_edit', 'wire_promo_save',
-  'wire_promo_publish', 'wire_audience_count', 'wire_stats_export', 'wire_promo_stats', 'my_business_links', 'business_contact_remove'];
-const TODAY_KEYS = { lists: 'groups', download_lists: 'download_groups', list: 'group', via_list: 'via_group', list_id: 'group_id' };   // 04: remove
-const TODAY_VALUES = { how: ['list', 'group'], via: ['list', 'group'], route: ['list', 'group'], kind: ['lists', 'groups'] };   // 04: remove
-// to: 'today' or 'after04'; a test's own S.rpc answer may use either names, and comes out in the shape asked for
-function listNames(x, to, key) {
-  if (Array.isArray(x)) return x.map(v => listNames(v, to, key));
-  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => {
-    const byNew = TODAY_KEYS, byOld = Object.fromEntries(Object.entries(TODAY_KEYS).map(([a, b]) => [b, a]));
-    const nk = to === 'today' ? (byNew[k] || k) : (byOld[k] || k);
-    return [nk, listNames(v, to, k)];
-  }));
-  const pair = TODAY_VALUES[key];
-  if (pair && typeof x === 'string') return to === 'today' ? (x === pair[0] ? pair[1] : x) : (x === pair[1] ? pair[0] : x);
-  return x;
-}
 function wrongListArgs(name, a) {
-  const k = LIST_ARGS[name]; if (!k) return false;
-  return S.after04 ? TODAY_ARG[k] in a : k in a;
+  const k = LIST_ARGS[name]; return !!k && !(k in a);
 }
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
-      if (['my_contacts_table', 'business_contacts_table'].includes(name) && args && args.p_filters) {
-        const f = Object.assign({}, args.p_filters);
-        if (!S.after04 && f.list == null && f.group != null) f.list = f.group;   // 04: remove
-        delete f.group; args = Object.assign({}, args, { p_filters: f });   // 04: remove `delete f.group`
-      }
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
-        if (o) return Promise.resolve(o.data && LIST_KEYED.includes(name) ? { data: listNames(o.data, S.after04 ? 'after04' : 'today'), error: null } : o); }
+        if (o) return Promise.resolve(o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
-      const out = LIST_KEYED.includes(name) ? listNames(data, S.after04 ? 'after04' : 'today') : data;
-      const res = { data: JSON.parse(JSON.stringify(out)), error: null }, ms = (window.__rpcSlow || {})[name];
+      const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];
       return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); }
 }

@@ -4,11 +4,6 @@
 # "Invite to a board" on a list's page.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
@@ -32,7 +27,7 @@ def mock(mod=True, admin=False, **kw):
                        {'id':R2,'parent_id':None,'body':'Not sure, maybe ask the label.','hidden':False,'created_at':'2026-12-04T10:00:00+00:00','mine':False,'useful':0,'i_found_useful':False,'bell':False,'fav':False,'author':ana},
                        {'id':R3,'parent_id':R1,'body':'Confirmed with Koze today.','hidden':False,'created_at':'2026-12-04T11:00:00+00:00','mine':False,'useful':0,'i_found_useful':False,'bell':False,'fav':False,'author':ben}]}
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},
-         'tables':{'profiles':[me], 'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_groups':True,'board_digest':True}],
+         'tables':{'profiles':[me], 'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_lists':True,'board_digest':True}],
                    'businesses':[], 'business_members':[], 'events':[], 'connections':[], 'rsvps':[]},
          'rpc':{'am_i_admin':admin,'my_signup':None,'my_notification_count':3,
                 'my_boards':{'mine':[{'id':BD,'slug':'sync-rights-abc123','name':'Sync rights','description':'Who controls what','role':'moderator' if mod else 'member','members':12,'new':2,'visibility':'private','tags':[{'id':'t1','name':'Sync'}],
@@ -81,7 +76,7 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.accept(answer))
         return c, pg
-    rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+    rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     def menu(pg, scope, text):
         pg.locator(scope + ' > .replytools .moremenu > summary').click(); pg.wait_for_timeout(150)
         pg.locator(scope + ' > .replytools [role=menuitem]', has_text=text).click()

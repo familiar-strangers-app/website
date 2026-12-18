@@ -8,11 +8,6 @@
 # python3 tools/contacts7c_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
@@ -66,7 +61,7 @@ def open_page(b, m, hsh):
     pg.on('dialog', lambda d: d.accept('New crew') if d.type == 'prompt' else d.accept())
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe
-rpcs = lambda pg, fn: sent_once([r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 names = lambda pg: [x.strip() for x in pg.locator('.dt .ct-who strong').all_inner_texts()]
@@ -99,7 +94,7 @@ with sync_playwright() as p:
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
         check('sort again: descending', last(pg, 'my_contacts_table')['p_dir'] == 'desc' and names(pg)[0] == 'Lee Park', names(pg))
         pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Friends").click(); pg.wait_for_timeout(300)
-        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id'], 'group': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))   # 04: remove 'group'
+        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))
         pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Any").click(); pg.wait_for_timeout(300)
         # columns menu: show Phone, move City up, reset; all saved on the server
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(150)

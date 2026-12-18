@@ -15,11 +15,6 @@
 # python3 tools/wireeditor_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy, os
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; biz = ns['biz']
@@ -68,7 +63,7 @@ def open_page(b, mock, path):
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
     pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe, dialogs
-rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 def mk(**rpc):
     m = copy.deepcopy(base)
@@ -140,29 +135,22 @@ with sync_playwright() as p:
     check('save draws again from the database', len(rpcs(pg, 'wire_promo_edit')) >= 2)
     errs.extend(pe); ctx.close()
 
-    # Lists between 02 and 04 (lists-rename 03). Today the database answers with groups, download_groups, the address's
-    # group and needs kind 'groups', and wire_audience_count takes p_groups; after 04 (S.after04) all of it says list.
-    # Either way the editor shows the same, the count is asked once with what the database takes, and a save sends the
-    # lists the database reads.
+    # Lists (lists-rename): the database answers lists, download_lists, the address's list and needs kind 'lists', and
+    # wire_audience_count takes p_lists. The editor shows them, the count is asked once, and a save sends the lists.
     raw = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
-    for after04 in (False, True):
-        tag = 'after 04' if after04 else 'today'
-        m = mk(wire_promo_edit=dict(promo, via_address={'list': 'Sync supervisors'}, needs=promo['needs'] + [{'kind': 'lists'}]))
-        m['after04'] = after04
-        ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
-        txt = pg.locator('main').inner_text()
-        check(f'{tag}: the lists, the count, the address and what it needs', 'List: Sync supervisors · 18 people' in txt and 'List: Radio NZ · 31 people' in txt
-              and 'About 226 issues' in txt and 'Arrived through your Sync supervisors address' in txt and 'Pick at least one list for a limited promo.' in txt, txt[-1500:])
-        cnt = raw(pg, 'wire_audience_count')
-        want = {'p_business': biz['id'], 'p_followers': True, 'p_lists': [G1]}
-        check(f'{tag}: the count goes with p_lists' + ('' if after04 else ', then p_groups'),
-              cnt[:2] == ([want] if after04 else [want, {'p_business': biz['id'], 'p_followers': True, 'p_groups': [G1]}]), cnt)
-        pg.locator('.wirewho label', has_text='Radio NZ').first.click(); pg.wait_for_timeout(400)
-        pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(700)
-        p0 = (raw(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
-        check(f'{tag}: save sends the lists under both names', sorted(p0.get('lists') or []) == sorted([G1, G2]) and sorted(p0.get('groups') or []) == sorted([G1, G2])
-              and p0.get('download_lists') == [] and p0.get('download_groups') == [], p0)
-        errs.extend(pe); ctx.close()
+    m = mk(wire_promo_edit=dict(promo, via_address={'list': 'Sync supervisors'}, needs=promo['needs'] + [{'kind': 'lists'}]))
+    ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
+    txt = pg.locator('main').inner_text()
+    check('lists: the lists, the count, the address and what it needs', 'List: Sync supervisors · 18 people' in txt and 'List: Radio NZ · 31 people' in txt
+          and 'About 226 issues' in txt and 'Arrived through your Sync supervisors address' in txt and 'Pick at least one list for a limited promo.' in txt, txt[-1500:])
+    cnt = raw(pg, 'wire_audience_count')
+    check('lists: the count goes once, with p_lists', cnt[:1] == [{'p_business': biz['id'], 'p_followers': True, 'p_lists': [G1]}], cnt)
+    pg.locator('.wirewho label', has_text='Radio NZ').first.click(); pg.wait_for_timeout(400)
+    pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(700)
+    p0 = (raw(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
+    check('lists: save sends the lists, and nothing under another name', sorted(p0.get('lists') or []) == sorted([G1, G2]) and p0.get('download_lists') == []
+          and set(p0) <= {'title', 'summary', 'blocks', 'sent_as', 'tags', 'audience', 'followers', 'lists', 'download_lists'}, p0)
+    errs.extend(pe); ctx.close()
 
     # a button with no link is caught before saving
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
