@@ -108,7 +108,7 @@ export function businessWireSection(b, fail, flash) {
         if (error) { lim.checked = !lim.checked; return fail(error); }
         track('biz_audience_address_limited', lim.checked ? 'on' : 'off'); flash(t('common.saved')); } });
       return h('li', { class: 'wireaddrcard' },
-        h('div', { class: 'headrow' }, h('strong', { text: t('wirebiz.group_is', { group: a.group || '?' }) }),
+        h('div', { class: 'headrow' }, h('strong', { text: t('wirebiz.list_is', { group: a.group || '?' }) }),
           h('button', { type: 'button', class: 'link', i18n: 'wirebiz.switch_off', onclick: async () => {
             if (!confirm(t('wirebiz.switch_off_confirm'))) return;
             const { error } = await sb.rpc('business_audience_address_off', { p_id: a.id });
@@ -143,11 +143,11 @@ export function businessWireSection(b, fail, flash) {
       h('h3', { i18n: 'wirebiz.addresses' }), h('p', { class: 'hint', i18n: 'wirebiz.addresses_hint' }),
       live.length ? h('ul', { class: 'plain wireaddrcards' }, live.map(addr)) : null,
       groups.length
-        ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_group' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
-        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/contacts/lists/of/' + b.id, i18n: 'wirebiz.make_group' })),
+        ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_list' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
+        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_lists' }), ' ', h('a', { href: '#/contacts/lists/of/' + b.id, i18n: 'wirebiz.make_list' })),
       dead.length ? h('details', { class: 'wireoff' }, h('summary', { text: t('wirebiz.switched_off_n', { count: dead.length }) }),
         h('ul', { class: 'plain wireaddrs' }, dead.map(a => h('li', { class: 'off' }, h('code', { class: 'wireaddr', text: a.address }),
-          h('span', { class: 'hint', text: t('wirebiz.group_is', { group: a.group || '?' }) }))))) : null,
+          h('span', { class: 'hint', text: t('wirebiz.list_is', { group: a.group || '?' }) }))))) : null,
       h('h3', { i18n: 'wirebiz.look' }), h('p', { class: 'hint', i18n: 'wirebiz.look_hint' }), lookBox);
   };
   load();

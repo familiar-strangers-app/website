@@ -413,11 +413,11 @@ export async function boardModView(boardId) {
           boardModView(boardId); } })))))
     : h('p', { class: 'hint', i18n: 'boards.no_reports' }));
 
-  const pick = h('select', { 'aria-label': t('boards.invite_group') }, (groups || []).map(g => h('option', { value: g.id, text: t('boards.group_option', { name: g.name, count: g.count }) })));
+  const pick = h('select', { 'aria-label': t('boards.invite_list') }, (groups || []).map(g => h('option', { value: g.id, text: t('boards.list_option', { name: g.name, count: g.count }) })));
   const asMod = h('input', { type: 'checkbox' });
   const invite = h('section', { class: 'card' }, h('h2', { i18n: 'boards.invite_heading' }),
     h('p', { class: 'hint', i18n: 'boards.invite_hint' }),
-    (groups || []).length ? h('div', {}, field('boards.invite_group', pick),
+    (groups || []).length ? h('div', {}, field('boards.invite_list', pick),
       h('label', { class: 'ch' }, asMod, h('span', { i18n: 'boards.invite_as_mod' })),
       h('div', { class: 'btns' }, h('button', { class: 'btn small pink', i18n: 'boards.invite_send', onclick: async e => {
         e.target.disabled = true;
@@ -425,7 +425,7 @@ export async function boardModView(boardId) {
         e.target.disabled = false;
         if (error) return ctx.fail(error);
         track('board_invite', 'group'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
-      : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
+      : h('p', { class: 'hint', i18n: 'boards.invite_no_lists' }),
     h('p', { class: 'hint' }, h('a', { href: '#/contacts/lists', i18n: 'boards.invite_people_link' })));
 
   ctx.page(back('#/boards/' + boardId, null, b.name),
@@ -756,17 +756,17 @@ export async function inviteToBoardDialog({ ids, group, groupName, boards, retur
   const box = h('fieldset', { class: 'pk-list' });
   const fill = () => {
     radios = (list || []).map((b, i) => h('input', { type: 'radio', name: 'pk-board', value: b.id, checked: i === 0 }));
-    box.replaceChildren(h('legend', { class: 'sr', i18n: 'groups.to_board_which' }),
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'lists.to_board_which' }),
       ...(list || []).map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name })))));
   };
-  const hint = h('p', { class: 'hint', i18n: 'groups.to_board_hint' });
+  const hint = h('p', { class: 'hint', i18n: 'lists.to_board_hint' });
   const sayNone = h('p', { class: 'hint' });
   const show = () => { const some = !!(list && list.length); box.hidden = hint.hidden = !some; sayNone.hidden = some; sayNone.textContent = t(list ? 'boards.no_mod_boards' : 'boards.mod_load_failed'); };
   fill(); show();
   const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
-    title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
+    title: group && groupName ? t('lists.to_board_list', { name: groupName }) : t('lists.to_board_selected'),
     body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, box, hint, sayNone].filter(Boolean),
     ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
     submit: async () => {

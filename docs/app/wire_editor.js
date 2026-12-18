@@ -347,11 +347,11 @@ function draw(d, view) {
       d.via_address && d.via_address.group ? h('p', { class: 'hint', text: t('wedit.via_address', { group: d.via_address.group }) }) : null,
       row(st.audience === 'open' && st.followers, st.audience === 'limited', t('wedit.followers'), st.audience === 'limited' ? t('wedit.followers_off') : pc(biz.followers || 0),
         e => { st.followers = e.target.checked; recount(); changed(); }),
-      groups.map(g => [row(st.groups.has(g.id), false, t('wirebiz.group_is', { group: g.name }), pc(g.members || 0), e => {
+      groups.map(g => [row(st.groups.has(g.id), false, t('wirebiz.list_is', { group: g.name }), pc(g.members || 0), e => {
         e.target.checked ? st.groups.add(g.id) : st.groups.delete(g.id);
         if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.groups);
         drawWho(); changed(); }), st.groups.has(g.id) ? reachLine(g) : null]),
-      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_groups' }), ' ', h('a', { href: '#/contacts/lists/of/' + biz.id, i18n: 'wirebiz.make_group' })),
+      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_lists' }), ' ', h('a', { href: '#/contacts/lists/of/' + biz.id, i18n: 'wirebiz.make_list' })),
       countLine,
       h('p', { class: 'label wirelabel', i18n: 'wedit.downloads_for' }),
       h('p', { class: 'hint', i18n: st.audience === 'open' ? 'wedit.downloads_open' : 'wedit.downloads_limited' }),
@@ -368,7 +368,7 @@ function draw(d, view) {
     if (n.kind === 'downloads_question') return h('li', {}, n.can_answer
       ? [h('span', { i18n: 'wedit.need_downloads' }), ' ', h('button', { type: 'button', class: 'link', i18n: 'wedit.answer', onclick: () => askDownloads() })]
       : h('span', { i18n: 'wedit.need_downloads_team' }));
-    return h('li', { i18n: 'wedit.need_' + n.kind });
+    return h('li', { i18n: 'wedit.need_' + (n.kind === 'groups' ? 'lists' : n.kind) });   // 04: remove (the database's kind is still 'groups')
   };
   const needsBox = h('div', { class: 'wireneeds', role: 'status' }, needs.length && !published ? [h('p', { class: 'label', i18n: 'wedit.before' }), h('ul', {}, needs.map(needLine))] : null);
 

@@ -65,7 +65,7 @@ export function inviteSaid(res, { kind = 'event', business = null, extra = null 
   const sk = Object.assign({}, res.skipped);
   for (const [k, v] of Object.entries(extra || {})) sk[k] = num(sk[k]) + num(v);
   // the old function says nothing about who was skipped: keep today's line
-  if (res.old && !anyKnown(extra)) return t(kind === 'board' ? 'boards.invited_n' : 'groups.invited_n', { count: res.invited });
+  if (res.old && !anyKnown(extra)) return t(kind === 'board' ? 'boards.invited_n' : 'lists.invited_n', { count: res.invited });
   return [res.invited ? t('skip.invited', { count: res.invited }) : t('skip.none_new'),
     res.already ? t(kind === 'board' ? 'skip.already_board' : 'skip.already', { count: res.already }) : '',
     ...skipLines(sk, business)].filter(Boolean).join(' ');
