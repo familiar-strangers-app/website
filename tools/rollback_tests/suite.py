@@ -21,6 +21,13 @@ sys.path.insert(0, HERE)
 from rbtest import ROOT, checks_body, has_before, helper, run_inner
 from blockcheck import refuse
 
+# Tests with a '-- before:' section whose migration can no longer be run again on today's database, because a later
+# migration renamed something its function bodies read. Their before section and checks still run, against the
+# functions as they are now.
+NO_REPLAY = {
+    'team_invites',  # its migration puts back a team_invite that reads the opt-outs table under the name it had before lists_old_names_gone
+}
+
 def tests():
     """name -> the test as one plpgsql block (declare … begin … raise exception 'TEST ok=…'; end)."""
     out = {}
@@ -28,7 +35,7 @@ def tests():
         name = os.path.basename(f)[:-len('_checks.sql')]
         # a test with a '-- before:' section checks a fix-up of old rows, so it needs its migration in the block (as
         # build.py does); every other test runs its checks alone, against the database as it is
-        out[name] = checks_body(name, with_migration=has_before(name))
+        out[name] = checks_body(name, with_migration=has_before(name) and name not in NO_REPLAY)
     for f in sorted(glob.glob(os.path.join(HERE, 'wire*_test.py'))):
         name = os.path.basename(f)[:-len('_test.py')]
         sql = subprocess.run([sys.executable, f, '--no-migration'], capture_output=True, text=True, check=True, cwd=ROOT).stdout.strip()
