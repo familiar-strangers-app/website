@@ -2660,10 +2660,8 @@ async function startForBusiness(kind) {
 
 // A list's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
 const listHref = g => '#/contacts/list/' + g.id;
-// The lists a contacts row (or the facets) names. Until 04 the database answers under the old key `groups`.
-const listsOf = x => x.lists || x.groups || [];   // 04: remove `|| x.groups`
-// The contacts tables' list filter goes as `list`; until 04 the same id goes as `group` too (`list` wins where both are read)
-const withOldListKey = f => f && f.list ? Object.assign({}, f, { group: f.list }) : f;   // 04: remove (send f as it is)
+// The lists a contacts row (or the facets) names
+const listsOf = x => x.lists || [];
 
 // Making a list (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
 // business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the list is made, so it's
@@ -3091,7 +3089,7 @@ async function contactsView(kindArg) {
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
     fetch: async s => {
-      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: withOldListKey(s.filters), p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       return error ? null : data;
     },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
@@ -4536,7 +4534,7 @@ async function businessContactsView(b, role) {
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {
-      const filters = Object.assign({}, withOldListKey(s.filters), s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
+      const filters = Object.assign({}, s.filters, s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
@@ -5213,19 +5211,19 @@ const ROUTES = [
   { path: 'contacts/list/:id?', view: p => listPageView(p.id) },
   { path: 'contacts/lists/of/:owner?', view: p => listsTableView(false, p.owner) },   // one business's lists (its dashboard)
   { path: 'contacts/lists', view: () => listsTableView() },
-  // 18 Dec: Groups are called Lists. Every group address lands on its list address, keeping the id and whatever follows.
+  // 18 Dec: Lists got their name. Each of their old addresses lands on its list address, keeping the id and whatever follows.
   { path: 'contacts/group/:id?', view: p => location.replace('#/contacts/list' + (p.id ? '/' + p.id : '')) },
   { path: 'contacts/groups/of/:owner?', view: p => location.replace('#/contacts/lists/of' + (p.owner ? '/' + p.owner : '')) },
-  // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the Lists
-  // table, a group on its list's page
-  { path: 'contacts/groups/:owner/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
+  // the older screen's addresses (#/contacts/groups/<me or business>[/<id>]): an owner alone lands on the Lists
+  // table, an id on its list's page
+  { path: 'contacts/groups/:owner/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
   { path: 'contacts/web/:sub?', view: p => contactsWebView(p.sub) },
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
-  // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
-  { path: 'groups/:owner?/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
+  // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them
+  { path: 'groups/:owner?/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'businesses/:sub?', view: p => location.replace('#/contacts/businesses' + (p.sub ? '/' + p.sub : '')) },
   { path: 'boards/new', view: () => boardFormView(null) },
   { path: 'boards/library', view: () => boardLibraryView() },
