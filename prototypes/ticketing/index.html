@@ -142,7 +142,9 @@ var Ticketing = (function () {
     'A price change applies to new checkouts. A checkout already holding tickets keeps its price. The fee setting at the moment of paying is the one used.',
     'Our fee is a percentage of the ticket price, rounded to the cent. Stripe\'s own charges aren\'t shown.',
     'Fee added on top: the buyer pays the price plus the fee. Absorbed: the buyer pays the price and the business gets the price less the fee.',
-    'Lowering the limit doesn\'t take tickets away; it only stops new buying. Switching members-only on later leaves strangers\' tickets working.'
+    'Lowering the limit doesn\'t take tickets away; it only stops new buying. Switching members-only on later leaves strangers\' tickets working.',
+    'A checkout already holding tickets can still be paid after the type\'s end date passes or the business closes the type. Ending or closing a type only stops new checkouts.',
+    'Switching handover off for a type stops new handovers. A ticket already handed on and waiting can still be claimed, or taken back.'
   ];
 
   function initialState() {
