@@ -143,7 +143,7 @@ $q$;
           'public.wire_promo_lists'::regclass, 'public.wire_download_lists'::regclass)
           and (select array_agg(x collate "C" order by x collate "C") from (select a.grantee::regrole::text || ':' || a.privilege_type as x from aclexplode(c.relacl) a) s)
               = (select array_agg(x collate "C" order by x collate "C") from unnest(array['postgres:INSERT', 'postgres:SELECT', 'postgres:UPDATE', 'postgres:DELETE',
-                   'postgres:TRUNCATE', 'postgres:REFERENCES', 'postgres:TRIGGER', 'postgres:MAINTAIN', 'service_role:DELETE', 'service_role:TRUNCATE',
+                   'postgres:TRUNCATE', 'postgres:REFERENCES', 'postgres:TRIGGER', 'postgres:MAINTAIN', 'service_role:TRUNCATE',
                    'service_role:REFERENCES', 'service_role:TRIGGER', 'service_role:MAINTAIN']) x)) = 5
     then ok := ok + 1; else problems := problems || 'D table grants on the list tables'::text; end if;
     if (select string_agg(c.relname || '.' || a.attname, ',' order by c.relname collate "C", a.attnum) from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -189,10 +189,14 @@ $q$;
     if r = l1::text and (select name from public.lists where id = l1) = 'Zz04 crew two' and (select owner from public.lists where id = l1) = u_ann
     then ok := ok + 1; else problems := problems || ('A make and rename: ' || r); end if;
     r := pg_temp.zz04_as(u_ann, format('select public.list_add(p_list => %L, p_ids => %L)', l1, array[u_bea, u_cal, v_oc]));
-    if r = '3' and pg_temp.zz04_as(u_ann, format('select public.list_remove(p_list => %L, p_ids => %L)', l1, array[u_cal])) = '1'
-       and (select count(*) from public.list_members where list_id = l1) = 2
+    v_seen := pg_temp.zz04_as(u_ann, format('select public.list_remove(p_list => %L, p_ids => %L)', l1, array[u_cal]));
+    n := (select count(*) from public.list_members where list_id = l1);
+    if r = '3' and v_seen = '1' and n = 2
        and exists (select 1 from public.list_members where list_id = l1 and profile_id = u_bea and added_by = u_ann and added_at > now() - interval '1 minute')
-    then ok := ok + 1; else problems := problems || ('A fill: ' || r); end if;
+    then ok := ok + 1;
+    else problems := problems || format('A fill: add %s, remove %s, left %s, rows %s', r, v_seen, n,
+                                        (select string_agg(coalesce(profile_id::text, 'off') || '/' || coalesce(added_by::text, '-'), ',') from public.list_members where list_id = l1));
+    end if;
     -- nobody else can touch it, or read it
     if pg_temp.zz04_as(u_sam, format('select public.list_add(p_list => %L, p_ids => %L)', l1, array[u_sam])) like 'ERR%'
        and pg_temp.zz04_as(u_sam, format('select count(*) from public.list_members where list_id = %L', l1)) = '0'
@@ -363,7 +367,7 @@ $q$;
         select 'f:' || p.oid::regprocedure::text || md5(pg_get_functiondef(p.oid)) || coalesce(p.proacl::text, '') as k from pg_proc p
           where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f'
         union all select 'c:' || conrelid::regclass::text || conname || pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace
-        union all select 'r:' || c.relname || c.relkind || coalesce(c.relacl::text, '') from pg_class c where c.relnamespace = 'public'::regnamespace
+        union all select 'r:' || c.relname || c.relkind::text || coalesce(c.relacl::text, '') from pg_class c where c.relnamespace = 'public'::regnamespace
         union all select 'a:' || attrelid::regclass::text || attname || coalesce(attacl::text, '') from pg_attribute
           where attrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r') and attnum > 0 and not attisdropped
         union all select 'p:' || tablename || policyname || coalesce(qual, '') from pg_policies where schemaname = 'public'
@@ -378,7 +382,7 @@ $q$;
         select 'f:' || p.oid::regprocedure::text || md5(pg_get_functiondef(p.oid)) || coalesce(p.proacl::text, '') as k from pg_proc p
           where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace) and p.prokind = 'f'
         union all select 'c:' || conrelid::regclass::text || conname || pg_get_constraintdef(oid) from pg_constraint where connamespace = 'public'::regnamespace
-        union all select 'r:' || c.relname || c.relkind || coalesce(c.relacl::text, '') from pg_class c where c.relnamespace = 'public'::regnamespace
+        union all select 'r:' || c.relname || c.relkind::text || coalesce(c.relacl::text, '') from pg_class c where c.relnamespace = 'public'::regnamespace
         union all select 'a:' || attrelid::regclass::text || attname || coalesce(attacl::text, '') from pg_attribute
           where attrelid in (select oid from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r') and attnum > 0 and not attisdropped
         union all select 'p:' || tablename || policyname || coalesce(qual, '') from pg_policies where schemaname = 'public'
