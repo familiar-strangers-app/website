@@ -258,7 +258,7 @@ export async function wireStatsView(b, canSee) {
 }
 
 const viaLabel = (r, b) => r.via === 'business_follow' ? t('sstats.via_business_follow_n', { name: b.name })
-  : r.via === 'list' || r.via === 'group' ? t('sstats.via_list_n', { name: r.label || '?' })   // 04: remove the 'group'
+  : r.via === 'list' || r.via === 'group' ? t('sstats.via_list_n', { name: r.label || '?' })   // 04: remove `|| r.via === 'group'`
   : r.via === 'person_follow' ? t('sstats.via_person_follow_n', { name: r.label || '?' }) : t('sstats.via_' + r.via);
 
 export async function wirePromoStatsView(b, promo, canSee) {

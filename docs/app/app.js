@@ -80,11 +80,11 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 
 // Left-hand navigation, like Notion: always there on a big screen, slides out on a phone.
 // Grouped: You, Your network, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec;
-// Your network: one item, Contacts, 8 Dec; Groups and Businesses are its views). Every page about your contacts, groups
+// Your network: one item, Contacts, 8 Dec; Lists and Businesses are its views). Every page about your contacts, lists
 // and businesses lights up Contacts.
 function sidebar() {
   const r = route()[0];
-  const section = openBiz() ? null : { b: 'contacts', groups: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const section = openBiz() ? null : { b: 'contacts', lists: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
   const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
     icon(ic, 18), h('span', { i18n: key }),
     count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
@@ -137,18 +137,18 @@ function bizSections(b) {
   return [
     { key: 'events', label: 'dash.events', href: '#/events/by/' + b.handle, modes: ['new-event'] },
     { key: 'promos', label: 'dash.promos', href: at + '/promos', modes: ['promos', 'stats'] },
-    { key: 'groups', label: 'dash.lists', href: '#/contacts/lists/of/' + b.id, modes: [] },
+    { key: 'lists', label: 'dash.lists', href: '#/contacts/lists/of/' + b.id, modes: [] },
     { key: 'contacts', label: 'dash.contacts', href: at + '/contacts', modes: ['contacts'] },
     admin ? { key: 'inbox', label: 'biz.inbox', href: at + '/inbox', modes: ['inbox'] } : null,
     admin ? { key: 'team', label: 'dash.team', href: at + '/team', modes: ['team', 'network'] } : null,
     admin ? { key: 'edit', label: 'biz.edit', href: at + '/edit', modes: ['edit'] } : null].filter(Boolean);
 }
-// The business of yours whose dashboard, tools or groups are open, if any: { b, mode }
+// The business of yours whose dashboard, tools or lists are open, if any: { b, mode }
 function openBiz() {
   if (!myBiz) return null;
   const [r, arg, sub, id] = route();
   if (r === 'b' && arg && BIZ_TOOLS.includes(sub)) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === arg.toLowerCase()); return b ? { b, mode: sub } : null; }
-  if (r === 'contacts' && arg === 'lists' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'groups' } : null; }
+  if (r === 'contacts' && arg === 'lists' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'lists' } : null; }
   if (r === 'events' && arg === 'by' && sub) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === sub.toLowerCase()); return b ? { b, mode: 'events' } : null; }
   return null;
 }
@@ -1299,8 +1299,8 @@ async function memberView(x) {
 }
 
 // ---------- inviting to events (roadmap step 2) ----------
-// A business's groups are shared with its admins and team. Personal groups are yours alone.
-// Nobody found through general search can go in a group: the database only offers people linked to you or the business.
+// A business's lists are shared with its admins and team. Personal lists are yours alone.
+// Nobody found through general search can go in a list: the database only offers people linked to you or the business.
 const INVITE_MSG = () => t('lists.invite_default');
 
 // Events you can invite people to: upcoming, that you host or organize, or run by a business you admin.
@@ -1346,7 +1346,7 @@ async function eventBusinessName(evId, events) {
 }
 
 // The invite box: pick an event (or it's fixed), write the message, send. Looks personal to every guest.
-function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
+function invitePanel({ eventId, events, listId, ids, label, onSent }) {
   const msg = h('textarea', { rows: 3, maxlength: 1000, 'aria-label': t('lists.invite_message') });
   msg.value = INVITE_MSG();
   const pick = eventId ? null : h('select', { 'aria-label': t('lists.invite_which') },
@@ -1359,7 +1359,7 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     if (!ev) { note.textContent = t('lists.invite_pick_first'); return; }
     send.disabled = true;
     const people = typeof ids === 'function' ? await ids() : ids;
-    const { data, error } = await inviteToEvent({ p_event: ev, p_group: groupId || null, p_ids: groupId ? null : people, p_message: msg.value });
+    const { data, error } = await inviteToEvent({ p_event: ev, p_list: listId || null, p_ids: listId ? null : people, p_message: msg.value });
     send.disabled = false;
     if (error) return fail(error);
     track('invite_sent', ev);
@@ -1373,7 +1373,7 @@ function invitePanel({ eventId, events, groupId, ids, label, onSent }) {
     note, h('div', { class: 'btns' }, send));
 }
 
-// Invites waiting for you: who invited you, their message, the event. Never shows a group.
+// Invites waiting for you: who invited you, their message, the event. Never shows a list.
 async function invitesBlock() {
   const { data } = await sb.rpc('my_invites');
   if (!(data || []).length) return null;
@@ -1387,15 +1387,15 @@ async function invitesBlock() {
 
 // For hosts on an event: who's been invited and what happened, per person (Tim, 5 Dec), and the invite box.
 async function hostInvitesBlock(id, ev, biz) {
-  const [{ data: stats }, { data: people }, { data: groups }] = await Promise.all([
+  const [{ data: stats }, { data: people }, { data: lists }] = await Promise.all([
     sb.rpc('event_invite_stats', { p_event: id }), sb.rpc('event_invite_people', { p_event: id }),
-    sb.rpc('my_groups', { p_business: ev.business_id || null })]);
+    sb.rpc('my_lists', { p_business: ev.business_id || null })]);
   if (!stats) return null;
   const box = h('div');
   const pick = h('select', { 'aria-label': t('lists.invite_a_list') }, h('option', { value: '', i18n: 'lists.invite_pick_list' }),
-    (groups || []).map(g => h('option', { value: g.id, text: g.name + ' (' + g.count + ')' })));
-  pick.onchange = () => box.replaceChildren(pick.value ? invitePanel({ eventId: id, groupId: pick.value,
-    label: t('lists.invite_list', { name: (groups.find(g => g.id === pick.value) || {}).name }), onSent: () => eventView(id) }) : '');
+    (lists || []).map(g => h('option', { value: g.id, text: g.name + ' (' + g.count + ')' })));
+  pick.onchange = () => box.replaceChildren(pick.value ? invitePanel({ eventId: id, listId: pick.value,
+    label: t('lists.invite_list', { name: (lists.find(g => g.id === pick.value) || {}).name }), onSent: () => eventView(id) }) : '');
   // As drawn (design chat, "Host: invite numbers and each person"): numbers, filter chips, each person's steps.
   const n = k => stats[k] || 0;
   const tile = (num, key, sub) => h('div', { class: 'stat' }, h('strong', { text: num }), h('span', { i18n: key }), sub ? h('span', { class: 'hint', text: sub }) : null);
@@ -1438,12 +1438,12 @@ async function hostInvitesBlock(id, ev, biz) {
       h('p', { class: 'hint', i18n: 'invites.opens_rough' }),
       chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
     h('h3', { class: 'label', i18n: 'invites.more' }),
-    (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'lists.invite_a_list' }), pick) :
+    (lists || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'lists.invite_a_list' }), pick) :
       h('p', { class: 'hint' }, t('lists.no_lists_yet') + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.make_one' })),
     box);
 }
 
-// Private tags you give a contact: only you see them; they work as filters on the Groups page.
+// Private tags you give a contact: only you see them; they work as filters on the Lists page.
 async function contactTagsBlock(p, bare) {
   const { data } = await sb.from('contact_tags').select('tag').eq('contact', p.id);
   const tags = (data || []).map(x => x.tag);
@@ -1727,7 +1727,7 @@ async function hearFromBlock() {
   return box;
 }
 
-// Settings: businesses that have you as a contact (ticket 18), and how. Never a group's name. Each row can take a
+// Settings: businesses that have you as a contact (ticket 18), and how. Never a list's name. Each row can take a
 // holiday from the business or stop its emails (the holiday offered first, ticket 19), end either, "Remove me" where
 // someone else added you, or let it add you again after you took yourself out. The switch governs new additions.
 const HOLIDAY_LENGTHS = [['weeks', 2], ['months', 1], ['months', 3]];
@@ -1813,7 +1813,7 @@ function bizLinkRow(b, draw) {
     const ok = await appDialog({ title: t('bizlinks.remove_title', { name: b.name }), body: h('p', { i18n: 'bizlinks.remove_body' }),
       ok: t('bizlinks.remove_me'), danger: true, cls: 'removemedlg',
       submit: async () => {
-        const { error } = await sb.rpc('leave_business_groups', { p_business: id });
+        const { error } = await sb.rpc('leave_business_lists', { p_business: id });
         if (error) { console.error(error); return 'common.error'; }
         return true;
       } });
@@ -1822,7 +1822,7 @@ function bizLinkRow(b, draw) {
     await draw(id, 'letback');
   } }));
   if (b.left) acts.push(act('letback', t('settings.let_back'), async () => {
-    const { error } = await sb.rpc('allow_business_groups', { p_business: id });
+    const { error } = await sb.rpc('allow_business_lists', { p_business: id });
     if (error) { fail(error); return false; } track('business_let_back'); await draw(id, 'holidaybtn'); return true; }));
   const lines = bizLinkLines(b);
   return h('li', { class: 'senderrow static bizlink', 'data-biz': id }, logoBox(b.logo_path, b.name),
@@ -1831,10 +1831,10 @@ function bizLinkRow(b, draw) {
       h('span', { class: 'bl-acts' }, acts)));
 }
 // A database from before batch 3 has no my_business_links: the same rows from what it does have (the businesses
-// with you in a group, as batch 2's Take me out listed them, and the ones you took yourself out of). Its snooze and
+// with you in a list, as batch 2's Take me out listed them, and the ones you took yourself out of). Its snooze and
 // email switches already exist, so holiday and stop work there too; it just can't say which are on.
 async function oldBusinessLinks() {
-  const [g, o] = await Promise.all([sb.rpc('businesses_grouping_me'), sb.from('group_optouts').select('business_id').eq('profile_id', me.id)]);
+  const [g, o] = await Promise.all([sb.rpc('businesses_listing_me'), sb.from('list_optouts').select('business_id').eq('profile_id', me.id)]);
   if (g.error || o.error) return { error: g.error || o.error };
   const outIds = (o.data || []).map(x => x.business_id);
   const { data: outBiz, error } = outIds.length ? await sb.from('businesses').select('id,name,handle').in('id', outIds) : { data: [] };
@@ -1843,8 +1843,8 @@ async function oldBusinessLinks() {
     can_remove: !left, left, stopped: false, holiday_until: null });
   return { data: [...(g.data || []).map(b => row(b, false)), ...(outBiz || []).map(b => row(b, true))].sort((a, b) => (a.name || '').localeCompare(b.name || '', locale())) };
 }
-async function groupSettingsBlock() {
-  const { data: pp } = await sb.from('profile_private').select('business_groups').eq('id', me.id).maybeSingle();
+async function listSettingsBlock() {
+  const { data: on } = await sb.rpc('business_lists_setting');   // true unless you turned it off
   const list = h('div', { class: 'bizlinks' });
   // draws the list; afterwards focus goes to the named control on that business's row, if it's there
   const draw = async (focusBiz, focusCls) => {
@@ -1856,16 +1856,15 @@ async function groupSettingsBlock() {
     if (el) el.focus();
   };
   await draw();
-  const box = h('input', { type: 'checkbox', checked: !pp || pp.business_groups !== false });
+  const box = h('input', { type: 'checkbox', checked: on !== false });
   box.onchange = async () => {
     box.disabled = true;
-    const { error } = pp ? await sb.from('profile_private').update({ business_groups: box.checked }).eq('id', me.id)
-      : await sb.from('profile_private').insert({ id: me.id, business_groups: box.checked });
+    const { error } = await sb.rpc('business_lists_set', { p_on: box.checked });
     box.disabled = false;
     if (error) { box.checked = !box.checked; return fail(error); }
-    track('setting_business_groups_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
+    track('setting_business_lists_' + (box.checked ? 'on' : 'off')); flash(t('common.saved'));
   };
-  return h('div', { class: 'groupsettings' },
+  return h('div', { class: 'listsettings' },
     h('p', { class: 'hint', i18n: 'bizlinks.intro' }),
     h('label', { class: 'ch' }, box, h('span', { i18n: 'settings.business_lists' })),
     h('p', { class: 'hint', i18n: 'settings.business_lists_hint' }),
@@ -2427,29 +2426,29 @@ async function connectDialog(r, requests) {
     } });
   return ok ? got : null;
 }
-// Every group you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
+// Every list you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
 // business_id, owner ("Just me" or the business), count, and last (when it was last used to invite people: null if
-// never, undefined if the database doesn't say yet). The one loader for the Groups table and Add to a group.
-// { groups, failed }: failed means some couldn't be loaded, or your businesses couldn't be checked (what did load is
-// still there), so it never looks like "no groups".
-async function loadGroups() {
+// never, undefined if the database doesn't say yet). The one loader for the Lists table and Add to a list.
+// { lists, failed }: failed means some couldn't be loaded, or your businesses couldn't be checked (what did load is
+// still there), so it never looks like "no lists".
+async function loadLists() {
   const teams = await myTeamBusinesses();
-  const parts = await Promise.all([rpcTry('my_groups', { p_business: null }), ...(teams || []).map(b => rpcTry('my_groups', { p_business: b.id }))]);
+  const parts = await Promise.all([rpcTry('my_lists', { p_business: null }), ...(teams || []).map(b => rpcTry('my_lists', { p_business: b.id }))]);
   if (parts.some(r => r.error)) console.error(parts.filter(r => r.error).map(r => r.error));
   const bizName = Object.fromEntries((teams || []).map(b => [b.id, b.name]));
-  const groups = parts.flatMap((r, i) => r.error ? [] : (r.data || []).map(g => {
+  const lists = parts.flatMap((r, i) => r.error ? [] : (r.data || []).map(g => {
     const biz = g.business_id || (i ? teams[i - 1].id : null);
     return { id: g.id, name: g.name || '', business_id: biz, owner: biz ? (bizName[biz] || '—') : t('lists.owner_me'), count: g.count || 0,
       last: 'last_invited' in g ? g.last_invited || null : undefined };
   }).sort((a, b) => a.name.localeCompare(b.name)));
-  return { groups, teams, failed: teams === null || parts.some(r => r.error) };
+  return { lists, teams, failed: teams === null || parts.some(r => r.error) };
 }
-// Add to a group (ticket 08): an app dialog listing every group you can use with its owner, and "New group", which
-// goes on into the new-group dialog (name, then owner). Choosing a business group says its team will see these people.
-// Resolves the chosen group { id, name, business_id, owner }, '__new', or null if cancelled.
-// With `business` (Business contacts, ticket 12): only that business's groups, and no "the team will see" line, since
+// Add to a list (ticket 08): an app dialog listing every list you can use with its owner, and "New list", which
+// goes on into the new-list dialog (name, then owner). Choosing a business list says its team will see these people.
+// Resolves the chosen list { id, name, business_id, owner }, '__new', or null if cancelled.
+// With `business` (Business contacts, ticket 12): only that business's lists, and no "the team will see" line, since
 // everyone on its list is already shared with its team.
-async function pickGroupDialog({ business } = {}) {
+async function pickListDialog({ business } = {}) {
   let chosen = null, radios = [], list = [], ui = null, closed = false;
   const box = h('fieldset', { class: 'pk-list' }, h('p', { class: 'hint', i18n: 'common.loading' }));
   const team = h('p', { class: 'hint pg-team', hidden: true });
@@ -2464,65 +2463,65 @@ async function pickGroupDialog({ business } = {}) {
   const load = async () => {
     msg.hidden = true;
     box.replaceChildren(h('p', { class: 'hint', i18n: 'common.loading' }));
-    const got = await loadGroups(), failed = got.failed;
+    const got = await loadLists(), failed = got.failed;
     if (closed) return;
-    const groups = list = business ? got.groups.filter(g => g.business_id === business.id) : got.groups;
+    const lists = list = business ? got.lists.filter(g => g.business_id === business.id) : got.lists;
     const was = (radios.find(x => x.checked) || {}).value;
     const opt = (value, label, hint) => {
-      const r = h('input', { type: 'radio', name: 'pk-group', value, onchange: onPick });
+      const r = h('input', { type: 'radio', name: 'pk-list', value, onchange: onPick });
       radios.push(r);
       return h('label', { class: 'owneropt' }, r, h('span', {}, h('strong', { text: label }), hint ? h('span', { class: 'hint', text: hint }) : null));
     };
     radios = [];
     box.replaceChildren(h('legend', { class: 'sr', i18n: 'ct.pick_list' }),
-      ...groups.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_list_option')));
+      ...lists.map(g => opt(g.id, g.name, g.owner)), opt('__new', t('ct.new_list_option')));
     (radios.find(r => r.value === was) || radios[0]).checked = true;
     if (failed) {
-      msg.replaceChildren(h('p', { class: 'typed', i18n: groups.length ? 'lists.some_failed' : 'lists.load_failed' }),
+      msg.replaceChildren(h('p', { class: 'typed', i18n: lists.length ? 'lists.some_failed' : 'lists.load_failed' }),
         h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: load }));
       msg.hidden = false;
     }
     onPick();
     radios.find(r => r.checked).focus();
   };
-  const ok = await appDialog({ title: t('ct.pick_list'), body: [box, team, msg], ok: t('ct.add'), cls: 'pickone pickgroup',
+  const ok = await appDialog({ title: t('ct.pick_list'), body: [box, team, msg], ok: t('ct.add'), cls: 'pickone picklist',
     submit: () => { const g = picked(); if (!g) return null; chosen = g; return true; },
     opened: x => { ui = x; load(); } });
   closed = true;
   return ok ? chosen : null;
 }
-// Before people go into a group made on the spot for a business, the member sees who else will see them and says yes
-// (a group picked from the list showed the same line in the picker). Resolves true to go on.
+// Before people go into a list made on the spot for a business, the member sees who else will see them and says yes
+// (one picked from those offered showed the same line in the picker). Resolves true to go on.
 const teamSeesDialog = g => appDialog({ title: t('ct.add_to_named', { name: g.name }), ok: t('ct.add'), cls: 'pickone teamsees',
   body: h('p', { class: 'pg-team', text: t('ct.team_will_see', { name: g.owner }) }) });
-// Add to a group, shared by People and Business contacts: anyone the row already shows in group g is left out. Answers
+// Add to a list, shared by People and Business contacts: anyone the row already shows in list g is left out. Answers
 // the rows still to send and the "N were already in it" line ('' if none); when they're all in it already it says so
 // and answers null.
-function notYetInGroup(allRows, g) {
-  const rows = allRows.filter(r => !(r.groups || []).some(x => x.id === g.id)), already = allRows.length - rows.length;
+function notYetInList(allRows, g) {
+  const rows = allRows.filter(r => !listsOf(r).some(x => x.id === g.id)), already = allRows.length - rows.length;
   if (!rows.length) { flash(t('ct.all_already_in', { name: g.name }), 'ok'); return null; }
   return { rows, alreadyLine: already ? t('ct.already_in', { count: already }) : '' };
 }
-// Selected contacts into a group. The table loads again afterwards, so their Groups column shows it. Answers 'cancel'
+// Selected contacts into a list. The table loads again afterwards, so their Lists column shows it. Answers 'cancel'
 // when nothing was added, so the selection stays.
-// A business's group (ticket 13): everyone ticked is sent. Members go in the group and on the business's list; your
+// A business's list (ticket 13): everyone ticked is sent. Members go in the list and on the business's contacts; your
 // contacts not on the app go on its list only (the database copies their name and email, nothing else) and aren't in
 // the returned number. So the message says how many went in, how many not on the app are on its list, and how many
-// members couldn't be added, never who or why. Anyone the row already shows in the chosen group isn't sent, and the
+// members couldn't be added, never who or why. Anyone the row already shows in the chosen list isn't sent, and the
 // message says how many were already in it.
-async function addToGroup(allRows) {
-  let g = await pickGroupDialog();
+async function addToList(allRows) {
+  let g = await pickListDialog();
   if (g === '__new') {
-    g = await newGroupDialog();   // counts the new group in the views bar itself
+    g = await newListDialog();   // counts the new list in the views bar itself
     if (g && g.business_id && !await teamSeesDialog(g)) { flash(t('ct.made_empty', { name: g.name })); return 'cancel'; }
   }
   if (!g) return 'cancel';
-  const fresh = notYetInGroup(allRows, g);
+  const fresh = notYetInList(allRows, g);
   if (!fresh) return;
   const { rows, alreadyLine } = fresh, ids = rows.map(r => r.id);
-  const { data: n, error } = await sb.rpc('group_add', { p_group: g.id, p_ids: ids });
+  const { data: n, error } = await sb.rpc('list_add', { p_list: g.id, p_ids: ids });
   if (error) { fail(error); return 'cancel'; }
-  track('contacts_add_group', g.business_id ? 'business' : 'personal');
+  track('contacts_add_list', g.business_id ? 'business' : 'personal');
   if (!g.business_id) { flash([t('ct.added_to_list', { count: n ?? ids.length, name: g.name }), alreadyLine].filter(Boolean).join(' '), 'ok'); return; }
   // the database records only contacts with a name or an email; someone already on its list is still on it
   const offRows = rows.filter(r => r.kind === 'not_on_app'), members = rows.length - offRows.length;
@@ -2532,48 +2531,48 @@ async function addToGroup(allRows) {
   const lines = [members ? t('ct.added_to_list', { count: added, name: g.name }) : '', alreadyLine,
     offline ? t('ct.now_biz_contacts', { count: offline, name: g.owner }) : '',
     skipped > 0 ? t('ct.couldnt_add', { count: skipped }) : '',
-    // ticket 17: the database never puts someone you've only saved in a business's group (unless they're linked to it
-    // themselves). group_add only gives a number, so this says the rule, not who it applied to.
+    // ticket 17: the database never puts someone you've only saved in a business's list (unless they're linked to it
+    // themselves). list_add only gives a number, so this says the rule, not who it applied to.
     skipped > 0 && rows.some(r => r.kind === 'on_app') ? t('skip.saved_only_list', { business: g.owner || t('skip.this_business') }) : ''].filter(Boolean);
   flash(lines.length ? lines.join(' ') : t('ct.added_to_list', { count: 0, name: g.name }), 'ok');
 }
 
-// Contacts is one area (8 Dec): People, Businesses, Groups, Web and Birthdays are views across the top, on the same
-// segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, groupsTableView,
+// Contacts is one area (8 Dec): People, Businesses, Lists, Web and Birthdays are views across the top, on the same
+// segmented switch as everywhere else. Each view is its own function (contactsView, businessesView, listsTableView,
 // contactsWebView, contactDatesView), so a later step can replace one without touching the others.
-// Groups carries a count of every group you can use, personal and business; it fills in once known, and if the count
+// Lists carries a count of every list you can use, personal and business; it fills in once known, and if the count
 // can't be had the bar works without it.
-// Each: [key, label, address if not the key]. Lists keeps the key `groups` inside the app; its address is lists (18 Dec).
-const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.lists', 'lists'], ['web', 'view.web'], ['dates', 'view.birthdays']];
-let groupCount = null;
-const showGroupCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="groups"] .num')]
-  .forEach(n => { n.textContent = groupCount == null ? '' : ' ' + groupCount; });
-// A count only, no rows: the database only lets you see groups you can use
-const refreshGroupCount = () => sb.from('groups').select('id', { count: 'exact', head: true })
-  .then(({ count, error }) => { if (!error && typeof count === 'number') groupCount = count; }, () => {});
-// After making or deleting a group: change the number at once, then check it with the database
-function groupCountChanged(by) {
-  if (groupCount != null) groupCount = Math.max(0, groupCount + by);
-  showGroupCount(); refreshGroupCount().then(() => showGroupCount());
+// Each: [key, label, address if not the key].
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+let listCount = null;
+const showListCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="lists"] .num')]
+  .forEach(n => { n.textContent = listCount == null ? '' : ' ' + listCount; });
+// A count only, no rows: the database only lets you see lists you can use
+const refreshListCount = () => sb.from('lists').select('id', { count: 'exact', head: true })
+  .then(({ count, error }) => { if (!error && typeof count === 'number') listCount = count; }, () => {});
+// After making or deleting a list: change the number at once, then check it with the database
+function listCountChanged(by) {
+  if (listCount != null) listCount = Math.max(0, listCount + by);
+  showListCount(); refreshListCount().then(() => showListCount());
 }
 function contactsBar(current) {
-  const n = h('span', { class: 'num', text: groupCount == null ? '' : ' ' + groupCount });
-  refreshGroupCount().then(() => showGroupCount(n));
+  const n = h('span', { class: 'num', text: listCount == null ? '' : ' ' + listCount });
+  refreshListCount().then(() => showListCount(n));
   return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label, at = key]) =>
     h('a', { href: '#/contacts' + (at ? '/' + at : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
-      h('span', { i18n: label }), key === 'groups' ? n : null)));
+      h('span', { i18n: label }), key === 'lists' ? n : null)));
 }
 
-// The head shared by People, Groups and the web: title, + Add someone, + New group, a line on who's here, and the views bar
-function contactsHead(view, onGroup) {
+// The head shared by People, Lists and the web: title, + Add someone, + New list, a line on who's here, and the views bar
+function contactsHead(view, onList) {
   return [pageHead('contacts.heading', h('a', { class: 'btn small ghost withicon', href: '#/person/new' }, icon('plus', 16), h('span', { i18n: 'offline.add_short' })),
-      newGroupButton(onGroup || (g => flash(t('lists.made', { name: g.name }), 'ok')))),
+      newListButton(onList || (g => flash(t('lists.made', { name: g.name }), 'ok')))),
     contactsBar(view),
-    h('p', { class: 'hint' }, t(view === 'groups' ? 'lists.intro' : 'ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
+    h('p', { class: 'hint' }, t(view === 'lists' ? 'lists.intro' : 'ct.intro') + ' ', h('a', { href: '#/help/connecting-following-and-introductions', i18n: 'common.how_it_works' }))];
 }
 
-// ---------- groups: making one, and the Groups view ----------
-// The businesses you're on the team of (admin or team), A to Z: My businesses in the menu, and the owners a new group
+// ---------- lists: making one, and the Lists view ----------
+// The businesses you're on the team of (admin or team), A to Z: My businesses in the menu, and the owners a new list
 // can have besides you. Each: id, name, handle, logo_path, role ('admin' or 'team').
 // Each lookup is tried twice; null means it couldn't be checked, which is never the same as "no businesses".
 async function myTeamBusinesses() {
@@ -2659,19 +2658,23 @@ async function startForBusiness(kind) {
   location.hash = ADD_BIZ;
 }
 
-// A group's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
-const groupHref = g => '#/contacts/list/' + g.id;
+// A list's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
+const listHref = g => '#/contacts/list/' + g.id;
+// The lists a contacts row (or the facets) names. Until 04 the database answers under the old key `groups`.
+const listsOf = x => x.lists || x.groups || [];   // 04: remove `|| x.groups`
+// The contacts tables' list filter goes as `list`; until 04 the same id goes as `group` too (`list` wins where both are read)
+const withOldListKey = f => f && f.list ? Object.assign({}, f, { group: f.list }) : f;   // 04: remove (send f as it is)
 
-// Making a group (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
-// business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the group is made, so it's
-// asked here and nowhere else. The database records who made it (group_save). Resolves with the new group
-// { id, name, business_id, owner } or null if cancelled, so a picker (Add to a group, ticket 08) can call it and use
-// the group straight away. The Groups count in the views bar goes up at once.
+// Making a list (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
+// business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the list is made, so it's
+// asked here and nowhere else. The database records who made it (list_save). Resolves with the new list
+// { id, name, business_id, owner } or null if cancelled, so a picker (Add to a list, ticket 08) can call it and use
+// the list straight away. The Lists count in the views bar goes up at once.
 // If your businesses can't be checked, nothing is saved (it might belong to a business): the dialog says so and
 // checks again when you go on.
 // With `business` ({ id, name }: from Business contacts, ticket 12) the owner is that business: no step 2, and step 1
 // says whose it will be.
-async function newGroupDialog({ business } = {}) {
+async function newListDialog({ business } = {}) {
   let teams = business ? [business] : await myTeamBusinesses();
   let made = null, owners = [], radios = [], ui = null, step = 1;
   const name = h('input', { type: 'text', maxlength: 80, autocomplete: 'off' });
@@ -2694,7 +2697,7 @@ async function newGroupDialog({ business } = {}) {
     (n === 1 ? name : radios.find(r => r.checked)).focus();
   };
   const back = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.back', hidden: true, onclick: () => { if (!ui.busy()) show(1); } });
-  // OK runs one step at a time; while it runs, a second OK, Cancel and Escape do nothing (appDialog), so a group that
+  // OK runs one step at a time; while it runs, a second OK, Cancel and Escape do nothing (appDialog), so a list that
   // is being saved is always handed back
   const submit = async () => {
     const nm = name.value.trim();
@@ -2706,68 +2709,68 @@ async function newGroupDialog({ business } = {}) {
     }
     if (asks() && step !== 2) { show(2); return null; }
     const biz = business ? business.id : (radios.find(r => r.checked) || {}).value || null;
-    const { data: id, error } = await sb.rpc('group_save', { p_id: null, p_name: nm, p_business: biz });
+    const { data: id, error } = await sb.rpc('list_save', { p_id: null, p_name: nm, p_business: biz });
     if (error || !id) { console.error(error); return 'common.error'; }
-    track('group_new', biz ? 'business' : 'personal');
+    track('list_new', biz ? 'business' : 'personal');
     made = { id, name: nm, business_id: biz, owner: biz ? owners.find(o => o.id === biz).label : t('lists.owner_me') };
-    groupCountChanged(1);
+    listCountChanged(1);
     return true;
   };
-  const ok = await appDialog({ title: t('lists.new'), body: [step1, step2], ok: t('lists.next'), cls: 'newgroup', buttons: [back], submit,
+  const ok = await appDialog({ title: t('lists.new'), body: [step1, step2], ok: t('lists.next'), cls: 'newlist', buttons: [back], submit,
     opened: x => { ui = x; show(1); if (teams === null) ui.say('lists.teams_failed'); } });
   return ok ? made : null;
 }
 
-// The "+ New group" button: opens the dialog, then hands the new group to `then`. Focus comes back to the button
+// The "+ New list" button: opens the dialog, then hands the new list to `then`. Focus comes back to the button
 // (it isn't disabled while open, which would drop focus; a second click while open does nothing).
-function newGroupButton(then) {
+function newListButton(then) {
   let open = false;
   return h('button', { type: 'button', class: 'btn small ghost withicon ng-open', onclick: async e => {
     const btn = e.currentTarget; if (open) return; open = true;
     let g = null;
-    try { g = await newGroupDialog(); } finally { open = false; }
+    try { g = await newListDialog(); } finally { open = false; }
     if (btn.isConnected) btn.focus();
     if (g && then) then(g);
   } }, icon('plus', 16), h('span', { i18n: 'lists.new' }));
 }
 
-// The Groups view (ticket 06): every group you can use, personal and business together, in the shared table, with
+// The Lists view (ticket 06): every list you can use, personal and business together, in the shared table, with
 // Name, Owner ("Just me" or the business), People and Last invited (ticket 09: the latest invite to an event or a board
-// made with the group, or a dash; blank while the database doesn't say). A name opens the group. The owner is shown,
+// made with the list, or a dash; blank while the database doesn't say). A name opens the list. The owner is shown,
 // never offered to change.
-// A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
+// A failed load never looks like "no lists": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
-// With `owner` (a business's id, from its dashboard: #/contacts/lists/of/<id>), only that business's groups, with a
+// With `owner` (a business's id, from its dashboard: #/contacts/lists/of/<id>), only that business's lists, with a
 // line saying so and a link to all of them.
-async function groupsTableView(focusNew, owner) {
+async function listsTableView(focusNew, owner) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const made = g => { flash(t('lists.made', { name: g.name }), 'ok'); groupsTableView(true, owner); };
+  const made = g => { flash(t('lists.made', { name: g.name }), 'ok'); listsTableView(true, owner); };
   const done = section => {
     page(section);
     if (focusNew) { const b = document.querySelector('main .pagehead .ng-open'); if (b) b.focus(); }
   };
-  const retryLine = key => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
-    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupsTableView(false, owner) }));
-  const { groups: every, teams, failed } = await loadGroups();
+  const retryLine = key => h('div', { class: 'listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => listsTableView(false, owner) }));
+  const { lists: every, teams, failed } = await loadLists();
   let ownerName = null;
   if (owner) {
     const biz = (teams || []).find(x => x.id === owner);
-    if (teams && !biz) { location.replace('#/contacts/lists'); return; }   // not one of yours: all your groups
+    if (teams && !biz) { location.replace('#/contacts/lists'); return; }   // not one of yours: all your lists
     ownerName = biz ? biz.name : null;
   }
   const all = owner ? every.filter(g => g.business_id === owner) : every;
-  const ofLine = ownerName ? h('p', { class: 'hint groupsof' }, t('lists.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.show_all' })) : null;
+  const ofLine = ownerName ? h('p', { class: 'hint listsof' }, t('lists.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/lists', i18n: 'lists.show_all' })) : null;
   if (!all.length) {
-    return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), ofLine,
+    return done(h('section', { class: 'card pinned lists' }, ...contactsHead('lists', made), ofLine,
       failed ? retryLine(every.length ? 'lists.some_failed' : 'lists.load_failed')
-        : h('div', { class: 'groupsempty' }, h('p', { class: 'typed', text: ownerName ? t('lists.none_of', { name: ownerName }) : t('lists.empty') }), newGroupButton(made))));
+        : h('div', { class: 'listsempty' }, h('p', { class: 'typed', text: ownerName ? t('lists.none_of', { name: ownerName }) : t('lists.empty') }), newListButton(made))));
   }
   const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
-    id: 'groups', user: me.id,
+    id: 'groups', user: me.id,   // the key your column choices are kept under on this device (fs_cols:groups:…), so it stays
     searchLabel: t('lists.search_lists'),
     columns: [
-      { key: 'name', label: t('lists.col_name'), always: true, sort: 'name', cell: g => h('a', { href: groupHref(g) }, h('strong', { text: g.name })) },
+      { key: 'name', label: t('lists.col_name'), always: true, sort: 'name', cell: g => h('a', { href: listHref(g) }, h('strong', { text: g.name })) },
       { key: 'owner', label: t('lists.col_owner'), sort: 'owner', cell: g => g.owner },
       { key: 'people', label: t('lists.col_people'), sort: 'people', dir: 'desc', cell: g => String(g.count) },
       { key: 'last', label: t('lists.col_last_invited'), sort: 'last', dir: 'desc', cell: g => g.last === undefined ? '' : g.last ? dayOf(g.last) : '—' }],
@@ -2783,25 +2786,25 @@ async function groupsTableView(focusNew, owner) {
       return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
     }
   });
-  done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), ofLine, failed ? retryLine('lists.some_failed') : null, table));
+  done(h('section', { class: 'card pinned lists' }, ...contactsHead('lists', made), ofLine, failed ? retryLine('lists.some_failed') : null, table));
 }
 
-// ---------- a group's own page (ticket 07) ----------
+// ---------- a list's own page (ticket 07) ----------
 // Its name, its owner and its people, in the same table as Contacts. Rename and Delete sit in the head; Take out,
 // Invite to an event and Invite to a board act on the people you tick. An invite button is left out when there's
 // nothing to invite to (if that couldn't be checked, it stays, and its dialog checks again).
-// A business group shows everyone in it, including people a colleague added who aren't your contacts, so the people
-// are read from the group itself (the database lets you read a group's members only if you can edit the group), not
-// from your own contacts. A failed load never looks like an empty group: it says so, with Try again.
+// A business list shows everyone in it, including people a colleague added who aren't your contacts, so the people
+// are read from the list itself (the database lets you read a list's members only if you can edit the list), not
+// from your own contacts. A failed load never looks like an empty list: it says so, with Try again.
 async function readTwice(make) {
   let r = await make();
   if (r.error) { await new Promise(ok => setTimeout(ok, 1200)); r = await make(); }
   return r;
 }
 const inChunks = (ids, n = 100) => { const out = []; for (let i = 0; i < ids.length; i += n) out.push(ids.slice(i, i + n)); return out; };
-// Everyone in a group, as rows for the table, or null if any part couldn't be loaded
-async function groupPeople(gid, biz) {
-  const gm = await readTwice(() => sb.from('group_members').select('profile_id,offline_id').eq('group_id', gid));
+// Everyone in a list, as rows for the table, or null if any part couldn't be loaded
+async function listPeople(gid, biz) {
+  const gm = await readTwice(() => sb.from('list_members').select('profile_id,offline_id').eq('list_id', gid));
   if (gm.error || !gm.data) { console.error(gm.error); return null; }
   const pids = [...new Set(gm.data.map(x => x.profile_id).filter(Boolean))], oids = [...new Set(gm.data.map(x => x.offline_id).filter(Boolean))];
   const [profs, conns, offs] = await Promise.all([
@@ -2813,10 +2816,10 @@ async function groupPeople(gid, biz) {
   const bad = [...profs, ...conns, ...offs].find(r => r.error || !r.data);
   if (bad) { console.error(bad.error); return null; }
   const linked = new Set(conns.flatMap(r => r.data.map(c => c.requester === me.id ? c.addressee : c.requester)));
-  // Someone in the group who deleted their account (ticket 29) can't be read: they stay, by the name you (or, in a
-  // business's group, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
+  // Someone in the list who deleted their account (ticket 29) can't be read: they stay, by the name you (or, in a
+  // business's list, the business) knew them by, marked no longer on the app. Someone hidden for 30 days stays out.
   const seenIds = new Set(profs.flatMap(r => r.data.map(p => p.id)));
-  // someone you can't read in full (not listed, not connected: ticket 32) is still in the group, by name and picture
+  // someone you can't read in full (not listed, not connected: ticket 32) is still in the list, by name and picture
   const named = Object.values(await namesFor(pids.filter(id => !seenIds.has(id))));
   named.forEach(p => seenIds.add(p.id));
   const unread = pids.filter(id => !seenIds.has(id));
@@ -2837,15 +2840,15 @@ async function groupPeople(gid, biz) {
 }
 
 // The Invite to an event dialog: one of your upcoming events, and a message that starts with Tim's wording. Each
-// guest gets it as a personal invite. Give `group` when the whole group is invited, so the invite records the group.
+// guest gets it as a personal invite. Give `listId` when the whole list is invited, so the invite records the list.
 // Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar then keeps the selection).
 // `known` (Business contacts): people picked who the screen already knows won't be invited, as { stopped, unavailable }
 // counts: said in the dialog before sending, and added to what the database skipped afterwards. Never named.
 // `business` (Business contacts): its name, for those lines.
-// People and a group's page: ticked rows the action doesn't apply to (someone not on the app with no email for an
+// People and a list's page: ticked rows the action doesn't apply to (someone not on the app with no email for an
 // event; anyone not on the app for a board), counted under `reason` so the dialog and the message say so, never who
 const leftOut = (rows, picked, reason) => ({ [reason]: Math.max(0, (picked || rows).length - rows.length) });
-async function inviteToEventDialog({ events, bizId, group, groupName, ids, returnTo, known, business }) {
+async function inviteToEventDialog({ events, bizId, listId, listName, ids, returnTo, known, business }) {
   let list = events;
   const pick = h('select', {});
   const fill = () => pick.replaceChildren(...(list || []).map(e => h('option', { value: e.id, text: titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone) })));
@@ -2857,13 +2860,13 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
   const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
-    title: group ? t('lists.invite_list', { name: groupName }) : t('lists.invite_selected'),
+    title: listId ? t('lists.invite_list', { name: listName }) : t('lists.invite_selected'),
     body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, evBox, status,
       field('lists.invite_message', msg, 'lists.invite_message_hint')].filter(Boolean), ok: t('lists.invite_send'), cls: 'inviteev', returnTo,
     submit: async () => {
       if (!list) { list = await invitableEvents(bizId); fill(); show(); return null; }
       if (!pick.value) return 'lists.invite_pick_first';
-      const { data, error } = await inviteToEvent({ p_event: pick.value, p_group: group || null, p_ids: group ? null : ids, p_message: msg.value });
+      const { data, error } = await inviteToEvent({ p_event: pick.value, p_list: listId || null, p_ids: listId ? null : ids, p_message: msg.value });
       if (error) { console.error(error); return 'common.error'; }
       n = data.invited;
       track('invite_sent', pick.value);
@@ -2873,20 +2876,20 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
   return ok ? n : 'cancel';
 }
 
-async function groupPageView(gid) {
+async function listPageView(gid) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const back = backLink('#/contacts/lists', t('view.lists'));
-  const retryLine = () => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'list.load_failed' }),
-    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupPageView(gid) }));
+  const retryLine = () => h('div', { class: 'listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'list.load_failed' }),
+    h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => listPageView(gid) }));
   const valid = /^[0-9a-f-]{36}$/i.test(gid || '');
-  const gr = valid ? await readTwice(() => sb.from('groups').select('id,name,business_id,owner').eq('id', gid).maybeSingle()) : { data: null };
-  if (gr.error) { console.error(gr.error); return page(back, h('section', { class: 'card pinned grouppage' }, retryLine())); }
-  if (!gr.data) {   // deleted, or not a group you can use
-    return page(back, h('section', { class: 'card pinned grouppage' }, h('p', { class: 'typed', i18n: 'list.gone' }),
+  const gr = valid ? await readTwice(() => sb.from('lists').select('id,name,business_id,owner').eq('id', gid).maybeSingle()) : { data: null };
+  if (gr.error) { console.error(gr.error); return page(back, h('section', { class: 'card pinned listpage' }, retryLine())); }
+  if (!gr.data) {   // deleted, or not a list you can use
+    return page(back, h('section', { class: 'card pinned listpage' }, h('p', { class: 'typed', i18n: 'list.gone' }),
       h('p', {}, h('a', { href: '#/contacts/lists', i18n: 'list.to_lists' }))));
   }
   const g = gr.data;
-  const [people, biz, events, boards] = await Promise.all([groupPeople(g.id, g.business_id || null),
+  const [people, biz, events, boards] = await Promise.all([listPeople(g.id, g.business_id || null),
     g.business_id ? readTwice(() => sb.from('businesses').select('id,name').eq('id', g.business_id).maybeSingle()) : null,
     invitableEvents(g.business_id || undefined), boardsIModerate()]);
   let all = people || [];
@@ -2903,21 +2906,21 @@ async function groupPageView(gid) {
         const nm = name.value.trim();
         if (!nm) return 'lists.name_needed';
         if (nm === g.name) return true;
-        const { error } = await sb.rpc('group_save', { p_id: g.id, p_name: nm, p_business: g.business_id || null });
+        const { error } = await sb.rpc('list_save', { p_id: g.id, p_name: nm, p_business: g.business_id || null });
         if (error) { console.error(error); return 'common.error'; }
-        g.name = nm; title.textContent = nm; track('group_rename'); flash(t('common.saved'), 'ok');
+        g.name = nm; title.textContent = nm; track('list_rename'); flash(t('common.saved'), 'ok');
         return true;
       } });
   };
   const drop = async () => {
     const done = await appDialog({ title: t('lists.delete'), body: h('p', { text: t(g.business_id ? 'list.delete_biz' : 'lists.delete_confirm', { name: g.name }) }), ok: t('lists.delete'), danger: true,
       submit: async () => {
-        const { error } = await sb.rpc('group_drop', { p_id: g.id });
+        const { error } = await sb.rpc('list_drop', { p_id: g.id });
         if (error) { console.error(error); return 'common.error'; }
         return true;
       } });
     if (!done) return;
-    track('group_delete'); groupCountChanged(-1); flash(t('list.deleted', { name: g.name }), 'ok');
+    track('list_delete'); listCountChanged(-1); flash(t('list.deleted', { name: g.name }), 'ok');
     location.hash = '#/contacts/lists';
   };
   const head = [h('div', { class: 'pagehead' }, title, h('div', { class: 'actions' },
@@ -2925,10 +2928,10 @@ async function groupPageView(gid) {
       h('button', { type: 'button', class: 'btn small danger g-delete', i18n: 'lists.delete', onclick: drop }))),
     h('p', { class: 'hint g-owner' }, h('span', { text: t('list.owner', { name: ownerName }) }), countText),
     g.business_id ? h('p', { class: 'hint', i18n: 'lists.owner_biz_hint' }) : null];
-  if (!people) return page(back, h('section', { class: 'card pinned grouppage' }, ...head, retryLine()));
+  if (!people) return page(back, h('section', { class: 'card pinned listpage' }, ...head, retryLine()));
 
-  // Whole group or some of it: when everyone in the group who can get it is ticked, the group itself is invited, so
-  // the invite records which group it came through.
+  // Whole list or some of it: when everyone in the list who can get it is ticked, the list itself is invited, so
+  // the invite records which list it came through.
   const whole = (rows, can) => rows.length === all.filter(can).length;
   const canEvent = r => r.kind !== 'not_on_app' || !!r.has_email, canBoard = r => r.kind !== 'not_on_app';
   const takeOut = async rows => {
@@ -2936,20 +2939,20 @@ async function groupPageView(gid) {
     const done = await appDialog({ title: t('list.take_out_title', { count: ids.length, name: g.name }), body: h('p', { class: 'hint', i18n: 'list.take_out_body' }),
       ok: t('list.take_out'), returnTo: () => title,
       submit: async () => {
-        const { error } = await sb.rpc('group_remove', { p_group: g.id, p_ids: ids });
+        const { error } = await sb.rpc('list_remove', { p_list: g.id, p_ids: ids });
         if (error) { console.error(error); return 'common.error'; }
         return true;
       } });
     if (!done) return 'cancel';
     all = all.filter(r => !ids.includes(r.id)); drawCount();
-    track('group_remove', String(ids.length)); flash(t('list.taken_out', { count: ids.length }), 'ok');
+    track('list_remove', String(ids.length)); flash(t('list.taken_out', { count: ids.length }), 'ok');
   };
   const bulk = [{ key: 'takeout', label: () => t('list.take_out'), run: takeOut }];
   if (events === null || events.length) bulk.push({ key: 'invite', label: () => t('lists.invite'), applies: canEvent,
-    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id || undefined, group: whole(rows, canEvent) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+    run: (rows, picked) => inviteToEventDialog({ events, bizId: g.business_id || undefined, listId: whole(rows, canEvent) ? g.id : null, listName: g.name, ids: rows.map(r => r.id),
       known: leftOut(rows, picked, 'no_email'), returnTo: () => title }) });
   if (boards === null || boards.length) bulk.push({ key: 'board', label: () => t('lists.to_board'), applies: canBoard,
-    run: (rows, picked) => inviteToBoardDialog({ boards, group: whole(rows, canBoard) ? g.id : null, groupName: g.name, ids: rows.map(r => r.id),
+    run: (rows, picked) => inviteToBoardDialog({ boards, listId: whole(rows, canBoard) ? g.id : null, listName: g.name, ids: rows.map(r => r.id),
       known: leftOut(rows, picked, 'board_off_app'), returnTo: () => title }) });
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
@@ -2960,7 +2963,8 @@ async function groupPageView(gid) {
   const order = { connected: 1, on_app: 2, not_on_app: 3 };
   const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
   const table = dataTable({
-    id: 'group', user: me.id, pageSize: Math.max(50, all.length),
+    id: 'group', user: me.id,   // kept: your column choices on this device are stored under it
+    pageSize: Math.max(50, all.length),
     searchLabel: t('list.search'),
     columns: [
       { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
@@ -2980,7 +2984,7 @@ async function groupPageView(gid) {
       return { total: rows.length, rows: rows.slice(s.offset, s.offset + s.limit) };
     }
   });
-  page(back, h('section', { class: 'card pinned grouppage' }, ...head, table,
+  page(back, h('section', { class: 'card pinned listpage' }, ...head, table,
     all.length ? null : h('p', { class: 'hint g-howto' }, t('list.how_to_add') + ' ', h('a', { href: '#/contacts', i18n: 'view.people' }))));
 }
 
@@ -3051,16 +3055,17 @@ async function contactsView(kindArg) {
     { key: 'business', label: t('ct.col_business'), sort: 'business', cell: r => r.business_handle ? h('a', { href: '#/b/' + encodeURIComponent(r.business_handle), text: r.business }) : (r.business || '—') },
     { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
     { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '—' },
-    { key: 'groups', label: t('ct.col_lists'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : '—' },
+    // the column's key stays `groups`: members' saved column choices (shown, order, width) name it
+    { key: 'groups', label: t('ct.col_lists'), cell: r => listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : '—' },
     { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) : m.title).join(', ') : '—') },
     { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
     { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
-  // The bar's actions. Groups take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
+  // The bar's actions. Lists take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
   // email, so a contact needs an address; boards are for members only, and each person has to accept.
   // Invite to an event and Invite to a board join once their lookups answer (undefined until then), and only if there's
   // something to invite to; if that couldn't be checked (null), they're offered and the dialog says so.
   let events, modBoards;
-  const groupAct = { key: 'group', label: n => t('ct.add_to_list'), primary: false, applies: r => KINDS.includes(r.kind) && !noLonger(r), run: addToGroup };
+  const listAct = { key: 'list', label: n => t('ct.add_to_list'), primary: false, applies: r => KINDS.includes(r.kind) && !noLonger(r), run: addToList };
   const inviteAct = { key: 'invite', label: n => t('ct.invite_event'), primary: false, applies: r => r.kind !== 'not_on_app' || !!(r.email || '').trim(),
     run: (rows, picked) => inviteToEventDialog({ events, ids: rows.map(r => r.id), known: leftOut(rows, picked, 'no_email') }) };
   const boardAct = { key: 'board', label: n => t('lists.to_board'), primary: false, applies: r => r.kind !== 'not_on_app',
@@ -3068,7 +3073,7 @@ async function contactsView(kindArg) {
   const offer = list => list === null || !!(list && list.length);
   const bulk = [];
   const setBulk = () => {
-    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
+    bulk.splice(0, bulk.length, listAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []));
     if (table) table.bulkChanged();
   };
   setBulk();
@@ -3078,7 +3083,7 @@ async function contactsView(kindArg) {
     status: KINDS.includes(kindArg) ? kindArg : 'all',
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
-      { key: 'group', label: t('ct.f_list'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) },
+      { key: 'list', label: t('ct.f_list'), options: d => listsOf(d.facets || {}).map(g => [g.id, g.name]) },
       // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
       { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
@@ -3086,7 +3091,7 @@ async function contactsView(kindArg) {
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
     fetch: async s => {
-      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: withOldListKey(s.filters), p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       return error ? null : data;
     },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
@@ -3118,7 +3123,7 @@ function peopleScope(current) {
 // Everyone findable: every member who chose to be listed (directory_table), never anyone else, and only what their card
 // shows: never an email. Browse without typing, search, filter by role and city, in pages. Each row offers Connect
 // (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
-// there are no bulk actions (no business groups or invites); search never falls back to the old member search.
+// there are no bulk actions (no business lists or invites); search never falls back to the old member search.
 const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
 function directoryView(waiting, requests0) {
   let table = null, requests = requests0, filtersSeen = null, notYet = false;
@@ -3922,7 +3927,7 @@ async function businessesView(which) {
     readTwice(() => sb.from('business_members').select('business_id,role').eq('profile_id', me.id)),
     readTwice(() => sb.from('business_follows').select('business_id').eq('profile_id', me.id))]);
   [error, teamsErr, followsErr].filter(Boolean).forEach(e => console.error(e));
-  const retryLine = key => h('div', { class: 'bizfailed groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
+  const retryLine = key => h('div', { class: 'bizfailed listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: key }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessesView(which) }));
   if (error || !all) {
     return page(h('section', { class: 'card pinned' }, pageHead('contacts.heading'), contactsBar('businesses'), retryLine('biz.load_failed')));
@@ -4073,7 +4078,7 @@ async function businessView(handle, mode) {
   if (teamErr || !team) {
     console.error(teamErr);
     return page(backLink('#/contacts/businesses', t('nav.businesses')), h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
-      h('div', { class: 'bizfailed groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'biz.team_failed' }),
+      h('div', { class: 'bizfailed listsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'biz.team_failed' }),
         h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => businessView(handle, mode) }))));
   }
   if (evsErr) console.error(evsErr);
@@ -4267,7 +4272,7 @@ async function businessDashboardView(b, role, team, evs) {
     events: s => tile(s, coming == null ? null : coming ? t(coming === 1 ? 'biz.events_coming_one' : 'biz.events_coming', { count: coming }) : t('biz.no_events_coming'),
       go(s.href, 'events', 'dash.see_events'), admin ? go(at + '/new-event', 'plus', 'events.new') : null),
     promos: s => tile(s, t('dash.promos_hint'), go(at + '/promos', 'pen', 'wedit.your_promos'), go(at + '/stats', 'wire', 'sstats.heading')),
-    groups: s => tile(s, t('lists.owner_biz_hint'), go(s.href, 'groups', 'dash.see_lists')),
+    lists: s => tile(s, t('lists.owner_biz_hint'), go(s.href, 'lists', 'dash.see_lists')),
     // no count: the list is worked out on demand, so asking for a number would cost a whole read of it
     contacts: s => tile(s, t('dash.contacts_hint'), go(s.href, 'contacts', 'dash.see_contacts')),
     inbox: s => tile(s, open == null ? null : open ? t('biz.inbox_new', { count: open }) : t('dash.inbox_clear'), go(s.href, 'bell', 'dash.open_inbox')),
@@ -4309,7 +4314,7 @@ const BIZC_LINKS = ['follower', 'guest', 'added', 'not_on_app'];
 function bizcLinkText(l) {
   if (l.type === 'follower') return t('bizc.link_follower');
   if (l.type === 'guest') return l.last_event && l.events ? t('bizc.link_guest', { count: l.events, title: titleOf(l.last_event) }) : t('bizc.link_guest_none');
-  // who added them and when: it stays after they're taken out of the group, and after the adder leaves
+  // who added them and when: it stays after they're taken out of the list, and after the adder leaves
   if (l.type === 'added') return (l.by_name ? t('bizc.link_added', { name: l.by_name }) : t('bizc.link_added_gone')) + (l.at ? ' · ' + dayOf(l.at) : '')
     + (l.how === 'import' ? ' · ' + (l.import && l.import.file_name ? t('bimp.link_from_file', { file: l.import.file_name }) : t('bimp.link_by_hand')) : '');   // ticket 21
   if (l.type === 'not_on_app') return t('bizc.link_not_on_app');
@@ -4406,24 +4411,24 @@ async function businessContactsView(b, role) {
   const eventsAsk = invitableEvents(b.id), boardsAsk = businessBoardsIModerate(b.id);
   let table = null, events, modBoards, seen = null;
 
-  // Add to a group: only this business's groups, or a new one it owns. People who can't go in (they took themselves
+  // Add to a list: only this business's lists, or a new one it owns. People who can't go in (they took themselves
   // out, their switch is off, or they're not on the app) are skipped, and the message says how many without saying who
-  // or which reason. Anyone the row already shows in the chosen group isn't sent, and the message says how many were
+  // or which reason. Anyone the row already shows in the chosen list isn't sent, and the message says how many were
   // already in it (the same as People).
-  const addToGroup = async allRows => {
+  const addToList = async allRows => {
     if (!allRows.some(r => r.can_add && r.kind === 'member')) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
-    let g = await pickGroupDialog({ business: b });
-    if (g === '__new') g = await newGroupDialog({ business: b });
+    let g = await pickListDialog({ business: b });
+    if (g === '__new') g = await newListDialog({ business: b });
     if (!g) return 'cancel';
-    const fresh = notYetInGroup(allRows, g);
+    const fresh = notYetInList(allRows, g);
     if (!fresh) return;
     const { rows, alreadyLine } = fresh, can = rows.filter(r => r.can_add && r.kind === 'member');
     let n = 0;
     if (can.length) {
-      const res = await sb.rpc('group_add', { p_group: g.id, p_ids: can.map(r => r.id) });
+      const res = await sb.rpc('list_add', { p_list: g.id, p_ids: can.map(r => r.id) });
       if (res.error) { fail(res.error); return 'cancel'; }
       n = res.data;
-      track('biz_contacts_add_group', String(can.length));
+      track('biz_contacts_add_list', String(can.length));
     }
     // what the database did decides the message: whoever it didn't put in counts as couldn't be added
     const added = typeof n === 'number' ? n : can.length, skipped = rows.length - added;
@@ -4442,7 +4447,7 @@ async function businessContactsView(b, role) {
     const stopped = rest.filter(r => r.stopped).length, offApp = rest.filter(r => !r.stopped && r.kind === 'not_on_app').length;
     return open(rows.filter(invitable).map(r => r.id), { stopped, not_on_app: offApp, unavailable: rest.length - stopped - offApp });
   };
-  const groupAct = { key: 'group', label: () => t('ct.add_to_list'), run: addToGroup };
+  const listAct = { key: 'list', label: () => t('ct.add_to_list'), run: addToList };
   const inviteAct = { key: 'invite', label: () => t('ct.invite_event'), applies: invitable,
     run: inviteSome((ids, known) => inviteToEventDialog({ events, bizId: b.id, ids, known, business: b.name, returnTo: () => title })) };
   // Invite to a board: only this business's boards that you moderate (no such board, no button; couldn't check, the
@@ -4473,13 +4478,13 @@ async function businessContactsView(b, role) {
     else flash([off ? t('bizc.removed_n', { count: off }) : '', still ? t('bizc.still_linked_n', { count: still }) : '', left ? t('bizc.remove_not_done', { count: left }) : '']
       .filter(Boolean).join(' '), ok ? 'ok' : 'bad');
   };
-  // offered where it does something: a teammate added them (a stored row), or they're in one of its groups
-  const removable = r => (r.links || []).some(l => l.type === 'added') || !!(r.groups || []).length;
+  // offered where it does something: a teammate added them (a stored row), or they're in one of its lists
+  const removable = r => (r.links || []).some(l => l.type === 'added') || !!listsOf(r).length;
   const removeAct = { key: 'remove', label: () => t('bizc.remove'), applies: removable, run: takeOff };
   const offer = list => list === null || !!(list && list.length);   // null: couldn't check, so offered and the dialog says so
   const bulk = [];
   const setBulk = () => {
-    bulk.splice(0, bulk.length, groupAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []), ...(role === 'admin' ? [removeAct] : []));
+    bulk.splice(0, bulk.length, listAct, ...(offer(events) ? [inviteAct] : []), ...(offer(modBoards) ? [boardAct] : []), ...(role === 'admin' ? [removeAct] : []));
     if (table) table.bulkChanged();
   };
   setBulk();
@@ -4511,14 +4516,15 @@ async function businessContactsView(b, role) {
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
-      { key: 'group', label: t('ct.f_list'), options: d => ((d.facets || {}).groups || []).map(g => [g.id, g.name]) }],
+      { key: 'list', label: t('ct.f_list'), options: d => listsOf(d.facets || {}).map(g => [g.id, g.name]) }],
     searchLabel: t('bizc.search'),
     columns: [
       { key: 'name', label: t('ct.col_name'), always: true, sort: 'name', cell: nameCell },
       { key: 'role', label: t('ct.col_role'), sort: 'role', cell: r => r.roles || '—' },
       { key: 'city', label: t('ct.col_city'), sort: 'city', cell: r => r.city || '—' },
       { key: 'how', label: t('bizc.col_how'), cell: bizcLinks },
-      { key: 'groups', label: t('ct.col_lists'), cell: r => (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : '—' },
+      // the column's key stays `groups`: members' saved column choices (shown, order, width) name it
+      { key: 'groups', label: t('ct.col_lists'), cell: r => listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : '—' },
       { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : '—' },
       { key: 'notes', label: t('bizc.col_notes'), sort: 'notes', dir: 'desc', cell: notesCell },
       { key: 'since', label: t('bizc.col_since'), hidden: true, sort: 'since', dir: 'desc', cell: r => r.since ? dayOf(r.since) : '—' }],
@@ -4526,11 +4532,11 @@ async function businessContactsView(b, role) {
     rowName: r => r.name,
     phone: r => h('div', { class: 'bizc-phone' }, h('p', { class: 'hint', text: [...(r.links || []).map(bizcLinkText), r.city].filter(Boolean).join(' · ') }),
       r.email ? h('p', {}, h('a', { href: 'mailto:' + r.email, text: r.email })) : null,
-      (r.groups || []).length ? h('span', { class: 'pills' }, r.groups.map(g => h('a', { class: 'pill small grouppill', href: groupHref(g), text: g.name }))) : null),
+      listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : null),
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {
-      const filters = Object.assign({}, s.filters, s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
+      const filters = Object.assign({}, withOldListKey(s.filters), s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
@@ -4539,7 +4545,7 @@ async function businessContactsView(b, role) {
       if (!error && data && s.status === 'stopped' && (data.counts || {}).stopped === undefined) return Object.assign({}, data, { total: 0, rows: [] });
       return error ? null : data;
     },
-    failed: retry => h('div', { class: 'groupsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
+    failed: retry => h('div', { class: 'listsfailed bizcfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'bizc.load_failed' }),
       h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: retry })),
     empty: s => s.q || Object.keys(s.filters || {}).length || s.status !== 'all' ? t('bizc.none_match') : t('bizc.empty'),
     onData: () => {
@@ -4605,7 +4611,7 @@ function businessTeamView(b, team, people, offices, handle) {
     if (r.error && r.error.code !== '42501') { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('team_invites_waiting', { p_business: b.id }); }
     if (r.error) {
       console.error(r.error);
-      return waitingBox.replaceChildren(h('div', { class: 'groupsfailed teamwaitingfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.waiting_failed' }),
+      return waitingBox.replaceChildren(h('div', { class: 'listsfailed teamwaitingfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.waiting_failed' }),
         h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { waitingBox.replaceChildren(waitingList); loadWaiting(); } })));
     }
     waitingList.replaceChildren(...(r.data || []).map(w => h('li', { class: 'person' }, avatar(w),
@@ -5089,7 +5095,7 @@ async function settingsView() {
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
       h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'bizlinks.heading' }), await groupSettingsBlock(),
+      h('h2', { i18n: 'bizlinks.heading' }), await listSettingsBlock(),
       h('hr', { class: 'rule' }),
       h('h2', { i18n: 'settings.links' }), links),
     h('section', { class: 'card pinned' },
@@ -5204,9 +5210,9 @@ const decodeOr = s => { try { return s ? decodeURIComponent(s) : null; } catch (
 const isEventId = id => /^[0-9a-f-]{36}$/i.test(id || '');
 const ROUTES = [
   // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Lists, Web, Birthdays
-  { path: 'contacts/list/:id?', view: p => groupPageView(p.id) },
-  { path: 'contacts/lists/of/:owner?', view: p => groupsTableView(false, p.owner) },   // one business's lists (its dashboard)
-  { path: 'contacts/lists', view: () => groupsTableView() },
+  { path: 'contacts/list/:id?', view: p => listPageView(p.id) },
+  { path: 'contacts/lists/of/:owner?', view: p => listsTableView(false, p.owner) },   // one business's lists (its dashboard)
+  { path: 'contacts/lists', view: () => listsTableView() },
   // 18 Dec: Groups are called Lists. Every group address lands on its list address, keeping the id and whatever follows.
   { path: 'contacts/group/:id?', view: p => location.replace('#/contacts/list' + (p.id ? '/' + p.id : '')) },
   { path: 'contacts/groups/of/:owner?', view: p => location.replace('#/contacts/lists/of' + (p.owner ? '/' + p.owner : '')) },

@@ -9,7 +9,7 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261218185803';
+import { sb, h, hintFor, icon, backLink, rpcList } from './lib.js?v=20261218185803';
 import { t, formatDate } from './i18n.js?v=20261218185803';
 import { track } from './activity.js?v=20261218185803';
 import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261218185803';
@@ -228,15 +228,18 @@ function draw(d, view) {
   const biz = d.business || {};
   const published = d.state === 'published' || d.state === 'unclaimed';
   const needs = d.needs || [];
-  const groups = biz.groups || [];
+  // until 04 the database answers with the old keys (groups, download_groups, the address's group)
+  const lists = biz.lists || biz.groups || [];   // 04: remove `|| biz.groups`
+  const viaList = d.via_address ? d.via_address.list ?? d.via_address.group : null;   // 04: remove `?? d.via_address.group`
 
   // what's being edited; read back into a save payload by collect()
-  const st = { audience: d.audience || 'open', followers: d.followers !== false, groups: new Set(d.groups || []), dl: new Set(d.download_groups || []),
+  const st = { audience: d.audience || 'open', followers: d.followers !== false,
+    lists: new Set(d.lists || d.groups || []), dl: new Set(d.download_lists || d.download_groups || []),   // 04: remove `|| d.groups`, `|| d.download_groups`
     sent: new Set(d.sent_as || []), tags: { kind: new Set(), genre: new Set(), territory: new Set() } };
   (d.tags || []).forEach(x => st.tags[x.facet] && st.tags[x.facet].add(x.value));
   const suggested = new Set((d.tags || []).filter(x => x.suggested).map(x => x.facet + ':' + x.value));
-  // in a limited promo, Downloads for follows the groups that get it until someone changes it by hand
-  let dlTouched = !(st.dl.size === 0 || (st.dl.size === st.groups.size && [...st.dl].every(g => st.groups.has(g))));
+  // in a limited promo, Downloads for follows the lists that get it until someone changes it by hand
+  let dlTouched = !(st.dl.size === 0 || (st.dl.size === st.lists.size && [...st.dl].every(g => st.lists.has(g))));
 
   const form = h('form', { class: 'card pinned wire wireedit', 'data-guard': '#/b/' + biz.handle + '/promos', onsubmit: e => { e.preventDefault(); save(); } });
   const changed = () => form.dispatchEvent(new Event('change', { bubbles: true }));
@@ -309,49 +312,49 @@ function draw(d, view) {
   let countTimer = null;
   const countLine = h('p', { class: 'hint wirecount', 'aria-live': 'polite' });
   const recount = () => { clearTimeout(countTimer); countTimer = setTimeout(async () => {
-    const { data: c } = await sb.rpc('wire_audience_count', { p_business: biz.id, p_followers: st.audience === 'open' && st.followers, p_groups: [...st.groups] });
+    const { data: c } = await rpcList('wire_audience_count', { p_business: biz.id, p_followers: st.audience === 'open' && st.followers, p_lists: [...st.lists] });
     if (!c) { countLine.textContent = ''; return; }
     countLine.textContent = st.audience === 'open' ? t('wedit.count_open', { count: c.total }) : t('wedit.count_limited', { count: c.total });
   }, 250); };
-  // Under each group picked: how many a promo to it would reach, and how many are skipped (tickets 17 and 19;
-  // business_group_reach in 20261209153442_directory_no_spam.sql). Said only when someone is skipped, and never why beyond
-  // "stopped emails". Asked once per group while the editor is open; if it can't be had, nothing is said.
+  // Under each list picked: how many a promo to it would reach, and how many are skipped (tickets 17 and 19;
+  // business_list_reach in 20261209153442_directory_no_spam.sql). Said only when someone is skipped, and never why beyond
+  // "stopped emails". Asked once per list while the editor is open; if it can't be had, nothing is said.
   const reachOf = {};
   const reachText = r => !r || !r.skipped || !(r.skipped.stopped || r.skipped.unavailable) ? ''
     : [t('skip.promo_reach', { count: r.reachable || 0, members: r.members || 0 }),
       r.skipped.stopped ? t('skip.promo_stopped', { count: r.skipped.stopped }) : '',
       r.skipped.unavailable ? t('skip.promo_unavailable', { count: r.skipped.unavailable }) : ''].filter(Boolean).join(' ');
   const reachLine = g => {
-    const el = h('p', { class: 'hint wirereach', 'data-group': g.id });
+    const el = h('p', { class: 'hint wirereach', 'data-list': g.id });
     el.hidden = true;
-    reachOf[g.id] = reachOf[g.id] || sb.rpc('business_group_reach', { p_group: g.id })
+    reachOf[g.id] = reachOf[g.id] || sb.rpc('business_list_reach', { p_list: g.id })
       .then(({ data, error }) => { if (error) console.error(error); return error ? null : data; }, e => { console.error(e); return null; });
     reachOf[g.id].then(r => { el.textContent = reachText(r); el.hidden = !el.textContent; });
     return el;
   };
   const drawWho = () => {
-    if (st.audience === 'limited') { st.followers = false; [...st.dl].forEach(g => { if (!st.groups.has(g)) st.dl.delete(g); }); }
+    if (st.audience === 'limited') { st.followers = false; [...st.dl].forEach(g => { if (!st.lists.has(g)) st.dl.delete(g); }); }
     const seg = (a, key) => h('button', { type: 'button', role: 'radio', class: 'segbtn' + (st.audience === a ? ' on' : ''), 'aria-checked': String(st.audience === a), i18n: key,
       onclick: () => { if (st.audience === a) return; st.audience = a;
-        if (a === 'limited' && !dlTouched) st.dl = new Set(st.groups);
+        if (a === 'limited' && !dlTouched) st.dl = new Set(st.lists);
         if (a === 'open') st.followers = true;
         drawWho(); changed(); } });
     const row = (checked, disabled, label, sub, onchange) => h('label', { class: 'ch wirewhorow' + (disabled ? ' off' : '') },
       h('input', { type: 'checkbox', checked, disabled: disabled ? true : null, onchange }), h('span', {}, h('span', { text: label }), sub ? h('span', { class: 'hint', text: ' · ' + sub }) : null));
     const pc = n => t(n === 1 ? 'wedit.people_one' : 'wedit.people', { count: n });
-    const dlChoices = st.audience === 'limited' ? groups.filter(g => st.groups.has(g.id)) : groups;
+    const dlChoices = st.audience === 'limited' ? lists.filter(g => st.lists.has(g.id)) : lists;
     who.replaceChildren(
       h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('wedit.who') }, seg('open', 'wedit.open'), seg('limited', 'wedit.limited')),
       h('p', { class: 'hint', i18n: st.audience === 'open' ? 'wedit.open_hint' : 'wedit.limited_hint' }),
       st.audience === 'limited' ? h('p', { class: 'hint', i18n: 'wedit.screenshot' }) : null,
-      d.via_address && d.via_address.group ? h('p', { class: 'hint', text: t('wedit.via_address', { group: d.via_address.group }) }) : null,
+      viaList ? h('p', { class: 'hint', text: t('wedit.via_address', { group: viaList }) }) : null,
       row(st.audience === 'open' && st.followers, st.audience === 'limited', t('wedit.followers'), st.audience === 'limited' ? t('wedit.followers_off') : pc(biz.followers || 0),
         e => { st.followers = e.target.checked; recount(); changed(); }),
-      groups.map(g => [row(st.groups.has(g.id), false, t('wirebiz.list_is', { group: g.name }), pc(g.members || 0), e => {
-        e.target.checked ? st.groups.add(g.id) : st.groups.delete(g.id);
-        if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.groups);
-        drawWho(); changed(); }), st.groups.has(g.id) ? reachLine(g) : null]),
-      groups.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_lists' }), ' ', h('a', { href: '#/contacts/lists/of/' + biz.id, i18n: 'wirebiz.make_list' })),
+      lists.map(g => [row(st.lists.has(g.id), false, t('wirebiz.list_is', { group: g.name }), pc(g.members || 0), e => {
+        e.target.checked ? st.lists.add(g.id) : st.lists.delete(g.id);
+        if (st.audience === 'limited' && !dlTouched) st.dl = new Set(st.lists);
+        drawWho(); changed(); }), st.lists.has(g.id) ? reachLine(g) : null]),
+      lists.length ? null : h('p', { class: 'hint' }, h('span', { i18n: 'wedit.no_lists' }), ' ', h('a', { href: '#/contacts/lists/of/' + biz.id, i18n: 'wirebiz.make_list' })),
       countLine,
       h('p', { class: 'label wirelabel', i18n: 'wedit.downloads_for' }),
       h('p', { class: 'hint', i18n: st.audience === 'open' ? 'wedit.downloads_open' : 'wedit.downloads_limited' }),
@@ -377,7 +380,8 @@ function draw(d, view) {
     const blocks = items.map(it => it.ed.read());
     return { title: title.value.trim(), summary: summary.value.trim(), blocks, sent_as: [...st.sent],
       tags: { kind: [...st.tags.kind], genre: [...st.tags.genre], territory: [...st.tags.territory] },
-      audience: st.audience, followers: st.audience === 'open' && st.followers, groups: [...st.groups], download_groups: [...st.dl] };
+      audience: st.audience, followers: st.audience === 'open' && st.followers, lists: [...st.lists], download_lists: [...st.dl],
+      groups: [...st.lists], download_groups: [...st.dl] };   // 04: remove (the database reads these until then)
   };
   const problems = blocks => { const k = blocks.findIndex(blockProblem); if (k < 0) return false;
     ctx.flash(t(blockProblem(blocks[k]), { n: k + 1 }), 'bad'); const li = list.children[k]; if (li) { li.scrollIntoView({ block: 'center' }); const f = li.querySelector('input'); if (f) f.focus(); } return true; };
