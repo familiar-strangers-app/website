@@ -11,7 +11,7 @@
 -- put the migration in front of the checks, and after 04 the migration can't run again (its wrappers call the old
 -- functions). So E reads "changed by this block" from the catalog (a pg_proc row written in this transaction).
 -- The result line carries counts and check names only.
--- declare: u_o uuid; u_a uuid; u_t uuid; u_n uuid; u_p1 uuid; u_p2 uuid; u_p3 uuid; u_m0 uuid; u_m1 uuid; v_biz uuid; v_oc uuid; g1 uuid; l1 uuid; gb uuid; lb uuid; r1 text; r2 text; who text; q record; v_n int; old_left boolean; v_col text; v_b boolean; v_xid bigint; v_again xid; v_list_save regprocedure;
+-- declare: u_o uuid; u_a uuid; u_t uuid; u_n uuid; u_p1 uuid; u_p2 uuid; u_p3 uuid; u_m0 uuid; u_m1 uuid; v_biz uuid; v_oc uuid; g1 uuid; l1 uuid; gb uuid; lb uuid; r1 text; r2 text; who text; q record; v_n int; old_left boolean; v_col text; v_b boolean; v_xid bigint; v_again text; v_list_save regprocedure;
 
   -- Helpers (temporary, gone with the block). zzl2_as runs one query as a member (or 'anon', claims cleared first) and
   -- gives its answer as text, or 'ERR <sqlstate> <message>' with group/list made alike (a refusal for want of a grant
@@ -428,7 +428,7 @@ $q$;
   -- second time here (build.py); elsewhere (the suite, or after 04) the marker below is empty and F adds to skipped.
   begin
     v_list_save := to_regprocedure('public.list_save(uuid,text,uuid)');
-    v_again := (select xmin from pg_proc where oid = v_list_save);
+    v_again := (select ctid::text from pg_proc where oid = v_list_save);   -- create or replace writes a new row version
     create temp table zzl2_once as
       select 'f:' || p.oid::text as k, md5(pg_get_functiondef(p.oid)) || coalesce(p.proacl::text, '') as m from pg_proc p where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
       union all
@@ -438,7 +438,7 @@ $q$;
   exception when others then problems := problems || ('F before again stopped: ' || sqlstate); end;
 -- migration again
   begin
-    if not old_left or v_list_save is null or (select xmin from pg_proc where oid = v_list_save) = v_again then
+    if not old_left or v_list_save is null or (select ctid::text from pg_proc where oid = v_list_save) = v_again then
       skipped := skipped || 'F second run (not run in this block)'::text;
     elsif exists (
       (select k, m from zzl2_once)
