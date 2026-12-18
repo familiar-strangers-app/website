@@ -37,7 +37,7 @@ create or replace function pg_temp.zz04_left() returns text language sql as $h$
       where n.nspname in ('public', 'private') and t.typname ~* 'group'
     union all select 'column ' || c.relname || '.' || a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname in ('public', 'private') and a.attnum > 0 and not a.attisdropped and a.attname ~* 'group'
+      where n.nspname in ('public', 'private') and c.relkind <> 'i' and a.attnum > 0 and not a.attisdropped and a.attname ~* 'group'
         and not (c.relname = 'wire_promos' and a.attname = 'dup_group_id')
     union all select 'constraint ' || c.conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace
       where n.nspname in ('public', 'private')

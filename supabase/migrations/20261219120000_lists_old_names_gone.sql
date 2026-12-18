@@ -293,10 +293,10 @@ begin
       where n.nspname in ('public', 'private') and c.relname ~* 'group'
     union all select 'type ' || n.nspname || '.' || t.typname from pg_type t join pg_namespace n on n.oid = t.typnamespace
       where n.nspname in ('public', 'private') and t.typname ~* 'group'
-    -- columns
+    -- columns (not an index's own column labels: Postgres keeps those as made and shows the table's names)
     union all select 'column ' || c.relname || '.' || a.attname from pg_attribute a join pg_class c on c.oid = a.attrelid
       join pg_namespace n on n.oid = c.relnamespace
-      where n.nspname in ('public', 'private') and a.attnum > 0 and not a.attisdropped and a.attname ~* 'group'
+      where n.nspname in ('public', 'private') and c.relkind <> 'i' and a.attnum > 0 and not a.attisdropped and a.attname ~* 'group'
         and not (c.relname = 'wire_promos' and a.attname = 'dup_group_id')
     -- constraints, indexes, defaults
     union all select 'constraint ' || c.conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace
