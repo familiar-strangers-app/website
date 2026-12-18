@@ -137,7 +137,7 @@ function bizSections(b) {
   return [
     { key: 'events', label: 'dash.events', href: '#/events/by/' + b.handle, modes: ['new-event'] },
     { key: 'promos', label: 'dash.promos', href: at + '/promos', modes: ['promos', 'stats'] },
-    { key: 'groups', label: 'dash.groups', href: '#/contacts/groups/of/' + b.id, modes: [] },
+    { key: 'groups', label: 'dash.groups', href: '#/contacts/lists/of/' + b.id, modes: [] },
     { key: 'contacts', label: 'dash.contacts', href: at + '/contacts', modes: ['contacts'] },
     admin ? { key: 'inbox', label: 'biz.inbox', href: at + '/inbox', modes: ['inbox'] } : null,
     admin ? { key: 'team', label: 'dash.team', href: at + '/team', modes: ['team', 'network'] } : null,
@@ -148,7 +148,7 @@ function openBiz() {
   if (!myBiz) return null;
   const [r, arg, sub, id] = route();
   if (r === 'b' && arg && BIZ_TOOLS.includes(sub)) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === arg.toLowerCase()); return b ? { b, mode: sub } : null; }
-  if (r === 'contacts' && arg === 'groups' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'groups' } : null; }
+  if (r === 'contacts' && arg === 'lists' && sub === 'of') { const b = myBiz.find(x => x.id === id); return b ? { b, mode: 'groups' } : null; }
   if (r === 'events' && arg === 'by' && sub) { const b = myBiz.find(x => (x.handle || '').toLowerCase() === sub.toLowerCase()); return b ? { b, mode: 'events' } : null; }
   return null;
 }
@@ -1439,7 +1439,7 @@ async function hostInvitesBlock(id, ev, biz) {
       chips, rows] : h('p', { class: 'hint', i18n: 'invites.none_yet' }),
     h('h3', { class: 'label', i18n: 'invites.more' }),
     (groups || []).length ? h('div', { class: 'f' }, h('span', { i18n: 'groups.invite_a_group' }), pick) :
-      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/contacts/groups', i18n: 'groups.make_one' })),
+      h('p', { class: 'hint' }, t('groups.no_groups_yet') + ' ', h('a', { href: '#/contacts/lists', i18n: 'groups.make_one' })),
     box);
 }
 
@@ -2543,7 +2543,8 @@ async function addToGroup(allRows) {
 // contactsWebView, contactDatesView), so a later step can replace one without touching the others.
 // Groups carries a count of every group you can use, personal and business; it fills in once known, and if the count
 // can't be had the bar works without it.
-const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.groups'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+// Each: [key, label, address if not the key]. Lists keeps the key `groups` inside the app; its address is lists (18 Dec).
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['groups', 'view.groups', 'lists'], ['web', 'view.web'], ['dates', 'view.birthdays']];
 let groupCount = null;
 const showGroupCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="groups"] .num')]
   .forEach(n => { n.textContent = groupCount == null ? '' : ' ' + groupCount; });
@@ -2558,8 +2559,8 @@ function groupCountChanged(by) {
 function contactsBar(current) {
   const n = h('span', { class: 'num', text: groupCount == null ? '' : ' ' + groupCount });
   refreshGroupCount().then(() => showGroupCount(n));
-  return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label]) =>
-    h('a', { href: '#/contacts' + (key ? '/' + key : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
+  return h('nav', { class: 'seg views', 'aria-label': t('contacts.heading') }, CONTACT_VIEWS.map(([key, label, at = key]) =>
+    h('a', { href: '#/contacts' + (at ? '/' + at : ''), class: 'segbtn' + (current === key ? ' on' : ''), 'data-view': key || 'people', 'aria-current': current === key ? 'page' : null },
       h('span', { i18n: label }), key === 'groups' ? n : null)));
 }
 
@@ -2659,7 +2660,7 @@ async function startForBusiness(kind) {
 }
 
 // A group's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
-const groupHref = g => '#/contacts/group/' + g.id;
+const groupHref = g => '#/contacts/list/' + g.id;
 
 // Making a group (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
 // business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the group is made, so it's
@@ -2736,7 +2737,7 @@ function newGroupButton(then) {
 // never offered to change.
 // A failed load never looks like "no groups": what loaded is shown, with a line and Try again for the rest. The empty
 // state shows only when every load worked and found nothing.
-// With `owner` (a business's id, from its dashboard: #/contacts/groups/of/<id>), only that business's groups, with a
+// With `owner` (a business's id, from its dashboard: #/contacts/lists/of/<id>), only that business's groups, with a
 // line saying so and a link to all of them.
 async function groupsTableView(focusNew, owner) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -2751,11 +2752,11 @@ async function groupsTableView(focusNew, owner) {
   let ownerName = null;
   if (owner) {
     const biz = (teams || []).find(x => x.id === owner);
-    if (teams && !biz) { location.replace('#/contacts/groups'); return; }   // not one of yours: all your groups
+    if (teams && !biz) { location.replace('#/contacts/lists'); return; }   // not one of yours: all your groups
     ownerName = biz ? biz.name : null;
   }
   const all = owner ? every.filter(g => g.business_id === owner) : every;
-  const ofLine = ownerName ? h('p', { class: 'hint groupsof' }, t('groups.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/groups', i18n: 'groups.show_all' })) : null;
+  const ofLine = ownerName ? h('p', { class: 'hint groupsof' }, t('groups.only_of', { name: ownerName }) + ' ', h('a', { href: '#/contacts/lists', i18n: 'groups.show_all' })) : null;
   if (!all.length) {
     return done(h('section', { class: 'card pinned groups' }, ...contactsHead('groups', made), ofLine,
       failed ? retryLine(every.length ? 'groups.some_failed' : 'groups.load_failed')
@@ -2874,7 +2875,7 @@ async function inviteToEventDialog({ events, bizId, group, groupName, ids, retur
 
 async function groupPageView(gid) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const back = backLink('#/contacts/groups', t('view.groups'));
+  const back = backLink('#/contacts/lists', t('view.groups'));
   const retryLine = () => h('div', { class: 'groupsfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'group.load_failed' }),
     h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => groupPageView(gid) }));
   const valid = /^[0-9a-f-]{36}$/i.test(gid || '');
@@ -2882,7 +2883,7 @@ async function groupPageView(gid) {
   if (gr.error) { console.error(gr.error); return page(back, h('section', { class: 'card pinned grouppage' }, retryLine())); }
   if (!gr.data) {   // deleted, or not a group you can use
     return page(back, h('section', { class: 'card pinned grouppage' }, h('p', { class: 'typed', i18n: 'group.gone' }),
-      h('p', {}, h('a', { href: '#/contacts/groups', i18n: 'group.to_groups' }))));
+      h('p', {}, h('a', { href: '#/contacts/lists', i18n: 'group.to_groups' }))));
   }
   const g = gr.data;
   const [people, biz, events, boards] = await Promise.all([groupPeople(g.id, g.business_id || null),
@@ -2917,7 +2918,7 @@ async function groupPageView(gid) {
       } });
     if (!done) return;
     track('group_delete'); groupCountChanged(-1); flash(t('group.deleted', { name: g.name }), 'ok');
-    location.hash = '#/contacts/groups';
+    location.hash = '#/contacts/lists';
   };
   const head = [h('div', { class: 'pagehead' }, title, h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn small ghost g-rename', i18n: 'groups.rename', onclick: rename }),
@@ -5202,19 +5203,23 @@ const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of 
 const decodeOr = s => { try { return s ? decodeURIComponent(s) : null; } catch (e) { return null; } };
 const isEventId = id => /^[0-9a-f-]{36}$/i.test(id || '');
 const ROUTES = [
-  // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Groups, Web, Birthdays
-  { path: 'contacts/group/:id?', view: p => groupPageView(p.id) },
-  { path: 'contacts/groups/of/:owner?', view: p => groupsTableView(false, p.owner) },   // one business's groups (its dashboard)
-  // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the Groups
-  // table, a group on its own page
-  { path: 'contacts/groups/:owner/:group?', view: p => location.replace(p.group ? '#/contacts/group/' + p.group : '#/contacts/groups') },
+  // Contacts and its views (8 Dec): People (with a status: connected, on_app, not_on_app), Businesses, Lists, Web, Birthdays
+  { path: 'contacts/list/:id?', view: p => groupPageView(p.id) },
+  { path: 'contacts/lists/of/:owner?', view: p => groupsTableView(false, p.owner) },   // one business's lists (its dashboard)
+  { path: 'contacts/lists', view: () => groupsTableView() },
+  // 18 Dec: Groups are called Lists. Every group address lands on its list address, keeping the id and whatever follows.
+  { path: 'contacts/group/:id?', view: p => location.replace('#/contacts/list' + (p.id ? '/' + p.id : '')) },
+  { path: 'contacts/groups/of/:owner?', view: p => location.replace('#/contacts/lists/of' + (p.owner ? '/' + p.owner : '')) },
+  // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the Lists
+  // table, a group on its list's page
+  { path: 'contacts/groups/:owner/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
+  { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
-  { path: 'contacts/groups', view: () => groupsTableView() },
   { path: 'contacts/web/:sub?', view: p => contactsWebView(p.sub) },
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
   // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
-  { path: 'groups/:owner?/:group?', view: p => location.replace(p.group ? '#/contacts/group/' + p.group : '#/contacts/groups') },
+  { path: 'groups/:owner?/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
   { path: 'businesses/:sub?', view: p => location.replace('#/contacts/businesses' + (p.sub ? '/' + p.sub : '')) },
   { path: 'boards/new', view: () => boardFormView(null) },
   { path: 'boards/library', view: () => boardLibraryView() },
