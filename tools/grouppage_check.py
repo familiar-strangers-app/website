@@ -78,14 +78,14 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
     # 1. From the Groups table to a personal group's page
-    ctx, pg = open_page(b, mock(), '#/contacts/groups')
-    pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/group/{G1}"]').click(); pg.wait_for_timeout(1000)
-    check('a group in the Groups table opens its page', pg.evaluate('location.hash') == f'#/contacts/group/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars',
+    ctx, pg = open_page(b, mock(), '#/contacts/lists')
+    pg.locator(f'.dt[data-table="groups"] a[href="#/contacts/list/{G1}"]').click(); pg.wait_for_timeout(1000)
+    check('a group in the Groups table opens its page', pg.evaluate('location.hash') == f'#/contacts/list/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars',
           [pg.evaluate('location.hash'), pg.locator('main h1').inner_text()])
     main = pg.locator('main').inner_text()
     check('says whose it is and how many', 'Owner: Just me' in main and '4 people' in main, main[:300])
     check('Contacts is lit in the menu', pg.locator('.side-nav .nav-item.on[href="#/contacts"]').count() == 1)
-    check('a way back to Groups', pg.locator('main a.backlink[href="#/contacts/groups"]').count() == 1)
+    check('a way back to Groups', pg.locator('main a.backlink[href="#/contacts/lists"]').count() == 1)
     r = rows(pg)
     check('its people, A to Z, in the shared table', names(pg) == ['Jo Marsh', 'Olga Ruiz', 'Pia Lund', 'Sam Kim'], names(pg))
     check('all three kinds shown', 'Connected' in r[0] and 'Not on the app' in r[1] and 'On the app' in r[3], r)
@@ -112,30 +112,30 @@ with sync_playwright() as p:
     if PHONE:
         check('(phone: the groups column is a desktop column)', True)
     else:
-        pill = pg.locator(f'.dt[data-table="contacts"] a.pill[href="#/contacts/group/{G1}"]').first
+        pill = pg.locator(f'.dt[data-table="contacts"] a.pill[href="#/contacts/list/{G1}"]').first
         check('a group pill is a link to the group', pill.count() == 1 and pill.inner_text() == 'Showcase regulars')
         pill.click(); pg.wait_for_timeout(1000)
-        check('the pill opens the group', pg.evaluate('location.hash') == f'#/contacts/group/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars')
+        check('the pill opens the group', pg.evaluate('location.hash') == f'#/contacts/list/{G1}' and pg.locator('main h1').inner_text() == 'Showcase regulars')
     ctx.close()
 
     # 3. A business group, by its old address: everyone in it, including someone who isn't your contact
     ctx, pg = open_page(b, mock(), f'#/contacts/groups/{BIZ}/{G3}')
-    check('the old address lands on the group\'s page', pg.evaluate('location.hash') == f'#/contacts/group/{G3}', pg.evaluate('location.hash'))
+    check('the old address lands on the group\'s page', pg.evaluate('location.hash') == f'#/contacts/list/{G3}', pg.evaluate('location.hash'))
     main = pg.locator('main').inner_text()
     check('owner is the business, shared with its team', 'Owner: Northside Records' in main and 'Shared with everyone on its team.' in main, main[:300])
     r = rows(pg)
     check('everyone in the business group, including a colleague\'s contact', names(pg) == ['Jo Marsh', 'Rua Tane'] and 'On the app' in r[1], r)
     check('read from the group itself, not your contacts', not rpcs(pg, 'group_candidates'))
     ctx.close()
-    # older addresses: an owner alone lands on the Groups table; #/groups/<owner>/<group> on the group
-    for old, want in ((f'#/contacts/groups/me', '#/contacts/groups'), (f'#/contacts/groups/{BIZ}', '#/contacts/groups'), (f'#/groups/me/{G1}', f'#/contacts/group/{G1}')):
+    # older addresses: an owner alone lands on the Lists table; #/groups/<owner>/<group> on the list
+    for old, want in ((f'#/contacts/groups/me', '#/contacts/lists'), (f'#/contacts/groups/{BIZ}', '#/contacts/lists'), (f'#/groups/me/{G1}', f'#/contacts/list/{G1}')):
         ctx, pg = open_page(b, mock(), old)
-        ok = pg.evaluate('location.hash') == want and (pg.locator('.dt[data-table="groups"]').count() == 1 if want.endswith('groups') else pg.locator('main h1').inner_text() == 'Showcase regulars')
+        ok = pg.evaluate('location.hash') == want and (pg.locator('.dt[data-table="groups"]').count() == 1 if want.endswith('lists') else pg.locator('main h1').inner_text() == 'Showcase regulars')
         check(f'{old} lands on {want}', ok, pg.evaluate('location.hash'))
         ctx.close()
 
     # 4. Rename: an app dialog with the name in it
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     pg.locator('main .g-rename').click(); pg.wait_for_timeout(300)
     check('Rename opens an app dialog with the name', dlg(pg).count() == 1 and dlg(pg).locator('input[type=text]').input_value() == 'Showcase regulars')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
@@ -143,7 +143,7 @@ with sync_playwright() as p:
     pg.locator('main .g-rename').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('input[type=text]').fill('  ')
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(300)
-    check('an empty name is caught in the dialog', dlg(pg).count() == 1 and 'Give the group a name' in dlg(pg).inner_text() and not rpcs(pg, 'group_save'))
+    check('an empty name is caught in the dialog', dlg(pg).count() == 1 and 'Give the list a name' in dlg(pg).inner_text() and not rpcs(pg, 'group_save'))
     dlg(pg).locator('input[type=text]').fill('Showcase crew')
     dlg(pg).locator('input[type=text]').press('Enter'); pg.wait_for_timeout(700)
     check('saved under the same owner', rpcs(pg, 'group_save') == [{'p_id': G1, 'p_name': 'Showcase crew', 'p_business': None}], rpcs(pg, 'group_save'))
@@ -151,7 +151,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 5. Delete: says the people stay; Cancel keeps it; OK goes back to Groups with the count down
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     pg.locator('main .g-delete').click(); pg.wait_for_timeout(300)
     check('Delete opens an app dialog that says the people stay in your contacts', dlg(pg).count() == 1 and 'The people stay in your contacts' in dlg(pg).inner_text(), dlg(pg).inner_text() if dlg(pg).count() else '')
     dlg(pg).locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
@@ -161,17 +161,17 @@ with sync_playwright() as p:
     check('deleted', rpcs(pg, 'group_drop') == [{'p_id': G1}], rpcs(pg, 'group_drop'))
     gt = [' '.join(x.split()) for x in pg.locator('.dt[data-table="groups"] [data-id]').all_inner_texts()]
     bar = ' '.join(pg.locator('main .seg.views .segbtn[data-view="groups"]').inner_text().split())
-    check('back on the Groups table, without it, count down', pg.evaluate('location.hash') == '#/contacts/groups' and len(gt) == 2 and not any('Showcase' in x for x in gt) and bar == 'Groups 2', [gt, bar])
+    check('back on the Groups table, without it, count down', pg.evaluate('location.hash') == '#/contacts/lists' and len(gt) == 2 and not any('Showcase' in x for x in gt) and bar == 'Lists 2', [gt, bar])
     ctx.close()
 
     # 5b. Deleting a business group says nobody leaves anyone's contacts
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G3}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G3}')
     pg.locator('main .g-delete').click(); pg.wait_for_timeout(300)
-    check('business group delete: nobody is removed from anyone\'s contacts', "Nobody is removed from anyone's contacts; only the group goes." in dlg(pg).inner_text(), dlg(pg).inner_text())
+    check('business group delete: nobody is removed from anyone\'s contacts', "Nobody is removed from anyone's contacts; only the list goes." in dlg(pg).inner_text(), dlg(pg).inner_text())
     ctx.close()
 
     # 6. Take out: tick people, an app dialog, they leave the table
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     check('no bulk bar until someone is ticked', pg.locator('.dt-bar:visible').count() == 0)
     tick(pg, 'p2'); tick(pg, O2)
     check('the bar offers Take out, Invite to an event and Invite to a board', bulkbtn(pg, 'takeout').count() == 1 and bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1,
@@ -189,7 +189,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 7. Invite to an event: some of the group by id, then the whole group as the group
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     tick(pg, 'p1')
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
     check('Invite to an event is an app dialog with your event and Tim\'s wording', dlg(pg).count() == 1 and dlg(pg).locator('option', has_text='Sync night').count() == 1
@@ -211,7 +211,7 @@ with sync_playwright() as p:
     # ticket 17: a group with someone you've only saved in it: the message says how many were skipped and why
     m = mock(); m['rpc']['invite_people_to_event'] = {'invited': 2, 'guests': 0, 'total': 2, 'already': 0,
                                                       'skipped': {'not_linked': 1, 'stopped': 0, 'unavailable': 0, 'daily_limit': 0}}
-    ctx, pg = open_page(b, m, f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, m, f'#/contacts/list/{G1}')
     tick(pg, 'p1'); tick(pg, 'p2')
     bulkbtn(pg, 'invite').click(); pg.wait_for_timeout(400)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
@@ -220,7 +220,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 8. Invite to a board you moderate: members only; they each have to accept
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     tick(pg, 'p1'); tick(pg, O1)
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
     d = dlg(pg)
@@ -233,7 +233,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 8b. Cancelling Invite to a board keeps the selection
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}')
     tick(pg, 'p1'); bulkbtn(pg, 'board').click(); pg.wait_for_timeout(400)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
     check('cancelling Invite to a board keeps the selection', not rpcs(pg, 'board_invite_people') and '1 selected' in pg.locator('.dt-bar').inner_text()
@@ -244,7 +244,7 @@ with sync_playwright() as p:
     big = mock()
     big['tables']['profiles'] += [person(f'q{i:02d}', f'Pat{i:02d}', 'Lee', 'Fan', 'Auckland') for i in range(60)]
     big['tables']['group_members'] += [{'group_id': G2, 'profile_id': f'q{i:02d}', 'offline_id': None} for i in range(60)]
-    ctx, pg = open_page(b, big, f'#/contacts/group/{G2}')
+    ctx, pg = open_page(b, big, f'#/contacts/list/{G2}')
     check('all 60 shown at once', len(ids(pg)) == 60, len(ids(pg)))
     if PHONE:
         pg.evaluate("document.querySelectorAll('.dt[data-table=\"group\"] input.dt-tick').forEach(x => x.click())"); pg.wait_for_timeout(300)
@@ -258,28 +258,28 @@ with sync_playwright() as p:
     ctx.close()
 
     # 9. Nothing to invite to: the invite buttons are left out
-    ctx, pg = open_page(b, mock(events=False, boards=False), f'#/contacts/group/{G1}')
+    ctx, pg = open_page(b, mock(events=False, boards=False), f'#/contacts/list/{G1}')
     tick(pg, 'p1')
     check('no event and no board: only Take out', bulkbtn(pg, 'takeout').count() == 1 and bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0, pg.locator('.dt-bar').inner_text())
     ctx.close()
 
     # 10. An empty group, a group that's gone, and loads that fail
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G2}')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G2}')
     main = pg.locator('main').inner_text()
-    check('an empty group says so, and how to add people', 'Nobody in this group yet.' in main and 'Add to a group' in main and '0 people' in main, main[:300])
+    check('an empty group says so, and how to add people', 'Nobody on this list yet.' in main and 'Add to a list' in main and '0 people' in main, main[:300])
     ctx.close()
-    ctx, pg = open_page(b, mock(), '#/contacts/group/00000000-0000-4000-8000-0000000000c9')
-    check('a group that\'s gone says so, with a way to Groups', "isn't here any more" in pg.locator('main').inner_text() and pg.locator('main a[href="#/contacts/groups"]').count() >= 1)
+    ctx, pg = open_page(b, mock(), '#/contacts/list/00000000-0000-4000-8000-0000000000c9')
+    check('a group that\'s gone says so, with a way to Groups', "isn't here any more" in pg.locator('main').inner_text() and pg.locator('main a[href="#/contacts/lists"]').count() >= 1)
     ctx.close()
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}', 'window.__tableFail = { group_members: true };')
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}', 'window.__tableFail = { group_members: true };')
     pg.wait_for_timeout(2000)
     main = pg.locator('main').inner_text()
-    check('people failed to load: says so with Try again, never "nobody in this group"', "This group couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1
-          and 'Nobody in this group' not in main and pg.locator('main h1').inner_text() == 'Showcase regulars', main[:300])
+    check('people failed to load: says so with Try again, never "nobody in this group"', "This list couldn't be loaded." in main and pg.locator('main .groupsfailed button', has_text='Try again').count() == 1
+          and 'Nobody on this list' not in main and pg.locator('main h1').inner_text() == 'Showcase regulars', main[:300])
     pg.evaluate('window.__tableFail = {}'); pg.locator('main .groupsfailed button', has_text='Try again').click(); pg.wait_for_timeout(1200)
     check('Try again loads them', len(rows(pg)) == 4 and pg.locator('main .groupsfailed').count() == 0, rows(pg))
     ctx.close()
-    ctx, pg = open_page(b, mock(), f'#/contacts/group/{G1}', "window.__rpcFailIf = n => n === 'my_boards';")
+    ctx, pg = open_page(b, mock(), f'#/contacts/list/{G1}', "window.__rpcFailIf = n => n === 'my_boards';")
     pg.wait_for_timeout(1800)
     tick(pg, 'p1')
     check('boards couldn\'t be checked: Invite to a board stays', bulkbtn(pg, 'board').count() == 1)
@@ -291,9 +291,9 @@ with sync_playwright() as p:
     ctx.close()
 
     # 11. Japanese
-    ctx, pg = open_page(b, mock(lang='ja'), f'#/contacts/group/{G1}', lang='ja')
+    ctx, pg = open_page(b, mock(lang='ja'), f'#/contacts/list/{G1}', lang='ja')
     main = pg.locator('main').inner_text()
-    check('Japanese wording', '持ち主：自分だけ' in main and 'グループ' in pg.locator('main a.backlink').inner_text(), main[:200])
+    check('Japanese wording', '持ち主：自分だけ' in main and 'リスト' in pg.locator('main a.backlink').inner_text(), main[:200])
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

@@ -161,7 +161,7 @@ with sync_playwright() as p:
     check('the delete screen says what happens',
           "Sign in before then" in dt and "This can't be undone." in dt and 'keep the name they knew you by and their own notes' in dt
           and 'start fresh' in dt and 'a former member' in dt and 'are removed too' not in dt
-          and "someone else's group stays there, with their name and email." in dt, dt[-700:])
+          and "someone else's list stays there, with their name and email." in dt, dt[-700:])
     pg.locator('.confirmbox').get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(700)
     check('hiding sets the account aside', rpcs(pg, 'set_account_deleting') == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
     txt = pg.locator('main').inner_text()
@@ -218,7 +218,7 @@ with sync_playwright() as p:
     txt = ' '.join(gs.inner_text().split())
     check('bizlinks: under who you hear from, with its heading', pg.locator('main h2', has_text='Businesses that have you as a contact').count() == 1
           and pg.locator('main').text_content().find('Who you hear from') < pg.locator('main').text_content().find('Businesses that have you as a contact'), pg.locator('main').text_content()[:300])
-    check('bizlinks: the switch says contacts and groups, hint below', "Let businesses I'm linked to add me to their contacts and groups" in txt
+    check('bizlinks: the switch says contacts and groups, hint below', "Let businesses I'm linked to add me to their contacts and lists" in txt
           and 'from now on, only businesses you follow can add you' in txt, txt[:400])
     check('bizlinks: follower and guest in plain words', 'You follow them · You’ve been to 3 of their events' in row(BN).inner_text().replace("'", '’'), row(BN).inner_text())
     check('bizlinks: one event says one', 'You’ve been to one of their events' in row(BH).inner_text().replace("'", '’'), row(BH).inner_text())
@@ -243,7 +243,7 @@ with sync_playwright() as p:
     rm = row(BL).locator('.removeme'); rm.click(); pg.wait_for_timeout(300)
     d = pg.locator('dialog.removemedlg[open]')
     dt = ' '.join(d.text_content().split()) if d.count() else ''
-    check('remove me: says what it does', 'Remove yourself from Loop Sync?' in dt and 'off their contact list and out of their groups' in dt
+    check('remove me: says what it does', 'Remove yourself from Loop Sync?' in dt and 'out of their contacts and off their lists' in dt
           and 'deletes their notes about you' in dt and 'can’t add you again unless you allow it' in dt.replace("'", '’'), dt)
     d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('remove me: Cancel sends nothing', not rpcs(pg, 'leave_business_groups'))

@@ -426,7 +426,7 @@ export async function boardModView(boardId) {
         if (error) return ctx.fail(error);
         track('board_invite', 'group'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
       : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
-    h('p', { class: 'hint' }, h('a', { href: '#/contacts/groups', i18n: 'boards.invite_people_link' })));
+    h('p', { class: 'hint' }, h('a', { href: '#/contacts/lists', i18n: 'boards.invite_people_link' })));
 
   ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.moderating', { name: b.name }) }),

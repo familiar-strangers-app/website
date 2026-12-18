@@ -63,7 +63,7 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/events'); pg.wait_for_timeout(1500)
     inv = pg.locator('.invites')
     check('invite shows who and the message', inv.count() == 1 and 'Ana Ruiz invited you' in inv.inner_text() and "I'd like to invite you to:" in inv.inner_text())
-    check('no group named on the invite', 'group' not in inv.inner_text().lower())
+    check('no list (or group) named on the invite', not any(w in inv.inner_text().lower() for w in ('group', 'list')), inv.inner_text())
     c.close()
 
     # 6. the host's view of an event: per-person invites and "invite a group"
@@ -129,7 +129,7 @@ with sync_playwright() as p:
     d = pg.locator('dialog.removemedlg[open]')
     txt = ' '.join(d.text_content().split()) if d.count() else ''
     check('remove me: an app dialog with true words', 'Remove yourself from Northside Records?' in txt
-          and 'off their contact list and out of their groups, and deletes their notes about you' in txt, txt)
+          and 'out of their contacts and off their lists, and deletes their notes about you' in txt, txt)
     d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
     check('Cancel: nothing sent, focus back', not rpcs(pg, 'leave_business_groups') and pg.evaluate("document.activeElement && document.activeElement.classList.contains('removeme')"))
     tmo.click(); pg.wait_for_timeout(300); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)

@@ -3,7 +3,7 @@ status: accepted
 ---
 # Public things belong to a business, private things to a person
 
-Decided by Tim, 11 Dec 2026. Anything other people can see or join (events, promos, boards, and whatever comes next) is owned by a business, never by a member directly. Contacts, notes, a member's own history with someone and personal groups stay with the person.
+Decided by Tim, 11 Dec 2026. Anything other people can see or join (events, promos, boards, and whatever comes next) is owned by a business, never by a member directly. Contacts, notes, a member's own history with someone and personal lists stay with the person.
 
 Why: it was already the rule for events and promos, and boards were the exception. One owner type means a public thing can be handed on when someone leaves, a plan is checked in one place, and a takedown or hold acts on the business without touching the person behind it. It also keeps "me" apart from "what I do in the world".
 

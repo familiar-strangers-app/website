@@ -168,7 +168,7 @@ with sync_playwright() as p:
     pg.wait_for_selector('.wirebiz .wiretypes', timeout=5000)
     txt = pg.locator('.wirebiz').inner_text()
     check('biz: eleven types, label ticked', pg.locator('.wiretypes input').count() == 11 and pg.locator('.wiretypes input[value=label]').is_checked())
-    check('biz: the address and its group, limited', 'send-it-to+disco-ab12@in.familiarstrangers.org' in txt and 'Group: Music supervisors' in txt
+    check('biz: the address and its group, limited', 'send-it-to+disco-ab12@in.familiarstrangers.org' in txt and 'List: Music supervisors' in txt
           and pg.locator('.wireaddrcards .switchrow input').is_checked())
     pg.locator('.wiretypes input[value=publisher]').check(); pg.locator('.wirebiz button', has_text='Save').click(); pg.wait_for_timeout(400)
     got = rpcs(pg, 'business_types_set')

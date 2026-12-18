@@ -84,7 +84,7 @@ with sync_playwright() as p:
     keys = pg.evaluate("[...document.querySelectorAll('.dt-filter')].map(e => e.dataset.filter)")
     check('filters: City, Group, Role, Events attended', keys == ['city', 'group', 'role', 'attended'], keys)
     labels = [' '.join(x.replace('▾', '').split()) for x in pg.locator('.dt-filter').all_inner_texts()]
-    check('filter names', labels == ['City', 'Group', 'Role', 'Events attended'], labels)
+    check('filter names', labels == ['City', 'List', 'Role', 'Events attended'], labels)
 
     # 2. Role: every role, split, any case, from the profile, a business link and your own contacts
     chip(pg, 'role').click(); pg.wait_for_timeout(150)
@@ -119,7 +119,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 4. Groups: Last invited
-    ctx, pg = open_page(b, mock(), '#/contacts/groups')
+    ctx, pg = open_page(b, mock(), '#/contacts/lists')
     rows = rowtext(pg)
     check('groups A to Z', [r.split(' ')[0] for r in rows] == ['Anna', 'Northside', 'Showcase'], rows)
     NOV20, DEC3 = r'(Nov 20, 2026|20 Nov 2026)', r'(Dec 3, 2026|3 Dec 2026)'
