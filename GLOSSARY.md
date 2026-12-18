@@ -34,18 +34,19 @@ _Avoid_: deleted member, ghost.
 **No longer on the app**
 How one of your contacts is marked after they delete their account. You keep what you typed about them yourself (your notes, your history with them, the name you knew them by). Everything that came from their profile is gone.
 
-## Groups
+## Lists
 
-**Group**
-A named set of people, made so they can be invited together. A group holds only people its owner already has a link to, never strangers, and never businesses.
+**List**
+A named set of people, made so they can be picked together. Nobody on a list is told, and nobody on it can see who else is on it. A list holds only people its owner already has a link to, never businesses. A personal list can also hold saved members and people with a request waiting, who are skipped when it's used to invite.
+_Avoid_: group, mailing list.
 
-**Group owner**
-Either one member (a personal group, private to them) or one business (a business group, shared with that business's team). The owner is chosen when the group is made and never changes.
+**List owner**
+Either one member (a personal list, private to them) or one business (a business list, shared with that business's team). The owner is chosen when the list is made and never changes.
 
 ## Businesses
 
 **Business**
-Anything a member does under a name: a label, a band, a venue, a night, a project. It has its own page. Everything public is done as a business: only a business can run events, send promos or own a board. What's private (contacts, notes, personal groups) belongs to a person.
+Anything a member does under a name: a label, a band, a venue, a night, a project. It has its own page. Everything public is done as a business: only a business can run events, send promos or own a board. What's private (contacts, notes, personal lists) belongs to a person.
 _Avoid_: organization, brand, page.
 
 **Guest list**
