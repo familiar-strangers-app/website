@@ -3,12 +3,56 @@
 -- sends; every record still says who was brought in through which list, by whom and when; no old name or stored old
 -- value is left anywhere in the database; the grants are what they were; account deletion still clears a member's
 -- list opt-outs and list rows; and the migration run a second time changes nothing and raises nothing.
--- It holds on a database that already has the migration (the suite): nothing here calls an old name, and the second
--- run is counted only where it really runs here (build.py).
+-- Old values stored before the migration (the before section: activity and its monthly roll-up, wire_audit, wire_reach,
+-- wire_issue_items, board_members, business_contacts) read their list names after it, with nothing else in those rows
+-- moved (section G). It holds on a database that already has the migration: nothing here calls an old name, the old
+-- values can't be stored there so section G is skipped, and the second run is counted only where it really runs here.
 -- People: Ann (a personal list, and a business, Zz04 Records, she runs), Bea (connected to Ann, follows the
 -- business), Cal (connected to Ann, on no list), Dee (deleted at the end), Sam (a stranger to all of them).
 -- The result line carries counts and check names only.
--- declare: u_ann uuid; u_bea uuid; u_cal uuid; u_dee uuid; u_sam uuid; v_biz uuid; v_oc uuid; l1 uuid; lb uuid; ld uuid; ev uuid; bd uuid; inv uuid; pr uuid; ad uuid; j jsonb; r text; n int; q record; left_over text; v_seen text; v_again text; v_con oid;
+-- declare: u_ann uuid; u_bea uuid; u_cal uuid; u_dee uuid; u_sam uuid; v_biz uuid; v_oc uuid; l1 uuid; lb uuid; ld uuid; ev uuid; bd uuid; inv uuid; pr uuid; ad uuid; j jsonb; r text; n int; q record; left_over text; v_seen text; v_again text; v_con oid; s_seeded boolean; s_ann uuid; s_bea uuid; s_biz uuid; s_vis uuid; s_list uuid; s_bd uuid; s_pr uuid;
+
+-- before:
+  -- Old-named rows for the migration's rewrite of stored values to find (people: Sia runs Zz04s Shop, Tom is on its
+  -- list). Only where the old values can still be stored: once the migration is in, they can't, and G is skipped.
+  s_seeded := to_regclass('public.groups') is not null and not exists (select 1 from public.activity_monthly where month = '1999-01-01');
+  if s_seeded then
+    perform set_config('request.jwt.claims', '{}', true);
+    s_ann := pg_temp.test_member('zz04s.sia', 'Sia', 'Zz04s', p_business => 'Zz04s Shop');
+    s_bea := pg_temp.test_member('zz04s.tom', 'Tom', 'Zz04s');
+    select id into s_biz from public.businesses where created_by = s_ann;
+    execute 'insert into public.groups (business_id, name, created_by) values ($1, $2, $3) returning id' into s_list using s_biz, 'Zz04s regulars', s_ann;
+    -- the activity log: every old kind, and a board invite aimed at a list
+    s_vis := gen_random_uuid();
+    insert into public.visits (id, profile_id) values (s_vis, s_ann);
+    insert into public.activity (visit_id, profile_id, kind, target, at)
+    select s_vis, case when o % 2 = 0 then s_bea else s_ann end, k, case when k = 'board_invite' then 'group' else 'zz04s' end,
+           now() - make_interval(mins => o::int)
+    from unnest(array['group_new', 'group_rename', 'group_delete', 'group_remove', 'contacts_add_group', 'biz_contacts_add_group',
+                      'setting_business_groups_on', 'setting_business_groups_off', 'group_add', 'groups_leave', 'board_invite',
+                      'group_add']) with ordinality u(k, o);
+    create temp table zz04s_act as select id, visit_id, profile_id, kind, target, page, at from public.activity where visit_id = s_vis;
+    -- the monthly roll-up, in a month the roll-up no longer recomputes: one name only old, one held under both names
+    insert into public.activity_monthly (month, kind, events, members)
+    values ('1999-01-01', 'group_new', 5, 2), ('1999-01-01', 'group_add', 7, 3), ('1999-01-01', 'list_add', 4, 1), ('1999-01-01', 'visit', 9, 6);
+    -- the wire: a promo reached Tom through the list, in his weekly issue; its audit names the old key and fields
+    insert into public.wire_promos (business_id, state, title, came_in_as, created_by, published_at, published_by)
+    values (s_biz, 'published', 'Zz04s promo', 'builder', s_ann, now(), s_ann) returning id into s_pr;
+    insert into public.wire_reach (promo_id, profile_id, via, via_ref, shown_in, first_shown_at)
+    values (s_pr, s_bea, 'group', s_list, 'issue', '2026-12-10 09:00+00');
+    insert into public.wire_issue_items (profile_id, week, promo_id, position, via) values (s_bea, '2026-12-07', s_pr, 3, 'group');
+    insert into public.wire_audit (at, actor, action, target_kind, target_id, detail)
+    values ('2026-12-09 08:00+00', s_ann, 'edit', 'promo', s_pr, jsonb_build_object('fields', jsonb_build_array('title', 'groups', 'download_groups', 'lists'), 'zz04s', 1)),
+           ('2026-12-09 08:01+00', s_ann, 'address_new', 'business', s_biz, jsonb_build_object('group', s_list, 'zz04s', 2)),
+           ('2026-12-09 08:02+00', s_ann, 'edit', 'promo', s_pr, jsonb_build_object('fields', jsonb_build_array('title'), 'zz04s', 3));
+    -- a board Tom joined through the list, and his business contact row from it
+    insert into public.boards (slug, name, created_by) values ('zz04s-board', 'Zz04s board', s_ann) returning id into s_bd;
+    execute 'insert into public.board_members (board_id, profile_id, role, joined_at, joined_via, brought_by, via_group)
+             values ($1, $2, $3, $4, $5, $6, $7)' using s_bd, s_bea, 'member', '2026-12-11 10:00+00'::timestamptz, 'group_invite', s_ann, s_list;
+    execute 'insert into public.business_contacts (business_id, member_id, how, added_by, added_at, via_group)
+             values ($1, $2, $3, $4, $5, $6)' using s_biz, s_bea, 'group', s_ann, '2026-12-12 10:00+00'::timestamptz, s_list;
+  end if;
+-- end before
 
   -- Helpers (temporary, gone with the block). zz04_as runs one query as a member and gives its answer as text, or
   -- 'ERR <sqlstate> <message>'; the role and claims are reset after. zz04_left lists every old name or stored old
@@ -169,6 +213,56 @@ $q$;
        and not has_any_column_privilege('anon', 'public.list_optouts', 'select')
     then ok := ok + 1; else problems := problems || 'D anon or authenticated hold a table-wide right on a list table'::text; end if;
   exception when others then problems := problems || ('D stopped: ' || sqlstate || ' ' || sqlerrm); end;
+
+  -- G. The old values stored before the migration read their list names; who, when, which list and the counts stay
+  if not s_seeded then
+    skipped := skipped || 'G stored old values (they cannot be stored on a database that has the migration)'::text;
+  else
+    begin
+      if (select count(*) from public.activity where visit_id = s_vis) = 12
+         and not exists (select 1 from pg_temp.zz04s_act o left join public.activity a on a.id = o.id
+                         where a.id is null or a.visit_id <> o.visit_id or a.profile_id <> o.profile_id or a.at <> o.at
+                            or a.page is distinct from o.page
+                            or a.kind <> case o.kind when 'group_new' then 'list_new' when 'group_rename' then 'list_rename'
+                                          when 'group_delete' then 'list_delete' when 'group_remove' then 'list_remove'
+                                          when 'contacts_add_group' then 'contacts_add_list' when 'biz_contacts_add_group' then 'biz_contacts_add_list'
+                                          when 'setting_business_groups_on' then 'setting_business_lists_on'
+                                          when 'setting_business_groups_off' then 'setting_business_lists_off'
+                                          when 'group_add' then 'list_add' when 'groups_leave' then 'lists_leave' else o.kind end
+                            or a.target is distinct from (case when o.target = 'group' then 'list' else o.target end))
+      then ok := ok + 1;
+      else problems := problems || ('G activity: ' || coalesce((select string_agg(kind || '/' || coalesce(target, '-'), ',' order by id) from public.activity where visit_id = s_vis), 'none'));
+      end if;
+      if (select string_agg(kind || '=' || events || '/' || members, ',' order by kind collate "C") from public.activity_monthly where month = '1999-01-01')
+         = 'list_add=11/4,list_new=5/2,visit=9/6'
+      then ok := ok + 1;
+      else problems := problems || ('G monthly: ' || coalesce((select string_agg(kind || '=' || events || '/' || members, ',' order by kind collate "C")
+                                                               from public.activity_monthly where month = '1999-01-01'), 'none'));
+      end if;
+      if (select jsonb_agg(detail order by at) from public.wire_audit where actor = s_ann and at between '2026-12-09 08:00+00' and '2026-12-09 08:02+00')
+         = jsonb_build_array(jsonb_build_object('fields', jsonb_build_array('title', 'lists', 'download_lists'), 'zz04s', 1),
+                             jsonb_build_object('list', s_list, 'zz04s', 2),
+                             jsonb_build_object('fields', jsonb_build_array('title'), 'zz04s', 3))
+         and (select count(*) from public.wire_audit where actor = s_ann) = 3
+      then ok := ok + 1;
+      else problems := problems || ('G wire_audit: ' || coalesce((select jsonb_agg(detail order by at)::text from public.wire_audit where actor = s_ann), 'none'));
+      end if;
+      if (select via || '/' || (via_ref = s_list) || '/' || shown_in || '/' || (first_shown_at = '2026-12-10 09:00+00') from public.wire_reach where promo_id = s_pr and profile_id = s_bea)
+         = 'list/true/issue/true' and (select count(*) from public.wire_reach where promo_id = s_pr) = 1
+      then ok := ok + 1; else problems := problems || 'G wire_reach'::text; end if;
+      if (select via || '/' || position || '/' || week from public.wire_issue_items where promo_id = s_pr and profile_id = s_bea) = 'list/3/2026-12-07'
+         and (select count(*) from public.wire_issue_items where promo_id = s_pr) = 1
+      then ok := ok + 1; else problems := problems || 'G wire_issue_items'::text; end if;
+      execute 'select joined_via || ''/'' || (via_list = $3) || ''/'' || (brought_by = $4) || ''/'' || (joined_at = ''2026-12-11 10:00+00'') || ''/'' || role
+               from public.board_members where board_id = $1 and profile_id = $2' into r using s_bd, s_bea, s_list, s_ann;
+      if r = 'list_invite/true/true/true/member' and (select count(*) from public.board_members where board_id = s_bd) = 1
+      then ok := ok + 1; else problems := problems || ('G board_members: ' || coalesce(r, 'none')); end if;
+      execute 'select how || ''/'' || (via_list = $3) || ''/'' || (added_by = $4) || ''/'' || (added_at = ''2026-12-12 10:00+00'') || ''/'' || (removed_at is null)
+               from public.business_contacts where business_id = $1 and member_id = $2' into r using s_biz, s_bea, s_list, s_ann;
+      if r = 'list/true/true/true/true' and (select count(*) from public.business_contacts where business_id = s_biz) = 1
+      then ok := ok + 1; else problems := problems || ('G business_contacts: ' || coalesce(r, 'none')); end if;
+    exception when others then problems := problems || ('G stopped: ' || sqlstate || ' ' || sqlerrm); end;
+  end if;
 
   -- The people
   u_ann := pg_temp.test_member('zz04.ann', 'Ann', 'Zz04', p_business => 'Zz04 Records');

@@ -29,7 +29,8 @@
 -- Safe to run twice: every rename looks in the catalog first, the value updates only touch old values, a function
 -- with no old word left is not rebuilt, and the drops say "if exists".
 --
--- Not this file: the app's fallbacks (removed by the same pull request), edge functions (none names a group).
+-- Not this file: the app's fallbacks to the old names (removed by ticket 04b, a sibling branch in the same pull
+-- request batch); edge functions (none names a group).
 --
 -- baseline: drops function public.group_save
 -- baseline: drops function public.group_drop
