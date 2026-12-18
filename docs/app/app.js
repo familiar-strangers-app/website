@@ -2767,7 +2767,7 @@ async function listsTableView(focusNew, owner) {
   }
   const by = { name: g => g.name.toLowerCase(), owner: g => g.owner.toLowerCase(), people: g => g.count, last: g => g.last || '' };
   const table = dataTable({
-    id: 'groups', user: me.id,   // the key your column choices are kept under on this device (fs_cols:groups:…), so it stays
+    id: 'lists', user: me.id, prefsId: 'groups',   // column choices on this device are kept under the table's old name
     searchLabel: t('lists.search_lists'),
     columns: [
       { key: 'name', label: t('lists.col_name'), always: true, sort: 'name', cell: g => h('a', { href: listHref(g) }, h('strong', { text: g.name })) },
@@ -2963,7 +2963,7 @@ async function listPageView(gid) {
   const order = { connected: 1, on_app: 2, not_on_app: 3 };
   const by = { name: r => r.name.toLowerCase(), kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), city: r => (r.city || '').toLowerCase() };
   const table = dataTable({
-    id: 'group', user: me.id,   // kept: your column choices on this device are stored under it
+    id: 'list', user: me.id, prefsId: 'group',   // column choices on this device are kept under the table's old name
     pageSize: Math.max(50, all.length),
     searchLabel: t('list.search'),
     columns: [
