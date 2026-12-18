@@ -126,7 +126,7 @@ with sync_playwright() as p:
 
     ctx, pg, pe, dl = open_page(b, m, f'#/b/disco/stats/{P1}')
     txt = pg.locator('main').inner_text()
-    check('one promo: routes by name', 'Follows DISCO' in txt and 'Group: Sync friends' in txt, txt[:500])
+    check('one promo: routes by name', 'Follows DISCO' in txt and 'List: Sync friends' in txt, txt[:500])
     check('one promo: tracks and links', 'Night Bus (instrumental)' in txt and 'https://ffm.to/nightbus' in txt)
     check('one promo: who was into it, Not for me only as a count', 'into it (1)' in txt.lower() and 'Ana Ruiz' in txt and 'Not for me: 4' in txt)
     check('sent before the claim says so', 'before you claimed' in txt)

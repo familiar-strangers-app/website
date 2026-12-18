@@ -144,7 +144,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     open_notes(pg, 'p1'); d = nd(pg)
     d.locator('textarea').fill(SECRET)
-    for code, msg in (('P0002', 'They’re no longer on this business’s list.'), ('P0001', 'They’ve taken themselves out of this business, so no new notes.'),
+    for code, msg in (('P0002', 'They’re no longer in this business’s contacts.'), ('P0001', 'They’ve taken themselves out of this business, so no new notes.'),
                       ('22023', 'A note can be 1 to 2,000 characters.')):
         pg.evaluate("c => { window.__MOCK.rpc.business_note_add = { __error: { code: c, message: 'x' } }; }", code)
         save(pg, 500)
