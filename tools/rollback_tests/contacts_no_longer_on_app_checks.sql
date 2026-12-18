@@ -3,16 +3,17 @@
 -- People, all made by pg_temp.test_member:
 --   Ann: deleted, the way account-delete does it. Every personal field filled in (marked "Zq").
 --   Bo:  connected to Ann by card scan. His own records of her: how they met and a note (contact_notes), a tag, "met at"
---        an event, his group, a dated note that names her and her email, and a contact he typed in for her before she
+--        an event, his list, a dated note that names her and her email, and a contact he typed in for her before she
 --        joined (offline_contacts, never linked to her). Also connected to Cy, and hosts an upcoming event.
 --   Cy:  saved Ann without connecting.
 --   Dee: only recorded meeting Ann at the event.
 --   Fay: only went to the same event: no record of Ann, so no kept name.
---   Eli: admin of a business that has Ann as a contact (added through its group), with a business note on her.
+--   Eli: admin of a business that has Ann as a contact (added through its list), with a business note on her.
 -- Each kind of contact is compared before and after: the name you knew them by stays, your own records stay exactly
--- as they were, nothing of hers is left, and she can't be connected to, introduced, invited, saved, put in a group or
+-- as they were, nothing of hers is left, and she can't be connected to, introduced, invited, saved, put in a list or
 -- read as a profile. Every check catches its own error, so run without the migration it lists what fails.
--- declare: ann uuid; bo uuid; cy uuid; dee uuid; fay uuid; eli uuid; biz_e uuid; grp_b uuid; grp_b2 uuid; grp_e uuid; ev uuid; ev_up uuid; ev_b uuid; ev_c uuid; cy_ev_before boolean; eli_guest_before boolean; conv_b uuid; oc_b uuid; cl_bo text; cl_cy text; cl_eli text; j jsonb; r jsonb; row_before jsonb; before_b jsonb; after_b jsonb; n int; deleted_ok boolean := false; msg text; refused boolean;
+-- 04: still uses writes to the tables groups and group_members (group_id); business_contacts.via_group and the stored value how = 'group'; the row key groups from my_contacts_table and business_contacts_table.
+-- declare: ann uuid; bo uuid; cy uuid; dee uuid; fay uuid; eli uuid; biz_e uuid; lst_b uuid; lst_b2 uuid; lst_e uuid; ev uuid; ev_up uuid; ev_b uuid; ev_c uuid; cy_ev_before boolean; eli_guest_before boolean; conv_b uuid; oc_b uuid; cl_bo text; cl_cy text; cl_eli text; j jsonb; r jsonb; row_before jsonb; before_b jsonb; after_b jsonb; n int; deleted_ok boolean := false; msg text; refused boolean;
 
   -- ---------- set up ----------
   ann := pg_temp.test_member('zz29.ann', 'Annzq', 'Zzgone', 'Zqcity');
@@ -37,18 +38,18 @@
     insert into public.contact_notes (owner, contact, how_met, note) values (bo, ann, 'Zz29 at the night', 'Zz29 Bo note about zz29.ann@example.test');
     insert into public.contact_tags (owner, contact, tag) values (bo, ann, 'zz29tag');
     insert into public.met_at (owner, member_id, event_id, source) values (bo, ann, ev, 'scan'), (dee, ann, ev, 'manual');
-    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo friends', bo) returning id into grp_b;
-    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo other', bo) returning id into grp_b2;
-    insert into public.group_members (group_id, profile_id, added_by) values (grp_b, ann, bo);
+    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo friends', bo) returning id into lst_b;
+    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo other', bo) returning id into lst_b2;
+    insert into public.group_members (group_id, profile_id, added_by) values (lst_b, ann, bo);
     insert into public.conversations (owner, body, event_id) values (bo, 'Talked with Annzq Zzgone (zz29.ann@example.test) about records', ev) returning id into conv_b;
     insert into public.conversation_links (conversation_id, owner, kind, target) values (conv_b, bo, 'member', ann);
     -- typed in before she joined: never linked to her
     insert into public.offline_contacts (owner, name, email, company, roles, notes)
       values (bo, 'Ann typed', 'zz29.ann@example.test', 'Typedco', 'Typedroles', 'Typed note') returning id into oc_b;
     insert into public.saved_contacts (owner, member, source) values (cy, ann, 'contacts');
-    insert into public.groups (business_id, name, created_by) values (biz_e, 'Zz29 Eli list', eli) returning id into grp_e;
-    insert into public.group_members (group_id, profile_id, added_by) values (grp_e, ann, eli);
-    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_e, ann, 'group', eli, grp_e);
+    insert into public.groups (business_id, name, created_by) values (biz_e, 'Zz29 Eli list', eli) returning id into lst_e;
+    insert into public.group_members (group_id, profile_id, added_by) values (lst_e, ann, eli);
+    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_e, ann, 'group', eli, lst_e);
     insert into public.business_notes (business_id, member_id, author, body) values (biz_e, ann, eli, 'Met Ann at the night');
     -- a past night of Eli's business Ann went to: her RSVP is hers
     insert into public.events (host_id, business_id, title, starts_at, visibility) values (eli, biz_e, 'Zz29 Eli night', now() - interval '2 days', 'members') returning id into ev_b;
@@ -93,7 +94,7 @@
     'note', (select to_jsonb(t) from public.contact_notes t where t.owner = bo and t.contact = ann),
     'tags', (select jsonb_agg(to_jsonb(t) order by t.tag) from public.contact_tags t where t.owner = bo and t.contact = ann),
     'met', (select jsonb_agg(to_jsonb(t) order by t.id) from public.met_at t where t.member_id = ann),
-    'group', (select jsonb_agg(to_jsonb(t) order by t.id) from public.group_members t where t.group_id in (grp_b, grp_e)),
+    'list', (select jsonb_agg(to_jsonb(t) order by t.id) from public.list_members t where t.list_id in (lst_b, lst_e)),
     'conv', (select to_jsonb(t) from public.conversations t where t.id = conv_b),
     'links', (select jsonb_agg(to_jsonb(t) order by t.kind, t.target) from public.conversation_links t where t.conversation_id = conv_b),
     'typed', (select to_jsonb(t) from public.offline_contacts t where t.id = oc_b),
@@ -125,7 +126,7 @@
   exception when others then problems := problems || ('kept names: ' || sqlerrm); end;
 
   -- 2. Bo's People list: Ann stays, by the name he knew her, marked no longer on the app, with his "how we met", his
-  --    group and where they met; nothing that came from her profile (handle, picture, role, city, business, email, phone)
+  --    list and where they met; nothing that came from her profile (handle, picture, role, city, business, email, phone)
   perform set_config('request.jwt.claims', cl_bo, true); set local role authenticated;
   begin
     j := public.my_contacts_table('all', null, '{}'::jsonb, 'name', 'asc', 500, 0);
@@ -134,14 +135,14 @@
        and r ->> 'how_met' = 'Zz29 at the night'
        and coalesce(r ->> 'handle', r ->> 'first_name', r ->> 'last_name', r ->> 'aka', r ->> 'roles', r ->> 'city', r ->> 'avatar_path',
                     r ->> 'business', r ->> 'business_handle', r ->> 'email', r ->> 'phone') is null
-       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', grp_b))
+       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', lst_b))
        and r -> 'met' @> jsonb_build_array(jsonb_build_object('id', ev))
     then ok := ok + 1; else problems := problems || ('Bo''s row for Ann after: ' || coalesce(r::text, 'missing')); end if;
-    -- searched by the name he knew her by, by his own note, and filtered by his group
+    -- searched by the name he knew her by, by his own note, and filtered by his list
     n := 0;
     if exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', 'annzq', '{}'::jsonb, 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text) then n := n + 1; end if;
     if exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', 'zz29 bo note', '{}'::jsonb, 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text) then n := n + 1; end if;
-    if exists (select 1 from jsonb_array_elements(public.my_contacts_table('not_on_app', null, jsonb_build_object('group', grp_b), 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text) then n := n + 1; end if;
+    if exists (select 1 from jsonb_array_elements(public.my_contacts_table('not_on_app', null, jsonb_build_object('list', lst_b), 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text) then n := n + 1; end if;
     if not exists (select 1 from jsonb_array_elements(public.my_contacts_table('all', 'zqroles', '{}'::jsonb, 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text) then n := n + 1; end if;
     if n = 4 then ok := ok + 1; else problems := problems || ('Bo''s search and filters for Ann: ' || n || ' of 4'); end if;
     -- 3. nothing of hers can be read: not her profile, not her emails or channels
@@ -157,12 +158,12 @@
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
   -- 4. Bo's own records of her are exactly as they were (his notes and his note's search entry word for word, his tag,
-  --    "met at", his group, the connection, the contact he typed in before she joined); so are Cy's save and the business's
+  --    "met at", his list, the connection, the contact he typed in before she joined); so are Cy's save and the business's
   after_b := jsonb_build_object(
     'note', (select to_jsonb(t) from public.contact_notes t where t.owner = bo and t.contact = ann),
     'tags', (select jsonb_agg(to_jsonb(t) order by t.tag) from public.contact_tags t where t.owner = bo and t.contact = ann),
     'met', (select jsonb_agg(to_jsonb(t) order by t.id) from public.met_at t where t.member_id = ann),
-    'group', (select jsonb_agg(to_jsonb(t) order by t.id) from public.group_members t where t.group_id in (grp_b, grp_e)),
+    'list', (select jsonb_agg(to_jsonb(t) order by t.id) from public.list_members t where t.list_id in (lst_b, lst_e)),
     'conv', (select to_jsonb(t) from public.conversations t where t.id = conv_b),
     'links', (select jsonb_agg(to_jsonb(t) order by t.kind, t.target) from public.conversation_links t where t.conversation_id = conv_b),
     'typed', (select to_jsonb(t) from public.offline_contacts t where t.id = oc_b),
@@ -198,7 +199,7 @@
   exception when others then problems := problems || ('Bo''s attended after: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 6. she can't be connected to, introduced, invited, saved or put in a group (as Bo)
+  -- 6. she can't be connected to, introduced, invited, saved or put in a list (as Bo)
   perform set_config('request.jwt.claims', cl_bo, true); set local role authenticated;
   n := 0; msg := '';
   begin perform public.connect_request(ann); exception when others then null; end;
@@ -208,8 +209,8 @@
   if refused and not exists (select 1 from public.introductions where ann in (person_a, person_b) and introducer = bo) then n := n + 1; else msg := msg || ' introduce'; end if;
   begin perform public.invite_people_to_event(ev_up, null, array[ann], null); exception when others then null; end;
   if not exists (select 1 from public.event_invites where event_id = ev_up and profile_id = ann) then n := n + 1; else msg := msg || ' invite'; end if;
-  begin perform public.group_add(grp_b2, array[ann]); exception when others then null; end;
-  if not exists (select 1 from public.group_members where group_id = grp_b2 and profile_id = ann) then n := n + 1; else msg := msg || ' group'; end if;
+  begin perform public.list_add(lst_b2, array[ann]); exception when others then null; end;
+  if not exists (select 1 from public.list_members where list_id = lst_b2 and profile_id = ann) then n := n + 1; else msg := msg || ' list'; end if;
   begin
     if coalesce(public.contact_save(ann, 'contacts', null), false) is false then n := n + 1; else msg := msg || ' save'; end if;
   exception when others then n := n + 1; end;
@@ -217,7 +218,7 @@
   if n = 5 then ok := ok + 1; else problems := problems || ('Ann could still be:' || msg); end if;
 
   -- 7. Eli's business: Ann stays on its list by the name it knew her, marked no longer on the app, its note still hers to
-  --    read; nothing of her profile, not invitable, not addable to a group
+  --    read; nothing of her profile, not invitable, not addable to a list
   perform set_config('request.jwt.claims', cl_eli, true); set local role authenticated;
   begin
     j := public.business_contacts_table(biz_e, null, '{}'::jsonb, 'name', 'asc', 500, 0);
@@ -228,7 +229,7 @@
        and not (r -> 'links') @> '[{"type": "guest"}]'::jsonb
        and (r ->> 'notes')::int = 1 and not (r ->> 'invitable')::boolean and not (r ->> 'can_add')::boolean
        and coalesce(r ->> 'handle', r ->> 'avatar_path', r ->> 'email', r ->> 'city', r ->> 'roles', r ->> 'business') is null
-       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', grp_e))
+       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', lst_e))
     then ok := ok + 1; else problems := problems || ('the business''s row for Ann after: ' || coalesce(r::text, 'missing')); end if;
     if exists (select 1 from jsonb_array_elements(public.business_contacts_table(biz_e, 'annzq', '{}'::jsonb, 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text)
        and (select x ->> 'body' from jsonb_array_elements(public.business_notes_list(biz_e, ann)) x limit 1) = 'Met Ann at the night'

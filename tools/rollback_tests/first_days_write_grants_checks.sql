@@ -9,6 +9,7 @@
 -- migration is there (the door function is gone), the connections lines expect no write and the main writes are
 -- refused (check 4); on a database from before it, they expect the narrowed grants and check 4 adds to skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
+-- 04: still uses the column profile_private.business_groups (grants and direct writes: this test checks the table's column grants).
 -- declare: gone boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
 
   perform set_config('request.jwt.claims', '{}', true);
@@ -72,9 +73,9 @@
       ('delete met_at', cl_ann, format('delete from public.met_at where owner = %L and event_id is not null', ann)),
       ('upsert profile_private (card shows)', cl_ann, format('insert into public.profile_private (id, card_shows) values (%L, %L) on conflict (id) do update set id = excluded.id, card_shows = excluded.card_shows', ann, '{"email":false,"work_email":false,"channels":true}')),
       ('upsert profile_private (profile form)', cl_ann, format('insert into public.profile_private (id, channels, card_shows, birth_day, birth_month) values (%L, %L, %L, 3, 4) on conflict (id) do update set id = excluded.id, channels = excluded.channels, card_shows = excluded.card_shows, birth_day = excluded.birth_day, birth_month = excluded.birth_month', ann, '{}', '{"email":false,"work_email":false,"channels":true}')),
-      ('update profile_private (business groups)', cl_ann, format('update public.profile_private set business_groups = false where id = %L', ann)),
+      ('update profile_private (business lists switch)', cl_ann, format('update public.profile_private set business_groups = false where id = %L', ann)),
       ('update profile_private (board digest)', cl_ann, format('update public.profile_private set board_digest = false where id = %L', ann)),
-      ('insert profile_private (business groups, first row)', cl_cat, format('insert into public.profile_private (id, business_groups) values (%L, false)', cat)),
+      ('insert profile_private (business lists switch, first row)', cl_cat, format('insert into public.profile_private (id, business_groups) values (%L, false)', cat)),
       ('update business_members (role)', cl_ann, format('update public.business_members set role = %L where business_id = %L and profile_id = %L', 'admin', bz, ben)),
       ('insert connections (main)', cl_ann, format('insert into public.connections (requester, addressee, source) values (%L, %L, %L)', ann, cat, 'app')),
       ('update connections (main)', cl_cat, format('update public.connections set status = %L, accepted_at = now() where requester = %L and addressee = %L', 'accepted', ann, cat)),

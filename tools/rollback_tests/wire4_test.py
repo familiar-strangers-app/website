@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 04: still uses a delete from the table group_members.
 # Rolled-back test for 20261206060357_wire_4_following.sql (needs W1–W3). Run from the repo root:
 #   python3 tools/rollback_tests/wire4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.

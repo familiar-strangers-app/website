@@ -2,7 +2,7 @@
 -- People, all made by pg_temp.test_member (the join form's sign-up and consent rows, approval, profile, card):
 --   Xan: deleted. Made with a business and a work email, given every personal field (marked "zqx" so a scan can find
 --        any of it left behind), and a row in every table that points at a member (check 0c fails when a table has
---        none), and in every table that points at a row of his own (one hop: his groups, typed-in contacts, work
+--        none), and in every table that points at a row of his own (one hop: his lists, typed-in contacts, work
 --        email, log, conversations, visits, feedback).
 --   Yan: untouched, with a business. His history with Xan is taken before and compared after.
 --   Zed: the third person in the introduction, the second guest at Xan's event, a connection made through Xan's work
@@ -16,7 +16,8 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; grp_x uuid; grp_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false; yrow jsonb; yrow2 jsonb;
+-- 04: still uses writes to the tables groups, group_members, group_optouts, wire_promo_groups and wire_download_groups (group_id); the columns event_invites, guest_invites and wire_audience_addresses .group_id and board_members, board_invites and business_contacts .via_group; the stored values 'group' (business_contacts.how) and 'group_invite' (board_members.joined_via); the table name public.group_members in the scope list (check 2b); the row key groups from my_contacts_table.
+-- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; lst_x uuid; lst_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false; yrow jsonb; yrow2 jsonb;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
   -- 0a. each foreign key to public.profiles, in any of our schemas, is named in private.former_member_rules
@@ -80,10 +81,10 @@
   insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_x, y, 'going', 'public'), (ev_x, z, 'going', 'public'),
     (ev_y, x, 'going', 'public'), (ev_y, y, 'going', 'public');
   insert into public.met_at (owner, member_id, event_id, source) values (y, x, ev_y, 'scan'), (x, y, ev_y, 'scan');
-  insert into public.groups (owner, name, created_by) values (x, 'Zqxgroup', x) returning id into grp_x;
-  insert into public.groups (owner, name, created_by) values (y, 'Yan friends', y) returning id into grp_y;
+  insert into public.groups (owner, name, created_by) values (x, 'Zqxlist', x) returning id into lst_x;
+  insert into public.groups (owner, name, created_by) values (y, 'Yan friends', y) returning id into lst_y;
   insert into public.event_invites (event_id, profile_id, invited_by) values (ev_y, x, y);
-  insert into public.event_invites (event_id, profile_id, invited_by, group_id) values (ev_x, y, x, grp_x);   -- through his group
+  insert into public.event_invites (event_id, profile_id, invited_by, group_id) values (ev_x, y, x, lst_x);   -- through his list
   insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm board', y, 'private') returning id into bd;
   insert into public.board_members (board_id, profile_id, joined_via, brought_by) values (bd, y, 'created', null), (bd, x, 'invite', y);
   insert into public.board_posts (board_id, author, kind, title, body) values (bd, x, 'discussion', 'A question', 'What do you all think?') returning id into post;
@@ -91,7 +92,7 @@
   insert into public.contact_notes (owner, contact, how_met, note) values (y, x, 'At the night', 'Yan wrote this'), (x, y, 'zqxhowmet', 'zqxnote');
   insert into public.saved_contacts (owner, member, source) values (y, x, 'contacts'), (x, y, 'contacts');
   insert into public.person_follows (follower, followed) values (y, x), (x, y);
-  insert into public.group_members (group_id, profile_id, added_by) values (grp_x, y, x), (grp_y, x, y);
+  insert into public.group_members (group_id, profile_id, added_by) values (lst_x, y, x), (lst_y, x, y);
   -- rows that are only Xan's
   insert into public.offline_contacts (owner, name, notes) values (x, 'Zqxoffline', 'zqxofflinenote') returning id into oc_x;
   insert into public.my_log_events (owner, name, happened_on, notes) values (x, 'Zqxlog', current_date, 'zqxlognote') returning id into lg_x;
@@ -165,8 +166,8 @@
     insert into public.board_requests (board_id, profile_id) values (bd, x);
     insert into public.board_requests (board_id, profile_id, decided_at, decided_by, approved) values (bd, w, now(), x, true);
     insert into public.board_members (board_id, profile_id, joined_via, brought_by, via_group, role, made_moderator_by, made_moderator_at)
-      values (bd, z, 'group_invite', x, grp_x, 'moderator', x, now());
-    insert into public.board_invites (board_id, profile_id, invited_by, via_group) values (bd, w, x, grp_x);
+      values (bd, z, 'group_invite', x, lst_x, 'moderator', x, now());
+    insert into public.board_invites (board_id, profile_id, invited_by, via_group) values (bd, w, x, lst_x);
     insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm Xan board', x, 'private') returning id into bdx;
     insert into public.board_tags (name, norm, created_by) values ('Zzfm tag', 'zzfm tag ' || substr(md5(random()::text), 1, 6), x) returning id into tag_b;
     insert into public.board_tag_links (board_id, tag_id, added_by) values (bd, tag_b, x);
@@ -210,12 +211,12 @@
   exception when others then problems := problems || ('setup wire_business_settings: ' || sqlerrm); end;
   begin insert into public.wire_settings (id, updated_by, weekly_by) values (true, x, x) on conflict (id) do update set updated_by = x, weekly_by = x;
   exception when others then problems := problems || ('setup wire_settings: ' || sqlerrm); end;
-  begin insert into public.wire_download_groups (promo_id, group_id) values (promo, grp_x);
+  begin insert into public.wire_download_groups (promo_id, group_id) values (promo, lst_x);
   exception when others then problems := problems || ('setup wire_download_groups: ' || sqlerrm); end;
-  begin insert into public.wire_promo_groups (promo_id, group_id) values (promo, grp_x);
+  begin insert into public.wire_promo_groups (promo_id, group_id) values (promo, lst_x);
   exception when others then problems := problems || ('setup wire_promo_groups: ' || sqlerrm); end;
   begin insert into public.wire_audience_addresses (business_id, code, group_id, created_by, off_by, off_at)
-      values (biz_y, 'zzfm-' || substr(md5(random()::text), 1, 8), grp_x, x, x, now());
+      values (biz_y, 'zzfm-' || substr(md5(random()::text), 1, 8), lst_x, x, x, now());
   exception when others then problems := problems || ('setup wire_audience_addresses: ' || sqlerrm); end;
   begin
     -- Xan's own sender address, a promo that came in from it, and a claim on it that Yan's business decided
@@ -236,7 +237,7 @@
   begin
     insert into public.business_imports (business_id, imported_by, source) values (biz_y, x, 'one');
     insert into public.business_contacts (business_id, member_id, how, added_by) values (biz_y, x, 'group', y);
-    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_y, z, 'group', x, grp_x);
+    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_y, z, 'group', x, lst_x);
     insert into public.business_contacts (business_id, offline_id, name, how, added_by, removed_at, removed_by)
       values (biz_y, oc_g, 'Gina Guest', 'guest', x, now(), x);
     insert into public.business_notes (business_id, member_id, author, body) values (biz_y, x, x, 'Met at the night');
@@ -248,8 +249,8 @@
     insert into public.team_places_ended (business_id, profile_id, how, ended_by) values (biz_y, x, 'left', y);
   exception when others then problems := problems || ('setup team: ' || sqlerrm); end;
   begin
-    insert into public.guest_invites (event_id, offline_id, invited_by, group_id, message) values (ev_x, oc_g, x, grp_x, 'Come along');
-    insert into public.group_members (group_id, offline_id, added_by) values (grp_x, oc_x, x);
+    insert into public.guest_invites (event_id, offline_id, invited_by, group_id, message) values (ev_x, oc_g, x, lst_x, 'Come along');
+    insert into public.group_members (group_id, offline_id, added_by) values (lst_x, oc_x, x);
     insert into public.groups (business_id, name, created_by) values (biz_y, 'Zzfm Yan list', x);
     insert into public.connections (requester, addressee, status, source, accepted_at, face_id, face_owner)
       values (z, x, 'accepted', 'scan', now(), we_x, x);   -- Zed connected through Xan's work card
@@ -334,7 +335,7 @@
   --     member owns, hashed. "Xan's own": a column a delete or special rule names is Xan, or the row goes with (a
   --     cascade from) one of his deleted rows. Meant changes to other rows are left out here and checked on their own:
   --     his profile and cards; business events and series handed on (ticket 30); team invites to or from him that
-  --     close, and their notes; the members of his own groups; his own sign-up (ticket 28); mentions of him in others'
+  --     close, and their notes; the members of his own lists; his own sign-up (ticket 28); mentions of him in others'
   --     posts, replies and the business inbox. On mail that is his (fm_rows, listed before he goes, by the same rule make_former_member uses:
   --     forwarded by him, from any address of his, or from his own sender whoever forwarded it), only the sender
   --     address and name and forward (the note) may change; checked in 3g. The rule kept is make_former_member's. Anyone else's mail,
@@ -407,14 +408,14 @@
     'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
     'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
     'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = grp_x)),
+    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = lst_x)),
     'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
     'post', (select count(*) from public.board_posts where id = post and author = x),
     'reply', (select count(*) from public.board_replies where post_id = post and author = y),
     'yan_note', (select count(*) from public.contact_notes where owner = y and contact = x and note = 'Yan wrote this'),
     'yan_saved', (select count(*) from public.saved_contacts where owner = y and member = x),
     'yan_follows', (select count(*) from public.person_follows where follower = y and followed = x),
-    'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y),
+    'yan_list', (select count(*) from public.list_members where list_id = lst_y and profile_id = x and added_by = y),
     'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
   if (select bool_and(v::text <> '0') from jsonb_each(before_y) j(k, v)) then ok := ok + 1;
   else problems := problems || ('setup: some history rows were not made ' || before_y::text); end if;
@@ -450,20 +451,20 @@
       'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
       'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
       'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = grp_x)),
+      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = lst_x)),
       'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
       'post', (select count(*) from public.board_posts where id = post and author = x),
       'reply', (select count(*) from public.board_replies where post_id = post and author = y),
       'yan_note', (select count(*) from public.contact_notes where owner = y and contact = x and note = 'Yan wrote this'),
       'yan_saved', (select count(*) from public.saved_contacts where owner = y and member = x),
       'yan_follows', (select count(*) from public.person_follows where follower = y and followed = x),
-      'yan_group', (select count(*) from public.group_members where group_id = grp_y and profile_id = x and added_by = y),
+      'yan_list', (select count(*) from public.list_members where list_id = lst_y and profile_id = x and added_by = y),
       'face', (select count(*) from public.connections where requester = z and addressee = x and face_id = we_x));
     if after_y = before_y then ok := ok + 1;
     else problems := problems || ('Yan''s history changed: before ' || before_y::text || ' after ' || after_y::text); end if;
 
     -- 2c. Yan's contact of Xan, after (ticket 29): still in his People list, by the name he knew him by, marked no
-    --     longer on the app, with Yan's own "how we met", group and "met at"; nothing from Xan's profile
+    --     longer on the app, with Yan's own "how we met", list and "met at"; nothing from Xan's profile
     if to_regclass('public.former_contacts') is null then skipped := skipped || 'Yan''s contact after (no ticket 29 here)'::text;
     else
       perform set_config('request.jwt.claims', cl_y, true); set local role authenticated;
@@ -489,18 +490,18 @@
     end loop;
     if exists (select 1 from public.business_members where profile_id = x) then miss := coalesce(miss || ', ', '') || 'business_members'; end if;
     if exists (select 1 from public.offline_contacts where id = oc_x) then miss := coalesce(miss || ', ', '') || 'offline_contacts'; end if;
-    if exists (select 1 from public.group_members where group_id = grp_x) then miss := coalesce(miss || ', ', '') || 'the members of his group'; end if;
+    if exists (select 1 from public.list_members where list_id = lst_x) then miss := coalesce(miss || ', ', '') || 'the members of his list'; end if;
     if miss is null then ok := ok + 1; else problems := problems || ('rows of Xan''s own left: ' || miss); end if;
 
     -- 3b. what other people's records point at is kept, emptied: his work email (Zed's connection through that face),
-    --     his group (invites, board places and business contacts made through it), the guest on his event's list
+    --     his list (invites, board places and business contacts made through it), the guest on his event's list
     --     (name and email only), his sender address (promos and claims)
     if exists (select 1 from public.work_emails where id = we_x and email !~* 'zzfm|zqx' and title is null)
-       and exists (select 1 from public.groups where id = grp_x and name !~* 'zqx')
+       and exists (select 1 from public.lists where id = lst_x and name !~* 'zqx')
        and exists (select 1 from public.offline_contacts where id = oc_g and name = 'Gina Guest' and email = 'gina.zzfm@example.test'
                    and company is null and roles is null and notes is null and links = '[]'::jsonb)
        and exists (select 1 from public.wire_senders where id = snd_x and address !~* 'zqx' and display_name is null)
-    then ok := ok + 1; else problems := problems || 'a row others point at went, or still holds his details (work email, group, guest, sender)'::text; end if;
+    then ok := ok + 1; else problems := problems || 'a row others point at went, or still holds his details (work email, list, guest, sender)'::text; end if;
 
     -- 3c. his team places ended the recorded way, and the open invite to him closed
     if exists (select 1 from public.team_places_ended where business_id = biz_x and profile_id = x and how = 'left')

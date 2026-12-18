@@ -7,14 +7,15 @@
 -- with no real link and people who stopped (or are on holiday from) the business, saying why, with the old functions
 -- still returning a number; promo reach; import (dry run saves nothing, verdicts, a member refused looks exactly like a
 -- stopped stranger, admins only); Business contacts' "stopped" and the import on the added link; Settings' list of
--- businesses (no group names) and Remove me; the holiday-over note (once, even run twice; none while stopped);
+-- businesses (no list names) and Remove me; the holiday-over note (once, even run twice; none while stopped);
 -- my_notifications' optional argument; my_boards' business; the admin flags (counts only, never a message); the new
 -- tables closed; account deletion still works. Review round: wire_route unchanged for a stopped member; the badge count
 -- and mark-seen with and without p_all; a card scan at the limit connects and isn't counted; the office account and a
 -- banned member never in the directory; import's single "skipped" (a switch-off member, a member who left, a member
 -- with no link and a stranger who stopped all look the same); a team member and a non-staff board moderator inviting;
 -- a holiday ended early (no note); the import daily cap; "invitable" on Business contacts.
--- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; gb uuid; ga uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; m_real uuid; m_realb uuid; scan text := '';
+-- 04: still uses writes to the tables groups, group_members, group_optouts and wire_promo_groups (group_id); the column profile_private.business_groups; the stored value via = 'group' from private.wire_route.
+-- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; lb uuid; la uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; m_real uuid; m_realb uuid; scan text := '';
   a := gen_random_uuid(); t := gen_random_uuid(); c := gen_random_uuid(); s := gen_random_uuid(); f := gen_random_uuid();
   g := gen_random_uuid(); g2 := gen_random_uuid(); x := gen_random_uuid(); hh := gen_random_uuid(); h2 := gen_random_uuid();
   h3 := gen_random_uuid(); n := gen_random_uuid(); q := gen_random_uuid(); d := gen_random_uuid(); r := gen_random_uuid();
@@ -74,17 +75,17 @@
   insert into public.offline_contacts (owner, name, email) values (a, 'Opal Zzdsqa', 'opal.zzds@example.test') returning id into o2;
   insert into public.guest_email_stops (email, sender_kind, sender_id) values ('opal.zzds@example.test', 'business', bz);
   insert into public.email_blocks (email, reason) values ('blk.zzds@example.test', 'bounced') on conflict (email) do nothing;
-  insert into public.groups (owner, business_id, name, created_by) values (null, bz, 'ZZGROUPNAME label list', a) returning id into gb;
-  insert into public.groups (owner, name, created_by) values (a, 'Zzds Ada personal', a) returning id into ga;
-  insert into public.group_members (group_id, profile_id, added_by) values (gb, f, a), (gb, x, a), (gb, hh, a), (ga, s, a), (ga, n, a);
+  insert into public.groups (owner, business_id, name, created_by) values (null, bz, 'ZZLISTNAME label list', a) returning id into lb;
+  insert into public.groups (owner, name, created_by) values (a, 'Zzds Ada personal', a) returning id into la;
+  insert into public.group_members (group_id, profile_id, added_by) values (lb, f, a), (lb, x, a), (lb, hh, a), (la, s, a), (la, n, a);
   insert into public.boards (slug, name, created_by, business_id) values ('zzds-' || substr(md5(random()::text), 1, 8), 'Zzds board', a, bz) returning id into bd;
   insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, a, 'moderator', 'created'),
     (bd, t, 'moderator', 'admin'), (bd, mo, 'moderator', 'admin');   -- Tom is on the team; Mo moderates but isn't staff
-  -- a promo sent to the business group (Xan, who stopped the business, is in it)
+  -- a promo sent to the business list (Xan, who stopped the business, is in it)
   begin
     insert into public.wire_promos (business_id, state, title, audience, published_at)
     values (bz, 'published', 'Zzds promo', 'limited', now() - interval '1 day') returning id into promo;
-    insert into public.wire_promo_groups (promo_id, group_id) values (promo, gb);
+    insert into public.wire_promo_groups (promo_id, group_id) values (promo, lb);
   exception when others then problems := problems || ('premise: couldn''t make a test promo: ' || sqlerrm); end;
   -- request history: Rex sent 20 in the last hour and 20 three days ago; Ida's 8 from 10 days ago were never answered;
   -- Cora's 8 from 10 days ago were all accepted
@@ -131,7 +132,7 @@
   if (select bool_and(has_function_privilege('authenticated', fn::regprocedure, 'execute') and not has_function_privilege('anon', fn::regprocedure, 'execute'))
       from unnest(array['public.connect_request(uuid, text, text)', 'public.my_requests()', 'public.directory_table(text, jsonb, text, text, int, int)',
                         'public.invite_people_to_event(uuid, uuid, uuid[], text)', 'public.board_invite_people(uuid, uuid[], uuid, boolean)',
-                        'public.business_group_reach(uuid)', 'public.business_contacts_import(uuid, jsonb, text, boolean)',
+                        'public.business_list_reach(uuid)', 'public.business_contacts_import(uuid, jsonb, text, boolean)',
                         'public.business_contact_add(uuid, text, text)', 'public.business_imports_list(uuid)', 'public.my_business_links()',
                         'public.my_notifications(integer, boolean)', 'public.admin_request_flags()', 'public.invite_to_event(uuid, uuid, uuid[], text)',
                         'public.board_invite(uuid, uuid[], uuid, boolean)', 'public.contact_save(uuid, text, uuid)', 'public.my_boards()',
@@ -347,8 +348,8 @@
   if (j ->> 'invited')::int = 1 then ok := ok + 1; else problems := problems || ('the business''s own team member not invitable ' || j::text); end if;
   if public.invite_to_event(ev_next, null, array[s, n]) = 0 then ok := ok + 1;
   else problems := problems || 'invite_to_event still invites someone only saved'::text; end if;
-  if public.invite_to_event(ev_next, gb) = 0 then ok := ok + 1;   -- Fay already invited, Xan stopped, Hal on holiday
-  else problems := problems || 'a business group invite reached someone stopped or on holiday'::text; end if;
+  if public.invite_to_event(ev_next, lb) = 0 then ok := ok + 1;   -- Fay already invited, Xan stopped, Hal on holiday
+  else problems := problems || 'a business list invite reached someone stopped or on holiday'::text; end if;
   j := public.invite_people_to_event(ev_next, null, array[o1, o2]);
   -- since may_send_check (ticket 34, Tim 12 Dec): the host is told nothing about any address, so the one who stopped the
   -- business is invited like the other; the email job's check holds their email back (may_send_check_checks.sql)
@@ -370,8 +371,8 @@
   if (j ->> 'invited')::int = 1 and (j -> 'skipped' ->> 'not_linked')::int = 1 and (j -> 'skipped' ->> 'stopped')::int = 1
      and (j -> 'skipped' ->> 'unavailable')::int = 1
   then ok := ok + 1; else problems := problems || ('board_invite_people ' || j::text); end if;
-  if public.board_invite(bd, null, ga) = 0 then ok := ok + 1;   -- Ada's personal group: Sid only saved, Nia no link
-  else problems := problems || 'board_invite with a personal group still invites people with no link'::text; end if;
+  if public.board_invite(bd, null, la) = 0 then ok := ok + 1;   -- Ada's personal list: Sid only saved, Nia no link
+  else problems := problems || 'board_invite with a personal list still invites people with no link'::text; end if;
   j := public.my_boards();
   select v into rw from jsonb_array_elements(j -> 'mine') v where v ->> 'id' = bd::text;
   if rw ->> 'business_id' = bz::text and rw -> 'business' ->> 'name' = 'Zzds Records' then ok := ok + 1;
@@ -387,14 +388,14 @@
   begin perform public.board_invite_people(bd, array[a]); problems := problems || 'a non-moderator invited people to a board'::text;
   exception when raise_exception then ok := ok + 1; end;
 
-  -- 9. promo reach for a business group
+  -- 9. promo reach for a business list
   perform set_config('request.jwt.claims', cl_t, true);
-  j := public.business_group_reach(gb);
+  j := public.business_list_reach(lb);
   if (j ->> 'members')::int = 3 and (j ->> 'reachable')::int = 1 and (j -> 'skipped' ->> 'stopped')::int = 1 and (j -> 'skipped' ->> 'unavailable')::int = 1
      and j::text !~* 'holiday|snooze'
-  then ok := ok + 1; else problems := problems || ('business_group_reach ' || j::text); end if;
+  then ok := ok + 1; else problems := problems || ('business_list_reach ' || j::text); end if;
   perform set_config('request.jwt.claims', cl_c, true);
-  begin perform public.business_group_reach(gb); problems := problems || 'an outsider read a group''s reach'::text;
+  begin perform public.business_list_reach(lb); problems := problems || 'an outsider read a list''s reach'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
 
   -- 10. import, as Ada. Dry run first.
@@ -495,9 +496,9 @@
   if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = x::text then ok := ok + 1;
   else problems := problems || 'the stopped filter'::text; end if;
 
-  -- 12. Settings: which businesses have you, and how (Cora was imported; she's also put in the business group)
+  -- 12. Settings: which businesses have you, and how (Cora was imported; she's also put in the business list)
   reset role;
-  insert into public.group_members (group_id, profile_id, added_by) values (gb, c, a);
+  insert into public.group_members (group_id, profile_id, added_by) values (lb, c, a);
   perform set_config('request.jwt.claims', cl_c, true);
   set local role authenticated;
   j := public.my_business_links();
@@ -507,9 +508,9 @@
      and rw -> 'links' -> 0 ->> 'by_name' = 'Ada Zzdsqa' and (rw ->> 'can_remove')::boolean and not (rw ->> 'left')::boolean
      and not (rw ->> 'stopped')::boolean and rw -> 'holiday_until' = 'null'::jsonb
   then ok := ok + 1; else problems := problems || ('my_business_links imported ' || coalesce(rw::text, 'missing')); end if;
-  if j::text !~ 'ZZGROUPNAME' and position(gb::text in j::text) = 0 then ok := ok + 1;
-  else problems := problems || 'my_business_links shows a group'::text; end if;
-  perform public.leave_business_groups(bz);   -- Remove me
+  if j::text !~ 'ZZLISTNAME' and position(lb::text in j::text) = 0 then ok := ok + 1;
+  else problems := problems || 'my_business_links shows a list'::text; end if;
+  perform public.leave_business_lists(bz);   -- Remove me
   select v into rw from jsonb_array_elements(public.my_business_links()) v where v ->> 'business_id' = bz::text;
   if (rw ->> 'left')::boolean and not (rw ->> 'can_remove')::boolean and rw -> 'links' = '[]'::jsonb then ok := ok + 1;
   else problems := problems || ('after Remove me ' || coalesce(rw::text, 'missing')); end if;
@@ -555,9 +556,9 @@
   perform public.notifications_seen(true);
   if public.my_notification_count(true) = 0 then ok := ok + 1; else problems := problems || 'mark-seen with p_all left the holiday note'::text; end if;
   reset role;
-  -- promos: wire_route (who may open a promo) is unchanged, so Xan, who stopped the business, still opens one sent to his group
+  -- promos: wire_route (who may open a promo) is unchanged, so Xan, who stopped the business, still opens one sent to his list
   if promo is null or (select via from private.wire_route(promo, x)) = 'group' then ok := ok + 1;
-  else problems := problems || 'a member who stopped the business is locked out of a promo sent to their group'::text; end if;
+  else problems := problems || 'a member who stopped the business is locked out of a promo sent to their list'::text; end if;
   set local role authenticated;
 
   -- 14. admin flags: Rex hit the limit on two days; Ida's last requests were ignored; Cora's were accepted

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# 04: still uses writes to the tables groups, group_members and wire_promo_groups, and the stored value via = 'group' from private.wire_route.
 # Run from the repo root: python3 tools/rollback_tests/<name>.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". On a staging branch this can run without the rollback.
@@ -6,7 +7,7 @@ from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_3_reading')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
-declare ok int := 0; bad text[] := '{}'; tim uuid; biz uuid; grp uuid; x uuid := gen_random_uuid(); r jsonb; n int; c text; c2 text;
+declare ok int := 0; bad text[] := '{}'; tim uuid; biz uuid; lst uuid; x uuid := gen_random_uuid(); r jsonb; n int; c text; c2 text;
   st timestamptz; po uuid; pl uuid; pu uuid; pd uuid; pdup uuid; pnew uuid; v record;
   blocks jsonb := '[{"type":"text","runs":[{"text":"Get it "},{"text":"here","href":"https://www.dropbox.com/s/a/x.wav"},{"text":" and "},{"text":"there","href":"https://example.com/x"}]},
                     {"type":"track","label":"Listen","provider":"disco","stream":"https://n.disco.ac/p/1/x","download":"https://www.dropbox.com/s/a/x.wav"},
@@ -17,7 +18,7 @@ begin
   execute $mig$ MIGRATION $mig$;
   select a.user_id into tim from private.admins a join public.business_members m on m.profile_id = a.user_id and m.role = 'admin' limit 1;
   select business_id into biz from public.business_members where profile_id = tim and role = 'admin' limit 1;
-  insert into public.groups (business_id, name, created_by) values (biz, 'Test group', tim) returning id into grp;
+  insert into public.groups (business_id, name, created_by) values (biz, 'Test list', tim) returning id into lst;
   update public.profiles set timezone = null where id = tim;
   st := private.wire_issue_start(tim);
   -- the issue came out on a Monday at 6 am Auckland time, within the last week
@@ -37,7 +38,7 @@ begin
   insert into public.wire_promos (business_id, state, title, blocks, links, audience, published_at) values (biz, 'published', 'Open one', blocks, links, 'open', st - interval '1 hour') returning id into po;
   update public.wire_promos set dup_group_id = id where id = po;
   insert into public.wire_promos (business_id, state, title, blocks, links, audience, published_at) values (biz, 'published', 'Limited one', blocks, links, 'limited', st - interval '2 hours') returning id into pl;
-  insert into public.wire_promo_groups values (pl, grp);
+  insert into public.wire_promo_groups values (pl, lst);
   insert into public.wire_promos (state, title, blocks, links, published_at) values ('unclaimed', 'Unclaimed one', '[]', '[]', st - interval '3 hours') returning id into pu;
   insert into public.wire_promos (business_id, state, title) values (biz, 'draft', 'Draft one') returning id into pd;
   insert into public.wire_promos (state, title, published_at, dup_group_id) values ('unclaimed', 'Same as open', st - interval '30 minutes', po) returning id into pdup;
@@ -64,13 +65,13 @@ begin
   r := private.wire_view(po, x);
   if (r->>'downloads')::boolean and r::text like '%dropbox%' and jsonb_array_length(r->'blocks') = 4 then ok := ok + 1; else bad := bad || 'network downloads'::text; end if;
   delete from public.wire_business_settings where business_id = biz;
-  -- Tim: follows the business, is in the group
+  -- Tim: follows the business, is in the list
   insert into public.business_follows (business_id, profile_id) values (biz, tim) on conflict do nothing;
-  insert into public.group_members (group_id, profile_id) values (grp, tim) on conflict do nothing;
+  insert into public.group_members (group_id, profile_id) values (lst, tim) on conflict do nothing;
   select * into v from private.wire_route(po, tim);
   if v.via = 'business_follow' then ok := ok + 1; else bad := bad || 'follow route'::text; end if;
   select * into v from private.wire_route(pl, tim);
-  if v.via = 'group' and v.via_ref = grp then ok := ok + 1; else bad := bad || 'group route'::text; end if;
+  if v.via = 'group' and v.via_ref = lst then ok := ok + 1; else bad := bad || 'list route'::text; end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
