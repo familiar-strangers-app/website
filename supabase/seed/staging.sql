@@ -1,7 +1,8 @@
 -- Seed data for the staging branch (6 Dec 2026). A branch starts with the schema and no rows, and the
--- smoke test needs a member with a card, a work face, a business, a group, a connection and an event.
+-- smoke test needs a member with a card, a work face, a business, a list, a connection and an event.
 -- Run it on staging with execute_sql (as the database owner). Safe to run again: fixed ids, on conflict do nothing.
 -- Never on production: it stops if production's address is set or if any account isn't on example.test.
+-- 04: still uses writes to the tables groups and group_members (column group_id): the views lists and list_members take no writes.
 --
 -- Making a new staging branch from the files (since 12 Dec): run supabase/migrations/ in order (baseline_signups,
 -- baseline, then the rest), do the steps in supabase/BY_HAND.md that a test project needs, then this seed. No
@@ -26,7 +27,7 @@ declare
   member uuid := '5eed0000-0000-4000-8000-000000000002';  -- Ana Test: an ordinary member
   biz uuid := '5eed0000-0000-4000-8000-000000000101';
   face uuid := '5eed0000-0000-4000-8000-000000000111';
-  grp uuid := '5eed0000-0000-4000-8000-000000000201';
+  lst uuid := '5eed0000-0000-4000-8000-000000000201';
   ev uuid := '5eed0000-0000-4000-8000-000000000301';
 begin
   -- Real accounts never use example.test, so any other address means this isn't staging.
@@ -63,9 +64,9 @@ begin
   select member, admin, 'accepted', 'scan', now()
   where not exists (select 1 from public.connections where requester in (admin, member) and addressee in (admin, member));
 
-  -- A business group with Ana in it.
-  insert into public.groups (id, business_id, name, created_by) values (grp, biz, 'Seed listeners', admin) on conflict (id) do nothing;
-  insert into public.group_members (group_id, profile_id, added_by) values (grp, member, admin) on conflict do nothing;
+  -- A business list with Ana in it.
+  insert into public.groups (id, business_id, name, created_by) values (lst, biz, 'Seed listeners', admin) on conflict (id) do nothing;
+  insert into public.group_members (group_id, profile_id, added_by) values (lst, member, admin) on conflict do nothing;
 
   -- A public event a month out, with a street address (the public page must hide it).
   insert into public.events (id, host_id, business_id, title, description, starts_at, ends_at, timezone, city, venue, address, visibility)
