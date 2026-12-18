@@ -1617,7 +1617,7 @@
   "wirelook.shape_square": "square buttons",
   "wirelook.shape_rounded": "rounded buttons",
   "wirelook.shape_pill": "round buttons",
-  "wire.gone_limited": "Its sender shared it with a few lists, not the whole network.",
+  "wire.gone_limited": "Its sender shared it with a few people, not the whole network.",
   "wire.see_biz": "See {name}",
   "wire.back_to_wire": "Back to News wire",
   "wire.not_for_sharing": "Not for sharing",

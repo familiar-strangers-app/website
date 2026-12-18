@@ -1617,7 +1617,7 @@
  "wirelook.shape_square": "botones cuadrados",
  "wirelook.shape_rounded": "botones redondeados",
  "wirelook.shape_pill": "botones redondos",
- "wire.gone_limited": "Quien la envió la compartió con algunas listas, no con toda la red.",
+ "wire.gone_limited": "Quien la envió la compartió con algunas personas, no con toda la red.",
  "wire.see_biz": "Ver {name}",
  "wire.back_to_wire": "Volver a News wire",
  "wire.not_for_sharing": "No se comparte",

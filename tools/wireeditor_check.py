@@ -318,7 +318,7 @@ with sync_playwright() as p:
     # members: "This promo isn't available"
     ctx, pg, pe, dl = open_page(b, mk(wire_promo=None, wire_promo_unavailable={'limited': True, 'business': {'name': 'Northside Records', 'handle': 'northside'}}), f'#/wire/p/{P1}/link')
     txt = pg.locator('main').inner_text()
-    check("limited, from outside: isn't available, names the sender", "This promo isn't available" in txt and 'a few lists' in txt
+    check("limited, from outside: isn't available, names the sender", "This promo isn't available" in txt and 'a few people' in txt
           and pg.locator('main a[href="#/b/northside"]', has_text='See Northside Records').count() == 1 and pg.locator('main a[href="#/wire"]', has_text='Back to News wire').count() == 1, txt)
     pg.screenshot(path=f'/tmp/k/w5bgone_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()

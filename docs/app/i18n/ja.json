@@ -1617,7 +1617,7 @@
  "wirelook.shape_square": "角ボタン",
  "wirelook.shape_rounded": "角丸ボタン",
  "wirelook.shape_pill": "丸ボタン",
- "wire.gone_limited": "送り主が、ネットワーク全体ではなく一部のリストだけに共有したプロモです。",
+ "wire.gone_limited": "送り主が、ネットワーク全体ではなく一部の人だけに共有したプロモです。",
  "wire.see_biz": "{name}を見る",
  "wire.back_to_wire": "ニュースワイヤーに戻る",
  "wire.not_for_sharing": "共有できません",
