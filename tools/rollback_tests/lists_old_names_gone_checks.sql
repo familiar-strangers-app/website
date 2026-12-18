@@ -1,4 +1,4 @@
--- Checks for 20261219120000_lists_old_names_gone.sql (lists-rename ticket 04, the contract): lists work end to end under
+-- Checks for 20261218210000_lists_old_names_gone.sql (lists-rename ticket 04, the contract): lists work end to end under
 -- the list names alone, as real members (made with pg_temp.test_member) call them, with the argument names the app
 -- sends; every record still says who was brought in through which list, by whom and when; no old name or stored old
 -- value is left anywhere in the database; the grants are what they were; account deletion still clears a member's
