@@ -32,7 +32,9 @@ let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 // Every profile column members may read (the QR token is kept secret)
 const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,find_level,find_by_handle,find_by_email,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
 
-const route = () => (location.hash.replace(/^#\/?/, '') || 'card').split('/');
+// With no screen in the address the app opens your profile; the card is one tap from there, so a share is
+// recorded only when someone chooses to show it (Tim, 18 Dec).
+const route = () => (location.hash.replace(/^#\/?/, '') || 'profile').split('/');
 
 function flash(msg, kind) {
   const el = h('p', { class: 'flash ' + (kind || ''), role: 'status', text: msg });

@@ -26,8 +26,8 @@ def check(name, ok, info=''):
 # Signed in as an admin with the code entered (ui_check's mock). Address -> [where the browser ends up, first screen].
 # A screen is [name, its arguments]; None means nothing drawn by a ...View function (a redirect away from the app).
 SIGNED_IN = {
-    '': ['', ['cardView']],
-    '#/': ['#/', ['cardView']],
+    '': ['', ['profileReadView']],   # the app opens on your profile, not the open card (Tim, 18 Dec)
+    '#/': ['#/', ['profileReadView']],
     '#/card': ['#/card', ['cardView']],
     '#/profile': ['#/profile', ['profileReadView']],
     '#/profile/edit': ['#/profile/edit', ['profileView', False]],
