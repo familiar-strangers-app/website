@@ -50,3 +50,6 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 - `lib.js` holds `h()`, `fullName` and `cardUrl`.
 - `card.js` is the public card page.
 - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).
+
+## Running the tools (`tools/`)
+They run on Linux and on Tim's Mac: `tools/chrome.py` picks the browser, and keep the shell scripts to what macOS's tools support (no `xargs -d`, no `sed -i` without a suffix). On the Mac, Node 22 and `gh` are in `~/.local/bin`; the screen tests use port 8791, so don't start a second server on it while `check.sh` runs.

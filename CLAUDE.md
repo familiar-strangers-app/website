@@ -22,10 +22,10 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - No migration is applied without its file in the same pull request (Tim, 11 Dec).
    - Migrations only add. New columns are nullable. Drops and renames (of a table, column, function or argument) go a batch after the app stops using them (Tim, 11 Dec).
    - There are no automatic SELECT, INSERT, UPDATE or DELETE grants. Every new column needs its GRANT, including SELECT. A missing SELECT grant once broke sign-in.
-   - Until 5 Dec 2026 new tables did get TRUNCATE, REFERENCES, TRIGGER and MAINTAIN for anon and authenticated by default; `20261204214417_groups_2a_grants_message_source.sql` took them away and changed the default. Never grant those to anon or authenticated.
+   - Until 5 Dec 2026 new tables did get TRUNCATE, REFERENCES, TRIGGER and MAINTAIN for anon and authenticated by default; `20261204214417_groups_2a_grants_message_source.sql` took them away and changed the default. Never grant those to anon or authenticated (`table_grants_check.py`).
    - Members can't update `id`. Strip it from update payloads.
-   - Write policies with `(select auth.uid())`, not a bare `auth.uid()`.
-   - Index every foreign key.
+   - Write policies with `(select auth.uid())`, not a bare `auth.uid()` (`policy_uid_check.py`).
+   - Index every foreign key (`fk_index_check.py`).
    - Security-definer functions live in `public`, helpers in `private`.
    - **Production keeps the md5-checked loads through `sql_send.py pieces` and Tim's yes.**
    - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first, and each deploy is Tim's yes.
@@ -63,9 +63,9 @@ The background doc, changelog, wireframes and public support center live in Tim'
 ## Where things are
 - `docs/app/`: the app, as plain ES modules.
   - `app.js` is the main file.
-  - The other modules are listed in `supabase/built.md`.
+  - The other modules, and notes on running the tools on the Mac, are in `supabase/built.md`.
 - `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
-- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests. They run on Linux and on Tim's Mac: `tools/chrome.py` picks the browser, and keep the shell scripts to what macOS's tools support (no `xargs -d`, no `sed -i` without a suffix). On the Mac, Node 22 and `gh` are in `~/.local/bin`; the screen tests use port 8791, so don't start a second server on it while `check.sh` runs.
+- `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests.
 
 ## Roadmap
 What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for chats without the vault is the Claude project doc `claude/roadmap.md`). That list wins if it disagrees with `supabase/built.md`, which keeps the technical detail of what's built. Pull before starting and before pushing, since more than one chat works on these files.
