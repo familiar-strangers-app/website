@@ -135,7 +135,7 @@ $q$;
         ('private.wire_route(uuid,uuid)', false), ('private.make_former_member(uuid)', false)) v(f, auth) loop
       if (select array_agg(x collate "C" order by x collate "C") from (select a.grantee::regrole::text || ':' || a.privilege_type as x
             from pg_proc p, aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a where p.oid = to_regprocedure(q.f)) s)
-         is distinct from case when q.auth then array['authenticated:EXECUTE', 'postgres:EXECUTE'] else array['postgres:EXECUTE'] end
+         is distinct from (case when q.auth then array['authenticated:EXECUTE', 'postgres:EXECUTE'] else array['postgres:EXECUTE'] end)
       then problems := problems || ('D grants on ' || q.f); else ok := ok + 1; end if;
     end loop;
     -- the tables: owner and service_role only, table-wide; authenticated reads the three list tables column by column
