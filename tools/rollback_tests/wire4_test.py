@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# 04: still uses a delete from the table group_members.
 # Rolled-back test for 20261206060357_wire_4_following.sql (needs W1–W3). Run from the repo root:
 #   python3 tools/rollback_tests/wire4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
@@ -31,7 +30,7 @@ begin
   -- the member starts with no follows, mutes, filters or kept issues
   delete from public.business_follows where profile_id = v; delete from public.person_follows where follower = v;
   delete from public.hear_from where profile_id = v; delete from public.wire_prefs where profile_id = v; delete from public.wire_issue_items where profile_id = v;
-  delete from public.group_members where profile_id = v;
+  delete from public.list_members where profile_id = v;
   st := private.wire_issue_start(v);
   insert into public.wire_promos (business_id, sender_id, state, title, audience, published_at) values (biz, snd, 'published', 'From biz', 'open', st - interval '1 hour') returning id into pa;
   insert into public.wire_promos (business_id, sender_id, state, title, audience, published_at) values (biz2, snd, 'published', 'From biz2', 'open', st - interval '2 hours') returning id into pb;

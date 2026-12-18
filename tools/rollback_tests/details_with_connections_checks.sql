@@ -9,7 +9,6 @@
 -- board, follows Val's business and mentions it, Nob asks to join her other board, Ann introduces Val to Nob. Then
 -- nothing Val reads may hold Hid's or Nob's details or handle, while Ann's and Con's show as before; search never
 -- turns up Hid or Nob. Every check catches its own error, so run without the migration it lists what fails.
--- 04: still uses group_candidates (no list name; 04 drops it), in calls and in its check labels.
 -- declare: val uuid; hid uuid; nob uuid; ann uuid; con uuid; vbiz uuid; bd uuid; bd2 uuid; post uuid; rep uuid; lg uuid; cv uuid; vpost uuid; hh text; hn text; ha text; cl_val text; j jsonb; n int; txt text; leak text;
   val := pg_temp.test_member('zz53.val', 'Valfy', 'Zz53', p_business => 'Zz53 Valco');
   hid := pg_temp.test_member('zz53.hid', 'Hidfy', 'Zz53', p_business => 'Hidbiz53');
@@ -119,17 +118,6 @@
     leak := concat_ws(' ', pg_temp.leak53(j, 'Hid', hh), pg_temp.leak53(j, 'Nob', hn));
     if j::text like '%' || hid || '%' and leak = '' then ok := ok + 1; else problems := problems || ('my_wire_following shows ' || coalesce(nullif(leak, ''), 'no Hid')); end if;
   exception when others then problems := problems || ('following failed: ' || sqlerrm); end;
-  begin
-    j := public.group_candidates();
-    leak := concat_ws(' ', pg_temp.leak53(j, 'Hid', hh), pg_temp.leak53(j, 'Nob', hn));
-    if j::text like '%' || hid || '%' and leak = '' then ok := ok + 1; else problems := problems || ('group_candidates shows ' || coalesce(nullif(leak, ''), 'no Hid')); end if;
-    if j::text like '%Conrole53%' then ok := ok + 1; else problems := problems || 'group_candidates: Con lost his details'::text; end if;
-    j := jsonb_build_array(public.group_candidates(null, 'Hidrole53'), public.group_candidates(null, null, 'Hidrole53'), public.group_candidates(null, null, null, 'Nobtown53'),
-         public.group_candidates(null, null, null, null, null, array['hidtag53']));
-    if j::text not like '%' || hid || '%' and j::text not like '%' || nob || '%' then ok := ok + 1; else problems := problems || 'group_candidates: words or a filter matched a hidden detail'::text; end if;
-    select count(*) into n from jsonb_array_elements(public.group_candidates(null, 'Hidfy') -> 'items') x where x ->> 'id' = hid::text;
-    if n = 1 then ok := ok + 1; else problems := problems || 'group_candidates: Hid not found by her name'::text; end if;
-  exception when others then problems := problems || ('group_candidates failed: ' || sqlerrm); end;
   -- search: Hid and Nob never, whatever is typed; Ann and Con yes
   begin
     j := jsonb_build_array(public.search_all('Hidfy'), public.search_all('Hidrole53'), public.search_all('zz53mynote'), public.search_all('Nobfy'),

@@ -16,7 +16,6 @@
 -- record (ON DELETE SET NULL, CASCADE) is caught without a hand list.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping. Each setup
 -- row is its own step too, so one that can't be written is named and the rest still run.
--- 04: still uses writes to the tables groups, group_members, group_optouts, wire_promo_groups and wire_download_groups (group_id); the columns event_invites, guest_invites and wire_audience_addresses .group_id and board_members, board_invites and business_contacts .via_group; the stored values 'group' (business_contacts.how) and 'group_invite' (board_members.joined_via); the table name public.group_members in the scope list (check 2b); the row key groups from my_contacts_table.
 -- declare: x uuid; y uuid; z uuid; w uuid; e uuid; hh uuid; f uuid; ev_x uuid; ev_y uuid; bd uuid; bdx uuid; post uuid; post_y uuid; rep_y uuid; rep_z uuid; card_x uuid; card_y uuid; lst_x uuid; lst_y uuid; biz_x uuid; biz_y uuid; we uuid; we_x uuid; oc_x uuid; oc_g uuid; lg_x uuid; conv_x uuid; vis_x uuid; fb_x uuid; ftag uuid; ser_x uuid; promo uuid; snd_x uuid; claim_x uuid; ii_m uuid; ii_c uuid; tag_b uuid; ti_x uuid; vic uuid; typ uuid; wid_t uuid; ev_b uuid; snd_v uuid; cr_xw uuid; cr_vx uuid; cl_w text; cl_v text; code_y uuid; q text; wk date := date_trunc('week', current_date)::date; n int; before_y jsonb; after_y jsonb; hdl text; pat text; leak text; miss text; pred text; mask text[]; has boolean; r record; cl_x text; cl_y text; cl_z text; cl_e text; body_y text; body_z text; seed uuid := '5eed0000-0000-4000-8000-000000000001'; deleted_ok boolean := false; yrow jsonb; yrow2 jsonb;
 
   -- ---------- 0. the catalogue: every foreign key to a member has been thought about ----------
@@ -81,10 +80,10 @@
   insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_x, y, 'going', 'public'), (ev_x, z, 'going', 'public'),
     (ev_y, x, 'going', 'public'), (ev_y, y, 'going', 'public');
   insert into public.met_at (owner, member_id, event_id, source) values (y, x, ev_y, 'scan'), (x, y, ev_y, 'scan');
-  insert into public.groups (owner, name, created_by) values (x, 'Zqxlist', x) returning id into lst_x;
-  insert into public.groups (owner, name, created_by) values (y, 'Yan friends', y) returning id into lst_y;
+  insert into public.lists (owner, name, created_by) values (x, 'Zqxlist', x) returning id into lst_x;
+  insert into public.lists (owner, name, created_by) values (y, 'Yan friends', y) returning id into lst_y;
   insert into public.event_invites (event_id, profile_id, invited_by) values (ev_y, x, y);
-  insert into public.event_invites (event_id, profile_id, invited_by, group_id) values (ev_x, y, x, lst_x);   -- through his list
+  insert into public.event_invites (event_id, profile_id, invited_by, list_id) values (ev_x, y, x, lst_x);   -- through his list
   insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm board', y, 'private') returning id into bd;
   insert into public.board_members (board_id, profile_id, joined_via, brought_by) values (bd, y, 'created', null), (bd, x, 'invite', y);
   insert into public.board_posts (board_id, author, kind, title, body) values (bd, x, 'discussion', 'A question', 'What do you all think?') returning id into post;
@@ -92,7 +91,7 @@
   insert into public.contact_notes (owner, contact, how_met, note) values (y, x, 'At the night', 'Yan wrote this'), (x, y, 'zqxhowmet', 'zqxnote');
   insert into public.saved_contacts (owner, member, source) values (y, x, 'contacts'), (x, y, 'contacts');
   insert into public.person_follows (follower, followed) values (y, x), (x, y);
-  insert into public.group_members (group_id, profile_id, added_by) values (lst_x, y, x), (lst_y, x, y);
+  insert into public.list_members (list_id, profile_id, added_by) values (lst_x, y, x), (lst_y, x, y);
   -- rows that are only Xan's
   insert into public.offline_contacts (owner, name, notes) values (x, 'Zqxoffline', 'zqxofflinenote') returning id into oc_x;
   insert into public.my_log_events (owner, name, happened_on, notes) values (x, 'Zqxlog', current_date, 'zqxlognote') returning id into lg_x;
@@ -129,8 +128,8 @@
     insert into public.feedback_tags (name) values ('Zzfm tag ' || substr(md5(random()::text), 1, 6)) returning id into ftag;
     insert into public.feedback_tag_links (feedback_id, tag_id) values (fb_x, ftag);
   exception when others then problems := problems || ('setup feedback_tag_links: ' || sqlerrm); end;
-  begin insert into public.group_optouts (profile_id, business_id) values (x, biz_y);
-  exception when others then problems := problems || ('setup group_optouts: ' || sqlerrm); end;
+  begin insert into public.list_optouts (profile_id, business_id) values (x, biz_y);
+  exception when others then problems := problems || ('setup list_optouts: ' || sqlerrm); end;
   begin insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, source) values (x, 'person', y, 'all', 'muted', 'settings');
   exception when others then problems := problems || ('setup hear_from: ' || sqlerrm); end;
   begin insert into public.email_links (profile_id, sender_kind, sender_id, kind) values (x, 'person', y, 'invites');
@@ -165,9 +164,9 @@
     insert into public.board_reports (post_id, reporter, reason) values (post_y, x, 'Off topic');
     insert into public.board_requests (board_id, profile_id) values (bd, x);
     insert into public.board_requests (board_id, profile_id, decided_at, decided_by, approved) values (bd, w, now(), x, true);
-    insert into public.board_members (board_id, profile_id, joined_via, brought_by, via_group, role, made_moderator_by, made_moderator_at)
-      values (bd, z, 'group_invite', x, lst_x, 'moderator', x, now());
-    insert into public.board_invites (board_id, profile_id, invited_by, via_group) values (bd, w, x, lst_x);
+    insert into public.board_members (board_id, profile_id, joined_via, brought_by, via_list, role, made_moderator_by, made_moderator_at)
+      values (bd, z, 'list_invite', x, lst_x, 'moderator', x, now());
+    insert into public.board_invites (board_id, profile_id, invited_by, via_list) values (bd, w, x, lst_x);
     insert into public.boards (slug, name, created_by, visibility) values ('zzfm-' || substr(md5(random()::text), 1, 8), 'Zzfm Xan board', x, 'private') returning id into bdx;
     insert into public.board_tags (name, norm, created_by) values ('Zzfm tag', 'zzfm tag ' || substr(md5(random()::text), 1, 6), x) returning id into tag_b;
     insert into public.board_tag_links (board_id, tag_id, added_by) values (bd, tag_b, x);
@@ -211,11 +210,11 @@
   exception when others then problems := problems || ('setup wire_business_settings: ' || sqlerrm); end;
   begin insert into public.wire_settings (id, updated_by, weekly_by) values (true, x, x) on conflict (id) do update set updated_by = x, weekly_by = x;
   exception when others then problems := problems || ('setup wire_settings: ' || sqlerrm); end;
-  begin insert into public.wire_download_groups (promo_id, group_id) values (promo, lst_x);
-  exception when others then problems := problems || ('setup wire_download_groups: ' || sqlerrm); end;
-  begin insert into public.wire_promo_groups (promo_id, group_id) values (promo, lst_x);
-  exception when others then problems := problems || ('setup wire_promo_groups: ' || sqlerrm); end;
-  begin insert into public.wire_audience_addresses (business_id, code, group_id, created_by, off_by, off_at)
+  begin insert into public.wire_download_lists (promo_id, list_id) values (promo, lst_x);
+  exception when others then problems := problems || ('setup wire_download_lists: ' || sqlerrm); end;
+  begin insert into public.wire_promo_lists (promo_id, list_id) values (promo, lst_x);
+  exception when others then problems := problems || ('setup wire_promo_lists: ' || sqlerrm); end;
+  begin insert into public.wire_audience_addresses (business_id, code, list_id, created_by, off_by, off_at)
       values (biz_y, 'zzfm-' || substr(md5(random()::text), 1, 8), lst_x, x, x, now());
   exception when others then problems := problems || ('setup wire_audience_addresses: ' || sqlerrm); end;
   begin
@@ -236,8 +235,8 @@
   exception when others then problems := problems || ('setup wire senders: ' || sqlerrm); end;
   begin
     insert into public.business_imports (business_id, imported_by, source) values (biz_y, x, 'one');
-    insert into public.business_contacts (business_id, member_id, how, added_by) values (biz_y, x, 'group', y);
-    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_y, z, 'group', x, lst_x);
+    insert into public.business_contacts (business_id, member_id, how, added_by) values (biz_y, x, 'list', y);
+    insert into public.business_contacts (business_id, member_id, how, added_by, via_list) values (biz_y, z, 'list', x, lst_x);
     insert into public.business_contacts (business_id, offline_id, name, how, added_by, removed_at, removed_by)
       values (biz_y, oc_g, 'Gina Guest', 'guest', x, now(), x);
     insert into public.business_notes (business_id, member_id, author, body) values (biz_y, x, x, 'Met at the night');
@@ -249,9 +248,9 @@
     insert into public.team_places_ended (business_id, profile_id, how, ended_by) values (biz_y, x, 'left', y);
   exception when others then problems := problems || ('setup team: ' || sqlerrm); end;
   begin
-    insert into public.guest_invites (event_id, offline_id, invited_by, group_id, message) values (ev_x, oc_g, x, lst_x, 'Come along');
-    insert into public.group_members (group_id, offline_id, added_by) values (lst_x, oc_x, x);
-    insert into public.groups (business_id, name, created_by) values (biz_y, 'Zzfm Yan list', x);
+    insert into public.guest_invites (event_id, offline_id, invited_by, list_id, message) values (ev_x, oc_g, x, lst_x, 'Come along');
+    insert into public.list_members (list_id, offline_id, added_by) values (lst_x, oc_x, x);
+    insert into public.lists (business_id, name, created_by) values (biz_y, 'Zzfm Yan list', x);
     insert into public.connections (requester, addressee, status, source, accepted_at, face_id, face_owner)
       values (z, x, 'accepted', 'scan', now(), we_x, x);   -- Zed connected through Xan's work card
     insert into public.card_opens (card_id, viewer_id) values (card_y, x);
@@ -382,7 +381,7 @@
       when 'public.event_series' then '(host_id = $1 and business_id is not null)'
       when 'public.team_invites' then '((profile_id = $1 or invited_by = $1) and answer is null)'
       when 'public.notifications' then '(kind = ''team_invite'' and detail ->> ''invite'' in (select i.id::text from public.team_invites i where (i.profile_id = $1 or i.invited_by = $1) and i.answer is null))'
-      when 'public.group_members' then 'group_id in (select g.id from public.lists g where g.owner = $1)'
+      when 'public.list_members' then 'list_id in (select g.id from public.lists g where g.owner = $1)'
       -- his own sign-up, emptied by ticket 28 (checked in deletion_works_checks.sql)
       when 'public.signups' then '(id in (select p.joined_signup from public.profiles p where p.id = $1) or lower(email) in (select lower(u.email) from auth.users u where u.id = $1))'
       end);
@@ -408,7 +407,7 @@
     'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
     'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
     'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = lst_x)),
+    'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and list_id = lst_x)),
     'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
     'post', (select count(*) from public.board_posts where id = post and author = x),
     'reply', (select count(*) from public.board_replies where post_id = post and author = y),
@@ -451,7 +450,7 @@
       'rsvps_at_xan', (select count(*) from public.rsvps where event_id = ev_x and status = 'going'),
       'xan_rsvp_at_yan', (select count(*) from public.rsvps where event_id = ev_y and profile_id = x and status = 'going'),
       'met', (select count(*) from public.met_at where owner = y and member_id = x and event_id = ev_y),
-      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and group_id = lst_x)),
+      'invites', (select count(*) from public.event_invites where (profile_id = x and invited_by = y) or (profile_id = y and invited_by = x and list_id = lst_x)),
       'board_place', (select count(*) from public.board_members where board_id = bd and profile_id = x and brought_by = y),
       'post', (select count(*) from public.board_posts where id = post and author = x),
       'reply', (select count(*) from public.board_replies where post_id = post and author = y),
@@ -473,7 +472,7 @@
       exception when others then problems := problems || ('Yan''s contacts after: ' || sqlerrm); end;
       reset role; perform set_config('request.jwt.claims', '{}', true);
       if yrow2 ->> 'name' = yrow ->> 'name' and (yrow2 ->> 'no_longer_on_app')::boolean and yrow2 ->> 'how_met' = yrow ->> 'how_met'
-         and yrow2 -> 'groups' = yrow -> 'groups' and yrow2 -> 'met' = yrow -> 'met'
+         and yrow2 -> 'lists' = yrow -> 'lists' and yrow2 -> 'met' = yrow -> 'met'
          and coalesce(yrow2 ->> 'handle', yrow2 ->> 'first_name', yrow2 ->> 'last_name', yrow2 ->> 'aka', yrow2 ->> 'roles', yrow2 ->> 'city',
                       yrow2 ->> 'avatar_path', yrow2 ->> 'business', yrow2 ->> 'email', yrow2 ->> 'phone') is null
       then ok := ok + 1; else problems := problems || ('Yan''s contact of Xan: before ' || coalesce(yrow::text, 'missing') || ' after ' || coalesce(yrow2::text, 'missing')); end if;
