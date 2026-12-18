@@ -382,7 +382,7 @@
       when 'public.event_series' then '(host_id = $1 and business_id is not null)'
       when 'public.team_invites' then '((profile_id = $1 or invited_by = $1) and answer is null)'
       when 'public.notifications' then '(kind = ''team_invite'' and detail ->> ''invite'' in (select i.id::text from public.team_invites i where (i.profile_id = $1 or i.invited_by = $1) and i.answer is null))'
-      when 'public.group_members' then 'group_id in (select g.id from public.groups g where g.owner = $1)'
+      when 'public.group_members' then 'group_id in (select g.id from public.lists g where g.owner = $1)'
       -- his own sign-up, emptied by ticket 28 (checked in deletion_works_checks.sql)
       when 'public.signups' then '(id in (select p.joined_signup from public.profiles p where p.id = $1) or lower(email) in (select lower(u.email) from auth.users u where u.id = $1))'
       end);
