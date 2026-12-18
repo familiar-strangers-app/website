@@ -35,7 +35,7 @@ SIGNED_IN = {
     '#/contacts': ['#/contacts', ['contactsView', None]],
     '#/contacts/on_app': ['#/contacts/on_app', ['contactsView', 'on_app']],
     '#/contacts/everyone': ['#/contacts/everyone', ['contactsView', 'everyone']],
-    # Groups are called Lists (18 Dec): the list addresses, and every old list address lands on its list address
+    # Lists (18 Dec): the list addresses, and every old address of theirs lands on its list address
     '#/contacts/list/g1': ['#/contacts/list/g1', ['listPageView', 'g1']],
     '#/contacts/lists': ['#/contacts/lists', ['listsTableView']],
     '#/contacts/lists/of/' + BIZ: ['#/contacts/lists/of/' + BIZ, ['listsTableView', False, BIZ]],

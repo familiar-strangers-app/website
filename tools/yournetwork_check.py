@@ -58,8 +58,8 @@ with sync_playwright() as p:
 
     # 1. The menu
     ctx, pg, pe = open_page(b, mock(), '#/contacts')
-    groups = pg.evaluate("[...document.querySelectorAll('.side-nav .navgroup')].map(e => e.textContent)")
-    check('menu groups: You, Your network, What\'s on', groups == ['You', 'Your network', 'What’s on'] or groups[:2] == ['You', 'Your network'], groups)
+    heads = pg.evaluate("[...document.querySelectorAll('.side-nav .navgroup')].map(e => e.textContent)")
+    check('menu headings: You, Your network, What\'s on', heads == ['You', 'Your network', 'What’s on'] or heads[:2] == ['You', 'Your network'], heads)
     items = pg.evaluate("(() => { const g = [...document.querySelectorAll('.side-nav > *')]; const i = g.findIndex(e => e.textContent === 'Your network'); const out = []; for (const e of g.slice(i + 1)) { if (e.classList.contains('navgroup')) break; out.push(e.getAttribute('href')); } return out; })()")
     check('Your network has one item, Contacts', items == ['#/contacts'], items)
     check('Network, Following, Lists and Businesses are gone from the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)

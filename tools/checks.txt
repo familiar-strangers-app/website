@@ -112,6 +112,7 @@ listactions_check.py 390
 listactions_check.py 1280
 stamp_check.py
 words_check.py
+lists_names_check.py
 critical_check.py
 baseline_static_check.py
 use_before_create_check.py

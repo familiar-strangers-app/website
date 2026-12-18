@@ -25,7 +25,7 @@ items = [
 def app_mock(**rpc):
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},
          'tables':{'profiles':[me, {'id':'p1','handle':'jo','first_name':'Jo','last_name':'Marsh'}],
-                   'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_groups':True}],
+                   'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_lists':True}],
                    'businesses':[], 'business_members':[],
                    'events':[{'id':EV,'host_id':'u1','business_id':None,'title':'Sync night','translations':None,'starts_at':future,'ends_at':None,'timezone':'Pacific/Auckland','city':'Auckland','cancelled':False,'look':None}],
                    'connections':[{'id':'c1','requester':'u1','addressee':'p1','status':'accepted'}],

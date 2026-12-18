@@ -155,16 +155,6 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'admin_jobs'):
     calls.add((fn, None, False))
 
-# Lists (lists-rename 03): until 04 six functions take their list as p_group / p_groups. The app sends p_list / p_lists
-# and, only when the database has no such function, the same call with the old name (rpcList in lib.js). So a call to
-# one of these passes if the database takes the list-named arguments, or failing that the old ones; the second case
-# also goes under known= (the first try waits for 04), never under problems=.
-LIST_FIRST = {'invite_people_to_event', 'invite_to_event', 'board_invite_people', 'board_invite', 'business_audience_address_new', 'wire_audience_count'}   # 04: remove
-OLD_LIST_ARGS = {'p_list': 'p_group', 'p_lists': 'p_groups'}   # 04: remove
-def old_args(fn, keys):   # 04: remove
-    if fn not in LIST_FIRST or keys is None or not set(keys) & set(OLD_LIST_ARGS): return None   # 04: remove
-    return tuple(sorted(OLD_LIST_ARGS.get(k, k) for k in keys))   # 04: remove
-
 # the join form (docs/join.html): one insert into signups, signed out
 join = open('docs/join.html').read()
 jm = re.search(r"var row = \{", join)
@@ -279,7 +269,6 @@ add("do $smoke$",
     "  end loop;",
     "  -- 3. every function the app calls: it exists, members may run it (strangers too, from a stranger page), and it takes",
     "  -- the argument names the app sends (all its arguments without a default among them, and none it doesn't know).",
-    "  -- `old`: the arguments the app sends instead when the database has no function with `keys` (until 04)",
     "  execute $fnok$ create or replace function pg_temp.smoke_fn_ok(fn text, keys text[], anon boolean) returns boolean language sql stable as $f$",
     "    select exists (select 1 from pg_proc p cross join lateral (",
     "        select coalesce(array_agg(x.nm order by x.o), '{}') as nm from unnest(p.proargnames,",
@@ -289,12 +278,9 @@ add("do $smoke$",
     "        and (not anon or has_function_privilege('anon', p.oid, 'EXECUTE'))",
     "        and (keys is null or (keys <@ a.nm and a.nm[1:p.pronargs - p.pronargdefaults] <@ keys))) $f$ $fnok$;",
     "  for r in select * from (values " + ",".join(
-        f"({q(fn)},{'null' if keys is None else 'array[' + ','.join(q(k) for k in keys) + ']'}::text[],{str(anon).lower()},"
-        f"{'null' if old_args(fn, keys) is None else 'array[' + ','.join(q(k) for k in old_args(fn, keys)) + ']'}::text[])"
-        for fn, keys, anon in sorted(calls, key=lambda x: (x[0], x[1] is None, x[1] or (), x[2]))) + ") v(fn, keys, anon, old) loop",
+        f"({q(fn)},{'null' if keys is None else 'array[' + ','.join(q(k) for k in keys) + ']'}::text[],{str(anon).lower()})"
+        for fn, keys, anon in sorted(calls, key=lambda x: (x[0], x[1] is None, x[1] or (), x[2]))) + ") v(fn, keys, anon) loop",
     "    if pg_temp.smoke_fn_ok(r.fn, r.keys, r.anon) then ok := ok + 1;",
-    "    elsif r.old is not null and pg_temp.smoke_fn_ok(r.fn, r.old, r.anon) then ok := ok + 1;   -- 04: remove",
-    "      if position(r.fn || ' takes ' in known) = 0 then known := known || '; ' || r.fn || ' takes ' || array_to_string(r.old, ',') || ' until 04'; end if;   -- 04: remove",
     "    else bad := bad || ' | rpc ' || r.fn || coalesce('(' || array_to_string(r.keys, ',') || ')', '') || case when r.anon then ' for a stranger' else '' end;",
     "    end if;",
     "  end loop;",
@@ -625,10 +611,8 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     j := public.my_requests();
     if j ?& array['received', 'sent', 'requests'] and (j -> 'requests' ->> 'limit')::int = 20 then ok := ok + 1; else bad := bad || ' | my_requests'; end if;
     j := public.my_business_links();
-    -- never a list: no list keys, as 04 names them or as they are today ("how": "list" or "group" is fine), no list
-    -- id, no list name
+    -- never a list: no list keys ("how": "list" is fine), no list id, no list name
     if jsonb_typeof(j) = 'array' and j::text !~ '"(list_id|lists|list|via_list)":'
-       and j::text !~ '"(group_id|groups|group|via_group)":'   -- 04: remove
        and not exists (select 1 from public.list_members lm join public.lists l on l.id = lm.list_id
                        where lm.profile_id = '@M@' and l.business_id is not null
                          and (position(l.id::text in j::text) > 0

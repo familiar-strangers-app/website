@@ -24,7 +24,7 @@ def person(n, first, last, city, roles): return {'id': U(n), 'handle': first.low
 BEA, CAL, DEE, EVE = person(31, 'Bea', 'Ruiz', 'Lima', 'A&R, Sync'), person(32, 'Cal', 'Ng', 'Bonn', 'Producer'), person(33, 'Dee', 'Moss', 'Lima', 'DJ'), person(34, 'Eve', 'Lund', 'Lima', 'Sync')
 OLGA = {'id': U(41), 'owner': 'u1', 'name': 'Olga Petrova', 'company': 'Radio Sur', 'roles': 'Sync; Host', 'email': 'olga@example.com', 'created_at': '2026-11-01T00:00:00Z'}
 def mock():
-    T = {'profiles': [dict(me), BEA, CAL, DEE, EVE], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_groups': True}],
+    T = {'profiles': [dict(me), BEA, CAL, DEE, EVE], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_lists': True}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None, 'parent_id': None}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': 'team'}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': BEA['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z'},
@@ -111,29 +111,25 @@ with sync_playwright() as p:
     pick(pg, 'attended', 'Tim night')
     check('your own event: who went, hidden RSVPs too', names(pg) == ['Dee Moss'], names(pg))
     pick(pg, 'list', 'Showcase regulars')
-    check('with a list', names(pg) == ['Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV2, 'list': G1, 'group': G1}, last(pg, 'my_contacts_table'))   # 04: remove 'group'
+    check('with a list', names(pg) == ['Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV2, 'list': G1}, last(pg, 'my_contacts_table'))
     pick(pg, 'role', 'Producer')
     main = pg.locator('main').inner_text()
     check('nobody matches: says so, and the filters stay to change', names(pg) == [] and chip(pg, 'role').count() == 1 and chip(pg, 'attended').count() == 1, main[:300])
     check('fits the screen (People)', nowide(pg))
     ctx.close()
 
-    # 1b. Lists between 02 and 04 (lists-rename 03): today the database answers with rows' and facets' `groups` and reads
-    # the filter as `list` or `group`; after 04 (S.after04) only `lists` and `list`. Either way the List filter offers
-    # your lists, picks the same people, and each row shows its lists.
-    for after04 in (False, True):
-        tag = 'after 04' if after04 else 'today'
-        m = mock(); m['after04'] = after04
-        ctx, pg = open_page(b, m, '#/contacts')
-        chip(pg, 'list').click(); pg.wait_for_timeout(150)
-        check(f'{tag}: the List filter offers your lists', {'Anna and friends', 'Showcase regulars'} <= set(menu(pg)), menu(pg))
-        pg.keyboard.press('Escape'); pg.locator('main h1').first.click(); pg.wait_for_timeout(100)
-        pick(pg, 'list', 'Showcase regulars')
-        check(f'{tag}: picking a list shows who is on it', names(pg) == ['Bea Ruiz', 'Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'].get('list') == G1, [names(pg), last(pg, 'my_contacts_table')])
-        if not PHONE:
-            pills = pg.locator('.dt[data-table="contacts"] a.pill.listpill', has_text='Showcase regulars')
-            check(f'{tag}: each row shows its lists', pills.count() == 2, pills.count())
-        ctx.close()
+    # 1b. Lists (lists-rename): the database answers rows' and facets' `lists` and reads the filter `list`. The List
+    # filter offers your lists, picks the people on one, and each row shows its lists.
+    ctx, pg = open_page(b, mock(), '#/contacts')
+    chip(pg, 'list').click(); pg.wait_for_timeout(150)
+    check('the List filter offers your lists', {'Anna and friends', 'Showcase regulars'} <= set(menu(pg)), menu(pg))
+    pg.keyboard.press('Escape'); pg.locator('main h1').first.click(); pg.wait_for_timeout(100)
+    pick(pg, 'list', 'Showcase regulars')
+    check('picking a list shows who is on it', names(pg) == ['Bea Ruiz', 'Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'list': G1}, [names(pg), last(pg, 'my_contacts_table')])
+    if not PHONE:
+        pills = pg.locator('.dt[data-table="contacts"] a.pill.listpill', has_text='Showcase regulars')
+        check('each row shows its lists', pills.count() == 2, pills.count())
+    ctx.close()
 
     # 4. Lists: Last invited
     ctx, pg = open_page(b, mock(), '#/contacts/lists')

@@ -17,11 +17,6 @@
 # FS_TEST_PORT=<port> python3 tools/listactions_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE = W <= 700
@@ -69,7 +64,7 @@ def open_page(b, m, hsh, init=''):
     pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main .dt [data-id]', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg
-rpcs = lambda pg, fn: sent_once([r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 gcount = lambda pg: ' '.join(pg.locator('main .seg.views .segbtn[data-view="lists"]').inner_text().split())
 pick = lambda pg: pg.locator('dialog.picklist[open]')
