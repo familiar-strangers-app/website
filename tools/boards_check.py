@@ -1,9 +1,14 @@
 # Member roles and boards v1 (roadmap steps 3 and 4): the boards list (invites, ask to join, digest switch),
 # a board, a thread (answer, found this useful, report, reply with the board-only @ picker), a new post with
 # the four kinds, the moderator's page, notes for you with the menu count, the admin roles page, and
-# "Invite to a board" on a group's page.
+# "Invite to a board" on a list's page.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
+# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
+def sent_once(calls):   # 04: remove
+    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
+    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
@@ -48,7 +53,7 @@ def mock(mod=True, admin=False, **kw):
                 'board_reports_list':[{'id':'rp1','post_id':P1,'reply_id':R2,'reason':'Not sure this is right','created_at':'2026-12-04T11:00:00+00:00','title':'Who has the publishing on Marea?','text':'Not sure, maybe ask the label.','reporter':'Dev Shah'}],
                 'board_members_list':[{'profile_id':'u1','handle':'timbern','name':'Tim Bern','roles':'Connector','company':None,'avatar_path':None,'moderator':True},
                                       {'profile_id':BEN,'handle':'ben','name':'Ben Ortiz','roles':'Publisher','company':None,'avatar_path':None,'moderator':False}],
-                'my_groups':[{'id':G1,'name':'Rights people','business_id':None,'count':4}],
+                'my_lists':[{'id':G1,'name':'Rights people','business_id':None,'count':4}],
                 'board_tag_suggest':[{'id':'t1','name':'Sync','uses':3,'same':False}],
                 'board_library':{'items':[{'post_id':P1,'reply_id':R1,'board_id':BD,'board':'Sync rights','title':'Who has the publishing on Marea?','kind':'rights','text':'Koze Music since 2021.',
                                            'written_at':'2026-12-04T09:00:00+00:00','saved_at':'2026-12-04T12:00:00+00:00','bell':False,'scope':None,'fav':True,'is_answer':True,'author':'Ben Ortiz'},
@@ -59,8 +64,6 @@ def mock(mod=True, admin=False, **kw):
                                     {'id':1,'kind':'board_mention','created_at':'2026-12-04T09:00:00+00:00','seen':False,'board_id':BD,'board':'Sync rights','post_id':P1,'post':'Who has the publishing on Marea?','reply_id':None,'actor':'Ana Ruiz','actor_handle':'ana'},
                                     {'id':2,'kind':'board_request','created_at':'2026-12-04T08:00:00+00:00','seen':True,'board_id':BD,'board':'Sync rights','post_id':None,'post':None,'reply_id':None,'actor':'Cat Lee','actor_handle':'cat'}],
                 'admin_member_roles':[{'id':'u2','handle':'ana','name':'Ana Ruiz','roles':'Music supervisor','city':'Auckland','avatar_path':None,'member_roles':['moderator']}],
-                'group_candidates':{'items':[{'id':'u2','handle':'ana','first_name':'Ana','last_name':'Ruiz','roles':'Music supervisor','city':'Auckland','interests':[],'contact_tags':[],'groups':[]}],
-                                    'more':False,'next_name':None,'next_id':None,'total':1},
                 'my_contact_tag_names':[]}}
     for k, v in kw.get('rpc', {}).items(): m['rpc'][k] = v
     return m
@@ -78,7 +81,7 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.accept(answer))
         return c, pg
-    rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+    rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
     def menu(pg, scope, text):
         pg.locator(scope + ' > .replytools .moremenu > summary').click(); pg.wait_for_timeout(150)
         pg.locator(scope + ' > .replytools [role=menuitem]', has_text=text).click()
@@ -168,7 +171,7 @@ with sync_playwright() as p:
     check('thread fits the screen', not wide(pg))
     c.close()
 
-    # 5. the moderator's page: requests, reports, invite a group; members and moderators
+    # 5. the moderator's page: requests, reports, invite a list; members and moderators
     c, pg = ctx_for(mock())
     pg.goto(url + 'boards/' + BD); pg.wait_for_timeout(1100)
     rev = pg.locator('.actions > a.btn[href="#/boards/' + BD + '/mod"]')
@@ -201,7 +204,7 @@ with sync_playwright() as p:
     check('hiding a reported reply', rpcs(pg, 'board_hide') == [{'p_post': P1, 'p_reply': R2, 'p_hide': True, 'p_reason': 'Not sure this is right'}], rpcs(pg, 'board_hide'))
     pg.locator('label.ch', has_text='as moderators').locator('input').check()
     pg.locator('button', has_text='Send invites').click(); pg.wait_for_timeout(500)
-    check('invite a group as moderators', rpcs(pg, 'board_invite_people') == [{'p_board': BD, 'p_ids': None, 'p_group': G1, 'p_as_moderator': True}], rpcs(pg, 'board_invite_people'))
+    check('invite a list as moderators', rpcs(pg, 'board_invite_people') == [{'p_board': BD, 'p_ids': None, 'p_list': G1, 'p_as_moderator': True}], rpcs(pg, 'board_invite_people'))
     pg.goto(url + 'boards/' + BD + '/members'); pg.wait_for_timeout(1100)
     pg.locator('button', has_text='Make moderator').click(); pg.wait_for_timeout(500)
     check('make another member a moderator', rpcs(pg, 'board_set_moderator') == [{'p_board': BD, 'p_profile': BEN, 'p_on': True}], rpcs(pg, 'board_set_moderator'))
@@ -255,23 +258,23 @@ with sync_playwright() as p:
     check('members can\'t open the roles page', not rpcs(pg, 'admin_member_roles') and pg.url.endswith('#/profile'), pg.url)
     c.close()
 
-    # 8. A group's page (ticket 07): invite to a board, for moderators only
-    def with_group(m):
+    # 8. A list's page (ticket 07): invite to a board, for moderators only
+    def with_list(m):
         m['tables']['profiles'] = m['tables']['profiles'] + [{'id':'u2','handle':'ana','first_name':'Ana','last_name':'Ruiz','roles':'Music supervisor','city':'Auckland','avatar_path':None}]
-        m['tables']['groups'] = [{'id':G1,'owner':'u1','business_id':None,'name':'Rights people'}]
-        m['tables']['group_members'] = [{'group_id':G1,'profile_id':'u2','offline_id':None}]
+        m['tables']['lists'] = [{'id':G1,'owner':'u1','business_id':None,'name':'Rights people'}]
+        m['tables']['list_members'] = [{'list_id':G1,'profile_id':'u2','offline_id':None}]
         return m
-    c, pg = ctx_for(with_group(mock()))
+    c, pg = ctx_for(with_list(mock()))
     pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
-    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    pg.locator('.dt[data-table="list"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
     pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.appdialog button', has_text='Send invites').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'board_invite_people')
-    check('invite the whole group to a board, through the group', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_group'] == G1, inv)
+    check('invite the whole list to a board, through the list', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_list'] == G1, inv)
     c.close()
-    c, pg = ctx_for(with_group(mock(mod=False)))
+    c, pg = ctx_for(with_list(mock(mod=False)))
     pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
-    pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
+    pg.locator('.dt[data-table="list"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
     check('no board invite for non-moderators', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="takeout"]').count() == 1)
     c.close()
 

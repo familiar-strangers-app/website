@@ -39,7 +39,7 @@ def mock(extra=0, requests=None):
                          {'id': 'c3', 'requester': RAE['id'], 'addressee': 'u1', 'status': 'pending', 'source': 'directory', 'message': NOTE, 'created_at': '2026-12-09T10:00:00Z'},
                          {'id': 'c4', 'requester': 'u1', 'addressee': GUS['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z', 'source': 'scan'}],
          'saved_contacts': [{'owner': 'u1', 'member': CAL['id'], 'source': 'member_page', 'created_at': '2026-11-15T00:00:00Z', 'removed_at': None}],
-         'businesses': [], 'business_members': [], 'groups': [], 'group_members': [], 'offline_contacts': [], 'events': [], 'rsvps': [], 'met_at': [],
+         'businesses': [], 'business_members': [], 'lists': [], 'list_members': [], 'offline_contacts': [], 'events': [], 'rsvps': [], 'met_at': [],
          'introductions': [], 'work_emails': []}
     m = {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
          'rpc': {'am_i_admin': False, 'my_signup': None, 'my_contact_tag_names': [], 'contact_emails': [],

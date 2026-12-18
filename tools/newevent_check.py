@@ -27,7 +27,7 @@ def mock(roles=()):
     members = [{'business_id': ALL[i]['id'], 'profile_id': 'u1', 'role': r} for i, r in roles]
     T = {'profiles': [me], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}], 'businesses': [dict(x) for x in ALL],
          'business_members': members, 'business_follows': [], 'events': [], 'rsvps': [], 'event_organizers': [], 'my_log_events': [],
-         'connections': [], 'offline_contacts': [], 'work_emails': [], 'groups': [], 'group_members': []}
+         'connections': [], 'offline_contacts': [], 'work_emails': [], 'lists': [], 'list_members': []}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 0, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []}, 'wire_issue': {'week': '2026-12-07', 'cover': None, 'items': []},

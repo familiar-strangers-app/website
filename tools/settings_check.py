@@ -16,15 +16,15 @@ def mock(**kw):
     if 'session' in kw: m['session'] = kw['session']
     m['rpc'].update(kw.get('rpc', {}))
     return m
-# my_business_links(), as the contract gives it. A stray group name rides along on one row: the screen must never show it.
+# my_business_links(), as the contract gives it. A stray list name rides along on one row: the screen must never show it.
 BN, BL, BH, BS, BO = ('00000000-0000-4000-8000-0000000000' + x for x in ('c1', 'c2', 'c3', 'c4', 'c5'))
 def biz_links():
     return [
       {'business_id': BH, 'name': 'Halfmoon Records', 'handle': 'halfmoon', 'logo_path': None,
        'links': [{'type': 'guest', 'events': 1, 'last_at': '2026-10-01T20:00:00Z'}, {'type': 'added', 'by_name': None, 'at': '2026-11-20T00:00:00Z', 'how': 'import'}],
        'can_remove': True, 'left': False, 'stopped': False, 'holiday_until': '2027-06-01T09:00:00Z'},
-      {'business_id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'logo_path': None, 'group': 'VIP list',
-       'links': [{'type': 'added', 'by_name': 'Ana Ruiz', 'at': '2026-11-02T00:00:00Z', 'how': 'group'}],
+      {'business_id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'logo_path': None, 'list': 'VIP list',
+       'links': [{'type': 'added', 'by_name': 'Ana Ruiz', 'at': '2026-11-02T00:00:00Z', 'how': 'list'}],
        'can_remove': True, 'left': False, 'stopped': False, 'holiday_until': None},
       {'business_id': BN, 'name': 'Northside Records', 'handle': 'northside', 'logo_path': None,
        'links': [{'type': 'follower', 'since': '2026-09-03T00:00:00Z'}, {'type': 'guest', 'events': 3, 'last_at': '2026-11-01T20:00:00Z'}],
@@ -207,24 +207,24 @@ with sync_playwright() as p:
     c.close()
 
     # 9. Businesses that have you as a contact (batch 3, tickets 18 and 19): how you're linked in plain words, never a
-    # group's name; Remove me only where someone else added you; a holiday offered before a full stop; End holiday;
+    # list's name; Remove me only where someone else added you; a holiday offered before a full stop; End holiday;
     # Stopped with Start hearing from them again; Let them add me again after taking yourself out; the switch's words
     m9 = mock(); m9['bizLinks'] = biz_links()
     c, pg = ctx_for(m9)
     popups = []; pg.on('dialog', lambda d: popups.append(d.message))
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
-    gs = pg.locator('.groupsettings')
+    gs = pg.locator('.listsettings')
     row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
     txt = ' '.join(gs.inner_text().split())
     check('bizlinks: under who you hear from, with its heading', pg.locator('main h2', has_text='Businesses that have you as a contact').count() == 1
           and pg.locator('main').text_content().find('Who you hear from') < pg.locator('main').text_content().find('Businesses that have you as a contact'), pg.locator('main').text_content()[:300])
-    check('bizlinks: the switch says contacts and groups, hint below', "Let businesses I'm linked to add me to their contacts and lists" in txt
+    check('bizlinks: the switch says contacts and lists, hint below', "Let businesses I'm linked to add me to their contacts and lists" in txt
           and 'from now on, only businesses you follow can add you' in txt, txt[:400])
     check('bizlinks: follower and guest in plain words', 'You follow them · You’ve been to 3 of their events' in row(BN).inner_text().replace("'", '’'), row(BN).inner_text())
     check('bizlinks: one event says one', 'You’ve been to one of their events' in row(BH).inner_text().replace("'", '’'), row(BH).inner_text())
     check('bizlinks: added by a named person, with the date', 'Added by Ana Ruiz on' in row(BL).inner_text() and '2026' in row(BL).inner_text(), row(BL).inner_text())
     check('bizlinks: imported is worded as added; someone gone', 'Added by someone who has since left' in row(BH).inner_text(), row(BH).inner_text())
-    check('bizlinks: never a group name', 'VIP list' not in pg.locator('main').inner_text(), txt)
+    check('bizlinks: never a list name', 'VIP list' not in pg.locator('main').inner_text(), txt)
     check('bizlinks: Remove me only where someone else added you', row(BL).locator('.removeme').count() == 1 and row(BH).locator('.removeme').count() == 1
           and row(BN).locator('.removeme').count() == 0 and row(BS).locator('.removeme').count() == 0)
     check('bizlinks: on holiday shows the date and End holiday', 'On holiday until' in row(BH).inner_text() and row(BH).locator('.endholiday').count() == 1
@@ -246,14 +246,14 @@ with sync_playwright() as p:
     check('remove me: says what it does', 'Remove yourself from Loop Sync?' in dt and 'out of their contacts and off their lists' in dt
           and 'deletes their notes about you' in dt and 'can’t add you again unless you allow it' in dt.replace("'", '’'), dt)
     d.locator('button', has_text='Cancel').click(); pg.wait_for_timeout(300)
-    check('remove me: Cancel sends nothing', not rpcs(pg, 'leave_business_groups'))
+    check('remove me: Cancel sends nothing', not rpcs(pg, 'leave_business_lists'))
     row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('remove me: calls leave_business_groups', rpcs(pg, 'leave_business_groups') == [{'p_business': BL}], rpcs(pg, 'leave_business_groups'))
+    check('remove me: calls leave_business_lists', rpcs(pg, 'leave_business_lists') == [{'p_business': BL}], rpcs(pg, 'leave_business_lists'))
     check('remove me: the row says you took yourself out, Remove me gone', 'You took yourself out' in row(BL).inner_text() and row(BL).locator('.removeme').count() == 0)
     check('remove me: focus on Let them add me again', pg.evaluate(f"document.activeElement && document.activeElement.classList.contains('letback') && document.activeElement.closest('li').dataset.biz === '{BL}'"))
     pg.locator(f'li.bizlink[data-biz="{BL}"] .letback').click(); pg.wait_for_timeout(600)
-    check('let them add me again', rpcs(pg, 'allow_business_groups') == [{'p_business': BL}] and 'You took yourself out' not in row(BL).inner_text())
+    check('let them add me again', rpcs(pg, 'allow_business_lists') == [{'p_business': BL}] and 'You took yourself out' not in row(BL).inner_text())
 
     # Holiday first: 2 weeks picked, 1 month chosen, Start holiday
     row(BN).locator('.holidaybtn').click(); pg.wait_for_timeout(300)
@@ -297,8 +297,8 @@ with sync_playwright() as p:
     check('instead: the row shows the holiday, no longer stopped', 'On holiday until' in row(BH).inner_text() and 'Stopped' not in row(BH).inner_text()
           and row(BH).locator('.endholiday').count() == 1, row(BH).inner_text())
     gs.locator('input[type=checkbox]').first.uncheck(); pg.wait_for_timeout(500)
-    upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private' and w['op'] == 'update']
-    check('the switch off saves', upd and upd[-1] == {'business_groups': False}, upd)
+    upd = [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'business_lists_set']
+    check('the switch off saves', upd == [{'p_on': False}], upd)
     check('never a browser pop-up', not popups, popups)
     c.close()
 
@@ -307,7 +307,7 @@ with sync_playwright() as p:
     m9 = mock(); m9['bizLinks'] = biz_links()
     c, pg = ctx_for(m9)
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
-    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    gs = pg.locator('.listsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
     pg.evaluate("window.__rpcFailIf = n => n === 'set_hear_from' && !window.__ok")
     row(BS).locator('.holidayinsteadbtn').click(); pg.wait_for_timeout(300)
     d = pg.locator('dialog.holidayinstead[open]')
@@ -322,7 +322,7 @@ with sync_playwright() as p:
     m9 = mock(); m9['bizLinks'] = biz_links()
     c, pg = ctx_for(m9)
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
-    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    gs = pg.locator('.listsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
     pg.evaluate("window.__rpcFailIf = n => n === 'set_hear_from'")
     row(BS).locator('.holidayinsteadbtn').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.holidayinstead[open] button[type=submit]').click(); pg.wait_for_timeout(800)
@@ -332,19 +332,19 @@ with sync_playwright() as p:
     c.close()
 
     # Between deploys (the screens before the batch 3 migration): no my_business_links, so the list comes from what the
-    # old database has (businesses with you in a group, and the ones you took yourself out of); Remove me still works
+    # old database has (businesses with you in a list, and the ones you took yourself out of); Remove me still works
     mo = mock(); mo['oldDb'] = True
-    mo['rpc']['businesses_grouping_me'] = [{'id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'follows': True}]
-    mo['tables']['group_optouts'] = [{'profile_id': 'u1', 'business_id': BO}]
+    mo['rpc']['businesses_listing_me'] = [{'id': BL, 'name': 'Loop Sync', 'handle': 'loopsync', 'follows': True}]
+    mo['tables']['list_optouts'] = [{'profile_id': 'u1', 'business_id': BO}]
     mo['tables']['businesses'].append({'id': BO, 'name': 'Old Label', 'handle': 'oldlabel', 'logo_path': None, 'parent_id': None})
     c, pg = ctx_for(mo)
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
-    gs = pg.locator('.groupsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
+    gs = pg.locator('.listsettings'); row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
     check('old database: the list still shows, from the old functions', 'You follow them' in row(BL).inner_text() and row(BL).locator('.removeme').count() == 1
           and 'You took yourself out' in row(BO).inner_text() and 'Something went wrong' not in gs.inner_text(), gs.inner_text())
     row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('old database: Remove me calls leave_business_groups', rpcs(pg, 'leave_business_groups') == [{'p_business': BL}])
+    check('old database: Remove me calls leave_business_lists', rpcs(pg, 'leave_business_lists') == [{'p_business': BL}])
     c.close()
 
     # 8. Japanese and Spanish: settings renders with no missing words

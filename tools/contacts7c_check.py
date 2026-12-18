@@ -1,13 +1,18 @@
 # Step 7c PR 2: Contacts as a table, the Web view, and Save to contacts. Uses ui_check's mock plus three more people.
 #  - kinds and counts: Sam connected, Ana saved (on the app), Lee asked to connect (on the app), Olga not on the app
 #  - the table: default columns, kind dots, email rules, sort, search, filters, columns menu (kept on the server:
-#    show, hide, move, resize, reset), ticks and the black bar (Add to a group, Invite to an event; connected only)
+#    show, hide, move, resize, reset), ticks and the black bar (Add to a list, Invite to an event; connected only)
 #  - phone: no columns menu, kind and city on the right, no sideways scrolling
 #  - the Web view: same people and chips, By event and By city; old links (#/network, #/following) land here
 #  - a member page: Save to contacts / In your contacts / Remove from contacts; saving from search
 # python3 tools/contacts7c_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
+# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
+def sent_once(calls):   # 04: remove
+    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
+    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy, re
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; sam = ns['sam']; ev = ns['ev']
@@ -39,12 +44,12 @@ def mock(prefs=None):
     T['saved_contacts'] = [{'owner': 'u1', 'member': ANA['id'], 'source': 'follow', 'created_at': '2026-11-15T00:00:00Z', 'removed_at': None}]
     T['offline_contacts'] = [copy.deepcopy(OLGA)]
     T['profile_private'] = [{'id': sam['id'], 'channels': {'whatsapp': '+1 310 555 0100'}, 'card_shows': {}}, {'id': ANA['id'], 'channels': {}, 'card_shows': {'email': False}}]
-    T['groups'] = [copy.deepcopy(GRP)]
-    T['group_members'] = [{'group_id': GRP['id'], 'profile_id': sam['id']}]
+    T['lists'] = [copy.deepcopy(GRP)]
+    T['list_members'] = [{'list_id': GRP['id'], 'profile_id': sam['id']}]
     T['met_at'] = [{'owner': 'u1', 'member_id': sam['id'], 'event_id': ev['id']}]
-    m['rpc']['my_groups'] = [{'id': GRP['id'], 'name': 'Friends'}]
+    m['rpc']['my_lists'] = [{'id': GRP['id'], 'name': 'Friends'}]
     m['rpc']['invite_to_event'] = 1
-    m['rpc']['group_add'] = 1
+    m['rpc']['list_add'] = 1
     m['rpc']['intros_for_me'] = []
     m['rpc']['find_member'] = [XAN]
     m['rpc']['my_network'] = {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}
@@ -61,7 +66,7 @@ def open_page(b, m, hsh):
     pg.on('dialog', lambda d: d.accept('New crew') if d.type == 'prompt' else d.accept())
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe
-rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+rpcs = lambda pg, fn: sent_once([r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
 last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 names = lambda pg: [x.strip() for x in pg.locator('.dt .ct-who strong').all_inner_texts()]
@@ -76,7 +81,7 @@ with sync_playwright() as p:
     check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
     bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Groups, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
+    check('views bar: People, Businesses, Lists, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
     check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
     if not PHONE:
         check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'], heads(pg))
@@ -85,7 +90,7 @@ with sync_playwright() as p:
         check('connected email shows', row(sam['id']).locator('a[href="mailto:sam@example.com"]').count() == 1)
         check('saved member email: Shown once connected', 'Shown once connected' in row(ANA['id']).inner_text() and 'ana@example.com' not in row(ANA['id']).inner_text())
         check('your own contact shows the email you saved', 'olga@example.com' in row(OLGA['id']).inner_text())
-        check('groups as pills', row(sam['id']).locator('.dt-c-groups .pill').all_inner_texts() == ['Friends'])
+        check('lists as pills', row(sam['id']).locator('.dt-c-groups .pill').all_inner_texts() == ['Friends'])   # the column's key stays groups (saved column choices)
         check('name links: members to their page, others to their record', row(sam['id']).locator('a[href="#/m/sam"]').count() == 1 and row(OLGA['id']).locator('a[href="#/person/%s"]' % OLGA['id']).count() == 1)
         # sort, search, filter (done by the database)
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
@@ -93,9 +98,9 @@ with sync_playwright() as p:
         check('sorting asks the database', a['p_sort'] == 'city' and a['p_dir'] == 'asc', a)
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
         check('sort again: descending', last(pg, 'my_contacts_table')['p_dir'] == 'desc' and names(pg)[0] == 'Lee Park', names(pg))
-        pg.click('.dt-filter[data-filter="group"]'); pg.locator(".dt-menu button:visible", has_text="Friends").click(); pg.wait_for_timeout(300)
-        check('group filter', last(pg, 'my_contacts_table')['p_filters'] == {'group': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))
-        pg.click('.dt-filter[data-filter="group"]'); pg.locator(".dt-menu button:visible", has_text="Any").click(); pg.wait_for_timeout(300)
+        pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Friends").click(); pg.wait_for_timeout(300)
+        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id'], 'group': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))   # 04: remove 'group'
+        pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Any").click(); pg.wait_for_timeout(300)
         # columns menu: show Phone, move City up, reset; all saved on the server
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(150)
         items = [x.strip() for x in pg.locator('.dt-colitem label').all_inner_texts()]
@@ -119,24 +124,24 @@ with sync_playwright() as p:
         check('Reset puts the columns back', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
         pg.keyboard.press('Escape')
         # ticks and the black bar
-        # 7c PR 3: groups take every kind, so every row can be ticked
+        # 7c PR 3: lists take every kind, so every row can be ticked
         check('every kind of contact can be ticked', row(sam['id']).locator('input.dt-tick').count() == 1 and row(ANA['id']).locator('input.dt-tick').count() == 1)
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
         check('ticked row is light pink', pg.evaluate("getComputedStyle(document.querySelector('.dt-table tr.picked')).backgroundColor") == PINK)
         bar = pg.locator('.dt-bar')
-        check('black bar: 1 selected, Add to a group, Invite to an event', bar.is_visible() and '1 selected' in bar.inner_text() and bar.locator('[data-bulk="group"]').count() == 1 and bar.locator('[data-bulk="invite"]').count() == 1)
-        # the group picker in full (business groups, New group, cancel, failed loads) is groupactions_check.py
-        bar.locator('[data-bulk="group"]').click(); pg.wait_for_selector('dialog.pickgroup[open] .owneropt')
-        pg.locator('dialog.pickgroup[open] .owneropt', has_text='Friends').first.click(); pg.click('dialog.pickgroup[open] button[type="submit"]'); pg.wait_for_timeout(400)
-        # Sam is already in Friends: nothing is sent, and it says so (the sending itself is groupactions_check.py)
-        check('Add to a group: someone already in it isn\'t sent again', not rpcs(pg, 'group_add')
-              and 'They’re all already in Friends.' in ' '.join(pg.locator('p.flash').all_inner_texts()), [rpcs(pg, 'group_add'), pg.locator('p.flash').all_inner_texts()])
+        check('black bar: 1 selected, Add to a list, Invite to an event', bar.is_visible() and '1 selected' in bar.inner_text() and bar.locator('[data-bulk="list"]').count() == 1 and bar.locator('[data-bulk="invite"]').count() == 1)
+        # the list picker in full (business lists, New list, cancel, failed loads) is listactions_check.py
+        bar.locator('[data-bulk="list"]').click(); pg.wait_for_selector('dialog.picklist[open] .owneropt')
+        pg.locator('dialog.picklist[open] .owneropt', has_text='Friends').first.click(); pg.click('dialog.picklist[open] button[type="submit"]'); pg.wait_for_timeout(400)
+        # Sam is already in Friends: nothing is sent, and it says so (the sending itself is listactions_check.py)
+        check('Add to a list: someone already in it isn\'t sent again', not rpcs(pg, 'list_add')
+              and 'They’re all already in Friends.' in ' '.join(pg.locator('p.flash').all_inner_texts()), [rpcs(pg, 'list_add'), pg.locator('p.flash').all_inner_texts()])
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
         bar.locator('[data-bulk="invite"]').click(); pg.wait_for_selector('dialog.chooser[open]')
         opts = pg.locator('dialog.chooser option').all_inner_texts()
         check('Invite lists your coming events', len(opts) == 1 and opts[0].startswith('Thursday club'), opts)
         pg.click('dialog.chooser button[type="submit"]'); pg.wait_for_timeout(400)
-        check('Invite to an event sends the invites, with the message', last(pg, 'invite_people_to_event') == {'p_event': ev['id'], 'p_group': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_people_to_event'))
+        check('Invite to an event sends the invites, with the message', last(pg, 'invite_people_to_event') == {'p_event': ev['id'], 'p_list': None, 'p_ids': [sam['id']], 'p_message': "I'd like to invite you to:"}, rpcs(pg, 'invite_people_to_event'))
     # chips and the address
     pg.click('.dt-chip[data-status="on_app"]'); pg.wait_for_timeout(300)
     check('On the app: saved and waiting members', sorted(names(pg)) == ['Ana Ko', 'Lee Park'] and pg.evaluate('location.hash') == '#/contacts/on_app', names(pg))

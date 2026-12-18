@@ -92,8 +92,8 @@ with sync_playwright() as p:
         pg.screenshot(path=f'/tmp/k/ins_{w}.png', full_page=True)
         # a crowded web: 40 contacts with long names. No two names may overlap.
         crowd = [{'id':'00000000-0000-4000-8000-0000000c%04d' % i,'handle':'p%d' % i,'first_name':'Person%02d' % i,'last_name':'Longsurname-%d' % i,'city':'Auckland'} for i in range(40)]
-        rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'groups':[]} for c in crowd]
-        ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'groups':[]}}
+        rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'lists':[]} for c in crowd]
+        ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'lists':[]}}
         pg.evaluate('n => { window.__MOCK.rpc.my_contacts_table = n; }', ctab)
         pg.goto(BASE + '/app/#/contacts/web'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
         over = pg.evaluate('''() => { const r = [...document.querySelectorAll('svg.web .nd')].map(g => { const b = g.querySelector('.lbl').getBBox(), m = g.transform.baseVal.consolidate().matrix; return {x: b.x + m.e, y: b.y + m.f, w: b.width, h: b.height}; });

@@ -2,13 +2,13 @@
 // page, admins of the business only. Each part saves on its own:
 //  - what the business is: one main type plus any others ("Sent as" on a promo picks from these), and a nudge to
 //    give really separate things their own business page
-//  - "Send download links to the network" (Tim, 6 Dec): off means download links only reach the groups picked
+//  - "Send download links to the network" (Tim, 6 Dec): off means download links only reach the lists picked
 //  - DISCO playlists: the answer we remember for each one (downloads or not), with Change
-//  - audience addresses: one per group, for the matching mailing list. Copy, Limited on or off, Make a new code
+//  - audience addresses: one per list, for the matching mailing list. Copy, Limited on or off, Make a new code
 //    (the old one stops at once), Turn off, and Add an address
 //  - your look: colours, font and button shape, kept once and used by every promo
 // Everything goes through the business_* and wire_* functions, which check the member's role in this business.
-import { sb, h, hintFor } from './lib.js?v=20261218185803';
+import { sb, h, hintFor, rpcList } from './lib.js?v=20261218185803';
 import { t, formatDate } from './i18n.js?v=20261218185803';
 import { track } from './activity.js?v=20261218185803';
 
@@ -93,22 +93,23 @@ export function businessWireSection(b, fail, flash) {
         if (error) return fail(error); track('wire_disco_answer', 'settings'); flash(t('common.saved')); load(); } }));
 
     // Audience addresses
-    const groups = w.groups || [];
-    const pick = h('select', {}, groups.map(g => h('option', { value: g.id, text: g.name })));
+    const lists = w.lists || w.groups || [];   // 04: remove `|| w.groups`
+    const pick = h('select', {}, lists.map(g => h('option', { value: g.id, text: g.name })));
     const limited = h('input', { type: 'checkbox', checked: true });
     const add = h('button', { type: 'button', class: 'btn small ghost', i18n: 'wirebiz.address_new', onclick: async () => {
-      const { error } = await sb.rpc('business_audience_address_new', { p_business: b.id, p_group: pick.value, p_limited: limited.checked });
+      const { error } = await rpcList('business_audience_address_new', { p_business: b.id, p_list: pick.value, p_limited: limited.checked });
       if (error) return fail(error); track('biz_audience_address'); load(); } });
     const copy = a => h('button', { type: 'button', class: 'btn small ghost', i18n: 'wirebiz.copy', onclick: async () => {
       try { await navigator.clipboard.writeText(a.address); flash(t('card.copied')); } catch (e) { window.prompt(t('wire.copy_this'), a.address); } } });
     const live = (w.addresses || []).filter(a => !a.off), dead = (w.addresses || []).filter(a => a.off);
+    const listOf = a => a.list ?? a.group;   // the address's list's name; 04: remove `?? a.group`
     const addr = a => {
       const lim = h('input', { type: 'checkbox', role: 'switch', checked: !!a.limited, onchange: async () => {
         const { error } = await sb.rpc('business_audience_address_set', { p_id: a.id, p_limited: lim.checked });
         if (error) { lim.checked = !lim.checked; return fail(error); }
         track('biz_audience_address_limited', lim.checked ? 'on' : 'off'); flash(t('common.saved')); } });
       return h('li', { class: 'wireaddrcard' },
-        h('div', { class: 'headrow' }, h('strong', { text: t('wirebiz.group_is', { group: a.group || '?' }) }),
+        h('div', { class: 'headrow' }, h('strong', { text: t('wirebiz.list_is', { group: listOf(a) || '?' }) }),
           h('button', { type: 'button', class: 'link', i18n: 'wirebiz.switch_off', onclick: async () => {
             if (!confirm(t('wirebiz.switch_off_confirm'))) return;
             const { error } = await sb.rpc('business_audience_address_off', { p_id: a.id });
@@ -142,12 +143,12 @@ export function businessWireSection(b, fail, flash) {
       (w.disco || []).length ? h('ul', { class: 'plain wireaddrs wiredisco' }, w.disco.map(disco)) : h('p', { class: 'hint', i18n: 'wirebiz.disco_none' }),
       h('h3', { i18n: 'wirebiz.addresses' }), h('p', { class: 'hint', i18n: 'wirebiz.addresses_hint' }),
       live.length ? h('ul', { class: 'plain wireaddrcards' }, live.map(addr)) : null,
-      groups.length
-        ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_group' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
-        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_groups' }), ' ', h('a', { href: '#/contacts/lists/of/' + b.id, i18n: 'wirebiz.make_group' })),
+      lists.length
+        ? h('div', { class: 'wireaddnew' }, h('label', { class: 'hint', i18n: 'wirebiz.for_list' }), pick, h('label', { class: 'ch' }, limited, h('span', { i18n: 'wirebiz.limited_label' })), add)
+        : h('p', { class: 'hint' }, h('span', { i18n: 'wirebiz.no_lists' }), ' ', h('a', { href: '#/contacts/lists/of/' + b.id, i18n: 'wirebiz.make_list' })),
       dead.length ? h('details', { class: 'wireoff' }, h('summary', { text: t('wirebiz.switched_off_n', { count: dead.length }) }),
         h('ul', { class: 'plain wireaddrs' }, dead.map(a => h('li', { class: 'off' }, h('code', { class: 'wireaddr', text: a.address }),
-          h('span', { class: 'hint', text: t('wirebiz.group_is', { group: a.group || '?' }) }))))) : null,
+          h('span', { class: 'hint', text: t('wirebiz.list_is', { group: listOf(a) || '?' }) }))))) : null,
       h('h3', { i18n: 'wirebiz.look' }), h('p', { class: 'hint', i18n: 'wirebiz.look_hint' }), lookBox);
   };
   load();

@@ -229,7 +229,7 @@ export const ICONS = {
   network: 'M14 5a2 2 0 1 1-4 0a2 2 0 1 1 4 0M7 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M21 19a2 2 0 1 1-4 0a2 2 0 1 1 4 0M11 7l-5 10M13 7l5 10M7 19h10',
   profile: 'M3 5h18v14H3zM9 12.5a2.2 2.2 0 1 0 0-4.4a2.2 2.2 0 0 0 0 4.4M5.5 16.5c.7-1.6 2-2.3 3.5-2.3s2.8.7 3.5 2.3M15 9h3M15 13h3',
   contacts: 'M9 11a3 3 0 1 0 0-6a3 3 0 0 0 0 6M3 20c.6-3.4 3-5 6-5s5.4 1.6 6 5M16 5.2a3 3 0 0 1 0 5.6M18 15.3c1.7.7 2.7 2.2 3 4.7',
-  groups: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
+  lists: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z',
   boards: 'M4 4h16v12H9l-5 4z', bell: 'M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', events: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   business: 'M4 21V5l8-2v18M12 9h8v12M3 21h18M7 8h2M7 12h2M7 16h2M15 13h2M15 17h2', admin: 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z',
   settings: 'M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4', menu: 'M4 7h16M4 12h16M4 17h16', save: 'M6 3h12v18l-6-4-6 4z',
@@ -260,6 +260,16 @@ let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
 export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
+// Six functions take their list as p_group / p_groups until 04 renames the arguments (invite_people_to_event,
+// invite_to_event, board_invite_people, board_invite, business_audience_address_new, wire_audience_count). The app
+// sends p_list / p_lists; only if the database answers that it has no such function does the same call go again with
+// the old name. Never on any other error: these send invites, and a call that ran must never run twice.
+const OLD_LIST_ARGS = { p_list: 'p_group', p_lists: 'p_groups' };   // 04: remove
+export async function rpcList(fn, args) {
+  const r = await sb.rpc(fn, args);
+  if (!noSuchFn(r.error) || !Object.keys(args || {}).some(k => k in OLD_LIST_ARGS)) return r;   // 04: remove
+  return sb.rpc(fn, Object.fromEntries(Object.entries(args).map(([k, v]) => [OLD_LIST_ARGS[k] || k, v])));   // 04: remove
+}
 export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, cancel = true }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {

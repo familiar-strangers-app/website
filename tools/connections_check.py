@@ -21,7 +21,7 @@ def mock():
     T = {'profiles': [dict(me), ANA, BEA, RAE, SAM], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_groups': True}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': BEA['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z', 'source': 'scan'},
                          {'id': 'c3', 'requester': RAE['id'], 'addressee': 'u1', 'status': 'pending', 'source': 'app', 'created_at': '2026-12-09T10:00:00Z'}],
-         'saved_contacts': [], 'businesses': [], 'business_members': [], 'groups': [], 'group_members': [], 'offline_contacts': [], 'events': [], 'rsvps': [],
+         'saved_contacts': [], 'businesses': [], 'business_members': [], 'lists': [], 'list_members': [], 'offline_contacts': [], 'events': [], 'rsvps': [],
          'met_at': [], 'introductions': [{'id': 'i1', 'introducer': BEA['id'], 'person_a': 'u1', 'person_b': SAM['id'], 'note': 'Meet Sam'}],
          'work_emails': [], 'contact_notes': [], 'my_log_events': []}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,

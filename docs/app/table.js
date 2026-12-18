@@ -26,7 +26,7 @@ function savedPrefs(key, cols) {
   return defaultPrefs(cols);
 }
 
-// opts: { id, user, statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
+// opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
 //   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
@@ -38,7 +38,7 @@ function savedPrefs(key, cols) {
 export function dataTable(o) {
   const st = memory[o.id] = memory[o.id] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
-  const colKey = 'fs_cols:' + o.id + ':' + (o.user || '');
+  const colKey = 'fs_cols:' + (o.prefsId || o.id) + ':' + (o.user || '');
   let prefs = o.loadPrefs ? defaultPrefs(o.columns) : savedPrefs(colKey, o.columns);
   const known = k => o.columns.some(c => c.key === k);
   let hidden = new Set(prefs.hidden.filter(known)), order = prefs.order.filter(known), widths = Object.assign({}, prefs.widths);

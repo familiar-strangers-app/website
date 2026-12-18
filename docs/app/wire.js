@@ -200,7 +200,7 @@ export function promoBlocks(p, ev) {
 }
 export { colourOf, onColour };
 
-// "This promo isn't available": a limited promo names its sender (never its title or groups); anything else just says so
+// "This promo isn't available": a limited promo names its sender (never its title or lists); anything else just says so
 async function unavailable(id, back) {
   const { data: u } = await rpc('wire_promo_unavailable', { p_id: id });
   const biz = u && u.limited && u.business;
