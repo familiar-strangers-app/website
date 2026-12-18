@@ -12,7 +12,6 @@
 -- Each kind of contact is compared before and after: the name you knew them by stays, your own records stay exactly
 -- as they were, nothing of hers is left, and she can't be connected to, introduced, invited, saved, put in a list or
 -- read as a profile. Every check catches its own error, so run without the migration it lists what fails.
--- 04: still uses writes to the tables groups and group_members (group_id); business_contacts.via_group and the stored value how = 'group'; the row key groups from my_contacts_table and business_contacts_table.
 -- declare: ann uuid; bo uuid; cy uuid; dee uuid; fay uuid; eli uuid; biz_e uuid; lst_b uuid; lst_b2 uuid; lst_e uuid; ev uuid; ev_up uuid; ev_b uuid; ev_c uuid; cy_ev_before boolean; eli_guest_before boolean; conv_b uuid; oc_b uuid; cl_bo text; cl_cy text; cl_eli text; j jsonb; r jsonb; row_before jsonb; before_b jsonb; after_b jsonb; n int; deleted_ok boolean := false; msg text; refused boolean;
 
   -- ---------- set up ----------
@@ -38,18 +37,18 @@
     insert into public.contact_notes (owner, contact, how_met, note) values (bo, ann, 'Zz29 at the night', 'Zz29 Bo note about zz29.ann@example.test');
     insert into public.contact_tags (owner, contact, tag) values (bo, ann, 'zz29tag');
     insert into public.met_at (owner, member_id, event_id, source) values (bo, ann, ev, 'scan'), (dee, ann, ev, 'manual');
-    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo friends', bo) returning id into lst_b;
-    insert into public.groups (owner, name, created_by) values (bo, 'Zz29 Bo other', bo) returning id into lst_b2;
-    insert into public.group_members (group_id, profile_id, added_by) values (lst_b, ann, bo);
+    insert into public.lists (owner, name, created_by) values (bo, 'Zz29 Bo friends', bo) returning id into lst_b;
+    insert into public.lists (owner, name, created_by) values (bo, 'Zz29 Bo other', bo) returning id into lst_b2;
+    insert into public.list_members (list_id, profile_id, added_by) values (lst_b, ann, bo);
     insert into public.conversations (owner, body, event_id) values (bo, 'Talked with Annzq Zzgone (zz29.ann@example.test) about records', ev) returning id into conv_b;
     insert into public.conversation_links (conversation_id, owner, kind, target) values (conv_b, bo, 'member', ann);
     -- typed in before she joined: never linked to her
     insert into public.offline_contacts (owner, name, email, company, roles, notes)
       values (bo, 'Ann typed', 'zz29.ann@example.test', 'Typedco', 'Typedroles', 'Typed note') returning id into oc_b;
     insert into public.saved_contacts (owner, member, source) values (cy, ann, 'contacts');
-    insert into public.groups (business_id, name, created_by) values (biz_e, 'Zz29 Eli list', eli) returning id into lst_e;
-    insert into public.group_members (group_id, profile_id, added_by) values (lst_e, ann, eli);
-    insert into public.business_contacts (business_id, member_id, how, added_by, via_group) values (biz_e, ann, 'group', eli, lst_e);
+    insert into public.lists (business_id, name, created_by) values (biz_e, 'Zz29 Eli list', eli) returning id into lst_e;
+    insert into public.list_members (list_id, profile_id, added_by) values (lst_e, ann, eli);
+    insert into public.business_contacts (business_id, member_id, how, added_by, via_list) values (biz_e, ann, 'list', eli, lst_e);
     insert into public.business_notes (business_id, member_id, author, body) values (biz_e, ann, eli, 'Met Ann at the night');
     -- a past night of Eli's business Ann went to: her RSVP is hers
     insert into public.events (host_id, business_id, title, starts_at, visibility) values (eli, biz_e, 'Zz29 Eli night', now() - interval '2 days', 'members') returning id into ev_b;
@@ -135,7 +134,7 @@
        and r ->> 'how_met' = 'Zz29 at the night'
        and coalesce(r ->> 'handle', r ->> 'first_name', r ->> 'last_name', r ->> 'aka', r ->> 'roles', r ->> 'city', r ->> 'avatar_path',
                     r ->> 'business', r ->> 'business_handle', r ->> 'email', r ->> 'phone') is null
-       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', lst_b))
+       and r -> 'lists' @> jsonb_build_array(jsonb_build_object('id', lst_b))
        and r -> 'met' @> jsonb_build_array(jsonb_build_object('id', ev))
     then ok := ok + 1; else problems := problems || ('Bo''s row for Ann after: ' || coalesce(r::text, 'missing')); end if;
     -- searched by the name he knew her by, by his own note, and filtered by his list
@@ -229,7 +228,7 @@
        and not (r -> 'links') @> '[{"type": "guest"}]'::jsonb
        and (r ->> 'notes')::int = 1 and not (r ->> 'invitable')::boolean and not (r ->> 'can_add')::boolean
        and coalesce(r ->> 'handle', r ->> 'avatar_path', r ->> 'email', r ->> 'city', r ->> 'roles', r ->> 'business') is null
-       and r -> 'groups' @> jsonb_build_array(jsonb_build_object('id', lst_e))
+       and r -> 'lists' @> jsonb_build_array(jsonb_build_object('id', lst_e))
     then ok := ok + 1; else problems := problems || ('the business''s row for Ann after: ' || coalesce(r::text, 'missing')); end if;
     if exists (select 1 from jsonb_array_elements(public.business_contacts_table(biz_e, 'annzq', '{}'::jsonb, 'name', 'asc', 50, 0) -> 'rows') x where x ->> 'id' = ann::text)
        and (select x ->> 'body' from jsonb_array_elements(public.business_notes_list(biz_e, ann)) x limit 1) = 'Met Ann at the night'
