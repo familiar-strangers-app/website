@@ -55,6 +55,14 @@ with sync_playwright() as p:
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     tag_of = lambda u: (re.search(r'[?&]t=([a-z0-9]+)', u or '') or [None, None])[1]
 
+    # 0. opening the app (no screen in the address) shows the profile and records no share: a share is recorded
+    #    only when someone chooses to show the card (Tim, 18 Dec)
+    c, pg = ctx_for(mock())
+    pg.goto(BASE + '/app/'); pg.wait_for_timeout(1200)
+    check('opening the app shows the profile, with the card one tap away', pg.locator('.showmode').count() == 0 and pg.locator('a[href="#/card"]').count() >= 1)
+    check('opening the app records no share', not rpcs(pg, 'record_share'), rpcs(pg, 'record_share'))
+    c.close()
+
     # 1. show-my-card QR (moved off the profile): personal card's own code plus a tag, recorded as a show
     c, pg = ctx_for(mock())
     c.grant_permissions(['clipboard-read', 'clipboard-write'])
