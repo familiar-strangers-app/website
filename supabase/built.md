@@ -1,0 +1,47 @@
+# What is built
+
+The technical detail of what's built, moved out of `CLAUDE.md`. What to build next is the roadmap's (`CLAUDE.md`, "Roadmap"); it wins if this file disagrees.
+
+## Known next steps (as of Dec 2026)
+- **Done:**
+  - Sign-in emails go through Resend (custom SMTP in Supabase Auth, limit 100 an hour). The link and the code in one email share a single use.
+  - Supabase Pro plan, with daily backups.
+  - Search: `private.search_text` holds a normalized copy of everything searchable, kept current by triggers (`private.search_text_sync`), with a trigram index. Any new searchable column must be added to that trigger and its backfill. See `supabase/migrations/20261203232637_fulltext_search.sql`.
+  - Weekly usage check (`.github/workflows/usage-check.yml`, `usage_report()`): fails once anything passes half the Pro plan.
+  - Lists in pages: Contacts (`my_contacts_page`, 50, A–Z keyset), Following (`my_following_page`), Events (30 via `.range`, search via `find_events`), `intros_for_me`. See `supabase/migrations/20261204000935_paged_lists.sql`. The old `my_following()` stays because `my_following_page` reads from it.
+- **Before a few hundred members:**
+  - Cap or group the network web.
+  - Send reminder emails in batches.
+- **Round 2, in this order** (design canvas "Profile and card redesign"; rules in the vault at `App/Usage tracking and in-app support plan.md`):
+  1. Per-card codes, the Settings page (including delete account) and share tags. The database side is live (`20261204010653_card_codes_and_shares.sql`, `20261204011453_account_settings.sql`, edge function `account-delete`, pg_cron `account-delete-due`). Pushed as `7c96e11`.
+  2. Show a contact's card (pass-on), connections in common, and the public business page `/app/business.html?h=` (`business.js`). Database side live (`20261204014614_pass_on_common_business.sql`, `20261204014547_link_health_hidden.sql`); pushed as `7c96e11`.
+  3. The activity log (`activity.js`, `track()`; migration `20261204020039_activity_log.sql`: `visits`, `activity`, `activity_monthly`, `log_activity`, pg_cron `activity-rollup`). Pushed as `7c96e11`. Never log which member a page is about, or search text.
+  4. Feedback inbox done (`20261204024738_feedback_inbox.sql`; Settings → Feedback about the app, Admin → Feedback). Help center done (`20261204030151_help_center.sql`, `help.js`):
+     - Articles live in `help_articles`, one row per article per language, synced from the vault's `Support center/` (English), `ja/` and `es-419/` by `python3 tools/help_sync.py "<folder>"`. Section, order, Try it link and public/members-only are set in that script.
+     - Tim's Mac can't reach production's database from Claude's shell (staging it can, through `tools/staging_send.py`), so the sync makes SQL files that Tim runs in the Supabase SQL editor (or Claude pastes them for small changes).
+     - Getting started and Privacy are public (`#/help/<slug>` works signed out). Reads by strangers go to `help_anon_reads`; help searches with no results go to `help_missed_searches` (words only, no name).
+     - Admin stats done (`20261204063945_admin_stats.sql`, Admin → Stats): one call, `admin_stats(from, to, city)`, admins only, totals only.
+     Notes for step 4 (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
+     - Feedback is linked to the member who sent it.
+     - Tags rank the most-requested features by number of members.
+     - Replies go by email, never as a chat in the app.
+     - A member sees "Tim read your feedback" only after Tim marks it read.
+  5. Event cards, part two (canvas rows "Public event card and tall posters" and "Poster template"; Changelog, 4 Dec). The show-and-share view and Save image are live (`848ef70`).
+     - A public event page anyone can open without signing in. It shows the area only; the exact address appears after RSVP. Buttons: Sign in to RSVP, Add to my calendar, Join Familiar Strangers. The event QR and links point at it.
+     - Per-event Look settings stored with the event: poster layout (beside, black band, or full poster underneath; the default comes from the poster's shape). With no poster, our template: pink with our logo for Familiar Strangers events; other hosts pick a background (black, white or their colour as hex), a highlight (black, white or their colour), and logo shown or hidden.
+     - The event page, event card, saved image and printed poster all follow the same Look.
+     - **Database side live** (`20261204070529_event_look_public_page.sql`): `events.look` and `poster_line` (also on `event_series`, copied to every night), `businesses.is_house` (our own businesses, set by Tim only), and `public_event(p_id)` (anyone can call it). The street address comes back only to someone who RSVPed going or maybe, or who manages the event. Strangers can no longer read `address`, `lat` or `lng` straight from `events`.
+     - Tim's decisions (4 Dec): members-only events show strangers a short page (title, date, host, area, poster, Sign in and Join; no description, no one who's going). The pink template is for events hosted by a business with `is_house` (Familiar Strangers and its city pages); our events can also pick black. The short line on the template comes from a new optional "Poster line" field (up to 120 characters, left out if empty).
+     - **Front end built** (changelog 4 Dec, "Event cards part two"):
+       - `event.html` + `event.js`: the public page, from `public_event()`. Retries three times; a dead connection never says "removed". Signed-in members are sent straight to `./#/event/<id>`. Sign in to RSVP sets `fs_return`. Add to my calendar builds an .ics in the browser (address only if `public_event` returned it).
+       - `poster.js`: the one renderer. `lookOf(ev, house)` reads `events.look`; `layoutFor(w, h)` is the shape rule (≥1.2 full, ≥0.7 beside, else band); `drawEvent()` / `eventImageBlob()` make the 600px picture (template when there's no poster); `posterBlock()` is the on-screen version. The QR library loads lazily so the page shows even if esm.sh is slow.
+       - `lookEditor()` in `app.js`: the Look section of the event and series forms. `layout` is saved only once the host changes it. `imageField` now fires `imgchange` and has `has()` / `currentUrl()`.
+       - `eventUrl(id)` in `app.js` makes the public link; the show card, QR, Save image and Print poster use it. Signed out, `#/event/<uuid>` redirects to `event.html?id=`.
+       - Members also had a table-wide INSERT on `businesses` (so they could set `is_house`); swapped for a column list (`businesses_insert_columns`, noted at the end of `20261204070529_event_look_public_page.sql`).
+       - Tests: `tools/eventpage_check.py`; `critical_check.py`, `live_check.mjs` and `live_browser.mjs` cover the public page.
+     - Members still see the street address in the app without RSVPing. Tim decided (4 Dec) that's fine; don't build the members-RSVP-first version unless he asks.
+  6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
+- **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
+
+## Decided earlier
+- **Member roles and boards v1 ship as one batch (decided 5 Dec):** build roles first inside it, since boards depends on them.
