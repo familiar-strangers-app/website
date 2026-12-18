@@ -88,7 +88,7 @@ with sync_playwright() as p:
     check('it asks nothing of theirs (no contact_emails, no connect)', not asked, asked)
 
     # 3. a group they were in
-    pg.goto(BASE + '/app/#/contacts/group/' + GRP); pg.wait_for_timeout(1800)
+    pg.goto(BASE + '/app/#/contacts/list/' + GRP); pg.wait_for_timeout(1800)
     gtxt = pg.locator('main').inner_text()
     check('the group keeps them, marked, beside Ana', 'Zed Former' in gtxt and 'No longer on the app' in gtxt and 'Ana Ruiz' in gtxt, gtxt[:600])
     check('the group counts them', '2 people' in gtxt, gtxt[:300])

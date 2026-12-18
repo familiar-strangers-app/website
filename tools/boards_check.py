@@ -262,7 +262,7 @@ with sync_playwright() as p:
         m['tables']['group_members'] = [{'group_id':G1,'profile_id':'u2','offline_id':None}]
         return m
     c, pg = ctx_for(with_group(mock()))
-    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
     pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
     pg.locator('.dt-bar [data-bulk="board"]').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.appdialog button', has_text='Send invites').click(); pg.wait_for_timeout(800)
@@ -270,7 +270,7 @@ with sync_playwright() as p:
     check('invite the whole group to a board, through the group', inv and inv[0]['p_board'] == BD and inv[0]['p_ids'] is None and inv[0]['p_group'] == G1, inv)
     c.close()
     c, pg = ctx_for(with_group(mock(mod=False)))
-    pg.goto(url + 'contacts/group/' + G1); pg.wait_for_timeout(1400)
+    pg.goto(url + 'contacts/list/' + G1); pg.wait_for_timeout(1400)
     pg.locator('.dt[data-table="group"] [data-id="u2"] input.dt-tick').check(); pg.wait_for_timeout(200)
     check('no board invite for non-moderators', pg.locator('.dt-bar [data-bulk="board"]').count() == 0 and pg.locator('.dt-bar [data-bulk="takeout"]').count() == 1)
     c.close()

@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261218161017';
-import { t, formatDate } from './i18n.js?v=20261218161017';
-import { avatar } from './media.js?v=20261218161017';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261218161017';
-import { track } from './activity.js?v=20261218161017';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261218161017';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261218161017';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261218185803';
+import { t, formatDate } from './i18n.js?v=20261218185803';
+import { avatar } from './media.js?v=20261218185803';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261218185803';
+import { track } from './activity.js?v=20261218185803';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261218185803';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261218185803';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -426,7 +426,7 @@ export async function boardModView(boardId) {
         if (error) return ctx.fail(error);
         track('board_invite', 'group'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
       : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
-    h('p', { class: 'hint' }, h('a', { href: '#/contacts/groups', i18n: 'boards.invite_people_link' })));
+    h('p', { class: 'hint' }, h('a', { href: '#/contacts/lists', i18n: 'boards.invite_people_link' })));
 
   ctx.page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.moderating', { name: b.name }) }),

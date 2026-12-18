@@ -26,7 +26,7 @@ export function approvalEmail(r: Approval, from: string) {
   const lines = [
     `Hi ${name},`,
     `“${title}” is now on the Familiar Strangers News wire, where members will see it.`,
-    `Claim ${biz} to see who’s into it, choose who gets your next promos, and keep download links for the groups you pick.`];
+    `Claim ${biz} to see who’s into it, choose who gets your next promos, and keep download links for the lists you pick.`];
   const after = `What you send to send-it-to@familiarstrangers.org goes on the wire as set out in our sender terms. If you’d rather it didn’t, reply to this email and we’ll take it down.`;
   const html = wrap([
     ...lines.map(l => `<p style="margin:0 0 14px">${esc(l)}</p>`),

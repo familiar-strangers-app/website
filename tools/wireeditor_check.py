@@ -100,13 +100,13 @@ with sync_playwright() as p:
     trk = pg.locator('.wireblock[data-type=track]')
     tt = trk.inner_text().lower()
     check('editor: player with both link slots and who gets each', 'streaming link' in tt and 'download link' in tt
-          and 'everyone who gets the promo' in tt and 'only the groups under downloads for' in tt, tt)
+          and 'everyone who gets the promo' in tt and 'only the lists under downloads for' in tt, tt)
     check('editor: the DISCO note, answer once', 'allows downloads' in trk.inner_text() and trk.locator('button', has_text='Answer once').count() == 1)
     check('editor: what was left out', '2 tracking images' in txt)
     check('editor: look taken from the email', 'Playfair Display' in txt and 'Fix it once' in txt)
     check('editor: tags, the suggested one marked', pg.locator('.wiretags .chip.on', has_text='Folk').count() == 1 and pg.locator('.wiretags .chip.mine', has_text='Ambient').count() == 1
           and pg.locator('.wiretags .chip.on', has_text='Label').count() == 1, pg.locator('.wiretags').inner_text()[:300])
-    check('editor: who gets it, open, with the head count', 'Your followers · 214 people' in txt and 'Group: Sync supervisors · 18 people' in txt and 'About 226 issues' in txt, txt[-1500:])
+    check('editor: who gets it, open, with the head count', 'Your followers · 214 people' in txt and 'List: Sync supervisors · 18 people' in txt and 'About 226 issues' in txt, txt[-1500:])
     check('editor: downloads for nobody, network off', 'Downloads for' in txt and '(now off)' in txt)
     check('editor: what it still needs', 'before it goes on the wire' in txt.lower() and 'Does the DISCO playlist Salt Lines allow downloads?' in txt)
     check('editor fits the screen', nowide(pg))
@@ -148,7 +148,7 @@ with sync_playwright() as p:
     txt = pg.locator('.wirewho').inner_text()
     check('limited: the rules, the screenshot line, followers off', "can't share or forward" in txt and 'screenshot' in txt and 'Not available for limited promos' in txt
           and pg.locator('.wirewho .wirewhorow.off input').is_disabled(), txt[:500])
-    check('limited: downloads start as the groups that get it', 'Starts as the groups that get it' in txt and pg.locator('.wirewho label', has_text='Sync supervisors').nth(1).locator('input').is_checked())
+    check('limited: downloads start as the groups that get it', 'Starts as the lists that get it' in txt and pg.locator('.wirewho label', has_text='Sync supervisors').nth(1).locator('input').is_checked())
     check('limited: the count asks without followers', rpcs(pg, 'wire_audience_count')[-1] == {'p_business': biz['id'], 'p_followers': False, 'p_groups': [G1]}, rpcs(pg, 'wire_audience_count')[-1:])
     pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(600)
     p0 = (rpcs(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
@@ -307,18 +307,18 @@ with sync_playwright() as p:
     # no groups yet: "Make a group" goes to this business's groups, in the settings and in the editor
     ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=dict(settings, groups=[], addresses=[])), '#/b/disco/edit')
     pg.wait_for_selector('.wirebiz #wiremain', timeout=5000)
-    hrefs = pg.locator('.wirebiz a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
-    check('settings, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
+    hrefs = pg.locator('.wirebiz a', has_text='Make a list').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('settings, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
     errs.extend(pe); ctx.close()
     ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, groups=[], business=dict(bizinfo, groups=[]))), f'#/wire/edit/{P1}')
-    hrefs = pg.locator('.wirewho a', has_text='Make a group').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
-    check('editor, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/groups/of/' + biz['id']], hrefs)
+    hrefs = pg.locator('.wirewho a', has_text='Make a list').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+    check('editor, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
     errs.extend(pe); ctx.close()
 
     # members: "This promo isn't available"
     ctx, pg, pe, dl = open_page(b, mk(wire_promo=None, wire_promo_unavailable={'limited': True, 'business': {'name': 'Northside Records', 'handle': 'northside'}}), f'#/wire/p/{P1}/link')
     txt = pg.locator('main').inner_text()
-    check("limited, from outside: isn't available, names the sender", "This promo isn't available" in txt and 'small group' in txt
+    check("limited, from outside: isn't available, names the sender", "This promo isn't available" in txt and 'a few people' in txt
           and pg.locator('main a[href="#/b/northside"]', has_text='See Northside Records').count() == 1 and pg.locator('main a[href="#/wire"]', has_text='Back to News wire').count() == 1, txt)
     pg.screenshot(path=f'/tmp/k/w5bgone_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()

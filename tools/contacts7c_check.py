@@ -76,10 +76,10 @@ with sync_playwright() as p:
     check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
     bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Groups, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Groups', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
+    check('views bar: People, Businesses, Groups, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
     check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
     if not PHONE:
-        check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Groups'], heads(pg))
+        check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'], heads(pg))
         row = lambda pid: pg.locator('.dt-table tr[data-id="%s"]' % pid)
         check('kind dots: solid, open, dashed', row(sam['id']).locator('.kdot.solid').count() == 1 and row(ANA['id']).locator('.kdot.open').count() == 1 and row(OLGA['id']).locator('.kdot.dashed').count() == 1)
         check('connected email shows', row(sam['id']).locator('a[href="mailto:sam@example.com"]').count() == 1)
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         # columns menu: show Phone, move City up, reset; all saved on the server
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(150)
         items = [x.strip() for x in pg.locator('.dt-colitem label').all_inner_texts()]
-        check('columns menu lists every column but Name', items == ['On the app', 'Role', 'Business', 'City', 'Email', 'Groups', 'How you met', 'Phone', 'Date added'], items)
+        check('columns menu lists every column but Name', items == ['On the app', 'Role', 'Business', 'City', 'Email', 'Lists', 'How you met', 'Phone', 'Date added'], items)
         pg.locator('.dt-colitem[data-col="phone"] input').check(); pg.wait_for_timeout(300)
         sp = last(pg, 'set_table_prefs')
         check('showing Phone saves to the server', sp and sp['p_table'] == 'contacts' and 'phone' not in sp['p_prefs']['hidden'] and 'Phone' in heads(pg), sp)
@@ -116,7 +116,7 @@ with sync_playwright() as p:
         check('dragging a heading edge widens the column and saves it', wd and wd >= w0 + 60, (w0, wd))
         pg.click('.dt-colsbtn'); pg.click('.dt-reset'); pg.wait_for_timeout(300)
         rp = last(pg, 'set_table_prefs')['p_prefs']
-        check('Reset puts the columns back', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Groups'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
+        check('Reset puts the columns back', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'] and rp['order'] == [] and rp['widths'] == {}, heads(pg))
         pg.keyboard.press('Escape')
         # ticks and the black bar
         # 7c PR 3: groups take every kind, so every row can be ticked

@@ -180,9 +180,9 @@ with sync_playwright() as p:
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
     check('admin: Events, Promos and stats, Groups, Business contacts, Inbox, Team, Edit page', keys == ['events', 'promos', 'groups', 'contacts', 'inbox', 'team', 'edit'], keys)
     heads = [x.strip() for x in dash(pg).locator('[data-section] h2').all_text_contents()]
-    check('section headings', heads == ['Events', 'Promos and stats', 'Groups', 'Business contacts', 'Inbox', 'Team', 'Edit page'], heads)
+    check('section headings', heads == ['Events', 'Promos and stats', 'Lists', 'Business contacts', 'Inbox', 'Team', 'Edit page'], heads)
     want = {'events': ['#/events/by/northside', '#/b/northside/new-event'], 'promos': ['#/b/northside/promos', '#/b/northside/stats'],
-            'groups': [f'#/contacts/groups/of/{BIZ}'], 'contacts': ['#/b/northside/contacts'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
+            'groups': [f'#/contacts/lists/of/{BIZ}'], 'contacts': ['#/b/northside/contacts'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
     for k, hrefs in want.items():
         got = tile(pg, k).evaluate("n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href'))")
         check(f'{k}: links to the existing screens', all(x in got for x in hrefs), got)
@@ -191,15 +191,15 @@ with sync_playwright() as p:
     check('fits the screen', nowide(pg))
     menu(pg)
     sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('the menu shows its sections under the business', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}', '#/b/northside/contacts', '#/b/northside/inbox', '#/b/northside/team', '#/b/northside/edit'], sub)
+    check('the menu shows its sections under the business', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/lists/of/{BIZ}', '#/b/northside/contacts', '#/b/northside/inbox', '#/b/northside/team', '#/b/northside/edit'], sub)
     check('the business is lit in the menu, not Contacts', side(pg).locator('a.navbiz-item.on[href="#/b/northside/manage"]').count() == 1 and side(pg).locator('a.nav-item.on[href="#/contacts"]').count() == 0)
     menu_close(pg)
     pg.screenshot(path=f'/tmp/k/dashboard_{W}.png', full_page=True)
     # Groups: the Groups table, only this business's groups
     tile(pg, 'groups').locator('a').first.click(); pg.wait_for_timeout(1200)
     names = pg.locator('.dt[data-table="groups"] [data-id] strong').all_inner_texts()
-    check('Groups opens the Groups table with only its groups', hsh(pg) == f'#/contacts/groups/of/{BIZ}' and names == ['Northside VIPs'], [hsh(pg), names])
-    check('says whose and offers all groups', 'Northside Records' in pg.locator('main .groupsof').inner_text() and pg.locator('main .groupsof a[href="#/contacts/groups"]').count() == 1)
+    check('Groups opens the Groups table with only its groups', hsh(pg) == f'#/contacts/lists/of/{BIZ}' and names == ['Northside VIPs'], [hsh(pg), names])
+    check('says whose and offers all groups', 'Northside Records' in pg.locator('main .groupsof').inner_text() and pg.locator('main .groupsof a[href="#/contacts/lists"]').count() == 1)
     ctx.close()
     # Team: the team screen, with the admin tools that left the public page
     ctx, pg = open_page(b, mock(), '#/b/northside/manage')
@@ -257,7 +257,7 @@ with sync_playwright() as p:
     check('team: the inbox is never asked for', not rpcs(pg, 'business_inbox_page'))
     menu(pg)
     sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('team: the menu shows only what they may use', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/groups/of/{BIZ}', '#/b/northside/contacts'], sub)
+    check('team: the menu shows only what they may use', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/lists/of/{BIZ}', '#/b/northside/contacts'], sub)
     ctx.close()
     for path in ('inbox', 'team', 'edit'):
         ctx, pg = open_page(b, mock(role='team'), '#/b/northside/' + path)
@@ -271,10 +271,10 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(role=None), '#/b/northside/team')
     check('outside the team: the team screen sends you to the public page', hsh(pg) == '#/b/northside', hsh(pg))
     ctx.close()
-    ctx, pg = open_page(b, mock(role=None), f'#/contacts/groups/of/{BIZ}')
+    ctx, pg = open_page(b, mock(role=None), f'#/contacts/lists/of/{BIZ}')
     pg.wait_for_timeout(500)
     names = pg.locator('.dt[data-table="groups"] [data-id] strong').all_inner_texts()
-    check('outside the team: its groups address lands on your own groups', hsh(pg) == '#/contacts/groups' and 'Northside VIPs' not in names and pg.locator('main .groupsof').count() == 0, [hsh(pg), names])
+    check('outside the team: its groups address lands on your own groups', hsh(pg) == '#/contacts/lists' and 'Northside VIPs' not in names and pg.locator('main .groupsof').count() == 0, [hsh(pg), names])
     ctx.close()
     # a Familiar Strangers admin outside the team keeps Promos and Stats on the public page
     ctx, pg = open_page(b, mock(role=None, app_admin=True), '#/b/northside')
