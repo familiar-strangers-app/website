@@ -60,6 +60,37 @@ Someone a business has a link to: a follower, a guest at one of its events, a pe
 **Business notes**
 What a business's team writes about one of its contacts. Separate from a member's own notes about the same person, which stay private to that member.
 
+## Tickets
+
+**Ticketed event**
+An event you need a ticket to go to. An event is either ticketed or not. On a ticketed event, holding a ticket is what makes you "going"; "maybe" still exists, as interest only.
+
+**Ticket type**
+One kind of ticket a business offers for an event, with its own name, description, price, number available and time on sale. A free ticket is a type priced at zero.
+
+**Ticket**
+One person's entry to one ticketed event. It lives in the app and is used once, at the door. A ticket always belongs to an event; a membership is a different thing.
+_Avoid_: using "ticket" for an RSVP, or for a membership.
+
+**Purchase**
+One payment for one or more tickets, and the record of it. The business is the seller; Familiar Strangers never holds the money.
+_Avoid_: order, booking.
+
+**Handover**
+Passing a ticket to another person, free, who then claims it. Every handover is kept: who bought for whom, who passed to whom, and when. Nobody edits that record.
+_Avoid_: transfer, resale (resale involves a price; a handover never does).
+
+**Ticket holder**
+Someone with an account that exists only to hold tickets: a person who bought or was handed a ticket and hasn't joined the app. They see the events they have or had tickets for and nothing else. A ticket holder becomes a member only through the usual join form and approval.
+_Avoid_: using "member" for a ticket holder; guest account.
+
+**Door duty**
+Permission to scan people in at one event, given by the business to a person for that event only. It doesn't put them on the business's team.
+
+**A business that sells tickets**
+There is no separate word. "Promoter" is how people talk, but in the app it is a business with ticket sales switched on.
+_Avoid_: promoter, organiser, seller as a kind of account.
+
 ## Finding people and hearing from businesses
 
 **Who can find you**
