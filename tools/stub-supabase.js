@@ -772,7 +772,7 @@ function rpcAnswer(name, args) {
       if (['my_contacts_table', 'business_contacts_table'].includes(name) && args && args.p_filters) {
         const f = Object.assign({}, args.p_filters);
         if (!S.after04 && f.list == null && f.group != null) f.list = f.group;   // 04: remove
-        delete f.group; args = Object.assign({}, args, { p_filters: f });
+        delete f.group; args = Object.assign({}, args, { p_filters: f });   // 04: remove `delete f.group`
       }
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});

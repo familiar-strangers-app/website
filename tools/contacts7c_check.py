@@ -90,7 +90,7 @@ with sync_playwright() as p:
         check('connected email shows', row(sam['id']).locator('a[href="mailto:sam@example.com"]').count() == 1)
         check('saved member email: Shown once connected', 'Shown once connected' in row(ANA['id']).inner_text() and 'ana@example.com' not in row(ANA['id']).inner_text())
         check('your own contact shows the email you saved', 'olga@example.com' in row(OLGA['id']).inner_text())
-        check('lists as pills', row(sam['id']).locator('.dt-c-lists .pill').all_inner_texts() == ['Friends'])
+        check('lists as pills', row(sam['id']).locator('.dt-c-groups .pill').all_inner_texts() == ['Friends'])   # the column's key stays groups (saved column choices)
         check('name links: members to their page, others to their record', row(sam['id']).locator('a[href="#/m/sam"]').count() == 1 and row(OLGA['id']).locator('a[href="#/person/%s"]' % OLGA['id']).count() == 1)
         # sort, search, filter (done by the database)
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
@@ -99,7 +99,7 @@ with sync_playwright() as p:
         pg.click('.dt-sort[data-sort="city"]'); pg.wait_for_timeout(300)
         check('sort again: descending', last(pg, 'my_contacts_table')['p_dir'] == 'desc' and names(pg)[0] == 'Lee Park', names(pg))
         pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Friends").click(); pg.wait_for_timeout(300)
-        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))
+        check('list filter', last(pg, 'my_contacts_table')['p_filters'] == {'list': GRP['id'], 'group': GRP['id']} and names(pg) == ['Sam Rivera'], names(pg))   # 04: remove 'group'
         pg.click('.dt-filter[data-filter="list"]'); pg.locator(".dt-menu button:visible", has_text="Any").click(); pg.wait_for_timeout(300)
         # columns menu: show Phone, move City up, reset; all saved on the server
         pg.click('.dt-colsbtn'); pg.wait_for_timeout(150)

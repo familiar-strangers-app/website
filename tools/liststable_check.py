@@ -219,7 +219,7 @@ with sync_playwright() as p:
 
     # 9. The old #/groups link lands on the table
     ctx, pg = open_page(b, mock(), '#/groups')
-    check('#/groups lands on the Groups table', pg.evaluate('location.hash') == '#/contacts/lists' and len(rowtext(pg)) == 3, [pg.evaluate('location.hash'), rowtext(pg)])
+    check('#/groups lands on the Lists table', pg.evaluate('location.hash') == '#/contacts/lists' and len(rowtext(pg)) == 3, [pg.evaluate('location.hash'), rowtext(pg)])
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

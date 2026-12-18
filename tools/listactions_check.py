@@ -77,7 +77,7 @@ def tick(pg, pid):
     pg.locator('.dt [data-id="%s"] input.dt-tick' % pid).check(); pg.wait_for_timeout(150)
 def lists_of(pg, pid):
     # the Lists column on a wide screen; on a phone (no column) what the table last loaded for that person
-    if not PHONE: return [x.strip() for x in pg.locator('.dt-table tr[data-id="%s"] .dt-c-lists .pill' % pid).all_inner_texts()]
+    if not PHONE: return [x.strip() for x in pg.locator('.dt-table tr[data-id="%s"] .dt-c-groups .pill' % pid).all_inner_texts()]   # the column's key stays groups (saved column choices)
     rows = pg.evaluate("(window.__rpcs||[]).filter(r => r.fn === 'my_contacts_table').length")
     return rows
 
