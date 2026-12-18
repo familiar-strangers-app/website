@@ -16,7 +16,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 2. **Test before every push, and again after:**
    - `python3 tools/stamp.py` (version tags, so phones fetch the new files)
    - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`). It runs three tests at a time and takes about 15 minutes; `JOBS=1 sh tools/check.sh` runs them one by one if a test looks flaky
-   - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (through `tools/sql_send.py`, since it's long). What it does and how to read it: `supabase/MIGRATIONS.md`.
+   - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (through `tools/sql_send.py`, since it's long). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none` (a ` known=…` tail lists holes left open on purpose for a later ticket). What it tries, and when to run it after a migration: `supabase/MIGRATIONS.md`.
    - Then GitHub's pull request check and live link check (`supabase/MIGRATIONS.md`, "Checks on GitHub").
 3. **Database changes:**
    - No migration is applied without its file in the same pull request (Tim, 11 Dec).
@@ -63,9 +63,7 @@ The background doc, changelog, wireframes and public support center live in Tim'
 ## Where things are
 - `docs/app/`: the app, as plain ES modules.
   - `app.js` is the main file.
-  - `lib.js` holds `h()`, `fullName` and `cardUrl`.
-  - `card.js` is the public card page.
-  - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).
+  - The other modules are listed in `supabase/built.md`.
 - `supabase/app.md` describes the tables. `supabase/email-invite.html` is the sign-in email that Tim pastes into Supabase.
 - `tools/` holds the tests. `stub-supabase.js` fakes the database for the screen tests. They run on Linux and on Tim's Mac: `tools/chrome.py` picks the browser, and keep the shell scripts to what macOS's tools support (no `xargs -d`, no `sed -i` without a suffix). On the Mac, Node 22 and `gh` are in `~/.local/bin`; the screen tests use port 8791, so don't start a second server on it while `check.sh` runs.
 

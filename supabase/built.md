@@ -1,6 +1,6 @@
 # What is built
 
-The technical detail of what's built, moved out of `CLAUDE.md`. What to build next is the roadmap's (`CLAUDE.md`, "Roadmap"); it wins if this file disagrees.
+The technical detail of what's built, moved out of `CLAUDE.md`. What to build next is the roadmap's (`CLAUDE.md`, "Roadmap").
 
 ## Known next steps (as of Dec 2026)
 - **Done:**
@@ -45,3 +45,8 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 
 ## Decided earlier
 - **Member roles and boards v1 ship as one batch (decided 5 Dec):** build roles first inside it, since boards depends on them.
+
+## The app's modules (`docs/app/`)
+- `lib.js` holds `h()`, `fullName` and `cardUrl`.
+- `card.js` is the public card page.
+- The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).

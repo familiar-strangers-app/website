@@ -24,7 +24,7 @@ Every database change gets one first (`CLAUDE.md`, "Working fast without breakin
 
 ## The smoke test
 `python3 tools/smoke.py` (`CLAUDE.md`, rule 2):
-- It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none` (a ` known=…` tail lists holes left open on purpose for a later ticket). It tries every write the app makes for real, the stranger pages as a stranger, the argument names the app sends, a list of things members must not be able to do, and `link_health()`. It prints counts and check names only, never member details.
+- It tries every write the app makes for real, the stranger pages as a stranger, the argument names the app sends, a list of things members must not be able to do, and `link_health()`. It prints counts and check names only, never member details.
 - `link_health()` answers from a 60-second cache, and its `checks` count is part of the smoke test's `ok`. After reading `link_health()` on a database, wait a minute before running the smoke test there (15 Dec: 717 instead of 735, same `problems=none`).
 
 ## Sending long SQL
