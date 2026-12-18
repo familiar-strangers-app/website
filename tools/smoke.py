@@ -129,6 +129,7 @@ def ops(t, kind):   # privileges a write needs: an upsert needs update too, unle
 STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
 ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
 calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
+INVITE_FNS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite')}
 for f in files:
     text = open(f).read()
     for m in re.finditer(r"\b(?:rpc\w*|call)\('(\w+)'\s*([,)])", text):   # sb.rpc('…') and the modules' helpers
@@ -141,12 +142,28 @@ for f in files:
             elif text[i] == 'n' and text.startswith('null', i): keys = ()
             else: keys = None
         calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
+    # skipped.js's inviteToEvent / inviteToBoard pass the arguments a screen builds on to both functions of each pair
+    for m in re.finditer(r"\b(inviteToEvent|inviteToBoard)\(", text):
+        i = skip_ws(text, m.end())
+        if text[i] != '{': continue
+        ks, unk = obj_keys(text, i)
+        for fn in INVITE_FNS[m.group(1)]: calls.add((fn, None if unk else tuple(sorted(set(ks))), False))
 # functions the database offers members before every screen calls them (batch 2 and batch 3)
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
-           'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+           'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
            'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags',
            'admin_jobs'):
     calls.add((fn, None, False))
+
+# Lists (lists-rename 03): until 04 six functions take their list as p_group / p_groups. The app sends p_list / p_lists
+# and, only when the database has no such function, the same call with the old name (rpcList in lib.js). So a call to
+# one of these passes if the database takes the list-named arguments, or failing that the old ones; the second case
+# also goes under known= (the first try waits for 04), never under problems=.
+LIST_FIRST = {'invite_people_to_event', 'invite_to_event', 'board_invite_people', 'board_invite', 'business_audience_address_new', 'wire_audience_count'}   # 04: remove
+OLD_LIST_ARGS = {'p_list': 'p_group', 'p_lists': 'p_groups'}   # 04: remove
+def old_args(fn, keys):   # 04: remove
+    if fn not in LIST_FIRST or keys is None or not set(keys) & set(OLD_LIST_ARGS): return None   # 04: remove
+    return tuple(sorted(OLD_LIST_ARGS.get(k, k) for k in keys))   # 04: remove
 
 # the join form (docs/join.html): one insert into signups, signed out
 join = open('docs/join.html').read()
@@ -261,19 +278,25 @@ add("do $smoke$",
     "    if not has_column_privilege('authenticated', 'public.' || r.t, r.c, r.p) then bad := bad || ' | ' || lower(r.p) || ' ' || r.t || '.' || r.c; else ok := ok + 1; end if;",
     "  end loop;",
     "  -- 3. every function the app calls: it exists, members may run it (strangers too, from a stranger page), and it takes",
-    "  -- the argument names the app sends (all its arguments without a default among them, and none it doesn't know)",
-    "  for r in select * from (values " + ",".join(
-        f"({q(fn)},{'null' if keys is None else 'array[' + ','.join(q(k) for k in keys) + ']'}::text[],{str(anon).lower()})"
-        for fn, keys, anon in sorted(calls, key=lambda x: (x[0], x[1] is None, x[1] or (), x[2]))) + ") v(fn, keys, anon) loop",
-    "    if not exists (select 1 from pg_proc p cross join lateral (",
+    "  -- the argument names the app sends (all its arguments without a default among them, and none it doesn't know).",
+    "  -- `old`: the arguments the app sends instead when the database has no function with `keys` (until 04)",
+    "  execute $fnok$ create or replace function pg_temp.smoke_fn_ok(fn text, keys text[], anon boolean) returns boolean language sql stable as $f$",
+    "    select exists (select 1 from pg_proc p cross join lateral (",
     "        select coalesce(array_agg(x.nm order by x.o), '{}') as nm from unnest(p.proargnames,",
     "          coalesce(p.proargmodes::text[], array_fill('i'::text, array[coalesce(cardinality(p.proargnames), 0)]))) with ordinality x(nm, md, o)",
     "        where x.md in ('i', 'b', 'v')) a",
-    "      where p.proname = r.fn and p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'EXECUTE')",
-    "        and (not r.anon or has_function_privilege('anon', p.oid, 'EXECUTE'))",
-    "        and (r.keys is null or (r.keys <@ a.nm and a.nm[1:p.pronargs - p.pronargdefaults] <@ r.keys)))",
-    "    then bad := bad || ' | rpc ' || r.fn || coalesce('(' || array_to_string(r.keys, ',') || ')', '') || case when r.anon then ' for a stranger' else '' end;",
-    "    else ok := ok + 1; end if;",
+    "      where p.proname = fn and p.pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'EXECUTE')",
+    "        and (not anon or has_function_privilege('anon', p.oid, 'EXECUTE'))",
+    "        and (keys is null or (keys <@ a.nm and a.nm[1:p.pronargs - p.pronargdefaults] <@ keys))) $f$ $fnok$;",
+    "  for r in select * from (values " + ",".join(
+        f"({q(fn)},{'null' if keys is None else 'array[' + ','.join(q(k) for k in keys) + ']'}::text[],{str(anon).lower()},"
+        f"{'null' if old_args(fn, keys) is None else 'array[' + ','.join(q(k) for k in old_args(fn, keys)) + ']'}::text[])"
+        for fn, keys, anon in sorted(calls, key=lambda x: (x[0], x[1] is None, x[1] or (), x[2]))) + ") v(fn, keys, anon, old) loop",
+    "    if pg_temp.smoke_fn_ok(r.fn, r.keys, r.anon) then ok := ok + 1;",
+    "    elsif r.old is not null and pg_temp.smoke_fn_ok(r.fn, r.old, r.anon) then ok := ok + 1;   -- 04: remove",
+    "      if position(r.fn || ' takes ' in known) = 0 then known := known || '; ' || r.fn || ' takes ' || array_to_string(r.old, ',') || ' until 04'; end if;   -- 04: remove",
+    "    else bad := bad || ' | rpc ' || r.fn || coalesce('(' || array_to_string(r.keys, ',') || ')', '') || case when r.anon then ' for a stranger' else '' end;",
+    "    end if;",
     "  end loop;",
     "",
     "  -- 4. test people, made through the real doors. Bea runs Zzsmoke Bea Records (an event with a street address, a weekly",
@@ -464,7 +487,12 @@ w_insert('profiles', 'cl_n', vals={
     'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
-w_insert('profile_private', 'cl_n', vals={'id': 'nn', 'business_groups': 'true'})
+# ... and the Settings switch (lists-rename 03: through business_lists_set, no longer a write to profile_private)
+step('business_lists_set', f"""{as_('cl_n')}
+perform public.business_lists_set(false);
+if not public.business_lists_setting() then ok := ok + 1; else bad := bad || ' | the lists switch: not saved'; end if;
+perform public.business_lists_set(true);
+if public.business_lists_setting() then ok := ok + 1; else bad := bad || ' | the lists switch: not back on'; end if;""")
 add("  -- (c) an ordinary member (Cal)")
 cant('list members who aren\'t findable', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) and not searchable;")
 cant('read the unlisted by asking for them', 'cl_c', "select count(*) into n from public.profiles where id in (u, v) or handle like 'zzsmoke_una_%' or handle like 'zzsmoke_vic_%';")
@@ -563,8 +591,8 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     rl := j -> 'facets' -> 'roles' ->> 0; ev := (j -> 'facets' -> 'attended' -> 0 ->> 'id')::uuid;
     j := public.my_contacts_table('all', null, jsonb_strip_nulls(jsonb_build_object('role', rl, 'attended', ev, 'city', 'Nowhere')), 'name', 'asc', 5, 0);
     if (j ->> 'total') is not null then ok := ok + 1; else bad := bad || ' | contacts filters'; end if;
-    j := public.my_groups(null);
-    if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | groups: no last invited'; end if;
+    j := public.my_lists(null);
+    if jsonb_typeof(j) = 'array' and (jsonb_array_length(j) = 0 or (j -> 0) ? 'last_invited') then ok := ok + 1; else bad := bad || ' | lists: no last invited'; end if;
   exception when others then bad := bad || ' | people filters: ' || sqlerrm; end;
   -- Business contacts and business notes (batch 2), as the member, on the first business they're on the team of
   declare j jsonb; b uuid; pid uuid; nt jsonb; begin
@@ -589,7 +617,7 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
   exception when others then bad := bad || ' | business contacts: ' || sqlerrm; end;
   -- The directory, requests, Settings' businesses, import (dry run only) and promo reach (batch 3), as the member.
   -- Nothing here sends a request or an invite.
-  declare j jsonb; b uuid; gid uuid; begin
+  declare j jsonb; b uuid; lid uuid; begin
     j := public.directory_table(null, '{}', 'name', 'asc', 5, 0);
     if j ?& array['counts', 'total', 'rows', 'facets', 'requests'] and not exists (select 1 from jsonb_array_elements(j -> 'rows') x(v)
          where x.v ->> 'id' = '@M@' or x.v -> 'email' <> 'null'::jsonb or x.v -> 'phone' <> 'null'::jsonb)
@@ -597,20 +625,22 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
     j := public.my_requests();
     if j ?& array['received', 'sent', 'requests'] and (j -> 'requests' ->> 'limit')::int = 20 then ok := ok + 1; else bad := bad || ' | my_requests'; end if;
     j := public.my_business_links();
-    -- never a group: no group keys ("how": "group" is fine), no group id, no group name
-    if jsonb_typeof(j) = 'array' and j::text !~ '"(group_id|groups|group|via_group)":'
-       and not exists (select 1 from public.group_members gm join public.groups g on g.id = gm.group_id
-                       where gm.profile_id = '@M@' and g.business_id is not null
-                         and (position(g.id::text in j::text) > 0
-                              or (length(g.name) > 3 and position(g.name in j::text) > 0
-                                  and not exists (select 1 from public.businesses z where z.name = g.name))))
-    then ok := ok + 1; else bad := bad || ' | my_business_links: not a list, or names a group'; end if;
+    -- never a list: no list keys, as 04 names them or as they are today ("how": "list" or "group" is fine), no list
+    -- id, no list name
+    if jsonb_typeof(j) = 'array' and j::text !~ '"(list_id|lists|list|via_list)":'
+       and j::text !~ '"(group_id|groups|group|via_group)":'   -- 04: remove
+       and not exists (select 1 from public.list_members lm join public.lists l on l.id = lm.list_id
+                       where lm.profile_id = '@M@' and l.business_id is not null
+                         and (position(l.id::text in j::text) > 0
+                              or (length(l.name) > 3 and position(l.name in j::text) > 0
+                                  and not exists (select 1 from public.businesses z where z.name = l.name))))
+    then ok := ok + 1; else bad := bad || ' | my_business_links: not an array, or names a list'; end if;
     if jsonb_typeof(public.my_notifications(40, true)) = 'array' and jsonb_typeof(public.my_notifications(40)) = 'array' then ok := ok + 1;
     else bad := bad || ' | my_notifications'; end if;
     if jsonb_typeof(public.my_boards() -> 'mine') = 'array' then ok := ok + 1; else bad := bad || ' | my_boards'; end if;
     reset role;
     select m.business_id into b from public.business_members m where m.profile_id = '@M@' and m.role = 'admin' order by m.business_id limit 1;
-    select g.id into gid from public.groups g join public.business_members m on m.business_id = g.business_id and m.profile_id = '@M@' order by g.id limit 1;
+    select l.id into lid from public.lists l join public.business_members m on m.business_id = l.business_id and m.profile_id = '@M@' order by l.id limit 1;
     set local role authenticated;
     if b is null then ok := ok + 1; else
       j := public.business_contacts_import(b, '[{"name":"Smoke Test","email":"smoke.test@example.test"}]'::jsonb, 'smoke.csv', true);
@@ -620,9 +650,9 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
       j := public.business_contacts_table(b, null, '{"stopped":true}', 'name', 'asc', 5, 0);
       if (j -> 'counts' ->> 'stopped') is not null then ok := ok + 1; else bad := bad || ' | business contacts: no stopped count'; end if;
     end if;
-    if gid is null then ok := ok + 1; else
-      j := public.business_group_reach(gid);
-      if (j ->> 'reachable') is not null then ok := ok + 1; else bad := bad || ' | business_group_reach'; end if;
+    if lid is null then ok := ok + 1; else
+      j := public.business_list_reach(lid);
+      if (j ->> 'reachable') is not null then ok := ok + 1; else bad := bad || ' | business_list_reach'; end if;
     end if;
     -- the admin flags need the authenticator code, which this session doesn't have: refused, never another error
     begin perform public.admin_request_flags(); ok := ok + 1;

@@ -1,10 +1,10 @@
 # Ticket 12: a business's Business contacts list, #/b/<handle>/contacts.
 #  - reached from the dashboard's Business contacts tile and from the menu, for admins and the rest of the team
-#  - the shared table: name (opening the member's page), role, city, How they're linked, groups, email only when the
+#  - the shared table: name (opening the member's page), role, city, How they're linked, lists, email only when the
 #    row carries one, and how many notes; a person linked several ways shows each
-#  - chips for each kind of link with their counts, and search, city, role and group, all sent to the database together;
+#  - chips for each kind of link with their counts, and search, city, role and list, all sent to the database together;
 #    sorting and paging go through it too
-#  - Add to a group offers only this business's groups (or a new one it owns); people who can't be added are skipped
+#  - Add to a list offers only this business's lists (or a new one it owns); people who can't be added are skipped
 #    and the message says how many, never who or why; Invite to an event (its events only) and Invite to a board
 #  - ticket 13: "Added by" carries the date; admins (only) can take people off the list, one or in bulk, after an app
 #    dialog that says what it does; someone still linked as a follower or guest is said to be, never "removed"; a failed
@@ -16,6 +16,11 @@
 # FS_TEST_PORT=<port> python3 tools/bizcontacts_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
+# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
+def sent_once(calls):   # 04: remove
+    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
+    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 PHONE = W <= 700
@@ -36,11 +41,11 @@ def row(i, kind, name, links, city=None, roles=None, email=None, notes=0, left=F
     return {'id': i, 'kind': kind, 'handle': handle if kind == 'member' else None, 'first_name': first if kind == 'member' else None, 'last_name': last if kind == 'member' else None,
             'name': name, 'aka': None, 'roles': roles, 'city': city, 'avatar_path': None, 'business': None, 'business_handle': None,
             'email': email, 'email_hidden': email is None, 'since': '2026-10-01T00:00:00Z', 'links': links, 'notes': notes, 'left': left, 'can_add': can_add}
-ADDED_BY_SAM = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'at': '2026-11-01T00:00:00Z', 'via_group': {'id': G2, 'name': 'Northside VIPs'}}
+ADDED_BY_SAM = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'at': '2026-11-01T00:00:00Z', 'via_list': {'id': G2, 'name': 'Northside VIPs'}}
 PEOPLE = [
     row('p1', 'member', 'Jo Marsh', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}, {'type': 'guest', 'events': 2, 'last_event': LAST}],
         city='Auckland', roles='Music supervisor', email='jo@example.com', notes=2, handle='jo'),
-    # Lee's switch is off and Lee doesn't follow: the stub's group_add refuses Lee, as the real group_pool does
+    # Lee's switch is off and Lee doesn't follow: the stub's list_add refuses Lee, as the real list_pool does
     dict(row('p2', 'member', 'Lee Park', [{'type': 'guest', 'events': 1, 'last_event': LAST}], city='Wellington', roles='DJ', can_add=False, handle='lee'), _switch_off=True),
     row('p3', 'member', 'Rua Tane', [ADDED_BY_SAM], city='Auckland', roles='Promoter', handle='rua'),
     row('p4', 'member', 'Kai Moana', [dict(ADDED_BY_SAM, by_id=None, by_name=None)], city='Auckland', roles='DJ', left=True, can_add=False, handle='kai'),
@@ -60,10 +65,10 @@ def mock(role='admin', people=True, boards=True, lang='en'):
                     {'id': U(82), 'host_id': 'u1', 'business_id': None, 'title': 'Sync night', 'starts_at': future, 'timezone': 'Pacific/Auckland',
                      'translations': {}, 'cancelled': False, 'series_id': None, 'venue': None, 'city': 'Auckland', 'poster_path': None}],
          'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
-         'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
+         'lists': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
                     {'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'},
                     {'id': G3, 'owner': None, 'business_id': B2, 'name': 'Apple regulars'}],
-         'group_members': [{'group_id': G2, 'profile_id': 'p3', 'offline_id': None}]}
+         'list_members': [{'list_id': G2, 'profile_id': 'p3', 'offline_id': None}]}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE) if people else []},
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12,
                     'business_boards': [{'id': BBOARD, 'name': 'Northside sessions', 'description': None, 'members': 3, 'member': True, 'tags': []}],
@@ -85,7 +90,7 @@ def open_page(b, m, hsh, init='', lang='en', wait='main section'):
     pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector(wait, timeout=8000); pg.wait_for_timeout(1000)
     return ctx, pg
-rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+rpcs = lambda pg, fn: sent_once([r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
 last = lambda pg: (rpcs(pg, 'business_contacts_table') or [None])[-1]
 hsh = lambda pg: pg.evaluate('location.hash')
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
@@ -135,7 +140,7 @@ with sync_playwright() as p:
         check('phone: a row that carries an email shows it', pg.locator(f'{TBL} [data-id="p1"] .bizc-phone a[href="mailto:jo@example.com"]').count() == 1
               and pg.locator(f'{TBL} [data-id="{OLA}"] .bizc-phone a[href="mailto:ola@example.com"]').count() == 1 and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 2, main[:400])
         pill = pg.locator(f'{TBL} [data-id="p3"] .bizc-phone a.pill[href="#/contacts/list/{G2}"]')
-        check('phone: their groups as pills', pill.count() == 1 and pill.inner_text() == 'Northside VIPs' and pg.locator(f'{TBL} .bizc-phone a.pill').count() == 1)
+        check('phone: their lists as pills', pill.count() == 1 and pill.inner_text() == 'Northside VIPs' and pg.locator(f'{TBL} .bizc-phone a.pill').count() == 1)
     else:
         heads = [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator(f'{TBL} .dt-table thead th:not(.dt-actcol)').all_text_contents() if x.strip()]
         check('columns', heads == ['Name', 'Role', 'City', 'How they’re linked', 'Lists', 'Email', 'Notes'], heads)
@@ -143,7 +148,7 @@ with sync_playwright() as p:
               and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 2, main[:400])
         check('notes: how many', pg.locator(f'{TBL} [data-id="p1"] .bizc-notes').inner_text() == '2' and pg.locator(f'{TBL} [data-id="p3"] .bizc-notes').inner_text() == '0')
         pill = pg.locator(f'{TBL} [data-id="p3"] a.pill[href="#/contacts/list/{G2}"]')
-        check('a group pill opens the group', pill.count() == 1 and pill.inner_text() == 'Northside VIPs')
+        check('a list pill opens the list', pill.count() == 1 and pill.inner_text() == 'Northside VIPs')
     check('no email is ever looked up', not rpcs(pg, 'contact_emails'))
     chips = {k: ' '.join(pg.locator(f'{TBL} .dt-chip[data-status="{k}"]').inner_text().split()) for k in ('all', 'follower', 'guest', 'added', 'not_on_app')}
     check('chips for each kind, with counts', chips == {'all': 'All 6', 'follower': 'Followers 1', 'guest': 'Event guests 3', 'added': 'Added by a teammate 3', 'not_on_app': 'Not on the app 2'}, chips)
@@ -170,11 +175,11 @@ with sync_playwright() as p:
     pg.locator(f'{TBL} .dt-search').fill('rua'); pg.wait_for_timeout(800)
     a = last(pg)
     check('role and search join in', a['p_filters'] == {'city': 'Auckland', 'link': 'added', 'role': 'Promoter'} and a['p_q'] == 'rua' and names(pg) == ['Rua Tane'], [a, names(pg)])
-    pg.locator(f'{TBL} [data-filter="group"]').click(); pg.wait_for_timeout(200)
+    pg.locator(f'{TBL} [data-filter="list"]').click(); pg.wait_for_timeout(200)
     opts = [x.strip() for x in pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem').all_inner_texts()]
-    check('group filter: only this business\'s groups', opts == ['Any', 'Northside VIPs'], opts)
+    check('list filter: only this business\'s lists', opts == ['Any', 'Northside VIPs'], opts)
     pg.locator(f'{TBL} .dt-menu:visible .dt-menuitem', has_text='Northside VIPs').click(); pg.wait_for_timeout(500)
-    check('group: sent too', last(pg)['p_filters'].get('group') == G2 and names(pg) == ['Rua Tane'], last(pg))
+    check('list: sent too', last(pg)['p_filters'].get('list') == G2 and names(pg) == ['Rua Tane'], last(pg))
     pg.locator(f'{TBL} .dt-search').fill('zzz'); pg.wait_for_timeout(800)
     check('nobody matches: says so, not the empty list', 'Nobody here matches.' in pg.locator('main').inner_text() and 'Nobody here yet' not in pg.locator('main').inner_text())
     ctx.close()
@@ -220,62 +225,62 @@ with sync_playwright() as p:
     check('More asks for the next page', last(pg)['p_offset'] == 50 and len(names(pg)) == 66, last(pg))
     ctx.close()
 
-    # 3. Add to a group: only this business's groups; who can't be added is skipped, and the message says how many
+    # 3. Add to a list: only this business's lists; who can't be added is skipped, and the message says how many
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p1'); tick(pg, 'p2'); tick(pg, OLA); tick(pg, 'p3')
-    check('the bar offers Add to a group, Invite to an event and Invite to a board', bulkbtn(pg, 'group').count() == 1 and bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1,
+    check('the bar offers Add to a list, Invite to an event and Invite to a board', bulkbtn(pg, 'list').count() == 1 and bulkbtn(pg, 'invite').count() == 1 and bulkbtn(pg, 'board').count() == 1,
           pg.locator('.dt-bar').inner_text())
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(700)
     opts = [' '.join(x.split()) for x in dlg(pg).locator('.owneropt').all_inner_texts()]
-    check('only this business\'s groups, and New group', opts == ['Northside VIPs Northside Records', 'New list…'], opts)
+    check('only this business\'s lists, and New list', opts == ['Northside VIPs Northside Records', 'New list…'], opts)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(400)
-    check('Escape adds nobody, keeps the selection, focus back', not rpcs(pg, 'group_add') and '4 selected' in pg.locator('.dt-bar').inner_text()
-          and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'group')
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    check('Escape adds nobody, keeps the selection, focus back', not rpcs(pg, 'list_add') and '4 selected' in pg.locator('.dt-bar').inner_text()
+          and pg.evaluate("document.activeElement && document.activeElement.dataset.bulk") == 'list')
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('only who can be added and isn\'t in it yet is sent (Rua is already in it)', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}], rpcs(pg, 'group_add'))
+    check('only who can be added and isn\'t in it yet is sent (Rua is already in it)', rpcs(pg, 'list_add') == [{'p_list': G2, 'p_ids': ['p1']}], rpcs(pg, 'list_add'))
     check('the message says who was already in it apart, and counts the rest without who or why',
           lastflash(pg) == 'Added 1 to Northside VIPs. 1 was already in it. 2 couldn’t be added.', lastflash(pg))
     if not PHONE:
-        check('the list loads again and shows the group', pg.locator(f'{TBL} [data-id="p1"] a.pill', has_text='Northside VIPs').count() == 1)
+        check('the list loads again and shows the list', pg.locator(f'{TBL} [data-id="p1"] a.pill', has_text='Northside VIPs').count() == 1)
     check('selection cleared', pg.locator('.dt-bar:visible').count() == 0)
     ctx.close()
 
     # 3a. Everyone ticked is already in it: nothing sent, said so; the database adds nobody: "Added 0" and how many
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p3')
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('all already in it: nothing sent, said so', not rpcs(pg, 'group_add') and lastflash(pg) == 'They’re all already in Northside VIPs.', lastflash(pg))
+    check('all already in it: nothing sent, said so', not rpcs(pg, 'list_add') and lastflash(pg) == 'They’re all already in Northside VIPs.', lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p4')
-    pg.evaluate("window.__MOCK.rpc.group_add = 0")
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    pg.evaluate("window.__MOCK.rpc.list_add = 0")
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    check('added 0: says they couldn\'t be added, never why', rpcs(pg, 'group_add') == [{'p_group': G2, 'p_ids': ['p1']}] and lastflash(pg) == 'Added 0 to Northside VIPs. 2 couldn’t be added.', lastflash(pg))
+    check('added 0: says they couldn\'t be added, never why', rpcs(pg, 'list_add') == [{'p_list': G2, 'p_ids': ['p1']}] and lastflash(pg) == 'Added 0 to Northside VIPs. 2 couldn’t be added.', lastflash(pg))
     ctx.close()
 
-    # 3b. A new group from the picker belongs to this business: no owner step
+    # 3b. A new list from the picker belongs to this business: no owner step
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p3')
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(700)
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(700)
     dlg(pg).locator('.owneropt', has_text='New list').click()
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(500)
     d = dlg(pg)
-    check('New group: a name, saying whose it will be', d.count() == 1 and 'It will belong to Northside Records' in d.inner_text() and d.locator('.ng-owners:visible').count() == 0
+    check('New list: a name, saying whose it will be', d.count() == 1 and 'It will belong to Northside Records' in d.inner_text() and d.locator('.ng-owners:visible').count() == 0
           and d.locator('button[type=submit]').inner_text() == 'Make list', d.inner_text() if d.count() else '')
     d.locator('input[type=text]').fill('Spring list'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(900)
-    sv = rpcs(pg, 'group_save')
+    sv = rpcs(pg, 'list_save')
     check('made for the business', sv == [{'p_id': None, 'p_name': 'Spring list', 'p_business': BIZ}], sv)
-    ga = rpcs(pg, 'group_add')
-    check('and they go in it', len(ga) == 1 and ga[0]['p_ids'] == ['p3'] and ga[0]['p_group'] not in (G1, G2, G3), ga)
+    ga = rpcs(pg, 'list_add')
+    check('and they go in it', len(ga) == 1 and ga[0]['p_ids'] == ['p3'] and ga[0]['p_list'] not in (G1, G2, G3), ga)
     check('says so', lastflash(pg) == 'Added 1 to Spring list.', lastflash(pg))
     ctx.close()
 
     # 3c. Nobody who can be added or invited: says so, sends nothing
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts')
     tick(pg, 'p4'); tick(pg, MIA)
-    bulkbtn(pg, 'group').click(); pg.wait_for_timeout(500)
-    check('none can be added: says so, no dialog, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'group_add')
+    bulkbtn(pg, 'list').click(); pg.wait_for_timeout(500)
+    check('none can be added: says so, no dialog, nothing sent', dlg(pg).count() == 0 and not rpcs(pg, 'list_add')
           and lastflash(pg) == 'None of them can be added: they’ve asked not to be, or aren’t on the app.' and '2 selected' in pg.locator('.dt-bar').inner_text(), lastflash(pg))
     # ticket 19: nobody ticked can be invited, so Invite isn't offered at all
     for key in ('invite', 'board'):
@@ -293,14 +298,14 @@ with sync_playwright() as p:
           dlg(pg).inner_text())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
     inv = rpcs(pg, 'invite_people_to_event')
-    check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_group'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
+    check('members invited by id', len(inv) == 1 and inv[0]['p_event'] == E1 and inv[0]['p_list'] is None and inv[0]['p_ids'] == ['p1', 'p2'], inv)
     check('says how many couldn\'t be invited', lastflash(pg) == 'Invited 2. 1 isn’t on the app, and can’t be invited from here yet.', lastflash(pg))
     tick(pg, 'p1'); tick(pg, 'p4')
     bulkbtn(pg, 'board').click(); pg.wait_for_timeout(500)
     check('Invite to a board: only this business\'s boards you moderate, never your own personal one', [x.strip() for x in dlg(pg).locator('.owneropt').all_inner_texts()] == ['Northside sessions'],
           dlg(pg).locator('.owneropt').all_inner_texts())
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(800)
-    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite_people') == [{'p_board': BBOARD, 'p_ids': ['p1'], 'p_group': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite_people'))
+    check('board invite by id, without who took themselves out', rpcs(pg, 'board_invite_people') == [{'p_board': BBOARD, 'p_ids': ['p1'], 'p_list': None, 'p_as_moderator': False}], rpcs(pg, 'board_invite_people'))
     check('and says how many couldn\'t be', lastflash(pg) == 'Invited 1. 1 couldn’t be invited right now.', lastflash(pg))
     ctx.close()
 
@@ -326,7 +331,7 @@ with sync_playwright() as p:
     check('nothing on the screen mentions a holiday', 'holiday' not in body)
     pg.locator('.dt-chip[data-status="all"]').click(); pg.wait_for_timeout(600)
     tick(pg, 'p3')
-    check('someone who stopped: no Invite to an event or a board', bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1,
+    check('someone who stopped: no Invite to an event or a board', bulkbtn(pg, 'invite').count() == 0 and bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'list').count() == 1,
           pg.locator('.dt-bar').inner_text())
     tick(pg, 'p2')
     check('nor for someone the list says can\'t be invited', bulkbtn(pg, 'invite').count() == 0, pg.locator('.dt-bar').inner_text())
@@ -376,7 +381,7 @@ with sync_playwright() as p:
     ctx.close()
     ctx, pg = open_page(b, mock(boards=False), '#/b/northside/contacts')
     pg.wait_for_timeout(500); tick(pg, 'p1')
-    check('only a personal board you moderate, none of this business\'s: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'group').count() == 1, pg.locator('.dt-bar').inner_text())
+    check('only a personal board you moderate, none of this business\'s: no Invite to a board', bulkbtn(pg, 'board').count() == 0 and bulkbtn(pg, 'list').count() == 1, pg.locator('.dt-bar').inner_text())
     ctx.close()
     # its boards couldn't be checked: offered, and the dialog says so and checks again
     ctx, pg = open_page(b, mock(), '#/b/northside/contacts', "window.__rpcFailIf = n => n === 'business_boards' && !window.__ok;")
@@ -429,16 +434,16 @@ with sync_playwright() as p:
 
     # 9. Ticket 13: who added them and when; taking people off the list (admins only); nothing can be edited
     rmbtn = lambda pg, i: pg.locator(f'{TBL} [data-id="{i}"] button.bizc-remove')
-    # Jo (a follower and guest) is in one of its groups too, so taking them off does something
-    jo_in_group = mock(); jo_in_group['tables']['group_members'] += [{'group_id': G2, 'profile_id': 'p1', 'offline_id': None}, {'group_id': G2, 'profile_id': 'p2', 'offline_id': None}]
-    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
+    # Jo (a follower and guest) is in one of its lists too, so taking them off does something
+    jo_in_list = mock(); jo_in_list['tables']['list_members'] += [{'list_id': G2, 'profile_id': 'p1', 'offline_id': None}, {'list_id': G2, 'profile_id': 'p2', 'offline_id': None}]
+    ctx, pg = open_page(b, jo_in_list, '#/b/northside/contacts')
     r = rowtext(pg, 'p3')
     day = pg.evaluate("new Intl.DateTimeFormat('en', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date('2026-11-01T00:00:00Z'))")
     check('"Added by" with the date', 'Added by Sam Rivera · ' + day in r, [r, day])
     check('a former member: the date too', 'Added by a former member · ' + day in rowtext(pg, 'p4'), rowtext(pg, 'p4'))
-    check('admin: Take off the list where it does something (added by a teammate, or in its groups)', all(rmbtn(pg, i).count() == 1 for i in ('p1', 'p3', 'p4', OLA))
+    check('admin: Take off the list where it does something (added by a teammate, or in its lists)', all(rmbtn(pg, i).count() == 1 for i in ('p1', 'p3', 'p4', OLA))
           and 'Remove from contacts' in rmbtn(pg, 'p3').inner_text())
-    check('not where it would do nothing (only a follower or guest, in none of its groups)', rmbtn(pg, MIA).count() == 0)
+    check('not where it would do nothing (only a follower or guest, in none of its lists)', rmbtn(pg, MIA).count() == 0)
     check('nothing on the list can be edited', pg.locator(f'{TBL} button, {TBL} a').filter(has_text='Edit').count() == 0
           and pg.locator(f'{TBL} [contenteditable], {TBL} tbody input:not(.dt-tick), {TBL} .dt-prow input:not(.dt-tick)').count() == 0)
     # one person: the dialog names them and says what it does; Cancel sends nothing and gives focus back
@@ -457,15 +462,15 @@ with sync_playwright() as p:
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
     check('confirmed: one call, with the row\'s id', rpcs(pg, 'business_contact_remove') == [{'p_business': BIZ, 'p_person': 'p3'}], rpcs(pg, 'business_contact_remove'))
     check('says so', lastflash(pg) == 'Removed Rua Tane from contacts.', lastflash(pg))
-    check('the list loads again: they\'re gone, and out of its group', len(rpcs(pg, 'business_contacts_table')) > n0 and 'Rua Tane' not in names(pg)
-          and pg.evaluate("window.__MOCK.tables.group_members.filter(m => m.profile_id === 'p3').length") == 0, names(pg))
+    check('the list loads again: they\'re gone, and out of its list', len(rpcs(pg, 'business_contacts_table')) > n0 and 'Rua Tane' not in names(pg)
+          and pg.evaluate("window.__MOCK.tables.list_members.filter(m => m.profile_id === 'p3').length") == 0, names(pg))
     # a follower and guest: still on the list, said plainly
     rmbtn(pg, 'p1').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
     check('only a follower or guest: says they\'re still on the list', lastflash(pg) == 'Jo Marsh is still in contacts through another link.' and 'Jo Marsh' in names(pg), lastflash(pg))
     ctx.close()
     # several at once, from the bar; a failure part way says so, and Try again does only who's left
-    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts', "window.__rpcFailIf = (n, a) => n === 'business_contact_remove' && a.p_person === '%s' && !window.__ok;" % OLA)
+    ctx, pg = open_page(b, jo_in_list, '#/b/northside/contacts', "window.__rpcFailIf = (n, a) => n === 'business_contact_remove' && a.p_person === '%s' && !window.__ok;" % OLA)
     tick(pg, 'p3'); tick(pg, OLA); tick(pg, 'p1'); tick(pg, MIA)
     check('the bar offers Take off the list', bulkbtn(pg, 'remove').count() == 1 and 'Remove from contacts' in bulkbtn(pg, 'remove').inner_text(), pg.locator('.dt-bar').inner_text())
     bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
@@ -482,7 +487,7 @@ with sync_playwright() as p:
     check('the list loads again', 'Rua Tane' not in names(pg) and 'Ola Ruiz' not in names(pg) and 'Jo Marsh' in names(pg) and pg.locator('.dt-bar:visible').count() == 0, names(pg))
     ctx.close()
     # nobody came off: no "Took 0" line
-    ctx, pg = open_page(b, jo_in_group, '#/b/northside/contacts')
+    ctx, pg = open_page(b, jo_in_list, '#/b/northside/contacts')
     tick(pg, 'p1'); tick(pg, 'p2')
     bulkbtn(pg, 'remove').click(); pg.wait_for_timeout(300)
     dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(900)
@@ -491,7 +496,7 @@ with sync_playwright() as p:
     # a team member who isn't an admin never sees it
     ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')
     tick(pg, 'p3')
-    check('team: no Take off the list, on rows or in the bar', pg.locator(f'{TBL} .bizc-remove').count() == 0 and bulkbtn(pg, 'remove').count() == 0 and bulkbtn(pg, 'group').count() == 1)
+    check('team: no Take off the list, on rows or in the bar', pg.locator(f'{TBL} .bizc-remove').count() == 0 and bulkbtn(pg, 'remove').count() == 0 and bulkbtn(pg, 'list').count() == 1)
     ctx.close()
 
     # 8. Japanese

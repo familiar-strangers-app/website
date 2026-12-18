@@ -1,10 +1,10 @@
-# Ticket 09: People filters by role and by events attended, and Last invited on the Groups table.
-#  - People has Role and Events attended filters beside City and Group, and they combine (each one asks the database
+# Ticket 09: People filters by role and by events attended, and Last invited on the Lists table.
+#  - People has Role and Events attended filters beside City and List, and they combine (each one asks the database
 #    with all the chosen filters together)
 #  - Role lists every role among your contacts: profile roles split at commas, a business link's role, your own
 #    contacts' roles
 #  - Events attended lists the events by name and date; picking one shows who went (as far as you could already see)
-#  - Groups: a Last invited column with the date, or a dash if the group was never invited; it sorts
+#  - Lists: a Last invited column with the date, or a dash if the list was never invited; it sorts
 # FS_TEST_PORT=<port> python3 tools/peoplefilters_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -42,10 +42,10 @@ def mock():
                    {'event_id': EV2, 'profile_id': DEE['id'], 'status': 'going', 'visibility': 'anonymous'}, {'event_id': EV3, 'profile_id': BEA['id'], 'status': 'going', 'visibility': 'public'}],
          'met_at': [{'owner': 'u1', 'offline_id': OLGA['id'], 'event_id': EV1}],
          'event_organizers': [],
-         'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars', 'count': 2, 'last_invited': '2026-11-20T10:00:00Z'},
+         'lists': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars', 'count': 2, 'last_invited': '2026-11-20T10:00:00Z'},
                     {'id': G2, 'owner': 'u1', 'business_id': None, 'name': 'Anna and friends', 'count': 1, 'last_invited': None},
                     {'id': G3, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs', 'count': 40, 'last_invited': '2026-12-03T09:00:00Z'}],
-         'group_members': [{'group_id': G1, 'profile_id': BEA['id']}, {'group_id': G1, 'profile_id': DEE['id']}]}
+         'list_members': [{'list_id': G1, 'profile_id': BEA['id']}, {'list_id': G1, 'profile_id': DEE['id']}]}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [],
                     'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
@@ -73,7 +73,7 @@ menu = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt-menu:visible .dt
 def pick(pg, key, label):
     chip(pg, key).click(); pg.wait_for_timeout(150)
     pg.locator('.dt-menu:visible .dt-menuitem', has_text=label).first.click(); pg.wait_for_timeout(500)
-rowtext = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt[data-table="groups"] [data-id]').all_inner_texts()]
+rowtext = lambda pg: [' '.join(x.split()) for x in pg.locator('.dt[data-table="lists"] [data-id]').all_inner_texts()]
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -82,7 +82,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/contacts')
     check('everyone first: Bea, Cal, Dee, Olga (never Eve)', names(pg) == ['Bea Ruiz', 'Cal Ng', 'Dee Moss', 'Olga Petrova'], names(pg))
     keys = pg.evaluate("[...document.querySelectorAll('.dt-filter')].map(e => e.dataset.filter)")
-    check('filters: City, Group, Role, Events attended', keys == ['city', 'group', 'role', 'attended'], keys)
+    check('filters: City, List, Role, Events attended', keys == ['city', 'list', 'role', 'attended'], keys)
     labels = [' '.join(x.replace('▾', '').split()) for x in pg.locator('.dt-filter').all_inner_texts()]
     check('filter names', labels == ['City', 'List', 'Role', 'Events attended'], labels)
 
@@ -110,18 +110,35 @@ with sync_playwright() as p:
     check('Role back to Any: everyone at the showcase you could see (Dee\'s RSVP was hidden)', names(pg) == ['Bea Ruiz', 'Olga Petrova'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV1}, names(pg))
     pick(pg, 'attended', 'Tim night')
     check('your own event: who went, hidden RSVPs too', names(pg) == ['Dee Moss'], names(pg))
-    pick(pg, 'group', 'Showcase regulars')
-    check('with a group', names(pg) == ['Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV2, 'group': G1}, last(pg, 'my_contacts_table'))
+    pick(pg, 'list', 'Showcase regulars')
+    check('with a list', names(pg) == ['Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'] == {'attended': EV2, 'list': G1, 'group': G1}, last(pg, 'my_contacts_table'))   # 04: remove 'group'
     pick(pg, 'role', 'Producer')
     main = pg.locator('main').inner_text()
     check('nobody matches: says so, and the filters stay to change', names(pg) == [] and chip(pg, 'role').count() == 1 and chip(pg, 'attended').count() == 1, main[:300])
     check('fits the screen (People)', nowide(pg))
     ctx.close()
 
-    # 4. Groups: Last invited
+    # 1b. Lists between 02 and 04 (lists-rename 03): today the database answers with rows' and facets' `groups` and reads
+    # the filter as `list` or `group`; after 04 (S.after04) only `lists` and `list`. Either way the List filter offers
+    # your lists, picks the same people, and each row shows its lists.
+    for after04 in (False, True):
+        tag = 'after 04' if after04 else 'today'
+        m = mock(); m['after04'] = after04
+        ctx, pg = open_page(b, m, '#/contacts')
+        chip(pg, 'list').click(); pg.wait_for_timeout(150)
+        check(f'{tag}: the List filter offers your lists', {'Anna and friends', 'Showcase regulars'} <= set(menu(pg)), menu(pg))
+        pg.keyboard.press('Escape'); pg.locator('main h1').first.click(); pg.wait_for_timeout(100)
+        pick(pg, 'list', 'Showcase regulars')
+        check(f'{tag}: picking a list shows who is on it', names(pg) == ['Bea Ruiz', 'Dee Moss'] and last(pg, 'my_contacts_table')['p_filters'].get('list') == G1, [names(pg), last(pg, 'my_contacts_table')])
+        if not PHONE:
+            pills = pg.locator('.dt[data-table="contacts"] a.pill.listpill', has_text='Showcase regulars')
+            check(f'{tag}: each row shows its lists', pills.count() == 2, pills.count())
+        ctx.close()
+
+    # 4. Lists: Last invited
     ctx, pg = open_page(b, mock(), '#/contacts/lists')
     rows = rowtext(pg)
-    check('groups A to Z', [r.split(' ')[0] for r in rows] == ['Anna', 'Northside', 'Showcase'], rows)
+    check('lists A to Z', [r.split(' ')[0] for r in rows] == ['Anna', 'Northside', 'Showcase'], rows)
     NOV20, DEC3 = r'(Nov 20, 2026|20 Nov 2026)', r'(Dec 3, 2026|3 Dec 2026)'
     check('Last invited: a date, or a dash if never', re.search(NOV20, rows[2]) and re.search(DEC3, rows[1]) and not re.search('Nov|Dec', rows[0]), rows)
     if not PHONE:
@@ -134,7 +151,7 @@ with sync_playwright() as p:
         check('sorting by Last invited: most recent first, never last', first == ['Northside', 'Showcase', 'Anna'], first)
     else:
         check('phone: last invited under the name', re.search('Last invited ' + DEC3, rows[1]) and 'Last invited' not in rows[0], rows)
-    check('fits the screen (Groups)', nowide(pg))
+    check('fits the screen (Lists)', nowide(pg))
     ctx.close()
 
     check('never a browser pop-up', not popups, popups)

@@ -1,9 +1,10 @@
--- Checks for 20261207071640_groups_all_kinds.sql: groups take connected, saved, waiting and not-on-the-app people (only your own
--- contacts, only in your own groups), the Groups list and Contacts show them, invites reach people not on the app as
+-- Checks for 20261207071640_groups_all_kinds.sql: lists take connected, saved, waiting and not-on-the-app people (only your own
+-- contacts, only in your own lists), the Lists view and Contacts show them, invites reach people not on the app as
 -- guest invites (no repeats, never someone else's contact), the emails function hands them out once per address, the
 -- stop links (one sender, and everything), Resend events, the guest's RSVP and address, the host's list (name, never the
 -- email), who brought them in on a sign-up, and that no member or stranger can read the new tables.
--- declare: a uuid; b uuid; c uuid; d uuid; x uuid; o1 uuid; o2 uuid; o3 uuid; ox uuid; g1 uuid; g2 uuid; gx uuid; ev uuid; ev2 uuid; evx uuid; ca text; cx text; j jsonb; n int; tk uuid; stop_tk uuid; all_tk uuid; gid uuid; sg record;
+-- 04: still uses writes to the tables groups and group_members (group_id); column grants on group_members; guest_invites.group_id; group_candidates and group_add_filtered (no list names; 04 drops them); the private helpers group_filter_offline and group_members_offline_check; the row key groups from my_contacts_table. The file name stays: build.py pairs it with the migration 20261207071640_groups_all_kinds.sql.
+-- declare: a uuid; b uuid; c uuid; d uuid; x uuid; o1 uuid; o2 uuid; o3 uuid; ox uuid; l1 uuid; l2 uuid; lx uuid; ev uuid; ev2 uuid; evx uuid; ca text; cx text; j jsonb; n int; tk uuid; stop_tk uuid; all_tk uuid; gid uuid; sg record;
   a := gen_random_uuid(); b := gen_random_uuid(); c := gen_random_uuid(); d := gen_random_uuid(); x := gen_random_uuid();
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   select '00000000-0000-0000-0000-000000000000', v.id, 'authenticated', 'authenticated', v.em, now(), '{}', '{}', now(), now()
@@ -21,9 +22,9 @@
   insert into public.offline_contacts (owner, name, roles) values (a, 'Pia Zz7gqa', 'DJ') returning id into o2;
   insert into public.offline_contacts (owner, name, email) values (a, 'Olga Again Zz7gqa', 'zz7g.olga@example.test') returning id into o3;
   insert into public.offline_contacts (owner, name, email) values (x, 'Quin Zz7gqa', 'zz7g.quin@example.test') returning id into ox;
-  insert into public.groups (owner, name, created_by) values (a, 'Zz7g crew', a) returning id into g1;
-  insert into public.groups (owner, name, created_by) values (a, 'Zz7g filtered', a) returning id into g2;
-  insert into public.groups (owner, name, created_by) values (x, 'Zz7g other', x) returning id into gx;
+  insert into public.groups (owner, name, created_by) values (a, 'Zz7g crew', a) returning id into l1;
+  insert into public.groups (owner, name, created_by) values (a, 'Zz7g filtered', a) returning id into l2;
+  insert into public.groups (owner, name, created_by) values (x, 'Zz7g other', x) returning id into lx;
   insert into public.events (host_id, title, starts_at, timezone, venue, city, address) values (a, 'Zz7g night', now() + interval '5 days', 'Pacific/Auckland', 'Bar', 'Lima', '1 Zz7g Street') returning id into ev;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (a, 'Zz7g second', now() + interval '6 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev2;
   insert into public.events (host_id, title, starts_at, timezone, venue, city) values (x, 'Zz7g elsewhere', now() + interval '5 days', 'Pacific/Auckland', 'Bar', 'Rome') returning id into evx;
@@ -41,19 +42,19 @@
      and has_function_privilege('service_role', 'public.guest_invite_email_retry(uuid)', 'execute') and has_function_privilege('service_role', 'public.email_stop(uuid)', 'execute')
      and has_function_privilege('anon', 'public.guest_invite_view(uuid)', 'execute') and has_function_privilege('anon', 'public.guest_rsvp(uuid, text)', 'execute')
      and has_function_privilege('anon', 'public.email_stop(uuid)', 'execute') and has_function_privilege('anon', 'public.invite_clicked(uuid)', 'execute')
-     and not has_function_privilege('anon', 'public.group_add(uuid, uuid[])', 'execute') and not has_function_privilege('anon', 'public.invite_to_event(uuid, uuid, uuid[], text)', 'execute')
+     and not has_function_privilege('anon', 'public.list_add(uuid, uuid[])', 'execute') and not has_function_privilege('anon', 'public.invite_to_event(uuid, uuid, uuid[], text)', 'execute')
   then ok := ok + 1; else problems := problems || 'function grants'::text; end if;
   if not exists (select 1 from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname in ('group_filter_offline', 'guest_email_link', 'can_email_guest', 'group_members_offline_check')
                  and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute')))
   then ok := ok + 1; else problems := problems || 'private helpers open'::text; end if;
 
-  -- the database refuses someone else's contact in your group, and a row that's neither or both
+  -- the database refuses someone else's contact in your list, and a row that's neither or both
   begin
-    insert into public.group_members (group_id, offline_id) values (g1, ox);
-    problems := problems || 'someone else''s contact went into a group'::text;
+    insert into public.group_members (group_id, offline_id) values (l1, ox);
+    problems := problems || 'someone else''s contact went into a list'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
   begin
-    insert into public.group_members (group_id, profile_id, offline_id) values (g1, b, o1);
+    insert into public.group_members (group_id, profile_id, offline_id) values (l1, b, o1);
     problems := problems || 'a row with both kinds'::text;
   exception when check_violation then ok := ok + 1; end;
 
@@ -63,12 +64,12 @@
   set local role authenticated;
 
   -- adding: connected, saved, waiting and two of your own contacts; never a stranger or someone else's contact
-  n := public.group_add(g1, array[b, c, d, o1, o2, x, ox]);
-  if n = 5 then ok := ok + 1; else problems := problems || ('group_add added ' || n); end if;
-  if public.group_add(g1, array[b, o1]) = 0 then ok := ok + 1; else problems := problems || 'added twice'::text; end if;
-  if (select (r ->> 'count')::int from jsonb_array_elements(public.my_groups(null)) r where r ->> 'id' = g1::text) = 5 then ok := ok + 1; else problems := problems || 'my_groups count'::text; end if;
+  n := public.list_add(l1, array[b, c, d, o1, o2, x, ox]);
+  if n = 5 then ok := ok + 1; else problems := problems || ('list_add added ' || n); end if;
+  if public.list_add(l1, array[b, o1]) = 0 then ok := ok + 1; else problems := problems || 'added twice'::text; end if;
+  if (select (r ->> 'count')::int from jsonb_array_elements(public.my_lists(null)) r where r ->> 'id' = l1::text) = 5 then ok := ok + 1; else problems := problems || 'my_lists count'::text; end if;
 
-  j := public.group_candidates(null, null, null, null, null, null, null, g1, null, null, 50);
+  j := public.group_candidates(null, null, null, null, null, null, null, l1, null, null, 50);
   if (j ->> 'total')::int = 5
      and (select r ->> 'kind' from jsonb_array_elements(j -> 'items') r where r ->> 'id' = b::text) = 'connected'
      and (select r ->> 'kind' from jsonb_array_elements(j -> 'items') r where r ->> 'id' = c::text) = 'on_app'
@@ -76,43 +77,43 @@
      and (select r ->> 'kind' = 'not_on_app' and (r ->> 'has_email')::boolean from jsonb_array_elements(j -> 'items') r where r ->> 'id' = o1::text)
      and (select not (r ->> 'has_email')::boolean from jsonb_array_elements(j -> 'items') r where r ->> 'id' = o2::text)
      and position('olga@' in lower(j::text)) = 0
-  then ok := ok + 1; else problems := problems || ('group list ' || left(j::text, 300)); end if;
-  j := public.group_candidates(null, 'zz7gqa', null, 'Lima', null, null, null, g1, null, null, 50);
+  then ok := ok + 1; else problems := problems || ('list candidates ' || left(j::text, 300)); end if;
+  j := public.group_candidates(null, 'zz7gqa', null, 'Lima', null, null, null, l1, null, null, 50);
   if (j ->> 'total')::int = 1 then ok := ok + 1; else problems := problems || ('a city filter leaves contacts out: ' || (j ->> 'total')); end if;
   j := public.group_candidates(null, 'olga zz7gqa', null, null, null, null, null, null, null, null, 50);
   if (j ->> 'total')::int = 2 then ok := ok + 1; else problems := problems || ('search finds your contacts: ' || (j ->> 'total')); end if;
-  n := public.group_add_filtered(g2, 'zz7gqa', 'host');
-  if n = 1 and exists (select 1 from public.group_members where group_id = g2 and offline_id = o1) then ok := ok + 1; else problems := problems || ('add everyone filtered: ' || n); end if;
-  if public.group_remove(g2, array[o1]) = 1 then ok := ok + 1; else problems := problems || 'remove a contact'::text; end if;
+  n := public.group_add_filtered(l2, 'zz7gqa', 'host');
+  if n = 1 and exists (select 1 from public.list_members where list_id = l2 and offline_id = o1) then ok := ok + 1; else problems := problems || ('add everyone filtered: ' || n); end if;
+  if public.list_remove(l2, array[o1]) = 1 then ok := ok + 1; else problems := problems || 'remove a contact'::text; end if;
 
-  -- Contacts shows the group on your own contact, and the group filter finds them
-  j := public.my_contacts_table('all', 'zz7gqa', jsonb_build_object('group', g1), 'name', 'asc', 50, 0);
+  -- Contacts shows the list on your own contact, and the list filter finds them
+  j := public.my_contacts_table('all', 'zz7gqa', jsonb_build_object('list', l1), 'name', 'asc', 50, 0);
   if (j ->> 'total')::int = 5 and (select r -> 'groups' -> 0 ->> 'name' from jsonb_array_elements(j -> 'rows') r where r ->> 'id' = o1::text) = 'Zz7g crew'
-  then ok := ok + 1; else problems := problems || ('contacts group filter ' || (j ->> 'total')); end if;
+  then ok := ok + 1; else problems := problems || ('contacts list filter ' || (j ->> 'total')); end if;
 
-  -- inviting the group: Bea (connected) in the app, Olga by email; Pia has no email. Since directory_no_spam an invite
+  -- inviting the list: Bea (connected) in the app, Olga by email; Pia has no email. Since directory_no_spam an invite
   -- skips someone with no real link (private.invite_check: 'not_linked'), so Cal (only saved) and Dee (her request is
   -- still waiting) aren't invited: 1 member + 1 guest = 2, one event_invites row.
-  n := public.invite_to_event(ev, g1, null, 'Come along');
-  if n = 2 and (select count(*) from public.event_invites where event_id = ev) = 1 then ok := ok + 1; else problems := problems || ('invite the group: ' || n); end if;
+  n := public.invite_to_event(ev, l1, null, 'Come along');
+  if n = 2 and (select count(*) from public.event_invites where event_id = ev) = 1 then ok := ok + 1; else problems := problems || ('invite the list: ' || n); end if;
   reset role;
   select * into sg from public.guest_invites where event_id = ev;
-  if sg.offline_id = o1 and sg.invited_by = a and sg.group_id = g1 and sg.message = 'Come along' and sg.business_id is null
+  if sg.offline_id = o1 and sg.invited_by = a and sg.group_id = l1 and sg.message = 'Come along' and sg.business_id is null
      and (select count(*) from public.guest_invites where event_id = ev) = 1
   then ok := ok + 1; else problems := problems || 'who brought them in, on the guest invite'::text; end if;
   tk := sg.link_token; gid := sg.id;
   set local role authenticated;
-  if public.invite_to_event(ev, g1, null, null) = 0 then ok := ok + 1; else problems := problems || 'invited twice'::text; end if;
+  if public.invite_to_event(ev, l1, null, null) = 0 then ok := ok + 1; else problems := problems || 'invited twice'::text; end if;
   -- the second Olga (same address, another of your contacts): invited, but only one email goes out
   if public.invite_to_event(ev, null, array[o3], null) = 1 then ok := ok + 1; else problems := problems || 'invite one contact'::text; end if;
   -- someone else can't invite your contacts, even to their own event
   perform set_config('request.jwt.claims', cx, true);
   if public.invite_to_event(evx, null, array[o1, ox], null) = 1 then ok := ok + 1; else problems := problems || 'invited someone else''s contact'::text; end if;
   if public.event_invite_people(ev) is null then ok := ok + 1; else problems := problems || 'another member sees your invite list'::text; end if;
-  if (public.group_candidates(null, null, null, null, null, null, null, g1, null, null, 50) ->> 'total')::int = 0 then ok := ok + 1; else problems := problems || 'another member sees your group'::text; end if;
+  if (public.group_candidates(null, null, null, null, null, null, null, l1, null, null, 50) ->> 'total')::int = 0 then ok := ok + 1; else problems := problems || 'another member sees your list'::text; end if;
   begin
-    perform public.group_add(g1, array[o1]);
-    problems := problems || 'another member added to your group'::text;
+    perform public.list_add(l1, array[o1]);
+    problems := problems || 'another member added to your list'::text;
   exception when others then ok := ok + 1; end;
   perform set_config('request.jwt.claims', ca, true);
   -- members and strangers can't read the guest tables
@@ -121,7 +122,7 @@
     problems := problems || 'a member read guest_invites'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
 
-  -- the host's list: Olga by name, as a guest, never her email. Bea plus the two Olga guest invites (o1 from the group,
+  -- the host's list: Olga by name, as a guest, never her email. Bea plus the two Olga guest invites (o1 from the list,
   -- o3 one by one) = 3, 2 of them guests (Cal and Dee weren't invited; see above).
   j := public.event_invite_people(ev);
   if jsonb_array_length(j) = 3 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 2
@@ -198,12 +199,12 @@
   then ok := ok + 1; else problems := problems || 'stop everything'::text; end if;
   if (public.email_stop(gen_random_uuid()) ->> 'ok')::boolean = false then ok := ok + 1; else problems := problems || 'a made-up stop link worked'::text; end if;
 
-  -- a board takes members only: a group with a contact in it doesn't break the invite
-  --  (since directory_no_spam, board_invite hands over to board_invite_people, which reads the group)
+  -- a board takes members only: a list with a contact in it doesn't break the invite
+  --  (since directory_no_spam, board_invite hands over to board_invite_people, which reads the list)
   if pg_get_functiondef('public.board_invite(uuid, uuid[], uuid, boolean)'::regprocedure)
      || coalesce((select pg_get_functiondef(p.oid) from pg_proc p where p.oid = to_regprocedure('public.board_invite_people(uuid, uuid[], uuid, boolean)')), '')
      like '%gm.profile_id is not null%' then ok := ok + 1;
   else problems := problems || 'board_invite still reads contacts'::text; end if;
-  -- deleting your contact takes them out of your groups and invites
+  -- deleting your contact takes them out of your lists and invites
   delete from public.offline_contacts where id = o2;
-  if not exists (select 1 from public.group_members where offline_id = o2) then ok := ok + 1; else problems := problems || 'a deleted contact stayed in a group'::text; end if;
+  if not exists (select 1 from public.list_members where offline_id = o2) then ok := ok + 1; else problems := problems || 'a deleted contact stayed in a list'::text; end if;

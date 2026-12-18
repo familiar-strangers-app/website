@@ -7,6 +7,11 @@
 # python3 tools/wirepen_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
+# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
+def sent_once(calls):   # 04: remove
+    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
+    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']
@@ -53,7 +58,7 @@ def open_page(b, mock, hsh):
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000); pg.wait_for_timeout(500)
     return ctx, pg, pe, dialogs
-rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     m = copy.deepcopy(base)
@@ -162,13 +167,13 @@ with sync_playwright() as p:
 
     # a business's News wire settings, on its edit page (Tim admins DISCO in ui_check's mock)
     m7 = copy.deepcopy(m)
-    m7['rpc']['business_wire_settings'] = {'types': ['label'], 'downloads_to_network': False, 'groups': [{'id': 'g1', 'name': 'Music supervisors'}],
-        'addresses': [{'id': 'a1', 'code': 'disco-ab12', 'address': 'send-it-to+disco-ab12@in.familiarstrangers.org', 'group_id': 'g1', 'group': 'Music supervisors', 'limited': True, 'off': False}]}
+    m7['rpc']['business_wire_settings'] = {'types': ['label'], 'downloads_to_network': False, 'lists': [{'id': 'g1', 'name': 'Music supervisors'}],
+        'addresses': [{'id': 'a1', 'code': 'disco-ab12', 'address': 'send-it-to+disco-ab12@in.familiarstrangers.org', 'list_id': 'g1', 'list': 'Music supervisors', 'limited': True, 'off': False}]}
     ctx, pg, pe, dialogs = open_page(b, m7, '#/b/disco/edit')
     pg.wait_for_selector('.wirebiz .wiretypes', timeout=5000)
     txt = pg.locator('.wirebiz').inner_text()
     check('biz: eleven types, label ticked', pg.locator('.wiretypes input').count() == 11 and pg.locator('.wiretypes input[value=label]').is_checked())
-    check('biz: the address and its group, limited', 'send-it-to+disco-ab12@in.familiarstrangers.org' in txt and 'List: Music supervisors' in txt
+    check('biz: the address and its list, limited', 'send-it-to+disco-ab12@in.familiarstrangers.org' in txt and 'List: Music supervisors' in txt
           and pg.locator('.wireaddrcards .switchrow input').is_checked())
     pg.locator('.wiretypes input[value=publisher]').check(); pg.locator('.wirebiz button', has_text='Save').click(); pg.wait_for_timeout(400)
     got = rpcs(pg, 'business_types_set')
@@ -176,7 +181,7 @@ with sync_playwright() as p:
     pg.locator('.wirebiz .switchrow', has_text='Send download links to the network').click(); pg.wait_for_timeout(400)
     check('biz: downloads switch saves', rpcs(pg, 'business_wire_set_downloads')[-1:] == [{'p_business': ns['biz']['id'], 'p_on': True}], rpcs(pg, 'business_wire_set_downloads'))
     pg.locator('.wirebiz button', has_text='Make address').click(); pg.wait_for_timeout(400)
-    check('biz: new address for the group, limited', rpcs(pg, 'business_audience_address_new') == [{'p_business': ns['biz']['id'], 'p_group': 'g1', 'p_limited': True}], rpcs(pg, 'business_audience_address_new'))
+    check('biz: new address for the list, limited', rpcs(pg, 'business_audience_address_new') == [{'p_business': ns['biz']['id'], 'p_list': 'g1', 'p_limited': True}], rpcs(pg, 'business_audience_address_new'))
     pg.locator('.wirebiz').screenshot(path=f'/tmp/k/wirebiz_{W}.png')
     check('biz: no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
     errs.extend(pe); ctx.close()

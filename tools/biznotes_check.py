@@ -33,7 +33,7 @@ def row(i, kind, name, links, notes=0, left=False, handle=None, **extra):
     return dict({'id': i, 'kind': kind, 'handle': handle, 'first_name': first if kind == 'member' else None, 'last_name': last if kind == 'member' else None,
                  'name': name, 'aka': None, 'roles': None, 'city': 'Auckland', 'avatar_path': None, 'business': None, 'business_handle': None,
                  'email': None, 'email_hidden': True, 'since': '2026-10-01T00:00:00Z', 'links': links, 'notes': notes, 'left': left, 'can_add': kind == 'member' and not left}, **extra)
-ADDED = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'at': '2026-11-01T00:00:00Z', 'via_group': None}
+ADDED = {'type': 'added', 'by_id': SAM['id'], 'by_name': 'Sam Rivera', 'at': '2026-11-01T00:00:00Z', 'via_list': None}
 PEOPLE = [
     row('p1', 'member', 'Jo Marsh', [{'type': 'follower', 'since': '2026-09-01T00:00:00Z'}], handle='jo'),
     row('p4', 'member', 'Kai Moana', [ADDED], left=True, handle='kai'),
@@ -52,7 +52,7 @@ def mock(role='admin', uid='u1'):
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'city': 'Auckland', 'logo_path': None, 'parent_id': None, 'links': [], 'description': ''}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': role}, {'business_id': BIZ, 'profile_id': SAM['id'], 'role': 'team'}],
          'business_follows': [], 'events': [], 'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
-         'groups': [{'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}], 'group_members': [],
+         'lists': [{'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'}], 'list_members': [],
          'conversations': [], 'conversation_links': []}
     return {'session': {'user': {'id': uid, 'email': uid + '@example.com'}}, 'tables': T, 'bizContacts': {BIZ: copy.deepcopy(PEOPLE)}, 'bizNotes': {BIZ: copy.deepcopy(NOTES)},
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 1, 'business_boards': [],

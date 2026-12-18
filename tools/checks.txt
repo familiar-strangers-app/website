@@ -43,8 +43,8 @@ contactgone_check.py 390
 contactgone_check.py 1280
 gonetoken_check.py 390
 gonetoken_check.py 1280
-groups_check.py 390
-groups_check.py 1280
+listinvites_check.py 390
+listinvites_check.py 1280
 boards_check.py 390
 boards_check.py 1280
 hiddendetails_check.py 390
@@ -88,12 +88,12 @@ yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
 contacts7c_check.py 1280
-groups7c_check.py 390
-groups7c_check.py 1280
-groupstable_check.py 390
-groupstable_check.py 1280
-grouppage_check.py 390
-grouppage_check.py 1280
+lists7c_check.py 390
+lists7c_check.py 1280
+liststable_check.py 390
+liststable_check.py 1280
+listpage_check.py 390
+listpage_check.py 1280
 peoplefilters_check.py 390
 peoplefilters_check.py 1280
 directory_check.py 390
@@ -108,8 +108,8 @@ join_check.py 390
 join_check.py 1280
 tim_check.py 390
 tim_check.py 1280
-groupactions_check.py 390
-groupactions_check.py 1280
+listactions_check.py 390
+listactions_check.py 1280
 stamp_check.py
 words_check.py
 critical_check.py

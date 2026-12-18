@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261218212053';
-import { t, formatDate, locale } from './i18n.js?v=20261218212053';
-import { mediaUrl } from './media.js?v=20261218212053';
+import { sb, h, icon, backLink } from './lib.js?v=20261218231744';
+import { t, formatDate, locale } from './i18n.js?v=20261218231744';
+import { mediaUrl } from './media.js?v=20261218231744';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWire(c) { ctx = c; }
@@ -200,7 +200,7 @@ export function promoBlocks(p, ev) {
 }
 export { colourOf, onColour };
 
-// "This promo isn't available": a limited promo names its sender (never its title or groups); anything else just says so
+// "This promo isn't available": a limited promo names its sender (never its title or lists); anything else just says so
 async function unavailable(id, back) {
   const { data: u } = await rpc('wire_promo_unavailable', { p_id: id });
   const biz = u && u.limited && u.business;

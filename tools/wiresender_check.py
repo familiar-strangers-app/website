@@ -36,11 +36,11 @@ claim_item = {'id': 'i3', 'kind': 'wire_claim', 'created_at': '2026-12-06T05:00:
 inbox = {'counts': {'open': 2, 'done': 0, 'all': 2}, 'total': 2, 'kinds': {'wire_note': 1, 'wire_claim': 1}, 'rows': [note_item, claim_item]}
 nums = {'reached': 120, 'opened': 80, 'played': 40, 'downloaded': 9, 'clicked': 12, 'shared': 3, 'into_it': 21, 'not_for_me': 4, 'notes': 2}
 stats = {'total': 1, 'followers': 150, 'totals': dict(nums, promos=1),
-         'rows': [dict(nums, id=P1, title='Night Bus', published_at='2026-12-04T03:00:00Z', state='published', audience='open', followers=150, before_claim=False, groups=[])]}
+         'rows': [dict(nums, id=P1, title='Night Bus', published_at='2026-12-04T03:00:00Z', state='published', audience='open', followers=150, before_claim=False, lists=[])]}
 pstats = {'id': P1, 'title': 'Night Bus', 'published_at': '2026-12-04T03:00:00Z', 'state': 'published', 'audience': 'open', 'business_id': biz['id'], 'before_claim': True,
           'numbers': nums, 'followers': 150,
           'routes': [{'via': 'business_follow', 'ref': biz['id'], 'label': None, 'reached': 90, 'opened': 60, 'played': 30, 'clicked': 10, 'into_it': 15},
-                     {'via': 'group', 'ref': 'g1', 'label': 'Sync friends', 'reached': 30, 'opened': 20, 'played': 10, 'clicked': 2, 'into_it': 6}],
+                     {'via': 'list', 'ref': 'g1', 'label': 'Sync friends', 'reached': 30, 'opened': 20, 'played': 10, 'clicked': 2, 'into_it': 6}],
           'tracks': [{'n': 1, 'label': 'Night Bus', 'played': 30, 'downloaded': 5, 'notes': 0}, {'n': 2, 'label': 'Night Bus (instrumental)', 'played': 10, 'downloaded': 4, 'notes': 1}],
           'links': [{'url': 'https://ffm.to/nightbus', 'clicked': 12}]}
 into = {'total': 1, 'items': [dict(person, at='2026-12-05T01:00:00Z', has_note=True)]}
@@ -133,6 +133,21 @@ with sync_playwright() as p:
     check('promo stats fit the screen', nowide(pg))
     pg.screenshot(path=f'/tmp/k/w5promo_{W}.png', full_page=True)
     errs.extend(pe); ctx.close()
+
+    # Lists between 02 and 04 (lists-rename 03): today the database says a promo reached someone through a list with
+    # via / route 'group' and names the CSV column group; after 04 (S.after04) 'list'. The labels read the same.
+    aud = [{'promo': 'Night Bus', 'sent': '2026-12-04T03:00:00Z', 'route': 'list', 'list': 'Sync friends', 'person': 'Ana Ruiz', 'reached': 1, 'opened': 1, 'into_it': 0}]
+    for after04 in (False, True):
+        tag = 'after 04' if after04 else 'today'
+        m4 = copy.deepcopy(m); m4['after04'] = after04; m4['rpc']['wire_stats_export'] = aud
+        ctx, pg, pe, dl = open_page(b, m4, f'#/b/disco/stats/{P1}', dl=True)
+        txt = pg.locator('main').inner_text()
+        check(f'{tag}: a route through a list says List and its name', 'List: Sync friends' in txt, txt[:500])
+        with pg.expect_download() as d:
+            pg.locator('.statexports button', has_text='By audience').click()
+        body = open(d.value.path(), encoding='utf-8-sig').read()
+        check(f'{tag}: the audience CSV has the List column and says A list', body.startswith('Promo,Sent,Route,List,Person') and 'A list,Sync friends,Ana Ruiz' in body, body[:300])
+        errs.extend(pe); ctx.close()
 
     # not on the team: no stats
     m3 = copy.deepcopy(m); m3['tables']['business_members'] = []; m3['rpc']['am_i_admin'] = False

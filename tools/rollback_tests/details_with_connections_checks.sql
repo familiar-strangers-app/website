@@ -9,6 +9,7 @@
 -- board, follows Val's business and mentions it, Nob asks to join her other board, Ann introduces Val to Nob. Then
 -- nothing Val reads may hold Hid's or Nob's details or handle, while Ann's and Con's show as before; search never
 -- turns up Hid or Nob. Every check catches its own error, so run without the migration it lists what fails.
+-- 04: still uses group_candidates (no list name; 04 drops it), in calls and in its check labels.
 -- declare: val uuid; hid uuid; nob uuid; ann uuid; con uuid; vbiz uuid; bd uuid; bd2 uuid; post uuid; rep uuid; lg uuid; cv uuid; vpost uuid; hh text; hn text; ha text; cl_val text; j jsonb; n int; txt text; leak text;
   val := pg_temp.test_member('zz53.val', 'Valfy', 'Zz53', p_business => 'Zz53 Valco');
   hid := pg_temp.test_member('zz53.hid', 'Hidfy', 'Zz53', p_business => 'Hidbiz53');

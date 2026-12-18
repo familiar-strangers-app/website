@@ -1147,16 +1147,16 @@ dialog.biznotes input[type=date]{width:auto}
 dialog.chooser{border:2px solid var(--ink);padding:18px 20px;max-width:min(420px,92vw);box-shadow:6px 6px 0 rgba(17,17,17,.15)}
 dialog.chooser::backdrop{background:rgba(17,17,17,.35)}
 dialog.chooser h2{margin:0 0 10px}dialog.chooser select{width:100%}dialog.chooser .btns{margin-top:14px;display:flex;gap:8px}
-/* the new-group dialog (ticket 06): name, then whose it is */
-dialog.newgroup{width:min(420px,92vw);box-sizing:border-box}
-dialog.newgroup .f{display:block}dialog.newgroup input[type=text]{width:100%;box-sizing:border-box}
-dialog.newgroup .ng-owners{border:0;margin:0;padding:0;min-width:0}
-dialog.newgroup .ng-owners legend{font-weight:700;margin-bottom:8px;padding:0}
-dialog.newgroup .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
-dialog.newgroup .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
-dialog.newgroup .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0}
-dialog.newgroup .warn{color:var(--pink-deep);margin:8px 0 0}
-/* pick one from a list: the group picker and the board picker on People's bulk bar (ticket 08) */
+/* the new-list dialog (ticket 06): name, then whose it is */
+dialog.newlist{width:min(420px,92vw);box-sizing:border-box}
+dialog.newlist .f{display:block}dialog.newlist input[type=text]{width:100%;box-sizing:border-box}
+dialog.newlist .ng-owners{border:0;margin:0;padding:0;min-width:0}
+dialog.newlist .ng-owners legend{font-weight:700;margin-bottom:8px;padding:0}
+dialog.newlist .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
+dialog.newlist .owneropt input{margin-top:3px;accent-color:var(--pink-deep)}
+dialog.newlist .owneropt > span{display:flex;flex-direction:column;gap:2px;min-width:0}
+dialog.newlist .warn{color:var(--pink-deep);margin:8px 0 0}
+/* pick one from a list: the list picker and the board picker on People's bulk bar (ticket 08) */
 dialog.pickone{width:min(420px,92vw);box-sizing:border-box}
 dialog.pickone .pk-list{border:0;margin:0;padding:0;min-width:0;max-height:50vh;overflow-y:auto}
 dialog.pickone .owneropt{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid #eee;cursor:pointer}
@@ -1166,17 +1166,17 @@ dialog.pickone .pg-team{margin:10px 0 0}
 dialog.pickone .warn{color:var(--pink-deep);margin:8px 0 0}
 dialog.pickone .pg-failed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0 0}dialog.pickone .pg-failed p{margin:0}
 .g-sub{display:block;margin-top:2px}
-.groupsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.groupsfailed p{margin:0}
-.groupsempty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.groupsempty p{margin:0}
-/* app dialogs (lib.js appDialog), and a group's own page (ticket 07) */
+.listsfailed{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0}.listsfailed p{margin:0}
+.listsempty{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px}.listsempty p{margin:0}
+/* app dialogs (lib.js appDialog), and a list's own page (ticket 07) */
 dialog.appdialog{width:min(440px,92vw);box-sizing:border-box}
 dialog.appdialog .f{display:block}dialog.appdialog input[type=text],dialog.appdialog textarea{width:100%;box-sizing:border-box}
 dialog.appdialog .warn{color:var(--pink-deep);margin:8px 0 0}
 dialog.appdialog [hidden]{display:none!important}
 dialog.appdialog .count{margin-right:8px}
-.grouppage .g-owner{margin-top:0}
-.grouppage .invitehow{display:block}.grouppage .invitehow.warn{color:var(--pink-deep)}
-a.pill.grouppill{text-decoration:none;color:inherit}a.pill.grouppill:hover{border-color:var(--pink-deep)}
+.listpage .g-owner{margin-top:0}
+.listpage .invitehow{display:block}.listpage .invitehow.warn{color:var(--pink-deep)}
+a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-color:var(--pink-deep)}
 .webtools{display:flex;justify-content:space-between;align-items:flex-end;gap:10px;flex-wrap:wrap}
 .webtools .webby{margin-top:14px}
 .web .nd.connected circle{fill:var(--ink)}.web .nd.connected .ini{fill:#fff}

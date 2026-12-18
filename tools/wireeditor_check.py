@@ -4,7 +4,7 @@
 #    note, what was left out, tags with the suggested one marked, Who gets it with the head count and Downloads for
 #  - editing: bold from the toolbar, move and remove blocks, a button with no link is caught before saving, and
 #    Save draft sends the whole promo
-#  - Limited: followers off, the screenshot line, Downloads for starts as the groups that get it
+#  - Limited: followers off, the screenshot line, Downloads for starts as the lists that get it
 #  - Preview shows it as members will, with no fields
 #  - Put it on the wire: the DISCO question (Yes is remembered for the playlist), the downloads question (Keep it off),
 #    and when nothing's missing it goes on the wire
@@ -15,6 +15,11 @@
 # python3 tools/wireeditor_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
+# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
+# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
+def sent_once(calls):   # 04: remove
+    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
+    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys, copy, os
 src = open('tools/ui_check.py').read().split('W=int')[0]
 ns = {}; exec(src, ns); base = ns['mock']; biz = ns['biz']
@@ -32,7 +37,7 @@ UP = 'b/' + biz['id'] + '/' + 'a' * 8 + '-aaaa-4aaa-8aaa-' + 'a' * 12 + '.webp'
 DK = 'northside.disco.ac/p/9f3/salt-lines'
 bizinfo = {'id': biz['id'], 'name': 'DISCO', 'handle': 'disco', 'is_admin': True, 'types': ['label', 'publisher'], 'main_type': 'label',
            'downloads_to_network': False, 'downloads_asked': False, 'followers': 214,
-           'groups': [{'id': G1, 'name': 'Sync supervisors', 'members': 18}, {'id': G2, 'name': 'Radio NZ', 'members': 31}]}
+           'lists': [{'id': G1, 'name': 'Sync supervisors', 'members': 18}, {'id': G2, 'name': 'Radio NZ', 'members': 31}]}
 promo = {'id': P1, 'state': 'draft', 'came_in_as': 'email', 'title': 'Mara Quinn — Salt Lines', 'summary': 'First taste of the second album',
          'blocks': [
              {'type': 'image', 'img': 0, 'alt': 'Cover'},
@@ -41,7 +46,7 @@ promo = {'id': P1, 'state': 'draft', 'came_in_as': 'email', 'title': 'Mara Quinn
              {'type': 'track', 'label': 'Salt Lines', 'provider': 'disco', 'stream': 'https://' + DK, 'download': None},
              {'type': 'button', 'label': 'Press kit', 'href': 'https://northside.test/press'}],
          'audience': 'open', 'followers': True, 'sent_as': ['label'], 'look': {'colors': ['#112233'], 'font': 'Playfair Display', 'button_shape': 'square'}, 'look_from': 'email',
-         'from': 'news@northside.test', 'arrived_at': '2026-12-04T03:00:00Z', 'via_address': None, 'groups': [G1], 'download_groups': [],
+         'from': 'news@northside.test', 'arrived_at': '2026-12-04T03:00:00Z', 'via_address': None, 'lists': [G1], 'download_lists': [],
          'tags': [{'facet': 'genre', 'value': 'folk', 'suggested': False}, {'facet': 'genre', 'value': 'ambient', 'suggested': True}],
          'images': [{'position': 0, 'path': IMG, 'width': 1200, 'height': 600}], 'image_count': 1, 'left_out_pixels': 2,
          'disco': [{'key': DK, 'url': 'https://' + DK, 'label': 'Salt Lines', 'downloads': None, 'how': None}], 'business': bizinfo,
@@ -63,13 +68,13 @@ def open_page(b, mock, path):
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.accept()))
     pg.goto(BASE + '/app/' + path); pg.wait_for_selector('main section, main article, main form', timeout=8000); pg.wait_for_timeout(700)
     return ctx, pg, pe, dialogs
-rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 def mk(**rpc):
     m = copy.deepcopy(base)
     m['rpc'].update({'business_boards': [], 'business_inbox_page': {'counts': {'open': 0, 'done': 0, 'all': 0}, 'total': 0, 'kinds': {}, 'rows': []}, 'business_wire_summary': None,
                      'wire_my_promos': mine, 'wire_promo_new': P2, 'wire_promo_edit': promo, 'wire_promo_save': {'needs': promo['needs']},
-                     'wire_audience_count': {'followers': 214, 'groups': {G1: 18}, 'total': 226}, 'wire_promo_publish': {'published': False, 'needs': promo['needs']}})
+                     'wire_audience_count': {'followers': 214, 'lists': {G1: 18}, 'total': 226}, 'wire_promo_publish': {'published': False, 'needs': promo['needs']}})
     m['rpc'].update(rpc)
     return m
 with sync_playwright() as p:
@@ -131,9 +136,33 @@ with sync_playwright() as p:
     tb = (p0.get('blocks') or [{}, {}])[1]
     check('save: text runs keep bold and link', tb.get('runs') == [{'text': 'First taste of the '}, {'text': 'second album', 'b': True}, {'text': ', out now', 'href': 'https://northside.test/salt'}], tb)
     check('save: sent as, tags, who gets it', sorted(p0.get('sent_as') or []) == ['label', 'publisher'] and sorted(p0['tags']['genre']) == ['ambient', 'folk'] and p0['tags']['kind'] == ['single']
-          and p0.get('audience') == 'open' and p0.get('followers') is True and sorted(p0.get('groups') or []) == sorted([G1, G2]) and p0.get('download_groups') == [], p0)
+          and p0.get('audience') == 'open' and p0.get('followers') is True and sorted(p0.get('lists') or []) == sorted([G1, G2]) and p0.get('download_lists') == [], p0)
     check('save draws again from the database', len(rpcs(pg, 'wire_promo_edit')) >= 2)
     errs.extend(pe); ctx.close()
+
+    # Lists between 02 and 04 (lists-rename 03). Today the database answers with groups, download_groups, the address's
+    # group and needs kind 'groups', and wire_audience_count takes p_groups; after 04 (S.after04) all of it says list.
+    # Either way the editor shows the same, the count is asked once with what the database takes, and a save sends the
+    # lists the database reads.
+    raw = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+    for after04 in (False, True):
+        tag = 'after 04' if after04 else 'today'
+        m = mk(wire_promo_edit=dict(promo, via_address={'list': 'Sync supervisors'}, needs=promo['needs'] + [{'kind': 'lists'}]))
+        m['after04'] = after04
+        ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
+        txt = pg.locator('main').inner_text()
+        check(f'{tag}: the lists, the count, the address and what it needs', 'List: Sync supervisors · 18 people' in txt and 'List: Radio NZ · 31 people' in txt
+              and 'About 226 issues' in txt and 'Arrived through your Sync supervisors address' in txt and 'Pick at least one list for a limited promo.' in txt, txt[-1500:])
+        cnt = raw(pg, 'wire_audience_count')
+        want = {'p_business': biz['id'], 'p_followers': True, 'p_lists': [G1]}
+        check(f'{tag}: the count goes with p_lists' + ('' if after04 else ', then p_groups'),
+              cnt[:2] == ([want] if after04 else [want, {'p_business': biz['id'], 'p_followers': True, 'p_groups': [G1]}]), cnt)
+        pg.locator('.wirewho label', has_text='Radio NZ').first.click(); pg.wait_for_timeout(400)
+        pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(700)
+        p0 = (raw(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
+        check(f'{tag}: save sends the lists under both names', sorted(p0.get('lists') or []) == sorted([G1, G2]) and sorted(p0.get('groups') or []) == sorted([G1, G2])
+              and p0.get('download_lists') == [] and p0.get('download_groups') == [], p0)
+        errs.extend(pe); ctx.close()
 
     # a button with no link is caught before saving
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
@@ -148,40 +177,40 @@ with sync_playwright() as p:
     txt = pg.locator('.wirewho').inner_text()
     check('limited: the rules, the screenshot line, followers off', "can't share or forward" in txt and 'screenshot' in txt and 'Not available for limited promos' in txt
           and pg.locator('.wirewho .wirewhorow.off input').is_disabled(), txt[:500])
-    check('limited: downloads start as the groups that get it', 'Starts as the lists that get it' in txt and pg.locator('.wirewho label', has_text='Sync supervisors').nth(1).locator('input').is_checked())
-    check('limited: the count asks without followers', rpcs(pg, 'wire_audience_count')[-1] == {'p_business': biz['id'], 'p_followers': False, 'p_groups': [G1]}, rpcs(pg, 'wire_audience_count')[-1:])
+    check('limited: downloads start as the lists that get it', 'Starts as the lists that get it' in txt and pg.locator('.wirewho label', has_text='Sync supervisors').nth(1).locator('input').is_checked())
+    check('limited: the count asks without followers', rpcs(pg, 'wire_audience_count')[-1] == {'p_business': biz['id'], 'p_followers': False, 'p_lists': [G1]}, rpcs(pg, 'wire_audience_count')[-1:])
     pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(600)
     p0 = (rpcs(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
-    check('limited saves: followers off, downloads to its groups', p0.get('audience') == 'limited' and p0.get('followers') is False and p0.get('groups') == [G1] and p0.get('download_groups') == [G1], p0)
+    check('limited saves: followers off, downloads to its lists', p0.get('audience') == 'limited' and p0.get('followers') is False and p0.get('lists') == [G1] and p0.get('download_lists') == [G1], p0)
     errs.extend(pe); ctx.close()
 
-    # Tickets 17 and 19: under each group picked, how many a promo to it would reach and how many are skipped
-    # (business_group_reach), only when someone is; never a holiday; asked once per group
+    # Tickets 17 and 19: under each list picked, how many a promo to it would reach and how many are skipped
+    # (business_list_reach), only when someone is; never a holiday; asked once per list
     m = mk(); m['reach'] = {G1: {'members': 18, 'reachable': 15, 'skipped': {'stopped': 2, 'unavailable': 1}},
                             G2: {'members': 31, 'reachable': 31, 'skipped': {'stopped': 0, 'unavailable': 0}}}
     ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
-    r1 = pg.locator(f'.wirewho .wirereach[data-group="{G1}"]')
-    check('promo reach: under a group picked, who it reaches and who is skipped', r1.count() == 1 and r1.is_visible()
+    r1 = pg.locator(f'.wirewho .wirereach[data-list="{G1}"]')
+    check('promo reach: under a list picked, who it reaches and who is skipped', r1.count() == 1 and r1.is_visible()
           and r1.inner_text().strip() == 'Reaches 15 of 18. 2 have stopped emails. 1 can’t be reached right now.', r1.inner_text() if r1.count() else '')
-    check('promo reach: asked for that group', rpcs(pg, 'business_group_reach') == [{'p_group': G1}], rpcs(pg, 'business_group_reach'))
-    check('promo reach: a group not picked says nothing', pg.locator(f'.wirewho .wirereach[data-group="{G2}"]').count() == 0)
+    check('promo reach: asked for that list', rpcs(pg, 'business_list_reach') == [{'p_list': G1}], rpcs(pg, 'business_list_reach'))
+    check('promo reach: a list not picked says nothing', pg.locator(f'.wirewho .wirereach[data-list="{G2}"]').count() == 0)
     pg.locator('.wirewho label.wirewhorow', has_text='Radio NZ').first.locator('input').check(); pg.wait_for_timeout(500)
-    r2 = pg.locator(f'.wirewho .wirereach[data-group="{G2}"]')
+    r2 = pg.locator(f'.wirewho .wirereach[data-list="{G2}"]')
     check('promo reach: nobody skipped, nothing said', r2.count() == 1 and not r2.is_visible(), r2.inner_text() if r2.count() else '')
-    check('promo reach: each group asked once, however often the box redraws', sorted(x['p_group'] for x in rpcs(pg, 'business_group_reach')) == sorted([G1, G2]), rpcs(pg, 'business_group_reach'))
+    check('promo reach: each list asked once, however often the box redraws', sorted(x['p_list'] for x in rpcs(pg, 'business_list_reach')) == sorted([G1, G2]), rpcs(pg, 'business_list_reach'))
     check('promo reach: never a holiday', 'holiday' not in pg.locator('.wirewho').inner_text().lower())
     errs.extend(pe); ctx.close()
     # it can't be had (an old database, or refused): nothing is said, and the editor works
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
-    pg.evaluate("window.__rpcFailIf = n => n === 'business_group_reach'")
+    pg.evaluate("window.__rpcFailIf = n => n === 'business_list_reach'")
     pg.locator('.wirewho label.wirewhorow', has_text='Radio NZ').first.locator('input').check(); pg.wait_for_timeout(500)
-    r2 = pg.locator(f'.wirewho .wirereach[data-group="{G2}"]')
+    r2 = pg.locator(f'.wirewho .wirereach[data-list="{G2}"]')
     check('promo reach: a failed lookup says nothing', r2.count() == 1 and not r2.is_visible())
     errs.extend(pe); ctx.close()
-    # the database from before business_group_reach (S.oldDb): the same, and no page error
+    # the database from before business_list_reach (S.oldDb): the same, and no page error
     m = mk(); m['oldDb'] = True
     ctx, pg, pe, dl = open_page(b, m, f'#/wire/edit/{P1}')
-    r1 = pg.locator(f'.wirewho .wirereach[data-group="{G1}"]')
+    r1 = pg.locator(f'.wirewho .wirereach[data-list="{G1}"]')
     check('promo reach, old database: nothing said, the editor works', r1.count() == 1 and not r1.is_visible() and pg.locator('.wirewho').count() == 1)
     errs.extend(pe); ctx.close()
 
@@ -223,7 +252,7 @@ with sync_playwright() as p:
     # a team member can't answer it
     dq2 = [{'kind': 'downloads_question', 'can_answer': False}]
     ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, needs=dq2)), f'#/wire/edit/{P1}')
-    check('team member: pick groups or ask an admin', 'ask an admin' in pg.locator('.wireneeds').inner_text())
+    check('team member: pick lists or ask an admin', 'ask an admin' in pg.locator('.wireneeds').inner_text())
     errs.extend(pe); ctx.close()
 
     # nothing missing: it goes on the wire
@@ -241,7 +270,7 @@ with sync_playwright() as p:
 
     # the builder
     empty = dict(promo, id=P2, came_in_as='builder', title='', summary=None, blocks=[], images=[], image_count=0, left_out_pixels=0, disco=[], tags=[], look=None, look_from=None,
-                 arrived_at=None, groups=[], needs=[{'kind': 'title'}, {'kind': 'content'}])
+                 arrived_at=None, lists=[], needs=[{'kind': 'title'}, {'kind': 'content'}])
     empty['from'] = None
     ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=empty, wire_promo_save={'needs': []}), f'#/wire/edit/{P2}')
     txt = pg.locator('main').inner_text()
@@ -271,9 +300,9 @@ with sync_playwright() as p:
 
     # News wire settings
     settings = {'types': ['label', 'publisher'], 'main_type': 'label', 'downloads_to_network': False, 'look': {'colors': ['#112233'], 'font': 'Playfair Display', 'button_shape': 'square'},
-                'groups': [{'id': G1, 'name': 'Sync supervisors', 'members': 18}],
-                'addresses': [{'id': 'a1', 'code': 'k7q2', 'address': 'send-it-to+k7q2@in.familiarstrangers.org', 'group_id': G1, 'group': 'Sync supervisors', 'limited': True, 'off': False},
-                              {'id': 'a0', 'code': 'old1', 'address': 'send-it-to+old1@in.familiarstrangers.org', 'group_id': G1, 'group': 'Sync supervisors', 'limited': True, 'off': True}],
+                'lists': [{'id': G1, 'name': 'Sync supervisors', 'members': 18}],
+                'addresses': [{'id': 'a1', 'code': 'k7q2', 'address': 'send-it-to+k7q2@in.familiarstrangers.org', 'list_id': G1, 'list': 'Sync supervisors', 'limited': True, 'off': False},
+                              {'id': 'a0', 'code': 'old1', 'address': 'send-it-to+old1@in.familiarstrangers.org', 'list_id': G1, 'list': 'Sync supervisors', 'limited': True, 'off': True}],
                 'disco': [{'key': DK, 'downloads': 'yes', 'how': 'sender', 'label': 'Salt Lines, promo', 'at': '2026-12-06T03:00:00Z'},
                           {'key': 'northside.disco.ac/p/1/cat', 'downloads': 'no', 'how': 'page', 'label': 'Northside catalogue 2026', 'at': None}]}
     ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=settings, business_wire_set_look={'colors': ['#ff0066'], 'font': 'Playfair Display', 'button_shape': 'pill'},
@@ -304,15 +333,15 @@ with sync_playwright() as p:
     pg.locator('.wirebiz').screenshot(path=f'/tmp/k/w5bsettings_{W}.png')
     errs.extend(pe); ctx.close()
 
-    # no groups yet: "Make a group" goes to this business's groups, in the settings and in the editor
-    ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=dict(settings, groups=[], addresses=[])), '#/b/disco/edit')
+    # no lists yet: "Make a list" goes to this business's lists, in the settings and in the editor
+    ctx, pg, pe, dl = open_page(b, mk(business_wire_settings=dict(settings, lists=[], addresses=[])), '#/b/disco/edit')
     pg.wait_for_selector('.wirebiz #wiremain', timeout=5000)
     hrefs = pg.locator('.wirebiz a', has_text='Make a list').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
-    check('settings, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
+    check('settings, no lists: Make a list opens this business\'s lists', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
     errs.extend(pe); ctx.close()
-    ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, groups=[], business=dict(bizinfo, groups=[]))), f'#/wire/edit/{P1}')
+    ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(promo, lists=[], business=dict(bizinfo, lists=[]))), f'#/wire/edit/{P1}')
     hrefs = pg.locator('.wirewho a', has_text='Make a list').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
-    check('editor, no groups: Make a group opens this business\'s groups', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
+    check('editor, no lists: Make a list opens this business\'s lists', hrefs == ['#/contacts/lists/of/' + biz['id']], hrefs)
     errs.extend(pe); ctx.close()
 
     # members: "This promo isn't available"

@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261218212053';
-import { t, formatDate } from './i18n.js?v=20261218212053';
-import { avatar } from './media.js?v=20261218212053';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261218212053';
-import { track } from './activity.js?v=20261218212053';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261218212053';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261218212053';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261218231744';
+import { t, formatDate } from './i18n.js?v=20261218231744';
+import { avatar } from './media.js?v=20261218231744';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261218231744';
+import { track } from './activity.js?v=20261218231744';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261218231744';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261218231744';
 
 let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
 export function initBoards(c) { ctx = c; }
@@ -344,8 +344,8 @@ export async function boardModView(boardId) {
   const { data: b, error } = await rpc('board_view', { p_board: boardId });
   if (error) return ctx.fail(error);
   if (!b || !b.moderator) { location.hash = '#/boards/' + boardId; return; }
-  const [{ data: reports }, { data: groups }] = await Promise.all([
-    rpc('board_reports_list', { p_board: boardId }), rpc('my_groups', { p_business: null })]);
+  const [{ data: reports }, { data: lists }] = await Promise.all([
+    rpc('board_reports_list', { p_board: boardId }), rpc('my_lists', { p_business: null })]);
 
   // Asking to join, as a table (7c PR 4): waiting first; approved and turned-down rows stay with who decided and
   // when. Letting people in runs in bulk; turning down can't be undone, so it's one at a time with a red outline.
@@ -413,19 +413,19 @@ export async function boardModView(boardId) {
           boardModView(boardId); } })))))
     : h('p', { class: 'hint', i18n: 'boards.no_reports' }));
 
-  const pick = h('select', { 'aria-label': t('boards.invite_group') }, (groups || []).map(g => h('option', { value: g.id, text: t('boards.group_option', { name: g.name, count: g.count }) })));
+  const pick = h('select', { 'aria-label': t('boards.invite_list') }, (lists || []).map(g => h('option', { value: g.id, text: t('boards.list_option', { name: g.name, count: g.count }) })));
   const asMod = h('input', { type: 'checkbox' });
   const invite = h('section', { class: 'card' }, h('h2', { i18n: 'boards.invite_heading' }),
     h('p', { class: 'hint', i18n: 'boards.invite_hint' }),
-    (groups || []).length ? h('div', {}, field('boards.invite_group', pick),
+    (lists || []).length ? h('div', {}, field('boards.invite_list', pick),
       h('label', { class: 'ch' }, asMod, h('span', { i18n: 'boards.invite_as_mod' })),
       h('div', { class: 'btns' }, h('button', { class: 'btn small pink', i18n: 'boards.invite_send', onclick: async e => {
         e.target.disabled = true;
-        const { data: res, error } = await inviteToBoard({ p_board: boardId, p_ids: null, p_group: pick.value, p_as_moderator: asMod.checked });
+        const { data: res, error } = await inviteToBoard({ p_board: boardId, p_ids: null, p_list: pick.value, p_as_moderator: asMod.checked });
         e.target.disabled = false;
         if (error) return ctx.fail(error);
-        track('board_invite', 'group'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
-      : h('p', { class: 'hint', i18n: 'boards.invite_no_groups' }),
+        track('board_invite', 'list'); ctx.flash(inviteSaid(res, { kind: 'board', business: boardBusiness(b) }), 'ok'); } })))
+      : h('p', { class: 'hint', i18n: 'boards.invite_no_lists' }),
     h('p', { class: 'hint' }, h('a', { href: '#/contacts/lists', i18n: 'boards.invite_people_link' })));
 
   ctx.page(back('#/boards/' + boardId, null, b.name),
@@ -683,7 +683,7 @@ export async function notesView() {
     if (r.error && noSuchFn(r.error)) return invites.replaceChildren();   // a database from before team invites
     if (r.error) {
       console.error(r.error);
-      return invites.replaceChildren(h('div', { class: 'groupsfailed teaminvitesfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.invites_failed' }),
+      return invites.replaceChildren(h('div', { class: 'listsfailed teaminvitesfailed', role: 'alert' }, h('p', { class: 'typed', i18n: 'team.invites_failed' }),
         h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { invites.replaceChildren(); loadInvites(); } })));
     }
     const list = r.data || [];
@@ -720,7 +720,7 @@ export async function notesView() {
   if (items.some(n => !n.seen)) { await sb.rpc('notifications_seen', all ? { p_all: true } : undefined); ctx.noteCount(0); }
 }
 
-// ---------- inviting people to a board you moderate (a group's page, and People) ----------
+// ---------- inviting people to a board you moderate (a list's page, and People) ----------
 // Boards you moderate, A to Z. Tried twice; null means it couldn't be checked, which is never the same as "none".
 // Whose board it is, for the line about people who stopped a business's emails: my_boards and board_view give
 // "business" ({ name }) or "business_id" (20261209153442_directory_no_spam.sql); null for a personal board.
@@ -742,42 +742,42 @@ export async function businessBoardsIModerate(bizId) {
   const ids = new Set(biz.data.map(x => x.id));
   return mod.filter(x => ids.has(x.id));
 }
-// The one Invite to a board dialog (a group's page and People's bulk bar): pick a board you moderate, send. Each person
-// gets an invite and joins only if they accept (board_invite records who invited them). Give `group` (its id) when the
-// whole group is invited, so the invite records which group it came through; otherwise `ids`, members only (people not
+// The one Invite to a board dialog (a list's page and People's bulk bar): pick a board you moderate, send. Each person
+// gets an invite and joins only if they accept (board_invite records who invited them). Give `listId` when the
+// whole list is invited, so the invite records which list it came through; otherwise `ids`, members only (people not
 // on the app can't join a board). `boards` can be passed if already loaded; if they couldn't be checked, the dialog
 // says so and OK checks again. Resolves with how many were invited, or 'cancel' when nothing was sent (a bulk bar
 // then keeps the selection).
 // `known` and `business` (Business contacts): people picked who the list already knows won't be invited, as
 // { stopped, unavailable } counts, said before sending and added to the database's own counts after; never named.
 // `load` (Business contacts): how to look the boards up again, when only some boards are offered.
-export async function inviteToBoardDialog({ ids, group, groupName, boards, returnTo, known, business, load = boardsIModerate }) {
+export async function inviteToBoardDialog({ ids, listId, listName, boards, returnTo, known, business, load = boardsIModerate }) {
   let list = boards || await load(), radios = [];
   const box = h('fieldset', { class: 'pk-list' });
   const fill = () => {
     radios = (list || []).map((b, i) => h('input', { type: 'radio', name: 'pk-board', value: b.id, checked: i === 0 }));
-    box.replaceChildren(h('legend', { class: 'sr', i18n: 'groups.to_board_which' }),
+    box.replaceChildren(h('legend', { class: 'sr', i18n: 'lists.to_board_which' }),
       ...(list || []).map((b, i) => h('label', { class: 'owneropt' }, radios[i], h('span', {}, h('strong', { text: b.name })))));
   };
-  const hint = h('p', { class: 'hint', i18n: 'groups.to_board_hint' });
+  const hint = h('p', { class: 'hint', i18n: 'lists.to_board_hint' });
   const sayNone = h('p', { class: 'hint' });
   const show = () => { const some = !!(list && list.length); box.hidden = hint.hidden = !some; sayNone.hidden = some; sayNone.textContent = t(list ? 'boards.no_mod_boards' : 'boards.mod_load_failed'); };
   fill(); show();
   const before = known ? skipAheadLines(known, business) : [];
   let n = null;
   const ok = await appDialog({
-    title: group && groupName ? t('groups.to_board_group', { name: groupName }) : t('groups.to_board_selected'),
+    title: listId && listName ? t('lists.to_board_list', { name: listName }) : t('lists.to_board_selected'),
     body: [before.length ? h('p', { class: 'hint skipahead', text: before.join(' ') }) : null, box, hint, sayNone].filter(Boolean),
     ok: t('boards.invite_send'), cls: 'pickone pickboard', returnTo,
     submit: async () => {
       if (!list) { list = await load(); fill(); show(); const r = radios[0]; if (r) r.focus(); return null; }
       const r = radios.find(x => x.checked);
       if (!r) return 'boards.no_mod_boards';
-      const { data, error } = await inviteToBoard(group ? { p_board: r.value, p_ids: null, p_group: group, p_as_moderator: false }
-                                                         : { p_board: r.value, p_ids: ids || [], p_group: null, p_as_moderator: false });
+      const { data, error } = await inviteToBoard(listId ? { p_board: r.value, p_ids: null, p_list: listId, p_as_moderator: false }
+                                                         : { p_board: r.value, p_ids: ids || [], p_list: null, p_as_moderator: false });
       if (error) { console.error(error); return 'common.error'; }
       n = data.invited;
-      track('board_invite', group ? 'group' : 'people');
+      track('board_invite', listId ? 'list' : 'people');
       ctx.flash(inviteSaid(data, { kind: 'board', business: business || boardBusiness((list || []).find(x => x.id === r.value)), extra: known }), 'ok');
       return true;
     } });

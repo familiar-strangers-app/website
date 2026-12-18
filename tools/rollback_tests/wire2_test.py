@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
+# 04: still uses a write to the table groups; the tables wire_promo_groups and wire_download_groups (group_id, and by name in the grants checks); the column wire_audience_addresses.group_id, the key group in business_wire_settings' addresses, and p_group (by position) in business_audience_address_new.
 # Rolled-back test for 20261206021304_wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
 from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_2_promos')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
-declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; grp uuid; r jsonb; n int; e text;
+declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; lst uuid; r jsonb; n int; e text;
   i1 uuid; i2 uuid; i3 uuid; i4 uuid; i5 uuid; i6 uuid; i7 uuid; p1 uuid; p2 uuid; code text;
   checks_pass jsonb := '{"result":"pass","dmarc":"pass"}'; parsed jsonb := '{"title":"Night Bus","summary":"Out Friday","blocks":[{"type":"text","runs":[{"text":"hi"}]}],"links":[],"look":{"colors":["#ff3366"]},"warnings":[]}';
 begin
@@ -12,7 +13,7 @@ begin
   select a2.user_id into tim from private.admins a2 join public.business_members m on m.profile_id = a2.user_id and m.role = 'admin' limit 1;   -- an admin who runs a business (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
   select business_id into biz from public.business_members where profile_id = tim and role = 'admin' limit 1;
-  insert into public.groups (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into grp;
+  insert into public.groups (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into lst;
 
   select count(*) into n from information_schema.role_table_grants where table_schema = 'public'
     and table_name in ('business_types','wire_business_settings','wire_audience_addresses','wire_promos','wire_promo_groups','wire_download_groups','wire_tag_values','wire_promo_tags','wire_disco_playlists','wire_settings','wire_audit')
@@ -65,7 +66,7 @@ begin
   -- Tim's business: types, downloads, an audience address
   perform public.business_types_set(biz, array['label', 'publisher']);
   perform public.business_wire_set_downloads(biz, true);
-  r := public.business_audience_address_new(biz, grp, true);
+  r := public.business_audience_address_new(biz, lst, true);
   code := r->>'code';
   if r->>'address' like 'send-it-to+%@in.familiarstrangers.org' and code ~ '^[a-z0-9-]+-[a-z0-9]{4}$' then ok := ok + 1; else bad := bad || ('address ' || r::text); end if;
   r := public.business_wire_settings(biz);
@@ -80,12 +81,12 @@ begin
   i5 := public.wire_inbound_record('t2_5', array['send-it-to@in.familiarstrangers.org'], 'news@northside.test', 'Spoofed', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i5, jsonb_build_object('from_address', 'news@northside.test', 'checks', '{"result":"fail"}'::jsonb, 'parsed', parsed, 'text_hash', 'h5'));
   if (select pen from public.wire_inbound where id = i5) = 'failed_check' and not exists (select 1 from public.wire_promos where inbound_id = i5) then ok := ok + 1; else bad := bad || 'spoof of a remembered sender'::text; end if;
-  -- sent to the audience address: limited to that group, downloads for that group
+  -- sent to the audience address: limited to that list, downloads for that list
   i6 := public.wire_inbound_record('t2_6', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'news@northside.test', 'For supervisors', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i6, jsonb_build_object('from_address', 'news@northside.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h6'));
   select id into p1 from public.wire_promos where inbound_id = i6;
-  if (select audience from public.wire_promos where id = p1) = 'limited' and exists (select 1 from public.wire_promo_groups where promo_id = p1 and group_id = grp)
-     and exists (select 1 from public.wire_download_groups where promo_id = p1 and group_id = grp) then ok := ok + 1; else bad := bad || 'audience address'::text; end if;
+  if (select audience from public.wire_promos where id = p1) = 'limited' and exists (select 1 from public.wire_promo_groups where promo_id = p1 and group_id = lst)
+     and exists (select 1 from public.wire_download_groups where promo_id = p1 and group_id = lst) then ok := ok + 1; else bad := bad || 'audience address'::text; end if;
   -- someone else's sender using that code gets nothing from it
   i7 := public.wire_inbound_record('t2_7', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'other@else.test', 'Sneaky', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i7, jsonb_build_object('from_address', 'other@else.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h7'));
@@ -126,7 +127,7 @@ begin
   set local role authenticated;
   begin perform public.admin_wire_decide(i7, 'reject', null); bad := bad || 'member decided'::text; exception when others then ok := ok + 1; end;
   begin perform public.business_types_set(biz, array['label']); bad := bad || 'member set types'::text; exception when others then ok := ok + 1; end;
-  begin perform public.business_audience_address_new(biz, grp, true); bad := bad || 'member made an address'::text; exception when others then ok := ok + 1; end;
+  begin perform public.business_audience_address_new(biz, lst, true); bad := bad || 'member made an address'::text; exception when others then ok := ok + 1; end;
   begin perform count(*) from public.wire_promos; bad := bad || 'promos readable'::text; exception when insufficient_privilege then ok := ok + 1; end;
   reset role;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);

@@ -75,24 +75,24 @@ function noteJson(biz, n) {
   return { id: n.id, noted_on: n.noted_on, body: n.body, author_id: p ? n.author_id : null, author_name: p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null,
     created_at: n.created_at, can_delete: n.author_id === uid || bizRole(biz) === 'admin' };
 }
-// group_add on a business group records who went on its list (T.business_contacts), as private.business_contacts_record
+// list_add on a business list records who went on its list (T.business_contacts), as private.business_contacts_record
 // does: a member, or one of your own contacts not on the app with a copy of the name and email, nothing else. A live
-// 'guest' row for the same contact (made for a note) becomes the 'group' row; a contact whose email is already on the
+// 'guest' row for the same contact (made for a note) becomes the 'list' row; a contact whose email is already on the
 // list (or already there) is skipped; one with neither name nor email is never recorded.
 function bizRecord(g, member, oc) {
   const T = S.tables, uid = S.session && S.session.user.id, list = T.business_contacts = T.business_contacts || [];
   const live = c => c.business_id === g.business_id && !c.removed_at, at = new Date().toISOString();
   if (member && !list.some(c => live(c) && c.member_id === member)) {
-    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, member_id: member, how: 'list', added_by: uid, added_at: at, via_list: g.id, removed_at: null };
     list.push(c); bizListed(g, c);
   }
   if (!oc || oc.owner !== uid) return;
   const name = (oc.name || '').trim(), email = (oc.email || '').trim() || null;
   const emailTaken = c => !!email && !c.member_id && !!c.email && c.email.toLowerCase() === email.toLowerCase();
   const guest = list.find(c => live(c) && c.offline_id === oc.id && c.how === 'guest');
-  if (guest) { if (!list.some(c => live(c) && c !== guest && emailTaken(c))) { Object.assign(guest, { how: 'group', email, added_by: uid, added_at: at, via_group: g.id }); bizListed(g, guest); } return; }
+  if (guest) { if (!list.some(c => live(c) && c !== guest && emailTaken(c))) { Object.assign(guest, { how: 'list', email, added_by: uid, added_at: at, via_list: g.id }); bizListed(g, guest); } return; }
   if ((name || email) && !list.some(c => live(c) && !c.member_id && (c.offline_id === oc.id || emailTaken(c)))) {
-    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'group', added_by: uid, added_at: at, via_group: g.id, removed_at: null };
+    const c = { id: 'bc-' + Math.random().toString(36).slice(2), business_id: g.business_id, offline_id: oc.id, name: oc.name || oc.email, email: oc.email || null, how: 'list', added_by: uid, added_at: at, via_list: g.id, removed_at: null };
     list.push(c); bizListed(g, c);
   }
 }
@@ -102,7 +102,7 @@ function bizListed(g, c) {
   const T = S.tables, all = S.bizContacts = S.bizContacts || {}, list = all[g.business_id] = all[g.business_id] || [];
   const nm = p => p ? [p.first_name, p.last_name].filter(Boolean).join(' ') : null;
   const by = (T.profiles || []).find(p => p.id === c.added_by);
-  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, how: 'group', via_group: { id: g.id, name: g.name }, import: null };
+  const added = { type: 'added', by_id: by ? c.added_by : null, by_name: nm(by), at: c.added_at, how: 'list', via_list: { id: g.id, name: g.name }, import: null };
   let r = list.find(x => c.member_id ? x.id === c.member_id : (x.id === c.id || x._offline_id === c.offline_id));
   if (!r) {
     const p = c.member_id && (T.profiles || []).find(x => x.id === c.member_id) || {};
@@ -172,10 +172,10 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
     const priv = Object.fromEntries((T.profile_private || []).map(p => [p.id, p]));
-    // your own groups, and (ticket 09 review) the groups of businesses you're on the team of
+    // your own lists, and (ticket 09 review) the lists of businesses you're on the team of
     const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
-    const groupsOf = id => (T.group_members || []).filter(m => (m.profile_id === id || m.offline_id === id) && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null }));
+    const grp = Object.fromEntries((T.lists || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const listsOf = id => (T.list_members || []).filter(m => (m.profile_id === id || m.offline_id === id) && grp[m.list_id]).map(m => ({ id: m.list_id, name: grp[m.list_id].name, business_id: grp[m.list_id].business_id || null }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
       ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
@@ -199,7 +199,7 @@ const derived = {
         aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.avatar_path || null, business: p.business || p.company || null, business_handle: p.business_handle || null,
         email: x.connected || shows ? (p.email || null) : null, email_hidden: !x.connected && !shows,
         phone: x.connected ? ((pv.channels || {}).whatsapp || (pv.channels || {}).signal || null) : null, how_met: x.connected && note ? note.how_met : null,
-        added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, groups: groupsOf(p.id), met: met(p.id),
+        added: x.since || null, request: x.connected ? null : x.pending ? (x.sent ? 'sent' : 'received') : null, lists: listsOf(p.id), met: met(p.id),
         _roles: roleTerms(p.roles, ...(T.work_emails || []).filter(w => w.profile_id === p.id).map(w => w.title)), _went: went(p.id) };
     }).map(r => {
       // ticket 53: someone you aren't connected to who isn't on "Anyone on the app" (find_level set to exact or nobody
@@ -208,14 +208,14 @@ const derived = {
       return p && (p.find_level === 'exact' || p.find_level === 'nobody') ? Object.assign(r, { handle: null, aka: null, roles: null, city: null,
         business: null, business_handle: null, email: null, email_hidden: true, _roles: [] }) : r;
     }).concat((T.offline_contacts || []).filter(o => !o.owner || o.owner === uid).map(o => ({ kind: 'not_on_app', id: o.id, name: o.name, roles: o.roles || null, city: null,
-      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, groups: groupsOf(o.id), met: met(o.id),
+      business: o.company || null, email: o.email || null, email_hidden: false, phone: null, how_met: null, added: o.created_at || null, request: null, lists: listsOf(o.id), met: met(o.id),
       _roles: roleTerms(o.roles), _went: went(o.id) }))).concat(
       // a contact who deleted their account (ticket 29): unreadable in profiles, listed by former_members (S.rpc), shown by
       // the name kept in former_contacts, with only what you wrote
       Object.values(m).filter(x => !prof[x.pid] && (Array.isArray(S.rpc.former_members) ? S.rpc.former_members : []).includes(x.pid)).map(x => {
         const fc = (T.former_contacts || []).find(k => k.owner === uid && k.member === x.pid), note = (T.contact_notes || []).find(n => n.owner === uid && n.contact === x.pid);
         return { kind: 'not_on_app', no_longer_on_app: true, id: x.pid, name: fc ? fc.name : '', roles: null, city: null, business: null, email: null, email_hidden: false, phone: null,
-          how_met: note ? note.how_met : null, added: x.since || null, request: null, groups: groupsOf(x.pid), met: met(x.pid), _roles: [], _went: [] };
+          how_met: note ? note.how_met : null, added: x.since || null, request: null, lists: listsOf(x.pid), met: met(x.pid), _roles: [], _went: [] };
       }));
     const f = a.p_filters || {};
     const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
@@ -227,7 +227,7 @@ const derived = {
     const attended = [...new Set(rows.flatMap(r => r._went))].map(id => ev[id]).filter(Boolean).sort((x, y) => (y.starts_at || '').localeCompare(x.starts_at || ''))
       .map(e => ({ id: e.id, title: e.title, translations: e.translations || null, starts_at: e.starts_at, timezone: e.timezone || null }));
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
-    if (f.group) rows = rows.filter(r => r.groups.some(g => g.id === f.group));
+    if (f.list) rows = rows.filter(r => r.lists.some(g => g.id === f.list));
     if (f.event) rows = rows.filter(r => r.met.some(x => x.id === f.event));
     if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
     if (f.attended) rows = rows.filter(r => r._went.includes(f.attended));
@@ -239,32 +239,32 @@ const derived = {
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
     const off = a.p_offset || 0, lim = a.p_limit || 50;
     return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; delete x._went; return x; }),
-      facets: { cities, groups: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
+      facets: { cities, lists: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
   },
-  // Groups from the fake groups table when a test doesn't give my_groups / group_save directly
-  my_groups(a) { const uid = S.session && S.session.user.id, T = S.tables;
-    return (T.groups || []).filter(g => a.p_business ? g.business_id === a.p_business : (g.owner === uid && !g.business_id))
-      .map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null, count: g.count != null ? g.count : (T.group_members || []).filter(m => m.group_id === g.id).length,
+  // Lists from the fake lists table when a test doesn't give my_lists / list_save directly
+  my_lists(a) { const uid = S.session && S.session.user.id, T = S.tables;
+    return (T.lists || []).filter(g => a.p_business ? g.business_id === a.p_business : (g.owner === uid && !g.business_id))
+      .map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null, count: g.count != null ? g.count : (T.list_members || []).filter(m => m.list_id === g.id).length,
         last_invited: g.last_invited || null }))
       .sort((x, y) => x.name.toLowerCase().localeCompare(y.name.toLowerCase())); },
-  group_save(a) { const uid = S.session.user.id, T = S.tables; T.groups = T.groups || [];
-    if (a.p_id) { const g = T.groups.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
+  list_save(a) { const uid = S.session.user.id, T = S.tables; T.lists = T.lists || [];
+    if (a.p_id) { const g = T.lists.find(x => x.id === a.p_id); if (g) g.name = a.p_name; return a.p_id; }
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
-    T.groups.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
-  // A group's page (ticket 07): take people out, delete the group
-  group_remove(a) { const T = S.tables, before = (T.group_members || []).length;
-    T.group_members = (T.group_members || []).filter(m => !(m.group_id === a.p_group && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
-    return before - T.group_members.length; },
-  group_drop(a) { const T = S.tables; T.groups = (T.groups || []).filter(g => g.id !== a.p_id); T.group_members = (T.group_members || []).filter(m => m.group_id !== a.p_id); return null; },
-  // Adds members (and, to a personal group, your own contacts not on the app); answers how many went in
-  group_add(a) { const T = S.tables, gm = T.group_members = T.group_members || [], g = (T.groups || []).find(x => x.id === a.p_group) || {}; let n = 0;
+    T.lists.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
+  // A list's page (ticket 07): take people out, delete the list
+  list_remove(a) { const T = S.tables, before = (T.list_members || []).length;
+    T.list_members = (T.list_members || []).filter(m => !(m.list_id === a.p_list && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
+    return before - T.list_members.length; },
+  list_drop(a) { const T = S.tables; T.lists = (T.lists || []).filter(g => g.id !== a.p_id); T.list_members = (T.list_members || []).filter(m => m.list_id !== a.p_id); return null; },
+  // Adds members (and, to a personal list, your own contacts not on the app); answers how many went in
+  list_add(a) { const T = S.tables, gm = T.list_members = T.list_members || [], g = (T.lists || []).find(x => x.id === a.p_list) || {}; let n = 0;
     for (const id of a.p_ids || []) {
       const off = (T.offline_contacts || []).some(o => o.id === id);
-      // a business group (20261209021134_business_contacts_notes.sql): your own contacts not on the app become business contacts
-      // (a copy of name and email only) but don't go in the group and aren't counted
+      // a business list (20261209021134_business_contacts_notes.sql): your own contacts not on the app become business contacts
+      // (a copy of name and email only) but don't go in the list and aren't counted
       if (off && g.business_id) { bizRecord(g, null, (T.offline_contacts || []).find(o => o.id === id)); continue; }
-      // a business group with a Business contacts list in the test (S.bizContacts) takes only who the real
-      // private.group_pool would: one of your contacts, or a member who follows, was a guest or is a stored contact of
+      // a business list with a Business contacts list in the test (S.bizContacts) takes only who the real
+      // private.list_pool would: one of your contacts, or a member who follows, was a guest or is a stored contact of
       // the business; never someone who took themselves out, and only with their switch on unless they follow (a row's
       // `_switch_off`)
       const pool = g.business_id && (S.bizContacts || {})[g.business_id];
@@ -273,13 +273,13 @@ const derived = {
         const mine = (T.connections || []).some(c => c.status === 'accepted' && ((c.requester === uid && c.addressee === id) || (c.addressee === uid && c.requester === id)));
         if (r ? r.kind !== 'member' || r.left || !(mine || has('follower') || has('guest') || has('added')) || (r._switch_off && !has('follower')) : !mine) continue;
       }
-      if (gm.some(m => m.group_id === a.p_group && (m.profile_id === id || m.offline_id === id))) continue;
-      gm.push(off ? { group_id: a.p_group, offline_id: id } : { group_id: a.p_group, profile_id: id }); n++;
+      if (gm.some(m => m.list_id === a.p_list && (m.profile_id === id || m.offline_id === id))) continue;
+      gm.push(off ? { list_id: a.p_list, offline_id: id } : { list_id: a.p_list, profile_id: id }); n++;
       if (g.business_id) bizRecord(g, id, null);
     }
     return n; },
   // Take someone off a business's list (admins only): a row a teammate added loses its "added" link (and goes, if
-  // nothing else links them); a member comes out of the business's groups. Followers and guests stay.
+  // nothing else links them); a member comes out of the business's lists. Followers and guests stay.
   business_contact_remove(a) {
     const T = S.tables, uid = S.session && S.session.user.id;
     if (bizRole(a.p_business, uid) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
@@ -291,9 +291,9 @@ const derived = {
       if (!r.links.some(l => l.type !== 'not_on_app')) list.splice(list.indexOf(r), 1);
     }
     (T.business_contacts || []).forEach(c => { if (c.business_id === a.p_business && !c.removed_at && c.how !== 'guest' && (c.member_id === a.p_person || (!c.member_id && (c.id === a.p_person || c.offline_id === a.p_person)))) { c.removed_at = new Date().toISOString(); c.removed_by = uid; } });
-    const mine = new Set((T.groups || []).filter(g => g.business_id === a.p_business).map(g => g.id)), before = (T.group_members || []).length;
-    T.group_members = (T.group_members || []).filter(m => !(mine.has(m.group_id) && m.profile_id === a.p_person));
-    return { removed, groups: before - T.group_members.length };
+    const mine = new Set((T.lists || []).filter(g => g.business_id === a.p_business).map(g => g.id)), before = (T.list_members || []).length;
+    T.list_members = (T.list_members || []).filter(m => !(mine.has(m.list_id) && m.profile_id === a.p_person));
+    return { removed, lists: before - T.list_members.length };
   },
   // Business notes (ticket 14), kept in S.bizNotes[businessId] as { id, person, noted_on, body, author_id, created_at }.
   // A row with `_guest_id` is a guest known only through an invite: its first note gives it that id (as the real
@@ -327,20 +327,20 @@ const derived = {
   },
   // Business contacts (ticket 12), in the shape of business_contacts_table() (contract: the header of
   // supabase/migrations/20261209021134_business_contacts_notes.sql). A test gives each business's people as S.bizContacts[businessId]:
-  // rows in the contract's shape without `groups`, which come from the fake group tables (this business's groups only).
+  // rows in the contract's shape without `lists`, which come from the fake list tables (this business's lists only).
   // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
   // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
   business_contacts_table(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
     if (window.__bizcRefuse || !(T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === uid)) return { __error: { code: '42501', message: 'not allowed' } };
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id === a.p_business).map(g => [g.id, g]));
-    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name })); return x.length ? x : null; };
+    const grp = Object.fromEntries((T.lists || []).filter(g => g.business_id === a.p_business).map(g => [g.id, g]));
+    const listsOf = id => { const x = (T.list_members || []).filter(m => m.profile_id === id && grp[m.list_id]).map(m => ({ id: m.list_id, name: grp[m.list_id].name })); return x.length ? x : null; };
     const has = (r, k) => (r.links || []).some(l => l.type === k);
     const roleTerms = r => String(r.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean);
     // test-only fields start with _ and never go out
     const counted = !!(S.bizNotes || {})[a.p_business];   // notes counted from S.bizNotes when a test keeps notes there
     const admin = bizRole(a.p_business) === 'admin';
-    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { groups: r.kind === 'member' ? groupsOf(r.id) : null },
+    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null },
       counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
     const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
@@ -349,10 +349,10 @@ const derived = {
     const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const roleMap = {}; rows.flatMap(roleTerms).forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; });
     const facets = { cities: lowSort([...new Set(rows.map(r => r.city).filter(Boolean))]), roles: lowSort(Object.values(roleMap)),
-      groups: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
+      lists: Object.values(grp).map(g => ({ id: g.id, name: g.name })).sort((x, y) => x.name.localeCompare(y.name)) };
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === String(f.city).toLowerCase());
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
-    if (f.group) rows = rows.filter(r => (r.groups || []).some(g => g.id === f.group));
+    if (f.list) rows = rows.filter(r => (r.lists || []).some(g => g.id === f.list));
     const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
     counts.stopped = rows.filter(r => r.stopped).length;   // 20261209153442_directory_no_spam.sql: "Stopped emails", and its filter
     let list = f.link ? rows.filter(r => has(r, f.link)) : rows;
@@ -416,7 +416,7 @@ const derived = {
     (S.bizImports = S.bizImports || []).push({ id, business_id: biz, created_at: at, by_id: uid, by_name: byName, source: fileName == null ? 'one' : 'file', file_name: fileName, counts });
     adds.forEach(x => list.push({ id: 'bc-' + Math.random().toString(36).slice(2), kind: 'not_on_app', handle: null, first_name: null, last_name: null, name: x.name, aka: null, roles: null, city: null,
       avatar_path: null, business: null, business_handle: null, email: x.email, email_hidden: false, since: at, notes: 0, left: false, can_add: false, stopped: false, invitable: false,
-      links: [{ type: 'added', by_id: uid, by_name: byName, at, via_group: null, how: 'import', import: { id, file_name: fileName } }, { type: 'not_on_app' }] }));
+      links: [{ type: 'added', by_id: uid, by_name: byName, at, via_list: null, how: 'import', import: { id, file_name: fileName } }, { type: 'not_on_app' }] }));
     return { import_id: id, dry_run: false, counts, rows };
   },
   business_contact_add(a) {
@@ -442,10 +442,10 @@ const derived = {
   board_invite_people(a) {
     return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
   },
-  // Who a promo to a group would reach: S.reach[groupId] when a test gives it, else everyone in the group
-  business_group_reach(a) {
-    const r = (S.reach || {})[a.p_group]; if (r) return r;
-    const n = (S.tables.group_members || []).filter(m => m.group_id === a.p_group).length;
+  // Who a promo to a list would reach: S.reach[listId] when a test gives it, else everyone in the list
+  business_list_reach(a) {
+    const r = (S.reach || {})[a.p_list]; if (r) return r;
+    const n = (S.tables.list_members || []).filter(m => m.list_id === a.p_list).length;
     return { members: n, reachable: n, skipped: { stopped: 0, unavailable: 0 } };
   },
   my_table_prefs(a) { return ((S.prefs || {})[a.p_table]) || {}; },
@@ -529,8 +529,8 @@ const derived = {
   directory_table(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
     const team = new Set((T.business_members || []).filter(x => x.profile_id === uid).map(x => x.business_id));
-    const grp = Object.fromEntries((T.groups || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
-    const groupsOf = id => { const x = (T.group_members || []).filter(m => m.profile_id === id && grp[m.group_id]).map(m => ({ id: m.group_id, name: grp[m.group_id].name, business_id: grp[m.group_id].business_id || null })); return x.length ? x : null; };
+    const grp = Object.fromEntries((T.lists || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
+    const listsOf = id => { const x = (T.list_members || []).filter(m => m.profile_id === id && grp[m.list_id]).map(m => ({ id: m.list_id, name: grp[m.list_id].name, business_id: grp[m.list_id].business_id || null })); return x.length ? x : null; };
     const roleTerms = p => [...new Set(String(p.roles || '').split(/[,;|·]/).map(x => x.trim()).filter(Boolean))];
     // as the SQL: each link checked on its own, and the state ranks connected, then a request they sent you, then one
     // you sent them, then saved (both requests waiting shows as received); "request" prefers sent, "saved" is the save
@@ -548,7 +548,7 @@ const derived = {
         aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.card_photo ? (p.avatar_path || null) : null,
         business: p.business || p.company || null, business_handle: p.business_handle || null,
         email: null, email_hidden: true, phone: null, how_met: null, added: null, met: null,
-        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, groups: groupsOf(p.id), _roles: roleTerms(p) };
+        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, lists: listsOf(p.id), _roles: roleTerms(p) };
     });
     const q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.aka, r.business, r.roles, r.city].join(' ').toLowerCase().includes(w)));
@@ -616,9 +616,17 @@ const derived = {
   // notes list: 'holiday_over' ones only with p_all, as my_notifications, my_notification_count and notifications_seen.
   // S.oldDb: the database before the batch 3 migration, which has no my_business_links and no p_all (PGRST202)
   my_business_links() { return S.oldDb ? noFn('my_business_links') : S.bizLinks || []; },
-  leave_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business);
+  leave_business_lists(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business);
     if (l) Object.assign(l, { left: true, can_remove: false, links: (l.links || []).filter(k => k.type !== 'added') }); return null; },
-  allow_business_groups(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
+  allow_business_lists(a) { const l = (S.bizLinks || []).find(x => x.business_id === a.p_business); if (l) l.left = false; return null; },
+  // Settings' switch (20261218055719_lists_names_added.sql): your own profile_private row; on unless it says false.
+  // Until 04 the column is business_groups (S.after04: business_lists).
+  business_lists_setting() { const uid = S.session && S.session.user.id, r = (S.tables.profile_private || []).find(x => x.id === uid);
+    return !r || r[LIST_COL()] !== false; },
+  business_lists_set(a) { const uid = S.session && S.session.user.id, T = S.tables, all = T.profile_private = T.profile_private || [];
+    if (typeof a.p_on !== 'boolean') return { __error: { code: '22004', message: 'p_on is null' } };
+    let r = all.find(x => x.id === uid); if (!r) all.push(r = { id: uid });
+    r[LIST_COL()] = a.p_on; return null; },
   set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
     if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
   set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
@@ -674,7 +682,7 @@ function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0,
 // the moment between deploys. Its new functions, and the old ones asked with p_all, are missing (PGRST202), whatever a
 // test put in S.rpc; business_contacts_table ignores the "stopped" filter and has no stopped, invitable or how fields;
 // my_boards says nothing about businesses. Answers { data, error } for those, or null to carry on as usual.
-const BATCH3 = ['directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_group_reach',
+const BATCH3 = ['directory_table', 'connect_request', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
   'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags'];
 function beforeBatch3(name, a) {
   if (BATCH3.includes(name) || ('p_all' in a && ['my_notifications', 'my_notification_count', 'notifications_seen'].includes(name))) return { data: null, error: noFn(name).__error };
@@ -727,14 +735,52 @@ export function createClient() {
     rpc: (name, args) => answer(rpcAnswer(name, args)),
   };
 }
+// ---- Lists, between 02 and 04 (lists-rename): what the database answers today, or after 04 with S.after04 ----
+// Today six functions still take their list as p_group / p_groups, so a call with p_list / p_lists finds no function
+// (PGRST202), as PostgREST answers; after 04 it's the other way round. The stub's own functions and fake tables speak
+// list throughout; answers go out under today's keys and values (groups, download_groups, group, via_group, group_id;
+// 'group' for how / via / route; needs kind 'groups'), or as they are after 04. The contacts tables read the filter
+// `list` first, then `group` (after 04: `list` only).
+const LIST_ARGS = { invite_people_to_event: 'p_list', invite_to_event: 'p_list', board_invite_people: 'p_list', board_invite: 'p_list',
+  business_audience_address_new: 'p_list', wire_audience_count: 'p_lists' };
+const TODAY_ARG = { p_list: 'p_group', p_lists: 'p_groups' };   // 04: remove
+const LIST_COL = () => S.after04 ? 'business_lists' : 'business_groups';   // 04: remove (business_lists)
+const LIST_KEYED = ['my_contacts_table', 'business_contacts_table', 'directory_table', 'business_wire_settings', 'wire_promo_edit', 'wire_promo_save',
+  'wire_promo_publish', 'wire_audience_count', 'wire_stats_export', 'wire_promo_stats', 'my_business_links', 'business_contact_remove'];
+const TODAY_KEYS = { lists: 'groups', download_lists: 'download_groups', list: 'group', via_list: 'via_group', list_id: 'group_id' };   // 04: remove
+const TODAY_VALUES = { how: ['list', 'group'], via: ['list', 'group'], route: ['list', 'group'], kind: ['lists', 'groups'] };   // 04: remove
+// to: 'today' or 'after04'; a test's own S.rpc answer may use either names, and comes out in the shape asked for
+function listNames(x, to, key) {
+  if (Array.isArray(x)) return x.map(v => listNames(v, to, key));
+  if (x && typeof x === 'object') return Object.fromEntries(Object.entries(x).map(([k, v]) => {
+    const byNew = TODAY_KEYS, byOld = Object.fromEntries(Object.entries(TODAY_KEYS).map(([a, b]) => [b, a]));
+    const nk = to === 'today' ? (byNew[k] || k) : (byOld[k] || k);
+    return [nk, listNames(v, to, k)];
+  }));
+  const pair = TODAY_VALUES[key];
+  if (pair && typeof x === 'string') return to === 'today' ? (x === pair[0] ? pair[1] : x) : (x === pair[1] ? pair[0] : x);
+  return x;
+}
+function wrongListArgs(name, a) {
+  const k = LIST_ARGS[name]; if (!k) return false;
+  return S.after04 ? TODAY_ARG[k] in a : k in a;
+}
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
+      if (['my_contacts_table', 'business_contacts_table'].includes(name) && args && args.p_filters) {
+        const f = Object.assign({}, args.p_filters);
+        if (!S.after04 && f.list == null && f.group != null) f.list = f.group;   // 04: remove
+        delete f.group; args = Object.assign({}, args, { p_filters: f });   // 04: remove `delete f.group`
+      }
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
-      if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {}); if (o) return Promise.resolve(o); }
+      if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
+        if (o) return Promise.resolve(o.data && LIST_KEYED.includes(name) ? { data: listNames(o.data, S.after04 ? 'after04' : 'today'), error: null } : o); }
       const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
-      const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];
+      const out = LIST_KEYED.includes(name) ? listNames(data, S.after04 ? 'after04' : 'today') : data;
+      const res = { data: JSON.parse(JSON.stringify(out)), error: null }, ms = (window.__rpcSlow || {})[name];
       return ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res); }
 }

@@ -1,10 +1,10 @@
 // Inviting people, saying who was skipped and why (tickets 17 and 19; contract: the header of
 // supabase/migrations/20261209153442_directory_no_spam.sql). Every invite to an event or a board goes through here, so each screen
-// (People, a group's page, Business contacts, the event's invite box, a board's invite) says the same thing: how many
+// (People, a list's page, Business contacts, the event's invite box, a board's invite) says the same thing: how many
 // were invited, how many were already, and one short line per reason anyone was skipped. Never who.
 // Nothing here ever mentions a holiday: the database counts it as "unavailable", with reasons a business isn't told.
-import { sb, noSuchFn as missing } from './lib.js?v=20261218212053';
-import { t } from './i18n.js?v=20261218212053';
+import { rpcList, noSuchFn as missing } from './lib.js?v=20261218231744';
+import { t } from './i18n.js?v=20261218231744';
 
 const SKIPS = ['not_linked', 'stopped', 'unavailable', 'daily_limit'];
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
@@ -20,16 +20,18 @@ function shape(d) {
   return { invited, already: num(d.already), skipped: Object.fromEntries(SKIPS.map(k => [k, num(s[k])])), total: invited };
 }
 
-// invite_people_to_event(p_event, p_group, p_ids, p_message): { data: result } or { error }
+// invite_people_to_event(p_event, p_list, p_ids, p_message): { data: result } or { error }
 export async function inviteToEvent(args) {
-  let r = await sb.rpc('invite_people_to_event', args);
-  if (missing(r.error)) r = await sb.rpc('invite_to_event', args);
+  // each step only when the one before isn't in the database at all, so the invite goes once: the newer function, then the
+  // older one, each with p_list and then (until 04) p_group
+  let r = await rpcList('invite_people_to_event', args);
+  if (missing(r.error)) r = await rpcList('invite_to_event', args);
   return r.error ? { error: r.error } : { data: shape(r.data) };
 }
-// board_invite_people(p_board, p_ids, p_group, p_as_moderator): { data: result } or { error }
+// board_invite_people(p_board, p_ids, p_list, p_as_moderator): { data: result } or { error }
 export async function inviteToBoard(args) {
-  let r = await sb.rpc('board_invite_people', args);
-  if (missing(r.error)) r = await sb.rpc('board_invite', args);
+  let r = await rpcList('board_invite_people', args);   // as inviteToEvent: newer, then older, each p_list then p_group
+  if (missing(r.error)) r = await rpcList('board_invite', args);
   return r.error ? { error: r.error } : { data: shape(r.data) };
 }
 
@@ -65,7 +67,7 @@ export function inviteSaid(res, { kind = 'event', business = null, extra = null 
   const sk = Object.assign({}, res.skipped);
   for (const [k, v] of Object.entries(extra || {})) sk[k] = num(sk[k]) + num(v);
   // the old function says nothing about who was skipped: keep today's line
-  if (res.old && !anyKnown(extra)) return t(kind === 'board' ? 'boards.invited_n' : 'groups.invited_n', { count: res.invited });
+  if (res.old && !anyKnown(extra)) return t(kind === 'board' ? 'boards.invited_n' : 'lists.invited_n', { count: res.invited });
   return [res.invited ? t('skip.invited', { count: res.invited }) : t('skip.none_new'),
     res.already ? t(kind === 'board' ? 'skip.already_board' : 'skip.already', { count: res.already }) : '',
     ...skipLines(sk, business)].filter(Boolean).join(' ');

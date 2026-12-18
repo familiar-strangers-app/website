@@ -1,17 +1,18 @@
 -- Checks for 20261209021134_business_contacts_notes.sql (batch 2, tickets 12-14): the Business contacts list (followers, guests, people
 -- a teammate added, people not on the app; a person who is several shows each link; filters), who may read it (admins
 -- and team; never a stranger, a follower or another business's admin), emails only when shown, no phone or anyone's own
--- notes in any output, adding through a business group (who and when, the switch, followers always), staying after
--- being taken out of a group and after the adder leaves the team, admin removal recorded not erased, business notes
+-- notes in any output, adding through a business list (who and when, the switch, followers always), staying after
+-- being taken out of a list and after the adder leaves the team, admin removal recorded not erased, business notes
 -- (team reads them with the writer's name; the subject and outsiders never; a member's own notes untouched; gone when
--- the person leaves or deletes their account), no direct table access, and personal groups, my_groups and
+-- the person leaves or deletes their account), no direct table access, and personal lists, my_lists and
 -- my_contacts_table unchanged.
 -- Anonymous RSVPs and guest invites: an admin of the business sees them (can_manage_event); a team member who isn't an
--- admin sees public RSVPs only, and can't put an anonymous guest in a group either. Also: a guest known only through an
+-- admin sees public RSVPs only, and can't put an anonymous guest in a list either. Also: a guest known only through an
 -- invite gets a 'guest' row with their first note and stays after the inviter deletes their contact; a removed row never
--- shows its copied email; the backfill of people already in business groups; group_add's return value; "left" and
+-- shows its copied email; the backfill of people already in business lists; list_add's return value; "left" and
 -- "can_add" on each row; no notes about someone who took themselves out.
--- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; g3 uuid; g3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; g_b uuid; g_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; note_ona uuid; bc_ona2 uuid; u_real uuid; u_realb uuid; scan text := '';
+-- 04: still uses writes to the tables groups and group_members (group_id); business_contacts.via_group and the stored value how = 'group'; group_add_filtered (no list name; 04 drops it); the column profile_private.business_groups; the keys groups, facets.groups and links[].via_group from business_contacts_table, and groups from business_contact_remove; the trigger name group_members_offline_check in labels.
+-- declare: u_dee uuid; o_ona uuid; bc_ona uuid; bc_gus uuid; b3 uuid; l3 uuid; l3b uuid; u_adm uuid; u_tm uuid; u_fol uuid; u_fsw uuid; u_con uuid; u_sw uuid; u_an uuid; u_mb uuid; u_cx uuid; u_oth uuid; b1 uuid; b2 uuid; l_b uuid; l_p uuid; ev1 uuid; ev2 uuid; ev_c uuid; ev_o uuid; o_olive uuid; o_gus uuid; o_pia uuid; bc_olive uuid; cl_adm text; cl_tm text; cl_fol text; cl_fsw text; cl_con text; cl_oth text; j jsonb; rw jsonb; nt jsonb; names text[]; cnt int; adm_m1 boolean; adm_m2 boolean; tm_m1 boolean; tm_m2 boolean; note_tm uuid; note_tm2 uuid; note_gus uuid; note_ol uuid; note_self uuid; note_ada uuid; note_ona uuid; bc_ona2 uuid; u_real uuid; u_realb uuid; scan text := '';
   u_adm := gen_random_uuid(); u_tm := gen_random_uuid(); u_fol := gen_random_uuid(); u_fsw := gen_random_uuid(); u_con := gen_random_uuid();
   u_sw := gen_random_uuid(); u_an := gen_random_uuid(); u_mb := gen_random_uuid(); u_cx := gen_random_uuid(); u_oth := gen_random_uuid();
   u_dee := gen_random_uuid();
@@ -64,8 +65,8 @@
   insert into public.rsvps (event_id, profile_id, status, visibility, checked_in_at) values (ev1, u_mb, 'not_going', 'public', now() - interval '5 days');
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev2, o_gus, u_tm, b1);
   update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev2 and offline_id = o_gus;
-  insert into public.groups (owner, business_id, name, created_by) values (null, b1, 'Zzbc label list', u_adm) returning id into g_b;
-  insert into public.groups (owner, name, created_by) values (u_tm, 'Zzbc Tom personal', u_tm) returning id into g_p;
+  insert into public.groups (owner, business_id, name, created_by) values (null, b1, 'Zzbc label list', u_adm) returning id into l_b;
+  insert into public.groups (owner, name, created_by) values (u_tm, 'Zzbc Tom personal', u_tm) returning id into l_p;
   cl_adm := json_build_object('sub', u_adm, 'role', 'authenticated')::text; cl_tm := json_build_object('sub', u_tm, 'role', 'authenticated')::text;
   cl_fol := json_build_object('sub', u_fol, 'role', 'authenticated')::text; cl_fsw := json_build_object('sub', u_fsw, 'role', 'authenticated')::text;
   cl_con := json_build_object('sub', u_con, 'role', 'authenticated')::text; cl_oth := json_build_object('sub', u_oth, 'role', 'authenticated')::text;
@@ -93,7 +94,7 @@
   if (select bool_and(has_function_privilege('authenticated', f::regprocedure, 'execute') and not has_function_privilege('anon', f::regprocedure, 'execute'))
       from unnest(array['public.business_contacts_table(uuid, text, jsonb, text, text, int, int)', 'public.business_contact_remove(uuid, uuid)',
                         'public.business_notes_list(uuid, uuid)', 'public.business_note_add(uuid, uuid, text, date)', 'public.business_note_delete(uuid)',
-                        'public.group_add(uuid, uuid[])', 'public.leave_business_groups(uuid)']) f)
+                        'public.list_add(uuid, uuid[])', 'public.leave_business_lists(uuid)']) f)
   then ok := ok + 1; else problems := problems || 'function grants (members should call, strangers not)'::text; end if;
   if not exists (select 1 from pg_proc p where p.pronamespace = 'private'::regnamespace
                  and p.proname in ('business_contact_links', 'business_contacts_record', 'business_note_json', 'business_contact_same')
@@ -193,8 +194,8 @@
   if names = (select array_agg(z order by z) from unnest(array['Fay Zzbcqa', 'Finn Zzbcqa', 'Max Zzbcqa']) z)
   then ok := ok + 1; else problems := problems || ('team list (should be public RSVPs only) ' || names::text); end if;
 
-  -- 7. Tom adds people to the label's group: Cora (his contact), Sol (switch off: refused), Finn (switch off but follows),
-  --    and Olive (his contact not on the app: a business contact, not a group member). Members still can't write directly.
+  -- 7. Tom adds people to the label's list: Cora (his contact), Sol (switch off: refused), Finn (switch off but follows),
+  --    and Olive (his contact not on the app: a business contact, not a list member). Members still can't write directly.
   begin insert into public.business_contacts (business_id, member_id) values (b1, u_sw); problems := problems || 'a team member can insert into business_contacts'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
   begin update public.business_contacts set removed_at = now(); problems := problems || 'a team member can update business_contacts'::text;
@@ -203,60 +204,60 @@
   exception when insufficient_privilege then ok := ok + 1; end;
   begin insert into public.business_notes (business_id, member_id, body) values (b1, u_fol, 'zz'); problems := problems || 'a team member can insert into business_notes'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
-  cnt := public.group_add(g_b, array[u_con, u_sw, u_fsw, o_olive]);
-  if cnt = 2 then ok := ok + 1; else problems := problems || format('group_add on a business group returned %s, expected 2 (members put in the group)', cnt); end if;
+  cnt := public.list_add(l_b, array[u_con, u_sw, u_fsw, o_olive]);
+  if cnt = 2 then ok := ok + 1; else problems := problems || format('list_add on a business list returned %s, expected 2 (members put in the list)', cnt); end if;
   reset role;
-  if exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_con and c.added_by = u_tm and c.via_group = g_b
+  if exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_con and c.added_by = u_tm and c.via_group = l_b
              and c.how = 'group' and c.added_at > now() - interval '1 minute' and c.removed_at is null)
      and exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_fsw and c.added_by = u_tm)
-  then ok := ok + 1; else problems := problems || 'adding through a business group didn''t record who and when'::text; end if;
+  then ok := ok + 1; else problems := problems || 'adding through a business list didn''t record who and when'::text; end if;
   select id into bc_olive from public.business_contacts c where c.business_id = b1 and c.offline_id = o_olive and c.removed_at is null;
   if bc_olive is not null and (select c.name = 'Olive Zzbcqa' and c.email = 'Olive.Zzbc@Example.test' and c.member_id is null and c.added_by = u_tm
                                from public.business_contacts c where c.id = bc_olive)
-     and not exists (select 1 from public.group_members gm where gm.group_id = g_b and gm.offline_id is not null)
-  then ok := ok + 1; else problems := problems || 'Olive (not on the app) wasn''t stored with name and email, or went in the group'::text; end if;
-  if not exists (select 1 from public.group_members gm where gm.group_id = g_b and gm.profile_id = u_sw)
+     and not exists (select 1 from public.list_members gm where gm.list_id = l_b and gm.offline_id is not null)
+  then ok := ok + 1; else problems := problems || 'Olive (not on the app) wasn''t stored with name and email, or went in the list'::text; end if;
+  if not exists (select 1 from public.list_members gm where gm.list_id = l_b and gm.profile_id = u_sw)
      and not exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_sw)
-     and exists (select 1 from public.group_members gm where gm.group_id = g_b and gm.profile_id = u_fsw)
+     and exists (select 1 from public.list_members gm where gm.list_id = l_b and gm.profile_id = u_fsw)
   then ok := ok + 1; else problems := problems || 'the switch: Sol (off) got in, or Finn (off but follows) didn''t'::text; end if;
   -- adding again changes nothing
   perform set_config('request.jwt.claims', cl_tm, true);
   set local role authenticated;
-  cnt := public.group_add(g_b, array[u_con, o_olive]);
+  cnt := public.list_add(l_b, array[u_con, o_olive]);
   reset role;
   if cnt = 0 and (select count(*) from public.business_contacts c where c.business_id = b1 and (c.member_id = u_con or c.offline_id = o_olive)) = 2
   then ok := ok + 1; else problems := problems || format('adding again made more rows (returned %s)', cnt); end if;
-  -- the anonymous guest: Tom can't put Ani in a group by either route; Ada (admin) can
+  -- the anonymous guest: Tom can't put Ani in a list by either route; Ada (admin) can
   perform set_config('request.jwt.claims', cl_tm, true);
   set local role authenticated;
-  cnt := public.group_add(g_b, array[u_an]);
-  if cnt = 0 and public.group_add_filtered(g_b, 'ani zzbcqa') = 0 then ok := ok + 1;
-  else problems := problems || 'a non-admin teammate put an anonymous guest in a group'::text; end if;
+  cnt := public.list_add(l_b, array[u_an]);
+  if cnt = 0 and public.group_add_filtered(l_b, 'ani zzbcqa') = 0 then ok := ok + 1;
+  else problems := problems || 'a non-admin teammate put an anonymous guest in a list'::text; end if;
   -- group_add_filtered records the contact (Dee, Tom's contact) and refuses Sol (switch off, doesn't follow)
-  cnt := public.group_add_filtered(g_b, 'dee zzbcqa');
-  if cnt = 1 and public.group_add_filtered(g_b, 'sol zzbcqa') = 0 then ok := ok + 1;
+  cnt := public.group_add_filtered(l_b, 'dee zzbcqa');
+  if cnt = 1 and public.group_add_filtered(l_b, 'sol zzbcqa') = 0 then ok := ok + 1;
   else problems := problems || format('group_add_filtered: Dee %s, or Sol got in', cnt); end if;
   perform set_config('request.jwt.claims', cl_adm, true);
-  cnt := public.group_add(g_b, array[u_an]);
-  if cnt = 1 then ok := ok + 1; else problems := problems || 'the admin couldn''t put an anonymous guest in a group'::text; end if;
+  cnt := public.list_add(l_b, array[u_an]);
+  if cnt = 1 then ok := ok + 1; else problems := problems || 'the admin couldn''t put an anonymous guest in a list'::text; end if;
   j := public.business_contact_remove(b1, u_an);   -- back as before: Ani only a guest
   scan := scan || j::text;
   reset role;
-  if exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_dee and c.added_by = u_tm and c.via_group = g_b and c.removed_at is null)
+  if exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_dee and c.added_by = u_tm and c.via_group = l_b and c.removed_at is null)
      and not exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_sw)
-     and not exists (select 1 from public.group_members gm where gm.group_id = g_b and gm.profile_id in (u_sw, u_an))
+     and not exists (select 1 from public.list_members gm where gm.list_id = l_b and gm.profile_id in (u_sw, u_an))
   then ok := ok + 1; else problems := problems || 'group_add_filtered didn''t record Dee, or Sol or Ani stayed in'::text; end if;
 
-  -- 8. what the admin sees now: Added by Tom, with the group; Cora's email hidden; Olive's name and email
+  -- 8. what the admin sees now: Added by Tom, with the list; Cora's email hidden; Olive's name and email
   perform set_config('request.jwt.claims', cl_adm, true);
   set local role authenticated;
   j := public.business_contacts_table(b1);
   scan := scan || j::text;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = u_con::text;
   if jsonb_path_query_array(rw -> 'links', '$[*].type') = '["added"]'::jsonb and rw -> 'links' -> 0 ->> 'by_name' = 'Tom Zzbcqa'
-     and rw -> 'links' -> 0 ->> 'by_id' = u_tm::text and rw -> 'links' -> 0 -> 'via_group' ->> 'id' = g_b::text
+     and rw -> 'links' -> 0 ->> 'by_id' = u_tm::text and rw -> 'links' -> 0 -> 'via_group' ->> 'id' = l_b::text
      and rw -> 'email' = 'null'::jsonb and (rw ->> 'email_hidden')::boolean
-     and rw -> 'groups' = jsonb_build_array(jsonb_build_object('id', g_b, 'name', 'Zzbc label list'))
+     and rw -> 'groups' = jsonb_build_array(jsonb_build_object('id', l_b, 'name', 'Zzbc label list'))
   then ok := ok + 1; else problems := problems || ('added member row ' || coalesce(rw::text, 'missing')); end if;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = bc_olive::text;
   if rw ->> 'kind' = 'not_on_app' and jsonb_path_query_array(rw -> 'links', '$[*].type') = '["added","not_on_app"]'::jsonb
@@ -269,43 +270,43 @@
   select coalesce(array_agg(v ->> 'name' order by v ->> 'name'), '{}') into names from jsonb_array_elements(j -> 'rows') v;
   if names = (select array_agg(z order by z) from unnest(array['Cora Zzbcqa', 'Dee Zzbcqa', 'Finn Zzbcqa', 'Olive Zzbcqa']) z) then ok := ok + 1;
   else problems := problems || ('link added ' || names::text); end if;
-  j := public.business_contacts_table(b1, null, jsonb_build_object('group', g_b));
+  j := public.business_contacts_table(b1, null, jsonb_build_object('list', l_b));
   select coalesce(array_agg(v ->> 'name' order by v ->> 'name'), '{}') into names from jsonb_array_elements(j -> 'rows') v;
   if names = (select array_agg(z order by z) from unnest(array['Cora Zzbcqa', 'Dee Zzbcqa', 'Finn Zzbcqa']) z)
-     and j -> 'facets' -> 'groups' = jsonb_build_array(jsonb_build_object('id', g_b, 'name', 'Zzbc label list'))
-  then ok := ok + 1; else problems := problems || ('group filter ' || names::text); end if;
+     and j -> 'facets' -> 'groups' = jsonb_build_array(jsonb_build_object('id', l_b, 'name', 'Zzbc label list'))
+  then ok := ok + 1; else problems := problems || ('list filter ' || names::text); end if;
 
-  -- 9. taking Cora out of the group leaves her on the list
+  -- 9. taking Cora out of the list leaves her in the business contacts
   perform set_config('request.jwt.claims', cl_tm, true);
-  perform public.group_remove(g_b, array[u_con]);
+  perform public.list_remove(l_b, array[u_con]);
   j := public.business_contacts_table(b1, null, '{"link":"added"}');
   if j -> 'rows' @> jsonb_build_array(jsonb_build_object('id', u_con)) then ok := ok + 1;
-  else problems := problems || 'taken out of the group, Cora left the list'::text; end if;
-  -- a business contact can go back in a group even for a teammate she isn't connected to (Ada)
+  else problems := problems || 'taken out of the list, Cora left the business contacts'::text; end if;
+  -- a business contact can go back in a list even for a teammate she isn't connected to (Ada)
   perform set_config('request.jwt.claims', cl_adm, true);
-  if public.group_add(g_b, array[u_con]) = 1 and public.group_remove(g_b, array[u_con]) = 1 then ok := ok + 1;
-  else problems := problems || 'Ada couldn''t put Cora (a business contact, not her own) in the group'::text; end if;
+  if public.list_add(l_b, array[u_con]) = 1 and public.list_remove(l_b, array[u_con]) = 1 then ok := ok + 1;
+  else problems := problems || 'Ada couldn''t put Cora (a business contact, not her own) in the list'::text; end if;
   perform set_config('request.jwt.claims', cl_tm, true);
 
-  -- 10. personal groups unchanged: no business contacts, contacts not on the app go in, my_groups and Contacts as before
-  cnt := public.group_add(g_p, array[u_con, o_pia]);
-  if cnt = 2 then ok := ok + 1; else problems := problems || format('personal group_add returned %s, expected 2', cnt); end if;
-  if (select (g ->> 'count')::int from jsonb_array_elements(public.my_groups(null)) g where g ->> 'id' = g_p::text) = 2
-     and public.my_groups(b1) @> jsonb_build_array(jsonb_build_object('id', g_b))
-  then ok := ok + 1; else problems := problems || 'my_groups changed'::text; end if;
+  -- 10. personal lists unchanged: no business contacts, contacts not on the app go in, my_lists and Contacts as before
+  cnt := public.list_add(l_p, array[u_con, o_pia]);
+  if cnt = 2 then ok := ok + 1; else problems := problems || format('personal list_add returned %s, expected 2', cnt); end if;
+  if (select (g ->> 'count')::int from jsonb_array_elements(public.my_lists(null)) g where g ->> 'id' = l_p::text) = 2
+     and public.my_lists(b1) @> jsonb_build_array(jsonb_build_object('id', l_b))
+  then ok := ok + 1; else problems := problems || 'my_lists changed'::text; end if;
   j := public.my_contacts_table('all', 'zzbcqa', '{}', 'name', 'asc', 50, 0);
   if (j ->> 'total')::int = 8 and (select v ->> 'phone' from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = u_con::text) = '+64 21 555 0199'
   then ok := ok + 1; else problems := problems || ('my_contacts_table for Tom ' || (j ->> 'total')); end if;
   reset role;
   if (select count(*) from public.business_contacts c where c.business_id = b1 and c.member_id = u_con) = 1
      and not exists (select 1 from public.business_contacts c where c.offline_id = o_pia)
-  then ok := ok + 1; else problems := problems || 'a personal group made business contacts'::text; end if;
-  -- the personal-group check (now only on writes to group_id or offline_id) still refuses a contact in a business group
-  begin insert into public.group_members (group_id, offline_id, added_by) values (g_b, o_olive, u_tm);
-    problems := problems || 'a contact not on the app went in a business group directly (group_members_offline_check)'::text;
+  then ok := ok + 1; else problems := problems || 'a personal list made business contacts'::text; end if;
+  -- the personal-list check (now only on writes to group_id or offline_id) still refuses a contact in a business list
+  begin insert into public.group_members (group_id, offline_id, added_by) values (l_b, o_olive, u_tm);
+    problems := problems || 'a contact not on the app went in a business list directly (group_members_offline_check)'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
-  begin update public.group_members set group_id = g_b where group_id = g_p and offline_id = o_pia;
-    problems := problems || 'a contact not on the app was moved into a business group (group_members_offline_check)'::text;
+  begin update public.group_members set group_id = l_b where group_id = l_p and offline_id = o_pia;
+    problems := problems || 'a contact not on the app was moved into a business list (group_members_offline_check)'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
 
   -- 11. business notes: Tom writes, Ada reads with his name; wrong person, empty or too long refused
@@ -386,7 +387,7 @@
   set local role authenticated;
   begin perform public.business_contact_remove(b1, u_con); problems := problems || 'a team member removed someone'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
-  perform public.group_add(g_b, array[u_fol]);
+  perform public.list_add(l_b, array[u_fol]);
   perform set_config('request.jwt.claims', cl_adm, true);
   j := public.business_contact_remove(b1, bc_gus);
   if j = '{"removed":false,"groups":0}'::jsonb then ok := ok + 1; else problems := problems || ('removing a guest row ' || j::text); end if;
@@ -406,7 +407,7 @@
   -- a removed row never shows its copied email: Tom adds Ona, she's also a guest through his invite, Ada removes her
   perform set_config('request.jwt.claims', cl_tm, true);
   set local role authenticated;
-  cnt := public.group_add(g_b, array[o_ona]);
+  cnt := public.list_add(l_b, array[o_ona]);
   reset role;
   select c.id into bc_ona from public.business_contacts c where c.business_id = b1 and c.offline_id = o_ona and c.removed_at is null;
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev2, o_ona, u_tm, b1);
@@ -429,7 +430,7 @@
   --      The new row still shows Ada's note; b2 never sees it.
   perform set_config('request.jwt.claims', cl_tm, true);
   set local role authenticated;
-  perform public.group_add(g_b, array[o_ona]);
+  perform public.list_add(l_b, array[o_ona]);
   reset role;
   select c.id into bc_ona2 from public.business_contacts c where c.business_id = b1 and c.offline_id = o_ona and c.removed_at is null;
   perform set_config('request.jwt.claims', cl_adm, true);
@@ -506,11 +507,11 @@
   perform set_config('request.jwt.claims', cl_adm, true);
   perform public.business_note_add(b1, u_fsw, 'Plays Fridays');
   perform set_config('request.jwt.claims', cl_fsw, true);
-  perform public.leave_business_groups(b1);
+  perform public.leave_business_lists(b1);
   reset role;
   if exists (select 1 from public.business_contacts c where c.business_id = b1 and c.member_id = u_fsw and c.removed_by = u_fsw and c.removed_at is not null)
      and not exists (select 1 from public.business_notes n where n.business_id = b1 and n.member_id = u_fsw)
-     and not exists (select 1 from public.group_members gm where gm.group_id = g_b and gm.profile_id = u_fsw)
+     and not exists (select 1 from public.list_members gm where gm.list_id = l_b and gm.profile_id = u_fsw)
   then ok := ok + 1; else problems := problems || 'leaving didn''t mark the row removed, or the notes stayed'::text; end if;
   perform set_config('request.jwt.claims', cl_adm, true);
   set local role authenticated;
@@ -554,7 +555,7 @@
        and (select jsonb_path_query_array(v -> 'links', '$[*].type') = '["guest","not_on_app"]'::jsonb and (v ->> 'notes')::int = 1
             from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = bc_gus::text)
        and j -> 'rows' @> jsonb_build_array(jsonb_build_object('name', 'Ona Zzbcqa'))
-    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, and Ona, in the business''s group: her typed-in contact is kept with only her name and email) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
+    then ok := ok + 1; else problems := problems || ('after Tom''s account went (Olive, the noted guest Gus stays, and Ona, in the business''s list: her typed-in contact is kept with only her name and email) ' || coalesce(rw::text, 'Olive missing') || ' ' || coalesce(nt::text, '')); end if;
     reset role;
   exception when others then problems := problems || ('deleting Tom''s account failed: ' || sqlerrm); end;
   reset role;
@@ -578,17 +579,17 @@
     else problems := problems || 'a member who made a business was not left as a former member'::text; end if;
   exception when others then problems := problems || ('deleting a member who made a business failed: ' || sqlerrm); end;
 
-  -- 17. the backfill: someone put in business groups directly, before the functions existed, gets one row from
-  --     private.business_contacts_backfill() (the function the migration ran once): the earliest group, who and when
+  -- 17. the backfill: someone put in business lists directly, before the functions existed, gets one row from
+  --     private.business_contacts_backfill() (the function the migration ran once): the earliest list, who and when
   insert into public.businesses (name, handle, created_by) values ('Zzbc Three', 'zzbc3' || substr(md5(random()::text), 1, 8), u_oth) returning id into b3;
-  insert into public.groups (owner, business_id, name, created_by) values (null, b3, 'Zzbc three later', u_oth) returning id into g3b;
-  insert into public.groups (owner, business_id, name, created_by) values (null, b3, 'Zzbc three first', u_oth) returning id into g3;
+  insert into public.groups (owner, business_id, name, created_by) values (null, b3, 'Zzbc three later', u_oth) returning id into l3b;
+  insert into public.groups (owner, business_id, name, created_by) values (null, b3, 'Zzbc three first', u_oth) returning id into l3;
   insert into public.group_members (group_id, profile_id, added_by, added_at) values
-    (g3, u_mb, u_oth, now() - interval '3 days'), (g3b, u_mb, u_adm, now() - interval '1 day');
+    (l3, u_mb, u_oth, now() - interval '3 days'), (l3b, u_mb, u_adm, now() - interval '1 day');
   cnt := private.business_contacts_backfill();
   if cnt >= 1 and (select count(*) from public.business_contacts c where c.business_id = b3 and c.member_id = u_mb) = 1
      and exists (select 1 from public.business_contacts c where c.business_id = b3 and c.member_id = u_mb and c.how = 'group'
-                 and c.via_group = g3 and c.added_by = u_oth and c.added_at < now() - interval '2 days' and c.removed_at is null)
+                 and c.via_group = l3 and c.added_by = u_oth and c.added_at < now() - interval '2 days' and c.removed_at is null)
      and private.business_contacts_backfill() = 0
   then ok := ok + 1; else problems := problems || format('backfill (%s rows): %s', cnt,
     (select jsonb_agg(to_jsonb(c)) from public.business_contacts c where c.business_id = b3)); end if;
