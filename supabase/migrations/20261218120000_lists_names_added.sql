@@ -82,13 +82,13 @@ grant execute on function public.list_save(uuid, text, uuid), public.list_drop(u
 create or replace view public.lists with (security_invoker = true) as
   select id, owner, business_id, name, created_by, created_at, updated_at from public.groups;
 create or replace view public.list_members with (security_invoker = true) as
-  select id, group_id as list_id, profile_id, offline_id, added_by, added_at from public.group_members;
+  select group_id as list_id, profile_id, added_by, added_at, id, offline_id from public.group_members;   -- the table's column order
 create or replace view public.list_optouts with (security_invoker = true) as
   select profile_id, business_id, created_at from public.group_optouts;
 
 -- column by column, as on the tables (authenticated reads every column; nothing for anon)
 grant select (id, owner, business_id, name, created_by, created_at, updated_at) on public.lists to authenticated;
-grant select (id, list_id, profile_id, offline_id, added_by, added_at) on public.list_members to authenticated;
+grant select (list_id, profile_id, added_by, added_at, id, offline_id) on public.list_members to authenticated;
 grant select (profile_id, business_id, created_at) on public.list_optouts to authenticated;
 
 -- 3. The contacts filters take 'list' as well as 'group' ----------------------------------------------------------
