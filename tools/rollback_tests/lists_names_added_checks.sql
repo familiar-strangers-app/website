@@ -117,7 +117,9 @@ $q$;
           = (select string_agg(profile_id::text, ',' order by profile_id) from public.group_members where group_id = lb)
       and (select count(*) from public.group_members where group_id = l1) = 2
       and (select count(*) from public.group_members where group_id = lb) = 1
-      and (select count(*) from public.business_contacts where via_group = gb) = (select count(*) from public.business_contacts where via_group = lb)
+      -- everyone put on a business list through either name is a business contact (recorded once, by whichever came first)
+      and not exists (select 1 from public.group_members gm where gm.group_id in (gb, lb) and not exists (select 1 from public.business_contacts c
+                      where c.business_id = v_biz and c.member_id = gm.profile_id and c.removed_at is null and c.how = 'group'))
     then ok := ok + 1; else problems := problems || 'A members after writes'::text; end if;
     -- renaming
     perform pg_temp.zzl2_cmp('A rename', u_o::text,
@@ -351,11 +353,11 @@ $q$;
             is distinct from (select array_agg(x order by x) from (select a.grantee::regrole::text || ':' || a.privilege_type as x from pg_class c, aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a where c.oid = ('public.' || q.w)::regclass) s)
          or (select array_agg(x order by x) from (select replace(t.attname, 'group_id', 'list_id') || ':' || a.grantee::regrole::text || ':' || a.privilege_type as x from pg_attribute t, aclexplode(t.attacl) a where t.attrelid = ('public.' || q.t)::regclass and t.attnum > 0 and not t.attisdropped) s)
             is distinct from (select array_agg(x order by x) from (select t.attname || ':' || a.grantee::regrole::text || ':' || a.privilege_type as x from pg_attribute t, aclexplode(t.attacl) a where t.attrelid = ('public.' || q.w)::regclass and t.attnum > 0) s)
-         or (select array_agg(replace(attname, 'group_id', 'list_id') order by attnum) from pg_attribute where attrelid = ('public.' || q.t)::regclass and attnum > 0 and not attisdropped)
-            is distinct from (select array_agg(attname order by attnum) from pg_attribute where attrelid = ('public.' || q.w)::regclass and attnum > 0)
+         or (select array_agg(replace(attname::text, 'group_id', 'list_id') order by attnum) from pg_attribute where attrelid = ('public.' || q.t)::regclass and attnum > 0 and not attisdropped)
+            is distinct from (select array_agg(attname::text order by attnum) from pg_attribute where attrelid = ('public.' || q.w)::regclass and attnum > 0)
          or not coalesce((select 'security_invoker=true' = any(reloptions) from pg_class where oid = ('public.' || q.w)::regclass), false)
          or has_table_privilege('anon', 'public.' || q.w, 'select') or has_any_column_privilege('anon', 'public.' || q.w, 'select')
-         or exists (select 1 from pg_class c, aclexplode(c.relacl) a where c.oid = ('public.' || q.w)::regclass and a.grantee in ('anon'::regrole, 'authenticated'::regrole)
+         or exists (select 1 from pg_class c, aclexplode(c.relacl) a where c.oid = ('public.' || q.w)::regclass and a.grantee::regrole::text in ('anon', 'authenticated')
                     and a.privilege_type in ('TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN', 'INSERT', 'UPDATE', 'DELETE'))
       then problems := problems || ('D view ' || q.w);
       else ok := ok + 1; end if;

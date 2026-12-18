@@ -2,7 +2,8 @@
 -- the old ones; nothing is removed, renamed or revoked from what exists, so the live app (old names only) runs as before.
 --
 -- What it adds (decided 18 Dec, inventory in the ticket):
---   1. A list-named twin for each group-named public function the app calls: a thin sql wrapper over the old one,
+--   1. A list-named twin for each group-named public function the app calls: a thin wrapper over the old one (in the
+--      old one's language where it returns void, so the answer is the same: '' from plpgsql, null from sql),
 --      with list-named arguments and the old one's security definer, search_path, volatility and EXECUTE grants.
 --      group_candidates and group_add_filtered get none (the app never calls them; 04 drops them).
 --   2. Views lists, list_members, list_optouts over groups, group_members, group_optouts, with security_invoker, so a
@@ -26,9 +27,10 @@ language sql volatile security definer set search_path = public as $fn$
 $fn$;
 
 create or replace function public.list_drop(p_id uuid) returns void
-language sql volatile security definer set search_path = public as $fn$
-  select public.group_drop(p_id);
-$fn$;
+language plpgsql volatile security definer set search_path = public as $fn$
+begin
+  perform public.group_drop(p_id);
+end $fn$;
 
 create or replace function public.list_add(p_list uuid, p_ids uuid[]) returns integer
 language sql volatile security definer set search_path = public as $fn$
@@ -51,9 +53,10 @@ language sql stable security definer set search_path = public as $fn$
 $fn$;
 
 create or replace function public.leave_business_lists(p_business uuid) returns void
-language sql volatile security definer set search_path = public as $fn$
-  select public.leave_business_groups(p_business);
-$fn$;
+language plpgsql volatile security definer set search_path = public as $fn$
+begin
+  perform public.leave_business_groups(p_business);
+end $fn$;
 
 create or replace function public.allow_business_lists(p_business uuid) returns void
 language sql volatile security definer set search_path = public as $fn$
