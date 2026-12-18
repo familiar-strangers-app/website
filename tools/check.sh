@@ -10,6 +10,12 @@ Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
 # FS_TEST_PORT picks the port (default 8791), so worktrees can run checks side by side;
 # the tests read the same variable through tools/chrome.py.
 FS_TEST_PORT=${FS_TEST_PORT:-8791}; export FS_TEST_PORT
+# It refuses a port something is already listening on (as run_checks.sh does): the tests would load the app
+# from whatever folder that server has, another checkout's maybe, and pass without testing this one.
+case $FS_TEST_PORT in ''|*[!0-9]*) echo "check.sh: FS_TEST_PORT must be a number, got '$FS_TEST_PORT'" >&2; exit 2;; esac
+if lsof -nP -iTCP:"$FS_TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+  echo "check.sh: port $FS_TEST_PORT is already in use; stop that server or set FS_TEST_PORT to a free port" >&2; exit 2
+fi
 # exec, so $SERVER is the server itself and not a shell around it; stop runs on every way out
 # (clean end, a failing check, Ctrl-C) and stops only the server this run started.
 (cd docs && exec python3 -m http.server "$FS_TEST_PORT" >/dev/null 2>&1) & SERVER=$!
@@ -22,6 +28,7 @@ stop() {
 trap stop EXIT
 trap 'exit 130' INT TERM HUP
 sleep 1
+kill -0 "$SERVER" 2>/dev/null || { echo "check.sh: the server didn't start on port $FS_TEST_PORT" >&2; exit 2; }
 # Runs JOBS checks at once (default 3; JOBS=1 runs them one by one, as before).
 # Each check's output goes to its own file, then everything prints in the usual order.
 OUT=$(mktemp -d)
