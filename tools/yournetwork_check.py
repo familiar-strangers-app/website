@@ -1,8 +1,8 @@
 # Step 7c PR 1: Your network menu, app-wide rules and businesses. Uses ui_check's mock.
 #  - the menu: Your network has one item, Contacts, lit for every view; Network and Following gone from it; their old
 #    pages still open and light up Contacts
-#  - the views bar (8 Dec): People, Businesses, Groups with a count, Web and Birthdays, on one switch at phone width;
-#    old links to Groups (with a business) and Businesses (with Following and Yours) land on the matching view
+#  - the views bar (8 Dec): People, Businesses, Lists with a count, Web and Birthdays, on one switch at phone width;
+#    old links to Lists (with a business) and Businesses (with Following and Yours) land on the matching view
 #  - rules: a switch that's on and a ticked box are deep pink; the star is filled deep pink while following; create
 #    buttons have a plus icon and say "New …"; menus close on an outside tap and with Escape
 #  - Businesses (ticket 05): the shared table part, like People: Name, Part of, City, Your role, Following; chips All /
@@ -33,10 +33,9 @@ def mock():
     # Tim admins DISCO and follows it (ui_check), and follows Loop Sync too
     m['tables']['business_follows'].append({'business_id': LOOP['id'], 'profile_id': 'u1', 'event_invites': True, 'news': True, 'jobs': False, 'creative': False, 'promos': 'everything'})
     m['rpc']['my_wire_following'] = {'businesses': [{'id': LOOP['id'], 'name': 'Loop Sync', 'muted': False, 'mode': 'everything'}], 'people': []}
-    m['rpc'].setdefault('group_candidates', {'items': [], 'total': 0, 'more': False})
-    m['rpc'].setdefault('my_groups', [])
-    # the groups Tim can use: two of his own and one of DISCO's (the database only returns these)
-    m['tables']['groups'] = [{'id': 'g1', 'owner': 'u1', 'business_id': None, 'name': 'Friends'}, {'id': 'g2', 'owner': 'u1', 'business_id': None, 'name': 'Sync'},
+    m['rpc'].setdefault('my_lists', [])
+    # the lists Tim can use: two of his own and one of DISCO's (the database only returns these)
+    m['tables']['lists'] = [{'id': 'g1', 'owner': 'u1', 'business_id': None, 'name': 'Friends'}, {'id': 'g2', 'owner': 'u1', 'business_id': None, 'name': 'Sync'},
                              {'id': 'g3', 'owner': 'u1', 'business_id': biz['id'], 'name': 'Regulars'}]
     return m
 def open_page(b, m, hsh, init=''):
@@ -63,21 +62,21 @@ with sync_playwright() as p:
     check('menu groups: You, Your network, What\'s on', groups == ['You', 'Your network', 'What’s on'] or groups[:2] == ['You', 'Your network'], groups)
     items = pg.evaluate("(() => { const g = [...document.querySelectorAll('.side-nav > *')]; const i = g.findIndex(e => e.textContent === 'Your network'); const out = []; for (const e of g.slice(i + 1)) { if (e.classList.contains('navgroup')) break; out.push(e.getAttribute('href')); } return out; })()")
     check('Your network has one item, Contacts', items == ['#/contacts'], items)
-    check('Network, Following, Groups and Businesses are gone from the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
+    check('Network, Following, Lists and Businesses are gone from the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
     bar = lambda: [' '.join(x.split()) for x in pg.locator('main .seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Groups with a count, Web, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Web', 'Birthdays'], bar())
+    check('views bar: People, Businesses, Lists with a count, Web, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Web', 'Birthdays'], bar())
     onview = lambda: pg.evaluate("(document.querySelector('main .seg.views .segbtn.on') || {}).dataset?.view || ''")
     check('People is on', onview() == 'people')
     boxes = pg.evaluate("[...document.querySelectorAll('main .seg.views .segbtn')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.height]; })")
     check('every view fits on screen', all(l >= 0 and r <= W + 1 and hh > 0 for l, r, hh in boxes), boxes)
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
-    for view, want, sel in (('groups', '#/contacts/lists', '.groupsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
+    for view, want, sel in (('lists', '#/contacts/lists', '.listsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
                             ('web', '#/contacts/web', '.webbox'), ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == 'Contacts'
               and pg.locator('main ' + sel).count() >= 1 and pg.locator('main h1').inner_text() == 'Contacts', [pg.evaluate('location.hash'), onview(), navon(pg)])
-        check(f'{view}: bar still says Groups 3', 'Lists 3' in bar(), bar())
+        check(f'{view}: bar still says Lists 3', 'Lists 3' in bar(), bar())
     errs.extend(pe); ctx.close()
     # old links land on the matching view, and the old address is replaced, not kept in history
     BIZ = biz['id']
@@ -87,7 +86,7 @@ with sync_playwright() as p:
         ctx, pg, pe = open_page(b, mock(), old)
         ok = pg.evaluate('location.hash') == want and navon(pg) == 'Contacts'
         if extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
-        else: ok = ok and pg.locator('main .groupsempty').count() == 1
+        else: ok = ok and pg.locator('main .listsempty').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
         # followed from inside the app, Back skips the old address
         pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(700)
@@ -238,12 +237,12 @@ with sync_playwright() as p:
     # 5. Rules elsewhere: create buttons, tick boxes, the … menu
     ctx, pg, pe = open_page(b, mock(), '#/contacts/lists')
     ng = pg.locator('.pagehead .actions button', has_text='New list')
-    check('+ New group beside the heading, with a plus icon', ng.count() == 1 and ng.locator('svg').count() == 1)
+    check('+ New list beside the heading, with a plus icon', ng.count() == 1 and ng.locator('svg').count() == 1)
     ng.click(); pg.wait_for_timeout(500)
-    dlg = pg.locator('dialog.newgroup[open]')
+    dlg = pg.locator('dialog.newlist[open]')
     dlg.locator('input[type=text]').fill('Music supervisors'); dlg.locator('button', has_text='Next').click(); pg.wait_for_timeout(200)
     dlg.locator('button', has_text='Make list').click(); pg.wait_for_timeout(700)
-    check('New group asks for a name and saves it', rpcs(pg, 'group_save')[:1] == [{'p_id': None, 'p_name': 'Music supervisors', 'p_business': None}], rpcs(pg, 'group_save'))
+    check('New list asks for a name and saves it', rpcs(pg, 'list_save')[:1] == [{'p_id': None, 'p_name': 'Music supervisors', 'p_business': None}], rpcs(pg, 'list_save'))
     pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1000)
     check('tick boxes are deep pink', pg.evaluate("getComputedStyle(document.querySelector('main input[type=checkbox]')).accentColor") == PINK)
     errs.extend(pe); ctx.close()

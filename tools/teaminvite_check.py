@@ -27,7 +27,7 @@ def mock(role='admin', invites=None, notes=None):
     members = ([{'business_id': BIZ, 'profile_id': 'u1', 'role': role}] if role else []) + [{'business_id': BIZ, 'profile_id': SAM['id'], 'role': 'team', 'title': 'A&R'}]
     T = {'profiles': [me, SAM, LEE, OTTO], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
          'businesses': [BZ], 'business_members': members, 'business_follows': [], 'events': [], 'rsvps': [], 'event_organizers': [],
-         'connections': [], 'offline_contacts': [], 'work_emails': [], 'groups': [], 'group_members': []}
+         'connections': [], 'offline_contacts': [], 'work_emails': [], 'lists': [], 'list_members': []}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T, 'teamInvites': invites or [], 'teamRefuse': [OTTO['id']], 'notes': notes or [],
             'rpc': {'am_i_admin': False, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 0, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []}}}

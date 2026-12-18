@@ -1,8 +1,8 @@
-# 7c PR 3: groups take all three kinds (connected, on the app, not on the app), and contacts who aren't on the app
-# get an email invite they can answer without an account. Covers the Groups page, the host's invite list, the public
-# event page opened from a guest link and the stop page for a guest. A group's page (all three kinds, how invites
-# reach each) is checked in grouppage_check.py.
-# Usage: python3 tools/groups7c_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+# 7c PR 3: lists take all three kinds (connected, on the app, not on the app), and contacts who aren't on the app
+# get an email invite they can answer without an account. Covers the Lists page, the host's invite list, the public
+# event page opened from a guest link and the stop page for a guest. A list's page (all three kinds, how invites
+# reach each) is checked in listpage_check.py.
+# Usage: python3 tools/lists7c_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE as ROOT
 from playwright.sync_api import sync_playwright
 import json, sys
@@ -18,10 +18,10 @@ future = '2027-01-20T08:00:00+00:00'
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','roles':'Connector','city':'Auckland','about':{},'locale':'en','interests':[],
       'searchable':True,'card_photo':False,'pass_on':False,'deleting_at':None,'avatar_path':None}
 items = [
-  {'id':'p1','kind':'connected','has_email':True,'handle':'jo','first_name':'Jo','last_name':'Marsh','name':'Jo Marsh','roles':'Music supervisor','city':'Auckland','interests':[],'contact_tags':[],'groups':[]},
-  {'id':'p2','kind':'on_app','has_email':True,'handle':'sam','first_name':'Sam','last_name':'Kim','name':'Sam Kim','roles':'Sync agent','city':'Auckland','interests':[],'contact_tags':None,'groups':[]},
-  {'id':O1,'kind':'not_on_app','has_email':True,'handle':None,'first_name':None,'last_name':None,'name':'Olga Ruiz','roles':'Host','company':'Bar Uno','city':None,'interests':None,'contact_tags':None,'groups':[]},
-  {'id':O2,'kind':'not_on_app','has_email':False,'handle':None,'first_name':None,'last_name':None,'name':'Pia Lund','roles':'DJ','company':None,'city':None,'interests':None,'contact_tags':None,'groups':[]}]
+  {'id':'p1','kind':'connected','has_email':True,'handle':'jo','first_name':'Jo','last_name':'Marsh','name':'Jo Marsh','roles':'Music supervisor','city':'Auckland','interests':[],'contact_tags':[],'lists':[]},
+  {'id':'p2','kind':'on_app','has_email':True,'handle':'sam','first_name':'Sam','last_name':'Kim','name':'Sam Kim','roles':'Sync agent','city':'Auckland','interests':[],'contact_tags':None,'lists':[]},
+  {'id':O1,'kind':'not_on_app','has_email':True,'handle':None,'first_name':None,'last_name':None,'name':'Olga Ruiz','roles':'Host','company':'Bar Uno','city':None,'interests':None,'contact_tags':None,'lists':[]},
+  {'id':O2,'kind':'not_on_app','has_email':False,'handle':None,'first_name':None,'last_name':None,'name':'Pia Lund','roles':'DJ','company':None,'city':None,'interests':None,'contact_tags':None,'lists':[]}]
 def app_mock(**rpc):
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},
          'tables':{'profiles':[me, {'id':'p1','handle':'jo','first_name':'Jo','last_name':'Marsh'}],
@@ -29,18 +29,17 @@ def app_mock(**rpc):
                    'businesses':[], 'business_members':[],
                    'events':[{'id':EV,'host_id':'u1','business_id':None,'title':'Sync night','translations':None,'starts_at':future,'ends_at':None,'timezone':'Pacific/Auckland','city':'Auckland','cancelled':False,'look':None}],
                    'connections':[{'id':'c1','requester':'u1','addressee':'p1','status':'accepted'}],
-                   'contact_tags':[], 'group_optouts':[], 'event_organizers':[], 'rsvps':[]},
+                   'contact_tags':[], 'list_optouts':[], 'event_organizers':[], 'rsvps':[]},
          'rpc':{'am_i_admin':False,'my_signup':None,
-                'my_groups':[{'id':G1,'name':'Showcase regulars','business_id':None,'count':4}],
+                'my_lists':[{'id':G1,'name':'Showcase regulars','business_id':None,'count':4}],
                 'my_contact_tag_names':[],
-                'group_candidates':{'items':items,'more':False,'next_name':None,'next_id':None,'total':4},
-                'group_save':G1,'group_add':1,'group_add_filtered':4,'invite_to_event':3,'my_invites':[],
+                'list_save':G1,'list_add':1,'invite_to_event':3,'my_invites':[],
                 'can_i_manage_event':True,'event_insights':None,
                 'event_invite_stats':{'invited':2,'emailed':2,'delivered':2,'opened':1,'clicked':1,'opened_in_app':1,'bounced':0,'going':2,'maybe':0,'not_going':0},
                 'event_invite_people':[
                   {'profile_id':'p1','name':'Jo Marsh','handle':'jo','emailed_at':future,'open_count':2,'clicked_at':None,'app_opened_at':future,'bounced':False,'rsvp':'going'},
                   {'guest':True,'guest_id':'gi1','name':'Olga Ruiz','emailed_at':future,'open_count':1,'clicked_at':future,'bounced':False,'rsvp':'going'}],
-                'businesses_grouping_me':[], 'contact_emails':[], 'events_together':[], 'member_work':[]}}
+                'businesses_listing_me':[], 'contact_emails':[], 'events_together':[], 'member_work':[]}}
     m['rpc'].update(rpc)
     return m
 pub = {'id': EV, 'title': 'Sync night', 'translations': {}, 'starts_at': future, 'ends_at': None, 'timezone': 'Pacific/Auckland',

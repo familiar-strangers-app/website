@@ -3,9 +3,9 @@
 #    which says what counts as a business; making one goes to its dashboard
 #  - with businesses: each by name under Profile, opening its dashboard, and a small "+"; more than 3 fold
 #  - the lookup failing shows neither a list nor "+ Add a business": a plain line and Try again
-#  - the dashboard: Events, Promos and stats, Groups, Business contacts, Inbox, Team, Edit page, each opening its
-#    screen (Business contacts has its own test, bizcontacts_check.py); Groups opens the Groups table with only that
-#    business's groups
+#  - the dashboard: Events, Promos and stats, Lists, Business contacts, Inbox, Team, Edit page, each opening its
+#    screen (Business contacts has its own test, bizcontacts_check.py); Lists opens the Lists table with only that
+#    business's lists
 #  - a team member who isn't an admin: no Inbox, Team or Edit page in the menu or on the dashboard; their direct links
 #    land on the dashboard; someone outside the team is sent to the public page
 #  - the public page has no tools, and shows Manage to admins and team only
@@ -36,10 +36,10 @@ def mock(role='admin', extra=0, offices=False, app_admin=False):
          'events': [{'id': U(80), 'host_id': 'u1', 'business_id': BIZ, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland',
                      'translations': {}, 'cancelled': False, 'series_id': None, 'venue': 'The Bar', 'city': 'Auckland', 'poster_path': None}],
          'rsvps': [], 'event_organizers': [], 'connections': [], 'offline_contacts': [], 'work_emails': [],
-         'groups': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
+         'lists': [{'id': G1, 'owner': 'u1', 'business_id': None, 'name': 'Showcase regulars'},
                     {'id': G2, 'owner': None, 'business_id': BIZ, 'name': 'Northside VIPs'},
                     {'id': G3, 'owner': None, 'business_id': B2, 'name': 'Apple regulars'}],
-         'group_members': []}
+         'list_members': []}
     return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}}, 'tables': T,
             'rpc': {'am_i_admin': False, 'admin_status': {'listed': True, 'unlocked': True, 'staff': True, 'backoffice': False} if app_admin else None, 'my_signup': None, 'intros_for_me': [], 'my_contact_tag_names': [], 'business_follower_count': 12, 'business_boards': [],
                     'business_wire_summary': None, 'my_boards': {'mine': [], 'other': []},
@@ -178,11 +178,11 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/b/northside/manage')
     check('the dashboard opens with the business name', pg.locator('main h1').inner_text() == 'Northside Records' and dash(pg).count() == 1, pg.locator('main').inner_text()[:200])
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
-    check('admin: Events, Promos and stats, Groups, Business contacts, Inbox, Team, Edit page', keys == ['events', 'promos', 'groups', 'contacts', 'inbox', 'team', 'edit'], keys)
+    check('admin: Events, Promos and stats, Lists, Business contacts, Inbox, Team, Edit page', keys == ['events', 'promos', 'lists', 'contacts', 'inbox', 'team', 'edit'], keys)
     heads = [x.strip() for x in dash(pg).locator('[data-section] h2').all_text_contents()]
     check('section headings', heads == ['Events', 'Promos and stats', 'Lists', 'Business contacts', 'Inbox', 'Team', 'Edit page'], heads)
     want = {'events': ['#/events/by/northside', '#/b/northside/new-event'], 'promos': ['#/b/northside/promos', '#/b/northside/stats'],
-            'groups': [f'#/contacts/lists/of/{BIZ}'], 'contacts': ['#/b/northside/contacts'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
+            'lists': [f'#/contacts/lists/of/{BIZ}'], 'contacts': ['#/b/northside/contacts'], 'inbox': ['#/b/northside/inbox'], 'team': ['#/b/northside/team'], 'edit': ['#/b/northside/edit']}
     for k, hrefs in want.items():
         got = tile(pg, k).evaluate("n => [...n.querySelectorAll('a')].map(a => a.getAttribute('href'))")
         check(f'{k}: links to the existing screens', all(x in got for x in hrefs), got)
@@ -195,11 +195,11 @@ with sync_playwright() as p:
     check('the business is lit in the menu, not Contacts', side(pg).locator('a.navbiz-item.on[href="#/b/northside/manage"]').count() == 1 and side(pg).locator('a.nav-item.on[href="#/contacts"]').count() == 0)
     menu_close(pg)
     pg.screenshot(path=f'/tmp/k/dashboard_{W}.png', full_page=True)
-    # Groups: the Groups table, only this business's groups
-    tile(pg, 'groups').locator('a').first.click(); pg.wait_for_timeout(1200)
-    names = pg.locator('.dt[data-table="groups"] [data-id] strong').all_inner_texts()
-    check('Groups opens the Groups table with only its groups', hsh(pg) == f'#/contacts/lists/of/{BIZ}' and names == ['Northside VIPs'], [hsh(pg), names])
-    check('says whose and offers all groups', 'Northside Records' in pg.locator('main .groupsof').inner_text() and pg.locator('main .groupsof a[href="#/contacts/lists"]').count() == 1)
+    # Lists: the Lists table, only this business's lists
+    tile(pg, 'lists').locator('a').first.click(); pg.wait_for_timeout(1200)
+    names = pg.locator('.dt[data-table="lists"] [data-id] strong').all_inner_texts()
+    check('Lists opens the Lists table with only its lists', hsh(pg) == f'#/contacts/lists/of/{BIZ}' and names == ['Northside VIPs'], [hsh(pg), names])
+    check('says whose and offers all lists', 'Northside Records' in pg.locator('main .listsof').inner_text() and pg.locator('main .listsof a[href="#/contacts/lists"]').count() == 1)
     ctx.close()
     # Team: the team screen, with the admin tools that left the public page
     ctx, pg = open_page(b, mock(), '#/b/northside/manage')
@@ -251,7 +251,7 @@ with sync_playwright() as p:
     # 6. A team member who isn't an admin
     ctx, pg = open_page(b, mock(role='team'), '#/b/northside/manage')
     keys = dash(pg).evaluate("n => [...n.querySelectorAll('[data-section]')].map(e => e.getAttribute('data-section'))")
-    check('team: Events, Promos and stats, Groups, Business contacts only', keys == ['events', 'promos', 'groups', 'contacts'], keys)
+    check('team: Events, Promos and stats, Lists, Business contacts only', keys == ['events', 'promos', 'lists', 'contacts'], keys)
     main = pg.locator('main').inner_text()
     check('team: no Inbox, Team or Edit page doors', all(pg.locator(f'main a[href="#/b/northside/{x}"]').count() == 0 for x in ('inbox', 'team', 'edit', 'new-event')), main[:300])
     check('team: the inbox is never asked for', not rpcs(pg, 'business_inbox_page'))
@@ -273,8 +273,8 @@ with sync_playwright() as p:
     ctx.close()
     ctx, pg = open_page(b, mock(role=None), f'#/contacts/lists/of/{BIZ}')
     pg.wait_for_timeout(500)
-    names = pg.locator('.dt[data-table="groups"] [data-id] strong').all_inner_texts()
-    check('outside the team: its groups address lands on your own groups', hsh(pg) == '#/contacts/lists' and 'Northside VIPs' not in names and pg.locator('main .groupsof').count() == 0, [hsh(pg), names])
+    names = pg.locator('.dt[data-table="lists"] [data-id] strong').all_inner_texts()
+    check('outside the team: its lists address lands on your own lists', hsh(pg) == '#/contacts/lists' and 'Northside VIPs' not in names and pg.locator('main .listsof').count() == 0, [hsh(pg), names])
     ctx.close()
     # a Familiar Strangers admin outside the team keeps Promos and Stats on the public page
     ctx, pg = open_page(b, mock(role=None, app_admin=True), '#/b/northside')
