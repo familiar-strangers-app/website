@@ -1,0 +1,1011 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticketing prototype (throwaway)</title>
+<style>
+  :root { --accent: #2f5d8a; --accent-soft: #e8eff6; --line: #dde1e6; --text: #1d2228; --muted: #66707a; --bad: #9a2f2f; --bad-soft: #f8eaea; --good: #2c6b3f; --good-soft: #e9f4ec; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--text); background: #fafbfc; }
+  header { padding: 24px 32px 8px; max-width: 1400px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  h3 { font-size: 15px; margin: 14px 0 6px; }
+  p { margin: 4px 0 8px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 13px; }
+  .tag { display: inline-block; font-size: 12px; padding: 0 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); margin-left: 4px; }
+  details.rules { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 16px; margin: 12px 0; }
+  details.rules summary { cursor: pointer; font-weight: 600; }
+  details.rules ol { margin: 8px 0 4px; padding-left: 22px; }
+  details.rules li { margin-bottom: 3px; }
+  .wrap { display: grid; grid-template-columns: minmax(0, 1fr) 430px; gap: 20px; padding: 0 32px 40px; max-width: 1400px; margin: 0 auto; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .tabs button { background: #fff; color: var(--text); border: 1px solid var(--line); }
+  .tabs button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button { font: inherit; font-size: 14px; padding: 5px 11px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
+  button.plain { background: #fff; color: var(--accent); }
+  button:disabled { opacity: .4; cursor: default; }
+  input, select { font: inherit; font-size: 14px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 5px; }
+  input[type=number] { width: 70px; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 6px 0; }
+  td, th { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+  th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  .msg { padding: 10px 12px; border-radius: 6px; margin: 8px 0; }
+  .msg.ok { background: var(--good-soft); color: var(--good); }
+  .msg.no { background: var(--bad-soft); color: var(--bad); }
+  .side { position: sticky; top: 12px; align-self: start; max-height: calc(100vh - 24px); overflow: auto; }
+  .panel h3 { margin: 12px 0 4px; font-size: 13px; text-transform: none; color: var(--muted); }
+  .panel ul { list-style: none; margin: 0; padding: 0; }
+  .panel li { font-size: 13px; padding: 2px 6px; border-radius: 4px; }
+  .panel li.changed { background: #fff3c4; }
+  .steps ol { padding-left: 22px; }
+  .steps li { margin-bottom: 8px; }
+  .steps li.done { color: var(--muted); }
+  .clockbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .big { font-size: 18px; font-weight: 600; }
+  .doorres { border: 2px solid var(--line); border-radius: 8px; padding: 12px; margin-top: 10px; }
+  .doorres.good { border-color: var(--good); }
+  .doorres.bad { border-color: var(--bad); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Ticketing: a throwaway prototype <span class="tag">nothing here is real</span></h1>
+  <p><strong>The question:</strong> do the ticketing flow and its rules feel right? A business sells ticket types for one event; people buy with a pretend payment and a 30-minute hold, hand tickets on, and get scanned at the door; the business sees a report. Nothing is saved, no money moves, and it doesn't touch the app. The look doesn't matter here: the real screens are drawn later.</p>
+  <p class="muted small">How to use it: pick who you're acting as, move between the six screens, and press buttons. The panel on the right shows everything, and highlights what just changed. The walkthrough tabs reset everything and take you through the awkward cases one step at a time.</p>
+  <details class="rules" open>
+    <summary>Rules this prototype assumes (the spec doesn't say; each is a guess to check)</summary>
+    <ol id="rules"></ol>
+  </details>
+</header>
+
+<div class="wrap">
+  <main>
+    <div class="tabs" id="wtabs"></div>
+    <div id="walk"></div>
+    <div class="card">
+      <div class="row">
+        <label><strong>Acting as</strong> <select id="actor"></select></label>
+        <span id="actorNote" class="muted small"></span>
+      </div>
+      <div class="clockbar">
+        <span>Clock: <strong id="clockNow"></strong></span>
+        <button class="plain" data-tick="1">+1 minute</button>
+        <button class="plain" data-tick="31">+31 minutes</button>
+        <button class="plain" data-tick="60">+1 hour</button>
+        <button class="plain" data-tick="1440">+1 day</button>
+        <button class="plain" id="toEarly">To the early bird's end</button>
+        <button class="plain" id="toNight">To the event night</button>
+      </div>
+      <div id="lastMsg"></div>
+    </div>
+    <div class="tabs" id="stabs"></div>
+    <div class="card" id="screen"></div>
+  </main>
+  <aside class="side">
+    <div class="card panel" id="panel"></div>
+  </aside>
+</div>
+
+<script id="logic">
+// The ticketing model: pure, no page code. Lift this into the real thing.
+var Ticketing = (function () {
+  var HOUR = 60, DAY = 1440, HOLD_MINUTES = 30;
+  function at(d, h, m) { return (d - 1) * DAY + h * HOUR + (m || 0); }
+  function fmtTime(t) {
+    var d = Math.floor(t / DAY) + 1, r = t % DAY;
+    return 'Day ' + d + ', ' + String(Math.floor(r / 60)).padStart(2, '0') + ':' + String(r % 60).padStart(2, '0');
+  }
+  function fmtMoney(c) { return '$' + (c / 100).toFixed(2); }
+  var WORDS = ['none', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  function word(n) { return WORDS[n] || String(n); }
+
+  var CAST = [
+    { id: 'kiri', name: 'Kiri', role: 'admin', about: 'admin of The Back Room' },
+    { id: 'sam', name: 'Sam', role: 'team', about: "on The Back Room's team" },
+    { id: 'ana', name: 'Ana', role: 'member', about: 'member' },
+    { id: 'ben', name: 'Ben', role: 'member', about: 'member' },
+    { id: 'cleo', name: 'Cleo', role: 'member', about: 'member' },
+    { id: 'dev', name: 'Dev', role: 'member', about: 'member' },
+    { id: 'eli', name: 'Eli', role: 'stranger', about: 'not on the app' },
+    { id: 'fay', name: 'Fay', role: 'stranger', about: 'not on the app' },
+    { id: 'gus', name: 'Gus', role: 'stranger', about: 'not on the app' },
+    { id: 'hana', name: 'Hana', role: 'member', about: 'member, given door duty' }
+  ];
+
+  var RULES = [
+    'The limit of six counts tickets you bought plus tickets you are holding at checkout. Tickets handed to you don\'t count; tickets you bought and handed on still do.',
+    'One checkout at a time per person. It can mix types.',
+    '"Card declined" leaves the hold running to its original end. It doesn\'t add time.',
+    'A hold that runs out gives its tickets back at once. Paying after that is refused; you start again.',
+    'When the last tickets of a type are all held at checkout, buyers are told "held by someone, may come free by …", not "sold out".',
+    'A type is sold out when every ticket is paid for. An early bird whose last tickets are only held hasn\'t ended: it comes back if a hold runs out.',
+    'A later type opens on its own date only. It doesn\'t open early when the early bird sells out.',
+    'Free tickets skip checkout and the hold, and still count toward the limit.',
+    'A stranger becomes a ticket holder when they pay (or take free tickets) or claim a ticket, not when checkout starts. How they came in is recorded.',
+    'A ticket handed on stays the giver\'s until it\'s claimed: they stay "going" and it counts at the door as theirs.',
+    'Taking a ticket back is kept in the chain, as are every handover and claim.',
+    'The person holding a ticket sees who gave it to them. Only the business\'s team sees the whole chain.',
+    'On a members-only event a ticket can only be handed to a member.',
+    'You can\'t hand a ticket to yourself, or hand on one that\'s already waiting for someone until you take it back.',
+    '"Going" comes only from holding a ticket (bought, claimed or already scanned). You can\'t say going without one. "Maybe" is kept apart: a ticket shows as going over it, and when your last ticket goes you\'re back to maybe if you had said it, or to nothing.',
+    'Scanning a person admits them on one of their tickets. Any others they hold show as "admits N" for friends. Scanning the same person again says when and by whom they were first scanned.',
+    'Friends are ticked off only after the holder\'s own scan, at any time later.',
+    'Ticking off a ticket that was handed on but not yet claimed uses it and closes that handover.',
+    'Door duty sees the name, good or not, and "admits N" (they tick friends off), but no ticket type and no chain.',
+    'Door duty ends when the event ends. The business\'s team can scan at any time. There\'s no "doors open" time.',
+    'The business\'s admin and team can do the same things here: the event form, the report and the door.',
+    'A price change applies to new checkouts. A checkout already holding tickets keeps its price. The fee setting at the moment of paying is the one used.',
+    'Our fee is a percentage of the ticket price, rounded to the cent. Stripe\'s own charges aren\'t shown.',
+    'Fee added on top: the buyer pays the price plus the fee. Absorbed: the buyer pays the price and the business gets the price less the fee.',
+    'Lowering the limit doesn\'t take tickets away; it only stops new buying. Switching members-only on later leaves strangers\' tickets working.'
+  ];
+
+  function initialState() {
+    return {
+      clock: at(1, 10),
+      seq: { T: 0, H: 0, P: 0 },
+      event: {
+        name: 'Late night listening', business: 'The Back Room',
+        startsAt: at(14, 20), endsAt: at(15, 1),
+        membersOnly: false, limit: 6, feePct: 5, feeMode: 'on top',
+        doorDuty: [{ personId: 'hana', givenBy: 'kiri', at: at(1, 9), endsAt: at(15, 1) }]
+      },
+      types: [
+        { id: 'early', name: 'Early bird', description: 'Cheaper, for the first twenty', price: 2500, quantity: 20, from: at(1, 9), until: at(7, 18), handover: true, closed: false },
+        { id: 'general', name: 'General', description: 'Standard entry', price: 3500, quantity: 50, from: at(7, 18), until: null, handover: true, closed: false },
+        { id: 'vip', name: 'VIP', description: 'A seat at the bar and a drink', price: 6000, quantity: 2, from: at(1, 9), until: null, handover: true, closed: false },
+        { id: 'helpers', name: 'Helpers', description: 'Free, for people helping on the night', price: 0, quantity: 5, from: at(1, 9), until: null, handover: false, closed: false }
+      ],
+      people: CAST.map(function (p) {
+        return { id: p.id, name: p.name, role: p.role, about: p.about,
+          account: p.role === 'admin' ? 'member (business admin)' : p.role === 'team' ? 'member (business team)' : p.role === 'member' ? 'member' : null,
+          cameIn: null };
+      }),
+      holds: [], purchases: [], tickets: [], maybes: [], scans: [],
+      door: null, lookup: null, last: null, log: []
+    };
+  }
+
+  // ---------- reading the state ----------
+  function person(s, id) { return s.people.find(function (p) { return p.id === id; }); }
+  function nameOf(s, id) { var p = person(s, id); return p ? p.name : '?'; }
+  function type(s, id) { return s.types.find(function (t) { return t.id === id; }); }
+  function isMember(p) { return !!p && (p.role === 'admin' || p.role === 'team' || p.role === 'member'); }
+  function isTeam(p) { return !!p && (p.role === 'admin' || p.role === 'team'); }
+  function hasDoorDuty(s, p) { return !!p && s.event.doorDuty.some(function (d) { return d.personId === p.id; }); }
+  function canScan(s, p) { return isTeam(p) || (hasDoorDuty(s, p) && s.clock < s.event.endsAt); }
+  function sold(s, typeId) { return s.tickets.filter(function (t) { return t.typeId === typeId; }).length; }
+  function activeHolds(s) { return s.holds.filter(function (h) { return h.status === 'active'; }); }
+  function held(s, typeId) {
+    return activeHolds(s).reduce(function (n, h) {
+      return n + h.items.filter(function (i) { return i.typeId === typeId; }).reduce(function (m, i) { return m + i.qty; }, 0);
+    }, 0);
+  }
+  function left(s, typeId) { var t = type(s, typeId); return t.quantity - sold(s, typeId) - held(s, typeId); }
+  function boughtBy(s, pid) { return s.tickets.filter(function (t) { return t.buyerId === pid; }).length; }
+  function holdingAtCheckout(s, pid) {
+    return activeHolds(s).filter(function (h) { return h.buyerId === pid; })
+      .reduce(function (n, h) { return n + h.items.reduce(function (m, i) { return m + i.qty; }, 0); }, 0);
+  }
+  function ticketsHeldBy(s, pid) { return s.tickets.filter(function (t) { return t.holderId === pid; }); }
+  function offeredTo(s, pid) { return s.tickets.filter(function (t) { return t.offer && t.offer.to === pid; }); }
+  function rsvp(s, pid) {
+    if (ticketsHeldBy(s, pid).length) return 'going';
+    return s.maybes.indexOf(pid) >= 0 ? 'maybe' : null;
+  }
+  function typeStatus(s, t) {
+    if (t.closed) return { open: false, text: 'Closed' };
+    if (s.clock < t.from) return { open: false, text: 'On sale from ' + fmtTime(t.from) };
+    if (t.until != null && s.clock >= t.until) return { open: false, text: 'Ended ' + fmtTime(t.until) };
+    if (sold(s, t.id) >= t.quantity) return { open: false, text: 'Sold out' };
+    if (left(s, t.id) <= 0) return { open: false, text: 'All held at checkout' };
+    return { open: true, text: 'On sale' + (t.until != null ? ' until ' + fmtTime(t.until) + ' or sold out' : '') };
+  }
+  function money(s, items, feePct, feeMode) {
+    var subtotal = items.reduce(function (n, i) { return n + i.qty * i.price; }, 0);
+    var fee = Math.round(subtotal * feePct / 100);
+    var buyerPays = feeMode === 'on top' ? subtotal + fee : subtotal;
+    return { subtotal: subtotal, fee: fee, buyerPays: buyerPays, business: buyerPays - fee, feeMode: feeMode, feePct: feePct };
+  }
+  function checkoutMoney(s, hold) { return money(s, hold.items, s.event.feePct, s.event.feeMode); }
+  function admitsLeft(s, pid) {
+    var mine = ticketsHeldBy(s, pid);
+    var selfIn = mine.some(function (t) { return t.scan && t.scan.self; });
+    var unused = mine.filter(function (t) { return !t.scan; }).length;
+    return selfIn ? unused : Math.max(0, unused - 1);
+  }
+  function chainText(s, t) {
+    return t.chain.map(function (c) {
+      if (c.what === 'bought') return 'bought by ' + nameOf(s, c.by) + ' (' + fmtTime(c.at) + ')';
+      if (c.what === 'free') return 'taken free by ' + nameOf(s, c.by) + ' (' + fmtTime(c.at) + ')';
+      if (c.what === 'handed') return nameOf(s, c.from) + ' handed it to ' + nameOf(s, c.to) + ' (' + fmtTime(c.at) + ')';
+      if (c.what === 'taken back') return nameOf(s, c.by) + ' took it back from ' + nameOf(s, c.from) + ' (' + fmtTime(c.at) + ')';
+      if (c.what === 'claimed') return nameOf(s, c.by) + ' claimed it (' + fmtTime(c.at) + ')';
+      if (c.what === 'closed at door') return 'handover to ' + nameOf(s, c.to) + ' closed: used at the door (' + fmtTime(c.at) + ')';
+      if (c.what === 'scanned') return 'scanned by ' + nameOf(s, c.by) + (c.friendOf ? ' as a friend of ' + nameOf(s, c.friendOf) : '') + ' (' + fmtTime(c.at) + ')';
+      return c.what;
+    }).join(' → ');
+  }
+  // What one viewer sees when a person is scanned or looked up at the door.
+  function doorView(s, viewerId, pid) {
+    var viewer = person(s, viewerId), p = person(s, pid);
+    var mine = ticketsHeldBy(s, pid);
+    var selfScan = mine.map(function (t) { return t.scan; }).find(function (sc) { return sc && sc.self; });
+    var good = mine.length > 0 && (!!selfScan || mine.some(function (t) { return !t.scan; }));
+    var v = { name: p.name, good: good, admits: admitsLeft(s, pid), alreadyIn: selfScan ? { at: selfScan.at, by: nameOf(s, selfScan.by) } : null };
+    if (isTeam(viewer)) {
+      v.tickets = mine.map(function (t) {
+        return { id: t.id, type: type(s, t.typeId).name, state: t.scan ? 'used' : t.offer ? 'handed to ' + nameOf(s, t.offer.to) + ', not yet claimed' : 'not used', chain: chainText(s, t) };
+      });
+    }
+    return v;
+  }
+  function report(s) {
+    var rows = s.types.map(function (t) {
+      var n = sold(s, t.id);
+      return { name: t.name, price: t.price, quantity: t.quantity, sold: n, held: held(s, t.id), remaining: t.quantity - n };
+    });
+    var taken = 0, fee = 0;
+    s.purchases.forEach(function (p) { taken += p.buyerPays; fee += p.fee; });
+    return { rows: rows, taken: taken, fee: fee, business: taken - fee, purchases: s.purchases };
+  }
+
+  // ---------- changing the state ----------
+  function issue(s, buyerId, items, m, free) {
+    s.seq.P += 1;
+    var pid = 'P' + s.seq.P;
+    var made = [];
+    items.forEach(function (i) {
+      for (var k = 0; k < i.qty; k++) {
+        s.seq.T += 1;
+        var tid = 'T' + s.seq.T;
+        s.tickets.push({ id: tid, typeId: i.typeId, purchaseId: pid, buyerId: buyerId, holderId: buyerId, offer: null, scan: null,
+          chain: [{ what: free ? 'free' : 'bought', by: buyerId, at: s.clock }] });
+        made.push(tid);
+      }
+    });
+    s.purchases.push({ id: pid, buyerId: buyerId, at: s.clock, items: items, subtotal: m.subtotal, fee: m.fee, buyerPays: m.buyerPays, business: m.business, feeMode: m.feeMode, feePct: m.feePct });
+    becomeTicketHolder(s, buyerId, free ? 'took a free ticket' : 'bought a ticket');
+    return made;
+  }
+  function becomeTicketHolder(s, pid, how) {
+    var p = person(s, pid);
+    if (!p.account) {
+      p.account = 'ticket holder';
+      p.cameIn = { how: how, event: s.event.name, business: s.event.business, at: s.clock };
+      return true;
+    }
+    return false;
+  }
+  function expireHolds(s) {
+    var gone = [];
+    s.holds.forEach(function (h) {
+      if (h.status === 'active' && h.expiresAt <= s.clock) { h.status = 'ran out'; gone.push(h); }
+    });
+    return gone;
+  }
+  function moveClock(s, to) {
+    var before = s.clock;
+    s.clock = to;
+    var gone = expireHolds(s);
+    var notes = ['Clock moved to ' + fmtTime(to) + '.'];
+    gone.forEach(function (h) { notes.push(nameOf(s, h.buyerId) + "'s hold ran out at " + fmtTime(h.expiresAt) + ', so those tickets are back on sale.'); });
+    s.types.forEach(function (t) {
+      if (t.until != null && before < t.until && to >= t.until) notes.push(t.name + ' ended at ' + fmtTime(t.until) + '.');
+      if (before < t.from && to >= t.from) notes.push(t.name + ' went on sale at ' + fmtTime(t.from) + '.');
+    });
+    if (before < s.event.endsAt && to >= s.event.endsAt) notes.push('The event is over. Door duty has ended.');
+    return notes.join(' ');
+  }
+  function needTeam(by) { return isTeam(by) ? null : 'Only the business\'s team can change the event.'; }
+
+  var handlers = {
+    // --- the clock ---
+    tick: function (s, a) { return moveClock(s, s.clock + a.minutes); },
+    toTime: function (s, a) {
+      if (a.to <= s.clock) return { refused: 'That time has passed already. The clock only moves forward.' };
+      return moveClock(s, a.to);
+    },
+    toEarlyBirdEnd: function (s) {
+      var t = type(s, 'early');
+      if (!t || t.until == null || t.until <= s.clock) return { refused: 'The early bird\'s end date has passed already.' };
+      return moveClock(s, t.until);
+    },
+    toEventNight: function (s) {
+      if (s.event.startsAt <= s.clock) return { refused: 'It\'s the event night already, or later.' };
+      return moveClock(s, s.event.startsAt);
+    },
+
+    // --- the event form ---
+    setMembersOnly: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      s.event.membersOnly = !!a.value;
+      return a.value ? 'The event is members only now. Strangers see the short page and can\'t buy.' : 'The event is open to everyone now.';
+    },
+    setLimit: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var n = Math.floor(Number(a.value));
+      if (!(n >= 1 && n <= 50)) return { refused: 'The limit has to be a number from 1 to 50.' };
+      s.event.limit = n;
+      return 'Each person can buy up to ' + n + ' for this event now.';
+    },
+    setFee: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var pct = Number(a.pct);
+      if (!(pct >= 0 && pct <= 30)) return { refused: 'The fee has to be between 0 and 30 percent.' };
+      if (a.mode !== 'on top' && a.mode !== 'absorbed') return { refused: 'Choose on top or absorbed.' };
+      s.event.feePct = pct; s.event.feeMode = a.mode;
+      return 'Our fee is ' + pct + '% now, ' + (a.mode === 'on top' ? 'added on top for the buyer' : 'taken from the business\'s share') + '. It applies to new payments.';
+    },
+    addType: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var name = String(a.name || '').trim();
+      if (!name) return { refused: 'Give the ticket type a name.' };
+      if (s.types.some(function (t) { return t.name.toLowerCase() === name.toLowerCase(); })) return { refused: 'There\'s a type with that name already.' };
+      var price = Math.round(Number(a.price) * 100), qty = Math.floor(Number(a.quantity));
+      if (!(price >= 0)) return { refused: 'The price has to be zero or more.' };
+      if (!(qty >= 1)) return { refused: 'How many has to be at least one.' };
+      var from = a.from == null ? s.clock : a.from;
+      var until = a.until == null ? null : a.until;
+      if (until != null && until <= from) return { refused: 'It has to end after it opens.' };
+      var id = 'type' + (s.types.length + 1);
+      s.types.push({ id: id, name: name, description: String(a.description || ''), price: price, quantity: qty, from: from, until: until, handover: a.handover !== false, closed: false });
+      return 'Added ' + name + ': ' + (price ? fmtMoney(price) : 'free') + ', ' + qty + ' of them.';
+    },
+    setPrice: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var t = type(s, a.typeId); var price = Math.round(Number(a.price) * 100);
+      if (!(price >= 0)) return { refused: 'The price has to be zero or more.' };
+      var was = t.price; t.price = price;
+      return t.name + ' is ' + (price ? fmtMoney(price) : 'free') + ' now (was ' + (was ? fmtMoney(was) : 'free') + '). Tickets already sold, and checkouts already holding tickets, keep their price.';
+    },
+    setHandover: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var t = type(s, a.typeId); t.handover = !!a.value;
+      return a.value ? t.name + ' tickets can be handed on now.' : 'Handover is off for ' + t.name + ' tickets. Ones already waiting to be claimed can still be claimed or taken back.';
+    },
+    closeType: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var t = type(s, a.typeId);
+      if (t.closed) return { refused: t.name + ' is closed already.' };
+      t.closed = true;
+      return t.name + ' is closed. Tickets already sold still work.';
+    },
+    removeType: function (s, a, by) {
+      var no = needTeam(by); if (no) return { refused: no };
+      var t = type(s, a.typeId);
+      if (sold(s, t.id) || held(s, t.id)) return { refused: t.name + ' has tickets out, so it can be closed but not removed.' };
+      s.types = s.types.filter(function (x) { return x.id !== t.id; });
+      return t.name + ' is removed.';
+    },
+
+    // --- buying ---
+    startCheckout: function (s, a, by) {
+      if (!by) return { refused: 'Choose who is buying.' };
+      if (s.event.membersOnly && !isMember(by)) return { refused: 'This event is for members only.' };
+      var items = [];
+      Object.keys(a.items || {}).forEach(function (k) {
+        var q = Math.floor(Number(a.items[k]));
+        if (q > 0) items.push({ typeId: k, qty: q });
+      });
+      if (!items.length) return { refused: 'Choose how many tickets first.' };
+      if (activeHolds(s).some(function (h) { return h.buyerId === by.id; })) return { refused: 'You have tickets held at checkout already. Pay for them or let them go first.' };
+      var want = items.reduce(function (n, i) { return n + i.qty; }, 0);
+      var have = boughtBy(s, by.id);
+      var lim = s.event.limit;
+      if (have >= lim) return { refused: 'You\'ve bought ' + word(have) + ' already. ' + word(lim).replace(/^./, function (c) { return c.toUpperCase(); }) + ' is the most for this event.' };
+      if (have + want > lim) return { refused: 'That would make ' + (have + want) + '. You can have ' + word(lim) + ' at most for this event, and you\'ve bought ' + word(have) + '.' };
+      for (var n = 0; n < items.length; n++) {
+        var i = items[n], t = type(s, i.typeId);
+        if (!t) return { refused: 'That ticket type doesn\'t exist any more.' };
+        if (t.closed) return { refused: t.name + ' is closed.' };
+        if (s.clock < t.from) return { refused: t.name + ' goes on sale at ' + fmtTime(t.from) + '.' };
+        if (t.until != null && s.clock >= t.until) return { refused: t.name + ' ended at ' + fmtTime(t.until) + '.' };
+        if (sold(s, t.id) >= t.quantity) return { refused: t.name + ' is sold out.' };
+        var l = left(s, t.id);
+        if (l <= 0) {
+          var soonest = activeHolds(s).filter(function (h) { return h.items.some(function (x) { return x.typeId === t.id; }); })
+            .reduce(function (m, h) { return Math.min(m, h.expiresAt); }, Infinity);
+          return { refused: 'The last ' + t.name + ' tickets are held by someone at checkout. They may come free at ' + fmtTime(soonest) + ' if that person doesn\'t pay.' };
+        }
+        if (l < i.qty) return { refused: 'Only ' + word(l) + ' ' + t.name + ' left.' };
+        i.price = t.price;
+      }
+      var m = money(s, items, s.event.feePct, s.event.feeMode);
+      if (m.subtotal === 0) {
+        var made = issue(s, by.id, items, money(s, items, 0, s.event.feeMode), true);
+        return 'Done: ' + by.name + ' has ' + word(made.length) + ' free ticket' + (made.length > 1 ? 's' : '') + ' (' + made.join(', ') + '). No payment needed.';
+      }
+      s.seq.H += 1;
+      var h = { id: 'H' + s.seq.H, buyerId: by.id, items: items, startedAt: s.clock, expiresAt: s.clock + HOLD_MINUTES, status: 'active', declines: 0 };
+      s.holds.push(h);
+      return 'Held ' + word(want) + ' ticket' + (want > 1 ? 's' : '') + ' for ' + by.name + ' until ' + fmtTime(h.expiresAt) + ' (30 minutes).';
+    },
+    pay: function (s, a, by) {
+      var h = s.holds.find(function (x) { return x.id === a.holdId; });
+      if (!h) return { refused: 'There\'s no checkout like that.' };
+      if (!by || h.buyerId !== by.id) return { refused: 'That checkout isn\'t yours.' };
+      if (h.status === 'ran out') return { refused: 'Your 30 minutes ran out at ' + fmtTime(h.expiresAt) + ', so those tickets went back on sale. Nothing was charged. Start again to try for them.' };
+      if (h.status === 'paid') return { refused: 'That\'s paid already.' };
+      if (h.status === 'let go') return { refused: 'You let those tickets go. Start again to try for them.' };
+      var m = checkoutMoney(s, h);
+      var made = issue(s, by.id, h.items, m, false);
+      h.status = 'paid';
+      return 'Paid ' + fmtMoney(m.buyerPays) + '. ' + by.name + ' has ' + word(made.length) + ' ticket' + (made.length > 1 ? 's' : '') + ' (' + made.join(', ') + ').';
+    },
+    decline: function (s, a, by) {
+      var h = s.holds.find(function (x) { return x.id === a.holdId; });
+      if (!h || !by || h.buyerId !== by.id) return { refused: 'That checkout isn\'t yours.' };
+      if (h.status !== 'active') return { refused: 'That checkout isn\'t running.' };
+      return { refused: 'Card declined. Nothing was charged. Your tickets are still held until ' + fmtTime(h.expiresAt) + ' (' + (h.expiresAt - s.clock) + ' minutes left).' };
+    },
+    letGo: function (s, a, by) {
+      var h = s.holds.find(function (x) { return x.id === a.holdId; });
+      if (!h || !by || h.buyerId !== by.id) return { refused: 'That checkout isn\'t yours.' };
+      if (h.status !== 'active') return { refused: 'That checkout isn\'t running.' };
+      h.status = 'let go';
+      return by.name + ' let the tickets go. They\'re back on sale.';
+    },
+
+    // --- RSVPs ---
+    maybe: function (s, a, by) {
+      if (s.event.membersOnly && !isMember(by)) return { refused: 'This event is for members only.' };
+      var i = s.maybes.indexOf(by.id);
+      if (a.value && i < 0) s.maybes.push(by.id);
+      if (!a.value && i >= 0) s.maybes.splice(i, 1);
+      var r = rsvp(s, by.id);
+      return a.value ? (r === 'going' ? 'Noted as maybe, but you hold a ticket, so you show as going.' : by.name + ' is a maybe.') : by.name + ' isn\'t a maybe any more.';
+    },
+    going: function (s, a, by) {
+      if (ticketsHeldBy(s, by.id).length) return { refused: 'You\'re going already: your ticket does that.' };
+      return { refused: 'On a ticketed event, going comes with a ticket. Get one on the event page, or say maybe.' };
+    },
+
+    // --- handover ---
+    handOn: function (s, a, by) {
+      var t = s.tickets.find(function (x) { return x.id === a.ticketId; });
+      if (!t) return { refused: 'There\'s no ticket like that.' };
+      if (!by || t.holderId !== by.id) return { refused: 'That ticket isn\'t yours to hand on.' };
+      if (t.scan) return { refused: 'This ticket was scanned at ' + fmtTime(t.scan.at) + ' by ' + nameOf(s, t.scan.by) + '. Handover closes at the door.' };
+      if (t.offer) return { refused: 'This ticket is waiting for ' + nameOf(s, t.offer.to) + ' to claim it. Take it back first.' };
+      var ty = type(s, t.typeId);
+      if (!ty.handover) return { refused: s.event.business + ' has switched off handover for ' + ty.name + ' tickets.' };
+      var to = person(s, a.to);
+      if (!to) return { refused: 'Choose who to hand it to.' };
+      if (to.id === by.id) return { refused: 'That\'s you.' };
+      if (s.event.membersOnly && !isMember(to)) return { refused: 'This event is for members only, so the ticket can only go to a member.' };
+      t.offer = { to: to.id, from: by.id, at: s.clock };
+      t.chain.push({ what: 'handed', from: by.id, to: to.id, at: s.clock });
+      return by.name + ' handed ' + t.id + ' to ' + to.name + '. It\'s still ' + by.name + '\'s until ' + to.name + ' claims it.';
+    },
+    takeBack: function (s, a, by) {
+      var t = s.tickets.find(function (x) { return x.id === a.ticketId; });
+      if (!t) return { refused: 'There\'s no ticket like that.' };
+      if (!by || t.holderId !== by.id) {
+        if (t.chain.some(function (c) { return c.what === 'handed' && c.from === (by && by.id); })) return { refused: 'It\'s been claimed, so it isn\'t yours to take back now.' };
+        return { refused: 'That ticket isn\'t yours.' };
+      }
+      if (!t.offer) return { refused: 'This ticket isn\'t waiting for anyone.' };
+      var from = t.offer.to;
+      t.chain.push({ what: 'taken back', by: by.id, from: from, at: s.clock });
+      t.offer = null;
+      return by.name + ' took ' + t.id + ' back from ' + nameOf(s, from) + '.';
+    },
+    claim: function (s, a, by) {
+      var t = s.tickets.find(function (x) { return x.id === a.ticketId; });
+      if (!t) return { refused: 'There\'s no ticket like that.' };
+      if (!t.offer || !by || t.offer.to !== by.id) return { refused: 'This ticket isn\'t waiting for you. It may have been taken back or used.' };
+      var giver = t.holderId;
+      t.holderId = by.id;
+      t.offer = null;
+      t.chain.push({ what: 'claimed', by: by.id, at: s.clock });
+      var notes = [by.name + ' claimed ' + t.id + ' and is going.'];
+      if (becomeTicketHolder(s, by.id, 'claimed a ticket handed on by ' + nameOf(s, giver))) notes.push(by.name + ' is a ticket holder now.');
+      if (!ticketsHeldBy(s, giver).length) notes.push(nameOf(s, giver) + ' has no ticket left, so isn\'t going any more' + (s.maybes.indexOf(giver) >= 0 ? ' (back to maybe).' : '.'));
+      return notes.join(' ');
+    },
+
+    // --- the door ---
+    lookUp: function (s, a, by) {
+      if (!canScan(s, by)) return { refused: hasDoorDuty(s, by) ? 'Your door duty ended with the event.' : 'Only the business\'s team and people on door duty can use the door.' };
+      var q = String(a.query || '').trim().toLowerCase();
+      if (!q) return { refused: 'Type a name to look up.' };
+      var found = s.people.filter(function (p) { return p.name.toLowerCase().indexOf(q) >= 0 && ticketsHeldBy(s, p.id).length; }).map(function (p) { return p.id; });
+      s.lookup = { query: a.query, results: found, by: by.id };
+      return found.length ? 'Found ' + found.map(function (id) { return nameOf(s, id); }).join(', ') + '.' : 'Nobody by that name holds a ticket.';
+    },
+    scan: function (s, a, by) {
+      if (!canScan(s, by)) return { refused: hasDoorDuty(s, by) ? 'Your door duty ended with the event.' : 'Only the business\'s team and people on door duty can scan.' };
+      var p = person(s, a.personId);
+      var mine = ticketsHeldBy(s, p.id);
+      s.door = { personId: p.id, viewerId: by.id, at: s.clock };
+      if (!mine.length) return { refused: 'Not good: ' + p.name + ' has no ticket for this event.', keep: true };
+      var self = mine.find(function (t) { return t.scan && t.scan.self; });
+      if (self) return { refused: 'Already scanned at ' + fmtTime(self.scan.at) + ' by ' + nameOf(s, self.scan.by) + '.', keep: true };
+      var t = mine.find(function (x) { return !x.scan && !x.offer; }) || mine.find(function (x) { return !x.scan; });
+      if (!t) return { refused: 'Not good: every one of ' + p.name + '\'s tickets has been used.', keep: true };
+      useTicket(s, t, by, null, a.method || 'code');
+      var n = admitsLeft(s, p.id);
+      return 'Good: ' + p.name + ' is in' + (n ? '. Admits ' + n + ' more.' : '.');
+    },
+    tickOff: function (s, a, by) {
+      if (!canScan(s, by)) return { refused: hasDoorDuty(s, by) ? 'Your door duty ended with the event.' : 'Only the business\'s team and people on door duty can scan.' };
+      var p = person(s, a.personId);
+      var mine = ticketsHeldBy(s, p.id);
+      s.door = { personId: p.id, viewerId: by.id, at: s.clock };
+      if (!mine.some(function (t) { return t.scan && t.scan.self; })) return { refused: 'Scan ' + p.name + ' first. Friends come in on ' + p.name + '\'s tickets.', keep: true };
+      var t = mine.find(function (x) { return !x.scan && !x.offer; }) || mine.find(function (x) { return !x.scan; });
+      if (!t) return { refused: 'Everyone on ' + p.name + '\'s tickets is in.', keep: true };
+      useTicket(s, t, by, p.id, 'ticked off');
+      var n = admitsLeft(s, p.id);
+      return 'A friend of ' + p.name + ' is in. ' + (n ? 'Admits ' + n + ' more.' : 'That\'s everyone on ' + p.name + '\'s tickets.');
+    },
+    view: function (s, a, by) {
+      if (!canScan(s, by)) return { refused: 'Only the business\'s team and people on door duty can use the door.' };
+      s.door = { personId: a.personId, viewerId: by.id, at: s.clock };
+      return 'Looking at ' + nameOf(s, a.personId) + ' at the door.';
+    }
+  };
+  function useTicket(s, t, by, friendOf, method) {
+    if (t.offer) {
+      t.chain.push({ what: 'closed at door', to: t.offer.to, at: s.clock });
+      t.offer = null;
+    }
+    t.scan = { at: s.clock, by: by.id, self: !friendOf, method: method };
+    t.chain.push({ what: 'scanned', by: by.id, friendOf: friendOf, at: s.clock });
+    s.scans.push({ ticketId: t.id, holderId: t.holderId, by: by.id, at: s.clock, kind: friendOf ? 'friend' : 'own', method: method });
+  }
+
+  function reduce(state, action) {
+    var s = structuredClone(state);
+    s.last = null;
+    var by = action.by ? person(s, action.by) : null;
+    var h = handlers[action.type];
+    var r = h ? h(s, action, by) : { refused: 'Unknown action.' };
+    var who = by ? by.name : 'Clock';
+    if (r && typeof r === 'object' && r.refused) {
+      // Refused: the data stays exactly as it was. Only the message (and, at the door, what the scanner sees) changes.
+      var out = Object.assign({}, state, { last: { ok: false, message: r.refused, by: who, at: state.clock } });
+      if (r.keep) out.door = s.door;
+      out.log = state.log.concat([{ ok: false, by: who, at: state.clock, text: r.refused }]);
+      return out;
+    }
+    s.last = { ok: true, message: r, by: who, at: s.clock };
+    s.log.push({ ok: true, by: who, at: s.clock, text: r });
+    return s;
+  }
+
+  // ---------- guided walkthroughs ----------
+  var NIGHT = at(14, 20);
+  var WALKTHROUGHS = [
+    { id: 'happy', title: 'Happy path',
+      about: 'Ana buys two early bird tickets, hands one to Eli (who isn\'t on the app), Eli claims it and becomes a ticket holder. Cleo can say maybe but not going. On the night, Hana (door duty) scans them both in. Watch the accounts, the RSVPs and, at the end, the report as Kiri.',
+      setup: [],
+      steps: [
+        { label: 'Ana starts checkout for two early bird tickets', action: { type: 'startCheckout', by: 'ana', items: { early: 2 } }, screen: 'public', expect: true },
+        { label: 'Ana pays', action: { type: 'pay', by: 'ana', holdId: 'H1' }, screen: 'checkout', expect: true },
+        { label: 'Ana hands T2 to Eli', action: { type: 'handOn', by: 'ana', ticketId: 'T2', to: 'eli' }, screen: 'mine', expect: true },
+        { label: 'Eli claims it', action: { type: 'claim', by: 'eli', ticketId: 'T2' }, screen: 'mine', expect: true },
+        { label: 'Cleo says maybe', action: { type: 'maybe', by: 'cleo', value: true }, screen: 'public', expect: true },
+        { label: 'Cleo tries to say going without a ticket', action: { type: 'going', by: 'cleo' }, screen: 'public', expect: false },
+        { label: 'Move the clock to the event night', action: { type: 'toEventNight' }, screen: 'door', expect: true },
+        { label: 'Hana scans Ana', action: { type: 'scan', by: 'hana', personId: 'ana' }, screen: 'door', expect: true },
+        { label: 'Hana scans Eli', action: { type: 'scan', by: 'hana', personId: 'eli' }, screen: 'door', expect: true },
+        { label: 'Kiri looks at the report', action: { type: 'view', by: 'kiri', personId: 'eli' }, screen: 'report', expect: true }
+      ] },
+    { id: 'last', title: 'Last ticket, two buyers',
+      about: 'Only one VIP ticket is left (Cleo bought the other). Ana and Eli both press Buy. The app takes one action at a time, as the database will: Ana gets the hold, and Eli is told it\'s held by someone and may come free. Ana\'s card is declined once, then she pays. Watch VIP sold / held / left: it never goes below zero.',
+      setup: [{ type: 'startCheckout', by: 'cleo', items: { vip: 1 } }, { type: 'pay', by: 'cleo', holdId: 'H1' }],
+      steps: [
+        { label: 'Ana presses Buy for the last VIP', action: { type: 'startCheckout', by: 'ana', items: { vip: 1 } }, screen: 'public', expect: true },
+        { label: 'Eli presses Buy for the same ticket, a moment later', action: { type: 'startCheckout', by: 'eli', items: { vip: 1 } }, screen: 'public', expect: false },
+        { label: 'Ana\'s card is declined', action: { type: 'decline', by: 'ana', holdId: 'H2' }, screen: 'checkout', expect: false },
+        { label: 'Ana pays with another card', action: { type: 'pay', by: 'ana', holdId: 'H2' }, screen: 'checkout', expect: true },
+        { label: 'Eli tries again', action: { type: 'startCheckout', by: 'eli', items: { vip: 1 } }, screen: 'public', expect: false }
+      ] },
+    { id: 'expire', title: 'Hold runs out mid-payment',
+      about: 'Ben holds the last VIP and wanders off. Fay can\'t get it while it\'s held. After 31 minutes Ben\'s hold has run out, the ticket is back on sale, Ben\'s payment is refused, and Fay buys it.',
+      setup: [{ type: 'startCheckout', by: 'cleo', items: { vip: 1 } }, { type: 'pay', by: 'cleo', holdId: 'H1' }],
+      steps: [
+        { label: 'Ben starts checkout for the last VIP', action: { type: 'startCheckout', by: 'ben', items: { vip: 1 } }, screen: 'checkout', expect: true },
+        { label: 'Fay tries to buy it', action: { type: 'startCheckout', by: 'fay', items: { vip: 1 } }, screen: 'public', expect: false },
+        { label: 'Move the clock on 31 minutes', action: { type: 'tick', minutes: 31 }, screen: 'checkout', expect: true },
+        { label: 'Ben comes back and presses Pay', action: { type: 'pay', by: 'ben', holdId: 'H2' }, screen: 'checkout', expect: false },
+        { label: 'Fay tries again', action: { type: 'startCheckout', by: 'fay', items: { vip: 1 } }, screen: 'checkout', expect: true },
+        { label: 'Fay pays', action: { type: 'pay', by: 'fay', holdId: 'H3' }, screen: 'checkout', expect: true },
+        { label: 'Ben tries to start again', action: { type: 'startCheckout', by: 'ben', items: { vip: 1 } }, screen: 'public', expect: false }
+      ] },
+    { id: 'chain', title: 'Handed on three times, then scanned',
+      about: 'Ana buys one ticket. It goes Ana → Ben → Eli → Fay (Ben first hands it to Cleo and takes it back). Hana on door duty scans Fay and sees only a name and "good". Sam scans Fay on a second phone at the same moment and is told when and by whom she was first scanned. Kiri sees the whole chain. Then Fay tries to hand on a used ticket.',
+      setup: [{ type: 'startCheckout', by: 'ana', items: { early: 1 } }, { type: 'pay', by: 'ana', holdId: 'H1' }],
+      steps: [
+        { label: 'Ana hands T1 to Ben', action: { type: 'handOn', by: 'ana', ticketId: 'T1', to: 'ben' }, screen: 'mine', expect: true },
+        { label: 'Ben claims it', action: { type: 'claim', by: 'ben', ticketId: 'T1' }, screen: 'mine', expect: true },
+        { label: 'A day passes', action: { type: 'tick', minutes: 1440 }, screen: 'mine', expect: true },
+        { label: 'Ben hands it to Cleo', action: { type: 'handOn', by: 'ben', ticketId: 'T1', to: 'cleo' }, screen: 'mine', expect: true },
+        { label: 'Ben takes it back before Cleo claims', action: { type: 'takeBack', by: 'ben', ticketId: 'T1' }, screen: 'mine', expect: true },
+        { label: 'Cleo tries to claim it anyway', action: { type: 'claim', by: 'cleo', ticketId: 'T1' }, screen: 'mine', expect: false },
+        { label: 'Ben hands it to Eli', action: { type: 'handOn', by: 'ben', ticketId: 'T1', to: 'eli' }, screen: 'mine', expect: true },
+        { label: 'Eli claims it (becomes a ticket holder)', action: { type: 'claim', by: 'eli', ticketId: 'T1' }, screen: 'mine', expect: true },
+        { label: 'Two days pass', action: { type: 'tick', minutes: 2880 }, screen: 'mine', expect: true },
+        { label: 'Eli hands it to Fay', action: { type: 'handOn', by: 'eli', ticketId: 'T1', to: 'fay' }, screen: 'mine', expect: true },
+        { label: 'Fay claims it', action: { type: 'claim', by: 'fay', ticketId: 'T1' }, screen: 'mine', expect: true },
+        { label: 'Move the clock to the event night', action: { type: 'toEventNight' }, screen: 'door', expect: true },
+        { label: 'Hana (door duty) scans Fay', action: { type: 'scan', by: 'hana', personId: 'fay' }, screen: 'door', expect: true },
+        { label: 'Sam scans Fay on a second phone at the same moment', action: { type: 'scan', by: 'sam', personId: 'fay' }, screen: 'door', expect: false },
+        { label: 'Kiri looks Fay up by name', action: { type: 'lookUp', by: 'kiri', query: 'fay' }, screen: 'door', expect: true },
+        { label: 'Kiri opens Fay', action: { type: 'view', by: 'kiri', personId: 'fay' }, screen: 'door', expect: true },
+        { label: 'Fay tries to hand the used ticket to Gus', action: { type: 'handOn', by: 'fay', ticketId: 'T1', to: 'gus' }, screen: 'mine', expect: false }
+      ] },
+    { id: 'six', title: 'Six tickets, two friends now, the rest later',
+      about: 'Dev bought six early bird tickets and hasn\'t handed any on. He can\'t buy a seventh. At the door he shows as "admits 5". Two friends walk in with him; an hour later the other three arrive and are ticked off by Sam. A sixth tick is refused.',
+      setup: [{ type: 'startCheckout', by: 'dev', items: { early: 6 } }, { type: 'pay', by: 'dev', holdId: 'H1' }],
+      steps: [
+        { label: 'Dev tries to buy a seventh', action: { type: 'startCheckout', by: 'dev', items: { early: 1 } }, screen: 'public', expect: false },
+        { label: 'Move the clock to the event night', action: { type: 'toEventNight' }, screen: 'door', expect: true },
+        { label: 'Kiri scans Dev', action: { type: 'scan', by: 'kiri', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'Kiri ticks off a friend', action: { type: 'tickOff', by: 'kiri', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'Kiri ticks off a second friend', action: { type: 'tickOff', by: 'kiri', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'An hour passes', action: { type: 'tick', minutes: 60 }, screen: 'door', expect: true },
+        { label: 'Sam looks Dev up by name', action: { type: 'lookUp', by: 'sam', query: 'dev' }, screen: 'door', expect: true },
+        { label: 'Sam ticks off a third friend', action: { type: 'tickOff', by: 'sam', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'Sam ticks off a fourth', action: { type: 'tickOff', by: 'sam', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'Sam ticks off a fifth', action: { type: 'tickOff', by: 'sam', personId: 'dev' }, screen: 'door', expect: true },
+        { label: 'Someone else says they\'re with Dev', action: { type: 'tickOff', by: 'sam', personId: 'dev' }, screen: 'door', expect: false }
+      ] },
+    { id: 'afterscan', title: 'Handover after the scan',
+      about: 'Ana has two tickets and is scanned in. The ticket she came in on can\'t be handed on any more. The other one still can: Ben claims it and is scanned later, and then his can\'t be handed on either.',
+      setup: [{ type: 'startCheckout', by: 'ana', items: { early: 2 } }, { type: 'pay', by: 'ana', holdId: 'H1' }, { type: 'toEventNight' }],
+      steps: [
+        { label: 'Kiri scans Ana', action: { type: 'scan', by: 'kiri', personId: 'ana' }, screen: 'door', expect: true },
+        { label: 'Ana tries to hand the ticket she came in on (T1) to Ben', action: { type: 'handOn', by: 'ana', ticketId: 'T1', to: 'ben' }, screen: 'mine', expect: false },
+        { label: 'Ana hands her unused ticket (T2) to Ben', action: { type: 'handOn', by: 'ana', ticketId: 'T2', to: 'ben' }, screen: 'mine', expect: true },
+        { label: 'Ben claims it', action: { type: 'claim', by: 'ben', ticketId: 'T2' }, screen: 'mine', expect: true },
+        { label: 'Kiri scans Ben', action: { type: 'scan', by: 'kiri', personId: 'ben' }, screen: 'door', expect: true },
+        { label: 'Ben tries to hand T2 to Cleo', action: { type: 'handOn', by: 'ben', ticketId: 'T2', to: 'cleo' }, screen: 'mine', expect: false }
+      ] }
+  ];
+  function startWalkthrough(id) {
+    var w = WALKTHROUGHS.find(function (x) { return x.id === id; });
+    var s = initialState();
+    w.setup.forEach(function (a) { s = reduce(s, a); });
+    s.log = []; s.last = { ok: true, message: 'Reset for "' + w.title + '".', by: 'Walkthrough', at: s.clock };
+    return s;
+  }
+
+  return {
+    initialState: initialState, reduce: reduce, startWalkthrough: startWalkthrough, walkthroughs: WALKTHROUGHS, rules: RULES, cast: CAST,
+    read: { person: person, nameOf: nameOf, type: type, isMember: isMember, isTeam: isTeam, hasDoorDuty: hasDoorDuty, canScan: canScan,
+      sold: sold, held: held, left: left, boughtBy: boughtBy, holdingAtCheckout: holdingAtCheckout, ticketsHeldBy: ticketsHeldBy,
+      offeredTo: offeredTo, rsvp: rsvp, typeStatus: typeStatus, checkoutMoney: checkoutMoney, admitsLeft: admitsLeft, chainText: chainText,
+      doorView: doorView, report: report, activeHolds: activeHolds },
+    fmtTime: fmtTime, fmtMoney: fmtMoney, at: at
+  };
+})();
+if (typeof window !== 'undefined') window.Ticketing = Ticketing;
+if (typeof module !== 'undefined') module.exports = Ticketing;
+</script>
+
+<script id="page">
+(function () {
+  var T = window.Ticketing, R = T.read;
+  var state = T.initialState();
+  var acting = 'kiri';
+  var screen = 'form';
+  var wt = null, wtStep = 0;
+  var prevLines = null;
+
+  var SCREENS = [
+    ['form', '1. Ticket types (event form)'], ['public', '2. Event page'], ['checkout', '3. Checkout'],
+    ['mine', '4. My tickets'], ['door', '5. The door'], ['report', '6. Report']
+  ];
+
+  function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function $(id) { return document.getElementById(id); }
+  function money(c) { return c ? T.fmtMoney(c) : 'free'; }
+  function me() { return R.person(state, acting); }
+
+  function dispatch(action) {
+    if (action.by === undefined && needsBy(action.type)) action.by = acting;
+    state = T.reduce(state, action);
+    render();
+  }
+  function needsBy(t) { return ['tick', 'toTime', 'toEarlyBirdEnd', 'toEventNight'].indexOf(t) < 0; }
+
+  // ---------- state panel ----------
+  function panelLines() {
+    var s = state, L = [];
+    function add(k, sec, text) { L.push({ k: k, sec: sec, text: text }); }
+    add('clock', 'Clock', T.fmtTime(s.clock) + ' · event ' + T.fmtTime(s.event.startsAt) + ' to ' + T.fmtTime(s.event.endsAt));
+    add('ev', 'Event', s.event.name + ' by ' + s.event.business + ' · ' + (s.event.membersOnly ? 'members only' : 'open to everyone') + ' · limit ' + s.event.limit + ' each · our fee ' + s.event.feePct + '% ' + (s.event.feeMode === 'on top' ? 'added on top' : 'absorbed by the business'));
+    s.event.doorDuty.forEach(function (d, i) { add('dd' + i, 'Event', 'Door duty: ' + R.nameOf(s, d.personId) + ', given by ' + R.nameOf(s, d.givenBy) + ' at ' + T.fmtTime(d.at) + ', ends with the event'); });
+    s.types.forEach(function (t) {
+      add('t' + t.id, 'Ticket types', t.name + ' (' + money(t.price) + ') · ' + t.quantity + ' made · sold ' + R.sold(s, t.id) + ' · held ' + R.held(s, t.id) + ' · left ' + R.left(s, t.id) + ' · ' + R.typeStatus(s, t).text + (t.handover ? '' : ' · handover off'));
+    });
+    if (!s.holds.length) add('h-', 'Holds at checkout', 'None');
+    s.holds.forEach(function (h) {
+      var items = h.items.map(function (i) { return i.qty + ' ' + R.type(s, i.typeId).name; }).join(', ');
+      add('h' + h.id, 'Holds at checkout', h.id + ': ' + R.nameOf(s, h.buyerId) + ', ' + items + ' · ' + (h.status === 'active' ? 'running, ' + (h.expiresAt - s.clock) + ' min left (until ' + T.fmtTime(h.expiresAt) + ')' : h.status));
+    });
+    if (!s.purchases.length) add('p-', 'Purchases', 'None');
+    s.purchases.forEach(function (p) {
+      var items = p.items.map(function (i) { return i.qty + ' ' + R.type(s, i.typeId).name; }).join(', ');
+      add('p' + p.id, 'Purchases', p.id + ': ' + R.nameOf(s, p.buyerId) + ', ' + items + ' at ' + T.fmtTime(p.at) + ' · paid ' + money(p.buyerPays) + ' · our fee ' + T.fmtMoney(p.fee) + ' · business gets ' + T.fmtMoney(p.business));
+    });
+    if (!s.tickets.length) add('k-', 'Tickets', 'None');
+    s.tickets.forEach(function (t) {
+      var st = t.scan ? 'used' : t.offer ? 'waiting for ' + R.nameOf(s, t.offer.to) + ' to claim' : 'not used';
+      add('k' + t.id, 'Tickets', t.id + ' ' + R.type(s, t.typeId).name + ' · holder ' + R.nameOf(s, t.holderId) + ' · ' + st + ' · chain: ' + R.chainText(s, t));
+    });
+    var going = s.people.filter(function (p) { return R.rsvp(s, p.id) === 'going'; }).map(function (p) { return p.name; });
+    var maybe = s.people.filter(function (p) { return R.rsvp(s, p.id) === 'maybe'; }).map(function (p) { return p.name; });
+    add('rg', 'RSVPs', 'Going: ' + (going.join(', ') || 'nobody'));
+    add('rm', 'RSVPs', 'Maybe: ' + (maybe.join(', ') || 'nobody'));
+    if (!s.scans.length) add('s-', 'Scans', 'None');
+    s.scans.forEach(function (x, i) {
+      add('s' + i, 'Scans', T.fmtTime(x.at) + ': ' + x.ticketId + ' (' + R.nameOf(s, x.holderId) + (x.kind === 'friend' ? ', a friend' : '') + ') by ' + R.nameOf(s, x.by) + ', ' + x.method);
+    });
+    s.people.forEach(function (p) {
+      var acc = p.account ? p.account : 'no account';
+      var came = p.cameIn ? ' · came in ' + T.fmtTime(p.cameIn.at) + ': ' + p.cameIn.how + ', ' + p.cameIn.event + ', ' + p.cameIn.business : '';
+      add('a' + p.id, 'Accounts', p.name + ': ' + acc + came + ' · bought ' + R.boughtBy(s, p.id) + ', holds ' + R.ticketsHeldBy(s, p.id).length);
+    });
+    return L;
+  }
+  function renderPanel() {
+    var L = panelLines(), html = '<h2>Everything, right now</h2>', sec = null, prev = prevLines || {};
+    L.forEach(function (l) {
+      if (l.sec !== sec) { if (sec) html += '</ul>'; html += '<h3>' + esc(l.sec) + '</h3><ul>'; sec = l.sec; }
+      var changed = prevLines && prev[l.k] !== l.text;
+      html += '<li' + (changed ? ' class="changed"' : '') + '>' + esc(l.text) + '</li>';
+    });
+    html += '</ul>';
+    $('panel').innerHTML = html;
+    prevLines = {}; L.forEach(function (l) { prevLines[l.k] = l.text; });
+  }
+
+  // ---------- screens ----------
+  function screenForm() {
+    var p = me(), s = state;
+    if (!R.isTeam(p)) return '<h2>Ticket types</h2><p class="muted">Only the business\'s team sees the event form. ' + esc(p.name) + ' isn\'t on The Back Room\'s team.</p>';
+    var h = '<h2>Ticket types on the event form</h2><p class="muted small">' + esc(s.event.name) + ' · ' + T.fmtTime(s.event.startsAt) + '</p>';
+    h += '<div class="row"><label><input type="checkbox" id="fMo"' + (s.event.membersOnly ? ' checked' : '') + '> Members only</label>';
+    h += '<label>Most each person can buy <input type="number" id="fLim" value="' + s.event.limit + '"></label><button class="plain" id="fLimB">Save</button></div>';
+    h += '<div class="row"><label>Our fee <input type="number" id="fPct" step="0.5" value="' + s.event.feePct + '">%</label>';
+    h += '<select id="fMode"><option value="on top"' + (s.event.feeMode === 'on top' ? ' selected' : '') + '>added on top for the buyer</option><option value="absorbed"' + (s.event.feeMode === 'absorbed' ? ' selected' : '') + '>taken from the business\'s share</option></select><button class="plain" id="fFeeB">Save</button></div>';
+    h += '<table><tr><th>Type</th><th>Price</th><th>How many</th><th>On sale</th><th>Handover</th><th></th></tr>';
+    s.types.forEach(function (t) {
+      h += '<tr><td><strong>' + esc(t.name) + '</strong><br><span class="muted small">' + esc(t.description) + '</span></td>';
+      h += '<td>$<input type="number" step="0.5" id="pr_' + t.id + '" value="' + (t.price / 100) + '"> <button class="plain" data-price="' + t.id + '">Save</button></td>';
+      h += '<td>' + t.quantity + '<br><span class="muted small">sold ' + R.sold(s, t.id) + '</span></td>';
+      h += '<td class="small">from ' + T.fmtTime(t.from) + (t.until != null ? '<br>until ' + T.fmtTime(t.until) + ' or sold out' : '<br>until sold out') + '<br><em>' + esc(R.typeStatus(s, t).text) + '</em></td>';
+      h += '<td><label><input type="checkbox" data-ho="' + t.id + '"' + (t.handover ? ' checked' : '') + '> on</label></td>';
+      h += '<td><button class="plain" data-close="' + t.id + '"' + (t.closed ? ' disabled' : '') + '>Close</button> <button class="plain" data-remove="' + t.id + '">Remove</button></td></tr>';
+    });
+    h += '</table><h3>Add a type</h3><div class="row">';
+    h += '<input id="nName" placeholder="Name"><input id="nDesc" placeholder="Description">';
+    h += '<label>$<input type="number" id="nPrice" value="0" step="0.5"></label><label>How many <input type="number" id="nQty" value="10"></label>';
+    h += '<label>Opens in <input type="number" id="nFrom" value="0"> days</label><label>Ends in <input type="number" id="nUntil" placeholder="never"> days</label>';
+    h += '<label><input type="checkbox" id="nHo" checked> Handover</label><button id="nAdd">Add</button></div>';
+    h += '<p class="muted small">Days are counted from now on the clock. Leave "ends" empty for "until sold out".</p>';
+    return h;
+  }
+  function screenPublic() {
+    var p = me(), s = state;
+    var h = '<h2>' + esc(s.event.name) + '</h2><p class="muted">' + esc(s.event.business) + ' · ' + T.fmtTime(s.event.startsAt) + '</p>';
+    if (s.event.membersOnly && !R.isMember(p)) {
+      return h + '<p>This event is for members of Familiar Strangers.</p><p class="muted small">(The short page a stranger sees: no ticket types, no Buy.)</p>';
+    }
+    var r = R.rsvp(s, p.id);
+    h += '<p>You: <strong>' + (r === 'going' ? 'going (you hold a ticket)' : r === 'maybe' ? 'maybe' : 'not answered') + '</strong> ';
+    h += '<button class="plain" id="goB">Going</button> <button class="plain" id="mayB">' + (s.maybes.indexOf(p.id) >= 0 ? 'Not maybe' : 'Maybe') + '</button></p>';
+    h += '<table><tr><th>Ticket</th><th>Price</th><th></th><th>How many</th></tr>';
+    s.types.forEach(function (t) {
+      var st = R.typeStatus(s, t);
+      h += '<tr><td><strong>' + esc(t.name) + '</strong><br><span class="muted small">' + esc(t.description) + '</span></td><td>' + money(t.price) + '</td><td class="small">' + esc(st.text) + '</td>';
+      h += '<td><input type="number" min="0" value="0" data-qty="' + t.id + '"></td></tr>';
+    });
+    h += '</table><div class="row"><button id="buyB">Buy</button><span class="muted small">Prices are NZ dollars including GST.' + (s.event.feePct ? (s.event.feeMode === 'on top' ? ' A ' + s.event.feePct + '% booking fee is added at checkout.' : '') : '') + ' You\'ve bought ' + R.boughtBy(s, p.id) + ' of ' + s.event.limit + '.</span></div>';
+    if (!R.isMember(p)) h += '<p class="muted small">You\'re not on the app: buying gives you a ticket holder account with your name and email.</p>';
+    return h;
+  }
+  function screenCheckout() {
+    var p = me(), s = state;
+    var mine = s.holds.filter(function (h) { return h.buyerId === p.id; });
+    var h = '<h2>Checkout</h2>';
+    var act = mine.filter(function (x) { return x.status === 'active'; });
+    if (!act.length) h += '<p class="muted">' + esc(p.name) + ' has nothing held at checkout. Press Buy on the event page.</p>';
+    act.forEach(function (x) {
+      var m = R.checkoutMoney(s, x);
+      h += '<div class="card"><p class="big">' + (x.expiresAt - s.clock) + ' minutes left</p><p class="muted small">Held until ' + T.fmtTime(x.expiresAt) + '</p><table>';
+      x.items.forEach(function (i) { h += '<tr><td>' + i.qty + ' × ' + esc(R.type(s, i.typeId).name) + '</td><td>' + T.fmtMoney(i.qty * i.price) + '</td></tr>'; });
+      if (m.feeMode === 'on top' && m.fee) h += '<tr><td>Booking fee (' + m.feePct + '%)</td><td>' + T.fmtMoney(m.fee) + '</td></tr>';
+      h += '<tr><td><strong>You pay</strong></td><td><strong>' + T.fmtMoney(m.buyerPays) + '</strong></td></tr></table>';
+      h += '<p class="small muted">Pretend card. ' + esc(s.event.business) + ' is the seller and will see the payer\'s email in its Stripe account.</p>';
+      h += '<div class="row"><button data-pay="' + x.id + '">Pay</button><button class="plain" data-decline="' + x.id + '">Card declined</button><button class="plain" data-letgo="' + x.id + '">Let them go</button></div></div>';
+    });
+    var old = mine.filter(function (x) { return x.status !== 'active'; });
+    if (old.length) {
+      h += '<h3>Earlier checkouts</h3>';
+      old.forEach(function (x) { h += '<div class="row">' + x.id + ': ' + esc(x.status) + ' <button class="plain" data-pay="' + x.id + '">Pay</button></div>'; });
+    }
+    return h;
+  }
+  function screenMine() {
+    var p = me(), s = state;
+    var h = '<h2>My tickets</h2>';
+    if (p.account === 'ticket holder') h += '<p class="muted small">' + esc(p.name) + ' is a ticket holder: this is their home screen.</p>';
+    var mine = R.ticketsHeldBy(s, p.id);
+    if (!mine.length) h += '<p class="muted">No tickets.</p>';
+    var others = s.people.filter(function (x) { return x.id !== p.id; });
+    mine.forEach(function (t) {
+      var ty = R.type(s, t.typeId);
+      var from = t.chain.filter(function (c) { return c.what === 'handed' && c.to === p.id; }).pop();
+      h += '<div class="card"><strong>' + t.id + ' · ' + esc(ty.name) + '</strong> · ' + esc(s.event.name) + '<br>';
+      if (from && t.buyerId !== p.id) h += '<span class="small muted">From ' + esc(R.nameOf(s, from.from)) + '</span><br>';
+      if (t.scan) h += 'Used at ' + T.fmtTime(t.scan.at) + '.';
+      else if (t.offer) h += 'Handed to ' + esc(R.nameOf(s, t.offer.to)) + ', waiting for them to claim it. <button class="plain" data-takeback="' + t.id + '">Take it back</button>';
+      else {
+        h += '<div class="row"><span class="small muted">' + (ty.handover ? '' : 'Handover is off for this type. ') + '</span>Hand on to <select id="to_' + t.id + '">' + others.map(function (o) { return '<option value="' + o.id + '">' + esc(o.name) + '</option>'; }).join('') + '</select>';
+        h += '<button class="plain" data-handon="' + t.id + '">Hand on</button></div>';
+      }
+      h += '</div>';
+    });
+    var waiting = R.offeredTo(s, p.id);
+    if (waiting.length) {
+      h += '<h3>Handed to you</h3>';
+      waiting.forEach(function (t) {
+        h += '<div class="row">' + t.id + ' · ' + esc(R.type(s, t.typeId).name) + ' from ' + esc(R.nameOf(s, t.offer.from)) + ' <button data-claim="' + t.id + '">Claim as ' + esc(p.name) + '</button></div>';
+      });
+      if (!p.account) h += '<p class="muted small">Claiming gives ' + esc(p.name) + ' a ticket holder account.</p>';
+    }
+    return h;
+  }
+  function screenDoor() {
+    var p = me(), s = state;
+    var h = '<h2>The door</h2>';
+    if (!R.canScan(s, p)) return h + '<p class="muted">' + (R.hasDoorDuty(s, p) ? 'Door duty ended with the event.' : esc(p.name) + ' can\'t scan: only the business\'s team and people on door duty can.') + '</p>';
+    h += '<p class="muted small">' + (R.isTeam(p) ? 'Scanning as the business\'s team.' : 'Scanning on door duty: you see a name and whether the ticket is good.') + ' The Scan button stands in for the changing code on the person\'s phone.</p>';
+    var holders = s.people;
+    h += '<div class="row">Scan the code on <select id="scanWho">' + holders.map(function (o) { return '<option value="' + o.id + '">' + esc(o.name) + '\'s phone</option>'; }).join('') + '</select><button id="scanB">Scan</button></div>';
+    h += '<div class="row">Look up by name <input id="lkQ" placeholder="Name"><button class="plain" id="lkB">Look up</button></div>';
+    if (s.lookup && s.lookup.by === p.id) {
+      h += '<div class="row small">Found for "' + esc(s.lookup.query) + '": ';
+      s.lookup.results.forEach(function (id) { h += '<button class="plain" data-scanname="' + id + '">Admit ' + esc(R.nameOf(s, id)) + '</button><button class="plain" data-view="' + id + '">Open ' + esc(R.nameOf(s, id)) + '</button>'; });
+      if (!s.lookup.results.length) h += 'nobody';
+      h += '</div>';
+    }
+    if (s.door && s.door.viewerId === p.id) {
+      var v = R.doorView(s, p.id, s.door.personId);
+      var lastBad = s.last && !s.last.ok;
+      h += '<div class="doorres ' + (v.good && !lastBad ? 'good' : 'bad') + '"><p class="big">' + esc(v.name) + ': ' + (v.good ? 'good' : 'not good') + '</p>';
+      if (v.alreadyIn) h += '<p>In since ' + T.fmtTime(v.alreadyIn.at) + ', scanned by ' + esc(v.alreadyIn.by) + '.</p>';
+      if (v.admits) h += '<p class="big">Admits ' + v.admits + '</p><button data-tick-off="' + s.door.personId + '">Tick off one friend</button>';
+      if (v.tickets) {
+        h += '<table><tr><th>Ticket</th><th>Type</th><th>State</th><th>Chain</th></tr>';
+        v.tickets.forEach(function (t) { h += '<tr><td>' + t.id + '</td><td>' + esc(t.type) + '</td><td>' + esc(t.state) + '</td><td class="small">' + esc(t.chain) + '</td></tr>'; });
+        h += '</table>';
+      }
+      h += '</div>';
+    }
+    return h;
+  }
+  function screenReport() {
+    var p = me(), s = state;
+    if (!R.isTeam(p)) return '<h2>Report</h2><p class="muted">Only the business\'s team sees the report.</p>';
+    var r = R.report(s);
+    var h = '<h2>Report: ' + esc(s.event.name) + '</h2><table><tr><th>Type</th><th>Price</th><th>Made</th><th>Sold</th><th>Held now</th><th>Remaining</th></tr>';
+    r.rows.forEach(function (x) { h += '<tr><td>' + esc(x.name) + '</td><td>' + money(x.price) + '</td><td>' + x.quantity + '</td><td>' + x.sold + '</td><td>' + x.held + '</td><td>' + x.remaining + '</td></tr>'; });
+    h += '</table><table><tr><td>Total taken (what buyers paid)</td><td><strong>' + T.fmtMoney(r.taken) + '</strong></td></tr>';
+    h += '<tr><td>Our fee</td><td>' + T.fmtMoney(r.fee) + '</td></tr><tr><td>Left for ' + esc(s.event.business) + '</td><td><strong>' + T.fmtMoney(r.business) + '</strong></td></tr></table>';
+    h += '<p class="muted small">NZ dollars including GST. Fee now: ' + s.event.feePct + '%, ' + (s.event.feeMode === 'on top' ? 'added on top' : 'absorbed') + '. Each purchase keeps the fee setting it was paid under.</p>';
+    h += '<h3>Purchases</h3><table><tr><th>When</th><th>Buyer</th><th>Tickets</th><th>Paid</th><th>Fee</th><th>Fee was</th></tr>';
+    r.purchases.forEach(function (x) {
+      h += '<tr><td>' + T.fmtTime(x.at) + '</td><td>' + esc(R.nameOf(s, x.buyerId)) + '</td><td>' + x.items.map(function (i) { return i.qty + ' ' + esc(R.type(s, i.typeId).name); }).join(', ') + '</td><td>' + money(x.buyerPays) + '</td><td>' + T.fmtMoney(x.fee) + '</td><td>' + x.feePct + '% ' + x.feeMode + '</td></tr>';
+    });
+    return h + '</table>';
+  }
+
+  // ---------- walkthroughs ----------
+  function renderWalk() {
+    var tabs = '<button data-wt="" class="' + (wt ? '' : 'on') + '">Free play</button>';
+    T.walkthroughs.forEach(function (w) { tabs += '<button data-wt="' + w.id + '" class="' + (wt === w.id ? 'on' : '') + '">' + esc(w.title) + '</button>'; });
+    $('wtabs').innerHTML = tabs;
+    if (!wt) { $('walk').innerHTML = ''; return; }
+    var w = T.walkthroughs.find(function (x) { return x.id === wt; });
+    var h = '<div class="card steps"><h2>' + esc(w.title) + '</h2><p>' + esc(w.about) + '</p><ol>';
+    w.steps.forEach(function (st, i) {
+      h += '<li class="' + (i < wtStep ? 'done' : '') + '"><button data-step="' + i + '"' + (i === wtStep ? '' : ' disabled') + '>' + esc(st.label) + '</button>' + (st.expect ? '' : ' <span class="muted small">(should be refused)</span>') + '</li>';
+    });
+    h += '</ol>' + (wtStep >= w.steps.length ? '<p><strong>End of the walkthrough.</strong> Look at the panel on the right, or keep playing.</p>' : '') + '<button class="plain" data-restart="1">Start again</button></div>';
+    $('walk').innerHTML = h;
+  }
+
+  function render() {
+    var sel = $('actor');
+    sel.innerHTML = state.people.map(function (p) { return '<option value="' + p.id + '"' + (p.id === acting ? ' selected' : '') + '>' + esc(p.name) + ' (' + esc(p.account === 'ticket holder' ? 'ticket holder' : p.about) + ')</option>'; }).join('');
+    var p = me();
+    $('actorNote').textContent = R.isTeam(p) ? 'Sees the event form, the door and the report.' : R.hasDoorDuty(s0(), p) ? 'Can scan at the door for this event.' : R.isMember(p) ? 'A member.' : p.account ? 'A ticket holder: sees only events they have tickets for.' : 'Not on the app.';
+    $('clockNow').textContent = T.fmtTime(state.clock);
+    var l = state.last;
+    $('lastMsg').innerHTML = l ? '<div class="msg ' + (l.ok ? 'ok' : 'no') + '"><strong>' + esc(l.by) + ':</strong> ' + (l.ok ? '' : 'Refused. ') + esc(l.message) + '</div>' : '';
+    $('stabs').innerHTML = SCREENS.map(function (x) { return '<button data-screen="' + x[0] + '" class="' + (screen === x[0] ? 'on' : '') + '">' + esc(x[1]) + '</button>'; }).join('');
+    var f = { form: screenForm, public: screenPublic, checkout: screenCheckout, mine: screenMine, door: screenDoor, report: screenReport }[screen];
+    $('screen').innerHTML = f();
+    renderWalk();
+    renderPanel();
+  }
+  function s0() { return state; }
+
+  function val(id) { var e = $(id); return e ? e.value : ''; }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    var d = b.dataset;
+    if (d.tick) return dispatch({ type: 'tick', minutes: Number(d.tick) });
+    if (b.id === 'toEarly') return dispatch({ type: 'toEarlyBirdEnd' });
+    if (b.id === 'toNight') return dispatch({ type: 'toEventNight' });
+    if (d.screen) { screen = d.screen; return render(); }
+    if (d.wt !== undefined) {
+      wt = d.wt || null; wtStep = 0; prevLines = null;
+      state = wt ? T.startWalkthrough(wt) : T.initialState();
+      if (wt) { var first = T.walkthroughs.find(function (x) { return x.id === wt; }).steps[0]; if (first.action.by) acting = first.action.by; screen = first.screen; }
+      return render();
+    }
+    if (d.restart) { state = T.startWalkthrough(wt); wtStep = 0; prevLines = null; return render(); }
+    if (d.step !== undefined) {
+      var w = T.walkthroughs.find(function (x) { return x.id === wt; });
+      var st = w.steps[Number(d.step)];
+      if (st.action.by) acting = st.action.by;
+      screen = st.screen;
+      wtStep = Number(d.step) + 1;
+      return dispatch(JSON.parse(JSON.stringify(st.action)));
+    }
+    if (b.id === 'fLimB') return dispatch({ type: 'setLimit', value: val('fLim') });
+    if (b.id === 'fFeeB') return dispatch({ type: 'setFee', pct: val('fPct'), mode: val('fMode') });
+    if (d.price) return dispatch({ type: 'setPrice', typeId: d.price, price: val('pr_' + d.price) });
+    if (d.close) return dispatch({ type: 'closeType', typeId: d.close });
+    if (d.remove) return dispatch({ type: 'removeType', typeId: d.remove });
+    if (b.id === 'nAdd') {
+      var fromD = Number(val('nFrom') || 0), untilV = val('nUntil');
+      return dispatch({ type: 'addType', name: val('nName'), description: val('nDesc'), price: val('nPrice'), quantity: val('nQty'),
+        from: state.clock + Math.round(fromD * 1440), until: untilV === '' ? null : state.clock + Math.round(Number(untilV) * 1440), handover: $('nHo').checked });
+    }
+    if (b.id === 'goB') return dispatch({ type: 'going' });
+    if (b.id === 'mayB') return dispatch({ type: 'maybe', value: state.maybes.indexOf(acting) < 0 });
+    if (b.id === 'buyB') {
+      var items = {};
+      document.querySelectorAll('[data-qty]').forEach(function (i) { items[i.dataset.qty] = i.value; });
+      var r = dispatch({ type: 'startCheckout', items: items });
+      if (state.last && state.last.ok && /^Held/.test(state.last.message)) { screen = 'checkout'; render(); }
+      return r;
+    }
+    if (d.pay) return dispatch({ type: 'pay', holdId: d.pay });
+    if (d.decline) return dispatch({ type: 'decline', holdId: d.decline });
+    if (d.letgo) return dispatch({ type: 'letGo', holdId: d.letgo });
+    if (d.handon) return dispatch({ type: 'handOn', ticketId: d.handon, to: val('to_' + d.handon) });
+    if (d.takeback) return dispatch({ type: 'takeBack', ticketId: d.takeback });
+    if (d.claim) return dispatch({ type: 'claim', ticketId: d.claim });
+    if (b.id === 'scanB') return dispatch({ type: 'scan', personId: val('scanWho'), method: 'code' });
+    if (b.id === 'lkB') return dispatch({ type: 'lookUp', query: val('lkQ') });
+    if (d.scanname) return dispatch({ type: 'scan', personId: d.scanname, method: 'by name' });
+    if (d.view) return dispatch({ type: 'view', personId: d.view });
+    if (d.tickOff) return dispatch({ type: 'tickOff', personId: d.tickOff });
+  });
+  document.addEventListener('change', function (e) {
+    var t = e.target;
+    if (t.id === 'actor') { acting = t.value; return render(); }
+    if (t.id === 'fMo') return dispatch({ type: 'setMembersOnly', value: t.checked });
+    if (t.dataset.ho) return dispatch({ type: 'setHandover', typeId: t.dataset.ho, value: t.checked });
+  });
+
+  $('rules').innerHTML = T.rules.map(function (r) { return '<li>' + esc(r) + '</li>'; }).join('');
+  render();
+})();
+</script>
+</body>
+</html>
