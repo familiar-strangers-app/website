@@ -584,7 +584,7 @@ var Ticketing = (function () {
   var NIGHT = at(14, 20);
   var WALKTHROUGHS = [
     { id: 'happy', title: 'Happy path',
-      about: 'Ana buys two early bird tickets, hands one to Eli (who isn\'t on the app), Eli claims it and becomes a ticket holder. Cleo can say maybe but not going. On the night, Hana (door duty) scans them both in. Watch the accounts, the RSVPs and, at the end, the report as Kiri.',
+      about: 'Ana buys two early bird tickets, hands one to Eli (who isn\'t on the app), Eli claims it and becomes a ticket holder. Cleo can say maybe but not going. On the night, Hana (door duty) scans them both in. Watch the accounts and the RSVPs. At the end, open the report screen: Kiri sees $52.50 taken, our $2.50 fee and $50.00 for the business.',
       setup: [],
       steps: [
         { label: 'Ana starts checkout for two early bird tickets', action: { type: 'startCheckout', by: 'ana', items: { early: 2 } }, screen: 'public', expect: true },
@@ -596,7 +596,7 @@ var Ticketing = (function () {
         { label: 'Move the clock to the event night', action: { type: 'toEventNight' }, screen: 'door', expect: true },
         { label: 'Hana scans Ana', action: { type: 'scan', by: 'hana', personId: 'ana' }, screen: 'door', expect: true },
         { label: 'Hana scans Eli', action: { type: 'scan', by: 'hana', personId: 'eli' }, screen: 'door', expect: true },
-        { label: 'Kiri looks at the report', action: { type: 'view', by: 'kiri', personId: 'eli' }, screen: 'report', expect: true }
+        { label: 'Kiri opens Eli at the door (sees the type and the chain)', action: { type: 'view', by: 'kiri', personId: 'eli' }, screen: 'door', expect: true }
       ] },
     { id: 'last', title: 'Last ticket, two buyers',
       about: 'Only one VIP ticket is left (Cleo bought the other). Ana and Eli both press Buy. The app takes one action at a time, as the database will: Ana gets the hold, and Eli is told it\'s held by someone and may come free. Ana\'s card is declined once, then she pays. Watch VIP sold / held / left: it never goes below zero.',
