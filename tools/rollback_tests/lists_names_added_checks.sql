@@ -359,7 +359,7 @@ $q$;
   -- and none of TRUNCATE, REFERENCES, TRIGGER or MAINTAIN for anon or authenticated
   begin
     for q in select * from (values ('groups', 'lists'), ('group_members', 'list_members'), ('group_optouts', 'list_optouts')) v(t, w) loop
-      if to_regclass('public.' || q.t) is null or (select relkind from pg_class where oid = ('public.' || q.t)::regclass) <> 'r'
+      if coalesce((select relkind from pg_class where oid = to_regclass('public.' || q.t)), 'x') <> 'r'   -- the old table is gone (no cast that could raise)
          or coalesce((select relkind from pg_class where oid = to_regclass('public.' || q.w)), 'v') <> 'v' then
         skipped := skipped || ('D view ' || q.w || ': its table is renamed');
       elsif to_regclass('public.' || q.w) is null then problems := problems || ('D no view ' || q.w);
