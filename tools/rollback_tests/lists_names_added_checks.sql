@@ -1,4 +1,4 @@
--- Checks for 20261218120000_lists_names_added.sql (lists-rename ticket 02, the expand): every list-named function answers as its
+-- Checks for 20261218055719_lists_names_added.sql (lists-rename ticket 02, the expand): every list-named function answers as its
 -- group-named one on the same data, for a personal list owner, a business admin, a team member, a member with no
 -- rights and a stranger, refusals included; the views give each caller what the tables give them and take no writes;
 -- the contacts filters give the same people for 'list' as for 'group'; grants match, read from the catalog; nothing
