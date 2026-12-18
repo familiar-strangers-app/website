@@ -3,8 +3,8 @@
 // (People, a list's page, Business contacts, the event's invite box, a board's invite) says the same thing: how many
 // were invited, how many were already, and one short line per reason anyone was skipped. Never who.
 // Nothing here ever mentions a holiday: the database counts it as "unavailable", with reasons a business isn't told.
-import { rpcList, noSuchFn as missing } from './lib.js?v=20261218185803';
-import { t } from './i18n.js?v=20261218185803';
+import { rpcList, noSuchFn as missing } from './lib.js?v=20261218231744';
+import { t } from './i18n.js?v=20261218231744';
 
 const SKIPS = ['not_linked', 'stopped', 'unavailable', 'daily_limit'];
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
