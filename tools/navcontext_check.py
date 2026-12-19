@@ -8,6 +8,8 @@
 #  - A screen's own redraw after an action still works while you're on it; the leave guard still holds an edited form.
 #  - A link opened signed out loads once after sign-in, not twice, and counts one view in Admin Stats; so does a return
 #    address that's already showing, and no return address at all.
+#  - A card kept to add later (scan-to-connect), finished at boot or at sign-in: Contacts once, one view; a kept card that
+#    fails to connect leaves the address alone and the screen there is still drawn once.
 # python3 tools/navcontext_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -162,6 +164,33 @@ with sync_playwright() as p:
         check('code sign-in, %s: one view counted' % label, views_of(pg, page_name) == 1, views_of(pg, page_name))
         check('code sign-in, %s: no page errors' % label, not pe, pe)
         ctx.close()
+
+    # ---- a card kept to add later (scan-to-connect): finished at boot or at sign-in, Contacts is drawn once ----
+    keep = "localStorage.setItem('fs_pending_card', JSON.stringify({h: 'sam', k: '00000000-0000-4000-8000-000000000002', f: null, at: Date.now()}));"
+    def scan_case(label, signed_in, fail):
+        m = copy.deepcopy(mock)
+        if not signed_in: m['session'] = None
+        init = keep + ("window.__rpcFailIf = n => n === 'connect_by_card';" if fail else '')
+        ctx, pg, pe = open_ctx(b, m, init)
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1500 if not signed_in else 3500)   # a failed connect tries again after 1.5 s
+        if not signed_in:
+            pg.evaluate("window.__MOCK.session = {user: {id: 'u1', email: 'tim@example.com'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)")
+            pg.wait_for_timeout(3500)
+        tried = calls(pg, 'connect_by_card')
+        if fail:   # the connect failed: the address stays, and the screen there is drawn once, not twice or never
+            check(label + ': the address stays', tried >= 1 and pg.evaluate('location.hash') == '#/profile', [tried, pg.evaluate('location.hash')])
+            check(label + ': the profile is drawn', h1(pg) == 'Tim Bern', h1(pg))
+            check(label + ': one view counted', views_of(pg, 'profile') == 1, views_of(pg, 'profile'))
+        else:
+            check(label + ': connected and moved to Contacts', tried == 1 and pg.evaluate('location.hash') == '#/contacts', [tried, pg.evaluate('location.hash')])
+            check(label + ': Contacts drawn once', calls(pg, 'intros_for_me') == 1, calls(pg, 'intros_for_me'))
+            check(label + ': one Contacts view counted', views_of(pg, 'contacts') == 1, views_of(pg, 'contacts'))
+        check(label + ': no page errors', not pe, pe)
+        ctx.close()
+    scan_case('kept card, at boot', True, False)
+    scan_case('kept card, at sign-in', False, False)
+    scan_case('kept card that fails to connect, at boot', True, True)
+    scan_case('kept card that fails to connect, at sign-in', False, True)
     b.close()
 
 print('errors:', errs if errs else '[]')

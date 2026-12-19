@@ -7,9 +7,10 @@
 #     function comes before its first await or .then(, so it answers the navigation the function was started in.
 #  4. A view (a function that takes here()) is called, or handed on, only through nav.run(…), except by the route
 #     table, whose rows render() runs; a row that waits (.then) uses its own nav.
+#  5. A view's own statements after an await move the address only through nav.go / nav.swap.
 # It can't see: a draw by some other route into the page (document.querySelector('main').append, a dialog), an address
-# change written as location.hash in a view after an await (the ones there are use nav.go / nav.swap), or what a stale
-# view does besides drawing (its reads, track(), a save it started). Those are for review.
+# change after an await inside a nested block or callback of a view (rule 5 reads only the view's own top-level lines),
+# or what a stale view does besides drawing (its reads, track(), a save it started). Those are for review.
 # python3 tools/nav_check.py
 import re, glob, os
 PUBLIC = {'card.js', 'event.js', 'business.js', 'claim.js', 'email.js'}   # single-screen pages, no navigation
@@ -86,6 +87,25 @@ for f, text in src.items():
         if re.search(r'(?<![\w.\'"])nav\.(?=\w+\()', joined) and not re.search(r'\bnav\b', params) and not re.search(r'\bconst nav = ', joined):
             bad3.append(f'{f}:{line} {n}: uses nav without one')
 check('page() always comes from its navigation, taken before the first await', not bad3, bad3)
+# a view moves the address after an await only through its nav (nav.go / nav.swap). Read: the view's own statements,
+# leaving out what's inside a function or arrow written in it (a handler, a callback), by counting braces once strings
+# are blanked. A { right after => or after a function's ) opens a function; any other { is a plain block.
+STR = re.compile(r"'(?:\\.|[^'\\])*'" + r'|"(?:\\.|[^"\\])*"' + r"|`(?:\\.|[^`\\])*`")
+moves = []
+for f, text in src.items():
+    for n, params, line, body in functions(text):
+        if n not in VIEWS: continue
+        first_wait = next((k for k, l in enumerate(body) if re.search(r'\bawait\b|\.then\(', code(l))), len(body))
+        stack = []   # True for a block that is a function's body
+        for k, l in enumerate(body):
+            c = STR.sub("''", code(l))
+            for m in re.finditer(r'[{}]|location\.hash\s*=(?!=)|location\.replace\(', c):
+                t, before = m.group(0), c[:m.start()]
+                if t == '{': stack.append(bool(re.search(r'=>\s*$', before) or (re.search(r'\)\s*$', before) and re.search(r'\bfunction\b', before))))
+                elif t == '}':
+                    if stack: stack.pop()
+                elif k >= first_wait and not any(stack) and not re.search(r'=>(?![^(]*\))', before): moves.append(f'{f}:{line + k + 1} {n}')
+check('views move the address after an await only through their navigation', not moves, moves)
 # a top-level one-line forwarder to a view (adminScreen, which the route table calls) is a view too
 for f, text in src.items():
     for l in text.split('\n'):
