@@ -109,7 +109,7 @@ docs/app/i18n.js.
 - profiles.avatar_path + card_photo (show on the public card), businesses.logo_path, events/event_series cover_path, poster_path, partners (sponsors/collaborators jsonb). Series pictures and partners copy to every night.
 - The app resizes on the phone (webp, falls back to jpeg/png), which strips location data. Croppers zoom out to fit any shape; logos and posters keep their shape.
 - `python3 tools/media_check.py 390` tries the uploads with test pictures.
-3. `python3 tools/stamp.py` before every commit, so browsers and the home-screen app load the new files instead of cached ones.
+3. `python3 tools/stamp.py` before a push that changes something under `docs/` (`CLAUDE.md`, rule 2), so browsers and the home-screen app load the new files instead of cached ones.
 
 ## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
 Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
