@@ -24,13 +24,10 @@ import os, re, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sqlscan, sql_endstate
 
-# 'schema.table (columns)': 'file that made the key'. Each has only partial indexes leading with the key, whose WHERE
-# leaves rows out, so deleting a member or a board still reads the whole table.
-KNOWN = {
-    'public.board_bells (profile_id)': '20261205020518_roles_boards_2.sql',
-    'public.board_favs (profile_id)': '20261205020518_roles_boards_2.sql',
-    'public.board_invites (board_id)': '20261205013528_roles_boards.sql',
-}
+# 'schema.table (columns)': 'file that made the key', for a foreign key found with no index that its own ticket will
+# fix. Empty now: the three found on 18 Dec (board_bells and board_favs profile_id, board_invites board_id) were indexed
+# by three_fk_indexes (working notes, ticket 03).
+KNOWN = {}
 
 IDENT, QNAME = sqlscan.IDENT, sqlscan.QNAME
 RELEVANT = re.compile(r'\b(index|foreign key|references|primary key|unique|constraint|create table|drop table)\b', re.I)
