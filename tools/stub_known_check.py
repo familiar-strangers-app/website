@@ -449,7 +449,7 @@ CASES = [
         '20261201000001_baseline.sql': BASE_SQL + 'create or replace function private.secret() returns int language sql as $$ select 1 $$;\n'},
         'known': ("'ping'", "'secret'")}, {},
      'secret: the stub knows it (KNOWN in tools/stub-supabase.js), but it is only in private'),
-    ('5: a call named only in a comment is no fault', {'app': APP_JS + "/* sb.rpc('nor_this') */ const s = 'sb.rpc(\"nor_that\")';\n"}, {}, None),
+    ('5: a call named only in a comment is no fault', {'app': APP_JS + "f() /* sb.rpc('nor_this') */;\n/* over two lines\n   sb.rpc('nor_there') */\nconst s = 'sb.rpc(\"nor_that\")';\n"}, {}, None),
     ('6: a new migration\'s function, called by the app, missing from the stub', {'app': APP_JS + "await call('brand_new', { p: 1 });\n",
         'migrations': {'20261201000001_baseline.sql': BASE_SQL, '20261220000000_brand_new.sql': NEW_FN}}, {},
      "brand_new: the app calls it (docs/app/app.js:6), a migration makes it (20261220000000_brand_new.sql), the stub "
