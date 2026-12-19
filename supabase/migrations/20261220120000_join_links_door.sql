@@ -204,6 +204,24 @@ begin
   end;
 end $$;
 
+-- ---------- 4b. the member's id, filled once when their profile is made: repeats too ----------
+-- Ticket 44's step, now also on the repeat doors kept against that sign-up (made while it was waiting). Never stops
+-- the profile being made.
+create or replace function private.signup_doors_member() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.joined_signup is not null then
+    begin
+      update public.signup_doors set member_id = new.id
+      where (signup_id = new.joined_signup or repeat_of = new.joined_signup) and member_id is null;
+    exception when others then
+      raise warning 'signup_doors_member: %', sqlerrm;
+    end;
+  end if;
+  return null;
+end $$;
+revoke all on function private.signup_doors_member() from public, anon, authenticated;
+
 -- ---------- 5. a new member, connected to who brought them in ----------
 -- When the profile is made: each proven card or share door of the sign-up profiles_joined picked (its first attempt,
 -- never a repeat), in order, connects the new member to the card's owner with the row a scan makes (connect_by_card:

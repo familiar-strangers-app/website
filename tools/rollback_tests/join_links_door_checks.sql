@@ -253,7 +253,7 @@
   update private.join_form_settings set per_minute = 10000 where id;
 
   -- 8. a card door connects the new member to the card's owner (a sign-up made before the migration too): accepted,
-  --    a scan, no share; a first_links row appears; the repeats of that sign-up connect nobody
+  --    a scan, no share; a first_links row appears; the repeats of that sign-up connect nobody, and get the member's id
   begin
     if spre is null then spre := pg_temp.zz45_join('zz45.pre', jsonb_build_array(jsonb_build_object('k', code_a)), code_a); end if;
     res := pg_temp.zz45_repeat('zz45.pre@example.test', jsonb_build_array(jsonb_build_object('k', code_d)));
@@ -267,6 +267,8 @@
                    and f.source = 'scan' and f.requester = npre)
        and pg_temp.zz45_conn(npre, dan) is null
        and (select count(*) from public.connections where npre in (requester, addressee)) = 1
+       -- its repeat, kept while it waited, gets the member's id when the profile is made
+       and (select count(*) filter (where member_id = npre) from public.signup_doors where repeat_of = spre) = 1
     then ok := ok + 1; else problems := problems || ('card door: ' || coalesce(c1::text, 'no connection')); end if;
   exception when others then problems := problems || ('card door: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);

@@ -5,7 +5,7 @@ import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=202612
 import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261220014103';
 import { read } from './db.js?v=20261220014103';
-import { noteDoor } from './doors.js?v=20261220014103';
+import { noteJoinLink } from './doors.js?v=20261220014103';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -117,11 +117,12 @@ async function answer(v) {
   show();
 }
 
+const joinHref = () => '../join.html' + (validId ? '?e=' + id + (guest ? '&g=' + g : '') : '');
+
 function show() {
   const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
   const joinLine = () => { const [a, b] = t('evpage.join_line', { join: '\u0000' }).split('\u0000');
-    const q = validId ? '?e=' + id + (guest ? '&g=' + g : '') : '';
-    return h('p', { class: 'hint joinline' }, a, h('a', { href: '../join.html' + q, i18n: 'evpage.join' }), b); };
+    return h('p', { class: 'hint joinline' }, a, h('a', { href: joinHref(), i18n: 'evpage.join' }), b); };
   const msg = (key, retry) => root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg' }, h('p', { class: 'typed', i18n: key }),
     retry ? h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => { root.replaceChildren(h('p', { class: 'boot' }, '…')); load(); } })) : null,
     retry ? null : joinLine())));
@@ -184,8 +185,8 @@ async function load() {
   // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
   // before 'member': never a bounce between the two pages, whichever goes live first. They can still sign in to RSVP.
   if (session && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
-  // signed out: this event is a door, the row its own Join link would add (ticket 45)
-  if (!session && validId && !loadFailed) noteDoor({ e: id, g: guest ? g : null });
+  // signed out: this event is a door, noted as its own Join link would note it, the single credit too (ticket 45)
+  if (!session && validId && !loadFailed) noteJoinLink(joinHref());
   show();
 }
 

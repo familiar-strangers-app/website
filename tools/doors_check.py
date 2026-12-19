@@ -70,6 +70,19 @@ with sync_playwright() as p:
         fill_and_send(pg)
         return check_url
 
+    # the single credit: what the form sends through a page's own Join link (track.js on join.html), to compare with
+    # the same page reached by another route (doors.js must do what track.js does)
+    CREDIT = ('src_card_code', 'src_tag', 'src_event', 'src_invite', 'src_wire_sender', 'src_wire_promo', 'invite_code', 'invited_by')
+    def own_join(url, rpc):
+        ctx, pg = ctx_for(rpc=rpc)
+        pg.goto(url); pg.wait_for_timeout(1200)
+        pg.locator('a[href*="join.html?"]').first.click(); pg.wait_for_timeout(600)
+        fill_and_send(pg)
+        s = ctx.sent[0] if ctx.sent else {}
+        ctx.close()
+        return {k: s.get(k) for k in CREDIT}
+    credit = lambda s: {k: s.get(k) for k in CREDIT}
+
     # 1. a card, then Sign in to add, then the sign-in page's Join: the card goes with the form
     ctx, pg = ctx_for(rpc={'public_card': CARD})
     pg.goto(f'{BASE}/app/card.html?h=ana&k={CODE}'); pg.wait_for_timeout(900)
@@ -79,6 +92,8 @@ with sync_playwright() as p:
     s = ctx.sent[0] if ctx.sent else {}
     check('card: Sign in to add, then Join, reaches the form', on_join and len(ctx.sent) == 1, pg.url)
     check('card: the form sends the card door', strip(s.get('src_doors')) == [{'k': CODE, 'i': 'ana'}], s.get('src_doors'))
+    own = own_join(f'{BASE}/app/card.html?h=ana&k={CODE}', {'public_card': CARD})
+    check('card: the single credit as through its own Join link', credit(s) == own and own['src_card_code'] == CODE, (credit(s), own))
     check('card: no page errors', not ctx.errs, ctx.errs); ctx.close()
 
     # 2. a share link the same way
@@ -88,6 +103,8 @@ with sync_playwright() as p:
     join_from_signin(pg)
     s = ctx.sent[0] if ctx.sent else {}
     check('share: the form sends the share door', strip(s.get('src_doors')) == [{'k': CODE, 't': 'abcd1234', 'i': 'ana'}], s.get('src_doors'))
+    own = own_join(f'{BASE}/app/card.html?h=ana&k={CODE}&t=abcd1234', {'public_card': CARD})
+    check('share: the single credit as through its own Join link', credit(s) == own and own['src_tag'] == 'abcd1234', (credit(s), own))
     ctx.close()
 
     # 3. a card, then its own Join link: one row, not two
@@ -111,6 +128,8 @@ with sync_playwright() as p:
     join_from_signin(pg)
     s = ctx.sent[0] if ctx.sent else {}
     check('event: the form sends the event door', strip(s.get('src_doors')) == [{'e': EID}], s.get('src_doors')); ctx.close()
+    own = own_join(f'{BASE}/app/event.html?id={EID}', {'public_event': EVENT})
+    check('event: the single credit as through its own Join link', credit(s) == own and own['src_event'] == EID, (credit(s), own))
     ctx, pg = ctx_for(rpc={'public_event': EVENT, 'guest_invite_view': {'event_id': EID, 'first_name': 'Sam', 'from_name': 'Bob', 'can_rsvp': True}})
     pg.goto(f'{BASE}/app/event.html?id={EID}&g={GID}'); pg.wait_for_timeout(1200)
     href = pg.locator('a[href*="join.html"]').first.get_attribute('href')
@@ -125,6 +144,8 @@ with sync_playwright() as p:
     join_from_signin(pg)
     s = ctx.sent[0] if ctx.sent else {}
     check('claim page: the form sends the News wire door', strip(s.get('src_doors')) == [{'ws': SND, 'wp': PRM}], s.get('src_doors')); ctx.close()
+    own = own_join(f'{BASE}/app/claim.html?s={SND}&k={WCODE}', {'wire_claim_preview': PREVIEW})
+    check('claim page: the single credit as through Create your profile', credit(s) == own and own['src_wire_sender'] == SND, (credit(s), own))
 
     # 6. a business page: its own Join, and Sign in to follow then Join; the b door goes with the form
     ctx, pg = ctx_for(rpc={'public_business': BIZ})
