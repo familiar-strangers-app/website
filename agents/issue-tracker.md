@@ -13,6 +13,7 @@ If the vault isn't connected to the chat, ask Tim to connect it. Never write tic
 - Implementation issues are one file per ticket at `App/Tickets/<feature-slug>/issues/<NN>-<slug>.md`, numbered from `01`, never a single combined tickets file
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
+- A ticket is resolved by changing its status line to `Status: resolved (date, pull request, merge commit, migration version)` and adding a dated line under `## Comments` that says what closed it. For example: ``Status: resolved (19 Dec, pull request 77, merged as `935b00e`; migration `20261219015720` on production)``, or `no migration` where there was none. No `## Answer` heading and no `map.md`: those belong to the wayfinding operations below, which no ticket folder here uses (19 Dec, review-fixes 44: closing a ticket took three look-ups).
 
 The roadmap (`App/Roadmap.md`) still decides what gets built and in what order, and the status board (`App/Status.md`) is still where decisions, pushes and migrations are posted. Tickets are the working detail under a roadmap step; they don't replace either.
 
