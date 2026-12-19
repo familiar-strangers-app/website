@@ -32,7 +32,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   19 Dec 2026, from their single credit). `member_id` is filled once, when the member's profile is made. Nobody reads
   or writes it but the database; a trigger refuses every change and delete except that one fill. It stays when a
   member leaves.
-  Ticket 45 (`20261220120000_join_links_door.sql`): kind `business` (a business page; the handle as the link gave it in
+  Ticket 45 (`20261219225958_join_links_door.sql`): kind `business` (a business page; the handle as the link gave it in
   `src_business`, resolved through `private.business_handles`: found, `proven` and `credited_business`, no person;
   not found, `claimed`). `repeat_of` marks doors sent by a second sign-up from an email already on the list
   (`public.signup_repeat_doors(p_email, p_doors)`, anon only, called by the join form after its insert is refused;
