@@ -37,6 +37,7 @@ stats_check.py 1280
 stats_check.py 390
 eventcard_check.py
 eventpage_check.py
+reads_check.py
 formermember_check.py 390
 formermember_check.py 1280
 contactgone_check.py 390

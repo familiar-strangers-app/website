@@ -6,12 +6,29 @@ const GONE = { code: '42501', message: 'this account was deleted' };
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
-const Builder = { then(res, rej) { return this._go().then(res, rej); } };
+// .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
+// does (an AbortError with status 0), whether or not its own answer ever comes. window.__aborts counts them.
+const ABORTED = () => ({ data: null, error: { message: 'AbortError: signal is aborted without reason', details: '', hint: '', code: '20' }, count: null, status: 0, statusText: '' });
+const Builder = {
+  then(res, rej) {
+    const sig = this._signal, go = this._go();
+    if (!sig) return go.then(res, rej);
+    const stop = new Promise(r => { const f = () => { window.__aborts = (window.__aborts || 0) + 1; r(ABORTED()); };
+      if (sig.aborted) f(); else sig.addEventListener('abort', f, { once: true }); });
+    return Promise.race([go, stop]).then(res, rej);
+  },
+  abortSignal(sig) { this._signal = sig; return this; }
+};
+// window.__rpcHang = { fn: true } (or a number: the next n calls) and window.__tableHang = { table: … } never answer
+// that call, like a stalled connection; only an abort ends it
+const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (typeof v === 'number') o[k] = v - 1; return true; };
+const never = () => new Promise(() => {});
 const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
   if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
+  const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = Object.assign(Object.create(Builder), {
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
@@ -34,7 +51,8 @@ function q(table) {
     update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
-    _go() { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+    _go() { if (hung) return never();
+      if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       // 20261211233350_contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
       // FS409 with the events, newest first, as JSON in details
       if (del && !err && table === 'offline_contacts') {
@@ -746,6 +764,7 @@ function wrongListArgs(name, a) {
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
