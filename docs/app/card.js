@@ -1,8 +1,8 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261219180600';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219180600';
-import { avatar, logoBox } from './media.js?v=20261219180600';
-import { read } from './db.js?v=20261219180600';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261219181335';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219181335';
+import { avatar, logoBox } from './media.js?v=20261219181335';
+import { read } from './db.js?v=20261219181335';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
