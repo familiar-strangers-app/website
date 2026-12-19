@@ -53,3 +53,4 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 
 ## Running the tools (`tools/`)
 They run on Linux and on Tim's Mac: `tools/chrome.py` picks the browser, and keep the shell scripts to what macOS's tools support (no `xargs -d`, no `sed -i` without a suffix). On the Mac, Node 22 and `gh` are in `~/.local/bin`; the screen tests use port 8791, so don't start a second server on it while `check.sh` runs.
+`check.sh` takes 8791 when it's free and otherwise a free port of its own, and prints which; `FS_TEST_PORT` names one instead, and a busy one is refused. `python3 tools/check_port_check.py` tests this (not in `checks.txt`, since it runs `check.sh` itself).
