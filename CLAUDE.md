@@ -2,7 +2,7 @@
 
 Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, served by GitHub Pages from `docs/`) and the invite-only members app at `/app/`. The database is the Supabase project `wbxeqxogzdcguwahoqnp`.
 
-**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a review brief.
+**Read `supabase/MIGRATIONS.md` before writing, testing or applying any migration or edge function,** and before writing a brief.
 
 ## What the app is for
 Tracking how relationships start, grow and end. So by default, anything that brings people together records who brought whom in, how, through what (card code, share, event, invite, group, board) and when, without being asked. That covers sign-ups, connections, invites, groups, boards and anything new. A chain that wasn't recorded at the time can't be rebuilt later. Members never edit these records. (Tim, 5 Dec 2026.)
@@ -16,6 +16,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 2. **Test before every push, and again after:**
    - `python3 tools/stamp.py` (version tags, so phones fetch the new files), only when the branch changes something under `docs/`. Stamping rewrites the tag in every app file, so two open pull requests that both stamp must conflict. On a branch with no change under `docs/` the tool changes nothing and says why; `--force` makes it stamp (Tim, 19 Dec, after pull request 73's stamps cost pull request 74 a merge, a restamp and a second full run).
    - `sh tools/check.sh` (screen tests at phone and desktop sizes, against a stub, plus `critical_check.py`). It runs three tests at a time and takes about 15 minutes; `JOBS=1 sh tools/check.sh` runs them one by one if a test looks flaky
+   - A pull request that changes only `.md` files outside `docs/` runs the quick check, `sh tools/check.sh quick` (every check that needs no browser, in seconds), before the push instead. `pr-check` is still the full run and must pass before the merge, as now (Tim, 20 Dec, after working-notes 09 waited 15 minutes on screen tests no rule line can change).
    - The real-database smoke test: `python3 tools/smoke.py`, then run the printed SQL with execute_sql (through `tools/sql_send.py`, since it's long). It acts as Tim, rolls everything back, and must end `SMOKE ok=… problems=none` (a ` known=…` tail lists holes left open on purpose for a later ticket). What it tries, and when to run it after a migration: `supabase/MIGRATIONS.md`.
    - Then GitHub's pull request check and live link check (`supabase/MIGRATIONS.md`, "Checks on GitHub").
    - The rolled-back smoke test on production before a push is covered by this rule and needs no yes of its own; the session says so as it starts (Tim, 19 Dec).
