@@ -134,6 +134,8 @@
   "signin.other_email": "Use a different email",
   "signin.link_expired": "That link has expired or was already used. Send yourself a new one.",
   "signin.too_many": "We've sent too many sign-in emails in the last hour. Use the most recent link in your inbox, or try again in an hour.",
+  "signin.no_account": "We don't have a member with that email. Check the spelling, or join the list below.",
+  "signin.captcha_failed": "We couldn't check that you're a person. Try again.",
   "nav.admin": "Admin",
   "profile.edit": "Edit profile",
   "profile.card_minimal": "Just your name, what you do and where you are",

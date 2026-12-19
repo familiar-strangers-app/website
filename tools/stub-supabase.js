@@ -780,7 +780,16 @@ export function createClient() {
       getSession: () => Promise.resolve({ data: { session: S.session } }),
       // kept so a test can play a sign-out the app didn't start (an expired session, another tab): window.__authCb('SIGNED_OUT', null)
       onAuthStateChange: cb => { window.__authCb = cb; return { data: { subscription: {} } }; },
-      signInWithOtp: () => Promise.resolve({ error: window.__RL ? { status: 429, message: 'email rate limit exceeded' } : null }), verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => { if (S.gone || window.__goneFor) S.session = null; return Promise.resolve({}); },
+      // Sign-in emails: every call is kept in window.__otp (its options carry captchaToken when one was sent). Switches:
+      // window.__RL (rate limit, first), window.__captchaRequired (refuses a call with no captchaToken), window.__noAccount
+      // (sign-ups off and the email isn't a member's). The refusals are GoTrue's own codes and words.
+      signInWithOtp: a => { (window.__otp = window.__otp || []).push(JSON.parse(JSON.stringify(a || {})));
+        const o = (a && a.options) || {};
+        if (window.__RL) return Promise.resolve({ error: { status: 429, message: 'email rate limit exceeded' } });
+        if (window.__captchaRequired && !o.captchaToken) return Promise.resolve({ error: { status: 400, code: 'captcha_failed', message: 'captcha protection: request disallowed (no captcha response)' } });
+        if (window.__noAccount) return Promise.resolve({ error: { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' } });
+        return Promise.resolve({ error: null }); },
+      verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => { if (S.gone || window.__goneFor) S.session = null; return Promise.resolve({}); },
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
       mfa: {
         listFactors: () => { const v = (S.mfa && S.mfa.verified) ?? true, f = v ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [];

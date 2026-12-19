@@ -251,31 +251,85 @@ function drawPage(...kids) {
 }
 
 // ---------- signed out ----------
+// The captcha on the sign-in box (review-fixes 31): Cloudflare Turnstile, only when config.js has TURNSTILE_SITE_KEY.
+// Without a key nothing is loaded and nothing is sent. With one, the script is loaded on the sign-in screen only, and the
+// box never dies on our side: Submit waits at most CAPTCHA_WAIT for a token, then sends without one and the server decides.
+const CAPTCHA_WAIT = 8000;
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const captchaKey = () => String((window.FS_CONFIG || {}).TURNSTILE_SITE_KEY || '').trim();
+let turnstileLoading = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  return turnstileLoading = turnstileLoading || new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = TURNSTILE_SRC; s.async = true;
+    s.onload = () => window.turnstile ? ok(window.turnstile) : no(new Error('turnstile missing'));
+    s.onerror = () => { turnstileLoading = null; s.remove(); no(new Error('turnstile blocked')); };
+    document.head.append(s);
+  });
+}
+// One widget. box.token() answers its token, or null once it has failed or CAPTCHA_WAIT has passed; box.drop() removes it.
+// A token works once, so the sign-in form makes a fresh box after every request.
+let captchaNow = null;   // the one widget on screen; a redrawn sign-in screen (a new language) removes the last one
+function captchaBox(key) {
+  if (captchaNow) captchaNow.drop();
+  const box = captchaNow = h('div', { class: 'captcha' });
+  let id = null, token = null, failed = false, dropped = false, waiting = [];
+  const answer = v => { const w = waiting; waiting = []; w.forEach(f => f(v)); };
+  loadTurnstile().then(ts => {
+    if (dropped) return;
+    id = ts.render(box, { sitekey: key, language: locale() === 'es-419' ? 'es' : locale(), theme: 'light', size: 'flexible',
+      callback: v => { token = v; failed = false; answer(v); },
+      'expired-callback': () => { token = null; },
+      'error-callback': () => { token = null; failed = true; answer(null); } });
+  }).catch(() => { failed = true; answer(null); });
+  box.token = () => token ? Promise.resolve(token) : failed ? Promise.resolve(null)
+    : new Promise(ok => { waiting.push(ok); setTimeout(() => ok(null), CAPTCHA_WAIT); });
+  box.drop = () => { dropped = true; answer(null); if (id != null && window.turnstile) { try { window.turnstile.remove(id); } catch (e) {} } id = null; };
+  return box;
+}
+// What a refused sign-in email means. Each is one list, so a code the staging probe finds is added in one line.
+const NO_ACCOUNT_CODES = ['signup_disabled', 'otp_disabled'];
+const isNoAccount = e => NO_ACCOUNT_CODES.includes(e.code) || /signups? not allowed/i.test(e.message || '');
+const CAPTCHA_CODES = ['captcha_failed'];
+const isCaptchaRefused = e => CAPTCHA_CODES.includes(e.code) || /captcha/i.test(e.message || '');
+const isTooMany = e => e.status === 429 || /rate limit/i.test(e.message || '') || e.code === 'over_email_send_rate_limit';
+
 function signInView(notice) {
   const nav = here(), { page } = nav;
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
-  let sentTo = null;
+  let sentTo = null, captcha = null;
+  const dropCaptcha = () => { if (captcha) captcha.drop(); captcha = null; };
   const form = h('form', { class: 'card pinned' });
   const askEmail = () => {
+    dropCaptcha();
+    const key = captchaKey();
+    captcha = key ? captchaBox(key) : null;
     form.replaceChildren(...[
       h('h1', { i18n: 'signin.heading' }),
       notice ? h('p', { class: 'error', text: notice }) : null,
       h('p', { class: 'typed', i18n: 'signin.intro' }),
       field('signin.email', email),
+      captcha,
       h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
       h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })),
       h('p', { class: 'hint' }, h('a', { href: '#/help/getting-started', i18n: 'help.getting_started' })),
       legalLinks()].filter(Boolean));
     form.onsubmit = async e => {
       e.preventDefault();
-      const btn = form.querySelector('button'); btn.disabled = true;
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
       sentTo = email.value.trim();
-      const { error } = await sb.auth.signInWithOtp({ email: sentTo,
-        options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+      const options = { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname };
+      const captchaToken = captcha ? await captcha.token() : null;
+      if (captchaToken) options.captchaToken = captchaToken;
+      const { error } = await sb.auth.signInWithOtp({ email: sentTo, options });
       btn.disabled = false;
+      dropCaptcha();   // a token works once: the email step always comes back with a fresh widget
       if (error) {
-        const tooMany = error.status === 429 || /rate limit/i.test(error.message || '') || error.code === 'over_email_send_rate_limit';
-        if (tooMany) { notice = t('signin.too_many'); askEmail(); return; }
+        // rate limiting wins over both of the others
+        const words = isTooMany(error) ? 'signin.too_many' : isCaptchaRefused(error) ? 'signin.captcha_failed' : isNoAccount(error) ? 'signin.no_account' : null;
+        if (words) { notice = t(words); askEmail(); return; }
+        askEmail();
         return fail(error);
       }
       askCode();
