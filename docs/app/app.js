@@ -684,6 +684,9 @@ function shareAnswer(error, status) {
   if (s === 401 || /^PGRST30/.test(error.code || '') || /jwt|not signed in/i.test(error.message || '')) return 'keep';
   return temporary(error, status) ? 'keep' : 'never';
 }
+// A kept share is sent only as the member who made it, checked before every call and before a refusal is acted on:
+// after a sign-out, or another member's sign-in in this tab, the entry stays for its own member's next open
+const asSharer = s => !!me && me.id === s.who;
 function saveShare(s, signal) {
   const call = sb.rpc('record_share', { p_card: s.card, p_method: s.method, p_tag: s.tag });
   return signal ? call.abortSignal(signal) : call;
@@ -691,11 +694,10 @@ function saveShare(s, signal) {
 function recordShare(card, method, tag) {
   const s = { card: card.id, method, tag, who: me && me.id, at: new Date().toISOString() };
   editKept(l => l.concat([s]));
-  // Each try is made only as the member who shared: after a sign-out, or another member's sign-in in this tab, the
-  // entry stays on the list for its own member's next open
-  const go = n => { if (!me || me.id !== s.who) return; Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
+  const go = n => { if (!asSharer(s)) return; Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
     if (error && n) return setTimeout(() => go(n - 1), 1500);
-    if (shareAnswer(error, status) !== 'keep') unkeep(tag);
+    const v = shareAnswer(error, status);
+    if (v === 'saved' || (v === 'never' && asSharer(s))) unkeep(tag);
   }, () => { if (n) setTimeout(() => go(n - 1), 1500); }); };
   go(1);
 }
@@ -708,10 +710,14 @@ async function flushShares() {
   flushing = true;
   try {
     for (const s of keptShares().filter(x => x.who === me.id)) {
-      let status;
-      const r = await read(signal => saveShare(s, signal).then(a => { status = a && a.status; return a; }));
+      if (!asSharer(s)) break;
+      let status, left = false;
+      const r = await read(signal => {
+        if (!asSharer(s)) { left = true; return { data: null, error: { message: 'signed out', status: 0 }, status: 0 }; }   // no call; counts as no answer
+        return saveShare(s, signal).then(a => { status = a && a.status; return a; });
+      });
       const v = r.state === 'answered' ? 'saved' : r.state === 'failed' ? 'keep' : shareAnswer(r.error, status);
-      if (v === 'keep') break;
+      if (left || v === 'keep' || (v === 'never' && !asSharer(s))) break;
       unkeep(s.tag);
     }
   } catch (e) {} finally { flushing = false; }

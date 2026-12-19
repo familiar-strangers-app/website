@@ -134,6 +134,25 @@ with sync_playwright() as p:
           and [(e['tag'], e['who']) for e in kept(pg)] == [(tag, 'u1')], (rows(pg), kept(pg)))
     c.close()
 
+    # 6b2. the same while a kept share is being sent on an open: the first answer fails and another member signs in
+    #      before read()'s next try. No try is made as them; u1's entry stays and saves when u1 next opens.
+    # (read()'s pause is a second here, so the switch, made once the app listens for sign-ins, lands before the next try)
+    FLUSH_SWITCH = ("window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 1000 };"
+                    "window.__rpcFailIf = n => { if (n !== 'record_share' || window.__switched) return false; window.__switched = true;"
+                    " const go = () => { if (!window.__authCb) return setTimeout(go, 20); const S = window.__MOCK; window.__authCb('SIGNED_OUT', null);"
+                    " S.tables.profiles.push({ id: 'u2', handle: 'ana', first_name: 'Ana', last_name: 'Ruiz', about: {}, locale: 'en', interests: [], deleting_at: null, avatar_path: null });"
+                    " S.tables.profile_private.push({ id: 'u2', channels: {}, card_shows: {} });"
+                    " S.session = { user: { id: 'u2', email: 'ana@example.com' } }; window.__authCb('SIGNED_IN', S.session); }; go(); return true; };")
+    c, pg = ctx()
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
+    reopen(pg, pre=FLUSH_SWITCH, keep=[entry('flush0001')], wait=4500)
+    check('switch mid-send: one try only, no row under the other member', [a['p_tag'] for a in calls(pg)] == ['flush0001'] and not rows(pg), (calls(pg), rows(pg)))
+    check("switch mid-send: u1's entry stays", [(e['tag'], e['who']) for e in kept(pg)] == [('flush0001', 'u1')], kept(pg))
+    pg.evaluate("window.__MOCK.session = { user: { id: 'u1', email: 'tim@example.com' } }")
+    reopen(pg)
+    check('switch mid-send: saves as u1 on their next open', [(r['tag'], r['sharer_id']) for r in rows(pg)] == [('flush0001', 'u1')] and kept(pg) == [], (rows(pg), kept(pg)))
+    c.close()
+
     # 6c. an expired sign-in (401, PGRST301) on reopen: the entry stays; a later reopen with the sign-in working saves it
     c, pg = ctx()
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
