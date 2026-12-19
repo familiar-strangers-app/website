@@ -18,6 +18,7 @@ import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './ad
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220014103';
 import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220014103';
 import { addPeopleButton } from './bizimport.js?v=20261220014103';
+import { noteDoor } from './doors.js?v=20261220014103';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -5447,7 +5448,9 @@ const ROUTES = [
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
-  { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub) },
+  // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
+  { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
+    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
   // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
   { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
   { path: 'profile', view: () => profileReadView() },

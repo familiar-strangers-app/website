@@ -8,6 +8,7 @@
 // Joining is vetted, so someone new opens the email's link again once they're in (it lasts 30 days).
 import { sb, h } from './lib.js?v=20261220014103';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
+import { noteDoor } from './doors.js?v=20261220014103';
 
 const root = document.getElementById('app');
 const raw = (new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
@@ -93,6 +94,8 @@ function showSender() {
   if (preview === undefined) return loadPreview();
   if (!preview) return senderDead();
   const d = preview, n = d.promos.length;
+  // only signed out gets here with a preview: the News wire is a door, the row Create your profile would add (ticket 45)
+  noteDoor({ ws: sender, wp: n ? d.promos[0].id : null });
   const day = s => { try { return new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
   const note = h('p', { class: 'typed', role: 'status' });
   const notUs = h('button', { type: 'button', class: 'btn small ghost', i18n: 'claim.not_us', onclick: async () => {

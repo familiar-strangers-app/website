@@ -111,6 +111,8 @@ wireeditor_check.py 390
 wireeditor_check.py 1280
 join_check.py 390
 join_check.py 1280
+doors_check.py 390
+doors_check.py 1280
 tim_check.py 390
 tim_check.py 1280
 listactions_check.py 390

@@ -3,6 +3,7 @@ import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePen
 import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
 import { avatar, logoBox } from './media.js?v=20261220014103';
 import { read } from './db.js?v=20261220014103';
+import { noteDoor } from './doors.js?v=20261220014103';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -104,5 +105,7 @@ function show() {
     if (r.state === 'refused' && isGone(r.error) && session) { await forgetGoneSession(); session = null; r = await read(ask); }
     if (r.state === 'answered') card = r.data || null; else loadFailed = true;
   }
+  // signed out: this card is a door, the row its own Join link (below) would add (ticket 45)
+  if (!session && card) noteDoor({ k: token, t: tag, i: card.handle });
   show();
 })();

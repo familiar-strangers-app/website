@@ -5,6 +5,7 @@ import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=202612
 import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261220014103';
 import { read } from './db.js?v=20261220014103';
+import { noteDoor } from './doors.js?v=20261220014103';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -183,6 +184,8 @@ async function load() {
   // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
   // before 'member': never a bounce between the two pages, whichever goes live first. They can still sign in to RSVP.
   if (session && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
+  // signed out: this event is a door, the row its own Join link would add (ticket 45)
+  if (!session && validId && !loadFailed) noteDoor({ e: id, g: guest ? g : null });
   show();
 }
 
