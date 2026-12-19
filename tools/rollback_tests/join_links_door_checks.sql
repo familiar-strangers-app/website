@@ -63,7 +63,7 @@
     execute 'select public.signup_repeat_doors($1, $2)::text' into r using p_email, p_doors;
     reset role;
     perform set_config('request.jwt.claims', coalesce(nullif(saved, ''), '{}'), true);
-    return coalesce(r, '(nothing)');
+    return coalesce(nullif(r, ''), '(nothing)');   -- void reads as ''
   end $fn$;
   -- one connection between two people, as the row is (no id or times)
   create or replace function pg_temp.zz45_conn(a uuid, b uuid) returns jsonb
@@ -391,7 +391,7 @@
        and (select count(*) from public.signup_doors where repeat_of = s11) = 1
        and pg_temp.zz45_conn(n9, ana) ->> 'status' = 'accepted'
        and (select count(*) from pg_trigger where tgname in ('signups_doors_bound', 'signup_doors_write', 'signup_doors_member', 'signup_doors_kept', 'signup_doors_connect') and not tgisinternal) = 5
-       and (select count(*) from pg_constraint where conrelid = 'public.signup_doors'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%business%') = 1
+       and (select count(*) from pg_constraint where conrelid = 'public.signup_doors'::regclass and conname = 'signup_doors_kind_check' and pg_get_constraintdef(oid) like '%business%') = 1
     then ok := ok + 1; else problems := problems || 'running the migration again changed something'::text; end if;
   exception when others then problems := problems || ('run twice: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
