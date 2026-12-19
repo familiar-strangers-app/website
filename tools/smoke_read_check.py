@@ -114,6 +114,48 @@ try:
     check('--diff with an unknown ref: a plain line, exit 2', r.returncode == 2 and 'no-such-ref' in r.stderr and 'Traceback' not in r.stderr, [r.returncode, r.stderr])
     r = smoke(None, '--diff', 'HEAD', cwd=tempfile.gettempdir())
     check('--diff against HEAD on the repo, run from another folder: works', r.returncode == 0 and r.stdout.strip() != '', [r.returncode, r.stderr])
+
+    # send-back 1, fix 1: writes and calls the patterns used to miss whole
+    r = smoke(tree('vartable', {'a.js': "const table = 'events';\nawait sb.from(table).update(upd).eq('id', 1);\n"}))
+    check('a write to a table named by a variable: fails, naming file and line', fails(r) and 'docs/app/a.js:2' in r.stderr and 'UNREAD_TABLES' in r.stderr, [r.returncode, r.stderr])
+    r = smoke(tree('breaks', {'a.js': "await sb\n  .from('zz_brk')\n  .insert(row);\nawait sb.rpc(\n  'zz_brk_fn', args);\nawait sb.from( 'zz_sp' ) . upsert(cols);\n"}))
+    check('line breaks and spaces between sb, .from(…), .insert( and rpc( and its name: still read (and fail here)',
+          fails(r) and all(s in r.stderr for s in ('docs/app/a.js:2', 'zz_brk', 'docs/app/a.js:4', 'zz_brk_fn', 'docs/app/a.js:6', 'zz_sp')), r.stderr)
+    # fix 2: every literal in an array is read; a non-literal in one stops the build
+    r = smoke(tree('array', {'a.js': "await sb.from('contact_notes').insert([{ owner: 1 }, { zz_second: 2 }]);\n"}))
+    check('an array of literals: the second literal\'s keys are read', r.returncode == 0 and "'zz_second'" in r.stdout, [r.returncode, r.stderr])
+    r = smoke(tree('array2', {'a.js': "await sb.from('zz_arr').insert([{ owner: 1 }, row]);\n"}))
+    check('an array holding a non-literal: fails', fails(r) and 'docs/app/a.js:1' in r.stderr and 'zz_arr' in r.stderr, r.stderr)
+    # fix 4: an entry excuses exactly the sites it was written for (card.js's connect_by_card entry covers 2)
+    call = "await sb.rpc('connect_by_card', args);\n"
+    r = smoke(tree('count2', {'card.js': call * 2}))
+    check('UNREAD_CALLS: as many sites as the entry says: builds', r.returncode == 0, [r.returncode, r.stderr])
+    r = smoke(tree('count3', {'card.js': call * 3}))
+    check('UNREAD_CALLS: one site more than the entry says: fails, naming the sites',
+          fails(r) and all(f'docs/app/card.js:{n}' in r.stderr for n in (1, 2, 3)) and 'connect_by_card' in r.stderr, r.stderr)
+    r = smoke(tree('count1', {'card.js': call}))
+    check('UNREAD_CALLS: fewer sites than the entry says: fails, saying to lower the count', fails(r) and 'connect_by_card' in r.stderr and 'lower' in r.stderr, r.stderr)
+    r = smoke(tree('vartable2', {'app.js': "await sb.from(table).update(upd).eq('id', 1);\nawait sb.from(other).update(x).eq('id', 1);\n"}))
+    check('UNREAD_TABLES: a second such site in the same file is not excused by the first',
+          fails(r) and 'docs/app/app.js:1' in r.stderr and 'docs/app/app.js:2' in r.stderr and 'UNREAD_TABLES' in r.stderr, r.stderr)
+    # fix 5: with SMOKE_SRC, the summary names the folder read
+    root = tree('named', {'a.js': "await sb.rpc('zz_named', { p_a: 1 });\n"})
+    r = smoke(root)
+    check('SMOKE_SRC set: the summary line names the folder it read', r.returncode == 0 and root in r.stderr, r.stderr)
+    # fix 3: --diff sees into a row built first (best effort), and says where it can't
+    repo = tree('builtrepo', {'a.js': "const row = { owner: 1, contact: 2 };\nrow.note = 3;\nawait sb.from('contact_notes').upsert(row);\n"
+                                      "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n"})
+    git = lambda *a: subprocess.run(['git', '-C', repo] + list(a), check=True, capture_output=True)
+    git('init', '-q', '-b', 'main'); git('add', '.')
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'main')
+    r = smoke(repo, '--diff', 'main')
+    check('--diff, no change but a row it can\'t see into: not a bare "no difference", it names the site and the count',
+          'docs/app/a.js:4' in r.stdout and 'EXTRA' in r.stdout and '1 ' in r.stdout.split('\n')[-1], [r.stdout, r.stderr])
+    with open(os.path.join(repo, 'docs', 'app', 'a.js'), 'w') as f:
+        f.write("const row = { owner: 1, contact: 2 };\nawait sb.from('contact_notes').upsert(row);\n"
+                "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n")
+    r = smoke(repo, '--diff', 'main')
+    check('--diff: a column dropped from a row built first (EXTRA on both sides) is named', 'note' in r.stdout and 'built' in r.stdout, [r.stdout, r.stderr])
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
