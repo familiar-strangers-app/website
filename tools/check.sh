@@ -7,28 +7,65 @@ from PIL import Image
 Image.new('RGB', (1600, 900), (240, 160, 200)).save('/tmp/k/wide.jpg')
 Image.new('RGB', (900, 1200), (30, 30, 30)).save('/tmp/k/poster.jpg')
 Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
-# FS_TEST_PORT picks the port (default 8791), so worktrees can run checks side by side;
-# the tests read the same variable through tools/chrome.py.
-FS_TEST_PORT=${FS_TEST_PORT:-8791}; export FS_TEST_PORT
-# It refuses a port something is already listening on (as run_checks.sh does): the tests would load the app
-# from whatever folder that server has, another checkout's maybe, and pass without testing this one.
-case $FS_TEST_PORT in ''|*[!0-9]*) echo "check.sh: FS_TEST_PORT must be a number, got '$FS_TEST_PORT'" >&2; exit 2;; esac
-if lsof -nP -iTCP:"$FS_TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "check.sh: port $FS_TEST_PORT is already in use; stop that server or set FS_TEST_PORT to a free port" >&2; exit 2
-fi
-# exec, so $SERVER is the server itself and not a shell around it; stop runs on every way out
-# (clean end, a failing check, Ctrl-C) and stops only the server this run started.
-(cd docs && exec python3 -m http.server "$FS_TEST_PORT" >/dev/null 2>&1) & SERVER=$!
-OUT=; RUNNER=
+# FS_TEST_PORT names the port, so worktrees can run checks side by side; the tests read the same variable
+# through tools/chrome.py. A port named that way is used or refused: one something is already listening on is
+# refused (as run_checks.sh does), since the tests would load the app from whatever folder that server has,
+# another checkout's maybe, and pass without testing this one.
+# Left unset, the run takes 8791 or, when that's taken, a port of its own (see below), and says which.
+OUT=; RUNNER=; SERVER=
 stop() {
   # the checks still running, then the runner, then the server; each by the id this run was given
   [ -n "$RUNNER" ] && { pkill -P "$RUNNER" 2>/dev/null; kill "$RUNNER" 2>/dev/null; }
-  kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; [ -n "$OUT" ] && rm -rf "$OUT"
+  [ -n "$SERVER" ] && { kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; }
+  [ -n "$OUT" ] && rm -rf "$OUT"
 }
+# stop runs on every way out (clean end, a failing check, Ctrl-C) and stops only what this run started.
 trap stop EXIT
 trap 'exit 130' INT TERM HUP
-sleep 1
-kill -0 "$SERVER" 2>/dev/null || { echo "check.sh: the server didn't start on port $FS_TEST_PORT" >&2; exit 2; }
+# exec, so $SERVER is the server itself and not a shell around it.
+serve() { (cd docs && exec python3 -m http.server "$1" >/dev/null 2>&1) & SERVER=$!; }
+# Python's server sets SO_REUSEADDR and listens on every address, so on macOS it can come up beside another
+# server that holds the port on 127.0.0.1 only, and localhost then reaches either. So a server that stayed up
+# isn't proof: wait (a second at most, usually a fraction) until ours is listening, then it must be the only one.
+# Without lsof, all that can be checked is that it stayed up.
+owned() {
+  command -v lsof >/dev/null 2>&1 || { sleep 1; kill -0 "$SERVER" 2>/dev/null; return; }
+  n=0
+  while [ $n -lt 20 ]; do
+    kill -0 "$SERVER" 2>/dev/null || return 1
+    pids=$(lsof -nP -iTCP:"$1" -sTCP:LISTEN -t 2>/dev/null | sort -u | tr '\n' ' ')
+    case " $pids" in *" $SERVER "*) [ "$pids" = "$SERVER " ]; return;; esac
+    sleep 0.05; n=$((n+1))
+  done
+  return 1
+}
+if [ -n "$FS_TEST_PORT" ]; then
+  case $FS_TEST_PORT in *[!0-9]*) echo "check.sh: FS_TEST_PORT must be a number, got '$FS_TEST_PORT'" >&2; exit 2;; esac
+  if lsof -nP -iTCP:"$FS_TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "check.sh: port $FS_TEST_PORT is already in use; stop that server or set FS_TEST_PORT to a free port" >&2; exit 2
+  fi
+  serve "$FS_TEST_PORT"
+  sleep 1
+  kill -0 "$SERVER" 2>/dev/null || { echo "check.sh: the server didn't start on port $FS_TEST_PORT" >&2; exit 2; }
+else
+  # 8791 first. When it's taken, or another run takes it in the same moment, a port the system hands out:
+  # not 8792, 8793..., so two runs backing off together don't walk onto the same next port.
+  # _FS_CHECK_FIRST_PORT stands in for 8791 in tools/check_port_check.py only.
+  first=${_FS_CHECK_FIRST_PORT:-8791}; port=$first; tries=0
+  while :; do
+    if ! lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+      serve "$port"
+      owned "$port" && break
+      kill "$SERVER" 2>/dev/null; wait "$SERVER" 2>/dev/null; SERVER=
+    fi
+    tries=$((tries+1))
+    [ $tries -lt 5 ] || { echo "check.sh: couldn't get a port of its own after $tries tries (the last was $port)" >&2; exit 2; }
+    port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+  done
+  [ "$port" = "$first" ] || echo "check.sh: port $first is in use, using $port"
+  FS_TEST_PORT=$port
+fi
+export FS_TEST_PORT
 # Runs JOBS checks at once (default 3; JOBS=1 runs them one by one, as before).
 # Each check's output goes to its own file, then everything prints in the usual order.
 OUT=$(mktemp -d)
