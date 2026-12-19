@@ -8,5 +8,8 @@ window.FS_CONFIG = {
   SUPABASE_ANON_KEY: 'sb_publishable_bQbMo-zAwUMGDaTL-6GuVQ_ALxrE7Ac',
   // Map tiles from CARTO (carto.com/basemaps/apikey). This key is meant to sit in the page,
   // like the publishable key above.
-  CARTO_KEY: 'cb1_5krd_1_9a57da5098e9316e4d537d7e'
+  CARTO_KEY: 'cb1_5krd_1_9a57da5098e9316e4d537d7e',
+  // The sign-in box's captcha: the SITE key of a Cloudflare Turnstile widget (public, meant to sit in the page; the
+  // secret key goes in Supabase's Auth settings, never here). Empty: no captcha, and nothing is loaded from Cloudflare.
+  TURNSTILE_SITE_KEY: ''
 };
