@@ -26,16 +26,32 @@ import re, sys, os, glob, subprocess, tempfile, shutil
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
+os.chdir(ROOT)   # from any folder
+
+def bail(msg, code=2):
+    print('smoke.py: ' + msg, file=sys.stderr)
+    sys.exit(code)
+
+def git_tree(ref, paths):
+    """A temp folder holding <paths> as they are at <ref> in this repo; a plain line and exit 2 for an unknown ref."""
+    if subprocess.run(['git', '-C', ROOT, 'rev-parse', '--verify', '--quiet', ref + '^{commit}'], capture_output=True).returncode:
+        bail(f'no such commit or branch here: {ref}')
+    tmp = tempfile.mkdtemp(prefix='smoke-')
+    tar = subprocess.run(['git', '-C', ROOT, 'archive', ref] + paths, check=True, capture_output=True).stdout
+    subprocess.run(['tar', '-x', '-C', tmp], input=tar, check=True)
+    return tmp
 
 if '--from' in sys.argv:   # build from another commit's checkout (main: the live app), with that commit's own smoke.py
     i = sys.argv.index('--from')
     ref, rest = sys.argv[i + 1], sys.argv[1:i] + sys.argv[i + 2:]
-    tmp = tempfile.mkdtemp(prefix='smoke-')
+    tmp = git_tree(ref, ['docs', 'tools'])
     try:
-        tar = subprocess.run(['git', '-C', ROOT, 'archive', ref, 'docs', 'tools'], check=True, capture_output=True).stdout
-        subprocess.run(['tar', '-x', '-C', tmp], input=tar, check=True)
-        out = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'smoke.py')] + rest, cwd=tmp, check=True,
-                             capture_output=True, text=True).stdout
+        env = {k: v for k, v in os.environ.items() if k != 'SMOKE_SRC'}   # that commit's own app files, always
+        # its stderr (problems, the summary) passes through; only its stdout is the SQL
+        r = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'smoke.py')] + rest, cwd=tmp, env=env,
+                           stdout=subprocess.PIPE, text=True)
+        if r.returncode: bail(f"{ref}'s smoke.py stopped (above); no SQL printed", 1)
+        out = r.stdout
         if os.path.exists(os.path.join(tmp, 'tools', 'smoke_compact.py')):   # older versions print the long form
             out = subprocess.run([sys.executable, os.path.join(tmp, 'tools', 'smoke_compact.py')], input=out, cwd=tmp,
                                  check=True, capture_output=True, text=True).stdout
@@ -47,14 +63,12 @@ if '--from' in sys.argv:   # build from another commit's checkout (main: the liv
 sys.path.insert(0, os.path.join(HERE, 'rollback_tests'))
 from blockcheck import refuse
 
-os.chdir(ROOT)
-files = sorted(glob.glob('docs/app/*.js'))
-src = ''.join(open(f).read() for f in files)   # every app file, so new modules are checked too
-consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
-args = [a for a in sys.argv[1:] if not a.startswith('--')]
-MEMBER = args[0] if args else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
-if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', MEMBER):
-    sys.exit('the member id must be a uuid')
+# SMOKE_SRC: the folder whose docs/app/*.js and docs/join.html are read (smoke_read_check.py points it at made-up
+# apps). Unset or empty: this repo. A folder that doesn't exist, or holds no docs/app/*.js: a plain line, exit 2.
+# --from ignores it (it reads the commit's own files); --diff reads its docs and runs git in it.
+SRC = os.environ.get('SMOKE_SRC', '')
+APP_ROOT = os.path.abspath(SRC) if SRC else ROOT
+if SRC and not os.path.isdir(APP_ROOT): bail(f'SMOKE_SRC is {SRC}, which is not a folder')
 
 
 def obj_keys(s, i):
@@ -91,22 +105,111 @@ def skip_ws(s, i):
     return i
 
 
-# ---------- what the app reads, writes and calls ----------
-selects = set()
-for m in re.finditer(r"\.from\('(\w+)'\)\.select\(('([^']*)'|(\w+))", src):
-    cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
-    if cols: selects.add((m.group(1), cols))
+REGEX_AFTER = set('(,=:[!&|?{};+-*%<>~^')   # a / after one of these (or return, typeof…) starts a regex, not a division
+def strip_comments(s):
+    """s with every // and /* */ comment turned to spaces, newlines kept, so offsets and line numbers stay the file's.
+    Strings ('…', "…", `…`) and regex literals are stepped over whole, so 'https://…' and 'image/*' are not comments.
+    Not handled: a `…${ `…` }…` template nested in a template, and a regex after a ) or } (taken as a division)."""
+    out, i, n, prev = list(s), 0, len(s), ''
+    def blank(a, b):
+        for k in range(a, b):
+            if out[k] != '\n': out[k] = ' '
+    while i < n:
+        c = s[i]
+        if s.startswith('//', i):
+            j = s.find('\n', i); j = n if j < 0 else j
+            blank(i, j); i = j
+        elif s.startswith('/*', i):
+            j = s.find('*/', i + 2); j = n if j < 0 else j + 2
+            blank(i, j); i = j
+        elif c in '\'"`':
+            j = i + 1
+            while j < n and s[j] != c and (c == '`' or s[j] != '\n'):
+                j += 2 if s[j] == '\\' else 1
+            i, prev = j + 1, c
+        elif c == '/' and (prev in REGEX_AFTER or prev == '' or re.search(r'\b(return|typeof|case|in|of|void)\s*$', s[max(0, i - 12):i])):
+            j, cls = i + 1, False
+            while j < n and s[j] != '\n' and (cls or s[j] != '/'):
+                if s[j] == '\\': j += 1
+                elif s[j] == '[': cls = True
+                elif s[j] == ']': cls = False
+                j += 1
+            i, prev = j + 1, '/'
+        else:
+            if not c.isspace(): prev = c
+            i += 1
+    return ''.join(out)
 
-writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
-upsert_updates = set()   # tables with an upsert that updates on conflict (ignoreDuplicates needs insert only)
-for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", src):
-    keys = writes.setdefault((m.group(1), m.group(2)), set())
-    if m.group(2) == 'upsert' and 'ignoreDuplicates: true' not in src[m.end():src.find(';', m.end())]:
-        upsert_updates.add(m.group(1))
-    i = skip_ws(src, m.end())
-    if src[i] == '[': i = skip_ws(src, i + 1)
-    if src[i] == '{': keys.update(obj_keys(src, i)[0])
-# saves the parser can't see because the row is built first (or spread in): keep these in step with app.js
+
+STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
+ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
+INVITE_FNS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite')}
+
+def read_app(root):
+    """What the app at <root>/docs/app/*.js reads, writes and calls, as far as the patterns can see, and where they
+    can't: (selects, writes, upsert_updates, calls, unread). unread lists each write whose row isn't a plain literal
+    (('write', file, line, table, kind)) and each call whose arguments can't be read (('call', file, line, name))."""
+    texts = {os.path.relpath(f, root): strip_comments(open(f).read()) for f in sorted(glob.glob(os.path.join(root, 'docs', 'app', '*.js')))}
+    src = ''.join(texts.values())   # every app file, so new modules are checked too
+    consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
+    line = lambda text, i: text.count('\n', 0, i) + 1
+    selects = set()
+    for m in re.finditer(r"\.from\('(\w+)'\)\.select\(('([^']*)'|(\w+))", src):
+        cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
+        if cols: selects.add((m.group(1), cols))
+    writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
+    upsert_updates = set()   # tables with an upsert that updates on conflict (ignoreDuplicates needs insert only)
+    calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
+    unread = []
+    for f, text in texts.items():
+        for m in re.finditer(r"\.from\('(\w+)'\)\.(insert|update|upsert|delete)\(", text):
+            t, kind = m.group(1), m.group(2)
+            keys = writes.setdefault((t, kind), set())
+            if kind == 'upsert' and 'ignoreDuplicates: true' not in text[m.end():text.find(';', m.end())]:
+                upsert_updates.add(t)
+            i = skip_ws(text, m.end())
+            if text[i] == '[': i = skip_ws(text, i + 1)
+            unk = True
+            if text[i] == '{':
+                ks, unk = obj_keys(text, i)
+                keys.update(ks)
+            if unk and kind != 'delete': unread.append(('write', f, line(text, m.start()), t, kind))
+        for m in re.finditer(r"\b(?:rpc\w*|call)\('(\w+)'\s*([,)])", text):   # sb.rpc('…') and the modules' helpers
+            keys = ()
+            if m.group(2) == ',':
+                i = skip_ws(text, m.end())
+                if text[i] == '{':
+                    ks, unk = obj_keys(text, i)
+                    keys = None if unk else tuple(sorted(set(ks)))
+                elif text[i] == 'n' and text.startswith('null', i): keys = ()
+                else: keys = None
+            if keys is None: unread.append(('call', f, line(text, m.start()), m.group(1)))
+            calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
+        # skipped.js's inviteToEvent / inviteToBoard pass the arguments a screen builds on to both functions of each pair
+        for m in re.finditer(r"(?<!function )\b(inviteToEvent|inviteToBoard)\(", text):
+            i = skip_ws(text, m.end())
+            keys = None
+            if text[i] == '{':
+                ks, unk = obj_keys(text, i)
+                keys = None if unk else tuple(sorted(set(ks)))
+            if keys is None: unread.append(('call', f, line(text, m.start()), m.group(1)))
+            for fn in INVITE_FNS[m.group(1)]: calls.add((fn, keys, False))
+    return selects, writes, upsert_updates, calls, unread
+
+
+if not glob.glob(os.path.join(APP_ROOT, 'docs', 'app', '*.js')): bail(f'no app files (docs/app/*.js) in {APP_ROOT}')
+selects, writes, upsert_updates, calls, unread = read_app(APP_ROOT)
+args = [a for a in sys.argv[1:] if not a.startswith('--')]
+if '--diff' in sys.argv:
+    i = sys.argv.index('--diff')
+    args = [a for a in args if a != (sys.argv[i + 1] if i + 1 < len(sys.argv) else None)]
+MEMBER = args[0] if args else 'd213d6df-e263-4d50-ab71-2fd0d4f0eceb'
+if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', MEMBER):
+    sys.exit('the member id must be a uuid')
+
+# saves the parser can't see because the row is built first (or spread in): keep these in step with app.js. A write
+# whose row the reader can't see and that has no entry here stops the build (working-notes 12). An entry that is here
+# but out of date can't be caught that way: `--diff main` shows the columns a branch drops.
 PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
@@ -120,34 +223,84 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
          ('work_emails', 'update'): 'title business_id position',
          ('business_follows', 'update'): 'event_invites news jobs creative'}
+# calls whose arguments the reader can't see, by (file, function), each with why. They are still checked (the function
+# exists and members may run it), not their argument names. Any other call with unreadable arguments stops the build.
+UNREAD_CALLS = {
+    ('docs/app/admin.js', 'admin_feedback_set'): 'setFb adds p_id to one change at a time (p_status or p_read)',
+    ('docs/app/app.js', 'wire_prefs_set'): "the filters save sets p_types, p_genres or p_territories by name ('p_' + kind)",
+    ('docs/app/app.js', 'business_contacts_table'): 'bizcRead passes on the arguments its callers build',
+    ('docs/app/app.js', 'connect_by_card'): 'the kept card is sent twice with the same args (a retry)',
+    ('docs/app/card.js', 'connect_by_card'): 'the card page sends the same args twice (a retry)',
+    ('docs/app/boards.js', 'notifications_seen'): 'sends { p_all: true } or no arguments',
+    ('docs/app/boards.js', 'inviteToBoard'): 'a list or picked people: one of two literals (p_board p_ids p_list p_as_moderator)',
+    ('docs/app/skipped.js', 'invite_people_to_event'): 'the inviteToEvent wrapper: its callers are read through inviteToEvent(',
+    ('docs/app/skipped.js', 'invite_to_event'): 'the inviteToEvent wrapper: its callers are read through inviteToEvent(',
+    ('docs/app/skipped.js', 'board_invite_people'): 'the inviteToBoard wrapper: its callers are read through inviteToBoard(',
+    ('docs/app/skipped.js', 'board_invite'): 'the inviteToBoard wrapper: its callers are read through inviteToBoard(',
+}
+
+
+def diff(ref):
+    """What the smoke test reads from the app here and not at <ref>, and the reverse: writes and their columns, calls and
+    their argument names, selects. Both sides are read by this smoke.py, with its EXTRA, so the lists compare."""
+    git = ['git', '-C', APP_ROOT]
+    if subprocess.run(git + ['rev-parse', '--verify', '--quiet', ref + '^{commit}'], capture_output=True).returncode:
+        bail(f'no such commit or branch here: {ref}')
+    tmp = tempfile.mkdtemp(prefix='smoke-diff-')
+    try:
+        tar = subprocess.run(git + ['archive', ref, 'docs'], check=True, capture_output=True).stdout
+        subprocess.run(['tar', '-x', '-C', tmp], input=tar, check=True)
+        there = read_app(tmp)
+    finally:
+        shutil.rmtree(tmp)
+    def cover(r):
+        sel, wr, _, cl, _ = r
+        wr = {k: set(v) for k, v in wr.items()}
+        for k, v in EXTRA.items(): wr.setdefault(k, set()).update(v.split())
+        fmt = lambda c: c[0] + ('(?)' if c[1] is None else '(' + ', '.join(c[1]) + ')') + (' for a stranger' if c[2] else '')
+        return sel, wr, {c[0] for c in cl}, {fmt(c) for c in cl}
+    s1, w1, n1, c1 = cover((selects, writes, upsert_updates, calls, unread))
+    s0, w0, n0, c0 = cover(there)
+    out = []
+    for (t, kind) in sorted(set(w1) | set(w0)):
+        a, b = w1.get((t, kind)), w0.get((t, kind))
+        if b is None: out.append(f'+ write {kind} {t}' + (f" (columns: {' '.join(sorted(a))})" if a else ''))
+        elif a is None: out.append(f'- write {kind} {t}' + (f" (columns: {' '.join(sorted(b))})" if b else ''))
+        else:
+            out += [f'+ column {kind} {t}.{k}' for k in sorted(a - b)] + [f'- column {kind} {t}.{k}' for k in sorted(b - a)]
+    out += [f'+ call {n}' for n in sorted(n1 - n0)] + [f'- call {n}' for n in sorted(n0 - n1)]
+    both = n1 & n0
+    out += [f'+ call {c}' for c in sorted(c1 - c0) if c.split('(')[0] in both] + [f'- call {c}' for c in sorted(c0 - c1) if c.split('(')[0] in both]
+    out += [f'+ select {t}: {c}' for t, c in sorted(s1 - s0)] + [f'- select {t}: {c}' for t, c in sorted(s0 - s1)]
+    if not out: out = [f'smoke.py --diff {ref}: no difference in the writes, columns, calls and selects it reads from the app']
+    else: out.insert(0, f'smoke.py --diff {ref}: + this tree has it and {ref} does not, - the reverse (EXTRA as in this tree)')
+    print('\n'.join(out))
+
+if '--diff' in sys.argv:
+    i = sys.argv.index('--diff')
+    if i + 1 >= len(sys.argv): bail('usage: python3 tools/smoke.py --diff <ref>   (main, usually)')
+    diff(sys.argv[i + 1])
+    sys.exit(0)
+
+# a row or arguments the reader can't see, with no hand-kept entry: stop before printing any SQL
+stop = []
+for u in unread:
+    if u[0] == 'write' and (u[3], u[4]) not in EXTRA:
+        stop.append(f'{u[1]}:{u[2]}: {u[4]} {u[3]}: the row is built before the call or spread into it, so its columns '
+                    f"can't be read; list them in EXTRA in tools/smoke.py as ('{u[3]}', '{u[4]}')")
+    elif u[0] == 'call' and (u[1], u[3]) not in UNREAD_CALLS:
+        stop.append(f'{u[1]}:{u[2]}: {u[3]}: its arguments are not an object literal, so their names can\'t be read; '
+                    f"write them out in the call, or add ('{u[1]}', '{u[3]}') to UNREAD_CALLS in tools/smoke.py with the reason")
+if stop:
+    for s in stop: print('smoke.py: ' + s, file=sys.stderr)
+    bail(f"{len(stop)} write(s) or call(s) it can't read; no SQL printed", 1)
+
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
 
 def ops(t, kind):   # privileges a write needs: an upsert needs update too, unless it skips duplicates
     if kind == 'upsert': return ('INSERT', 'UPDATE') if t in upsert_updates else ('INSERT',)
     return (kind.upper(),)
 
-STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
-ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
-calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
-INVITE_FNS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite')}
-for f in files:
-    text = open(f).read()
-    for m in re.finditer(r"\b(?:rpc\w*|call)\('(\w+)'\s*([,)])", text):   # sb.rpc('…') and the modules' helpers
-        keys = ()
-        if m.group(2) == ',':
-            i = skip_ws(text, m.end())
-            if text[i] == '{':
-                ks, unk = obj_keys(text, i)
-                keys = None if unk else tuple(sorted(set(ks)))
-            elif text[i] == 'n' and text.startswith('null', i): keys = ()
-            else: keys = None
-        calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
-    # skipped.js's inviteToEvent / inviteToBoard pass the arguments a screen builds on to both functions of each pair
-    for m in re.finditer(r"\b(inviteToEvent|inviteToBoard)\(", text):
-        i = skip_ws(text, m.end())
-        if text[i] != '{': continue
-        ks, unk = obj_keys(text, i)
-        for fn in INVITE_FNS[m.group(1)]: calls.add((fn, None if unk else tuple(sorted(set(ks))), False))
 # functions the database offers members before every screen calls them (batch 2 and batch 3)
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
            'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
@@ -156,7 +309,9 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
     calls.add((fn, None, False))
 
 # the join form (docs/join.html): one insert into signups, signed out
-join = open('docs/join.html').read()
+jpath = os.path.join(APP_ROOT, 'docs', 'join.html')
+if not os.path.exists(jpath): bail(f'no join form at {jpath}')
+join = open(jpath).read()
 jm = re.search(r"var row = \{", join)
 join_keys = set(obj_keys(join, jm.end() - 1)[0]) | set(re.findall(r"\brow\.(\w+) = ", join))
 
@@ -678,6 +833,10 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
 for p in problems_at_build:
     print('smoke.py: ' + p, file=sys.stderr)
     add(f"  bad := bad || ' | ' || {q(p)};")
+print(f'smoke.py: read {len(writes)} writes ({sum(len(v) for v in writes.values())} columns, EXTRA included), '
+      f'{len(calls)} calls ({len({c[0] for c in calls})} functions), {len(selects)} selects', file=sys.stderr)
+print("smoke.py: when a run's ok= count differs from the last one on the status board, run "
+      "`python3 tools/smoke.py --diff main` and post what it prints with the count", file=sys.stderr)
 add("  raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none')",
     "    || case when known = '' then '' else ' known=' || substr(known, 3) end;",
     "end $smoke$;")

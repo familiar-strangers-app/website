@@ -116,6 +116,7 @@ tim_check.py 1280
 listactions_check.py 390
 listactions_check.py 1280
 stamp_check.py
+smoke_read_check.py
 words_check.py
 lists_names_check.py
 critical_check.py
