@@ -74,7 +74,8 @@ function legalLinks() {
 }
 
 // The menu's Sign out. Once it has worked, a card kept for later goes with it, whoever kept it.
-async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); }
+async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); if (!listening) location.reload(); } }
+let listening = false;   // boot has set up the sign-in listener; before that (the first reads' failure screen) Sign out reloads
 
 function header() {
   return h('header', { class: 'top' },
@@ -481,13 +482,17 @@ function profileView(first) {
       if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
       return fail(error);
     }
+    // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
+    if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
     let workRes = null;
     try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
+    const privRow = { id: session.user.id, channels,
       card_shows: first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {}),
-      birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
+      birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null };
+    const { error: e2 } = await sb.from('profile_private').upsert(privRow);
     btn.disabled = false;
     if (e2) return fail(e2);
+    priv = Object.assign(priv || {}, privRow);   // the same for the private details
     form.dispatchEvent(new Event('saved'));
     await loadMe();
     if (first) {
@@ -5438,6 +5443,7 @@ async function render() {
     await finishPendingScan();
     if (me) takeReturn();
   }
+  listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
