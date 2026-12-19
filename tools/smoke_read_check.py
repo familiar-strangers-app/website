@@ -150,7 +150,7 @@ try:
     git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'main')
     r = smoke(repo, '--diff', 'main')
     check('--diff, no change but a row it can\'t see into: not a bare "no difference", it names the site and the count',
-          'docs/app/a.js:4' in r.stdout and 'EXTRA' in r.stdout and '1 ' in r.stdout.split('\n')[-1], [r.stdout, r.stderr])
+          'docs/app/a.js:4' in r.stdout and 'EXTRA' in r.stdout and '1 built rows' in r.stdout.strip().split('\n')[-1], [r.stdout, r.stderr])
     with open(os.path.join(repo, 'docs', 'app', 'a.js'), 'w') as f:
         f.write("const row = { owner: 1, contact: 2 };\nawait sb.from('contact_notes').upsert(row);\n"
                 "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n")
