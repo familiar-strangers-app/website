@@ -1,5 +1,6 @@
 # The screen checks check.sh runs, one per line, in the order their results print.
 # A new check goes on its own line, beside the checks nearest to it.
+# `sh tools/check.sh quick` runs only the lines whose file opens no browser (no sync_playwright, no chrome.py).
 ui_check.py 390
 ui_check.py 1280
 media_check.py 390
