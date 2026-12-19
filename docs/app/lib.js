@@ -29,6 +29,22 @@ export function onGoneRefusal(cb) {
   } catch (e) {}
 }
 
+// The app's one failure screen: "Couldn't connect" with Try again (app.load_failed; the same as the admin screens' and a
+// member page's). Its two words are built into i18n.js, so it shows in the chosen language even when the language file
+// couldn't be loaded.
+export function loadFailedCard(onRetry) {
+  return h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: onRetry })));
+}
+// Runs step() (true when it worked) until it works: each time it doesn't, show(card) puts up the failure screen, and
+// Try again puts the loading "…" back (show(null)) and runs it again (ticket 38: first reads, the language file).
+export async function untilLoaded(step, show) {
+  while (!(await step())) {
+    await new Promise(again => show(loadFailedCard(again)));
+    show(null);
+  }
+}
+
 // replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"
 for (const name of ['replaceChildren', 'append', 'prepend']) {
   const orig = Element.prototype[name];

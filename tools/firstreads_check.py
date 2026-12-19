@@ -129,7 +129,28 @@ with sync_playwright() as p:
     check('event link: Try again carries on to the event', 'Northside showcase' in main(pg) and pg.url.endswith('#/event/' + EID), (pg.url, main(pg)[:200]))
     c.close()
 
+    # ---- 7. after a save, reading the private details again fails: the last good copy stays, and nothing writes over
+    # them until they've been read ----
+    c, pg = open_page('/app/#/profile/edit')
+    pg.locator('input[name=city]').fill('Tokyo')
+    pg.evaluate('window.__tableFail = { profile_private: true }')
+    pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
+    up = [w for w in writes(pg) if w['table'] == 'profile_private']
+    check('re-read fails after a save: the save itself went through, with the details it had', len(up) == 1 and up[0]['r'].get('channels') == PRIV['channels']
+          and up[0]['r'].get('birth_day') == 5 and up[0]['r'].get('card_shows') == PRIV['card_shows'], up)
+    check('re-read fails after a save: back on the profile, with the last good copy', pg.url.endswith('#/profile') and 'timig' in main(pg), (pg.url, main(pg)[:200]))
+    sw = pg.locator('main input[role=switch]').first
+    sw.click(force=True); pg.wait_for_timeout(2000)
+    up2 = [w for w in writes(pg) if w['table'] == 'profile_private']
+    check('re-read still failing: a card switch is refused, nothing written', len(up2) == 1 and pg.locator('.flash.bad').count() >= 1, up2)
+    pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
+    check('re-read still failing: the edit form doesn\'t open, "Couldn\'t connect" instead', pg.locator('input[name=first_name]').count() == 0 and screen(pg), main(pg)[:200])
+    pg.evaluate('window.__tableFail = {}'); again(pg)
+    check('once it answers: Try again opens the form with the details', pg.locator('input[name=ch_instagram]').count() == 1 and pg.locator('input[name=ch_instagram]').input_value() == 'timig', main(pg)[:200])
+    c.close()
+
     # ---- 6. the language file fails: in the chosen language, and Try again works ----
+    opened = lambda pg, shows: all(x in main(pg) for x in shows.split())   # names go family first in Japanese
     pages = [('app', '/app/#/profile', 'Tim Bern'), ('card', f'/app/card.html?h=leo&k={CODE}', 'Leo Park'),
              ('event', f'/app/event.html?id={EID}', 'Northside showcase')]
     for name, path, shows in pages:
@@ -144,7 +165,7 @@ with sync_playwright() as p:
                   and 'public.' not in body(pg) and 'evpage.' not in body(pg), body(pg)[:200])
             check(f'{name}, {code} file fails: not a dead link', en['public.not_found'] not in body(pg) and en['evpage.removed'] not in body(pg), body(pg)[:200])
             words['fail'] = set(); again(pg, w)
-            check(f'{name}, {code} file fails: Try again opens the page', shows in main(pg) and w['app.load_failed'] not in main(pg), main(pg)[:200])
+            check(f'{name}, {code} file fails: Try again opens the page', opened(pg, shows) and w['app.load_failed'] not in main(pg), main(pg)[:200])
             c.close()
             if code != 'ja': continue
             # English (always loaded first, as the fallback) failing shows the screen in the chosen language too
@@ -152,7 +173,7 @@ with sync_playwright() as p:
             c, pg = open_page(path, '', m_session, lang, words)
             check(f'{name}, English file fails, ja chosen: the screen in ja', screen(pg, w), body(pg)[:200])
             words['fail'] = set(); again(pg, w)
-            check(f'{name}, English file fails: Try again opens the page', shows in main(pg), main(pg)[:200])
+            check(f'{name}, English file fails: Try again opens the page', opened(pg, shows), main(pg)[:200])
             c.close()
     b.close()
 print('errors:', errs)

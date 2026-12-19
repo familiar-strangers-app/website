@@ -1,6 +1,6 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession } from './lib.js?v=20261219102314';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261219102314';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
 import { avatar, logoBox } from './media.js?v=20261219102314';
 import { read } from './db.js?v=20261219102314';
 
@@ -12,8 +12,13 @@ const face = /^[0-9a-f-]{36}$/i.test(params.get('f') || '') ? params.get('f') : 
 // Which share this link came from. Never needed to find the card.
 const tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
 
+// The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
+// (never a page of raw keys, never a dead link), until it can.
+const words = code => untilLoaded(() => loadLocale(code),
+  el => root.replaceChildren(el ? h('main', { class: 'wrap' }, el) : h('p', { class: 'boot' }, '…')));
+
 function langPicker() {
-  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
+  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await words(e.target.value); show(); } },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
 }
 
@@ -87,7 +92,7 @@ function show() {
 }
 
 (async function () {
-  await setLocale(pickLocale());
+  await words(pickLocale());
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (handle && /^[0-9a-f-]{36}$/i.test(token)) {

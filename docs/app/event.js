@@ -1,8 +1,8 @@
 // An event's public page: what someone sees after scanning an event QR or opening a shared event link. Works without signing in.
 // Strangers see the area only (venue and city); the street address is for people who've RSVPed. Members-only events
 // show strangers a short version. Signed-in members go straight to the event in the app.
-import { sb, h, isGone, forgetGoneSession } from './lib.js?v=20261219102314';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
+import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261219102314';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261219102314';
 import { read } from './db.js?v=20261219102314';
 
@@ -17,8 +17,13 @@ const validG = validId && UUID.test(g);
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
 let ev = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
 
+// The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
+// (never a page of raw keys, never a dead link), until it can.
+const words = code => untilLoaded(() => loadLocale(code),
+  el => root.replaceChildren(el ? h('main', { class: 'wrap' }, el) : h('p', { class: 'boot' }, '…')));
+
 function langPicker() {
-  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
+  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await words(e.target.value); show(); } },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
 }
 // "Hosted by {name}" with the name as a link, in any language
@@ -182,7 +187,7 @@ async function load() {
 }
 
 (async function () {
-  await setLocale(pickLocale());
+  await words(pickLocale());
   try { ({ data: { session } } = await sb.auth.getSession()); } catch (e) {}
   // from an invite email: mark the click on that invite (our own tracked link), signed in or not. In the background:
   // the page loads at once and works whether or not the record saves (nothing in load() reads it).

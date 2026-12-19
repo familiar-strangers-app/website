@@ -1,8 +1,8 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261219102314';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261219102314';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219102314';
 import { read } from './db.js?v=20261219102314';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261219102314';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219102314';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219102314';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261219102314';
 import { placePicker } from './places.js?v=20261219102314';
@@ -26,6 +26,9 @@ window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
+// The private details' read answered (a row, or none yet): only then may a save write them (ticket 38). False until the
+// first read answers, and again after a read that failed (priv keeps the last good copy; privReady() reads again).
+let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
 let adm = { listed: false, unlocked: false, staff: false, backoffice: false };   // admin_status(): on the list, code entered, staff, office account
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
@@ -42,6 +45,10 @@ function flash(msg, kind) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3500);
 }
+// The "Couldn't connect" screen for a language file that couldn't be loaded: no header, since there are no words for
+// it; the screen's own two words are built into i18n.js. With no card, the loading "…" (while it tries again).
+const bareShow = card => app.replaceChildren(card ? h('main', { class: 'wrap' }, card) : h('p', { class: 'boot' }, '…'));
+
 function fail(err) {
   // the account was deleted on another device while this one was signed in: sign this one out and start again
   if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
@@ -52,7 +59,7 @@ function fail(err) {
 function langPicker() {
   const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang',
     onchange: async e => {
-      await setLocale(e.target.value);
+      await untilLoaded(() => loadLocale(e.target.value), bareShow);
       if (me) await sb.from('profiles').update({ locale: e.target.value }).eq('id', me.id);
       if (me) me.locale = e.target.value;
       render();
@@ -325,7 +332,8 @@ async function profileReadView() {
   const p = me, pv = priv || {};
   const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
   const saveShows = async (k, on) => {
-    const next = Object.assign({}, shows, { [k]: on });
+    if (!(await privReady())) { fail(new Error('private details not loaded')); return false; }   // never over details we couldn't read
+    const next = Object.assign({ email: false, work_email: false, channels: true }, priv && priv.card_shows, { [k]: on });
     const { error } = await sb.from('profile_private').upsert({ id: me.id, card_shows: next });
     if (error) { fail(error); return false; }
     shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
@@ -461,6 +469,7 @@ function profileView(first) {
       host_interest: picked(hostR), share_interest: picked(shareR)
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
     try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
@@ -5146,16 +5155,44 @@ function deletingView() {
 }
 
 // ---------- boot ----------
+// Your profile and your private details, through db.js (ticket 38): tried again, with a time limit. Only an answer with
+// no profile means "no profile yet". A read that fails or is refused replaces nothing: me and priv keep the last good
+// copy, and saves of private details wait until they're read again (privLoaded false; privReady). It throws an error
+// marked fsFailed when there's nothing to go on: at boot and sign-in (no copy yet: "Couldn't connect" with Try again,
+// firstReads), or with no profile copy at all (as a failed profile read always did).
 async function loadMe() {
-  const uid = session.user.id;
+  const uid = session.user.id, hadCopy = privLoaded || !!me;
   const [r1, r2] = await Promise.all([
-    sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
-    sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
-  // a sign-in left from a deleted account: forget it on this device and carry on signed out
-  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; return; }
-  if (r1.error) throw r1.error;
-  me = r1.data; priv = r2.data; myCards = null; myBiz = undefined; myBizAt = 0;
+    read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s)),
+    read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s))]);
+  // a sign-in left from a deleted account: forget it on this device and carry on signed out (before any failure)
+  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; privLoaded = false; return; }
+  const ok1 = r1.state === 'answered', ok2 = r2.state === 'answered';
+  if (!ok2) privLoaded = false;
+  if (!(ok1 && ok2) && (!hadCopy || (!ok1 && !me))) throw Object.assign(new Error('first reads: ' + ((r1.error || r2.error || {}).message || 'failed')), { fsFailed: true });
+  if (ok1) me = r1.data;
+  if (ok2) { priv = r2.data; privLoaded = true; }
+  myCards = null; myBiz = undefined; myBizAt = 0;
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
+}
+
+// loadMe for boot and sign-in: true once it has read, false (the failure screen) if it couldn't.
+async function firstReads() {
+  try { await loadMe(); return true; } catch (e) { if (e && e.fsFailed) { console.error(e); return false; } throw e; }
+}
+// The failure screen for the first reads: under the header (Sign out, the language), never the profile form.
+const readsShow = card => card ? page(card) : app.replaceChildren(h('p', { class: 'boot' }, '…'));
+
+// Private details may be written only once they've been read. Usually they have (loadMe); after a read that failed,
+// they're read again here, and a save that still can't read them is refused (the caller shows the error flash).
+async function privReady() {
+  if (privLoaded) return true;
+  if (!session) return false;
+  const uid = session.user.id;
+  const r = await read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state !== 'answered' || !session || session.user.id !== uid) return false;
+  priv = r.data; privLoaded = true;
+  return true;
 }
 
 // A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
@@ -5277,7 +5314,8 @@ const ROUTES = [
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub) },
-  { path: 'profile/edit', view: () => profileView(false) },
+  // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
+  { path: 'profile/edit', view: () => privReady().then(ok => ok ? profileView(false) : page(loadFailedCard(() => render()))) },
   { path: 'profile', view: () => profileReadView() },
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -5356,8 +5394,11 @@ async function render() {
   if (!session && row.open) return row.view(hit.p);
   if (!session && row.signedOut && row.signedOut(hit.p)) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
+  // the first reads haven't worked (boot or sign-in shows this screen and waits on it; a redraw, say a new language,
+  // shows it again, its Try again starting over): never the first-profile form (ticket 38)
+  if (!me && !privLoaded) return page(loadFailedCard(() => location.reload()));
   if (!me) {
-    // signed in with no profile yet (loadMe read the row and found none; a failed read throws and never gets here): an
+    // signed in with no profile yet (loadMe read the row and found none; a failed read never gets here): an
     // event link opens the public page, so the event isn't lost behind the profile form. The public page sends people
     // back here only when the database says member: true, so this can't bounce.
     if (row.signedOut && row.signedOut(hit.p)) return;
@@ -5381,7 +5422,7 @@ async function render() {
 (async function boot() {
   // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
   onGoneRefusal(() => forgetGoneSession().then(() => location.reload()));
-  await setLocale(pickLocale());
+  await untilLoaded(() => loadLocale(pickLocale()), bareShow);
   let linkProblem = null;
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
   if (urlInfo.get('error_description') || urlInfo.get('error')) {
@@ -5391,8 +5432,8 @@ async function render() {
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (session) {
-    await loadMe();
-    if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
+    await untilLoaded(firstReads, readsShow);
+    if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
     if (me) { startTracking(); await loadFeedbackNotice(); syncTimezone(me.id); }
     await finishPendingScan();
     if (me) takeReturn();
@@ -5401,8 +5442,8 @@ async function render() {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
-    if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
-    if (!s && was) { stopTracking(); me = priv = null; render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
+    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
   });
   let lastHash = location.hash;
   window.addEventListener('hashchange', () => {
