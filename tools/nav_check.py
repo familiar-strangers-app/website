@@ -78,6 +78,13 @@ for f, text in src.items():
     for k, l in enumerate(text.split('\n')):   # top-level arrows that draw must be handed page
         m = re.match(r'(?:export )?const (\w+) = (?:async )?\(?([^=]*?)\)? =>', l)
         if m and re.search(r'(?<![\w.])page\(', code(l)) and not re.search(r'\bpage\b', m.group(2)): bad3.append(f'{f}:{k + 1} {m.group(1)}: page() without its navigation')
+# a function that uses nav. has its own (a parameter, or const nav = …); a slip here is a ReferenceError at run time
+for f, text in src.items():
+    for n, params, line, body in functions(text):
+        if n == 'startNav': continue
+        joined = '\n'.join(code(l) for l in body)
+        if re.search(r'(?<![\w.\'"])nav\.(?=\w+\()', joined) and not re.search(r'\bnav\b', params) and not re.search(r'\bconst nav = ', joined):
+            bad3.append(f'{f}:{line} {n}: uses nav without one')
 check('page() always comes from its navigation, taken before the first await', not bad3, bad3)
 # a top-level one-line forwarder to a view (adminScreen, which the route table calls) is a view too
 for f, text in src.items():

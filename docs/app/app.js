@@ -1449,7 +1449,7 @@ async function invitesBlock() {
 }
 
 // For hosts on an event: who's been invited and what happened, per person (Tim, 5 Dec), and the invite box.
-async function hostInvitesBlock(id, ev, biz) {
+async function hostInvitesBlock(id, ev, biz, redraw) {
   const [{ data: stats }, { data: people }, { data: lists }] = await Promise.all([
     sb.rpc('event_invite_stats', { p_event: id }), sb.rpc('event_invite_people', { p_event: id }),
     sb.rpc('my_lists', { p_business: ev.business_id || null })]);
@@ -1458,7 +1458,7 @@ async function hostInvitesBlock(id, ev, biz) {
   const pick = h('select', { 'aria-label': t('lists.invite_a_list') }, h('option', { value: '', i18n: 'lists.invite_pick_list' }),
     (lists || []).map(g => h('option', { value: g.id, text: g.name + ' (' + g.count + ')' })));
   pick.onchange = () => box.replaceChildren(pick.value ? invitePanel({ eventId: id, listId: pick.value,
-    label: t('lists.invite_list', { name: (lists.find(g => g.id === pick.value) || {}).name }), onSent: () => nav.run(() => eventView(id)) }) : '');
+    label: t('lists.invite_list', { name: (lists.find(g => g.id === pick.value) || {}).name }), onSent: redraw }) : '');
   // As drawn (design chat, "Host: invite numbers and each person"): numbers, filter chips, each person's steps.
   const n = k => stats[k] || 0;
   const tile = (num, key, sub) => h('div', { class: 'stat' }, h('strong', { text: num }), h('span', { i18n: key }), sub ? h('span', { class: 'hint', text: sub }) : null);
@@ -3915,7 +3915,7 @@ async function eventView(id, mode) {
     const a = h('a', { href: URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })), download: (titleOf(ev) || 'event').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.ics' });
     document.body.append(a); a.click(); a.remove(); track('event_calendar', id);
   };
-  const hostInvites = canManage && !isPast && !ev.cancelled ? await hostInvitesBlock(id, ev, biz) : null;
+  const hostInvites = canManage && !isPast && !ev.cancelled ? await hostInvitesBlock(id, ev, biz, () => nav.run(() => eventView(id))) : null;
   if (hostInvites) hostInvites.id = 'invites';
   // Host tools, together, only for hosts
   const hostBox = canManage ? h('div', { class: 'hostbox' }, h('span', { class: 'ltag', i18n: 'events.you_host' }),
