@@ -1165,6 +1165,7 @@
   "contacts.how_met_empty": "Not added yet.",
   "contacts.how_met_add": "Add",
   "events.hosting": "Hosting",
+  "events.today_flag": "Today: an event you're going to",
   "events.past": "Past",
   "events.past_line": "You went to {count} events this year.",
   "events.past_line_one": "You went to 1 event this year.",

@@ -1165,6 +1165,7 @@
  "contacts.how_met_empty": "まだありません。",
  "contacts.how_met_add": "追加",
  "events.hosting": "主催",
+ "events.today_flag": "今日：参加予定のイベント",
  "events.past": "過去",
  "events.past_line": "今年は {count} 件のイベントに行きました。",
  "events.past_line_one": "今年は 1 件のイベントに行きました。",
