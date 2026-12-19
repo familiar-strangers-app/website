@@ -212,5 +212,5 @@ with sync_playwright() as p:
     check('no storage: the link is there and the share is sent', tag_of(qr) and any(a['p_tag'] == tag_of(qr) for a in calls(pg)) and len(rows(pg)) == 1, (qr, calls(pg)))
     c.close()
     b.close()
-print('sharekept_check: ' + ('all ok' if not errs else 'FAILED: ' + ', '.join(errs)))
+print('errors:', errs)   # the last line check.sh reads: errors: [] when clean
 raise SystemExit(1 if errs else 0)
