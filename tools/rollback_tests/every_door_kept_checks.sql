@@ -33,9 +33,9 @@
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;
     execute 'insert into public.signups (first_name, last_name, email, city, consent, consent_text, src_card_code, src_tag, src_event,
-      src_invite, invite_code, first_landing, utm, language' || case when p_doors is not null then ', src_doors' end || ')
+      src_invite, invite_code, first_landing, utm, language' || case when p_doors is not null then ', src_doors' else '' end || ')
       values (''Zz44'', ''Joiner'', $1, ''Lima'', true, ''Yes'', $2, $3, $4, $5, $6, ''/join.html'', ''{}'', ''en''' ||
-      case when p_doors is not null then ', $7' end || ')'
+      case when p_doors is not null then ', $7' else '' end || ')'
       using em, p_card, p_tag, p_event, p_invite, p_code, p_doors;
     reset role;
     perform set_config('request.jwt.claims', coalesce(nullif(saved, ''), '{}'), true);
@@ -75,7 +75,7 @@
        and not has_column_privilege('anon', 'public.signups', 'src_doors', 'SELECT')
        and not has_column_privilege('authenticated', 'public.signups', 'src_doors', 'SELECT')
        and not has_column_privilege('anon', 'public.signups', 'src_doors', 'UPDATE')
-       and (select string_agg(a.attname || ':' || k.confdeltype || k.confupdtype, ',' order by a.attname)
+       and (select string_agg(a.attname || ':' || k.confdeltype::text || k.confupdtype::text, ',' order by a.attname)
             from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
             where k.conrelid = 'public.signup_doors'::regclass and k.contype = 'f' and k.confrelid = 'public.profiles'::regclass)
            = 'credited_profile:aa,member_id:aa'
@@ -296,7 +296,8 @@
     elsif carried ->> 'proof' = 'proven' then skipped := skipped || 'carry-over (the migration was already there: the trigger wrote it)'::text;
     else problems := problems || ('carry-over: ' || coalesce(carried::text, 'no row')); end if;
   exception when others then problems := problems || ('carry-over: ' || sqlerrm); end;
-  select jsonb_agg(to_jsonb(d) order by d.id) into before_all from public.signup_doors d;
+  begin select jsonb_agg(to_jsonb(d) order by d.id) into before_all from public.signup_doors d;
+  exception when others then before_all := null; end;
 
 -- migration again
 

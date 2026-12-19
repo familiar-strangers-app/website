@@ -256,6 +256,12 @@
     insert into public.card_opens (card_id, viewer_id) values (card_y, x);
     insert into public.email_blocks (email, reason, cleared_at, cleared_by) values ('zzfm.blocked@example.test', 'bounced', now(), x);
     update public.signups set brought_by = x where lower(email) = 'zzfm.yan@example.test';
+    -- ticket 44: Yan came in through Xan's card, a door the database keeps (written by name: the table may not be there)
+    if to_regclass('public.signup_doors') is not null then
+      execute 'insert into public.signup_doors (signup_id, member_id, position, kind, src_card_code, card_id, credited_profile, proof)
+               select s.id, $1, 20, ''card'', k.code, k.id, $2, ''proven'' from public.signups s, public.cards k
+               where lower(s.email) = ''zzfm.yan@example.test'' and k.id = $3' using y, x, card_x;
+    end if;
   exception when others then problems := problems || ('setup the rest: ' || sqlerrm); end;
   -- ticket 29: a name Xan kept for a contact of his who deleted before him (his own row: it goes with him)
   if to_regclass('public.former_contacts') is not null then
