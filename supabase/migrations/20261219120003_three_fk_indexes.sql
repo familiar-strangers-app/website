@@ -7,7 +7,6 @@
 --
 -- Plain create index, not concurrently: a migration runs in a transaction, and the tables are small.
 -- Safe to run twice (if not exists).
--- PHASE 2: confirm on staging (pg_indexes) that the three names below are free and no plain full index exists on these columns; then delete this line.
 
 create index if not exists board_bells_profile_idx on public.board_bells (profile_id);
 create index if not exists board_favs_profile_idx on public.board_favs (profile_id);
