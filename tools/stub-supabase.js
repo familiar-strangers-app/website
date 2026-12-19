@@ -122,6 +122,34 @@ function bizListed(g, c) {
 }
 // PostgREST's answer when a function (or that set of arguments) doesn't exist
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
+// Ticket 07 (review fixes): the fake knows a function only if the test answers it (S.rpc), `derived` below works it
+// out, or it is on this list: real public functions (each made in supabase/migrations/ and not dropped since) that
+// answer nothing unless a test gives an answer. Any other name gets PGRST202, as the real database answers, so a
+// misspelled or missing function fails a screen test. Add a name here only once its migration exists.
+const KNOWN = new Set([
+  'admin_clear_photo', 'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
+  'admin_set_role', 'admin_stats', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
+  'admin_wire_cover', 'admin_wire_cover_set', 'admin_wire_covers_past', 'admin_wire_decide', 'admin_wire_item', 'admin_wire_publish',
+  'admin_wire_set_auto_publish', 'admin_wire_set_weekly', 'admin_wire_take_down', 'am_i_approved', 'board_bell', 'board_bell_person', 'board_create',
+  'board_decide', 'board_fav', 'board_hide', 'board_invite', 'board_invite_answer', 'board_leave', 'board_library', 'board_mark_answer',
+  'board_mark_useful', 'board_members_list', 'board_mention_check', 'board_mention_search', 'board_pin', 'board_post', 'board_post_create',
+  'board_posts_page', 'board_reply_create', 'board_report', 'board_reports_list', 'board_request_join', 'board_requests_page', 'board_set_business',
+  'board_set_moderator', 'board_tag_suggest', 'board_update', 'board_view', 'business_audience_address_new', 'business_audience_address_new_code',
+  'business_audience_address_off', 'business_audience_address_set', 'business_boards', 'business_follower_cities', 'business_follower_count',
+  'business_inbox_handle', 'business_inbox_note', 'business_inbox_page', 'business_network', 'business_types_set', 'business_wire_set_downloads',
+  'business_wire_set_look', 'business_wire_settings', 'business_wire_summary', 'businesses_listing_me', 'can_i_manage_event', 'check_in',
+  'common_connections', 'connect_by_card', 'contact_emails', 'contact_tag_set', 'email_choice_set', 'email_choices', 'email_confirm', 'email_stop',
+  'event_insights', 'event_invite_people', 'event_invite_stats', 'events_together', 'feedback_notices', 'feedback_notices_seen', 'former_members',
+  'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed', 'invite_clicked', 'invite_opened_in_app', 'invite_to_event', 'log_activity',
+  'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
+  'my_wire_following', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
+  'set_email_kind', 'set_email_snooze', 'set_my_timezone', 'wire_audience_count', 'wire_business_promos', 'wire_claim_answer', 'wire_claim_confirm',
+  'wire_claim_not_us', 'wire_claim_page', 'wire_claim_preview', 'wire_claim_start', 'wire_claim_withdraw', 'wire_cover_now', 'wire_disco_answer',
+  'wire_event', 'wire_feed', 'wire_follow_set', 'wire_issue', 'wire_my_promos', 'wire_prefs_get', 'wire_prefs_set', 'wire_promo', 'wire_promo_edit',
+  'wire_promo_new', 'wire_promo_people', 'wire_promo_publish', 'wire_promo_save', 'wire_promo_sender', 'wire_promo_stats', 'wire_promo_unavailable',
+  'wire_promo_withdraw', 'wire_react', 'wire_say_more', 'wire_sender_stats', 'wire_share', 'wire_stats_export'
+]);
+const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
@@ -747,6 +775,7 @@ function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
+      if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
