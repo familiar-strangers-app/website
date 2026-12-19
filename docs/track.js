@@ -50,4 +50,40 @@
   } catch (e) {
     window.FS_FIRST_TOUCH = null; // storage blocked: the form still works
   }
+  // Every door, in the order they came: a card or share, an event (and its guest invite), a personal invite, the
+  // News wire. An earlier door is never overwritten or dropped; at most 20 are kept, and an arrival the same as the
+  // last one isn't added twice. The join form sends the list; the database works out who each one credits.
+  try {
+    var DOORS = 'fs_doors';
+    var q = new URLSearchParams(window.location.search);
+    var id = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    var door = {};
+    if (id.test(q.get('k') || '')) {
+      door.k = q.get('k');
+      if (/^[a-z0-9]{8,16}$/.test(q.get('t') || '')) door.t = q.get('t');
+    }
+    if (id.test(q.get('e') || '')) {
+      door.e = q.get('e');
+      if (id.test(q.get('g') || '')) door.g = q.get('g');
+    }
+    var inv = (q.get('i') || '').replace(/^@/, '').slice(0, 60);
+    if (inv) door.i = inv;
+    if (id.test(q.get('ws') || '')) {
+      door.ws = q.get('ws');
+      if (id.test(q.get('wp') || '')) door.wp = q.get('wp');
+    }
+    var doors = JSON.parse(localStorage.getItem(DOORS) || '[]');
+    if (!Array.isArray(doors)) doors = [];
+    var same = function (a, b) {
+      return !!a && !!b && ['k', 't', 'e', 'g', 'i', 'ws', 'wp'].every(function (f) { return a[f] === b[f]; });
+    };
+    if (Object.keys(door).length && doors.length < 20 && !same(doors[doors.length - 1], door)) {
+      door.at = new Date().toISOString();
+      doors.push(door);
+      localStorage.setItem(DOORS, JSON.stringify(doors));
+    }
+    window.FS_DOORS = doors;
+  } catch (e) {
+    window.FS_DOORS = []; // storage blocked: the form sends what it always did
+  }
 })();

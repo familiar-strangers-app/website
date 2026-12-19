@@ -17,6 +17,21 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   gets them on, in `consent_text`'s words. Reminders and every functional email don't read these.
   Sign-ups from before the two boxes have `hear_from = true` (Tim, 13 Dec: both boxes ticked) and no `hear_from_text`;
   their consent rows were not touched, so a member's own later Settings choice stands.
+  `src_doors` is every door the visitor's browser saw before signing up (`docs/track.js`, localStorage `fs_doors`:
+  card or share, event, guest invite, personal invite, News wire, each with the browser's time; at most 20, the
+  earliest kept). anon may send it; nobody reads it. The `src_*` columns still hold the latest door, and `came_via` /
+  `brought_by` (what Join requests shows) still come from them alone.
+- signup_doors: one row per door a sign-up came through, written by the database when the sign-up is inserted
+  (ticket 44, `20261219015720_every_door_kept.sql`): from `src_doors`, or from the `src_*` columns when the form sent
+  no list (older copies of the page). Each door is credited on its own, by the same rules as `came_via`/`brought_by`:
+  the person (`credited_profile`), a business where the database knows one (`credited_business`: a business face's
+  business, a business event, a guest invite's business), the ids it found, the raw values as sent, and `proof`:
+  `proven` (the database found the card, share, event or guest invite named and took the credit from it; that proves
+  the thing exists, not that this person opened it), `claimed` (a personal invite handle, credited to whoever holds it
+  now, or a door whose card, event or invite wasn't found: kept with no credit), or `carried_over` (sign-ups from before
+  19 Dec 2026, from their single credit). `member_id` is filled once, when the member's profile is made. Nobody reads
+  or writes it but the database; a trigger refuses every change and delete except that one fill. It stays when a
+  member leaves.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   background answers (`about`), language, auto-accept setting. The card token
   (what the QR code carries) can't be read directly, only through my_card_token().
