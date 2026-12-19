@@ -22,7 +22,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   earliest kept). anon may send it; nobody reads it. The `src_*` columns still hold the latest door, and `came_via` /
   `brought_by` (what Join requests shows) still come from them alone.
 - signup_doors: one row per door a sign-up came through, written by the database when the sign-up is inserted
-  (ticket 44, `20261219000044_every_door_kept.sql`): from `src_doors`, or from the `src_*` columns when the form sent
+  (ticket 44, `20261219015720_every_door_kept.sql`): from `src_doors`, or from the `src_*` columns when the form sent
   no list (older copies of the page). Each door is credited on its own, by the same rules as `came_via`/`brought_by`:
   the person (`credited_profile`), a business where the database knows one (`credited_business`: a business face's
   business, a business event, a guest invite's business), the ids it found, the raw values as sent, and `proof`:
