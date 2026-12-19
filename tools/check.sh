@@ -92,7 +92,11 @@ wait "$RUNNER"; RUNNER=
 # A check's last line is its result. errors: [] or PASS [] passes; errors: [...], PASS [...] or FAIL [...] fails and
 # is shown as it is; any other last line is "no result line", shown with the line it ended on (20 Dec:
 # sharekept_check.py ended "all ok", and the run failed with every test passing).
+# The node checks pass on errors: [] only, as before: verdict <name> <last line> node.
 verdict() {
+  case $3:$2 in
+    node:'PASS []') echo "$1: no result line; it ended: $2"; return 1;;
+  esac
   case $2 in
     'errors: []'|'PASS []') echo "$1: $2"; return 0;;
     'errors: ['*']'|'PASS ['*']'|'FAIL ['*']') echo "$1: $2";;
@@ -108,11 +112,11 @@ while IFS='|' read -r n c; do
 done < "$OUT/list"
 # the emails themselves: rendered in every language, nothing sent
 out=$(node --experimental-strip-types --no-warnings tools/emails_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-verdict emails_check.mjs "$last" || { fail=1; echo "$out" | tail -15; }
+verdict emails_check.mjs "$last" node || { fail=1; echo "$out" | tail -15; }
 # the emails and reminders runs with a fake database and a fake Resend: failed sends, keys, results, nothing sent
 out=$(node --experimental-strip-types --no-warnings tools/emails_run_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-verdict emails_run_check.mjs "$last" || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
+verdict emails_run_check.mjs "$last" node || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 # the News wire pipeline on the hostile test emails: nothing fetched or saved
 out=$(node --experimental-strip-types --no-warnings tools/wire_pipeline_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-verdict wire_pipeline_check.mjs "$last" || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
+verdict wire_pipeline_check.mjs "$last" node || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 exit $fail
