@@ -130,3 +130,4 @@ rollback_suite_check.py
 sql_send_check.py
 staging_send_check.py
 deploy_functions_check.py
+stub_known_check.py
