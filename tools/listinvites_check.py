@@ -2,11 +2,6 @@
 # list settings. The old Lists page's checks moved to listpage_check.py when each list got its own page (ticket 07).
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-# Until 04 six functions take their list as p_group / p_groups, so the app tries p_list / p_lists first and sends the
-# same call again with the old name (lib.js rpcList): the pair counts as the one call it made
-def sent_once(calls):   # 04: remove
-    old = {'p_group': 'p_list', 'p_groups': 'p_lists'}   # 04: remove
-    return [c for i, c in enumerate(calls) if not (i and c and any(k in c for k in old) and calls[i - 1] == {old.get(k, k): v for k, v in c.items()})]   # 04: remove
 import json, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
@@ -24,7 +19,7 @@ future = '2027-01-20T08:00:00+00:00'
 def mock(**kw):
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},
          'tables':{'profiles':[me] + [dict((k, p[k]) for k in ('id','handle','first_name','last_name','roles','city')) for p in people],
-                   'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_groups':True}],
+                   'profile_private':[{'id':'u1','channels':{},'card_shows':{},'business_lists':True}],
                    'businesses':[{'id':BIZ,'name':'Northside Records','handle':'northside','logo_path':None,'parent_id':None}],
                    'business_members':[{'business_id':BIZ,'profile_id':'u1','role':'admin'}],
                    'events':[{'id':EV,'host_id':'u1','business_id':None,'title':'Sync night','translations':None,'starts_at':future,'ends_at':None,'timezone':'Pacific/Auckland','city':'Auckland','cancelled':False,'look':None},
@@ -59,7 +54,7 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.accept('Renamed'))
         return c, pg
-    rpcs = lambda pg, fn: sent_once([r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn])
+    rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
 
     # 5. invites under Events: who invited you and their message, never a list

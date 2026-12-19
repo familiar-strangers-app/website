@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# 04: still uses a write to the table groups; the tables wire_promo_groups and wire_download_groups (group_id, and by name in the grants checks); the column wire_audience_addresses.group_id, the key group in business_wire_settings' addresses, and p_group (by position) in business_audience_address_new.
 # Rolled-back test for 20261206021304_wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
 from migfile import migration  # finds the file with or without a date in front
 mig = migration('wire_2_promos')
@@ -13,14 +12,14 @@ begin
   select a2.user_id into tim from private.admins a2 join public.business_members m on m.profile_id = a2.user_id and m.role = 'admin' limit 1;   -- an admin who runs a business (staging also lists a placeholder)
   select email into tim_email from auth.users where id = tim;
   select business_id into biz from public.business_members where profile_id = tim and role = 'admin' limit 1;
-  insert into public.groups (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into lst;
+  insert into public.lists (business_id, name, created_by) values (biz, 'Test supervisors', tim) returning id into lst;
 
   select count(*) into n from information_schema.role_table_grants where table_schema = 'public'
-    and table_name in ('business_types','wire_business_settings','wire_audience_addresses','wire_promos','wire_promo_groups','wire_download_groups','wire_tag_values','wire_promo_tags','wire_disco_playlists','wire_settings','wire_audit')
+    and table_name in ('business_types','wire_business_settings','wire_audience_addresses','wire_promos','wire_promo_lists','wire_download_lists','wire_tag_values','wire_promo_tags','wire_disco_playlists','wire_settings','wire_audit')
     and grantee in ('anon','authenticated');
   if n = 0 then ok := ok + 1; else bad := bad || ('table grants ' || n); end if;
   select count(*) into n from pg_class where relnamespace = 'public'::regnamespace and relrowsecurity
-    and relname in ('business_types','wire_business_settings','wire_audience_addresses','wire_promos','wire_promo_groups','wire_download_groups','wire_tag_values','wire_promo_tags','wire_disco_playlists','wire_settings','wire_audit');
+    and relname in ('business_types','wire_business_settings','wire_audience_addresses','wire_promos','wire_promo_lists','wire_download_lists','wire_tag_values','wire_promo_tags','wire_disco_playlists','wire_settings','wire_audit');
   if n = 11 then ok := ok + 1; else bad := bad || ('rls ' || n); end if;
   if (select count(*) from public.wire_tag_values) >= 39 and exists (select 1 from public.wire_settings where id and not auto_publish) then ok := ok + 1; else bad := bad || 'seeds'::text; end if;
   if not has_function_privilege('anon', 'public.admin_wire_decide(uuid, text, uuid)', 'execute') and not has_function_privilege('authenticated', 'private.wire_make_promo(uuid, text, uuid)', 'execute')
@@ -70,7 +69,7 @@ begin
   code := r->>'code';
   if r->>'address' like 'send-it-to+%@in.familiarstrangers.org' and code ~ '^[a-z0-9-]+-[a-z0-9]{4}$' then ok := ok + 1; else bad := bad || ('address ' || r::text); end if;
   r := public.business_wire_settings(biz);
-  if r->'types' = '["label", "publisher"]'::jsonb and (r->>'downloads_to_network')::boolean and jsonb_array_length(r->'addresses') = 1 and r->'addresses'->0->>'group' = 'Test supervisors' then ok := ok + 1; else bad := bad || ('settings ' || r::text); end if;
+  if r->'types' = '["label", "publisher"]'::jsonb and (r->>'downloads_to_network')::boolean and jsonb_array_length(r->'addresses') = 1 and r->'addresses'->0->>'list' = 'Test supervisors' then ok := ok + 1; else bad := bad || ('settings ' || r::text); end if;
   reset role;
 
   -- the remembered label sends again: straight to a draft, no pen
@@ -85,8 +84,8 @@ begin
   i6 := public.wire_inbound_record('t2_6', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'news@northside.test', 'For supervisors', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i6, jsonb_build_object('from_address', 'news@northside.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h6'));
   select id into p1 from public.wire_promos where inbound_id = i6;
-  if (select audience from public.wire_promos where id = p1) = 'limited' and exists (select 1 from public.wire_promo_groups where promo_id = p1 and group_id = lst)
-     and exists (select 1 from public.wire_download_groups where promo_id = p1 and group_id = lst) then ok := ok + 1; else bad := bad || 'audience address'::text; end if;
+  if (select audience from public.wire_promos where id = p1) = 'limited' and exists (select 1 from public.wire_promo_lists where promo_id = p1 and list_id = lst)
+     and exists (select 1 from public.wire_download_lists where promo_id = p1 and list_id = lst) then ok := ok + 1; else bad := bad || 'audience address'::text; end if;
   -- someone else's sender using that code gets nothing from it
   i7 := public.wire_inbound_record('t2_7', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'other@else.test', 'Sneaky', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i7, jsonb_build_object('from_address', 'other@else.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h7'));
@@ -94,7 +93,7 @@ begin
   set local role authenticated;
   r := public.admin_wire_decide(i7, 'approve_once', null);
   reset role;
-  if (select audience from public.wire_promos where id = (r->>'promo')::uuid) = 'open' and not exists (select 1 from public.wire_promo_groups where promo_id = (r->>'promo')::uuid) then ok := ok + 1; else bad := bad || 'code used by a stranger'::text; end if;
+  if (select audience from public.wire_promos where id = (r->>'promo')::uuid) = 'open' and not exists (select 1 from public.wire_promo_lists where promo_id = (r->>'promo')::uuid) then ok := ok + 1; else bad := bad || 'code used by a stranger'::text; end if;
 
   select id into p1 from public.wire_promos where inbound_id = i4;  -- read before acting as a member, who can't read the table
   select id into i6 from public.wire_senders where address = 'news@northside.test';

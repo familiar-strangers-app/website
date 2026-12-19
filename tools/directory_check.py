@@ -33,7 +33,7 @@ GUS = person(37, 'Gus', 'Ford', 'Lima', 'Sync', findable=False, deleting_at=None
 NOTE = 'Loved your set at the Lima showcase, would like to swap sync contacts.'
 def mock(extra=0, requests=None):
     profiles = [dict(me), ANA, BEA, CAL, DEE, RAE, ZED, GUS] + [person(40 + i, 'Fill%02d' % i, 'Person', 'Quito', 'Writer') for i in range(extra)]
-    T = {'profiles': profiles, 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_groups': True}],
+    T = {'profiles': profiles, 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}, 'business_lists': True}],
          'connections': [{'id': 'c1', 'requester': 'u1', 'addressee': BEA['id'], 'status': 'accepted', 'accepted_at': '2026-10-01T00:00:00Z', 'source': 'scan'},
                          {'id': 'c2', 'requester': 'u1', 'addressee': DEE['id'], 'status': 'pending', 'source': 'app', 'created_at': '2026-12-09T00:00:00Z'},
                          {'id': 'c3', 'requester': RAE['id'], 'addressee': 'u1', 'status': 'pending', 'source': 'directory', 'message': NOTE, 'created_at': '2026-12-09T10:00:00Z'},

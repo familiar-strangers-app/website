@@ -99,6 +99,7 @@ LATER = {
     'in_app_notices_ask_check': '20261215232231',
     'cover_queue_functions_dropped': '20261216103318',
     'lists_names_added': '20261218055719',
+    'lists_old_names_gone': '20261218210000',
 }
 
 MIG = 'supabase/migrations'

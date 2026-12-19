@@ -9,7 +9,6 @@
 -- migration is there (the door function is gone), the connections lines expect no write and the main writes are
 -- refused (check 4); on a database from before it, they expect the narrowed grants and check 4 adds to skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- 04: still uses the column profile_private.business_groups (grants and direct writes: this test checks the table's column grants).
 -- declare: gone boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
 
   perform set_config('request.jwt.claims', '{}', true);
@@ -34,8 +33,8 @@
         ('met_at', 'INSERT', 'event_id,log_event_id,member_id,offline_id,owner'), ('met_at', 'UPDATE', ''),
         ('my_log_events', 'INSERT', 'happened_on,name,place'), ('my_log_events', 'UPDATE', 'happened_on,name,notes,place'),
         ('offline_contacts', 'INSERT', 'company,email,links,name,notes,roles'), ('offline_contacts', 'UPDATE', 'company,email,links,name,notes,roles'),
-        ('profile_private', 'INSERT', 'birth_day,birth_month,business_groups,card_shows,channels,id'),
-        ('profile_private', 'UPDATE', 'birth_day,birth_month,board_digest,business_groups,card_shows,channels,id'),
+        ('profile_private', 'INSERT', 'birth_day,birth_month,business_lists,card_shows,channels,id'),
+        ('profile_private', 'UPDATE', 'birth_day,birth_month,board_digest,business_lists,card_shows,channels,id'),
         ('business_members', 'INSERT', ''), ('business_members', 'UPDATE', 'role'),
         ('connections', 'INSERT', 'addressee,requester,source'), ('connections', 'UPDATE', 'accepted_at,status')) v(t, op, cols) loop
       select coalesce(string_agg(column_name, ',' order by column_name), '') into got from information_schema.column_privileges
@@ -73,9 +72,9 @@
       ('delete met_at', cl_ann, format('delete from public.met_at where owner = %L and event_id is not null', ann)),
       ('upsert profile_private (card shows)', cl_ann, format('insert into public.profile_private (id, card_shows) values (%L, %L) on conflict (id) do update set id = excluded.id, card_shows = excluded.card_shows', ann, '{"email":false,"work_email":false,"channels":true}')),
       ('upsert profile_private (profile form)', cl_ann, format('insert into public.profile_private (id, channels, card_shows, birth_day, birth_month) values (%L, %L, %L, 3, 4) on conflict (id) do update set id = excluded.id, channels = excluded.channels, card_shows = excluded.card_shows, birth_day = excluded.birth_day, birth_month = excluded.birth_month', ann, '{}', '{"email":false,"work_email":false,"channels":true}')),
-      ('update profile_private (business lists switch)', cl_ann, format('update public.profile_private set business_groups = false where id = %L', ann)),
+      ('update profile_private (business lists switch)', cl_ann, format('update public.profile_private set business_lists = false where id = %L', ann)),
       ('update profile_private (board digest)', cl_ann, format('update public.profile_private set board_digest = false where id = %L', ann)),
-      ('insert profile_private (business lists switch, first row)', cl_cat, format('insert into public.profile_private (id, business_groups) values (%L, false)', cat)),
+      ('insert profile_private (business lists switch, first row)', cl_cat, format('insert into public.profile_private (id, business_lists) values (%L, false)', cat)),
       ('update business_members (role)', cl_ann, format('update public.business_members set role = %L where business_id = %L and profile_id = %L', 'admin', bz, ben)),
       ('insert connections (main)', cl_ann, format('insert into public.connections (requester, addressee, source) values (%L, %L, %L)', ann, cat, 'app')),
       ('update connections (main)', cl_cat, format('update public.connections set status = %L, accepted_at = now() where requester = %L and addressee = %L', 'accepted', ann, cat)),
@@ -170,7 +169,7 @@
         || 'my_log_events:UPDATE:happened_on,my_log_events:UPDATE:name,my_log_events:UPDATE:notes,my_log_events:UPDATE:place,'
         || 'offline_contacts:INSERT:company,offline_contacts:INSERT:email,offline_contacts:INSERT:links,offline_contacts:INSERT:name,offline_contacts:INSERT:notes,offline_contacts:INSERT:roles,'
         || 'offline_contacts:UPDATE:company,offline_contacts:UPDATE:email,offline_contacts:UPDATE:links,offline_contacts:UPDATE:name,offline_contacts:UPDATE:notes,offline_contacts:UPDATE:roles,'
-        || 'profile_private:INSERT:birth_day,profile_private:INSERT:birth_month,profile_private:INSERT:business_groups,profile_private:INSERT:card_shows,profile_private:INSERT:channels,profile_private:INSERT:id,'
-        || 'profile_private:UPDATE:birth_day,profile_private:UPDATE:birth_month,profile_private:UPDATE:board_digest,profile_private:UPDATE:business_groups,profile_private:UPDATE:card_shows,profile_private:UPDATE:channels,profile_private:UPDATE:id')
+        || 'profile_private:INSERT:birth_day,profile_private:INSERT:birth_month,profile_private:INSERT:business_lists,profile_private:INSERT:card_shows,profile_private:INSERT:channels,profile_private:INSERT:id,'
+        || 'profile_private:UPDATE:birth_day,profile_private:UPDATE:birth_month,profile_private:UPDATE:board_digest,profile_private:UPDATE:business_lists,profile_private:UPDATE:card_shows,profile_private:UPDATE:channels,profile_private:UPDATE:id')
     then ok := ok + 1; else problems := problems || ('after the migration again the grants differ: ' || got); end if;
   exception when others then problems := problems || ('the migration again: ' || sqlerrm); end;

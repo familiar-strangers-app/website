@@ -8,9 +8,9 @@
 //    (the old one stops at once), Turn off, and Add an address
 //  - your look: colours, font and button shape, kept once and used by every promo
 // Everything goes through the business_* and wire_* functions, which check the member's role in this business.
-import { sb, h, hintFor, rpcList } from './lib.js?v=20261219094339';
-import { t, formatDate } from './i18n.js?v=20261219094339';
-import { track } from './activity.js?v=20261219094339';
+import { sb, h, hintFor } from './lib.js?v=20261219102314';
+import { t, formatDate } from './i18n.js?v=20261219102314';
+import { track } from './activity.js?v=20261219102314';
 
 export const BUSINESS_TYPES = ['label', 'publisher', 'distributor', 'management', 'agency', 'promoter', 'studio', 'venue', 'media', 'music_supervisor', 'artist'];
 const SHAPES = ['square', 'rounded', 'pill'];
@@ -93,16 +93,16 @@ export function businessWireSection(b, fail, flash) {
         if (error) return fail(error); track('wire_disco_answer', 'settings'); flash(t('common.saved')); load(); } }));
 
     // Audience addresses
-    const lists = w.lists || w.groups || [];   // 04: remove `|| w.groups`
+    const lists = w.lists || [];
     const pick = h('select', {}, lists.map(g => h('option', { value: g.id, text: g.name })));
     const limited = h('input', { type: 'checkbox', checked: true });
     const add = h('button', { type: 'button', class: 'btn small ghost', i18n: 'wirebiz.address_new', onclick: async () => {
-      const { error } = await rpcList('business_audience_address_new', { p_business: b.id, p_list: pick.value, p_limited: limited.checked });
+      const { error } = await sb.rpc('business_audience_address_new', { p_business: b.id, p_list: pick.value, p_limited: limited.checked });
       if (error) return fail(error); track('biz_audience_address'); load(); } });
     const copy = a => h('button', { type: 'button', class: 'btn small ghost', i18n: 'wirebiz.copy', onclick: async () => {
       try { await navigator.clipboard.writeText(a.address); flash(t('card.copied')); } catch (e) { window.prompt(t('wire.copy_this'), a.address); } } });
     const live = (w.addresses || []).filter(a => !a.off), dead = (w.addresses || []).filter(a => a.off);
-    const listOf = a => a.list ?? a.group;   // the address's list's name; 04: remove `?? a.group`
+    const listOf = a => a.list;   // the address's list's name
     const addr = a => {
       const lim = h('input', { type: 'checkbox', role: 'switch', checked: !!a.limited, onchange: async () => {
         const { error } = await sb.rpc('business_audience_address_set', { p_id: a.id, p_limited: lim.checked });

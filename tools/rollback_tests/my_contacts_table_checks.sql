@@ -1,7 +1,6 @@
 -- Checks for 20261207062001_my_contacts_table.sql: saved contacts (save, remove, save again, office account refused, never written
 -- directly), person follows carried over, the Contacts table (kinds and counts, someone you have no link with left out, email
 -- rules, search, filters, sort, paging), column choices kept on the server (own only), and strangers and other members refused.
--- 04: still uses writes to the tables groups and group_members (column group_id), and the row key groups from my_contacts_table.
 -- declare: a uuid; b uuid; c uuid; d uuid; e uuid; x uuid; off_id uuid; lst uuid; ca text; cx text; j jsonb; n int; folls int; carried int; bo uuid;
   -- six test members: a (the one looking), b connected, c saved, d asked a to connect, e no link at all, x someone else
   a := gen_random_uuid(); b := gen_random_uuid(); c := gen_random_uuid(); d := gen_random_uuid(); e := gen_random_uuid(); x := gen_random_uuid();
@@ -22,8 +21,8 @@
   on conflict (id) do update set channels = excluded.channels, card_shows = excluded.card_shows;
   insert into public.contact_notes (owner, contact, how_met) values (a, b, 'At the Lima showcase');
   insert into public.offline_contacts (owner, name, company, roles, email) values (a, 'Olga Zz7cqa', 'Radio Sur', 'Host', 'olga@example.test') returning id into off_id;
-  insert into public.groups (owner, name, created_by) values (a, 'Zz7c friends', a) returning id into lst;
-  insert into public.group_members (group_id, profile_id, added_by) values (lst, b, a);
+  insert into public.lists (owner, name, created_by) values (a, 'Zz7c friends', a) returning id into lst;
+  insert into public.list_members (list_id, profile_id, added_by) values (lst, b, a);
   -- a person follow from before, which the migration should have carried over: check the backfill on real rows
   select count(*) into folls from public.person_follows f join public.profiles p1 on p1.id = f.follower and not p1.backoffice
     join public.profiles p2 on p2.id = f.followed and not p2.backoffice where f.follower <> f.followed;
@@ -93,7 +92,7 @@
 
   -- 5. filters, sort and paging
   j := public.my_contacts_table('all', 'zz7cqa', jsonb_build_object('list', lst), 'name', 'asc', 50, 0);
-  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = b::text and j -> 'rows' -> 0 -> 'groups' -> 0 ->> 'name' = 'Zz7c friends' then ok := ok + 1; else problems := problems || 'list filter'::text; end if;
+  if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = b::text and j -> 'rows' -> 0 -> 'lists' -> 0 ->> 'name' = 'Zz7c friends' then ok := ok + 1; else problems := problems || 'list filter'::text; end if;
   j := public.my_contacts_table('all', 'zz7cqa', '{"city":"lima"}', 'name', 'asc', 50, 0);
   if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = d::text and j -> 'facets' -> 'cities' @> '["Bonn","Lima","Oslo"]' then ok := ok + 1; else problems := problems || 'city filter'::text; end if;
   j := public.my_contacts_table('all', 'zz7cqa', '{}', 'city', 'desc', 2, 1);

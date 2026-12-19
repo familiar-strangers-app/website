@@ -1,26 +1,26 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261219094339';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219094339';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261219094339';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219094339';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261219102314';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219102314';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261219102314';
+import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219102314';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261219094339';
-import { placePicker } from './places.js?v=20261219094339';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261219094339';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261219094339';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261219094339';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261219094339';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261219094339';
-import { businessWireSection } from './wire_biz.js?v=20261219094339';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261219094339';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261219094339';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261219094339';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219094339';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261219094339';
-import { addPeopleButton } from './bizimport.js?v=20261219094339';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261219102314';
+import { placePicker } from './places.js?v=20261219102314';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261219102314';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261219102314';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261219102314';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261219102314';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261219102314';
+import { businessWireSection } from './wire_biz.js?v=20261219102314';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261219102314';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261219102314';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261219102314';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219102314';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261219102314';
+import { addPeopleButton } from './bizimport.js?v=20261219102314';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261219094339';
+const STAMP = '20261219102314';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -2660,10 +2660,8 @@ async function startForBusiness(kind) {
 
 // A list's page goes by its id alone, so it works for any owner (old addresses with the owner in redirect here)
 const listHref = g => '#/contacts/list/' + g.id;
-// The lists a contacts row (or the facets) names. Until 04 the database answers under the old key `groups`.
-const listsOf = x => x.lists || x.groups || [];   // 04: remove `|| x.groups`
-// The contacts tables' list filter goes as `list`; until 04 the same id goes as `group` too (`list` wins where both are read)
-const withOldListKey = f => f && f.list ? Object.assign({}, f, { group: f.list }) : f;   // 04: remove (send f as it is)
+// The lists a contacts row (or the facets) names
+const listsOf = x => x.lists || [];
 
 // Making a list (ticket 06): an app dialog, never a browser pop-up. Step 1 is the name. Step 2, only for someone on a
 // business's team, is whose it is, with "Just me" first and chosen. The owner is fixed once the list is made, so it's
@@ -3091,7 +3089,7 @@ async function contactsView(kindArg) {
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
     fetch: async s => {
-      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: withOldListKey(s.filters), p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
+      const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       return error ? null : data;
     },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
@@ -4536,7 +4534,7 @@ async function businessContactsView(b, role) {
     actions: rowActions || undefined,
     bulk,
     fetch: async s => {
-      const filters = Object.assign({}, withOldListKey(s.filters), s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
+      const filters = Object.assign({}, s.filters, s.status === 'stopped' ? { stopped: true } : s.status && s.status !== 'all' ? { link: s.status } : {});
       const { data, error } = await bizcRead({ p_business: b.id, p_q: s.q || null, p_filters: filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       if (error && error.code === '42501') { location.replace(at); return null; }   // not on the team (any more): the public page
       if (error) console.error(error);
@@ -5213,19 +5211,19 @@ const ROUTES = [
   { path: 'contacts/list/:id?', view: p => listPageView(p.id) },
   { path: 'contacts/lists/of/:owner?', view: p => listsTableView(false, p.owner) },   // one business's lists (its dashboard)
   { path: 'contacts/lists', view: () => listsTableView() },
-  // 18 Dec: Groups are called Lists. Every group address lands on its list address, keeping the id and whatever follows.
+  // 18 Dec: Lists got their name. Each of their old addresses lands on its list address, keeping the id and whatever follows.
   { path: 'contacts/group/:id?', view: p => location.replace('#/contacts/list' + (p.id ? '/' + p.id : '')) },
   { path: 'contacts/groups/of/:owner?', view: p => location.replace('#/contacts/lists/of' + (p.owner ? '/' + p.owner : '')) },
-  // the old group screen's addresses (#/contacts/groups/<me or business>[/<group>]): an owner alone lands on the Lists
-  // table, a group on its list's page
-  { path: 'contacts/groups/:owner/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
+  // the older screen's addresses (#/contacts/groups/<me or business>[/<id>]): an owner alone lands on the Lists
+  // table, an id on its list's page
+  { path: 'contacts/groups/:owner/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
   { path: 'contacts/web/:sub?', view: p => contactsWebView(p.sub) },
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
-  // 8 Dec: Groups and Businesses are views of Contacts; old links (a business's groups, Following, Yours) land on them
-  { path: 'groups/:owner?/:group?', view: p => location.replace(p.group ? '#/contacts/list/' + p.group : '#/contacts/lists') },
+  // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them
+  { path: 'groups/:owner?/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'businesses/:sub?', view: p => location.replace('#/contacts/businesses' + (p.sub ? '/' + p.sub : '')) },
   { path: 'boards/new', view: () => boardFormView(null) },
   { path: 'boards/library', view: () => boardLibraryView() },
@@ -5305,9 +5303,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261219094339'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261219102314'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261219094339'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261219102314'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink, rpcList } from './lib.js?v=20261219094339';
-import { t, formatDate } from './i18n.js?v=20261219094339';
-import { track } from './activity.js?v=20261219094339';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261219094339';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261219094339';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261219094339';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261219102314';
+import { t, formatDate } from './i18n.js?v=20261219102314';
+import { track } from './activity.js?v=20261219102314';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261219102314';
+import { promoBlocks, colourOf, onColour } from './wire.js?v=20261219102314';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261219102314';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireEditor(c) { ctx = c; }
@@ -228,13 +228,12 @@ function draw(d, view) {
   const biz = d.business || {};
   const published = d.state === 'published' || d.state === 'unclaimed';
   const needs = d.needs || [];
-  // until 04 the database answers with the old keys (groups, download_groups, the address's group)
-  const lists = biz.lists || biz.groups || [];   // 04: remove `|| biz.groups`
-  const viaList = d.via_address ? d.via_address.list ?? d.via_address.group : null;   // 04: remove `?? d.via_address.group`
+  const lists = biz.lists || [];
+  const viaList = d.via_address ? d.via_address.list : null;
 
   // what's being edited; read back into a save payload by collect()
   const st = { audience: d.audience || 'open', followers: d.followers !== false,
-    lists: new Set(d.lists || d.groups || []), dl: new Set(d.download_lists || d.download_groups || []),   // 04: remove `|| d.groups`, `|| d.download_groups`
+    lists: new Set(d.lists || []), dl: new Set(d.download_lists || []),
     sent: new Set(d.sent_as || []), tags: { kind: new Set(), genre: new Set(), territory: new Set() } };
   (d.tags || []).forEach(x => st.tags[x.facet] && st.tags[x.facet].add(x.value));
   const suggested = new Set((d.tags || []).filter(x => x.suggested).map(x => x.facet + ':' + x.value));
@@ -312,7 +311,7 @@ function draw(d, view) {
   let countTimer = null;
   const countLine = h('p', { class: 'hint wirecount', 'aria-live': 'polite' });
   const recount = () => { clearTimeout(countTimer); countTimer = setTimeout(async () => {
-    const { data: c } = await rpcList('wire_audience_count', { p_business: biz.id, p_followers: st.audience === 'open' && st.followers, p_lists: [...st.lists] });
+    const { data: c } = await sb.rpc('wire_audience_count', { p_business: biz.id, p_followers: st.audience === 'open' && st.followers, p_lists: [...st.lists] });
     if (!c) { countLine.textContent = ''; return; }
     countLine.textContent = st.audience === 'open' ? t('wedit.count_open', { count: c.total }) : t('wedit.count_limited', { count: c.total });
   }, 250); };
@@ -371,7 +370,7 @@ function draw(d, view) {
     if (n.kind === 'downloads_question') return h('li', {}, n.can_answer
       ? [h('span', { i18n: 'wedit.need_downloads' }), ' ', h('button', { type: 'button', class: 'link', i18n: 'wedit.answer', onclick: () => askDownloads() })]
       : h('span', { i18n: 'wedit.need_downloads_team' }));
-    return h('li', { i18n: 'wedit.need_' + (n.kind === 'groups' ? 'lists' : n.kind) });   // 04: remove (the database's kind is still 'groups')
+    return h('li', { i18n: 'wedit.need_' + n.kind });
   };
   const needsBox = h('div', { class: 'wireneeds', role: 'status' }, needs.length && !published ? [h('p', { class: 'label', i18n: 'wedit.before' }), h('ul', {}, needs.map(needLine))] : null);
 
@@ -380,8 +379,7 @@ function draw(d, view) {
     const blocks = items.map(it => it.ed.read());
     return { title: title.value.trim(), summary: summary.value.trim(), blocks, sent_as: [...st.sent],
       tags: { kind: [...st.tags.kind], genre: [...st.tags.genre], territory: [...st.tags.territory] },
-      audience: st.audience, followers: st.audience === 'open' && st.followers, lists: [...st.lists], download_lists: [...st.dl],
-      groups: [...st.lists], download_groups: [...st.dl] };   // 04: remove (the database reads these until then)
+      audience: st.audience, followers: st.audience === 'open' && st.followers, lists: [...st.lists], download_lists: [...st.dl] };
   };
   const problems = blocks => { const k = blocks.findIndex(blockProblem); if (k < 0) return false;
     ctx.flash(t(blockProblem(blocks[k]), { n: k + 1 }), 'bad'); const li = list.children[k]; if (li) { li.scrollIntoView({ block: 'center' }); const f = li.querySelector('input'); if (f) f.focus(); } return true; };

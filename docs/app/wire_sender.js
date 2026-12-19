@@ -8,10 +8,10 @@
 //    links, who was into it and who wrote a note (names and profile line, never emails; Not for me is a count only).
 //    Three CSV exports, built in the browser from wire_stats_export.
 // Everything a sender or member wrote is drawn with h(), as text.
-import { sb, h, icon, backLink, dropPendingCard } from './lib.js?v=20261219094339';
-import { t, formatDate, locale } from './i18n.js?v=20261219094339';
-import { track } from './activity.js?v=20261219094339';
-import { avatar } from './media.js?v=20261219094339';
+import { sb, h, icon, backLink, dropPendingCard } from './lib.js?v=20261219102314';
+import { t, formatDate, locale } from './i18n.js?v=20261219102314';
+import { track } from './activity.js?v=20261219102314';
+import { avatar } from './media.js?v=20261219102314';
 
 let ctx = null;   // { page, fail, flash, me } from app.js
 export function initWireSender(c) { ctx = c; }
@@ -213,7 +213,6 @@ function exportsBlock(b, promo) {
     el.disabled = false;
     if (error) return ctx.fail(error);
     const rows = (data || []).map(r => Object.assign({}, r, { sent: r.sent ? String(r.sent).slice(0, 10) : '', at: r.at ? String(r.at).slice(0, 16).replace('T', ' ') : '',
-      list: r.list ?? r.group,   // 04: remove (the database still names the column group)
       route: r.route ? t('sstats.via_' + r.route) : '', reaction: r.reaction ? t('sstats.reaction_' + r.reaction) : '', audience: r.audience ? t('wire.audience_' + r.audience) : '' }));
     track('wire_stats_export', kind);
     csvDownload(rows, CSV_COLS[kind], `${b.handle}-${kind}-${new Date().toISOString().slice(0, 10)}.csv`);
@@ -258,7 +257,7 @@ export async function wireStatsView(b, canSee) {
 }
 
 const viaLabel = (r, b) => r.via === 'business_follow' ? t('sstats.via_business_follow_n', { name: b.name })
-  : r.via === 'list' || r.via === 'group' ? t('sstats.via_list_n', { name: r.label || '?' })   // 04: remove `|| r.via === 'group'`
+  : r.via === 'list' ? t('sstats.via_list_n', { name: r.label || '?' })
   : r.via === 'person_follow' ? t('sstats.via_person_follow_n', { name: r.label || '?' }) : t('sstats.via_' + r.via);
 
 export async function wirePromoStatsView(b, promo, canSee) {

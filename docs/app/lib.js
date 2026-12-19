@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261219094339';
+import { t } from './i18n.js?v=20261219102314';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -260,16 +260,6 @@ let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
 export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
-// Six functions take their list as p_group / p_groups until 04 renames the arguments (invite_people_to_event,
-// invite_to_event, board_invite_people, board_invite, business_audience_address_new, wire_audience_count). The app
-// sends p_list / p_lists; only if the database answers that it has no such function does the same call go again with
-// the old name. Never on any other error: these send invites, and a call that ran must never run twice.
-const OLD_LIST_ARGS = { p_list: 'p_group', p_lists: 'p_groups' };   // 04: remove
-export async function rpcList(fn, args) {
-  const r = await sb.rpc(fn, args);
-  if (!noSuchFn(r.error) || !Object.keys(args || {}).some(k => k in OLD_LIST_ARGS)) return r;   // 04: remove
-  return sb.rpc(fn, Object.fromEntries(Object.entries(args).map(([k, v]) => [OLD_LIST_ARGS[k] || k, v])));   // 04: remove
-}
 export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, cancel = true }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {

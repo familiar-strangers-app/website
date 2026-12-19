@@ -8,7 +8,6 @@
 -- the migration changes no existing team row; strangers can call none of it.
 -- Every check catches its own error, so run without the migration (see the report) it lists what fails instead of
 -- stopping at the first.
--- 04: still uses a write to the table group_optouts (the views are read-only).
 -- declare: a uuid; t uuid; m uuid; m2 uuid; m3 uuid; o uuid; s uuid; x uuid; p1 uuid; p2 uuid; q1 uuid; q2 uuid; bz uuid; bx uuid; bn uuid; wf uuid; inv uuid; inv2 uuid; inv3 uuid; j jsonb; cnt int; cl_a text; cl_t text; cl_m text; cl_m2 text; cl_m3 text; cl_x text; nh text; pa uuid; pt uuid; pb uuid; bx2 uuid; inv4 uuid; inv5 uuid; cl_p2 text; cl_q1 text; cl_q2 text; cl_x2 text; r1 uuid; r2 uuid; r3 uuid; r4 uuid; c1 uuid; c2 uuid; c3 uuid; inv6 uuid; inv7 uuid; cl_r1 text; cl_r2 text; cl_r3 text;
 -- before:
   -- a team as it is today, made before the migration: its admin (by the creator trigger) and a teammate added directly
@@ -43,7 +42,7 @@
   insert into public.businesses (name, handle, created_by) values ('Zzti Records', 'zzti' || substr(md5(random()::text), 1, 8), a) returning id into bz;
   insert into public.businesses (name, handle, created_by) values ('Zzti Other', 'zzti' || substr(md5(random()::text), 1, 8), x) returning id into bx;
   insert into public.business_members (business_id, profile_id, role) values (bz, t, 'team') on conflict do nothing;
-  insert into public.group_optouts (profile_id, business_id) values (o, bz);   -- Otto took himself out
+  insert into public.list_optouts (profile_id, business_id) values (o, bz);   -- Otto took himself out
   insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, source) values (s, 'business', bz, 'invites', 'muted', 'settings');
   insert into public.work_emails (profile_id, email, business_id) values (t, 'tom.zzti@example.test', bz) returning id into wf;
   insert into public.connections (requester, addressee, status, source, accepted_at, face_id, face_owner) values

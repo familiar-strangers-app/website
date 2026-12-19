@@ -14,7 +14,6 @@
 -- banned member never in the directory; import's single "skipped" (a switch-off member, a member who left, a member
 -- with no link and a stranger who stopped all look the same); a team member and a non-staff board moderator inviting;
 -- a holiday ended early (no note); the import daily cap; "invitable" on Business contacts.
--- 04: still uses writes to the tables groups, group_members, group_optouts and wire_promo_groups (group_id); the column profile_private.business_groups; the stored value via = 'group' from private.wire_route.
 -- declare: a uuid; t uuid; c uuid; s uuid; f uuid; g uuid; g2 uuid; x uuid; hh uuid; h2 uuid; h3 uuid; n uuid; q uuid; d uuid; r uuid; i uuid; pam uuid; w uuid; l uuid; mo uuid; bn uuid; bo uuid; h4 uuid; promo uuid; tok uuid; nh text; cl_mo text; bz uuid; ev_past uuid; ev_next uuid; ev_c uuid; o1 uuid; o2 uuid; lb uuid; la uuid; bd uuid; cid uuid; j jsonb; j2 jsonb; rw jsonb; rows_ jsonb; ids text[]; cnt int; txt text; cl_a text; cl_t text; cl_c text; cl_s text; cl_f text; cl_g text; cl_x text; cl_h text; cl_h2 text; cl_n text; cl_r text; cl_pam text; cl_pam1 text; m_real uuid; m_realb uuid; scan text := '';
   a := gen_random_uuid(); t := gen_random_uuid(); c := gen_random_uuid(); s := gen_random_uuid(); f := gen_random_uuid();
   g := gen_random_uuid(); g2 := gen_random_uuid(); x := gen_random_uuid(); hh := gen_random_uuid(); h2 := gen_random_uuid();
@@ -46,17 +45,17 @@
   update auth.users set banned_until = now() + interval '1 day' where id = bn;
   update public.profiles set deleting_at = now() where id = d;
   insert into private.admins (user_id) values (pam);
-  insert into public.profile_private (id, channels, card_shows, business_groups) values
+  insert into public.profile_private (id, channels, card_shows, business_lists) values
     (n, '{"whatsapp":"+64 21 555 0144"}', '{"email":true}', true), (g2, '{}', '{"email":false}', false),
     (c, '{"signal":"+64 21 555 0155"}', '{"email":false}', true), (w, '{}', '{"email":false}', false)
-  on conflict (id) do update set channels = excluded.channels, card_shows = excluded.card_shows, business_groups = excluded.business_groups;
+  on conflict (id) do update set channels = excluded.channels, card_shows = excluded.card_shows, business_lists = excluded.business_lists;
   insert into public.businesses (name, handle, created_by) values ('Zzds Records', 'zzds' || substr(md5(random()::text), 1, 8), a) returning id into bz;
   insert into public.business_members (business_id, profile_id, role) values (bz, a, 'admin'), (bz, t, 'team') on conflict do nothing;
   insert into public.business_follows (business_id, profile_id) values (bz, f), (bz, x), (bz, hh);
   update public.business_follows set event_invites = false where business_id = bz and profile_id = x;   -- Xan stopped by email link
   insert into public.connections (requester, addressee, status, source, accepted_at) values (a, c, 'accepted', 'app', now()),
     (a, w, 'accepted', 'app', now()), (l, a, 'accepted', 'app', now()), (mo, n, 'accepted', 'app', now());
-  insert into public.group_optouts (profile_id, business_id) values (l, bz);   -- Lea took herself out of the business
+  insert into public.list_optouts (profile_id, business_id) values (l, bz);   -- Lea took herself out of the business
   insert into public.connections (requester, addressee, status, source) values (r, c, 'pending', 'app');
   insert into public.saved_contacts (owner, member, source) values (c, s, 'search'), (a, s, 'search');
   insert into public.contact_notes (owner, contact, how_met) values (c, a, 'ZZPLANTED how we met');
@@ -75,9 +74,9 @@
   insert into public.offline_contacts (owner, name, email) values (a, 'Opal Zzdsqa', 'opal.zzds@example.test') returning id into o2;
   insert into public.guest_email_stops (email, sender_kind, sender_id) values ('opal.zzds@example.test', 'business', bz);
   insert into public.email_blocks (email, reason) values ('blk.zzds@example.test', 'bounced') on conflict (email) do nothing;
-  insert into public.groups (owner, business_id, name, created_by) values (null, bz, 'ZZLISTNAME label list', a) returning id into lb;
-  insert into public.groups (owner, name, created_by) values (a, 'Zzds Ada personal', a) returning id into la;
-  insert into public.group_members (group_id, profile_id, added_by) values (lb, f, a), (lb, x, a), (lb, hh, a), (la, s, a), (la, n, a);
+  insert into public.lists (owner, business_id, name, created_by) values (null, bz, 'ZZLISTNAME label list', a) returning id into lb;
+  insert into public.lists (owner, name, created_by) values (a, 'Zzds Ada personal', a) returning id into la;
+  insert into public.list_members (list_id, profile_id, added_by) values (lb, f, a), (lb, x, a), (lb, hh, a), (la, s, a), (la, n, a);
   insert into public.boards (slug, name, created_by, business_id) values ('zzds-' || substr(md5(random()::text), 1, 8), 'Zzds board', a, bz) returning id into bd;
   insert into public.board_members (board_id, profile_id, role, joined_via) values (bd, a, 'moderator', 'created'),
     (bd, t, 'moderator', 'admin'), (bd, mo, 'moderator', 'admin');   -- Tom is on the team; Mo moderates but isn't staff
@@ -85,7 +84,7 @@
   begin
     insert into public.wire_promos (business_id, state, title, audience, published_at)
     values (bz, 'published', 'Zzds promo', 'limited', now() - interval '1 day') returning id into promo;
-    insert into public.wire_promo_groups (promo_id, group_id) values (promo, lb);
+    insert into public.wire_promo_lists (promo_id, list_id) values (promo, lb);
   exception when others then problems := problems || ('premise: couldn''t make a test promo: ' || sqlerrm); end;
   -- request history: Rex sent 20 in the last hour and 20 three days ago; Ida's 8 from 10 days ago were never answered;
   -- Cora's 8 from 10 days ago were all accepted
@@ -498,7 +497,7 @@
 
   -- 12. Settings: which businesses have you, and how (Cora was imported; she's also put in the business list)
   reset role;
-  insert into public.group_members (group_id, profile_id, added_by) values (lb, c, a);
+  insert into public.list_members (list_id, profile_id, added_by) values (lb, c, a);
   perform set_config('request.jwt.claims', cl_c, true);
   set local role authenticated;
   j := public.my_business_links();
@@ -557,7 +556,7 @@
   if public.my_notification_count(true) = 0 then ok := ok + 1; else problems := problems || 'mark-seen with p_all left the holiday note'::text; end if;
   reset role;
   -- promos: wire_route (who may open a promo) is unchanged, so Xan, who stopped the business, still opens one sent to his list
-  if promo is null or (select via from private.wire_route(promo, x)) = 'group' then ok := ok + 1;
+  if promo is null or (select via from private.wire_route(promo, x)) = 'list' then ok := ok + 1;
   else problems := problems || 'a member who stopped the business is locked out of a promo sent to their list'::text; end if;
   set local role authenticated;
 
