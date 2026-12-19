@@ -9,9 +9,17 @@ const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__go
 // .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
 // does (an AbortError with status 0), whether or not its own answer ever comes. window.__aborts counts them.
 const ABORTED = () => ({ data: null, error: { message: 'AbortError: signal is aborted without reason', details: '', hint: '', code: '20' }, count: null, status: 0, statusText: '' });
+// window.__hold = { name: true } (or a number: the next n calls) holds the answers of that function or table back until
+// window.__release(name) lets them go, like a slow connection the test controls (ticket 39). window.__heldSeen counts
+// the calls held, by name.
+const held = {};
+window.__release = name => { const l = held[name] || []; delete held[name]; if (window.__hold) delete window.__hold[name]; l.forEach(go => go()); return l.length; };
 const Builder = {
   then(res, rej) {
-    const sig = this._signal, go = this._go();
+    const sig = this._signal, key = this._hold;
+    let go = this._go();
+    if (key && hangs(window.__hold, key)) { const g = go; window.__heldSeen = Object.assign(window.__heldSeen || {}, { [key]: ((window.__heldSeen || {})[key] || 0) + 1 });
+      go = new Promise(r => (held[key] = held[key] || []).push(r)).then(() => g); }
     if (!sig) return go.then(res, rej);
     const stop = new Promise(r => { const f = () => { window.__aborts = (window.__aborts || 0) + 1; r(ABORTED()); };
       if (sig.aborted) f(); else sig.addEventListener('abort', f, { once: true }); });
@@ -23,7 +31,7 @@ const Builder = {
 // that call, like a stalled connection; only an abort ends it
 const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (typeof v === 'number') o[k] = v - 1; return true; };
 const never = () => new Promise(() => {});
-const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
+const answer = (pr, hold) => Object.assign(Object.create(Builder), { _go: () => pr, _hold: hold });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
@@ -31,16 +39,16 @@ function q(table) {
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
-  const api = Object.assign(Object.create(Builder), {
+  const api = Object.assign(Object.create(Builder), { _hold: table,
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
     // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
     select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
-    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err })); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null })); },   // a copy, as the real client gives
+    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err }), table); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }), table); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
-    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res)); },
+    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res), table); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
@@ -781,7 +789,7 @@ export function createClient() {
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name, args) => answer(rpcAnswer(name, args)),
+    rpc: (name, args) => answer(rpcAnswer(name, args), name),
   };
 }
 // ---- Lists (lists-rename 04): the database knows only the list names ----
