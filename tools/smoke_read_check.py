@@ -142,20 +142,41 @@ try:
     root = tree('named', {'a.js': "await sb.rpc('zz_named', { p_a: 1 });\n"})
     r = smoke(root)
     check('SMOKE_SRC set: the summary line names the folder it read', r.returncode == 0 and root in r.stderr, r.stderr)
-    # fix 3: --diff sees into a row built first (best effort), and says where it can't
+    # send-back 2: --diff lists every write it can't see into, never pairs built rows, and never says a bare "no difference"
     repo = tree('builtrepo', {'a.js': "const row = { owner: 1, contact: 2 };\nrow.note = 3;\nawait sb.from('contact_notes').upsert(row);\n"
                                       "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n"})
     git = lambda *a: subprocess.run(['git', '-C', repo] + list(a), check=True, capture_output=True)
     git('init', '-q', '-b', 'main'); git('add', '.')
     git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'main')
-    r = smoke(repo, '--diff', 'main')
-    check('--diff, no change but a row it can\'t see into: not a bare "no difference", it names the site and the count',
-          'docs/app/a.js:4' in r.stdout and 'EXTRA' in r.stdout and '1 built rows' in r.stdout.strip().split('\n')[-1], [r.stdout, r.stderr])
     with open(os.path.join(repo, 'docs', 'app', 'a.js'), 'w') as f:
         f.write("const row = { owner: 1, contact: 2 };\nawait sb.from('contact_notes').upsert(row);\n"
                 "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n")
     r = smoke(repo, '--diff', 'main')
-    check('--diff: a column dropped from a row built first (EXTRA on both sides) is named', 'note' in r.stdout and 'built' in r.stdout, [r.stdout, r.stderr])
+    last = r.stdout.strip().split('\n')[-1]
+    check("--diff, a column dropped from a built row (EXTRA on both sides): the row is listed as one it can't see into, with the count",
+          'docs/app/a.js:2: upsert contact_notes' in r.stdout and 'docs/app/a.js:3: insert met_at' in r.stdout
+          and "2 writes it can't see into" in last and 'EXTRA' in r.stdout, [r.stdout, r.stderr])
+    check('... and no bare "no difference", and no column claimed', last != 'no difference' and not any(
+          l.startswith(('+', '-')) and 'column' in l for l in r.stdout.split('\n')), r.stdout)
+    with open(os.path.join(repo, 'docs', 'app', 'a.js'), 'w') as f:
+        f.write("const other = make();\nawait sb.from('contact_notes').upsert(other);\n"
+                "const row = { owner: 1, contact: 2 };\nrow.note = 3;\nawait sb.from('contact_notes').upsert(row);\n"
+                "await sb.from('met_at').insert(Object.assign({ owner: 1 }, where));\n")
+    r = smoke(repo, '--diff', 'main')
+    check('--diff, a second built-first write above an unchanged one: no false column difference, and the added site is said',
+          not any(l.startswith(('+', '-')) and 'column' in l for l in r.stdout.split('\n')) and '(2 here, 1 in main)' in r.stdout, r.stdout)
+
+    # send-back 2: a table chosen by a function call, a line break after the dot, an array followed by more
+    for name, js in (('fncall', "await sb.from(tableFor(kind)).update({ q: 1 }).eq('id', 1);\n"),
+                     ('fncall2', "await sb.from(pick('a')).upsert(z);\n")):
+        r = smoke(tree(name, {'a.js': js}))
+        check(f'a table chosen by a function call ({js.strip()[6:40]}…): fails', fails(r) and 'docs/app/a.js:1' in r.stderr and 'UNREAD_TABLES' in r.stderr, [r.returncode, r.stderr])
+    r = smoke(tree('dotbreak', {'a.js': "await sb.\n  from('zz_dot').insert(row);\n"}))
+    check('a line break after the dot (sb.\\nfrom(…)): read, and fails here', fails(r) and 'zz_dot' in r.stderr, [r.returncode, r.stderr])
+    r = smoke(tree('concat', {'a.js': "await sb.from('zz_cat').insert([{ a: 1 }].concat(x));\n"}))
+    check('an array followed by more ([…].concat(x)): fails', fails(r) and 'zz_cat' in r.stderr, [r.returncode, r.stderr])
+    r = smoke(tree('arropts', {'a.js': "await sb.from('contact_notes').upsert([{ owner: 1 }], { onConflict: 'owner' });\n"}))
+    check('an array followed by an options argument: still builds', r.returncode == 0, [r.returncode, r.stderr])
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
