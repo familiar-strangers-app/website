@@ -3539,14 +3539,20 @@ async function eventsView() {
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
   const wentIds = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
   const goingIds = (mine || []).filter(r => ['going', 'maybe'].includes(r.status)).map(r => r.event_id);
+  // "Today" is this device's day, midnight to midnight, whatever the event's own time zone (review-fixes 20)
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
   // Your events and the ones you're going to always show in full, whatever page they'd fall on.
-  const [{ data: hosted }, { data: organized }, { data: bizEvents }, { data: goingEvents }, { data: pastEvs }] = await Promise.all([
+  const [{ data: hosted }, { data: organized }, { data: bizEvents }, { data: goingEvents }, { data: pastEvs }, { data: todayEvs }] = await Promise.all([
     sb.from('events').select(COLS).gte('starts_at', from).eq('host_id', me.id).order('starts_at'),
     orgIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', orgIds).order('starts_at') : { data: [] },
     adminBiz.length ? sb.from('events').select(COLS).gte('starts_at', from).in('business_id', adminBiz).order('starts_at') : { data: [] },
     goingIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', goingIds).order('starts_at') : { data: [] },
     sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled')
-      .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200)]);
+      .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200),
+    // the ones you're going to (or maybe) that start today, however long ago they began: the Today flags
+    goingIds.length ? sb.from('events').select('id,title,translations,starts_at,ends_at,timezone,cancelled').in('id', goingIds)
+      .gte('starts_at', dayStart.toISOString()).lt('starts_at', dayEnd.toISOString()).order('starts_at') : { data: [] }]);
   const byStart = (a, b) => new Date(a.starts_at) - new Date(b.starts_at);
   const uniq = list => [...new Map(list.map(e => [e.id, e])).values()].sort(byStart);
   const myEvents = collapseSeries(uniq([...(hosted || []), ...(organized || []), ...(bizEvents || [])]));
@@ -3648,10 +3654,21 @@ async function eventsView() {
     h('p', {}, h('button', { type: 'button', class: 'link iconlink', onclick: toggle(logForm) }, icon('plus', 16), h('span', { i18n: 'log.new' }))),
     logForm);
 
+  // Today: one flag per event you RSVPed going or maybe to that starts today on this device and hasn't ended
+  // (no end time: it clears at midnight). A plain read of your RSVPs: nothing is sent, so no consent check.
+  const nowMs = Date.now();
+  const today = (todayEvs || []).filter(e => !e.cancelled && ['going', 'maybe'].includes(going[e.id])
+    && new Date(e.starts_at) >= dayStart && new Date(e.starts_at) < dayEnd && (e.ends_at ? nowMs < new Date(e.ends_at).getTime() : nowMs < dayEnd.getTime()))
+    .sort(byStart);
+  const todayFlags = today.length ? h('div', { class: 'events' }, today.map(e => h('a', { class: 'event', href: '#/event/' + e.id },
+    h('strong', { i18n: 'events.today_flag' }),
+    h('span', { class: 'hint', text: [titleOf(e), formatDate(e.starts_at, e.timezone)].join(' · ') })))) : null;
+
   const search = searchField(t('events.find'), () => runFind());
   page(h('section', { class: 'card pinned' },
     pageHead('events.heading', postBtn),
     viewSwitch('events', '', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
+    todayFlags,
     hasAny ? h('div', { class: 'topsearch' }, search) : null, none, found, sections));
 }
 

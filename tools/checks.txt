@@ -38,6 +38,8 @@ stats_check.py 1280
 stats_check.py 390
 eventcard_check.py
 eventpage_check.py
+todayflag_check.py 390
+todayflag_check.py 1280
 reads_check.py
 firstreads_check.py
 formermember_check.py 390
