@@ -102,6 +102,7 @@ LATER = {
     'lists_old_names_gone': '20261218210000',
     'every_door_kept': '20261219015720',
     'three_fk_indexes': '20261219120003',
+    'admin_stats_help_once': '20261219120022',
 }
 
 MIG = 'supabase/migrations'
