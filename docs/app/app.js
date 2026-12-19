@@ -1,6 +1,6 @@
 import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261219181335';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219181335';
-import { read } from './db.js?v=20261219181335';
+import { read, temporary } from './db.js?v=20261219181335';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261219181335';
 import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219181335';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
@@ -662,10 +662,55 @@ async function cardOrRetry(face, again) {
   return card;
 }
 // Each share gets its own tag, recorded in the background. A link works whether or not the record saves.
+// Kept shares (review-fixes 21): every share goes on a list in this browser before its first try and comes off once
+// the database has it, so a share made on poor signal, or with the app closed mid-try, is saved on the next open
+// (flushShares) and the sharer keeps the credit. Nothing about it is ever shown. Without localStorage (private mode,
+// full) sharing works as it did. The newest 200 are kept; no age limit.
+const KEPT = 'fs_unsaved_shares', KEPT_MAX = 200;
+function keptShares() { try { const l = JSON.parse(localStorage.getItem(KEPT) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+function editKept(fn) {
+  try { const l = fn(keptShares()).slice(-KEPT_MAX); if (l.length) localStorage.setItem(KEPT, JSON.stringify(l)); else localStorage.removeItem(KEPT); } catch (e) {}
+}
+const unkeep = tag => editKept(l => l.filter(s => s.tag !== tag));
+// What a save's answer means for a kept share. The tag is unique (card_shares.tag), so 23505 means it's already there:
+// a try that ran out of time but landed, or another tab saving it too. Off the list: 'saved' or 'never' (the database
+// refused it for good: card not found, not allowed, not your card). Kept for the next open: no answer, or a sign-in
+// that has run out.
+function shareAnswer(error, status) {
+  if (!error || error.code === '23505') return 'saved';
+  const s = typeof status === 'number' ? status : error.status;
+  if (s === 401 || /^PGRST30/.test(error.code || '') || /jwt|not signed in/i.test(error.message || '')) return 'keep';
+  return temporary(error, status) ? 'keep' : 'never';
+}
+function saveShare(s, signal) {
+  const call = sb.rpc('record_share', { p_card: s.card, p_method: s.method, p_tag: s.tag });
+  return signal ? call.abortSignal(signal) : call;
+}
 function recordShare(card, method, tag) {
-  const go = n => sb.rpc('record_share', { p_card: card.id, p_method: method, p_tag: tag })
-    .then(({ error }) => { if (error && n) setTimeout(() => go(n - 1), 1500); });
+  const s = { card: card.id, method, tag, who: me && me.id, at: new Date().toISOString() };
+  editKept(l => l.concat([s]));
+  const go = n => Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
+    if (error && n) return setTimeout(() => go(n - 1), 1500);
+    if (shareAnswer(error, status) !== 'keep') unkeep(tag);
+  }, () => { if (n) setTimeout(() => go(n - 1), 1500); });
   go(1);
+}
+// On an open with a member signed in, in the background: that member's kept shares, oldest first. Writes don't
+// usually go through read(); this one may, as a retried save of the same tag is refused (23505) and never doubles.
+// The first one with no answer ends the run (no connection: the rest stay for the next open). Another member's stay.
+let flushing = false;
+async function flushShares() {
+  if (flushing || !me) return;
+  flushing = true;
+  try {
+    for (const s of keptShares().filter(x => x && x.who === me.id && x.tag)) {
+      let status;
+      const r = await read(signal => saveShare(s, signal).then(a => { status = a && a.status; return a; }));
+      const v = r.state === 'answered' ? 'saved' : r.state === 'failed' ? 'keep' : shareAnswer(r.error, status);
+      if (v === 'keep') break;
+      unkeep(s.tag);
+    }
+  } catch (e) {} finally { flushing = false; }
 }
 function shareLink(card, method) { const tag = newTag(); recordShare(card, method, tag); return cardUrl(me.handle, card.code, null, tag); }
 // The QR on your profile page keeps one tag per card while the app is open
@@ -5439,7 +5484,7 @@ async function render() {
   if (session) {
     await untilLoaded(firstReads, readsShow);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
-    if (me) { startTracking(); await loadFeedbackNotice(); syncTimezone(me.id); }
+    if (me) { startTracking(); flushShares(); await loadFeedbackNotice(); syncTimezone(me.id); }
     await finishPendingScan();
     if (me) takeReturn();
   }
@@ -5448,7 +5493,7 @@ async function render() {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
   });
   let lastHash = location.hash;

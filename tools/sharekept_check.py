@@ -59,6 +59,12 @@ with sync_playwright() as p:
         return c, pg
     entry = lambda tag, **kw: dict({'card': 'card-p', 'method': 'show', 'tag': tag, 'who': 'u1', 'at': '2026-12-19T10:00:00Z'}, **kw)
 
+    # 0. a share that saves at once leaves nothing on the list
+    c, pg = first_open('')
+    tag = tag_of(pg.evaluate('window.__qr') or '')
+    check('saves at once: one row, list empty', [r['tag'] for r in rows(pg)] == [tag] and kept(pg) == [], (rows(pg), kept(pg)))
+    c.close()
+
     # 1. the save fails on every try; the link is there at once; the reopen with a connection saves it once
     c, pg = first_open(FAIL)
     qr = pg.evaluate('window.__qr') or ''; tag = tag_of(qr)
