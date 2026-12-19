@@ -419,8 +419,9 @@ JOIN = {'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'email': 'nemail', 'ci
         'invited_by': 'null', 'heard_about': 'null', 'invite_code': 'null', 'src_card_code': 'null', 'src_tag': 'null', 'src_event': 'null',
         'src_wire_sender': 'null', 'src_wire_promo': 'null', 'first_source': 'null', 'first_landing': "'/join.html'", 'referrer': 'null',
         'utm': "'{}'", 'language': "'en'", 'src_invite': 'null',
-        # every door the browser saw (ticket 44): one event nobody hosts, kept with no credit
-        'src_doors': "'[{\"e\": \"00000000-0000-4000-8000-000000000044\", \"at\": \"2026-12-19T00:00:00Z\"}]'"}
+        # every door the browser saw (ticket 44): one event nobody hosts, kept with no credit; then Bea's business page
+        # (ticket 45), proven, crediting her business
+        'src_doors': "jsonb_build_array(jsonb_build_object('e', '00000000-0000-4000-8000-000000000044', 'at', '2026-12-19T00:00:00Z'), jsonb_build_object('b', bbh))"}
 miss = sorted(join_keys - set(JOIN))
 if miss: problems_at_build.append('no sample value for the join form: ' + ' '.join(miss))
 jk = sorted(join_keys & set(JOIN))
@@ -432,6 +433,16 @@ insert into public.signups ({', '.join(jk)}) values ({', '.join(JOIN[k] for k in
 reset role;
 select id into sid from public.signups where lower(email) = nemail;
 if sid is not null then ok := ok + 1; else bad := bad || ' | join form: no sign-up'; end if;""")
+step('join form: a business page door', """if exists (select 1 from public.signup_doors where signup_id = sid and kind = 'business' and proof = 'proven' and credited_business = bb
+  and credited_profile is null and repeat_of is null) then ok := ok + 1; else bad := bad || ' | join form: the business door is not kept'; end if;""")
+# the form again, from the same email (ticket 45): refused by the insert, then its doors kept against the first sign-up;
+# the sign-up's single credit unchanged
+step('join form again: the doors kept against the first', f"""{AS_ANON}
+perform public.signup_repeat_doors(nemail, jsonb_build_array(jsonb_build_object('b', bbh)));
+{BACK}
+if exists (select 1 from public.signup_doors where repeat_of = sid and signup_id <> sid and kind = 'business' and credited_business = bb)
+  and (select came_via = 'website' and brought_by is null from public.signups where id = sid)
+then ok := ok + 1; else bad := bad || ' | join form again: the doors were not kept, or the credit changed'; end if;""")
 add("  nn := gen_random_uuid(); cl_n := json_build_object('sub', nn, 'role', 'authenticated', 'email', nemail)::text;")
 step('approving the join form', f"""{as_('cl_adm')}
 j := public.admin_signup_decide(array[sid], 'approve');
@@ -556,6 +567,8 @@ for who in ('anon', 'cl_c'):
          "insert into public.signup_doors (signup_id, position, kind, proof, credited_profile) values (sid, 20, 'card', 'proven', c);\nget diagnostics n = row_count;")
     cant(f"change a sign-up door ({whom})", who, "update public.signup_doors set credited_profile = c;\nget diagnostics n = row_count;")
     cant(f"remove a sign-up door ({whom})", who, "delete from public.signup_doors;\nget diagnostics n = row_count;")
+# the join form's second call (ticket 45) is the join form's: a stranger's, never a member's
+cant("call signup_repeat_doors (a member)", 'cl_c', "perform public.signup_repeat_doors(nemail, '[]'::jsonb);\nn := 1;")
 
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
