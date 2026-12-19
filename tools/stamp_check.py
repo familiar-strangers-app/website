@@ -69,7 +69,8 @@ finally:
 ENV = dict(os.environ)
 for k in ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE'): ENV.pop(k, None)
 ENV.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
-GIT = ['git', '-c', 'user.name=stamp check', '-c', 'user.email=stamp-check@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=start']
+GIT = ['git', '-c', 'user.name=stamp check', '-c', 'user.email=stamp-check@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=start',
+       '-c', 'gc.auto=0', '-c', 'maintenance.auto=false']   # no background tidy-up after a commit: it could change .git between two snapshots
 STAMP_PY = os.path.abspath('tools/stamp.py')
 def git(repo, *a):
     r = subprocess.run(GIT + list(a), cwd=repo, env=ENV, capture_output=True, text=True)
@@ -89,9 +90,10 @@ def write(repo, rel, text):
     with open(p, 'a') as h: h.write(text)
 COULDNT = "couldn't compare"
 def not_stamped(name, repo, *args):
-    before = snapshot(repo); r = run_stamp(repo, *args)
+    before = snapshot(repo); r = run_stamp(repo, *args); after = snapshot(repo)
+    differ = sorted(k for k in set(before) | set(after) if before.get(k) != after.get(k))   # named, so a failure says which file
     check(name + ': changes no file, says "not stamped:", exits 0',
-          r.returncode == 0 and r.stdout.startswith('not stamped:') and snapshot(repo) == before, [r.returncode, r.stdout, r.stderr])
+          r.returncode == 0 and r.stdout.startswith('not stamped:') and not differ, [r.returncode, r.stdout, r.stderr, 'files that differ: %s' % differ])
 def stamped(name, repo, *args, couldnt=False):
     app_before = open(os.path.join(repo, 'docs/app/app.js'), encoding='utf-8').read()
     # git mustn't find a repository above the temp folder, so the not-a-repository case means what it says
