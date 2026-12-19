@@ -26,14 +26,15 @@ const never = () => new Promise(() => {});
 const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
+  // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
+  if (hangs(window.__tableFail, table)) err = { message: 'network' };
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = Object.assign(Object.create(Builder), {
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
-    // window.__tableFail = { table: true } makes reads (select) of that table fail; a number: the next n reads only.
-    // A write that doesn't read back still goes through.
-    select(c, o) { if (hangs(window.__tableFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
+    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
+    select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },

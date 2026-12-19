@@ -150,15 +150,16 @@ with sync_playwright() as p:
     c.close()
 
     # ---- 8. after a save, the re-read fails: the app keeps what was just saved, never the copy from before the save, so
-    # the next save can't write the old one back (the stub hands out copies and upserts by id, as the database does) ----
+    # the next save can't write the old one back (the stub hands out copies and upserts by id, as the database does;
+    # __readFail fails the reads only, so the saves themselves go through) ----
     c, pg = open_page('/app/#/profile/edit')
     pg.locator('input[name=city]').fill('Tokyo'); pg.locator('input[name=ch_instagram]').fill('newig')
-    pg.evaluate('window.__tableFail = { profiles: true, profile_private: true }')
+    pg.evaluate('window.__readFail = { profiles: true, profile_private: true }')
     pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
     t = main(pg)
     check('both re-reads fail after a save: the profile shows what was saved', pg.url.endswith('#/profile') and 'Tokyo' in t and 'Auckland' not in t
           and 'newig' in t and 'timig' not in t, (pg.url, t[:300]))
-    pg.evaluate('window.__tableFail = { profiles: true }')   # private details answer again; the profile still doesn't
+    pg.evaluate('window.__readFail = { profiles: true }')   # private details answer again; the profile still doesn't
     pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
     check('profile re-read still failing: the form has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo'
           and pg.locator('input[name=ch_instagram]').input_value() == 'newig', main(pg)[:200])
