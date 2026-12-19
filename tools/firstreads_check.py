@@ -149,6 +149,28 @@ with sync_playwright() as p:
     check('once it answers: Try again opens the form with the details', pg.locator('input[name=ch_instagram]').count() == 1 and pg.locator('input[name=ch_instagram]').input_value() == 'timig', main(pg)[:200])
     c.close()
 
+    # ---- 8. after a save, the re-read fails: the app keeps what was just saved, never the copy from before the save, so
+    # the next save can't write the old one back (the stub hands out copies and upserts by id, as the database does) ----
+    c, pg = open_page('/app/#/profile/edit')
+    pg.locator('input[name=city]').fill('Tokyo'); pg.locator('input[name=ch_instagram]').fill('newig')
+    pg.evaluate('window.__tableFail = { profiles: true, profile_private: true }')
+    pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
+    t = main(pg)
+    check('both re-reads fail after a save: the profile shows what was saved', pg.url.endswith('#/profile') and 'Tokyo' in t and 'Auckland' not in t
+          and 'newig' in t and 'timig' not in t, (pg.url, t[:300]))
+    pg.evaluate('window.__tableFail = { profiles: true }')   # private details answer again; the profile still doesn't
+    pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(2000)
+    check('profile re-read still failing: the form has what was saved', pg.locator('input[name=city]').count() == 1 and pg.locator('input[name=city]').input_value() == 'Tokyo'
+          and pg.locator('input[name=ch_instagram]').input_value() == 'newig', main(pg)[:200])
+    if pg.locator('input[name=aka]').count():
+        pg.locator('input[name=aka]').fill('Timmy'); pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
+    tb = pg.evaluate('window.__MOCK.tables')
+    prof, pv = tb['profiles'][0], [r for r in tb['profile_private'] if r.get('id') == 'u1']
+    check('second save: the city is still Tokyo in the database, and the new aka is there', prof.get('city') == 'Tokyo' and prof.get('aka') == 'Timmy', prof)
+    check('second save: the channel is still the new one', len(pv) == 1 and (pv[0].get('channels') or {}).get('instagram') == 'newig', pv)
+    check('second save: the page shows Tokyo', 'Tokyo' in main(pg) and 'Auckland' not in main(pg), main(pg)[:200])
+    c.close()
+
     # ---- 6. the language file fails: in the chosen language, and Try again works ----
     opened = lambda pg, shows: all(x in main(pg) for x in shows.split())   # names go family first in Japanese
     pages = [('app', '/app/#/profile', 'Tim Bern'), ('card', f'/app/card.html?h=leo&k={CODE}', 'Leo Park'),
