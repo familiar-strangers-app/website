@@ -118,6 +118,7 @@ listactions_check.py 1280
 stamp_check.py
 words_check.py
 lists_names_check.py
+lists_contract_words_check.py
 critical_check.py
 nav_check.py
 baseline_static_check.py
