@@ -1,12 +1,21 @@
 #!/bin/sh
-# Runs every screen check against a fresh local server. Usage: sh tools/check.sh
+# Runs every screen check against a fresh local server. Usage: sh tools/check.sh [quick]
+# quick (working-notes 10) runs only the checks that need no browser and no server, then the email and wire checks:
+# no server, no port, no test pictures, in seconds. A check needs the browser when its file uses sync_playwright or
+# imports chrome.py (where the server's address comes from); that is read from the file itself, so a new check needs
+# no mark. FS_TEST_PORT is ignored in quick mode; JOBS works in both.
+case "$#:$1" in
+  0:) MODE=full;;
+  1:quick) MODE=quick;;
+  *) echo "usage: sh tools/check.sh [quick]" >&2; exit 2;;
+esac
 cd "$(dirname "$0")/.."
 # Test pictures used by media_check.py; made fresh so a new machine has them.
-mkdir -p /tmp/k && python3 -c "
+[ "$MODE" = quick ] || { mkdir -p /tmp/k && python3 -c "
 from PIL import Image
 Image.new('RGB', (1600, 900), (240, 160, 200)).save('/tmp/k/wide.jpg')
 Image.new('RGB', (900, 1200), (30, 30, 30)).save('/tmp/k/poster.jpg')
-Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"
+Image.new('RGBA', (400, 200), (0, 0, 0, 255)).save('/tmp/k/logo.png')"; }
 # FS_TEST_PORT names the port, so worktrees can run checks side by side; the tests read the same variable
 # through tools/chrome.py. A port named that way is used or refused: one something is already listening on is
 # refused (as run_checks.sh does), since the tests would load the app from whatever folder that server has,
@@ -39,7 +48,9 @@ owned() {
   done
   return 1
 }
-if [ -n "$FS_TEST_PORT" ]; then
+if [ "$MODE" = quick ]; then
+  :   # no server
+elif [ -n "$FS_TEST_PORT" ]; then
   case $FS_TEST_PORT in *[!0-9]*) echo "check.sh: FS_TEST_PORT must be a number, got '$FS_TEST_PORT'" >&2; exit 2;; esac
   if lsof -nP -iTCP:"$FS_TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
     echo "check.sh: port $FS_TEST_PORT is already in use; stop that server or set FS_TEST_PORT to a free port" >&2; exit 2
@@ -71,26 +82,41 @@ export FS_TEST_PORT
 OUT=$(mktemp -d)
 i=0
 # The list of checks is tools/checks.txt, one per line, so two branches adding a check don't collide.
-grep -v '^#' tools/checks.txt | grep . | while IFS= read -r c; do i=$((i+1)); echo "$i|$c"; done > "$OUT/list"
+# quick leaves out a check whose file opens the browser or reads the server's address.
+grep -v '^#' tools/checks.txt | grep . | while IFS= read -r c; do
+  [ "$MODE" = quick ] && grep -qE 'sync_playwright|from chrome import|import chrome' "tools/${c%% *}" && continue
+  i=$((i+1)); echo "$i|$c"; done > "$OUT/list"
 cut -d'|' -f1,2 "$OUT/list" | tr '|' '\0' | tr '\n' '\0' | xargs -0 -n 2 -P "${JOBS:-3}" sh -c 'exec python3 tools/$1 > "'"$OUT"'/$0.log" 2>&1' & RUNNER=$!
 # waited for in the background, so a signal stops the run at once and not after the checks end
 wait "$RUNNER"; RUNNER=
+# A check's last line is its result. errors: [] or PASS [] passes; errors: [...], PASS [...] or FAIL [...] fails and
+# is shown as it is; any other last line is "no result line", shown with the line it ended on (20 Dec:
+# sharekept_check.py ended "all ok", and the run failed with every test passing).
+# The node checks pass on errors: [] only, as before: verdict <name> <last line> node.
+verdict() {
+  case $3:$2 in
+    node:'PASS []') echo "$1: no result line; it ended: $2"; return 1;;
+  esac
+  case $2 in
+    'errors: []'|'PASS []') echo "$1: $2"; return 0;;
+    'errors: ['*']'|'PASS ['*']'|'FAIL ['*']') echo "$1: $2";;
+    '') echo "$1: no result line; it printed nothing";;
+    *) echo "$1: no result line; it ended: $2";;
+  esac
+  return 1
+}
 fail=0
 while IFS='|' read -r n c; do
   out=$(cat "$OUT/$n.log"); last=$(echo "$out" | tail -1)
-  echo "$c: $last"
-  [ "$last" = "errors: []" ] || [ "$last" = "PASS []" ] || { fail=1; echo "$out" | tail -15; }
+  verdict "$c" "$last" || { fail=1; echo "$out" | tail -15; }
 done < "$OUT/list"
 # the emails themselves: rendered in every language, nothing sent
 out=$(node --experimental-strip-types --no-warnings tools/emails_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-echo "emails_check.mjs: $last"
-[ "$last" = "errors: []" ] || { fail=1; echo "$out" | tail -15; }
+verdict emails_check.mjs "$last" node || { fail=1; echo "$out" | tail -15; }
 # the emails and reminders runs with a fake database and a fake Resend: failed sends, keys, results, nothing sent
 out=$(node --experimental-strip-types --no-warnings tools/emails_run_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-echo "emails_run_check.mjs: $last"
-[ "$last" = "errors: []" ] || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
+verdict emails_run_check.mjs "$last" node || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 # the News wire pipeline on the hostile test emails: nothing fetched or saved
 out=$(node --experimental-strip-types --no-warnings tools/wire_pipeline_check.mjs 2>&1); last=$(echo "$out" | tail -1)
-echo "wire_pipeline_check.mjs: $last"
-[ "$last" = "errors: []" ] || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
+verdict wire_pipeline_check.mjs "$last" node || { fail=1; echo "$out" | grep -v '^ok' | tail -15; }
 exit $fail
