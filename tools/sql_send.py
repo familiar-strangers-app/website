@@ -9,13 +9,13 @@ run from the table. A migration is applied by a small wrapper that refuses to ru
   python3 tools/sql_send.py check <name> [<name> ...]   SQL that reports pieces, chars and md5 of what is loaded
   python3 tools/sql_send.py run <name> [<name> ...]     SQL that runs loaded blocks in order and returns the result line
   python3 tools/sql_send.py apply <name> <file>         the wrapper to give apply_migration: runs the loaded copy of <file>
-  python3 tools/sql_send.py drop                        SQL that removes the scratch table (when the batch is settled)
+  python3 tools/sql_send.py drop                        SQL that removes the scratch table (staging: when the batch is settled)
 
 Order of work: setup; pieces; send each piece file with execute_sql, character for character; check, and compare with
 what `pieces` printed; then run (a rolled-back test) or apply (a migration, with apply_migration). A piece that does
 not match is loaded again under a new name, never deleted: loads are inserts only, since a `delete` can raise a
 confirmation that stalls an unattended run. Always load from the branch you are testing: a block left in the table
-from an earlier build is stale, and its result says nothing about the files now. Drop the table at the end.
+from an earlier build is stale, and its result says nothing about the files now. Drop the table at the end on staging; production keeps it (supabase/MIGRATIONS.md, "Sending long SQL").
 
 The text is sent as it is, so the md5 is the file's own (`md5 -q <file>`). The scratch schema is closed to anon and
 authenticated. `run` is for blocks that roll themselves back by raising (`raise exception 'TEST …'`); it catches the
