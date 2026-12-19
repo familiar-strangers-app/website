@@ -153,15 +153,14 @@ INVITE_FNS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'i
 def read_app(root):
     """What the app at <root>/docs/app/*.js reads, writes and calls, as far as the patterns can see, and where they
     can't: (selects, writes, upsert_updates, calls, unread, files). unread lists each write whose row isn't a plain
-    literal (('write', file, line, table, kind, built): built is the keys --diff can see for a row built above the call,
-    or None), each write to a table that isn't a string literal (('table', file, line, kind)) and each call whose
-    arguments can't be read (('call', file, line, name))."""
+    literal (('write', file, line, table, kind)), each write to a table that isn't one string literal
+    (('table', file, line, kind)) and each call whose arguments can't be read (('call', file, line, name))."""
     texts = {os.path.relpath(f, root): strip_comments(open(f).read()) for f in sorted(glob.glob(os.path.join(root, 'docs', 'app', '*.js')))}
     src = ''.join(texts.values())   # every app file, so new modules are checked too
     consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
     line = lambda text, i: text.count('\n', 0, i) + 1
     selects = set()
-    for m in re.finditer(r"\.from\(\s*'(\w+)'\s*\)\s*\.\s*select\(\s*('([^']*)'|(\w+))", src):
+    for m in re.finditer(r"\.\s*from\(\s*'(\w+)'\s*\)\s*\.\s*select\(\s*('([^']*)'|(\w+))", src):
         cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
         if cols: selects.add((m.group(1), cols))
     writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
@@ -169,10 +168,14 @@ def read_app(root):
     calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
     unread = []
     for f, text in texts.items():
-        for m in re.finditer(r"\.from\(\s*([^'\s)][^)]*?)\s*\)\s*\.\s*(insert|update|upsert|delete)\(", text):
-            unread.append(('table', f, line(text, m.start()), m.group(2)))   # .from(table): which table, the reader can't say
-        for m in re.finditer(r"\.from\(\s*'(\w+)'\s*\)\s*\.\s*(insert|update|upsert|delete)\(", text):
-            t, kind = m.group(1), m.group(2)
+        for fm in re.finditer(r"\.\s*from\(", text):
+            close = obj_keys(text, fm.end() - 1, end=True)[2]   # the argument ends at the bracket that balances
+            m = re.compile(r"\s*\.\s*(insert|update|upsert|delete)\(").match(text, close + 1)
+            if not m: continue   # a select, or not a table (Array.from)
+            tm = re.fullmatch(r"\s*'(\w+)'\s*", text[fm.end():close])
+            if not tm:   # .from(table), .from(pick(x)): which table, the reader can't say
+                unread.append(('table', f, line(text, fm.start()), m.group(1))); continue
+            t, kind = tm.group(1), m.group(1)
             keys = writes.setdefault((t, kind), set())
             if kind == 'upsert' and 'ignoreDuplicates: true' not in text[m.end():text.find(';', m.end())]:
                 upsert_updates.add(t)
@@ -188,9 +191,8 @@ def read_app(root):
                     keys.update(ks); unk = unk or u
                     i = skip_ws(text, i + 1)
                     if text[i] == ',': i = skip_ws(text, i + 1)
-                if text[i] != ']': unk = True
-            if unk and kind != 'delete':
-                unread.append(('write', f, line(text, m.start()), t, kind, built_row(text, i, m.start())))
+                if text[i] != ']' or text[skip_ws(text, i + 1)] not in '),': unk = True   # [..].concat(x): not just rows
+            if unk and kind != 'delete': unread.append(('write', f, line(text, fm.start()), t, kind))
         for m in re.finditer(r"\b(?:rpc\w*|call)\(\s*'(\w+)'\s*([,)])", text):   # sb.rpc('…') and the modules' helpers
             keys = ()
             if m.group(2) == ',':
@@ -214,36 +216,6 @@ def read_app(root):
     return selects, writes, upsert_updates, calls, unread, set(texts)
 
 
-def built_row(text, i, at):
-    """For --diff only (the SQL goes by EXTRA): when a write's argument at text[i] is a plain name, the keys of the
-    object literal last assigned to that name above the call in a block still open at the call (so not another
-    function's), plus `name.key = …` after it. None when the last such assignment isn't a literal, or has a spread or a
-    computed key, or there is none. Best effort: a parameter of the same name in between, keys deleted or added another
-    way, and braces inside a regex are not seen."""
-    m = re.match(r"([A-Za-z_$][\w$]*)\s*[),]", text[i:])
-    if not m: return None
-    name = re.escape(m.group(1))
-    def still_open(k):   # no block that holds text[k] closes before the call
-        depth, k = 0, k
-        while k < at:
-            c = text[k]
-            if c in '\'"`':
-                k += 1
-                while k < at and text[k] != c: k += 2 if text[k] == '\\' else 1
-            elif c == '{': depth += 1
-            elif c == '}':
-                depth -= 1
-                if depth < 0: return False
-            k += 1
-        return True
-    sets = [a for a in re.finditer(r"(?<![\w$.])" + name + r"\s*=(?![=>])\s*", text[:at]) if still_open(a.start())]
-    if not sets or text[sets[-1].end()] != '{': return None
-    ks, unk, j = obj_keys(text, sets[-1].end(), end=True)
-    if unk: return None
-    ks += re.findall(r"(?<![\w$.])" + name + r"\.(\w+)\s*=(?![=>])", text[j:at])
-    return frozenset(ks)
-
-
 if not glob.glob(os.path.join(APP_ROOT, 'docs', 'app', '*.js')): bail(f'no app files (docs/app/*.js) in {APP_ROOT}')
 selects, writes, upsert_updates, calls, unread, app_files = read_app(APP_ROOT)
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
@@ -256,9 +228,8 @@ if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 # saves the parser can't see because the row is built first (or spread in): keep these in step with app.js. A write
 # whose row the reader can't see and that has no entry here stops the build (working-notes 12). An entry that is here
-# but out of date can't be caught that way. `--diff main` shows the columns a branch adds to or drops from a built row
-# only where the row is an object literal written above the call in the same file; it lists the rows it can't see
-# into, and their entries here have to be checked by hand.
+# but out of date can't be caught that way, and `--diff main` can't see it either: it lists every write whose row it
+# can't read, and their entries here have to be checked by hand.
 PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
@@ -297,9 +268,9 @@ UNREAD_CALLS = {
 
 
 def diff(ref):
-    """What the smoke test reads from the app here and not at <ref>, and the reverse: writes and their columns, calls and
-    their argument names, selects; and, best effort, the keys of rows built above the call. Both sides are read by
-    this smoke.py with its EXTRA, so the lists compare."""
+    """What the smoke test reads from the calls in the app here and not at <ref>, and the reverse: writes and their
+    literal columns, calls and their argument names, selects. Both sides are read by this smoke.py with its EXTRA, so
+    the lists compare. It can't see into a row built before the call: it lists those writes instead."""
     git = ['git', '-C', APP_ROOT]
     if subprocess.run(git + ['rev-parse', '--verify', '--quiet', ref + '^{commit}'], capture_output=True).returncode:
         bail(f'no such commit or branch here: {ref}')
@@ -315,12 +286,9 @@ def diff(ref):
         wr = {k: set(v) for k, v in wr.items()}
         for k, v in EXTRA.items(): wr.setdefault(k, set()).update(v.split())
         fmt = lambda c: c[0] + ('(?)' if c[1] is None else '(' + ', '.join(c[1]) + ')') + (' for a stranger' if c[2] else '')
-        built, seen = {}, {}   # (file, table, kind, n-th such site in the file) -> keys it can see, or None
-        for u in un:
-            if u[0] == 'write':
-                n = seen[u[1:2] + u[3:5]] = seen.get(u[1:2] + u[3:5], 0) + 1
-                built[(u[1], u[3], u[4], n)] = (u[2], u[5])
-        return sel, wr, {c[0] for c in cl}, {fmt(c) for c in cl}, built
+        blind = [(u[1], u[2], u[3] if u[0] == 'write' else '(table in a variable)', u[4] if u[0] == 'write' else u[3])
+                 for u in un if u[0] in ('write', 'table')]   # (file, line, table, kind)
+        return sel, wr, {c[0] for c in cl}, {fmt(c) for c in cl}, blind
     s1, w1, n1, c1, b1 = cover((selects, writes, upsert_updates, calls, unread, app_files))
     s0, w0, n0, c0, b0 = cover(there)
     out = []
@@ -334,24 +302,20 @@ def diff(ref):
     both = n1 & n0
     out += [f'+ call {c}' for c in sorted(c1 - c0) if c.split('(')[0] in both] + [f'- call {c}' for c in sorted(c0 - c1) if c.split('(')[0] in both]
     out += [f'+ select {t}: {c}' for t, c in sorted(s1 - s0)] + [f'- select {t}: {c}' for t, c in sorted(s0 - s1)]
-    rows = []
-    for k in sorted(set(b1) | set(b0)):
-        a, b = (b1.get(k) or (None, None))[1], (b0.get(k) or (None, None))[1]
-        if a is None or b is None: continue   # not seen on one side: listed below if it's this tree's
-        where = f'{k[0]}:{b1[k][0]}: {k[2]} {k[1]}'
-        rows += [f'+ {where}: {c}' for c in sorted(a - b)] + [f'- {where}: {c}' for c in sorted(b - a)]
-    if rows: out += ['Keys added to or dropped from rows built before the call (read from the code above it, best effort; '
-                     'EXTRA in tools/smoke.py is what the SQL uses, so bring it in step):'] + rows
-    blind = [f'  {k[0]}:{v[0]}: {k[2]} {k[1]}' for k, v in sorted(b1.items()) if v[1] is None]
+    count = lambda bl: {k: sum(1 for x in bl if (x[0], x[2], x[3]) == k) for k in {(x[0], x[2], x[3]) for x in bl}}
+    k1, k0 = count(b1), count(b0)   # matched by file, table and kind, never by line or position
+    for k in sorted(set(k1) | set(k0)):
+        a, b = k1.get(k, 0), k0.get(k, 0)
+        if a != b: out.append(f"{'+' if a > b else '-'} a write it can't see into: {k[2]} {k[1]} in {k[0]} ({a} here, {b} in {ref})")
     if out: out.insert(0, f'smoke.py --diff {ref}: lines starting + are in this tree and not in {ref}, lines starting - '
-                          f'the reverse. Both are read with this tree\'s smoke.py and its EXTRA, so a change to EXTRA itself '
+                          f"the reverse. Both are read with this tree's smoke.py and its EXTRA, so a change to EXTRA itself "
                           f'does not show here.')
-    if blind: out += [f"Rows built before the call that it can't see into (a spread, a computed key, or a row from a "
-                      f"function call or another place): a change to them does not show here, so check their EXTRA "
-                      f"entries by hand:"] + blind
-    if len(out) - (len(blind) + 1 if blind else 0) == 0:
-        out.append(f'smoke.py --diff {ref}: no difference in the writes, columns, calls and selects it can read'
-                   + (f'; {len(blind)} built rows it could not see into (listed above)' if blind else ''))
+    changed = bool(out)
+    if b1: out += [f"Writes it can't see into (the row is built before the call or spread into it, or the table is in "
+                   f"a variable): a change to these rows does not show here; check their EXTRA entries by hand."]
+    out += [f'  {x[0]}:{x[1]}: {x[3]} {x[2]}' for x in sorted(b1, key=lambda x: (x[0], x[1], x[3]))]
+    tail = f"{len(b1)} writes it can't see into" + (' (listed above)' if b1 else '')
+    out.append(tail if changed else f'smoke.py --diff {ref}: no difference in what it reads from the calls; {tail}')
     print('\n'.join(out))
 
 if '--diff' in sys.argv:
