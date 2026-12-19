@@ -317,6 +317,9 @@
       };
       // came from an email invite to someone not on the app: the database works out who invited them
       if (touch.guest_invite) row.src_invite = touch.guest_invite;
+      // every door they came through, earliest first (track.js): the database credits each one
+      var doors = Array.isArray(window.FS_DOORS) ? window.FS_DOORS.slice(0, 20) : [];
+      if (doors.length) row.src_doors = doors;
 
       var cfg = window.FS_CONFIG || {};
       if (!cfg.SUPABASE_URL || cfg.SUPABASE_URL.indexOf('YOUR-PROJECT') !== -1) {
