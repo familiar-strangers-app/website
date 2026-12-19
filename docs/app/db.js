@@ -21,7 +21,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 // Is this error worth another try? Network failures and our own time limit (status 0, or no code at all), and the
 // server's temporary answers (5xx, 408, 429). Anything else the database said, with its code, is its answer.
 // "No such function" (PostgREST's PGRST202, a 404) is always an answer, as lib.js's noSuchFn reads it.
-function temporary(e, status) {
+// Exported for app.js's kept shares (review-fixes 21), which read a write's answer the same way.
+export function temporary(e, status) {
   if (/could not find the function/i.test((e && e.message) || '')) return false;
   const s = typeof status === 'number' ? status : e && typeof e.status === 'number' ? e.status : null;
   if (s === 0) return true;
