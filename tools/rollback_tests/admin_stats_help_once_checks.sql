@@ -48,6 +48,9 @@
 
   if adm is null then problems := problems || 'no admin with a profile to call admin_stats as'::text; end if;
 
+  -- run twice: both checks below run against the migration applied a second time
+-- migration again
+
   -- 1. Same numbers, on a small fixed set ------------------------------------------------------------------------------
   begin
     if exists (select 1 from public.activity where at >= '2020-12-01' and at < '2021-05-01')
@@ -115,7 +118,7 @@
       reset role; perform set_config('request.jwt.claims', '{}', true);
       select coalesce(jsonb_agg(jsonb_build_object('month', m, 'total', case when m = date_trunc('month', now()) then 7 else 0 end) order by m), '[]'::jsonb)
         into mbm from generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month') m;
-      -- PHASE 2: confirm these values against the old body's answer on staging (the checks-only run without the migration)
+      -- what the old body gives on this set (staging, 19 Dec: the checks-only run without the migration passed this check)
       want := '{
         "tiles": {"members": 0, "active": 6, "new_members": 0, "new_invited": 0, "connections": 0, "by_scan": 0, "events": 0,
                   "event_businesses": 0, "rsvps": 0, "checked_in": 0},
@@ -152,7 +155,7 @@
       reset role; perform set_config('request.jwt.claims', '{}', true);
       select coalesce(jsonb_agg(jsonb_build_object('month', m, 'total', case when m = date_trunc('month', now()) then 6 else 0 end) order by m), '[]'::jsonb)
         into mbm from generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month') m;
-      -- PHASE 2: confirm these values against the old body's answer on staging (the checks-only run without the migration)
+      -- what the old body gives on this set (staging, 19 Dec: the checks-only run without the migration passed this check)
       want := want || '{
         "tiles": {"members": 0, "active": 5, "new_members": 0, "new_invited": 0, "connections": 0, "by_scan": 0, "events": 0,
                   "event_businesses": 0, "rsvps": 0, "checked_in": 0},
@@ -175,8 +178,9 @@
 
   -- 2. Fast with help reads in the data ---------------------------------------------------------------------------------
   begin
-    n_vis := 2900;    -- PHASE 2: visits in the set (14 activity rows each), chosen by measuring the old body on staging
-    lim_ms := 2000;   -- PHASE 2: the limit; old body at this size: … ms, new body: … ms (staging, 19 Dec)
+    n_vis := 1900;    -- visits in the set, 14 activity rows each: 26,600 rows with 64 help reads
+    lim_ms := 3000;   -- the limit. Staging, 19 Dec, at this size: old body 26,515 ms, new body 415 ms. (Old body at
+                      -- 32,200 rows: 37,889 ms; at 40,600: 58,474 ms; so the size keeps the failing run under 30 s.)
     slugs := array['your-card', 'getting-started', 'connecting-following-and-introductions', 'contacts-members-and-non-members',
                    'notes-and-how-you-met', 'your-network-and-search', 'events-and-your-event-log', 'rsvps-series-and-regulars',
                    'running-events', 'settings-and-your-account', 'businesses-and-offices', 'privacy-who-sees-what'];

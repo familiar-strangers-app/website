@@ -6,7 +6,8 @@
 -- reads took 90 s; the same rows without help reads took 0.15 s. Now the help reads are read out of the period once,
 -- the "did it" activity once, and each figure is worked out by joins and grouping.
 --
--- Nothing else changes: every other panel is character for character as it was (20261204063945_admin_stats.sql),
+-- Made from the live body (staging's, read 19 Dec), which is the file 20261204063945_admin_stats.sql less one comment
+-- on the line "did as (". Nothing else changes: every other panel is character for character as it is live,
 -- private.help_did is untouched, and the name, arguments, answer, security definer, search_path and grants are the
 -- same. Every number is the same for the same data, the null-article case included. The only change in the answer:
 -- articles with the same number of reads now come back in a fixed order (by slug) instead of any order.
@@ -32,7 +33,7 @@ begin
               and (vcity is null or e.city ilike vcity)),
   shares as (select s.* from public.card_shares s join public.cards c on c.id = s.card_id join mem on mem.id = c.profile_id
               where s.created_at >= t0 and s.created_at < t1),
-  did as (   -- which kinds of thing each active member did, grouped the way the stats page shows them
+  did as (
     select profile_id, case
       when kind like 'share_%' then 'share' when kind like 'rsvp_%' then 'rsvp'
       when kind in ('contact_add', 'connect_request', 'connect_accept', 'connect_scan') then 'contact'
@@ -86,7 +87,7 @@ begin
         from evs e left join public.businesses b on b.id = e.business_id order by e.starts_at desc limit 100) x), '[]'::jsonb),
     'members_by_month', coalesce((select jsonb_agg(jsonb_build_object('month', m, 'total', (select count(*) from mem where created_at < m + interval '1 month')) order by m)
         from generate_series(date_trunc('month', now()) - interval '11 months', date_trunc('month', now()), interval '1 month') m), '[]'::jsonb),
-    'help', coalesce((   -- the help reads are read out of act once; each figure is a join or a grouping, not a re-read per article
+    'help', coalesce((   -- the help reads are read out of act once; each figure is worked out by joins, not a re-read per article
         with hr as materialized (select profile_id, target, at from act where kind = 'help_read'),
         -- which kinds of activity count as "did it" for each article read (help_did), matched once per kind
         did_kinds as materialized (select s.slug, k.kind from (select distinct target as slug from hr) s
