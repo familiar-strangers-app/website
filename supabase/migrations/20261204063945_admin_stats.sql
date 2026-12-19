@@ -38,7 +38,7 @@ begin
               and (vcity is null or e.city ilike vcity)),
   shares as (select s.* from public.card_shares s join public.cards c on c.id = s.card_id join mem on mem.id = c.profile_id
               where s.created_at >= t0 and s.created_at < t1),
-  did as (   -- which kinds of thing each active member did, grouped the way the stats page shows them
+  did as (
     select profile_id, case
       when kind like 'share_%' then 'share' when kind like 'rsvp_%' then 'rsvp'
       when kind in ('contact_add', 'connect_request', 'connect_accept', 'connect_scan') then 'contact'
