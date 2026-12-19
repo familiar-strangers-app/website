@@ -1,30 +1,34 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261219164334';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219164334';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261219164334';
-import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219164334';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261219181335';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219181335';
+import { read } from './db.js?v=20261219181335';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261219181335';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219181335';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261219164334';
-import { placePicker } from './places.js?v=20261219164334';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261219164334';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261219164334';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261219164334';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261219164334';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261219164334';
-import { businessWireSection } from './wire_biz.js?v=20261219164334';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261219164334';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261219164334';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261219164334';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219164334';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261219164334';
-import { addPeopleButton } from './bizimport.js?v=20261219164334';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261219181335';
+import { placePicker } from './places.js?v=20261219181335';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261219181335';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261219181335';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261219181335';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261219181335';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261219181335';
+import { businessWireSection } from './wire_biz.js?v=20261219181335';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261219181335';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261219181335';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261219181335';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219181335';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261219181335';
+import { addPeopleButton } from './bizimport.js?v=20261219181335';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261219164334';
+const STAMP = '20261219181335';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
 let priv = null;    // my private details
+// The private details' read answered (a row, or none yet): only then may a save write them (ticket 38). False until the
+// first read answers, and again after a read that failed (priv keeps the last good copy; privReady() reads again).
+let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
 let adm = { listed: false, unlocked: false, staff: false, backoffice: false };   // admin_status(): on the list, code entered, staff, office account
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
@@ -41,6 +45,10 @@ function flash(msg, kind) {
   document.body.append(el);
   setTimeout(() => el.remove(), 3500);
 }
+// The "Couldn't connect" screen for a language file that couldn't be loaded: no header, since there are no words for
+// it; the screen's own two words are built into i18n.js. With no card, the loading "…" (while it tries again).
+const bareShow = card => app.replaceChildren(card ? h('main', { class: 'wrap' }, card) : h('p', { class: 'boot' }, '…'));
+
 function fail(err) {
   // the account was deleted on another device while this one was signed in: sign this one out and start again
   if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
@@ -51,7 +59,7 @@ function fail(err) {
 function langPicker() {
   const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang',
     onchange: async e => {
-      await setLocale(e.target.value);
+      await untilLoaded(() => loadLocale(e.target.value), bareShow);
       if (me) await sb.from('profiles').update({ locale: e.target.value }).eq('id', me.id);
       if (me) me.locale = e.target.value;
       render();
@@ -66,7 +74,8 @@ function legalLinks() {
 }
 
 // The menu's Sign out. Once it has worked, a card kept for later goes with it, whoever kept it.
-async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) dropPendingCard(); }
+async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); if (!listening) location.reload(); } }
+let listening = false;   // boot has set up the sign-in listener; before that (the first reads' failure screen) Sign out reloads
 
 function header() {
   return h('header', { class: 'top' },
@@ -324,7 +333,8 @@ async function profileReadView() {
   const p = me, pv = priv || {};
   const shows = Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
   const saveShows = async (k, on) => {
-    const next = Object.assign({}, shows, { [k]: on });
+    if (!(await privReady())) { fail(new Error('private details not loaded')); return false; }   // never over details we couldn't read
+    const next = Object.assign({ email: false, work_email: false, channels: true }, priv && priv.card_shows, { [k]: on });
     const { error } = await sb.from('profile_private').upsert({ id: me.id, card_shows: next });
     if (error) { fail(error); return false; }
     shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
@@ -460,6 +470,7 @@ function profileView(first) {
       host_interest: picked(hostR), share_interest: picked(shareR)
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+    if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
     try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
@@ -471,13 +482,17 @@ function profileView(first) {
       if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
       return fail(error);
     }
+    // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
+    if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
     let workRes = null;
     try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels,
-      card_shows: first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {}),
-      birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null });
+    const cardShows = first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
+    const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
+    // the row is written out here, not built first, so the smoke test can read which columns the app sends
+    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
     btn.disabled = false;
     if (e2) return fail(e2);
+    priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
     await loadMe();
     if (first) {
@@ -739,12 +754,13 @@ async function findBusiness(handle) {
 }
 // An exact @handle (ticket 32): the person, by name and picture, if they let an exact handle find them, else nothing
 // (the same answer as for a handle that doesn't exist). Your own handle is you.
+const handleMatch = (rows, want) => (rows || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
 async function profileByHandle(handle) {
   const want = cleanHandle(handle).toLowerCase();
   if (!want) return null;
   if (me && (me.handle || '').toLowerCase() === want) return me;
   const { data } = await sb.rpc('find_member', { q: '@' + want });
-  return (data || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
+  return handleMatch(data, want);
 }
 // Names for people whose profile row you can't read (ticket 32: they aren't listed and you aren't connected), where
 // they chose to appear: name and picture only, no handle. { id: { id, first_name, last_name, avatar_path, named: true } }
@@ -1106,10 +1122,11 @@ async function conversationsBlock(self) {
 // Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
 // they knew them by, marked "No longer on the app", how they met, their tags, where they met and their notes. Nothing
 // from the deleted profile, and nothing that sends anything (no connect, introduce, invite or card). Answers false when
-// id isn't a former member, so the page says "not found" as before.
+// id isn't a former member, so the page says "not found" as before, and 'failed' when that couldn't be checked.
 async function keptContactView(id) {
-  const fm = await sb.rpc('former_members', { p_ids: [id] });
-  if (fm.error || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
+  const fm = await read(s => sb.rpc('former_members', { p_ids: [id] }).abortSignal(s));
+  if (fm.state === 'failed') return 'failed';
+  if (fm.state !== 'answered' || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
   const [{ data: kept }, { data: notes }, { data: tags }, { data: mets }] = await Promise.all([
     sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id),
     sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id),
@@ -1135,38 +1152,52 @@ async function keptContactView(id) {
 }
 
 // ---------- a member's page ----------
+// Its reads go through db.js (ticket 09): tried again, with a time limit. One that fails shows "Couldn't connect" with
+// Try again; only an answer with no such member says the member doesn't exist.
 async function memberView(x) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
-  const { data: rows } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
-  const p = rows && rows[0];
-  if (!p && isUuid(x) && await keptContactView(x)) return;
+  const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => memberView(x) }))));
+  const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
+    return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); });
+  if (got.state !== 'answered') return failed();
+  const p = (got.data || [])[0];
+  if (!p && isUuid(x)) { const kept = await keptContactView(x); if (kept === 'failed') return failed(); if (kept) return; }
   if (!p) {   // not listed and not connected (ticket 32): their name and picture where they chose to appear, nothing more
-    const named = isUuid(x) ? (await namesFor([x]))[x] : await profileByHandle(x);
+    const want = cleanHandle(x).toLowerCase();
+    const r = isUuid(x) ? await read(s => sb.rpc('member_names', { p_ids: [x] }).abortSignal(s))
+      : await read(s => sb.rpc('find_member', { q: '@' + want }).abortSignal(s));
+    if (r.state !== 'answered') return failed();
+    const named = isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want);
     if (named) return page(h('section', { class: 'card pinned nameonly' },
       h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
-  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
-    sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]),
-    sb.from('saved_contacts').select('member').eq('owner', uid).eq('member', p.id).is('removed_at', null),
-    sb.rpc('contact_emails'),
-    sb.from('contact_notes').select('*').eq('contact', p.id),
-    sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id),
-    sb.rpc('events_together', { p_other: p.id }),
-    sb.from('business_members').select('business_id,title').eq('profile_id', p.id),
-    sb.rpc('member_work', { p_profile: p.id })]);
+  // a refusal reads as nothing, as before; a failure is the failure page, never a page that looks complete
+  const first = await Promise.all([
+    read(s => sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]).abortSignal(s)),
+    read(s => sb.from('saved_contacts').select('member').eq('owner', uid).eq('member', p.id).is('removed_at', null).abortSignal(s)),
+    read(s => sb.rpc('contact_emails').abortSignal(s)),
+    read(s => sb.from('contact_notes').select('*').eq('contact', p.id).abortSignal(s)),
+    read(s => sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id).abortSignal(s)),
+    read(s => sb.rpc('events_together', { p_other: p.id }).abortSignal(s)),
+    read(s => sb.from('business_members').select('business_id,title').eq('profile_id', p.id).abortSignal(s)),
+    read(s => sb.rpc('member_work', { p_profile: p.id }).abortSignal(s))]);
+  if (first.some(r => r.state === 'failed')) return failed();
+  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = first;
   const conn = (conns || [])[0];
   const connected = conn && conn.status === 'accepted';
   const saved = (savedRow || []).length > 0;   // in your contacts without a connection (7c: members are contacts, not followed)
   const bizIds = (work || []).map(w => w.business_id);
   const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
-  const [{ data: bizs }, { data: evs }, { data: logs }] = await Promise.all([
-    bizIds.length ? sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] },
-    evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
-    logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
+  const second = await Promise.all([
+    bizIds.length ? read(s => sb.from('businesses').select('id,name,handle').in('id', bizIds).abortSignal(s)) : { data: [] },
+    evIds.length ? read(s => sb.from('events').select('id,title').in('id', evIds).abortSignal(s)) : { data: [] },
+    logIds.length ? read(s => sb.from('my_log_events').select('id,name').in('id', logIds).abortSignal(s)) : { data: [] }]);
+  if (second.some(r => r.state === 'failed')) return failed();
+  const [{ data: bizs }, { data: evs }, { data: logs }] = second;
   const bizBy = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
 
@@ -5129,16 +5160,44 @@ function deletingView() {
 }
 
 // ---------- boot ----------
+// Your profile and your private details, through db.js (ticket 38): tried again, with a time limit. Only an answer with
+// no profile means "no profile yet". A read that fails or is refused replaces nothing: me and priv keep the last good
+// copy, and saves of private details wait until they're read again (privLoaded false; privReady). It throws an error
+// marked fsFailed when there's nothing to go on: at boot and sign-in (no copy yet: "Couldn't connect" with Try again,
+// firstReads), or with no profile copy at all (as a failed profile read always did).
 async function loadMe() {
-  const uid = session.user.id;
+  const uid = session.user.id, hadCopy = privLoaded || !!me;
   const [r1, r2] = await Promise.all([
-    sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle(),
-    sb.from('profile_private').select('*').eq('id', uid).maybeSingle()]);
-  // a sign-in left from a deleted account: forget it on this device and carry on signed out
-  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; return; }
-  if (r1.error) throw r1.error;
-  me = r1.data; priv = r2.data; myCards = null; myBiz = undefined; myBizAt = 0;
+    read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s)),
+    read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s))]);
+  // a sign-in left from a deleted account: forget it on this device and carry on signed out (before any failure)
+  if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; privLoaded = false; return; }
+  const ok1 = r1.state === 'answered', ok2 = r2.state === 'answered';
+  if (!ok2) privLoaded = false;
+  if (!(ok1 && ok2) && (!hadCopy || (!ok1 && !me))) throw Object.assign(new Error('first reads: ' + ((r1.error || r2.error || {}).message || 'failed')), { fsFailed: true });
+  if (ok1) me = r1.data;
+  if (ok2) { priv = r2.data; privLoaded = true; }
+  myCards = null; myBiz = undefined; myBizAt = 0;
   if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
+}
+
+// loadMe for boot and sign-in: true once it has read, false (the failure screen) if it couldn't.
+async function firstReads() {
+  try { await loadMe(); return true; } catch (e) { if (e && e.fsFailed) { console.error(e); return false; } throw e; }
+}
+// The failure screen for the first reads: under the header (Sign out, the language), never the profile form.
+const readsShow = card => card ? page(card) : app.replaceChildren(h('p', { class: 'boot' }, '…'));
+
+// Private details may be written only once they've been read. Usually they have (loadMe); after a read that failed,
+// they're read again here, and a save that still can't read them is refused (the caller shows the error flash).
+async function privReady() {
+  if (privLoaded) return true;
+  if (!session) return false;
+  const uid = session.user.id;
+  const r = await read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s));
+  if (r.state !== 'answered' || !session || session.user.id !== uid) return false;
+  priv = r.data; privLoaded = true;
+  return true;
 }
 
 // A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
@@ -5260,7 +5319,8 @@ const ROUTES = [
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub) },
-  { path: 'profile/edit', view: () => profileView(false) },
+  // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
+  { path: 'profile/edit', view: () => privReady().then(ok => ok ? profileView(false) : page(loadFailedCard(() => render()))) },
   { path: 'profile', view: () => profileReadView() },
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
@@ -5303,9 +5363,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261219164334'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261219181335'), init: m => m.initAdmin({ page: (...k) => page(...k), fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261219164334'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261219181335'), init: m => m.initWireAdmin({ page: (...k) => page(...k), fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -5339,8 +5399,11 @@ async function render() {
   if (!session && row.open) return row.view(hit.p);
   if (!session && row.signedOut && row.signedOut(hit.p)) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return signInView(n); }
+  // the first reads haven't worked (boot or sign-in shows this screen and waits on it; a redraw, say a new language,
+  // shows it again, its Try again starting over): never the first-profile form (ticket 38)
+  if (!me && !privLoaded) return page(loadFailedCard(() => location.reload()));
   if (!me) {
-    // signed in with no profile yet (loadMe read the row and found none; a failed read throws and never gets here): an
+    // signed in with no profile yet (loadMe read the row and found none; a failed read never gets here): an
     // event link opens the public page, so the event isn't lost behind the profile form. The public page sends people
     // back here only when the database says member: true, so this can't bounce.
     if (row.signedOut && row.signedOut(hit.p)) return;
@@ -5364,7 +5427,7 @@ async function render() {
 (async function boot() {
   // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
   onGoneRefusal(() => forgetGoneSession().then(() => location.reload()));
-  await setLocale(pickLocale());
+  await untilLoaded(() => loadLocale(pickLocale()), bareShow);
   let linkProblem = null;
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
   if (urlInfo.get('error_description') || urlInfo.get('error')) {
@@ -5374,18 +5437,19 @@ async function render() {
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (session) {
-    await loadMe();
-    if (me && me.locale && me.locale !== locale()) await setLocale(pickLocale(me.locale));
+    await untilLoaded(firstReads, readsShow);
+    if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
     if (me) { startTracking(); await loadFeedbackNotice(); syncTimezone(me.id); }
     await finishPendingScan();
     if (me) takeReturn();
   }
+  listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
-    if (s && !was) { await loadMe(); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
-    if (!s && was) { stopTracking(); me = priv = null; render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); syncTimezone(me.id); } await finishPendingScan(); if (me) takeReturn(); render(); }
+    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
   });
   let lastHash = location.hash;
   window.addEventListener('hashchange', () => {

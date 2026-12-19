@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261219164334';
+import { t } from './i18n.js?v=20261219181335';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -27,6 +27,22 @@ export function onGoneRefusal(cb) {
       return orig.call(this, r => { if (!fired && r && isGone(r.error)) { fired = true; cb(); } return r; }).then(ok, bad);
     };
   } catch (e) {}
+}
+
+// The app's one failure screen: "Couldn't connect" with Try again (app.load_failed; the same as the admin screens' and a
+// member page's). Its two words are built into i18n.js, so it shows in the chosen language even when the language file
+// couldn't be loaded.
+export function loadFailedCard(onRetry) {
+  return h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: onRetry })));
+}
+// Runs step() (true when it worked) until it works: each time it doesn't, show(card) puts up the failure screen, and
+// Try again puts the loading "…" back (show(null)) and runs it again (ticket 38: first reads, the language file).
+export async function untilLoaded(step, show) {
+  while (!(await step())) {
+    await new Promise(again => show(loadFailedCard(again)));
+    show(null);
+  }
 }
 
 // replaceChildren and append skip null and false, like h() does, so a missing optional part never prints "null"

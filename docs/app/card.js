@@ -1,7 +1,8 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession } from './lib.js?v=20261219164334';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219164334';
-import { avatar, logoBox } from './media.js?v=20261219164334';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261219181335';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219181335';
+import { avatar, logoBox } from './media.js?v=20261219181335';
+import { read } from './db.js?v=20261219181335';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -11,8 +12,13 @@ const face = /^[0-9a-f-]{36}$/i.test(params.get('f') || '') ? params.get('f') : 
 // Which share this link came from. Never needed to find the card.
 const tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
 
+// The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
+// (never a page of raw keys, never a dead link), until it can.
+const words = code => untilLoaded(() => loadLocale(code),
+  el => root.replaceChildren(el ? h('main', { class: 'wrap' }, el) : h('p', { class: 'boot' }, '…')));
+
 function langPicker() {
-  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await setLocale(e.target.value); show(); } },
+  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await words(e.target.value); show(); } },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
 }
 
@@ -86,19 +92,17 @@ function show() {
 }
 
 (async function () {
-  await setLocale(pickLocale());
+  await words(pickLocale());
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (handle && /^[0-9a-f-]{36}$/i.test(token)) {
-    // try up to three times, so a slow connection never looks like a dead link
-    for (let i = 0; i < 3; i++) {
-      // open_card is public_card plus counting the open
-      const { data: c, error } = await sb.rpc('open_card', { p_handle: handle, p_token: token, p_face: face, p_tag: tag });
-      if (!error) { card = c || null; loadFailed = false; break; }
-      // a sign-in left from a deleted account: forget it here and open the card as a stranger (doesn't use up a try)
-      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
-      loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
-    }
+    // open_card is public_card plus counting the open. Through db.js, so a slow or dropped connection is tried again
+    // and never looks like a dead link: only an answer with no card says the card doesn't work.
+    const ask = s => sb.rpc('open_card', { p_handle: handle, p_token: token, p_face: face, p_tag: tag }).abortSignal(s);
+    let r = await read(ask);
+    // a sign-in left from a deleted account: forget it here and open the card as a stranger
+    if (r.state === 'refused' && isGone(r.error) && session) { await forgetGoneSession(); session = null; r = await read(ask); }
+    if (r.state === 'answered') card = r.data || null; else loadFailed = true;
   }
   show();
 })();

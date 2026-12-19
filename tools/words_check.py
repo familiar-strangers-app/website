@@ -38,6 +38,18 @@ for k, f in sorted(used.items()):
     if k.endswith('_'): continue
     if not any(x in en for x in (k, k + '_one', k + '_other')): errors.append('%s uses "%s", which en.json does not have' % (f, k))
 
+# The "Couldn't connect" words built into i18n.js (ticket 38), for when a language file can't be loaded: each one exactly
+# as its file has it, in every language.
+m = re.search(r'const BUILT_IN = (\{.*?\n\});', open('docs/app/i18n.js', encoding='utf-8').read(), re.S)
+built = json.loads(m.group(1)) if m else None
+if not built: errors.append('i18n.js: no BUILT_IN words found')
+else:
+    if sorted(built) != sorted(LOCALES): errors.append('i18n.js BUILT_IN has %s, want %s' % (sorted(built), sorted(LOCALES)))
+    for n, ws in built.items():
+        if sorted(ws) != ['app.load_failed', 'common.try_again']: errors.append('i18n.js BUILT_IN %s has %s' % (n, sorted(ws)))
+        for k, v in ws.items():
+            if n in words and words[n].get(k) != v: errors.append('i18n.js BUILT_IN %s "%s" is %r; %s.json has %r' % (n, k, v, n, words[n].get(k)))
+
 # ---- 2. Pop-ups: a ratchet ----
 # How many browser pop-ups each file may have. Convert one to appDialog, then lower its number here.
 # A new file starts at 0. The number never goes up.

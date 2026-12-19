@@ -6,20 +6,39 @@ const GONE = { code: '42501', message: 'this account was deleted' };
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
-const Builder = { then(res, rej) { return this._go().then(res, rej); } };
+// .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
+// does (an AbortError with status 0), whether or not its own answer ever comes. window.__aborts counts them.
+const ABORTED = () => ({ data: null, error: { message: 'AbortError: signal is aborted without reason', details: '', hint: '', code: '20' }, count: null, status: 0, statusText: '' });
+const Builder = {
+  then(res, rej) {
+    const sig = this._signal, go = this._go();
+    if (!sig) return go.then(res, rej);
+    const stop = new Promise(r => { const f = () => { window.__aborts = (window.__aborts || 0) + 1; r(ABORTED()); };
+      if (sig.aborted) f(); else sig.addEventListener('abort', f, { once: true }); });
+    return Promise.race([go, stop]).then(res, rej);
+  },
+  abortSignal(sig) { this._signal = sig; return this; }
+};
+// window.__rpcHang = { fn: true } (or a number: the next n calls) and window.__tableHang = { table: … } never answer
+// that call, like a stalled connection; only an abort ends it
+const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (typeof v === 'number') o[k] = v - 1; return true; };
+const never = () => new Promise(() => {});
 const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
-  if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
+  // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
+  if (hangs(window.__tableFail, table)) err = { message: 'network' };
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
+  const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
   const api = Object.assign(Object.create(Builder), {
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
-    select(c, o) { if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
+    // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
+    select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
-    maybeSingle() { if (err === GONE) return answer(Promise.resolve({ data: null, error: GONE })); return answer(Promise.resolve({ data: rows[0] || null, error: null })); },
+    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err })); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null })); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
     single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res)); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
@@ -31,10 +50,13 @@ function q(table) {
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
-    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r]; (S.tables[table] = S.tables[table] || []).push(...a); (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
+    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
+      a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
+      (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
-    _go() { if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+    _go() { if (hung) return never();
+      if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       // 20261211233350_contact_delete_guest_guard.sql: a contact who is a guest of any event (S.tables.guest_invites) isn't deleted;
       // FS409 with the events, newest first, as JSON in details
       if (del && !err && table === 'offline_contacts') {
@@ -122,6 +144,34 @@ function bizListed(g, c) {
 }
 // PostgREST's answer when a function (or that set of arguments) doesn't exist
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
+// Ticket 07 (review fixes): the fake knows a function only if the test answers it (S.rpc), `derived` below works it
+// out, or it is on this list: real public functions (each made in supabase/migrations/ and not dropped since) that
+// answer nothing unless a test gives an answer. Any other name gets PGRST202, as the real database answers, so a
+// misspelled or missing function fails a screen test. Add a name here only once its migration exists.
+const KNOWN = new Set([
+  'admin_clear_photo', 'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
+  'admin_set_role', 'admin_stats', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
+  'admin_wire_cover', 'admin_wire_cover_set', 'admin_wire_covers_past', 'admin_wire_decide', 'admin_wire_item', 'admin_wire_publish',
+  'admin_wire_set_auto_publish', 'admin_wire_set_weekly', 'admin_wire_take_down', 'am_i_approved', 'board_bell', 'board_bell_person', 'board_create',
+  'board_decide', 'board_fav', 'board_hide', 'board_invite', 'board_invite_answer', 'board_leave', 'board_library', 'board_mark_answer',
+  'board_mark_useful', 'board_members_list', 'board_mention_check', 'board_mention_search', 'board_pin', 'board_post', 'board_post_create',
+  'board_posts_page', 'board_reply_create', 'board_report', 'board_reports_list', 'board_request_join', 'board_requests_page', 'board_set_business',
+  'board_set_moderator', 'board_tag_suggest', 'board_update', 'board_view', 'business_audience_address_new', 'business_audience_address_new_code',
+  'business_audience_address_off', 'business_audience_address_set', 'business_boards', 'business_follower_cities', 'business_follower_count',
+  'business_inbox_handle', 'business_inbox_note', 'business_inbox_page', 'business_network', 'business_types_set', 'business_wire_set_downloads',
+  'business_wire_set_look', 'business_wire_settings', 'business_wire_summary', 'businesses_listing_me', 'can_i_manage_event', 'check_in',
+  'common_connections', 'connect_by_card', 'contact_emails', 'contact_tag_set', 'email_choice_set', 'email_choices', 'email_confirm', 'email_stop',
+  'event_insights', 'event_invite_people', 'event_invite_stats', 'events_together', 'feedback_notices', 'feedback_notices_seen', 'former_members',
+  'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed', 'introduce', 'invite_clicked', 'invite_opened_in_app', 'invite_to_event', 'log_activity',
+  'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
+  'my_wire_following', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
+  'set_email_kind', 'set_email_snooze', 'set_my_timezone', 'wire_audience_count', 'wire_business_promos', 'wire_claim_answer', 'wire_claim_confirm',
+  'wire_claim_not_us', 'wire_claim_page', 'wire_claim_preview', 'wire_claim_start', 'wire_claim_withdraw', 'wire_cover_now', 'wire_disco_answer',
+  'wire_event', 'wire_feed', 'wire_follow_set', 'wire_issue', 'wire_my_promos', 'wire_prefs_get', 'wire_prefs_set', 'wire_promo', 'wire_promo_edit',
+  'wire_promo_new', 'wire_promo_people', 'wire_promo_publish', 'wire_promo_save', 'wire_promo_sender', 'wire_promo_stats', 'wire_promo_unavailable',
+  'wire_promo_withdraw', 'wire_react', 'wire_say_more', 'wire_sender_stats', 'wire_share', 'wire_stats_export'
+]);
+const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
@@ -746,7 +796,9 @@ function wrongListArgs(name, a) {
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
+      if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
