@@ -34,6 +34,7 @@ ALLOW = [
     ('*.py', r'\.group\(', "Python's regex match groups"),
     ('*', r'\bdup_group_id\b', 'wire_promos.dup_group_id: duplicate promos, not lists'),
     ('tools/rollback_tests/wire2_test.py', r"it's grouped with the first as a duplicate", 'duplicate promos, not lists'),
+    ('supabase/migrations/*_admin_stats_help_once.sql', r'worked out by joins and grouping', "a comment on SQL's grouping, in a file kept byte for byte as applied"),
     ('*', r'\d{14}_groups_2a_grants_message_source\b', 'an applied migration, by its file name'),
     ('*', r'groups_all_kinds', 'the applied migration groups_all_kinds and its rolled-back test, paired by name (build.py finds one by the other)'),
     ('docs/*', r'\boptgroup\b', 'HTML <optgroup>'),
