@@ -64,6 +64,32 @@ with sync_playwright() as p:
     check('no link: linkedin empty', s.get('linkedin') is None, s)
     check('no page errors (invite)', not errs, errs); ctx.close()
 
+    # 3b. Every door is kept (ticket 44): a card link, the same again, then an event link; both doors are sent, the
+    # card first and not overwritten; the latest door still fills the src_* columns as before. No door: no list sent.
+    K, E = '11111111-2222-4333-8444-555555555555', '66666666-7777-4888-8999-aaaaaaaaaaaa'
+    ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript',
+        body='window.FS_CONFIG={SUPABASE_URL:"https://stub.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+    ctx.route('https://stub.supabase.co/rest/v1/signups', lambda r: (sent.append(json.loads(r.request.post_data)), r.fulfill(status=201)))
+    pg.goto(BASE + f'join.html?i=@ana&k={K}&t=abcd1234'); pg.wait_for_timeout(200)
+    pg.goto(BASE + f'join.html?i=@ana&k={K}&t=abcd1234'); pg.wait_for_timeout(200)
+    pg.goto(BASE + f'join.html?e={E}'); pg.wait_for_timeout(300)
+    f = pg.locator('#join-form')
+    f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
+    f.locator('[name=email]').fill('doors@example.com'); f.locator('[name=city_choice]').select_option('Auckland')
+    f.locator('[name=consent]').check(); f.locator('#submit').click(); pg.wait_for_timeout(500)
+    s = sent[0] if sent else {}
+    d = s.get('src_doors') or []
+    check('two doors sent, the card first and not overwritten', len(d) == 2 and d[0].get('k') == K and d[0].get('t') == 'abcd1234'
+          and d[0].get('i') == 'ana' and d[1].get('e') == E and 'k' not in d[1], d)
+    check('each door has its time', all(isinstance(x.get('at'), str) and x['at'][:2] == '20' for x in d), d)
+    check('the latest door still fills the src_* columns', s.get('src_event') == E and s.get('src_card_code') is None, s)
+    check('no page errors (doors)', not errs, errs); ctx.close()
+    ctx, pg, sent, errs = run('', 'nodoor@example.com')
+    check('no door: no list sent', len(sent) == 1 and 'src_doors' not in sent[0], sent); ctx.close()
+
     # 3a. Two tick boxes (ticket 52): box 1 required (terms, privacy, keeping the details), box 2 optional and unticked
     BOX1 = 'I agree to the terms and privacy policy, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.'
     BOX2 = 'Send me event invites, news and promotions from Familiar Strangers.'

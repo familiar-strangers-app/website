@@ -418,7 +418,9 @@ JOIN = {'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'email': 'nemail', 'ci
         'hear_from_text': "'Send me event invites, news and promotions from Familiar Strangers and the people and businesses I’m linked to. I can change this any time in Settings.'",
         'invited_by': 'null', 'heard_about': 'null', 'invite_code': 'null', 'src_card_code': 'null', 'src_tag': 'null', 'src_event': 'null',
         'src_wire_sender': 'null', 'src_wire_promo': 'null', 'first_source': 'null', 'first_landing': "'/join.html'", 'referrer': 'null',
-        'utm': "'{}'", 'language': "'en'", 'src_invite': 'null'}
+        'utm': "'{}'", 'language': "'en'", 'src_invite': 'null',
+        # every door the browser saw (ticket 44): one event nobody hosts, kept with no credit
+        'src_doors': "'[{\"e\": \"00000000-0000-4000-8000-000000000044\", \"at\": \"2026-12-19T00:00:00Z\"}]'"}
 miss = sorted(join_keys - set(JOIN))
 if miss: problems_at_build.append('no sample value for the join form: ' + ' '.join(miss))
 jk = sorted(join_keys & set(JOIN))
@@ -545,6 +547,15 @@ for who in ('anon', 'cl_c'):
                      ('email_failed', "public.email_failed('invite', '{}'::jsonb, null)"),
                      ('email_reporting_on', "public.email_reporting_on('emails')"), ('job_health', 'public.job_health()')):
         cant(f"call {fn} ({'a stranger' if who == 'anon' else 'a member'})", who, f"perform {call};\nn := 1;")
+
+# the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
+for who in ('anon', 'cl_c'):
+    whom = 'a stranger' if who == 'anon' else 'a member'
+    cant(f"read sign-up doors ({whom})", who, "select count(*) into n from public.signup_doors;")
+    cant(f"add a sign-up door ({whom})", who,
+         "insert into public.signup_doors (signup_id, position, kind, proof, credited_profile) values (sid, 20, 'card', 'proven', c);\nget diagnostics n = row_count;")
+    cant(f"change a sign-up door ({whom})", who, "update public.signup_doors set credited_profile = c;\nget diagnostics n = row_count;")
+    cant(f"remove a sign-up door ({whom})", who, "delete from public.signup_doors;\nget diagnostics n = row_count;")
 
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
