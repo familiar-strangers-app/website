@@ -121,6 +121,36 @@ with sync_playwright() as p:
     check('a later reopen saves it', len(rows(pg)) == 1 and rows(pg)[0]['tag'] == tag and kept(pg) == [], (rows(pg), kept(pg)))
     c.close()
 
+    # 6b. the first try fails, and before the retry another member signs in in the same tab: the retry isn't made as
+    #     them, and the entry stays on the list for its own member (only the first try fails: a retry as them would save,
+    #     or be refused as not their card)
+    SWITCH = ("window.__rpcFailIf = n => { if (n !== 'record_share' || window.__switched) return false; { window.__switched = true;"
+              " setTimeout(() => { window.__authCb('SIGNED_OUT', null); const S = window.__MOCK; S.session = { user: { id: 'u2', email: 'ana@example.com' } };"
+              " window.__authCb('SIGNED_IN', S.session); }, 100); } return true; };")
+    c, pg = first_open(SWITCH, wait=3000)
+    tag = tag_of(pg.evaluate('window.__qr') or '')
+    check('another member signs in before the retry: one try only', [a['p_tag'] for a in calls(pg)] == [tag], calls(pg))
+    check('another member signs in before the retry: no row under them, the entry stays', not rows(pg)
+          and [(e['tag'], e['who']) for e in kept(pg)] == [(tag, 'u1')], (rows(pg), kept(pg)))
+    c.close()
+
+    # 6c. an expired sign-in (401, PGRST301) on reopen: the entry stays; a later reopen with the sign-in working saves it
+    c, pg = ctx()
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
+    reopen(pg, pre="window.__rpcError = { record_share: { code: 'PGRST301', message: 'JWT expired', status: 401 } };", keep=[entry('expired01')], wait=2000)
+    check('expired sign-in: sent, the entry stays', any(a['p_tag'] == 'expired01' for a in calls(pg)) and [e['tag'] for e in kept(pg)] == ['expired01'] and not rows(pg),
+          (calls(pg), kept(pg)))
+    reopen(pg)
+    check('expired sign-in: a later reopen saves it', [r['tag'] for r in rows(pg)] == ['expired01'] and kept(pg) == [], (rows(pg), kept(pg)))
+    c.close()
+
+    # 6d. a broken entry on the list (null, a string, half an entry) doesn't stop the rest being saved and cleared
+    c, pg = ctx()
+    pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(800)
+    reopen(pg, keep=[None, 'junk', {'tag': 'half0001'}, entry('whole001')])
+    check('broken entries: the whole one is saved, the list is empty', [r['tag'] for r in rows(pg)] == ['whole001'] and kept(pg) == [], (rows(pg), kept(pg)))
+    c.close()
+
     # 7. a pass-on share, kept and saved the same way
     c, pg = first_open(FAIL, path='#/m/leo/card')
     c.grant_permissions(['clipboard-read', 'clipboard-write'])

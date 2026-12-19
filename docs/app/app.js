@@ -667,7 +667,9 @@ async function cardOrRetry(face, again) {
 // (flushShares) and the sharer keeps the credit. Nothing about it is ever shown. Without localStorage (private mode,
 // full) sharing works as it did. The newest 200 are kept; no age limit.
 const KEPT = 'fs_unsaved_shares', KEPT_MAX = 200;
-function keptShares() { try { const l = JSON.parse(localStorage.getItem(KEPT) || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+// Entries that aren't a whole share (hand-edited, an older shape) are dropped as the list is read, so one can't block the rest
+const wholeShare = x => !!x && typeof x === 'object' && ['card', 'method', 'tag', 'who'].every(k => typeof x[k] === 'string' && x[k]);
+function keptShares() { try { const l = JSON.parse(localStorage.getItem(KEPT) || '[]'); return Array.isArray(l) ? l.filter(wholeShare) : []; } catch (e) { return []; } }
 function editKept(fn) {
   try { const l = fn(keptShares()).slice(-KEPT_MAX); if (l.length) localStorage.setItem(KEPT, JSON.stringify(l)); else localStorage.removeItem(KEPT); } catch (e) {}
 }
@@ -689,10 +691,12 @@ function saveShare(s, signal) {
 function recordShare(card, method, tag) {
   const s = { card: card.id, method, tag, who: me && me.id, at: new Date().toISOString() };
   editKept(l => l.concat([s]));
-  const go = n => Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
+  // Each try is made only as the member who shared: after a sign-out, or another member's sign-in in this tab, the
+  // entry stays on the list for its own member's next open
+  const go = n => { if (!me || me.id !== s.who) return; Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
     if (error && n) return setTimeout(() => go(n - 1), 1500);
     if (shareAnswer(error, status) !== 'keep') unkeep(tag);
-  }, () => { if (n) setTimeout(() => go(n - 1), 1500); });
+  }, () => { if (n) setTimeout(() => go(n - 1), 1500); }); };
   go(1);
 }
 // On an open with a member signed in, in the background: that member's kept shares, oldest first. Writes don't
@@ -703,7 +707,7 @@ async function flushShares() {
   if (flushing || !me) return;
   flushing = true;
   try {
-    for (const s of keptShares().filter(x => x && x.who === me.id && x.tag)) {
+    for (const s of keptShares().filter(x => x.who === me.id)) {
       let status;
       const r = await read(signal => saveShare(s, signal).then(a => { status = a && a.status; return a; }));
       const v = r.state === 'answered' ? 'saved' : r.state === 'failed' ? 'keep' : shareAnswer(r.error, status);

@@ -555,6 +555,8 @@ const derived = {
           return { id: 'card-w' + i, kind: 'work', code: '00000000-0000-4000-8000-0000000001' + String(i).padStart(2, '0'), work_email_id: w.id, title: w.title, business: b && b.name, code_changed_at: null };
         }));
     }
+    // whose cards these are, so record_share refuses them to another member signed in later in the same tab
+    S.cards.forEach(c => { if (!c.owner) Object.defineProperty(c, 'owner', { value: S.session && S.session.user.id, enumerable: false }); });
     return S.cards;
   },
   new_card_codes(a) {
@@ -571,7 +573,7 @@ const derived = {
   record_share(a) {
     const uid = S.session && S.session.user.id, T = S.tables.card_shares = S.tables.card_shares || [];
     if (!uid) return { __error: { code: 'P0001', message: 'not signed in' } };
-    if (!/^pass_/.test(a.p_method || '') && !derived.my_cards().some(c => c.id === a.p_card)) return { __error: { code: 'P0001', message: 'not your card' } };
+    if (!/^pass_/.test(a.p_method || '') && !derived.my_cards().some(c => c.id === a.p_card && (c.owner || uid) === uid)) return { __error: { code: 'P0001', message: 'not your card' } };
     if (T.some(x => x.tag === a.p_tag)) return { __error: { code: '23505', message: 'duplicate key value violates unique constraint "card_shares_tag_key"' } };
     T.push({ id: 'share-' + T.length, tag: a.p_tag, card_id: a.p_card, sharer_id: uid, method: a.p_method, created_at: new Date().toISOString() });
     return null;
@@ -809,6 +811,8 @@ function rpcAnswer(name, args) {
       if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
       if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
+      // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
+      if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
