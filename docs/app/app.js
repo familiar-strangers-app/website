@@ -329,9 +329,10 @@ function signInView(notice) {
         // rate limiting wins over both of the others
         const words = isTooMany(error) ? 'signin.too_many' : isCaptchaRefused(error) ? 'signin.captcha_failed' : isNoAccount(error) ? 'signin.no_account' : null;
         if (words) { notice = t(words); askEmail(); return; }
-        askEmail();
+        if (captchaKey()) askEmail();   // a fresh widget; with no captcha the screen stays as it was
         return fail(error);
       }
+      notice = null;   // the email went: an earlier refusal's words don't come back with "Use a different email"
       askCode();
     };
   };

@@ -153,6 +153,10 @@ with sync_playwright() as p:
         check(f'D {lang} no account: its own words', err_text(pg) == WORDS[lang]['signin.no_account'], err_text(pg))
         check(f'D {lang} no account: no general error', pg.locator('.flash.bad').count() == 0)
         check(f'D {lang} no account: the join link is still under the button', pg.locator('form.card a[href="../join.html"]').count() == 1)
+        # the spelling is fixed and the email goes: "Use a different email" must not bring the old words back
+        pg.evaluate('window.__noAccount = false'); send(pg)
+        pg.locator('form.card button.link').click(); pg.wait_for_timeout(300)
+        check(f'D {lang} no account: gone after a send that worked', err_text(pg) == '' and pg.locator('form.card input[type=email]').count() == 1, err_text(pg))
         c.close()
     # rate limit keeps its words, and wins over both
     for label, flags, key in (('alone', {'__RL': True}, ''), ('over no account', {'__RL': True, '__noAccount': True}, ''),
