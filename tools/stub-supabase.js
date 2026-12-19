@@ -565,7 +565,17 @@ const derived = {
   open_card() { return S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
   set_account_deleting(a) { return a.p_on ? new Date().toISOString() : null; },
-  record_share() { return null; },
+  // Shares keep their rows in S.tables.card_shares, as record_share() does (20261204010653_card_codes_and_shares.sql):
+  // not signed in, a card that isn't yours (a pass-on is let through: the fake keeps no pass-on rules), then the
+  // unique tag, refused with 23505 as the database's insert is
+  record_share(a) {
+    const uid = S.session && S.session.user.id, T = S.tables.card_shares = S.tables.card_shares || [];
+    if (!uid) return { __error: { code: 'P0001', message: 'not signed in' } };
+    if (!/^pass_/.test(a.p_method || '') && !derived.my_cards().some(c => c.id === a.p_card)) return { __error: { code: 'P0001', message: 'not your card' } };
+    if (T.some(x => x.tag === a.p_tag)) return { __error: { code: '23505', message: 'duplicate key value violates unique constraint "card_shares_tag_key"' } };
+    T.push({ id: 'share-' + T.length, tag: a.p_tag, card_id: a.p_card, sharer_id: uid, method: a.p_method, created_at: new Date().toISOString() });
+    return null;
+  },
   // Pinning a note unpins the one pinned before for the same person, business or event
   note_pin(a) {
     const L = S.tables.conversation_links || [];
