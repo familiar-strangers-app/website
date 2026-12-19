@@ -49,6 +49,7 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
 ## The app's modules (`docs/app/`)
 - `lib.js` holds `h()`, `fullName` and `cardUrl`.
 - `card.js` is the public card page.
+- `db.js` is the one way to read (ticket 09): `read(signal => sb.rpc(…).abortSignal(signal))` tries three times, gives each try 8 seconds (aborting it), pauses 700 ms then 1.4 s between, and answers `{ state }`: `answered` (`data`, maybe null: no such row), `refused` (the database said no, e.g. not allowed or PGRST202; at once, no retry) or `failed` (no answer). Never show `failed` as "not found". Reads only, never writes. The card page, the event page and the member page use it; a screen test shortens the numbers with `window.__dbTiming` (`tools/reads_check.py`), and the stub's `window.__rpcHang` / `window.__tableHang` hold a call open until it is aborted.
 - The others: `media.js` (pictures), `places.js` (venue finder), `notes.js` (rich text), `network.js` (web, maps, RSVP chart), `boards.js` (boards, the library, notes for you, admin roles).
 
 ## Running the tools (`tools/`)

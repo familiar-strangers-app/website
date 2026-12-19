@@ -2,6 +2,7 @@
 import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession } from './lib.js?v=20261219102314';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
 import { avatar, logoBox } from './media.js?v=20261219102314';
+import { read } from './db.js?v=20261219102314';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -90,15 +91,13 @@ function show() {
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (handle && /^[0-9a-f-]{36}$/i.test(token)) {
-    // try up to three times, so a slow connection never looks like a dead link
-    for (let i = 0; i < 3; i++) {
-      // open_card is public_card plus counting the open
-      const { data: c, error } = await sb.rpc('open_card', { p_handle: handle, p_token: token, p_face: face, p_tag: tag });
-      if (!error) { card = c || null; loadFailed = false; break; }
-      // a sign-in left from a deleted account: forget it here and open the card as a stranger (doesn't use up a try)
-      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
-      loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
-    }
+    // open_card is public_card plus counting the open. Through db.js, so a slow or dropped connection is tried again
+    // and never looks like a dead link: only an answer with no card says the card doesn't work.
+    const ask = s => sb.rpc('open_card', { p_handle: handle, p_token: token, p_face: face, p_tag: tag }).abortSignal(s);
+    let r = await read(ask);
+    // a sign-in left from a deleted account: forget it here and open the card as a stranger
+    if (r.state === 'refused' && isGone(r.error) && session) { await forgetGoneSession(); session = null; r = await read(ask); }
+    if (r.state === 'answered') card = r.data || null; else loadFailed = true;
   }
   show();
 })();

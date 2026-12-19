@@ -1,5 +1,6 @@
 import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal } from './lib.js?v=20261219102314';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261219102314';
+import { read } from './db.js?v=20261219102314';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261219102314';
 import { t, setLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261219102314';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
@@ -739,12 +740,13 @@ async function findBusiness(handle) {
 }
 // An exact @handle (ticket 32): the person, by name and picture, if they let an exact handle find them, else nothing
 // (the same answer as for a handle that doesn't exist). Your own handle is you.
+const handleMatch = (rows, want) => (rows || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
 async function profileByHandle(handle) {
   const want = cleanHandle(handle).toLowerCase();
   if (!want) return null;
   if (me && (me.handle || '').toLowerCase() === want) return me;
   const { data } = await sb.rpc('find_member', { q: '@' + want });
-  return (data || []).find(p => p.matched === 'handle' && (p.handle || '').toLowerCase() === want) || null;
+  return handleMatch(data, want);
 }
 // Names for people whose profile row you can't read (ticket 32: they aren't listed and you aren't connected), where
 // they chose to appear: name and picture only, no handle. { id: { id, first_name, last_name, avatar_path, named: true } }
@@ -1106,10 +1108,11 @@ async function conversationsBlock(self) {
 // Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
 // they knew them by, marked "No longer on the app", how they met, their tags, where they met and their notes. Nothing
 // from the deleted profile, and nothing that sends anything (no connect, introduce, invite or card). Answers false when
-// id isn't a former member, so the page says "not found" as before.
+// id isn't a former member, so the page says "not found" as before, and 'failed' when that couldn't be checked.
 async function keptContactView(id) {
-  const fm = await sb.rpc('former_members', { p_ids: [id] });
-  if (fm.error || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
+  const fm = await read(s => sb.rpc('former_members', { p_ids: [id] }).abortSignal(s));
+  if (fm.state === 'failed') return 'failed';
+  if (fm.state !== 'answered' || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
   const [{ data: kept }, { data: notes }, { data: tags }, { data: mets }] = await Promise.all([
     sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id),
     sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id),
@@ -1135,38 +1138,52 @@ async function keptContactView(id) {
 }
 
 // ---------- a member's page ----------
+// Its reads go through db.js (ticket 09): tried again, with a time limit. One that fails shows "Couldn't connect" with
+// Try again; only an answer with no such member says the member doesn't exist.
 async function memberView(x) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
-  const { data: rows } = await (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1);
-  const p = rows && rows[0];
-  if (!p && isUuid(x) && await keptContactView(x)) return;
+  const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => memberView(x) }))));
+  const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
+    return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); });
+  if (got.state !== 'answered') return failed();
+  const p = (got.data || [])[0];
+  if (!p && isUuid(x)) { const kept = await keptContactView(x); if (kept === 'failed') return failed(); if (kept) return; }
   if (!p) {   // not listed and not connected (ticket 32): their name and picture where they chose to appear, nothing more
-    const named = isUuid(x) ? (await namesFor([x]))[x] : await profileByHandle(x);
+    const want = cleanHandle(x).toLowerCase();
+    const r = isUuid(x) ? await read(s => sb.rpc('member_names', { p_ids: [x] }).abortSignal(s))
+      : await read(s => sb.rpc('find_member', { q: '@' + want }).abortSignal(s));
+    if (r.state !== 'answered') return failed();
+    const named = isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want);
     if (named) return page(h('section', { class: 'card pinned nameonly' },
       h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { location.hash = '#/profile'; return; }
   const uid = me.id;
-  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = await Promise.all([
-    sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]),
-    sb.from('saved_contacts').select('member').eq('owner', uid).eq('member', p.id).is('removed_at', null),
-    sb.rpc('contact_emails'),
-    sb.from('contact_notes').select('*').eq('contact', p.id),
-    sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id),
-    sb.rpc('events_together', { p_other: p.id }),
-    sb.from('business_members').select('business_id,title').eq('profile_id', p.id),
-    sb.rpc('member_work', { p_profile: p.id })]);
+  // a refusal reads as nothing, as before; a failure is the failure page, never a page that looks complete
+  const first = await Promise.all([
+    read(s => sb.from('connections').select('*').in('requester', [uid, p.id]).in('addressee', [uid, p.id]).abortSignal(s)),
+    read(s => sb.from('saved_contacts').select('member').eq('owner', uid).eq('member', p.id).is('removed_at', null).abortSignal(s)),
+    read(s => sb.rpc('contact_emails').abortSignal(s)),
+    read(s => sb.from('contact_notes').select('*').eq('contact', p.id).abortSignal(s)),
+    read(s => sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id).abortSignal(s)),
+    read(s => sb.rpc('events_together', { p_other: p.id }).abortSignal(s)),
+    read(s => sb.from('business_members').select('business_id,title').eq('profile_id', p.id).abortSignal(s)),
+    read(s => sb.rpc('member_work', { p_profile: p.id }).abortSignal(s))]);
+  if (first.some(r => r.state === 'failed')) return failed();
+  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = first;
   const conn = (conns || [])[0];
   const connected = conn && conn.status === 'accepted';
   const saved = (savedRow || []).length > 0;   // in your contacts without a connection (7c: members are contacts, not followed)
   const bizIds = (work || []).map(w => w.business_id);
   const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
-  const [{ data: bizs }, { data: evs }, { data: logs }] = await Promise.all([
-    bizIds.length ? sb.from('businesses').select('id,name,handle').in('id', bizIds) : { data: [] },
-    evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
-    logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
+  const second = await Promise.all([
+    bizIds.length ? read(s => sb.from('businesses').select('id,name,handle').in('id', bizIds).abortSignal(s)) : { data: [] },
+    evIds.length ? read(s => sb.from('events').select('id,title').in('id', evIds).abortSignal(s)) : { data: [] },
+    logIds.length ? read(s => sb.from('my_log_events').select('id,name').in('id', logIds).abortSignal(s)) : { data: [] }]);
+  if (second.some(r => r.state === 'failed')) return failed();
+  const [{ data: bizs }, { data: evs }, { data: logs }] = second;
   const bizBy = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
 

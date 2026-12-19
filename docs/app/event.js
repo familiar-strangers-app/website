@@ -4,6 +4,7 @@
 import { sb, h, isGone, forgetGoneSession } from './lib.js?v=20261219102314';
 import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261219102314';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261219102314';
+import { read } from './db.js?v=20261219102314';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -154,24 +155,22 @@ function show() {
 
 async function load() {
   ev = null; loadFailed = false;
+  // Through db.js: tried again, with a time limit, so a slow connection never looks like a removed event. Only an
+  // answer with no event says removed. A sign-in left from a deleted account is forgotten here and the read asked
+  // again as a stranger.
+  const ask = async a => {
+    let r = await read(a);
+    if (r.state === 'refused' && isGone(r.error) && session) { await forgetGoneSession(); session = null; r = await read(a); }
+    return r;
+  };
   if (validId) {
-    // try up to three times, so a slow connection never looks like a removed event
-    for (let i = 0; i < 3; i++) {
-      const { data, error } = await sb.rpc('public_event', { p_id: id });
-      if (!error) { ev = data || null; loadFailed = false; break; }
-      // a sign-in left from a deleted account: forget it here and show the page as to a stranger (doesn't use up a try)
-      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
-      loadFailed = true; await new Promise(r => setTimeout(r, 800 * (i + 1)));
-    }
+    const r = await ask(s => sb.rpc('public_event', { p_id: id }).abortSignal(s));
+    if (r.state === 'answered') ev = r.data || null; else loadFailed = true;
   }
-  // a guest link: who invited them, their answer so far. A link that doesn't match just shows the public page.
+  // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
   if (ev && validG) {
-    for (let i = 0; i < 3; i++) {
-      const { data, error } = await sb.rpc('guest_invite_view', { p_token: g });
-      if (!error) { guest = data && data.event_id === id ? data : null; break; }
-      if (isGone(error) && session) { await forgetGoneSession(); session = null; i--; continue; }
-      await new Promise(r => setTimeout(r, 800 * (i + 1)));
-    }
+    const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
+    if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();
   }
   // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without
@@ -185,11 +184,11 @@ async function load() {
 (async function () {
   await setLocale(pickLocale());
   try { ({ data: { session } } = await sb.auth.getSession()); } catch (e) {}
-  // from an invite email: mark the click on that invite (our own tracked link), signed in or not
+  // from an invite email: mark the click on that invite (our own tracked link), signed in or not. In the background:
+  // the page loads at once and works whether or not the record saves (nothing in load() reads it).
+  const clicked = tok => { try { sb.rpc('invite_clicked', { p_token: tok }).then(null, () => {}); } catch (e) {} };
   const inv = (params.get('i') || '').trim().toLowerCase();
-  if (validId && UUID.test(inv)) {
-    try { await sb.rpc('invite_clicked', { p_token: inv }); } catch (e) {}
-  }
-  if (validG) { try { await sb.rpc('invite_clicked', { p_token: g }); } catch (e) {} }
+  if (validId && UUID.test(inv)) clicked(inv);
+  if (validG) clicked(g);
   await load();   // members are sent into the app from there, once the database says they're a member
 })();
