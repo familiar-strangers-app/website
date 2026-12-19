@@ -3,8 +3,8 @@ after each push instead of a stale one. Run from the repo root before the push o
 branch that changes something under docs/: phones then fetch the new files.
 
 A branch that changes nothing under docs/ has nothing new for phones to fetch, and a
-stamp would only clash with every other open pull request that stamps (32 files hold
-the tag). So it looks for commits since the merge-base of origin/main and HEAD, and
+stamp would only clash with every other open pull request that stamps (every app
+file holds the tag). So it looks for commits since the merge-base of origin/main and HEAD, and
 staged, unstaged or untracked changes, under docs/; when there are none, it
 changes no file and says so. It never fetches and never touches the index or a ref.
 When it can't compare (no git, no origin/main, no merge-base, a git error) it stamps,
@@ -12,7 +12,7 @@ since a missed stamp leaves phones on stale files.
 
 python3 tools/stamp.py            stamp if something under docs/ differs
 python3 tools/stamp.py --force    stamp anyway"""
-import re, glob, time, subprocess, sys
+import re, glob, os, time, subprocess, sys
 
 USAGE = 'usage: python3 tools/stamp.py [--force]'
 args = sys.argv[1:]
@@ -20,6 +20,9 @@ if args not in ([], ['--force']):
     print(USAGE, file=sys.stderr)
     sys.exit(2)
 force = args == ['--force']
+if not os.path.isdir('docs/app'):   # every path here is relative, so from anywhere else it would find nothing to stamp or compare
+    print('run from the repo root: there is no docs/app in this folder', file=sys.stderr)
+    sys.exit(2)
 
 def git(*a):
     """A git command's output; raises with a short reason when it can't run or fails."""
