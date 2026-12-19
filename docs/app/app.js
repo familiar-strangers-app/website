@@ -486,13 +486,13 @@ function profileView(first) {
     if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
     let workRes = null;
     try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
-    const privRow = { id: session.user.id, channels,
-      card_shows: first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {}),
-      birth_day: bDay.value && bMonth.value ? Number(bDay.value) : null, birth_month: bDay.value && bMonth.value ? Number(bMonth.value) : null };
-    const { error: e2 } = await sb.from('profile_private').upsert(privRow);
+    const cardShows = first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
+    const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
+    // the row is written out here, not built first, so the smoke test can read which columns the app sends
+    const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
     btn.disabled = false;
     if (e2) return fail(e2);
-    priv = Object.assign(priv || {}, privRow);   // the same for the private details
+    priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
     await loadMe();
     if (first) {

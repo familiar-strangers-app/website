@@ -2,7 +2,7 @@
 // request never shows as "not found" and never leaves a spinner up for minutes. Reads only: a write that ran out of
 // time may still have landed, so writes don't come through here.
 //
-//   const r = await read(signal => sb.rpc('open_card', args).abortSignal(signal));
+//   const r = await read(signal => request.abortSignal(signal))   // request: an sb.rpc(…) or sb.from(…) call;
 //   r.state: 'answered' (r.data, which may be null or empty: "no such row" is an answer)
 //            'refused'  (the database answered with an error trying again won't change: not allowed, no such
 //                        function, a raised message; r.error, returned at once)
