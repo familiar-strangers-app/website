@@ -26,7 +26,8 @@ const never = () => new Promise(() => {});
 const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
-  if ((window.__tableFail || {})[table]) err = { message: 'network' };   // window.__tableFail = { table: true } makes reads of that table fail
+  // window.__tableFail = { table: true } makes reads of that table fail (a number: the next n calls only)
+  if (hangs(window.__tableFail, table)) err = { message: 'network' };
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
@@ -36,7 +37,7 @@ function q(table) {
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
-    maybeSingle() { if (err === GONE) return answer(Promise.resolve({ data: null, error: GONE })); return answer(Promise.resolve({ data: rows[0] || null, error: null })); },
+    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err })); return answer(Promise.resolve({ data: rows[0] || null, error: null })); },
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
     single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res)); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });

@@ -1,0 +1,158 @@
+# First reads (ticket 38): the app's first read of your profile and your private details, and the language file, go
+# through db.js (tried again, with a time limit). When one still fails:
+#  - a full "Couldn't connect" screen with Try again, never "…", never the first-profile form, never a spinner;
+#  - Try again reads again and carries on to the page you asked for;
+#  - nothing can reach a profile save or a card switch, so no save writes private details that were never loaded;
+#  - the language file failing (app, card page, event page) shows the same screen in the chosen language, from the
+#    copies built into i18n.js.
+# A blip on the first try just opens the app.
+# Usage: python3 tools/firstreads_check.py   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, copy
+stub = open('tools/stub-supabase.js').read()
+W = {n: json.load(open('docs/app/i18n/%s.json' % n, encoding='utf-8')) for n in ('en', 'ja', 'es-419')}
+en = W['en']
+FAST = 'window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 100 };'
+EID = '00000000-0000-4000-8000-0000000000e1'
+CODE = '00000000-0000-4000-8000-00000000c0de'
+ME = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'about': {}, 'locale': 'en', 'interests': [],
+      'avatar_path': None, 'auto_accept': False, 'pass_on': True, 'card_photo': False}
+PRIV = {'id': 'u1', 'channels': {'instagram': 'timig', 'signal': 'timsig'}, 'card_shows': {'email': True, 'work_email': False, 'channels': True},
+        'birth_day': 5, 'birth_month': 6}
+EV = {'id': EID, 'host_id': 'u1', 'business_id': None, 'title': 'Northside showcase', 'starts_at': '2030-12-18T02:00:00Z', 'timezone': 'UTC',
+      'venue': 'Foro Norte', 'city': 'Mexico City', 'links': [], 'translations': {}, 'partners': [], 'visibility': 'public', 'cancelled': False,
+      'look': {}, 'poster_line': None}
+PUB_EV = {'id': EID, 'title': 'Northside showcase', 'translations': {}, 'starts_at': '2030-12-18T02:00:00Z', 'ends_at': None, 'timezone': 'UTC',
+          'venue': 'Foro Norte', 'city': 'Mexico City', 'address': None, 'description': 'Three acts.', 'members_only': False, 'cancelled': False,
+          'rsvp_open': True, 'over': False, 'poster_path': None, 'cover_path': None, 'look': {}, 'poster_line': None,
+          'host': {'name': 'Northside', 'handle': 'northside', 'logo_path': None, 'business': True}, 'house': False, 'signed_in': False, 'my_rsvp': None}
+CARD = {'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'channels': {}}
+def mock(locale='en'):
+    me = dict(ME, locale=locale)
+    return {'session': {'user': {'id': 'u1', 'email': 'tim@example.com'}},
+            'tables': {'profiles': [me], 'profile_private': [copy.deepcopy(PRIV)], 'work_emails': [], 'businesses': [], 'business_members': [],
+                       'events': [EV], 'rsvps': [], 'event_organizers': [], 'event_series': [], 'series_regulars': [], 'my_log_events': [],
+                       'met_at': [], 'connections': []},
+            'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't', 'can_i_manage_event': False,
+                    'events_together': [], 'public_card': CARD, 'public_event': PUB_EV}}
+errs = []
+def check(name, ok, detail=''):
+    print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(detail)[:300]))
+    if not ok: errs.append(name)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    def open_page(path, init='', m=None, lang='en', words=None):
+        """words: {'fail': set of language codes whose file fails} (changed by the test as it goes)"""
+        c = b.new_context(viewport={'width': 390, 'height': 900}, locale=lang)
+        c.add_init_script('window.__MOCK=' + json.dumps(m or mock()) + ';' + FAST + init)
+        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        if words is not None:
+            def lang_file(r):
+                code = r.request.url.split('/i18n/')[1].split('.json')[0]
+                words.setdefault('asked', []).append(code)
+                if code in words['fail']: r.abort()
+                else: r.continue_()
+            c.route('**/i18n/*.json*', lang_file)
+        pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
+        pg.on('dialog', lambda d: d.dismiss())
+        pg.goto(BASE + path); pg.wait_for_timeout(2500)
+        return c, pg
+    body = lambda pg: pg.locator('body').inner_text().strip()
+    main = lambda pg: pg.locator('main').inner_text() if pg.locator('main').count() else ''
+    writes = lambda pg: [w for w in pg.evaluate('window.__writes || []') if w['table'] in ('profile_private', 'profiles')]
+    def screen(pg, w=en):
+        t = main(pg)
+        return w['app.load_failed'] in t and pg.locator('main button', has_text=w['common.try_again']).count() == 1
+    def no_form(pg):
+        return pg.locator('input[name=first_name]').count() == 0 and pg.locator('form').count() == 0 and pg.locator('.switch, input[type=checkbox]').count() == 0
+    def again(pg, w=en, ms=2500):
+        btn = pg.locator('main button', has_text=w['common.try_again'])
+        if btn.count(): btn.first.click(); pg.wait_for_timeout(ms)
+
+    # ---- 1. private details fail on every try ----
+    c, pg = open_page('/app/#/profile', 'window.__tableFail = { profile_private: true };')
+    check('private details fail: "Couldn\'t connect" with Try again', screen(pg), body(pg)[:200])
+    check('private details fail: never "…", never a form or switch', body(pg) != '…' and no_form(pg), body(pg)[:200])
+    # every way the app offers from here towards a profile save or a card switch
+    for to in ('#/profile/edit', '#/profile', '#/card', '#/settings', '#/'):
+        pg.evaluate(f"location.hash = '{to}'"); pg.wait_for_timeout(600)
+        check(f'private details fail: {to} shows no form or switch', no_form(pg) and 'Tim Bern' not in main(pg), main(pg)[:200])
+    again(pg)
+    check('private details fail: Try again, still failing: the screen again', screen(pg) and no_form(pg), main(pg)[:200])
+    sel = pg.locator('select.lang')
+    if sel.count():
+        sel.first.select_option('ja'); pg.wait_for_timeout(1500)
+        check('private details fail: changing the language keeps the screen (no first-profile form)', screen(pg, W['ja']) and no_form(pg), main(pg)[:200])
+    # a form submitted by hand, if any is there
+    pg.evaluate("document.querySelectorAll('form').forEach(f => f.requestSubmit && f.requestSubmit())"); pg.wait_for_timeout(800)
+    check('private details fail: no write to profiles or profile_private', writes(pg) == [], writes(pg))
+    tables = pg.evaluate('window.__MOCK.tables')
+    check('private details fail: channels, birthday and card switches unchanged', tables['profile_private'] == [PRIV] and len(tables['profiles']) == 1, tables['profile_private'])
+    c.close()
+
+    # ---- 2. private details fail on the first try only: the app opens ----
+    c, pg = open_page('/app/#/profile', 'window.__tableFail = { profile_private: 1 };')
+    t = main(pg)
+    check('private details blip: the profile opens', 'Tim Bern' in t and 'timig' in t and en['app.load_failed'] not in t, t[:200])
+    c.close()
+
+    # ---- 3. the profile fails on every try, then answers ----
+    c, pg = open_page('/app/#/profile', 'window.__tableFail = { profiles: true };')
+    check('profile fails: the screen, not "…"', screen(pg) and body(pg) != '…', body(pg)[:200])
+    check('profile fails: never the first-profile form', pg.locator('input[name=first_name]').count() == 0, main(pg)[:200])
+    pg.evaluate('window.__tableFail = {}'); again(pg)
+    t = main(pg)
+    check('profile fails: Try again opens the app once it answers', 'Tim Bern' in t and en['app.load_failed'] not in t, t[:200])
+    check('profile fails: no write to profiles or profile_private', writes(pg) == [], writes(pg))
+    c.close()
+
+    # ---- 4. each read held open for ever: the screen, not a spinner ----
+    for table in ('profiles', 'profile_private'):
+        c, pg = open_page('/app/#/profile', 'window.__tableHang = { %s: true };' % table)
+        check(f'{table} never answers: the screen, not a spinner or "…"', screen(pg) and body(pg) != '…' and en['common.loading'] not in body(pg)
+              and pg.evaluate('window.__aborts || 0') >= 3, body(pg)[:200])
+        check(f'{table} never answers: no form', no_form(pg), main(pg)[:200])
+        c.close()
+
+    # ---- 5. a signed-in event link in the app ----
+    c, pg = open_page('/app/#/event/' + EID, 'window.__tableFail = { profiles: 1 };')
+    t = main(pg)
+    check('event link, blip: the event shows after the retry', 'Northside showcase' in t and pg.url.endswith('#/event/' + EID), (pg.url, t[:200]))
+    c.close()
+    c, pg = open_page('/app/#/event/' + EID, 'window.__tableFail = { profiles: true };')
+    check('event link, every try fails: the screen, not the profile form or "…"', screen(pg) and pg.locator('input[name=first_name]').count() == 0 and body(pg) != '…', body(pg)[:200])
+    pg.evaluate('window.__tableFail = {}'); again(pg)
+    check('event link: Try again carries on to the event', 'Northside showcase' in main(pg) and pg.url.endswith('#/event/' + EID), (pg.url, main(pg)[:200]))
+    c.close()
+
+    # ---- 6. the language file fails: in the chosen language, and Try again works ----
+    pages = [('app', '/app/#/profile', 'Tim Bern'), ('card', f'/app/card.html?h=leo&k={CODE}', 'Leo Park'),
+             ('event', f'/app/event.html?id={EID}', 'Northside showcase')]
+    for name, path, shows in pages:
+        for code, lang in (('ja', 'ja-JP'), ('en', 'en-US'), ('es-419', 'es-MX')):
+            m = mock(code); m_session = m if name == 'app' else dict(m, session=None)
+            words = {'fail': {code}}
+            c, pg = open_page(path, '', m_session, lang, words)
+            w = W[code]
+            check(f'{name}, {code} file fails: the screen in {code}', screen(pg, w) and body(pg) != '…', body(pg)[:200])
+            check(f'{name}, {code} file fails: tried three times', words['asked'].count(code) >= 3, words['asked'])
+            check(f'{name}, {code} file fails: no raw keys', 'app.load_failed' not in body(pg) and 'common.try_again' not in body(pg)
+                  and 'public.' not in body(pg) and 'evpage.' not in body(pg), body(pg)[:200])
+            check(f'{name}, {code} file fails: not a dead link', en['public.not_found'] not in body(pg) and en['evpage.removed'] not in body(pg), body(pg)[:200])
+            words['fail'] = set(); again(pg, w)
+            check(f'{name}, {code} file fails: Try again opens the page', shows in main(pg) and w['app.load_failed'] not in main(pg), main(pg)[:200])
+            c.close()
+            if code != 'ja': continue
+            # English (always loaded first, as the fallback) failing shows the screen in the chosen language too
+            words = {'fail': {'en'}}
+            c, pg = open_page(path, '', m_session, lang, words)
+            check(f'{name}, English file fails, ja chosen: the screen in ja', screen(pg, w), body(pg)[:200])
+            words['fail'] = set(); again(pg, w)
+            check(f'{name}, English file fails: Try again opens the page', shows in main(pg), main(pg)[:200])
+            c.close()
+    b.close()
+print('errors:', errs)
