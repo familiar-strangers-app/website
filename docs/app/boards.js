@@ -10,14 +10,15 @@ import { track } from './activity.js?v=20261219181335';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219181335';
 import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261219181335';
 
-let ctx = null;   // { page, fail, flash, me, isAdmin } from app.js
+let ctx = null;   // { here, fail, flash, me, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
+                  // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
 export function initBoards(c) { ctx = c; }
 
 const KINDS = ['rights', 'brief', 'job', 'discussion'];
 // Rights posts keep song, artist and recording only (Tim, 5 Dec); the rest goes in the text.
 const FIELDS = { rights: ['song', 'artist', 'recording'], brief: ['deadline', 'budget'] };
 export const ROLES = ['moderator', 'staff', 'collective_member', 'super_connector', 'trusted_source', 'taste_maker'];
-const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+const loading = page => page(h('p', { class: 'hint', i18n: 'common.loading' }));
 const back = (href, key, text) => backLink(href, text || t(key || 'common.back'));
 
 // Loads retry once, so a blip doesn't look like an empty or missing board
@@ -74,7 +75,8 @@ const call = async (fn, args) => { const { error } = await sb.rpc(fn, args); if 
 
 // ---------- the boards list ----------
 export async function boardsView() {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const { data, error } = await rpc('my_boards');
   if (error) return ctx.fail(error);
   const d = data || { mine: [], others: [], invites: [] };
@@ -92,7 +94,7 @@ export async function boardsView() {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_invite_answer', { p_invite: i.id, p_accept: false });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          boardsView(); } })))))) : null;
+          nav.run(boardsView); } })))))) : null;
 
   const mine = h('section', { class: 'card' }, h('h2', { class: 'first', i18n: 'boards.yours' }),
     d.mine.length ? h('ul', { class: 'plain boardlist' }, d.mine.map(b => h('li', { class: 'contact' },
@@ -130,7 +132,7 @@ export async function boardsView() {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_request_join', { p_board: b.id, p_note: note.value.trim() || null });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); boardsView(); } })));
+          track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(boardsView); } })));
         note.focus(); } });
       return h('li', { class: 'contact', 'data-tags': JSON.stringify((b.tags || []).map(x => x.name)) }, h('strong', { text: b.name }),
         detailLine(b),
@@ -145,7 +147,7 @@ export async function boardsView() {
   const settings = h('section', { class: 'card' },
     h('label', { class: 'ch' }, digest, h('span', { i18n: 'boards.digest' })), h('p', { class: 'hint', i18n: 'boards.digest_hint' }));
 
-  ctx.page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'boards.heading' }), h('p', { class: 'hint', i18n: 'boards.intro' }),
+  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'boards.heading' }), h('p', { class: 'hint', i18n: 'boards.intro' }),
       h('div', { class: 'btns' }, d.can_create ? h('a', { class: 'btn small withicon', href: '#/boards/new' }, icon('plus', 16), h('span', { i18n: 'boards.create' })) : null,
         h('a', { class: 'btn small ghost withicon', href: '#/boards/library' }, icon('save', 16), h('span', { i18n: 'library.heading' })))),
     invites, mine, others, settings);
@@ -153,12 +155,13 @@ export async function boardsView() {
 
 // ---------- create or edit a board ----------
 export async function boardFormView(boardId) {
+  const nav = ctx.here(), { page } = nav;
   let b = null;
   if (boardId) {
-    loading();
+    loading(page);
     const { data, error } = await rpc('board_view', { p_board: boardId });
     if (error) return ctx.fail(error);
-    if (!data || !data.moderator) { location.hash = '#/boards/' + boardId; return; }
+    if (!data || !data.moderator) { nav.go('#/boards/' + boardId); return; }
     b = data;
   }
   const name = h('input', { type: 'text', required: true, maxlength: 80, value: b ? b.name : '' });
@@ -213,7 +216,7 @@ export async function boardFormView(boardId) {
       track('board_create'); location.hash = '#/boards/' + data + '/mod';
     }
   };
-  ctx.page(back(boardId ? '#/boards/' + boardId + '/mod' : '#/boards'), form);
+  page(back(boardId ? '#/boards/' + boardId + '/mod' : '#/boards'), form);
 }
 
 // Subject tags: type one and similar tags that already exist are offered first, so duplicates get reused
@@ -250,20 +253,21 @@ function tagPicker(initial) {
 
 // ---------- one board ----------
 export async function boardView(boardId, kind) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const { data: b, error } = await rpc('board_view', { p_board: boardId });
   if (error) return ctx.fail(error);
-  if (!b) return ctx.page(back('#/boards'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.not_found' })));
+  if (!b) return page(back('#/boards'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.not_found' })));
   if (!b.member) {
     const note = h('input', { type: 'text', maxlength: 500, placeholder: t('boards.ask_note_ph'), 'aria-label': t('boards.ask_note') });
-    return ctx.page(back('#/boards'), h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
+    return page(back('#/boards'), h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
       b.description ? h('p', { text: b.description }) : null,
       h('p', { class: 'hint', i18n: 'boards.private' }),
       b.requested ? h('p', { class: 'chip', i18n: 'boards.asked' }) : h('div', { class: 'askrow' }, note, h('button', { class: 'btn small', i18n: 'boards.ask', onclick: async e => {
         e.target.disabled = true;
         const { error } = await sb.rpc('board_request_join', { p_board: boardId, p_note: note.value.trim() || null });
         if (error) { e.target.disabled = false; return ctx.fail(error); }
-        track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); boardView(boardId); } }))));
+        track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(() => boardView(boardId)); } }))));
   }
   kind = KINDS.includes(kind) ? kind : null;
   const tabs = h('div', { class: 'chiprow', role: 'tablist' }, [null, ...KINDS].map(k => h('a', { href: '#/boards/' + boardId + (k ? '/' + k : ''), class: 'fchip' + (kind === k ? ' on' : ''), 'aria-current': kind === k ? 'page' : null, i18n: k ? 'boards.kinds_' + k : 'boards.all' })));
@@ -294,7 +298,7 @@ export async function boardView(boardId, kind) {
     const { error } = await sb.rpc('board_leave', { p_board: boardId });
     if (error) return ctx.fail(error);
     track('board_leave'); location.hash = '#/boards'; };
-  ctx.page(back('#/boards', 'boards.heading'),
+  page(back('#/boards', 'boards.heading'),
     h('section', { class: 'card pinned' }, h('h1', { text: b.name }),
       detailLine(b, '#/boards/' + boardId + '/members'),
       b.description ? h('p', { text: b.description }) : null,
@@ -314,17 +318,18 @@ export async function boardView(boardId, kind) {
 
 // ---------- members of a board ----------
 export async function boardMembersView(boardId) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const [{ data: b }, { data: people, error }] = await Promise.all([rpc('board_view', { p_board: boardId }), rpc('board_members_list', { p_board: boardId })]);
   if (error) return ctx.fail(error);
-  if (!b || !b.member) { location.hash = '#/boards/' + boardId; return; }
+  if (!b || !b.member) { nav.go('#/boards/' + boardId); return; }
   const meId = ctx.me().id;
   const leave = h('button', { class: 'btn small ghost', i18n: 'boards.leave', onclick: async () => {
     if (!confirm(t('boards.leave_confirm', { name: b.name }))) return;
     const { error } = await sb.rpc('board_leave', { p_board: boardId });
     if (error) return ctx.fail(error);
     track('board_leave'); location.hash = '#/boards'; } });
-  ctx.page(back('#/boards/' + boardId, null, b.name),
+  page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.members_of', { name: b.name }) }),
       h('ul', { class: 'plain' }, (people || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
         h('div', {}, h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.profile_id) }, h('strong', { text: p.name })),
@@ -334,16 +339,17 @@ export async function boardMembersView(boardId) {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_set_moderator', { p_board: boardId, p_profile: p.profile_id, p_on: !p.moderator });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_mod', p.moderator ? 'off' : 'on'); boardMembersView(boardId); } }) : null))),
+          track('board_mod', p.moderator ? 'off' : 'on'); nav.run(() => boardMembersView(boardId)); } }) : null))),
       h('div', { class: 'btns' }, leave)));
 }
 
 // ---------- the moderator's page ----------
 export async function boardModView(boardId) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const { data: b, error } = await rpc('board_view', { p_board: boardId });
   if (error) return ctx.fail(error);
-  if (!b || !b.moderator) { location.hash = '#/boards/' + boardId; return; }
+  if (!b || !b.moderator) { nav.go('#/boards/' + boardId); return; }
   const [{ data: reports }, { data: lists }] = await Promise.all([
     rpc('board_reports_list', { p_board: boardId }), rpc('my_lists', { p_business: null })]);
 
@@ -405,12 +411,12 @@ export async function boardModView(boardId) {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_hide', { p_post: r.post_id, p_reply: r.reply_id, p_hide: true, p_reason: r.reason });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_hide'); boardModView(boardId); } }),
+          track('board_hide'); nav.run(() => boardModView(boardId)); } }),
         h('button', { class: 'btn small ghost', i18n: 'boards.keep', onclick: async e => {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_hide', { p_post: r.post_id, p_reply: r.reply_id, p_hide: false });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          boardModView(boardId); } })))))
+          nav.run(() => boardModView(boardId)); } })))))
     : h('p', { class: 'hint', i18n: 'boards.no_reports' }));
 
   const pick = h('select', { 'aria-label': t('boards.invite_list') }, (lists || []).map(g => h('option', { value: g.id, text: t('boards.list_option', { name: g.name, count: g.count }) })));
@@ -428,7 +434,7 @@ export async function boardModView(boardId) {
       : h('p', { class: 'hint', i18n: 'boards.invite_no_lists' }),
     h('p', { class: 'hint' }, h('a', { href: '#/contacts/lists', i18n: 'boards.invite_people_link' })));
 
-  ctx.page(back('#/boards/' + boardId, null, b.name),
+  page(back('#/boards/' + boardId, null, b.name),
     h('section', { class: 'card pinned' }, h('h1', { text: t('boards.moderating', { name: b.name }) }),
       h('div', { class: 'btns' }, h('a', { class: 'btn small ghost', href: '#/boards/' + boardId + '/edit', i18n: 'boards.edit' }),
         h('a', { class: 'btn small ghost', href: '#/boards/' + boardId + '/members', i18n: 'boards.members_and_mods' }))),
@@ -437,10 +443,11 @@ export async function boardModView(boardId) {
 
 // ---------- new post ----------
 export async function boardNewPostView(boardId) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const { data: b, error } = await rpc('board_view', { p_board: boardId });
   if (error) return ctx.fail(error);
-  if (!b || !b.member) { location.hash = '#/boards/' + boardId; return; }
+  if (!b || !b.member) { nav.go('#/boards/' + boardId); return; }
   let kind = 'rights';
   const kinds = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('boards.kind') });
   const boxes = {};
@@ -472,7 +479,7 @@ export async function boardNewPostView(boardId) {
     if (error) return ctx.fail(error);
     track('board_post', kind); location.hash = '#/post/' + data;
   };
-  ctx.page(back('#/boards/' + boardId, null, b.name), form);
+  page(back('#/boards/' + boardId, null, b.name), form);
 }
 
 // Before posting: a business you @mention with none of its admins on this board gets a warning once
@@ -505,15 +512,16 @@ function boardLookup(boardId) {
 // ---------- a thread ----------
 // Replies go two levels deep: a reply, and replies to it. The answer comes first.
 export async function boardPostView(postId, focusReply) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const { data: p, error } = await rpc('board_post', { p_post: postId });
   if (error) return ctx.fail(error);
-  if (!p) return ctx.page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.post_not_found' })));
-  if (p.hidden && !p.id) return ctx.page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.post_hidden' })));
+  if (!p) return page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.post_not_found' })));
+  if (p.hidden && !p.id) return page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.post_hidden' })));
   const meId = ctx.me().id;
   const canAnswer = p.mine || p.moderator;
   const belledPeople = new Set(p.bell_people || []);
-  const again = () => boardPostView(postId);
+  const again = () => nav.run(() => boardPostView(postId));
   const report = (replyId) => async e => {
     const why = prompt(t('boards.report_why'));
     if (why === null) return;
@@ -580,7 +588,7 @@ export async function boardPostView(postId, focusReply) {
   };
   const top = p.replies.filter(r => !r.parent_id || !p.replies.some(x => x.id === r.parent_id));
   const visible = p.replies.filter(r => !r.hidden).length;
-  ctx.page(back('#/boards/' + p.board_id, null, p.board),
+  const drawn = page(back('#/boards/' + p.board_id, null, p.board),
     h('article', { class: 'card pinned thread' + (p.hidden ? ' hiddenpost' : '') },
       h('p', { class: 'hint' }, h('a', { href: '#/boards/' + p.board_id, text: p.board })),
       h('div', { class: 'pills' }, p.pinned ? h('span', { class: 'pill black', i18n: 'boards.pinned' }) : null, kindChip(p.kind), p.answer_reply ? h('span', { class: 'pill on', i18n: 'boards.answered' }) : null),
@@ -601,11 +609,12 @@ export async function boardPostView(postId, focusReply) {
     h('section', { class: 'card' }, h('h2', { class: 'first', text: t('boards.n_replies', { count: visible }) }),
       top.length ? h('ul', { class: 'plain replies' }, top.map(r => reply(r, false))) : h('p', { class: 'hint', i18n: 'boards.no_replies' })),
     p.hidden ? null : replyBox(null));
-  if (focusReply) { const el = document.getElementById('r-' + focusReply); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } }
+  if (drawn && focusReply) { const el = document.getElementById('r-' + focusReply); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } }
 }
 
 // ---------- your board library: everything you've belled or favourited ----------
 export async function boardLibraryView() {
+  const nav = ctx.here(), { page } = nav;
   const qf = searchField(t('library.search_ph'), () => load(true)); const q = qf.input;
   const boardSel = h('select', { 'aria-label': t('library.board') }, h('option', { value: '', i18n: 'library.all_boards' }));
   const what = h('div', { class: 'seg', role: 'radiogroup', 'aria-label': t('library.show') });
@@ -644,7 +653,7 @@ export async function boardLibraryView() {
   };
   let timer = null;
   boardSel.addEventListener('change', () => load(true));
-  ctx.page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'library.heading' }),
+  page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'library.heading' }),
     h('p', { class: 'hint', i18n: 'library.intro' }),
     h('div', { class: 'libfilters' }, qf, boardSel), what, count, list, more));
   load(true);
@@ -652,7 +661,8 @@ export async function boardLibraryView() {
 
 // ---------- in-app notes ----------
 export async function notesView() {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   // p_all: 'holiday_over' notes too (batch 3). A database from before them doesn't know p_all: ask as before.
   let { data, error } = await rpc('my_notifications', { lim: 60, p_all: true });
   const all = !noSuchFn(error);
@@ -712,7 +722,7 @@ export async function notesView() {
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
   };
-  ctx.page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'notes_page.heading' }), invites,
+  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'notes_page.heading' }), invites,
     items.length ? h('ul', { class: 'plain notelist' }, items.map(n => h('li', { class: 'contact' + (n.seen ? '' : ' unseen') },
       h('a', { href: link(n), text: line(n) }), h('div', { class: 'hint', text: formatDate(n.created_at) }))))
       : h('p', { class: 'typed', i18n: 'notes_page.none' })));

@@ -67,8 +67,8 @@ with sync_playwright() as p:
         # label, address, what to hold, text only the old screen would show
         ('a contact', '#/m/sam', 'member_work', 'Sam Rivera'),
         ('a board', '#/boards/bd1', 'board_view', en['boards.not_found']),
-        ('a business page', '#/b/disco', 'business_follower_count', 'DISCO'),
-        ('an event page', '#/event/' + EV, 'can_i_manage_event', 'The Bar'),
+        ('a business page', '#/b/disco', 'business_follower_count', '@disco'),
+        ('an event page', '#/event/' + EV, 'can_i_manage_event', 'Weekly.'),
         ('Settings', '#/settings', 'my_cards', en['settings.heading']),
         ('an admin screen (admin.js)', '#/admin/stats', 'admin_stats', en['stats.heading']),
         ('an old address that redirects', '#/contacts/group/' + LIST, 'lists', 'Friends'),

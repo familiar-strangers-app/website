@@ -13,12 +13,13 @@ import { t, formatDate, locale } from './i18n.js?v=20261219181335';
 import { track } from './activity.js?v=20261219181335';
 import { avatar } from './media.js?v=20261219181335';
 
-let ctx = null;   // { page, fail, flash, me } from app.js
+let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
+                  // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
 export function initWireSender(c) { ctx = c; }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN = /^[0-9a-f]{64}$/;
-const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+const loading = page => page(h('p', { class: 'hint', i18n: 'common.loading' }));
 const day = d => d ? new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d)) : '';
 const num = n => new Intl.NumberFormat(locale()).format(n || 0);
 
@@ -52,22 +53,23 @@ function whoLine(me, sender, tk) {
 }
 
 export async function wireClaimView(sender, token) {
+  const nav = ctx.here(), { page } = nav;
   if (!UUID.test(sender || '')) { location.hash = '#/wire'; return; }
   const tk = TOKEN.test(token || '') ? token : null;
-  loading();
+  loading(page);
   const me = ctx.me();
   const [{ data: d, error }, { data: mine }] = await Promise.all([
     rpc('wire_claim_page', { p_sender: sender, p_token: tk }),
     sb.from('business_members').select('business_id,role').eq('profile_id', me.id)]);
   const back = backLink('#/wire', t('nav.wire'));
-  if (error) return ctx.page(h('section', { class: 'card pinned claim' }, back, h('p', { class: 'typed', i18n: 'wire.load_failed' }),
-    h('p', {}, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => wireClaimView(sender, token) }))));
-  if (!d) return ctx.page(h('section', { class: 'card pinned claim' }, back, h('h1', { i18n: 'claim.gone_heading' }), h('p', { i18n: 'claim.gone' })));
+  if (error) return page(h('section', { class: 'card pinned claim' }, back, h('p', { class: 'typed', i18n: 'wire.load_failed' }),
+    h('p', {}, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(() => wireClaimView(sender, token)) }))));
+  if (!d) return page(h('section', { class: 'card pinned claim' }, back, h('h1', { i18n: 'claim.gone_heading' }), h('p', { i18n: 'claim.gone' })));
   const name = d.name || d.domain || '';
-  const again = () => wireClaimView(sender, token);
+  const again = () => nav.run(() => wireClaimView(sender, token));
 
   // Already somebody's
-  if (d.claimed) return ctx.page(h('section', { class: 'card pinned claim' }, back,
+  if (d.claimed) return page(h('section', { class: 'card pinned claim' }, back,
     h('h1', { text: t('claim.heading', { name }) }),
     h('p', { class: 'typed' }, ...tLink('claim.already', { business: d.business ? h('a', { href: '#/b/' + d.business.handle, text: d.business.name }) : '' })),
     myClaims(d.mine, again)));
@@ -138,10 +140,10 @@ export async function wireClaimView(sender, token) {
       ev.target.disabled = true;
       const { error } = await sb.rpc('wire_claim_not_us', { p_sender: d.id, p_token: tk });
       if (error) { ev.target.disabled = false; return ctx.flash(claimError(error), 'bad'); }
-      track('wire_claim_not_us'); ctx.page(h('section', { class: 'card pinned claim' }, back, h('h1', { i18n: 'claim.not_us_done_h' }), h('p', { class: 'typed', i18n: 'claim.not_us_done' })));
+      track('wire_claim_not_us'); page(h('section', { class: 'card pinned claim' }, back, h('h1', { i18n: 'claim.not_us_done_h' }), h('p', { class: 'typed', i18n: 'claim.not_us_done' })));
     } })) : null;
 
-  ctx.page(h('section', { class: 'card pinned claim' }, back,
+  page(h('section', { class: 'card pinned claim' }, back,
     h('h1', { text: t('claim.heading', { name }) }),
     whoLine(me, sender, tk),
     h('p', { class: 'hint', text: [d.domain, d.token_ok && d.address ? d.address : null].filter(Boolean).join(' · ') }),
@@ -222,13 +224,14 @@ function exportsBlock(b, promo) {
 }
 
 export async function wireStatsView(b, canSee) {
+  const nav = ctx.here(), { page } = nav;
   if (!canSee) { location.hash = '#/b/' + b.handle; return; }
-  loading();
+  loading(page);
   let offset = 0, rows = [];
-  const redraw = () => wireStatsView(b, canSee);
+  const redraw = () => nav.run(() => wireStatsView(b, canSee));
   const { data: d, error } = await rpc('wire_sender_stats', { p_business: b.id, p_from: fromOf(range), p_to: null, p_sort: 'published_at', p_dir: 'desc', p_limit: 20, p_offset: 0, p_filters: {} });
   const back = backLink('#/b/' + b.handle + '/manage', b.name);
-  if (error) return ctx.page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
+  if (error) return page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: 'common.error' })));
   rows = d.rows || [];
   const body = h('tbody');
   const row = r => h('tr', {},
@@ -243,7 +246,7 @@ export async function wireStatsView(b, canSee) {
     body.append(...(n.rows || []).map(row)); rows = rows.concat(n.rows || []); more.hidden = rows.length >= (n.total || 0);
   } });
   const tot = d.totals || {};
-  ctx.page(h('section', { class: 'card pinned sstats' }, back,
+  page(h('section', { class: 'card pinned sstats' }, back,
     h('h1', { i18n: 'sstats.heading' }), h('p', { class: 'hint', i18n: 'sstats.intro' }),
     rangeTabs(redraw),
     h('p', { class: 'hint', text: [t(tot.promos === 1 ? 'sstats.promos_one' : 'sstats.promos', { count: tot.promos || 0 }), t('sstats.sent_followers', { count: d.followers || 0 })].join(' · ') }),
@@ -261,15 +264,16 @@ const viaLabel = (r, b) => r.via === 'business_follow' ? t('sstats.via_business_
   : r.via === 'person_follow' ? t('sstats.via_person_follow_n', { name: r.label || '?' }) : t('sstats.via_' + r.via);
 
 export async function wirePromoStatsView(b, promo, canSee) {
+  const nav = ctx.here(), { page } = nav;
   if (!canSee) { location.hash = '#/b/' + b.handle; return; }
   if (!UUID.test(promo || '')) { location.hash = '#/b/' + b.handle + '/stats'; return; }
-  loading();
+  loading(page);
   const [{ data: s, error }, { data: into }, { data: notes }] = await Promise.all([
     rpc('wire_promo_stats', { p_promo: promo }),
     rpc('wire_promo_people', { p_promo: promo, p_kind: 'into_it', p_limit: 50, p_offset: 0 }),
     rpc('wire_promo_people', { p_promo: promo, p_kind: 'notes', p_limit: 50, p_offset: 0 })]);
   const back = backLink('#/b/' + b.handle + '/stats', t('sstats.heading'));
-  if (error || !s || s.business_id !== b.id) return ctx.page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: error ? 'common.error' : 'sstats.not_found' })));
+  if (error || !s || s.business_id !== b.id) return page(h('section', { class: 'card pinned sstats' }, back, h('p', { class: 'typed', i18n: error ? 'common.error' : 'sstats.not_found' })));
   const n = s.numbers || {};
   const person = p => h('div', { class: 'statperson' }, avatar(p), h('div', {},
     p.handle ? h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name })) : h('strong', { text: p.name }),
@@ -277,7 +281,7 @@ export async function wirePromoStatsView(b, promo, canSee) {
   const table = (cols, items, cellsOf) => h('div', { class: 'tablewrap' }, h('table', { class: 'stattable' },
     h('thead', {}, h('tr', {}, cols.map((c, i) => h('th', { scope: 'col', i18n: c })))), h('tbody', {}, items.map(x => h('tr', {}, cellsOf(x))))));
   const intoList = (into && into.items) || [], noteList = (notes && notes.items) || [];
-  ctx.page(h('section', { class: 'card pinned sstats' }, back,
+  page(h('section', { class: 'card pinned sstats' }, back,
     h('h1', { text: s.title || t('wire.untitled') }),
     h('p', { class: 'hint', text: [day(s.published_at), t('wire.audience_' + s.audience), s.state === 'taken_down' ? t('sstats.taken_down') : null].filter(Boolean).join(' · ') }),
     h('p', {}, h('a', { class: 'iconlink', href: '#/wire/p/' + s.id + '/business' }, icon('wire', 16), h('span', { i18n: 'sstats.see_promo' }))),

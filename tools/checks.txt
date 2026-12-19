@@ -86,6 +86,8 @@ adminflags_check.py 1280
 adminjobs_check.py 390
 adminjobs_check.py 1280
 routes_check.py
+navcontext_check.py 390
+navcontext_check.py 1280
 yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
@@ -116,6 +118,7 @@ stamp_check.py
 words_check.py
 lists_names_check.py
 critical_check.py
+nav_check.py
 baseline_static_check.py
 use_before_create_check.py
 policy_uid_check.py

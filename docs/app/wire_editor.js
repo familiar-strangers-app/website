@@ -16,7 +16,8 @@ import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261219181335';
 import { promoBlocks, colourOf, onColour } from './wire.js?v=20261219181335';
 import { lookSummary, lookEditor } from './wire_biz.js?v=20261219181335';
 
-let ctx = null;   // { page, fail, flash, me } from app.js
+let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
+                  // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
 export function initWireEditor(c) { ctx = c; }
 
 const cfg = window.FS_CONFIG || {};
@@ -37,7 +38,7 @@ async function rpc(fn, args) {
   }
   return r;
 }
-const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+const loading = page => page(h('p', { class: 'hint', i18n: 'common.loading' }));
 const failMsg = e => { const m = (e && e.message) || '';
   return /slow down/.test(m) ? t('wedit.slow_down') : /bad block/.test(m) ? t('wedit.bad_block') : /taken down|not one of your promos/.test(m) ? t('wedit.cant_edit') : t('common.error'); };
 
@@ -53,8 +54,9 @@ export async function startPromo(b) {
 // ---------- Your promos ----------
 let listState = 'draft';
 export async function wirePromosView(b, onTeam) {
+  const nav = ctx.here(), { page } = nav;
   if (!onTeam) { location.hash = '#/b/' + b.handle; return; }
-  loading();
+  loading(page);
   let offset = 0, rows = [];
   const list = h('ul', { class: 'plain wirelist wiremine' }), more = h('p');
   const fetchPage = async () => {
@@ -72,13 +74,13 @@ export async function wirePromosView(b, onTeam) {
     more.replaceChildren(data.length === 20 ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'wire.older', onclick: fetchPage }) : null);
   };
   const tab = (s, key) => h('button', { type: 'button', role: 'tab', class: 'segbtn' + (s === listState ? ' on' : ''), 'aria-selected': String(s === listState), i18n: key,
-    onclick: () => { listState = s; wirePromosView(b, onTeam); } });
+    onclick: () => { listState = s; nav.run(() => wirePromosView(b, onTeam)); } });
   const newBtn = h('button', { type: 'button', class: 'btn small withicon', onclick: async () => {
     newBtn.disabled = true;
     await startPromo(b);
     newBtn.disabled = false;
   } }, icon('plus', 16), h('span', { i18n: 'wedit.new' }));
-  ctx.page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned wire' },
+  page(backLink('#/b/' + b.handle + '/manage', b.name), h('section', { class: 'card pinned wire' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'wedit.your_promos' }), newBtn),
     h('p', { class: 'hint', i18n: 'wedit.or_email' }),
     h('div', { class: 'seg', role: 'tablist' }, tab('draft', 'wedit.drafts'), tab('published', 'wedit.on_wire')),
@@ -216,15 +218,16 @@ function blockProblem(b) {
 
 // ---------- the editor ----------
 export async function wireEditView(id, mode) {
+  const nav = ctx.here(), { page } = nav;
   if (!isUuid(id)) { location.hash = '#/wire'; return; }
-  loading();
+  loading(page);
   const { data: d, error } = await rpc('wire_promo_edit', { p_promo: id });
-  if (error || !d) return ctx.page(h('section', { class: 'card pinned wire' }, backLink('#/wire', t('nav.wire')),
+  if (error || !d) return page(h('section', { class: 'card pinned wire' }, backLink('#/wire', t('nav.wire')),
     h('h1', { i18n: 'wedit.cant_edit_h' }), h('p', { text: error ? failMsg(error) : t('wedit.cant_edit') })));
-  draw(d, mode === 'preview' ? 'preview' : 'edit');
+  draw(page, d, mode === 'preview' ? 'preview' : 'edit');
 }
 
-function draw(d, view) {
+function draw(page, d, view) {
   const biz = d.business || {};
   const published = d.state === 'published' || d.state === 'unclaimed';
   const needs = d.needs || [];
@@ -399,7 +402,7 @@ function draw(d, view) {
   async function reload(next) {
     const { data, error } = await rpc('wire_promo_edit', { p_promo: d.id });
     if (error || !data) { ctx.flash(failMsg(error), 'bad'); return false; }
-    draw(data, view); if (next) next(data); return true;
+    draw(page, data, view); if (next) next(data); return true;
   }
   async function publish(skipSave) {
     if (!skipSave && !(await save(true))) return;
@@ -435,8 +438,8 @@ function draw(d, view) {
     if (thenPublish) return publishAgain(dd);
     reloadFor(dd);
   }
-  const reloadFor = async dd => { const { data } = await rpc('wire_promo_edit', { p_promo: dd.id }); if (data) draw(data, view); };
-  const publishAgain = async dd => { const { data } = await rpc('wire_promo_edit', { p_promo: dd.id }); if (data) draw(data, view);
+  const reloadFor = async dd => { const { data } = await rpc('wire_promo_edit', { p_promo: dd.id }); if (data) draw(page, data, view); };
+  const publishAgain = async dd => { const { data } = await rpc('wire_promo_edit', { p_promo: dd.id }); if (data) draw(page, data, view);
     const again = document.querySelector('.wireedit [data-publish]'); if (again) again.dispatchEvent(new CustomEvent('publish-now')); };
   // asked from the editor: save what's typed first, so the answer applies to it
   const askDisco = async n => { if (await save(true)) askDiscoFor(d, n, false); };
@@ -492,5 +495,5 @@ function draw(d, view) {
     h('p', {}, withdraw),
     published ? h('p', { class: 'hint' }, h('a', { href: '#/wire/p/' + d.id + '/business', i18n: 'wedit.see_on_wire' }), ' · ', h('a', { href: '#/b/' + biz.handle + '/stats/' + d.id, i18n: 'wedit.see_stats' })) : null);
   show(view);
-  ctx.page(backLink('#/b/' + biz.handle + '/promos', t('wedit.your_promos')), form);
+  page(backLink('#/b/' + biz.handle + '/promos', t('wedit.your_promos')), form);
 }
