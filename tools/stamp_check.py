@@ -143,6 +143,11 @@ try:
     repo = fresh(); write(repo, 'docs/app/app.js', '// would stamp\n')
     before = snapshot(repo); r = run_stamp(repo, '--frce')
     check('an unknown argument: usage line, exit 2, nothing changed', r.returncode == 2 and 'usage' in (r.stdout + r.stderr).lower() and snapshot(repo) == before, [r.returncode, r.stdout, r.stderr])
+    repo = fresh(); write(repo, 'docs/keep.txt', 'changed\n'); git(repo, 'add', '.'); git(repo, 'commit', '-qm', 'docs change')
+    for sub in ('tools', 'docs'):
+        before = snapshot(repo); r = run_stamp(os.path.join(repo, sub))
+        check('run from %s/, not the repo root: refuses, exit 2, nothing changed, no "not stamped"' % sub,
+              r.returncode == 2 and 'repo root' in (r.stdout + r.stderr) and 'not stamped' not in r.stdout and snapshot(repo) == before, [r.returncode, r.stdout, r.stderr])
 except RuntimeError as e:
     check('the throwaway git repositories could be built', False, e)
 finally:
