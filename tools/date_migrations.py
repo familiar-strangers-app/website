@@ -101,6 +101,7 @@ LATER = {
     'lists_names_added': '20261218055719',
     'lists_old_names_gone': '20261218210000',
     'every_door_kept': '20261219015720',
+    'three_fk_indexes': '20261219120003',  # PHASE 2: placeholder; production's version goes here once the lead applies it
 }
 
 MIG = 'supabase/migrations'
