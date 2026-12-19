@@ -4,6 +4,11 @@ Usage: python3 tools/smoke.py [<member id>] > smoke.sql, then run the SQL (execu
 long). It must end 'SMOKE ok=… problems=none'. Tim's id is the default (production); on staging use the seed admin.
        python3 tools/smoke.py --from main [<member id>]   the same, built from a checkout of main (the live app's
                                                          version): run it after every migration, before the merge.
+       python3 tools/smoke.py --diff main   names only, no SQL: the writes (and their columns), calls (and their
+                                            argument names) and selects this tree's app has and main's doesn't, and
+                                            the reverse. Run it when a run's ok= count moves, and post it with the count.
+It stops, printing no SQL, when a write's row or a call's arguments can't be read from the call and EXTRA or
+UNREAD_CALLS (below) doesn't name it. Comments in the app are skipped. SMOKE_SRC: see below.
 
 What it does, in one rolled-back block (it always ends by raising, so nothing is kept):
   1. Every select the app makes runs as the member.
