@@ -118,7 +118,7 @@ LITERAL = re.compile(r"""^(?:'([\w$]+)'|"([\w$]+)"|`([\w$]+)`)$""")
 
 def literal(arg):
     m = LITERAL.match(arg)
-    return next(g for g in m.groups() if g) if m else None
+    return (m[1] or m[2] or m[3]) if m else None
 
 
 def line_of(text, pos):
@@ -272,7 +272,7 @@ def object_keys(code, skel, open_at):
         if depth == 1 and j + 1 == start:
             m = re.match(r'\s*(?:async\s+)?(?:([A-Za-z_$][\w$]*)|\'([\w$]+)\'|"([\w$]+)")\s*(\(|:)', code[start:])
             if m and skel[start:start + m.end()].strip():
-                keys.append(next(g for g in m.groups()[:3] if g))
+                keys.append(m[1] or m[2] or m[3])
             elif re.match(r'\s*(\.\.\.|\[)', skel[start:]):
                 raise Unreadable(f'an entry at line {line_of(code, start)} is spread or computed, not a plain key')
         j += 1
