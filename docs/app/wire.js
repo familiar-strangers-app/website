@@ -7,11 +7,12 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261219181335';
-import { t, formatDate, locale } from './i18n.js?v=20261219181335';
-import { mediaUrl } from './media.js?v=20261219181335';
+import { sb, h, icon, backLink } from './lib.js?v=20261220014103';
+import { t, formatDate, locale } from './i18n.js?v=20261220014103';
+import { mediaUrl } from './media.js?v=20261220014103';
 
-let ctx = null;   // { page, fail, flash, me } from app.js
+let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
+                  // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
 export function initWire(c) { ctx = c; }
 
 const cfg = window.FS_CONFIG || {};
@@ -21,7 +22,7 @@ const bizImgUrl = p => typeof p === 'string' && p.startsWith('b/') ? mediaUrl(p)
 const coverUrl = c => c ? (c.path ? imgUrl(c.path) : bizImgUrl(c.media)) : null;
 const safeHref = u => typeof u === 'string' && /^(https?:|mailto:)/i.test(u) ? u : null;
 const SOURCES = ['issue', 'feed', 'business', 'search', 'link'];
-const loading = () => ctx.page(h('p', { class: 'hint', i18n: 'common.loading' }));
+const loading = page => page(h('p', { class: 'hint', i18n: 'common.loading' }));
 
 // Loads retry, so a dropped connection never looks like an empty issue or a missing promo
 async function rpc(fn, args) {
@@ -80,22 +81,23 @@ function tabs(on) {
 }
 // "+ New promo" for everyone (ticket 11): app.js hands in the button, which finds or asks which business, or explains
 const head = on => [ctx.newPromo ? h('div', { class: 'headrow' }, h('h1', { i18n: 'nav.wire' }), ctx.newPromo()) : h('h1', { i18n: 'nav.wire' }), tabs(on)];
-const failed = on => ctx.page(h('section', { class: 'card pinned wire' }, head(on), h('p', { class: 'typed', i18n: 'wire.load_failed' }),
+const failed = (page, on) => page(h('section', { class: 'card pinned wire' }, head(on), h('p', { class: 'typed', i18n: 'wire.load_failed' }),
   h('p', {}, h('button', { class: 'btn small ghost', type: 'button', onclick: () => window.dispatchEvent(new HashChangeEvent('hashchange')), i18n: 'wire.try_again' }))));
 
 // My issue. week: a Monday (yyyy-mm-dd) for an earlier issue, or nothing for this week's.
 export async function wireIssueView(week) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   const wk = /^\d{4}-\d{2}-\d{2}$/.test(week || '') ? week : null;
   const { data, error } = await rpc('wire_issue', { p_week: wk });
-  if (error || !data) return failed('issue');
+  if (error || !data) return failed(page, 'issue');
   const items = data.items || [];
   const cover = items.find(i => i.id === data.cover) || null;
   const rest = items.filter(i => i !== cover);
   const older = h('p', { class: 'wireolder' }, h('a', { href: '#/wire/week/' + mondayBefore(data.week), i18n: 'wire.last_week' }),
     wk ? [' · ', h('a', { href: '#/wire', i18n: 'wire.this_week' })] : null);
   if (!items.length && data.off) {
-    return ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
+    return page(h('section', { class: 'card pinned wire' }, head('issue'),
       h('div', { class: 'wireempty' },
         h('h2', { i18n: 'wire.off_heading' }),
         h('p', { i18n: 'wire.off_body' }),
@@ -104,7 +106,7 @@ export async function wireIssueView(week) {
       older));
   }
   if (!items.length) {
-    return ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
+    return page(h('section', { class: 'card pinned wire' }, head('issue'),
       h('p', { class: 'hint', text: t('wire.issue_of', { day: dayOf(data.week) }) }),
       h('div', { class: 'wireempty' },
         h('h2', { i18n: wk ? 'wire.empty_old' : 'wire.empty_heading' }),
@@ -113,7 +115,7 @@ export async function wireIssueView(week) {
           h('a', { class: 'btn ghost', href: '#/contacts/businesses', i18n: 'wire.find_senders' }))),
       older));
   }
-  ctx.page(h('section', { class: 'card pinned wire' }, head('issue'),
+  page(h('section', { class: 'card pinned wire' }, head('issue'),
     h('p', { class: 'hint', text: t('wire.issue_of', { day: dayOf(data.week) }) + ' · ' + t('wire.promos', { count: items.length }) }),
     cover ? h('ul', { class: 'plain wirelist' }, card(cover, 'issue', { big: true, label: t('wire.cover_mine') })) : null,
     rest.length ? h('ul', { class: 'plain wirelist' }, rest.map(c => card(c, 'issue'))) : null,
@@ -123,16 +125,17 @@ export async function wireIssueView(week) {
 
 // Everything, newest first. before: the published time of the last card on the previous page.
 export async function wireFeedView(before) {
-  loading();
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
   let b = null; try { b = before ? decodeURIComponent(before) : null; } catch (e) {}
   if (b && isNaN(Date.parse(b))) b = null;
   // W5c: this week's cover (Tim's pick) leads the first page, only if it reaches this member anyway
   const [{ data, error }, cov] = await Promise.all([rpc('wire_feed', { p_before: b }),
     b ? Promise.resolve({ data: null }) : sb.rpc('wire_cover_now').then(r => r, () => ({ data: null }))]);
-  if (error || !Array.isArray(data)) return failed('feed');
+  if (error || !Array.isArray(data)) return failed(page, 'feed');
   const cover = cov && !cov.error && cov.data && cov.data.promo ? cov.data : null;
   const rest = cover ? data.filter(c => c.id !== cover.promo.id) : data;
-  ctx.page(h('section', { class: 'card pinned wire' }, head('feed'),
+  page(h('section', { class: 'card pinned wire' }, head('feed'),
     h('p', { class: 'hint', i18n: 'wire.everything_intro' }),
     cover ? h('ul', { class: 'plain wirelist' }, card(cover.promo, 'feed', { big: true, label: t('wire.cover_week') })) : null,
     cover && cover.line ? h('p', { class: 'wirecoverline', text: '“' + cover.line + '”' }) : null,
@@ -142,14 +145,15 @@ export async function wireFeedView(before) {
 
 // One business's promos that reach the member (from its page's "On the News wire"), 30 at a time.
 export async function wireBusinessView(id, before) {
-  loading();
-  if (!/^[0-9a-f-]{36}$/.test(id || '')) return failed('feed');
+  const nav = ctx.here(), { page } = nav;
+  loading(page);
+  if (!/^[0-9a-f-]{36}$/.test(id || '')) return failed(page, 'feed');
   let b = null; try { b = before ? decodeURIComponent(before) : null; } catch (e) {}
   if (b && isNaN(Date.parse(b))) b = null;
   const [{ data, error }, { data: biz }] = await Promise.all([rpc('wire_business_promos', { p_business: id, p_before: b }),
     sb.from('businesses').select('id,name,handle').eq('id', id).maybeSingle()]);
-  if (error || !Array.isArray(data)) return failed('feed');
-  ctx.page(biz ? backLink('#/b/' + biz.handle, biz.name) : null, h('section', { class: 'card pinned wire' },
+  if (error || !Array.isArray(data)) return failed(page, 'feed');
+  page(biz ? backLink('#/b/' + biz.handle, biz.name) : null, h('section', { class: 'card pinned wire' },
     h('h1', { text: biz ? t('wire.from_biz', { name: biz.name }) : t('nav.wire') }),
     data.length ? h('ul', { class: 'plain wirelist' }, data.map(c => card(c, 'business'))) : h('p', { class: 'typed', i18n: b ? 'wire.no_older' : 'wire.biz_empty' }),
     data.length === 30 ? h('p', {}, h('a', { class: 'btn small ghost', href: '#/wire/b/' + id + '/' + encodeURIComponent(data[29].published_at), i18n: 'wire.older' })) : null,
@@ -201,24 +205,25 @@ export function promoBlocks(p, ev) {
 export { colourOf, onColour };
 
 // "This promo isn't available": a limited promo names its sender (never its title or lists); anything else just says so
-async function unavailable(id, back) {
+async function unavailable(page, id, back) {
   const { data: u } = await rpc('wire_promo_unavailable', { p_id: id });
   const biz = u && u.limited && u.business;
-  ctx.page(h('section', { class: 'card pinned wire wiregone' }, back, h('h1', { i18n: 'wire.gone_heading' }),
+  page(h('section', { class: 'card pinned wire wiregone' }, back, h('h1', { i18n: 'wire.gone_heading' }),
     h('p', { i18n: biz ? 'wire.gone_limited' : 'wire.gone' }),
     h('p', { class: 'actions' }, biz && biz.handle ? h('a', { class: 'btn', href: '#/b/' + biz.handle, text: t('wire.see_biz', { name: biz.name }) }) : null,
       h('a', { class: 'btn ghost', href: '#/wire', i18n: 'wire.back_to_wire' }))));
 }
 
 export async function wirePromoView(id, source, share) {
+  const nav = ctx.here(), { page } = nav;
   if (!/^[0-9a-f-]{36}$/i.test(id || '')) { location.hash = '#/wire'; return; }
   const src = SOURCES.includes(source) ? source : 'feed';
   const code = src === 'link' && /^[a-z0-9]{10}$/.test(share || '') ? share : null;
-  loading();
+  loading(page);
   const { data: p, error } = await rpc('wire_promo', { p_id: id, p_source: src, p_share: code });
   const back = src === 'issue' ? backLink('#/wire', t('wire.my_issue')) : backLink('#/wire/everything', t('wire.everything'));
-  if (error) return ctx.page(h('section', { class: 'card pinned wire' }, back, h('p', { class: 'typed', i18n: 'wire.load_failed' })));
-  if (!p) return unavailable(id, back);
+  if (error) return page(h('section', { class: 'card pinned wire' }, back, h('p', { class: 'typed', i18n: 'wire.load_failed' })));
+  if (!p) return unavailable(page, id, back);
   const ev = (kind, ref) => record(p.id, kind, ref, src);
   const blocks = promoBlocks(p, ev);
   const tracks = (p.blocks || []).filter(b => b.type === 'track').map((b, k) => ({ n: k + 1, label: b.label || t('wire.track_n', { n: k + 1 }) }));
@@ -282,7 +287,7 @@ export async function wirePromoView(id, source, share) {
   if (!p.business && p.audience === 'open') sb.rpc('wire_promo_sender', { p_promo: p.id }).then(({ data }) => {
     if (data && /^[0-9a-f-]{36}$/i.test(data)) claimLink.replaceChildren(' ', h('a', { href: '#/wire/claim/' + data, i18n: 'wire.claim_it' }));
   }, () => {});
-  ctx.page(h('article', { class: 'card pinned wire wirepromo' }, back,
+  page(h('article', { class: 'card pinned wire wirepromo' }, back,
     band,
     h('div', { class: 'wirepills' }, pillsOf(p)),
     !p.business ? h('p', { class: 'hint' }, h('span', { text: t('wire.unclaimed_note', { name }) }), claimLink) : null,

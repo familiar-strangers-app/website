@@ -9,9 +9,17 @@ const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__go
 // .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
 // does (an AbortError with status 0), whether or not its own answer ever comes. window.__aborts counts them.
 const ABORTED = () => ({ data: null, error: { message: 'AbortError: signal is aborted without reason', details: '', hint: '', code: '20' }, count: null, status: 0, statusText: '' });
+// window.__hold = { name: true } (or a number: the next n calls) holds the answers of that function or table back until
+// window.__release(name) lets them go, like a slow connection the test controls (ticket 39). window.__heldSeen counts
+// the calls held, by name.
+const held = {};
+window.__release = name => { const l = held[name] || []; delete held[name]; if (window.__hold) delete window.__hold[name]; l.forEach(go => go()); return l.length; };
 const Builder = {
   then(res, rej) {
-    const sig = this._signal, go = this._go();
+    const sig = this._signal, key = this._hold;
+    let go = this._go();
+    if (key && hangs(window.__hold, key)) { const g = go; window.__heldSeen = Object.assign(window.__heldSeen || {}, { [key]: ((window.__heldSeen || {})[key] || 0) + 1 });
+      go = new Promise(r => (held[key] = held[key] || []).push(r)).then(() => g); }
     if (!sig) return go.then(res, rej);
     const stop = new Promise(r => { const f = () => { window.__aborts = (window.__aborts || 0) + 1; r(ABORTED()); };
       if (sig.aborted) f(); else sig.addEventListener('abort', f, { once: true }); });
@@ -23,7 +31,7 @@ const Builder = {
 // that call, like a stalled connection; only an abort ends it
 const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (typeof v === 'number') o[k] = v - 1; return true; };
 const never = () => new Promise(() => {});
-const answer = pr => Object.assign(Object.create(Builder), { _go: () => pr });
+const answer = (pr, hold) => Object.assign(Object.create(Builder), { _go: () => pr, _hold: hold });
 function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
@@ -31,16 +39,16 @@ function q(table) {
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
-  const api = Object.assign(Object.create(Builder), {
+  const api = Object.assign(Object.create(Builder), { _hold: table,
     // select(cols, { count: 'exact', head: true }) answers with a count and no rows; window.__countFail makes it fail
     // window.__readFail = { table: true } makes only reads (select) of that table fail; a write still goes through
     select(c, o) { if (hangs(window.__readFail, table)) err = err || { message: 'network' }; if (o && o.head) { head = true; if (window.__countFail) err = { message: 'network' }; } return api; }, eq(k, v) { if (del) del.where[k] = v; rows = rows.filter(r => r[k] === v); return api; },
     in(k, vs) { rows = rows.filter(r => vs.includes(r[k])); return api; }, is(k, v) { rows = rows.filter(r => (r[k] ?? null) === v); return api; }, gte() { return api; },
     order() { return api; }, lt() { return api; }, ilike(k, v) { rows = rows.filter(r => String(r[k]).toLowerCase() === v.toLowerCase()); return api; },
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
-    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err })); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null })); },   // a copy, as the real client gives
+    maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err }), table); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }), table); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
-    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res)); },
+    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res), table); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
@@ -555,6 +563,8 @@ const derived = {
           return { id: 'card-w' + i, kind: 'work', code: '00000000-0000-4000-8000-0000000001' + String(i).padStart(2, '0'), work_email_id: w.id, title: w.title, business: b && b.name, code_changed_at: null };
         }));
     }
+    // whose cards these are, so record_share refuses them to another member signed in later in the same tab
+    S.cards.forEach(c => { if (!c.owner) Object.defineProperty(c, 'owner', { value: S.session && S.session.user.id, enumerable: false }); });
     return S.cards;
   },
   new_card_codes(a) {
@@ -565,7 +575,17 @@ const derived = {
   open_card() { return S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
   set_account_deleting(a) { return a.p_on ? new Date().toISOString() : null; },
-  record_share() { return null; },
+  // Shares keep their rows in S.tables.card_shares, as record_share() does (20261204010653_card_codes_and_shares.sql):
+  // not signed in, a card that isn't yours (a pass-on is let through: the fake keeps no pass-on rules), then the
+  // unique tag, refused with 23505 as the database's insert is
+  record_share(a) {
+    const uid = S.session && S.session.user.id, T = S.tables.card_shares = S.tables.card_shares || [];
+    if (!uid) return { __error: { code: 'P0001', message: 'not signed in' } };
+    if (!/^pass_/.test(a.p_method || '') && !derived.my_cards().some(c => c.id === a.p_card && (c.owner || uid) === uid)) return { __error: { code: 'P0001', message: 'not your card' } };
+    if (T.some(x => x.tag === a.p_tag)) return { __error: { code: '23505', message: 'duplicate key value violates unique constraint "card_shares_tag_key"' } };
+    T.push({ id: 'share-' + T.length, tag: a.p_tag, card_id: a.p_card, sharer_id: uid, method: a.p_method, created_at: new Date().toISOString() });
+    return null;
+  },
   // Pinning a note unpins the one pinned before for the same person, business or event
   note_pin(a) {
     const L = S.tables.conversation_links || [];
@@ -781,7 +801,7 @@ export function createClient() {
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
     storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return Promise.resolve({ data: { path }, error: null }); }, remove: () => Promise.resolve({ error: null }) }) },
-    rpc: (name, args) => answer(rpcAnswer(name, args)),
+    rpc: (name, args) => answer(rpcAnswer(name, args), name),
   };
 }
 // ---- Lists (lists-rename 04): the database knows only the list names ----
@@ -799,6 +819,8 @@ function rpcAnswer(name, args) {
       if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
       if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
+      // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
+      if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }

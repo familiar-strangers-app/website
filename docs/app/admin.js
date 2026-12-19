@@ -1,19 +1,21 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261219181335';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261219181335';
-import { track } from './activity.js?v=20261219181335';
-import { t, locale, formatDate } from './i18n.js?v=20261219181335';
-import { avatar } from './media.js?v=20261219181335';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261219181335';
-import { ROLES, rpc } from './boards.js?v=20261219181335';
+import './release.js?v=20261220014103';   // first: stops here if this file is from a newer release than the app that asked
+import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261220014103';
+import { track } from './activity.js?v=20261220014103';
+import { t, locale, formatDate } from './i18n.js?v=20261220014103';
+import { avatar } from './media.js?v=20261220014103';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220014103';
+import { ROLES, rpc } from './boards.js?v=20261220014103';
 
-// From app.js: { page, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
+// From app.js: { here, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
+// Each screen takes its navigation with ctx.here() and draws with its page, so a screen that loads after the member has
+// moved on draws nothing (review-fixes 39).
 let ctx = null;
 export function initAdmin(c) { ctx = c; }
-const page = (...k) => ctx.page(...k), fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
+const fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
 const adminKind = () => ctx.adminKind();   // a table's own ctx is a different thing, so the screens call this
 const shortDay = d => ctx.shortDay(d), decidedLine = (by, at) => ctx.decidedLine(by, at), isoDay = d => ctx.isoDay(d);
 const back = (href, key) => backLink(href, t(key));
@@ -23,6 +25,7 @@ const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 
 // it can't be undone from here, so it's a red outline and never runs in bulk). Addresses come back partly hidden;
 // Clear works by a key, so the full address never reaches the screen.
 export async function adminBlockedView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   const clear = (b, ctx) => (adminKind() && adminKind() !== 'super') ? null : h('button', { type: 'button', class: 'btn small danger', i18n: 'blocked.clear', onclick: async e => {
     e.stopPropagation();
@@ -62,6 +65,7 @@ export async function adminBlockedView() {
 // paging are done here. Counts only: never a message anyone wrote.
 const FLAG_KINDS = ['daily_limit', 'ignored_or_declined'];
 export async function adminFlagsView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   track('admin_request_flags');
   const rules = h('p', { class: 'hint aflags-rules' });
@@ -123,6 +127,7 @@ const JOB_NAMES = ['emails', 'reminders', 'account-delete', 'wire-process'];
 const EMAIL_KINDS = ['invite', 'guest_invite', 'confirm', 'work_confirm', 'thanks', 'cover_reminder', 'wire_approval', 'wire_claim', 'reminder'];
 const DELETE_STEPS = ['database', 'pictures'];
 export async function adminJobsView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   track('admin_jobs');
   const named = (list, prefix, v) => list.includes(v) ? t(prefix + String(v).replace(/-/g, '_')) : String(v ?? '—');   // an unknown name shows as it is
@@ -141,7 +146,7 @@ export async function adminJobsView() {
     console.error(error);
     const refused = error.code === '42501';
     return body.replaceChildren(h('div', { role: 'alert', class: 'ajobs-failed' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'common.error' }),
-      refused ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => adminJobsView() }))));
+      refused ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(adminJobsView) }))));
   }
   const d = data || {}, arr = k => Array.isArray(d[k]) ? d[k] : [];
   const part = (key, rows, emptyKey, line) => h('section', { class: 'ajobs-part', 'data-part': key }, h('h2', { class: 'h2', i18n: 'admin.jobs_' + key }),
@@ -199,6 +204,7 @@ async function decideSignups(ids, decision) {
 }
 
 export async function adminView(arg) {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   const statusLabel = r => t('admin.st_' + r.status);
   const pill = r => statusPill(r.status, statusLabel(r), r.status === 'waiting');
@@ -260,6 +266,7 @@ export async function adminView(arg) {
 
 // ---------- Tim's stats: totals only, never who did what ----------
 export async function statsView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   const st = statsView.state = statsView.state || { period: 'month', city: '' };
   const today = new Date(), iso = isoDay;   // local dates: toISOString() would start NZ's month a day early
@@ -334,8 +341,8 @@ export async function statsView() {
     h('nav', { class: 'crumbs' }, h('a', { href: '#/admin', i18n: 'admin.heading' }), h('span', { text: ' › ' }), h('span', { i18n: 'stats.heading' })),
     h('div', { class: 'headrow' }, h('div', {}, h('h1', { i18n: 'stats.heading' }), h('p', { class: 'hint', i18n: 'stats.only_you' })),
       h('div', { class: 'btns' },
-        sel('stats.period', [['month', t('stats.p_month')], ['last_month', t('stats.p_last_month')], ['year', t('stats.p_year')], ['all', t('stats.p_all')]], st.period, v => { st.period = v; statsView(); }),
-        sel('stats.city', [['', t('stats.all_cities')], ...(d.cities || []).map(c => [c, c])], st.city, v => { st.city = v; statsView(); }),
+        sel('stats.period', [['month', t('stats.p_month')], ['last_month', t('stats.p_last_month')], ['year', t('stats.p_year')], ['all', t('stats.p_all')]], st.period, v => { st.period = v; nav.run(statsView); }),
+        sel('stats.city', [['', t('stats.all_cities')], ...(d.cities || []).map(c => [c, c])], st.city, v => { st.city = v; nav.run(statsView); }),
         h('button', { type: 'button', class: 'btn small ghost', i18n: 'stats.csv', onclick: csv }))),
     h('div', { class: 'stiles' },
       tile('stats.active', tl.active, t('stats.of_members', { n: nf.format(tl.members), pct: pct(tl.active, tl.members) })),
@@ -376,6 +383,7 @@ export async function statsView() {
 // its tags, the status, Mark as read (the member then sees "Tim read your feedback") and Reply by email. Tags rank
 // the most-requested features by number of members (the Tag filter lists them in that order).
 export async function feedbackInboxView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   let tags = [];
   const day = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
@@ -455,6 +463,7 @@ export async function feedbackInboxView() {
 
 // Admin → Member roles (internal, Tim only). Moved from boards.js (ticket 10).
 export async function adminRolesView() {
+  const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   const q = h('input', { type: 'search', maxlength: 80, placeholder: t('roles.search_ph'), 'aria-label': t('roles.search') });
   const list = h('ul', { class: 'plain roleslist' });
