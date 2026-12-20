@@ -3531,7 +3531,7 @@ async function personView(id) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
         if (!confirm(t('offline.delete_confirm'))) return;
-        // a guest of an event stays on its guest list with their own name and email (20261220090000_guest_list_event_owned.sql)
+        // a guest of an event stays on its guest list with their own name and email (20261220213032_guest_list_event_owned.sql)
         const { error } = await sb.from('offline_contacts').delete().eq('id', id);
         if (error) return fail(error);
         location.hash = '#/contacts'; } })));

@@ -1,5 +1,5 @@
 -- Checks for 20261211233350_contact_delete_guest_guard.sql (review fixes, ticket 04), as ticket 46 left it
--- (20261220090000_guest_list_event_owned.sql): the stopgap that refused the delete is gone, and the guest list belongs
+-- (20261220213032_guest_list_event_owned.sql): the stopgap that refused the delete is gone, and the guest list belongs
 -- to the event, so deleting a contact who is a guest now works and the guest stays. Ada runs a business with a past
 -- and a coming event. Her contact Gus is a guest of both (going to the past one, not going to the coming one); her
 -- contact Pia is nobody's guest. Bea, on Ada's team, has her own contact Bo, a guest of the coming event. Covered: the

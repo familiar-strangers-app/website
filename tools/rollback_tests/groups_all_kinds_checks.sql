@@ -92,7 +92,7 @@
   set local role authenticated;
   if public.invite_to_event(ev, l1, null, null) = 0 then ok := ok + 1; else problems := problems || 'invited twice'::text; end if;
   -- the second Olga (same address, another of your contacts): her address is already on the guest list, so she's
-  -- skipped (ticket 46, 20261220090000_guest_list_event_owned.sql: one address, one place on an event's list)
+  -- skipped (ticket 46, 20261220213032_guest_list_event_owned.sql: one address, one place on an event's list)
   if public.invite_to_event(ev, null, array[o3], null) = 0 then ok := ok + 1; else problems := problems || 'an address went on the guest list twice'::text; end if;
   -- someone else can't invite your contacts, even to their own event
   perform set_config('request.jwt.claims', cx, true);

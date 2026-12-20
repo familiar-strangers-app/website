@@ -68,7 +68,7 @@ function q(table) {
       return api; },
     _go() { if (hung) return never();
       if (pending && !err) rows.forEach(x => Object.assign(x, pending));
-      // 20261220090000_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
+      // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
