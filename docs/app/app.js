@@ -3494,20 +3494,6 @@ async function contactsWebView(byArg) {
   await load();
 }
 
-// Why a contact can't be deleted yet: the events they're a guest of, from the refusal's detail (newest first, up to 3
-// named, then "and N more"). Without readable events it still says they're on a guest list.
-function guestListText(name, details) {
-  let evs = [];
-  try { evs = JSON.parse(details || '[]'); } catch (e) {}
-  const titles = (Array.isArray(evs) ? evs : []).map(titleOf).filter(Boolean);
-  if (!titles.length) return t('offline.guest_block_none', { name });
-  const shown = titles.slice(0, 3), more = titles.length - shown.length;
-  if (more) shown.push(t('offline.guest_block_more', { count: more }));
-  let list = shown.join(', ');
-  try { list = new Intl.ListFormat(locale(), { type: 'conjunction' }).format(shown); } catch (e) {}
-  return t(titles.length === 1 ? 'offline.guest_block_one' : 'offline.guest_block', { name, events: list });
-}
-
 // Someone who isn't a member: private record
 async function personView(id) {
   const nav = here(), { page } = nav;
@@ -3524,7 +3510,6 @@ async function personView(id) {
     notes: h('textarea', { rows: 4, maxlength: 4000, value: o.notes || '' })
   };
   const links = linksEditor(o.links);
-  const guestNote = h('p', { class: 'error guestlist', role: 'alert' });
   const form = h('form', { 'data-guard': id === 'new' ? 'back' : '#/person/' + id, onsubmit: async e => {
     e.preventDefault();
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
@@ -3546,12 +3531,10 @@ async function personView(id) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
         if (!confirm(t('offline.delete_confirm'))) return;
-        guestNote.textContent = '';
+        // a guest of an event stays on its guest list with their own name and email (20261220090000_guest_list_event_owned.sql)
         const { error } = await sb.from('offline_contacts').delete().eq('id', id);
-        // a guest of an event can't be deleted (20261211233350_contact_delete_guest_guard.sql): say which events, and keep them
-        if (error && error.code === 'FS409') { guestNote.textContent = guestListText(o.name, error.details); return; }
         if (error) return fail(error);
-        location.hash = '#/contacts'; } })), guestNote);
+        location.hash = '#/contacts'; } })));
   const metEvents = [];
   if (id !== 'new') {
     const { data: mets } = await sb.from('met_at').select('event_id,log_event_id').eq('offline_id', id);

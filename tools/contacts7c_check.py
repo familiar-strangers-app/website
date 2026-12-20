@@ -208,32 +208,20 @@ with sync_playwright() as p:
     check('a connected member: no Save button, no Follows you', pg.locator('main button.savecontact').count() == 0 and 'Follows you' not in pg.locator('main').inner_text())
     errs.extend(pe); ctx.close()
 
-    # 5. Deleting a contact who is a guest of an event (ticket 04): refused, the events named, the contact kept
+    # 5. Deleting a contact who is a guest of an event (ticket 46: the guest list belongs to the event): it deletes like
+    #    any contact, and the guest stays on both events' lists with the contact forgotten
     OLD = {'id': U(61), 'host_id': 'u1', 'title': 'Spring fair', 'starts_at': '2026-09-01T09:00:00Z', 'timezone': 'UTC', 'translations': {}}
-    PIA = {'id': U(42), 'owner': 'u1', 'name': 'Pia Lund', 'created_at': '2026-11-02T00:00:00Z'}
     def guest_mock(events):
-        m = mock(); m['tables']['events'].append(copy.deepcopy(OLD)); m['tables']['offline_contacts'].append(copy.deepcopy(PIA))
-        m['tables']['guest_invites'] = [{'event_id': e, 'offline_id': OLGA['id'], 'rsvp': 'going'} for e in events]
+        m = mock(); m['tables']['events'].append(copy.deepcopy(OLD))
+        m['tables']['guest_invites'] = [{'id': 'gi-' + e, 'event_id': e, 'offline_id': OLGA['id'], 'guest_name': 'Olga Petrova', 'rsvp': 'going'} for e in events]
         return m
     deletes = lambda pg: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'offline_contacts' and w['op'] == 'delete']
     ctx, pg, pe = open_page(b, guest_mock([ev['id'], OLD['id']]), '#/person/' + OLGA['id'])
     pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
-    note = pg.locator('main p.guestlist')
-    txt = note.inner_text() if note.count() else ''
-    check('a guest: the delete is asked for, then refused', len(deletes(pg)) == 1 and pg.evaluate('location.hash') == '#/person/' + OLGA['id'], pg.evaluate('location.hash'))
-    check('a guest: both events named, newest first', txt == "Olga Petrova is on the guest lists for Thursday club and Spring fair, so they can't be deleted for now. That keeps their invites and their answers with the events. You can still change their details.", txt)
-    check('a guest: the message is on screen and stays', note.is_visible() and pg.locator('p.flash.bad').count() == 0)
-    check('a guest: no sideways scrolling', nowide(pg))
-    pg.screenshot(path=f'/tmp/k/contactguest_{W}.png', full_page=True)
-    errs.extend(pe); ctx.close()
-    ctx, pg, pe = open_page(b, guest_mock([OLD['id']]), '#/person/' + OLGA['id'])
-    pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
-    txt = pg.locator('main p.guestlist').inner_text() if pg.locator('main p.guestlist').count() else ''
-    check('a guest of one event: named on its own', txt.startswith('Olga Petrova is on the guest list for Spring fair, so they can'), txt)
-    errs.extend(pe); ctx.close()
-    ctx, pg, pe = open_page(b, guest_mock([ev['id'], OLD['id']]), '#/person/' + PIA['id'])
-    pg.locator('main form button', has_text='Delete').click(); pg.wait_for_timeout(500)
-    check('a contact who is nobody\'s guest deletes as before', len(deletes(pg)) == 1 and pg.evaluate('location.hash').startswith('#/contacts') and pg.locator('p.guestlist').count() == 0, pg.evaluate('location.hash'))
+    check('a guest: deletes like any contact', len(deletes(pg)) == 1 and pg.evaluate('location.hash').startswith('#/contacts')
+          and pg.locator('p.flash.bad').count() == 0 and pg.locator('main [role=alert]').count() == 0, pg.evaluate('location.hash'))
+    gis = pg.evaluate('window.__MOCK.tables.guest_invites')
+    check('a guest: both invites stay, the contact forgotten', len(gis) == 2 and all(g['offline_id'] is None and g['rsvp'] == 'going' for g in gis), gis)
     errs.extend(pe); ctx.close()
     b.close()
 print('errors:', errs)

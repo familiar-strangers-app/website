@@ -60,7 +60,10 @@
   insert into public.guest_invites (event_id, offline_id, invited_by) values (ev, o1, ana) returning id into g1;
   insert into public.guest_invites (event_id, offline_id, invited_by) values (ev, o2, ana) returning id into g2;
   insert into public.guest_invites (event_id, offline_id, invited_by) values (ev, od1, ana) returning id into gd1;
-  insert into public.guest_invites (event_id, offline_id, invited_by) values (ev, od2, ana) returning id into gd2;
+  -- the same address again on one event's guest list is refused since ticket 46 (one address, one place); gd2 stays null
+  begin
+    insert into public.guest_invites (event_id, offline_id, invited_by) values (ev, od2, ana) returning id into gd2;
+  exception when unique_violation then gd2 := null; end;
   insert into public.email_confirms (profile_id, action) values (bob, '{"what": "all"}') returning token into ca;
   insert into public.email_confirms (profile_id, action) values (cal, '{"what": "all"}') returning token into cb;
   insert into public.work_email_requests (profile_id, email) values (bob, 'zz16.bob@work.example.test') returning id into rq;
@@ -207,15 +210,15 @@
     end;
   end loop;
 
-  -- 2. what a queue lets go itself is no try: an invite to someone with all emails off, a guest invite to the same
-  --    address twice for one event
+  -- 2. what a queue lets go itself is no try: an invite to someone with all emails off. A guest invite to the same
+  --    address twice for one event can no longer be made (ticket 46): the second insert is refused, so one row, one try
   begin
     if pg_temp.w16_row('invite', jsonb_build_object('p_event', ev, 'p_profile', dan)) is null
        and (select email_checked_at from public.event_invites where event_id = ev and profile_id = dan) is not null
     then ok := ok + 1; else problems := problems || 'an invite refused by the send check got a ledger row'::text; end if;
-    if (select count(*) from private.email_tries where kind = 'guest_invite' and ref in (gd1::text, gd2::text)) = 1
-       and (select count(*) from public.guest_invites where id in (gd1, gd2) and email_checked_at is not null) = 2
-    then ok := ok + 1; else problems := problems || 'a guest invite skipped as a duplicate got a ledger row'::text; end if;
+    if gd2 is null and (select count(*) from public.guest_invites where event_id = ev and lower(guest_email) = 'zz16.gd@example.test') = 1
+       and (select count(*) from private.email_tries where kind = 'guest_invite' and ref = gd1::text) = 1
+    then ok := ok + 1; else problems := problems || 'an address went on a guest list twice, or its one invite got no ledger row'::text; end if;
   exception when others then problems := problems || ('rows let go: ' || sqlerrm); end;
 
   -- 3. a lease queue keeps its lease: a wire approval handed out with no result comes back after 10 minutes, a try more

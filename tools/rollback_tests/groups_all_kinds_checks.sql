@@ -91,8 +91,9 @@
   tk := sg.link_token; gid := sg.id;
   set local role authenticated;
   if public.invite_to_event(ev, l1, null, null) = 0 then ok := ok + 1; else problems := problems || 'invited twice'::text; end if;
-  -- the second Olga (same address, another of your contacts): invited, but only one email goes out
-  if public.invite_to_event(ev, null, array[o3], null) = 1 then ok := ok + 1; else problems := problems || 'invite one contact'::text; end if;
+  -- the second Olga (same address, another of your contacts): her address is already on the guest list, so she's
+  -- skipped (ticket 46, 20261220090000_guest_list_event_owned.sql: one address, one place on an event's list)
+  if public.invite_to_event(ev, null, array[o3], null) = 0 then ok := ok + 1; else problems := problems || 'an address went on the guest list twice'::text; end if;
   -- someone else can't invite your contacts, even to their own event
   perform set_config('request.jwt.claims', cx, true);
   if public.invite_to_event(evx, null, array[o1, ox], null) = 1 then ok := ok + 1; else problems := problems || 'invited someone else''s contact'::text; end if;
@@ -109,14 +110,14 @@
     problems := problems || 'a member read guest_invites'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
 
-  -- the host's list: Olga by name, as a guest, never her email. Bea plus the two Olga guest invites (o1 from the list,
-  -- o3 one by one) = 3, 2 of them guests (Cal and Dee weren't invited; see above).
+  -- the host's list: Olga by name, as a guest, never her email. Bea plus Olga's one guest invite (o1 from the list; o3,
+  -- the same address, was skipped) = 2, 1 of them a guest (Cal and Dee weren't invited; see above).
   j := public.event_invite_people(ev);
-  if jsonb_array_length(j) = 3 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 2
+  if jsonb_array_length(j) = 2 and (select count(*) from jsonb_array_elements(j) r where (r ->> 'guest')::boolean) = 1
      and position('example.test' in lower(j::text)) = 0
   then ok := ok + 1; else problems := problems || ('host list ' || left(j::text, 300)); end if;
-  -- invited: 1 member invite + 2 guest invites
-  if (public.event_invite_stats(ev) ->> 'invited')::int = 3 then ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
+  -- invited: 1 member invite + 1 guest invite
+  if (public.event_invite_stats(ev) ->> 'invited')::int = 2 then ok := ok + 1; else problems := problems || 'invite numbers'::text; end if;
 
   -- the emails function: one email to Olga's address for this event, with both stop links
   reset role;

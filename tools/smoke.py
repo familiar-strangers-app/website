@@ -694,6 +694,14 @@ step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
 if (public.guest_rsvp(gtok, 'going') ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | guest RSVP refused'; end if;""")
+# ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
+step('delete a contact on a guest list', f"""{as_('cl_b')}
+delete from public.offline_contacts where id = oc_b;
+get diagnostics n = row_count;
+{BACK}
+if n = 1 and exists (select 1 from public.guest_invites where link_token = gtok and offline_id is null and guest_name is not null and rsvp = 'going')
+   and public.guest_invite_view(gtok) ->> 'first_name' is not null
+then ok := ok + 1; else bad := bad || ' | delete a contact on a guest list: refused, or the guest went'; end if;""")
 step('email link pages', f"""{AS_ANON}
 if (public.email_choices(etok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email choices page: no'; end if;
 if (public.email_choice_set(etok, 'invites', false) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email choice (off): no'; end if;
