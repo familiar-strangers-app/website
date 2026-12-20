@@ -86,8 +86,10 @@ end $seed$;
 -- calls it, and always rolls it back; it returns null, or Postgres's message. So the helper stores text and has
 -- Postgres parse it; it still never runs it: running stays with `sql_send.py run` through execute_sql. Only
 -- service_role (staging's secret key) may call them. Safe to run again.
+-- The guard asks one question, private.is_production(), as each function does. It no longer looks at the accounts:
+-- staging may hold one that is not a seed account (a sign-in probe), and the file stopped there (working-notes 18).
 do $guard$ begin
-  if private.is_production() or exists (select 1 from auth.users where email not like '%@example.test') then
+  if private.is_production() then
     raise exception 'This is production. The scratch loader is for staging only.';
   end if;
 end $guard$;
