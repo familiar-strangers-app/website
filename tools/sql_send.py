@@ -9,13 +9,21 @@ run from the table. A migration is applied by a small wrapper that refuses to ru
   python3 tools/sql_send.py check <name> [<name> ...]   SQL that reports pieces, chars and md5 of what is loaded
   python3 tools/sql_send.py run <name> [<name> ...]     SQL that runs loaded blocks in order and returns the result line
   python3 tools/sql_send.py apply <name> <file>         the wrapper to give apply_migration: runs the loaded copy of <file>
-  python3 tools/sql_send.py drop                        SQL that removes the scratch table (staging: when the batch is settled)
+  python3 tools/sql_send.py drop <prefix> [<prefix> ...] SQL that deletes the blocks whose names start with a prefix
+                                                        (one batch's own; 3 characters at least) and returns what went
+  python3 tools/sql_send.py drop                        SQL that drops the whole scratch schema, every session's blocks
+                                                        (only for an empty or abandoned schema)
 
+What is stored are blocks: rows in the shared table zz_scratch.blocks (one row per piece, under the block's name),
+which every session loads into.
 Order of work: setup; pieces; send each piece file with execute_sql, character for character; check, and compare with
 what `pieces` printed; then run (a rolled-back test) or apply (a migration, with apply_migration). A piece that does
 not match is loaded again under a new name, never deleted: loads are inserts only, since a `delete` can raise a
 confirmation that stalls an unattended run. Always load from the branch you are testing: a block left in the table
-from an earlier build is stale, and its result says nothing about the files now. Drop the table at the end on staging; production keeps it (supabase/MIGRATIONS.md, "Sending long SQL").
+from an earlier build is stale, and its result says nothing about the files now. When the batch is settled it removes
+only its own blocks, by prefix (`drop <prefix>`), on staging and on production; on production the block of the latest
+smoke test stays, since it is run again (supabase/MIGRATIONS.md, "Sending long SQL"). The whole-schema `drop` is for an
+empty or abandoned schema only.
 
 The text is sent as it is, so the md5 is the file's own (`md5 -q <file>`). The scratch schema is closed to anon and
 authenticated. `run` is for blocks that roll themselves back by raising (`raise exception 'TEST …'`); it catches the
@@ -101,8 +109,23 @@ def apply_sql(name, path, text):
             f"end $w$;")
 
 
-def drop_sql():
-    return f"drop schema {SCHEMA} cascade;"
+MIN_PREFIX = 3        # a shorter prefix is too short to be one batch's own
+
+
+def drop_sql(prefixes=()):
+    """With prefixes: one delete of the blocks whose names start with any of them. With none: the whole-schema drop,
+    under a line saying it removes every session's blocks. A bad or short prefix refuses the whole call."""
+    if not prefixes:
+        return ("-- Removes every session's blocks: only for an empty or abandoned scratch schema."
+                " One batch's own blocks: sql_send.py drop <prefix>.\n"
+                f"drop schema {SCHEMA} cascade;")
+    for p in prefixes:
+        good_name(p)
+        if len(p) < MIN_PREFIX:
+            sys.exit(f'{p!r}: a prefix is at least {MIN_PREFIX} characters, too short otherwise to be one batch\'s own;'
+                     f' the whole-schema form is `drop` with no prefix')
+    match = ' or '.join(f"starts_with(name, '{p}')" for p in prefixes)
+    return f"delete from {TABLE} where {match} returning name, n;"
 
 
 def read(path):
@@ -116,8 +139,8 @@ def main(argv):
     cmd, args = argv[1], argv[2:]
     if cmd == 'setup' and not args:
         print(setup_sql())
-    elif cmd == 'drop' and not args:
-        print(drop_sql())
+    elif cmd == 'drop':
+        print(drop_sql(args))
     elif cmd == 'check' and args:
         print(check_sql(args))
     elif cmd == 'run' and args:
