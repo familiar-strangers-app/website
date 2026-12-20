@@ -1,10 +1,10 @@
 // An event's public page: what someone sees after scanning an event QR or opening a shared event link. Works without signing in.
 // Strangers see the area only (venue and city); the street address is for people who've RSVPed. Members-only events
 // show strangers a short version. Signed-in members go straight to the event in the app.
-import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261220110311';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220110311';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261220110311';
-import { read } from './db.js?v=20261220110311';
+import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261220014103';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261220014103';
+import { read } from './db.js?v=20261220014103';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
