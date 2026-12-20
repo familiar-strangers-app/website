@@ -229,18 +229,30 @@ let navNow = null, navIn = null;
 const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
 function startNav() {
   const nav = {};
-  let keep = null;   // the scroll position to put back, while a redraw is under way
+  let keep = null, draws = 0;   // keep: the scroll position to put back, while a redraw is under way; draws: screens drawn
   nav.live = () => navNow === nav;
-  nav.run = (fn, again) => { if (!nav.live()) return; if (again === 'again') keep = { y: window.scrollY }; const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
+  nav.run = (fn, again) => { if (!nav.live()) return; if (again === 'again') return redraw(fn); const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
+  // A redraw that ends (or throws) without drawing a screen, say its read failed: the old screen, whose controls the
+  // action may have left disabled, gives way to "Couldn't connect" with Try again, and nothing is kept for later draws
+  const redraw = fn => {
+    keep = { y: window.scrollY };
+    const before = draws, was = navIn; navIn = nav;
+    let out;
+    const done = () => { if (draws !== before) return; keep = null;
+      if (nav.live()) { drawPage(loadFailedCard(() => nav.run(fn, 'again'))); draws++; } };
+    try { out = fn(); } catch (e) { done(); throw e; } finally { navIn = was; }
+    Promise.resolve(out).then(done, e => { done(); console.error(e); });
+    return out;
+  };
   nav.page = (...kids) => nav.run(() => {   // true when drawn
     if (keep && isLoadingLine(kids)) return true;
-    const k = keep; keep = null;
+    const k = keep; keep = null; draws++;
     drawPage(...kids);
     if (k) window.scrollTo(0, k.y);
     return true;
   });
-  nav.show = (...a) => nav.run(() => { drawShow(...a); return true; });
-  nav.whole = (...nodes) => nav.run(() => { app.replaceChildren(...nodes); return true; });
+  nav.show = (...a) => nav.run(() => { keep = null; draws++; drawShow(...a); return true; });
+  nav.whole = (...nodes) => nav.run(() => { keep = null; draws++; app.replaceChildren(...nodes); return true; });
   nav.go = to => nav.run(() => { location.hash = to; });
   nav.swap = to => nav.run(() => { location.replace(to); });
   navNow = nav;
