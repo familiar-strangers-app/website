@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261220161600';
-import { t, formatDate } from './i18n.js?v=20261220161600';
-import { avatar } from './media.js?v=20261220161600';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261220161600';
-import { track } from './activity.js?v=20261220161600';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220161600';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261220161600';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261220213819';
+import { t, formatDate } from './i18n.js?v=20261220213819';
+import { avatar } from './media.js?v=20261220213819';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261220213819';
+import { track } from './activity.js?v=20261220213819';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220213819';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261220213819';
 
 let ctx = null;   // { here, fail, flash, me, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
