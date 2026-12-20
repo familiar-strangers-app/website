@@ -8,7 +8,7 @@ long). It must end 'SMOKE ok=… problems=none'. Tim's id is the default (produc
                                             argument names) and selects this tree's app has and main's doesn't, and
                                             the reverse. Run it when a run's ok= count moves, and post it with the count.
 It stops, printing no SQL, when a write's row or a call's arguments can't be read from the call and EXTRA or
-UNREAD_CALLS (below) doesn't name it. Comments in the app are skipped. SMOKE_SRC: see below.
+UNREAD_CALLS (below) doesn't name it, or a select's table isn't named in the call. Comments in the app are skipped. SMOKE_SRC: see below.
 
 What it does, in one rolled-back block (it always ends by raising, so nothing is kept):
   1. Every select the app makes runs as the member.
@@ -32,6 +32,9 @@ import re, sys, os, glob, subprocess, tempfile, shutil
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 os.chdir(ROOT)   # from any folder
+
+def n_(k, word):   # "1 write", "2 writes"
+    return f'{k} {word}' + ('' if k == 1 else 's')
 
 def bail(msg, code=2):
     print('smoke.py: ' + msg, file=sys.stderr)
@@ -148,19 +151,24 @@ def strip_comments(s):
 
 STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
 ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
-INVITE_FNS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite')}
+# app helpers that pass the arguments their callers build on to these functions: the callers are read instead
+WRAPPERS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite'),
+            'bizcRead': ('business_contacts_table',)}
+# sb.from(, and the forms the reader also takes for it: sb.from (…) with a space, sb['from'](…) and sb["from"](…)
+FROM = r"""(?:\.\s*from|\[\s*(?:'from'|"from")\s*\])\s*\("""
 
 def read_app(root):
     """What the app at <root>/docs/app/*.js reads, writes and calls, as far as the patterns can see, and where they
     can't: (selects, writes, upsert_updates, calls, unread, files). unread lists each write whose row isn't a plain
     literal (('write', file, line, table, kind)), each write to a table that isn't one string literal
-    (('table', file, line, kind)) and each call whose arguments can't be read (('call', file, line, name))."""
+    (('table', file, line, kind)), each select from one (('select', file, line)) and each call whose arguments can't
+    be read (('call', file, line, name))."""
     texts = {os.path.relpath(f, root): strip_comments(open(f).read()) for f in sorted(glob.glob(os.path.join(root, 'docs', 'app', '*.js')))}
     src = ''.join(texts.values())   # every app file, so new modules are checked too
     consts = dict(re.findall(r"const (\w+) = '([^']+)';", src))
     line = lambda text, i: text.count('\n', 0, i) + 1
     selects = set()
-    for m in re.finditer(r"\.\s*from\(\s*'(\w+)'\s*\)\s*\.\s*select\(\s*('([^']*)'|(\w+))", src):
+    for m in re.finditer(FROM + r"\s*'(\w+)'\s*\)\s*\.\s*select\(\s*('([^']*)'|(\w+))", src):
         cols = m.group(3) if m.group(3) is not None else consts.get(m.group(4))
         if cols: selects.add((m.group(1), cols))
     writes = {}   # (table, 'insert' | 'update' | 'upsert' | 'delete') -> keys the app sends
@@ -168,11 +176,13 @@ def read_app(root):
     calls = set()   # (function, keys the app sends or None if they can't be read, a stranger page calls it)
     unread = []
     for f, text in texts.items():
-        for fm in re.finditer(r"\.\s*from\(", text):
+        for fm in re.finditer(FROM, text):
             close = obj_keys(text, fm.end() - 1, end=True)[2]   # the argument ends at the bracket that balances
+            tm = re.fullmatch(r"\s*'(\w+)'\s*", text[fm.end():close])
+            if not tm and re.compile(r"\s*\.\s*select\(").match(text, close + 1):   # .from(t).select(, .from(f(x)).select(
+                unread.append(('select', f, line(text, fm.start()))); continue
             m = re.compile(r"\s*\.\s*(insert|update|upsert|delete)\(").match(text, close + 1)
             if not m: continue   # a select, or not a table (Array.from)
-            tm = re.fullmatch(r"\s*'(\w+)'\s*", text[fm.end():close])
             if not tm:   # .from(table), .from(pick(x)): which table, the reader can't say
                 unread.append(('table', f, line(text, fm.start()), m.group(1))); continue
             t, kind = tm.group(1), m.group(1)
@@ -204,15 +214,15 @@ def read_app(root):
                 else: keys = None
             if keys is None: unread.append(('call', f, line(text, m.start()), m.group(1)))
             calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
-        # skipped.js's inviteToEvent / inviteToBoard pass the arguments a screen builds on to both functions of each pair
-        for m in re.finditer(r"(?<!function )\b(inviteToEvent|inviteToBoard)\(", text):
+        # the WRAPPERS (skipped.js's inviteToEvent / inviteToBoard, app.js's bizcRead) pass on what their callers build
+        for m in re.finditer(r"(?<!function )\b(" + '|'.join(WRAPPERS) + r")\(", text):
             i = skip_ws(text, m.end())
             keys = None
             if text[i] == '{':
                 ks, unk = obj_keys(text, i)
                 keys = None if unk else tuple(sorted(set(ks)))
             if keys is None: unread.append(('call', f, line(text, m.start()), m.group(1)))
-            for fn in INVITE_FNS[m.group(1)]: calls.add((fn, keys, False))
+            for fn in WRAPPERS[m.group(1)]: calls.add((fn, keys, False))
     return selects, writes, upsert_updates, calls, unread, set(texts)
 
 
@@ -251,14 +261,18 @@ UNREAD_TABLES = {
                                        "columns, poster_path and partners, are in EXTRA for both"),
 }
 # Calls whose arguments the reader can't see, by (file, function). They are still checked (the function exists and
-# members may run it), not their argument names.
+# members may run it). An entry's third item, when it has one, is the argument names those sites send, kept by hand:
+# each list (space-separated; '' for none) is checked against the function as a read call's are. Like EXTRA, a list
+# that is out of date can't be caught here: keep it in step with the call.
 UNREAD_CALLS = {
     ('docs/app/admin.js', 'admin_feedback_set'): (1, 'setFb adds p_id to one change at a time (p_status or p_read)'),
     ('docs/app/app.js', 'wire_prefs_set'): (1, "the filters save sets p_types, p_genres or p_territories by name ('p_' + kind)"),
-    ('docs/app/app.js', 'business_contacts_table'): (2, 'bizcRead passes on the arguments its callers build'),
-    ('docs/app/app.js', 'connect_by_card'): (2, 'the kept card is sent twice with the same args (a retry)'),
-    ('docs/app/card.js', 'connect_by_card'): (2, 'the card page sends the same args twice (a retry)'),
-    ('docs/app/boards.js', 'notifications_seen'): (1, 'sends { p_all: true } or no arguments'),
+    ('docs/app/app.js', 'business_contacts_table'): (2, 'the bizcRead wrapper: its callers are read through bizcRead('),
+    ('docs/app/app.js', 'connect_by_card'): (2, 'the kept card is sent twice with the same args (a retry), built just before',
+                                             ('p_handle p_token p_face p_tag',)),
+    ('docs/app/card.js', 'connect_by_card'): (2, 'the card page sends the same args twice (a retry), built just before',
+                                              ('p_handle p_token p_face p_tag',)),
+    ('docs/app/boards.js', 'notifications_seen'): (1, 'sends { p_all: true } or no arguments', ('p_all', '')),
     ('docs/app/boards.js', 'inviteToBoard'): (1, 'a list or picked people: one of two literals (p_board p_ids p_list p_as_moderator)'),
     ('docs/app/skipped.js', 'invite_people_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
     ('docs/app/skipped.js', 'invite_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
@@ -314,7 +328,7 @@ def diff(ref):
     if b1: out += [f"Writes it can't see into (the row is built before the call or spread into it, or the table is in "
                    f"a variable): a change to these rows does not show here; check their EXTRA entries by hand."]
     out += [f'  {x[0]}:{x[1]}: {x[3]} {x[2]}' for x in sorted(b1, key=lambda x: (x[0], x[1], x[3]))]
-    tail = f"{len(b1)} writes it can't see into" + (' (listed above)' if b1 else '')
+    tail = n_(len(b1), 'write') + " it can't see into" + (' (listed above)' if b1 else '')
     out.append(tail if changed else f'smoke.py --diff {ref}: no difference in what it reads from the calls; {tail}')
     print('\n'.join(out))
 
@@ -324,7 +338,6 @@ if '--diff' in sys.argv:
     diff(sys.argv[i + 1])
     sys.exit(0)
 
-# a row or arguments the reader can't see, with no hand-kept entry: stop before printing any SQL
 # a row, table or arguments the reader can't see, beyond what EXTRA and the two lists excuse: stop before any SQL
 stop = []
 for u in unread:
@@ -337,7 +350,7 @@ for kind, lst, what in (('table', UNREAD_TABLES, 'a write to a table that is not
     for u in unread:
         if u[0] == kind: sites.setdefault((u[1], u[3]), []).append(f'{u[1]}:{u[2]}')
     for key in sorted(set(sites) | set(lst)):
-        have, (want, _) = sites.get(key, []), lst.get(key, (0, ''))
+        have, want = sites.get(key, []), lst.get(key, (0, ''))[0]
         name = 'UNREAD_TABLES' if kind == 'table' else 'UNREAD_CALLS'
         if key not in lst:
             stop += [f'{w}: {key[1]}: {what}; write it out in the call, or add {key} to {name} in tools/smoke.py with '
@@ -347,9 +360,15 @@ for kind, lst, what in (('table', UNREAD_TABLES, 'a write to a table that is not
         elif have and len(have) != want:
             stop.append(f"{name} {key} covers {want} site(s), and there are {len(have)}: {', '.join(have)}; "
                         + (f'lower its count to {len(have)}' if len(have) < want else 'write the new one out in the call, or raise the count with its reason'))
+stop += [f"{u[1]}:{u[2]}: a select from a table that is not named in the call (.from(<name>).select(…)), so which "
+         f"table it reads can't be said; name the table in the call" for u in unread if u[0] == 'select']
 if stop:
     for s in stop: print('smoke.py: ' + s, file=sys.stderr)
-    bail(f"{len(stop)} write(s) or call(s) it can't read; no SQL printed", 1)
+    bail(f"{len(stop)} write(s), select(s) or call(s) it can't read; no SQL printed", 1)
+# the argument names kept by hand in UNREAD_CALLS, for the sites this app has
+for (f, fn), entry in UNREAD_CALLS.items():
+    if len(entry) > 2 and f in app_files:
+        for names in entry[2]: calls.add((fn, tuple(sorted(names.split())), f in STRANGER_FILES or fn in ANON_RPCS))
 
 for k, v in EXTRA.items(): writes.setdefault(k, set()).update(v.split())
 
@@ -902,8 +921,9 @@ L.append("""  declare hh text; tk uuid; fc uuid; bh text; ev uuid; begin
 for p in problems_at_build:
     print('smoke.py: ' + p, file=sys.stderr)
     add(f"  bad := bad || ' | ' || {q(p)};")
-print(f'smoke.py: read{" from " + APP_ROOT + ":" if SRC else ""} {len(writes)} writes ({sum(len(v) for v in writes.values())} columns, EXTRA included), '
-      f'{len(calls)} calls ({len({c[0] for c in calls})} functions), {len(selects)} selects', file=sys.stderr)
+print(f'smoke.py: read{" from " + APP_ROOT + ":" if SRC else ""} {n_(len(writes), "write")} '
+      f'({n_(sum(len(v) for v in writes.values()), "column")}, EXTRA included), '
+      f'{n_(len(calls), "call")} ({n_(len({c[0] for c in calls}), "function")}), {n_(len(selects), "select")}', file=sys.stderr)
 print("smoke.py: when a run's ok= count differs from the last one on the status board, run "
       "`python3 tools/smoke.py --diff main` and post what it prints with the count", file=sys.stderr)
 add("  raise exception 'SMOKE ok=% problems=%', ok, coalesce(nullif(bad, ''), 'none')",
