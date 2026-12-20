@@ -31,8 +31,8 @@ with sync_playwright() as p:
         # the stored sign-in, as supabase-js keeps it; once it's forgotten, a reload has no session
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}'
                           'if(!localStorage.getItem("sb-test-auth-token"))window.__MOCK.session=null}catch(e){}')
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page()
         pe = []
@@ -85,8 +85,8 @@ with sync_playwright() as p:
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}'
                           'if(!localStorage.getItem("sb-test-auth-token"))window.__MOCK.session=null}catch(e){}'
                           'window.__goneFor=n=>n===' + json.dumps(fn) + ';')
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
         pg.goto(f'{BASE}/app/{hsh}'); pg.wait_for_timeout(3000)

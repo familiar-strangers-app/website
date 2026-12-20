@@ -1,9 +1,8 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261220161600';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261220161600';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220161600';
 import { read, temporary } from './db.js?v=20261220161600';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261220161600';
 import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220161600';
-import QRCode from 'https://esm.sh/qrcode@1.5.4';
 import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220161600';
 import { placePicker } from './places.js?v=20261220161600';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220161600';
@@ -686,9 +685,15 @@ function cardLines(face) {
     shows.email && session.user && session.user.email ? h('p', { class: 'hint small', text: session.user.email }) : null
   ];
 }
+// A QR, drawn once the QR library has loaded (lib.js loadQR). The canvas is shown at once, blank and the QR's size;
+// if the library can't load, it tries again every few seconds for as long as the canvas is on screen.
+function drawQR(canvas, url) {
+  return loadQR().then(QR => QR.toCanvas(canvas, url, { width: +canvas.dataset.size, margin: 1, color: { dark: '#111111', light: '#ffffff' } }));
+}
 function qrCanvas(url, size) {
-  const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR' });
-  QRCode.toCanvas(canvas, url, { width: size, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+  const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR', width: size, height: size, 'data-size': size });
+  const draw = () => drawQR(canvas, url).catch(() => setTimeout(() => { if (canvas.isConnected) draw(); }, 4000));
+  draw();
   return canvas;
 }
 // Keep the screen on while a card is being shown
@@ -711,15 +716,16 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
   const shown = h('span', { class: 'url', text: url });
   const copy = h('button', { type: 'button', class: 'act' }, icon('copy', 20), h('span', { i18n: 'card.copy_link' }));
   copy.onclick = async () => { const u = link('copy'); shown.textContent = u; try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
-  const redraw = u => { if (linkFor) QRCode.toCanvas(canvas, u, { width: canvas.width, margin: 1, color: { dark: '#111111', light: '#ffffff' } }); };
+  // the QR as it will be saved or printed: its own tagged link when there is one; the QR library may still be on its way
+  const redraw = u => drawQR(canvas, u);
   const act = (ic, key, fn) => h('button', { type: 'button', class: 'act', onclick: fn }, icon(ic, 20), h('span', { i18n: key }));
   return [
     h('div', { class: 'linkbox' }, shown),
     h('div', { class: 'acts four' }, copy,
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
-        : act('download', 'card.save_qr', () => { redraw(link('save_qr')); canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
-      acts.includes('print') ? act('print', printKey, () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } redraw(link('print')); window.print(); }) : null)];
+        : act('download', 'card.save_qr', async () => { try { await redraw(link('save_qr')); } catch (e) { return fail(e); } canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
+      acts.includes('print') ? act('print', printKey, async () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } try { await redraw(link('print')); } catch (e) { return fail(e); } window.print(); }) : null)];
 }
 function drawShow(closeHref, label, ...kids) {
   closeDrawer();
@@ -2387,8 +2393,8 @@ function loadLeaflet() {
   if (window.L) return Promise.resolve(window.L);
   if (leafletReady) return leafletReady;
   leafletReady = new Promise((res, rej) => {
-    document.head.append(h('link', { rel: 'stylesheet', href: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css' }));
-    const s = h('script', { src: 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js' });
+    document.head.append(h('link', { rel: 'stylesheet', href: new URL('./vendor/leaflet-1.9.4/leaflet.css', import.meta.url).href }));
+    const s = h('script', { src: new URL('./vendor/leaflet-1.9.4/leaflet.js', import.meta.url).href });
     s.onload = () => res(window.L); s.onerror = rej; document.head.append(s);
   });
   return leafletReady;

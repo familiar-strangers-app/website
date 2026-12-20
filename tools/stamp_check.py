@@ -15,7 +15,9 @@ def check(name, ok, info=''):
 STATIC = re.compile(r"(?:\bfrom |^import )'\./([\w-]+)\.js(\?v=\w+)?'", re.M)
 LAZY = re.compile(r"import\s*\(\s*(['\"])\./([\w-]+)\.js(\?v=\w+)?\1\s*\)")
 ANY_LAZY = re.compile(r"\bimport\s*\(")
-FINE_LAZY = re.compile(r"import\s*\(\s*(?:(['\"])\./[\w-]+\.js\?v=\w+\1|'https://[^']+')\s*\)")   # stamped, or another site's file
+# stamped, another site's file, or a library saved in vendor/, whose version is in its file name (review-fixes 18;
+# the QR loader in lib.js adds ?try=n on a retry, so only the start of the address has to be written out)
+FINE_LAZY = re.compile(r"import\s*\(\s*(?:(['\"])\./[\w-]+\.js\?v=\w+\1\s*\)|'https://[^']+'\s*\)|'\./vendor/[\w.-]+/?[\w.-]*\.js')")
 def problems(src, name):
     src = re.sub(r'(^|\s)//.*$', r'\1', src, flags=re.M)   # comments may mention import()
     out = ['%s: %s.js has no tag' % (name, m.group(1)) for m in STATIC.finditer(src) if not m.group(2)]

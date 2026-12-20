@@ -19,8 +19,8 @@ with sync_playwright() as p:
     def open_ctx(W, profile):
         ctx = b.new_context(viewport={'width':W,'height':800})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock(profile)))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: {e}'))
         pg.clock.install()   # so the test can jump past the save bar's timers

@@ -47,8 +47,8 @@ with sync_playwright() as p:
         c.add_init_script('window.__MOCK=' + json.dumps(init) + ';window.__tsMode=' + json.dumps(mode) + ';'
                           + ''.join(f'window.{k}={json.dumps(v)};' for k, v in (flags or {}).items())
                           + 'try{localStorage.setItem("fs_locale",' + json.dumps(lang) + ')}catch(e){}')
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         cfg = {'SUPABASE_URL': 'https://stub.supabase.co', 'SUPABASE_ANON_KEY': 'sb_publishable_test'}
         if key is not None: cfg['TURNSTILE_SITE_KEY'] = key

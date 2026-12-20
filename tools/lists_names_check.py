@@ -74,6 +74,8 @@ ALLOW = [
     ('tools/rollback_tests/lists_names_added_checks.sql', None, "the expand's test compares every old name with its new one (skipped once they're gone)"),
     ('tools/rollback_tests/lists_old_names_gone_checks.sql', None, "the contract's test asserts every old name is gone, so it names them"),
     ('tools/lists_contract_words_check.py', None, "replays the contract's word check on the files before it, so it names the old words"),
+    # not ours: libraries saved from npm, never edited by hand (review-fixes 18)
+    ('docs/app/vendor/leaflet-*/leaflet.js', None, "Leaflet's own code (its layer groups), a library saved from npm, never edited by hand"),
 ]
 
 

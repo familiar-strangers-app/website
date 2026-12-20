@@ -36,9 +36,9 @@ def check(name, ok, info=''):
 def open_ctx(b, m, init=''):
     ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='en')
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
-    for u in ('https://fonts.googleapis.com/**', 'https://unpkg.com/**', 'https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    for u in ('https://fonts.googleapis.com/**', 'https://basemaps.cartocdn.com/**', 'https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     return ctx, pg, pe
 
