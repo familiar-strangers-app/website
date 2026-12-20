@@ -46,7 +46,7 @@ TIMEOUT = 60                          # seconds per try
 NO_KEY = ('No staging key. Store it once with: security add-generic-password -s fs-staging-key -a familiar-strangers -w'
           ' (it asks for the key without showing it).')
 PUT, CHECK, PARSE = 'zz_scratch_put', 'zz_scratch_check', 'zz_scratch_parse'
-SYNTAX_ONLY = ('Parsing sees syntax only: a missing table, a wrong column or a wrong type shows only when a block runs,'
+SYNTAX_ONLY = ('Parsing sees syntax only: a missing table or a wrong column shows only when a block runs,'
                ' so "parses" is not "will run".')
 OLD_HELPER = ('staging has no zz_scratch_parse yet (its helper is older), so nothing was parsed; the blocks above are'
               ' stored. Run supabase/seed/staging_helper.sql on staging, then load again under a new name.')
