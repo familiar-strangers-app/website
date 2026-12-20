@@ -1,18 +1,24 @@
 """Stores built SQL blocks on staging, from Tim's Mac, without the text passing through an agent (ticket 54, 15 Dec 2026).
 
-  python3 tools/staging_send.py <name>=<file> [<name>=<file> ...]   store each file under its name, then check it
+  python3 tools/staging_send.py <name>=<file> [<name>=<file> ...]   store each file under its name, check and parse it
   python3 tools/staging_send.py --suite [--only a,b] [--max-kb N]   build the whole rolled-back suite and store it
   python3 tools/staging_send.py --helper-sql                        print the helper SQL (supabase/seed/staging_helper.sql)
 
 Each file goes into staging's scratch table zz_scratch.blocks in pieces, through the helper function
 public.zz_scratch_put, over HTTPS. Then the script asks public.zz_scratch_check for each name's pieces, characters and
-md5 and compares them with the file's. It prints one line per name (name, pieces, chars, md5, `ok` or what differs)
-and a last line naming the commit the files were built from (`dirty` if tracked files have changes). Never the SQL,
-never the key. --suite also prints, per block, the `sql_send.py run` call to send with execute_sql.
+md5 and compares them with the file's. It prints one line per name (name, pieces, chars, md5, `ok` or what differs).
+Then, for each name whose md5 matched, it finds every `do <dollar tag> … <same tag>` block in the file, at any depth
+(the outer one and each one inside it), and has Postgres parse each body through public.zz_scratch_parse, without
+running it: one more line per name (`parses: N do blocks`, `does not parse: do block N of M: <Postgres's message>`, or
+`not parsed: no do block in it`), and once a line saying parsing sees syntax only, so "parses" is not "will run". A
+last line names the commit the files were built from (`dirty` if tracked files have changes). Never the SQL, never the
+key. --suite also prints, per block except one that doesn't parse, the `sql_send.py run` call to send with execute_sql.
+It exits non-zero when a block differs or doesn't parse, or when staging's helper is older than the parse function.
 
-The helper only stores text; it can't run it. Running stays with `python3 tools/sql_send.py run <name>` through
-execute_sql. Loads are inserts only: a name already on staging is refused before anything is sent, and a block that
-arrived wrong is loaded again under a new name, never deleted.
+The helper stores text and has Postgres parse it; it still never runs it. Running stays with
+`python3 tools/sql_send.py run <name>` through execute_sql. Loads are inserts only: a name already on staging is
+refused before anything is sent, and a block that arrived wrong, or doesn't parse, stays stored; the fixed file is
+loaded again under a new name, never deleted (20 Dec, working-notes 06).
 
 Staging only: the project ref is fixed below and there is no option for another address. Production keeps the
 md5-checked loads through sql_send.py and Tim's yes.
@@ -23,7 +29,7 @@ nowhere else. Store it once with
 which asks for the value without showing it. FS_STAGING_KEY is read first, for an automated runner; never typed into
 a shell. The key is never printed, logged or written to a file. A redirect is refused, so the key goes to staging only.
 """
-import glob, hashlib, ipaddress, json, os, shutil, socket, subprocess, sys, tempfile, time
+import glob, hashlib, ipaddress, json, os, re, shutil, socket, subprocess, sys, tempfile, time
 import urllib.error, urllib.parse, urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -39,11 +45,19 @@ TRIES = 3                             # tries per call before giving up
 TIMEOUT = 60                          # seconds per try
 NO_KEY = ('No staging key. Store it once with: security add-generic-password -s fs-staging-key -a familiar-strangers -w'
           ' (it asks for the key without showing it).')
-PUT, CHECK = 'zz_scratch_put', 'zz_scratch_check'
+PUT, CHECK, PARSE = 'zz_scratch_put', 'zz_scratch_check', 'zz_scratch_parse'
+SYNTAX_ONLY = ('Parsing sees syntax only: a missing table, a wrong column or a wrong type shows only when a block runs,'
+               ' so "parses" is not "will run".')
+OLD_HELPER = ('staging has no zz_scratch_parse yet (its helper is older), so nothing was parsed; the blocks above are'
+              ' stored. Run supabase/seed/staging_helper.sql on staging, then load again under a new name.')
 
 
 class Failed(Exception):
     """A plain one-line reason to stop."""
+
+
+class NotFound(Failed):
+    """HTTP 404: staging has no such function (PostgREST's answer for a function it doesn't know)."""
 
 
 class Retry(Exception):
@@ -141,7 +155,7 @@ class Client:
             line = self.scrub(f'HTTP {e.code} {msg}'.strip())[:200]
             if e.code >= 500 or e.code == 429:
                 raise Retry(line)
-            raise Failed(line)
+            raise (NotFound if e.code == 404 else Failed)(line)
         except (socket.timeout, TimeoutError):
             raise Retry('no answer (timed out)')
         except urllib.error.URLError as e:
@@ -169,7 +183,7 @@ class Client:
             except Failed as e:
                 if last is not None and landed and landed in str(e):
                     return None
-                raise Failed(f'staging: {fn} failed: {e}')
+                raise type(e)(f'staging: {fn} failed: {e}')
         if last.startswith('no answer'):
             raise Failed(f'staging: {fn} gave no answer after {TRIES} tries ({last})')
         raise Failed(f'staging: {fn} gave no answer after {TRIES} tries (last: {last})')
@@ -193,8 +207,113 @@ def good_name(name):
     return name
 
 
+_ID = 'A-Za-z_\x80-\U0010ffff'
+WORD = re.compile(f'[{_ID}][{_ID}0-9$]*')
+DOLLAR = re.compile(f'\\$(?:[{_ID}][{_ID}0-9]*)?\\$')
+
+
+def _past_string(s, i, backslash):
+    """The index just past the quoted string opening at s[i] ('…' with '' inside; E'…' also takes \\ escapes)."""
+    j, n = i + 1, len(s)
+    while j < n:
+        if backslash and s[j] == '\\':
+            j += 2
+        elif s[j] == "'":
+            if s[j + 1:j + 2] != "'":
+                return j + 1
+            j += 2
+        else:
+            j += 1
+    return n
+
+
+def do_blocks(text):
+    """The body of every `do <dollar tag> … <same tag>` in the text, in order, at any depth: the outer block, then
+    each one found by reading a dollar-quoted string again (the builders run each test as
+    `execute $x_name$ do $t_name$ … $t_name$ $x_name$`). Comments, quoted strings and identifiers are skipped, so a
+    `do` there is no block; a dollar string after anything but the word `do` isn't one, though it is read for blocks
+    inside it."""
+    found = []
+
+    def scan(s):
+        i, n, prev = 0, len(s), None
+        while i < n:
+            c = s[i]
+            if c.isspace():
+                i += 1
+            elif s.startswith('--', i):
+                j = s.find('\n', i)
+                i = n if j < 0 else j + 1
+            elif s.startswith('/*', i):
+                depth, i = 1, i + 2
+                while i < n and depth:
+                    if s.startswith('/*', i):
+                        depth, i = depth + 1, i + 2
+                    elif s.startswith('*/', i):
+                        depth, i = depth - 1, i + 2
+                    else:
+                        i += 1
+            elif WORD.match(s, i):
+                m = WORD.match(s, i)
+                if m.group(0) in ('e', 'E') and s[m.end():m.end() + 1] == "'":
+                    i, prev = _past_string(s, m.end(), True), None
+                else:
+                    i, prev = m.end(), m.group(0).lower()
+            elif c == "'":
+                i, prev = _past_string(s, i, False), None
+            elif c == '"':
+                j = i + 1
+                while j < n and not (s[j] == '"' and s[j + 1:j + 2] != '"'):
+                    j += 2 if s[j] == '"' else 1
+                i, prev = j + 1, None
+            elif c == '$' and DOLLAR.match(s, i):
+                tag = DOLLAR.match(s, i).group(0)
+                start = i + len(tag)
+                end = s.find(tag, start)
+                if end < 0:                   # never closed: not a dollar string
+                    i, prev = i + 1, None
+                    continue
+                if prev == 'do':
+                    found.append(s[start:end])
+                scan(s[start:end])
+                i, prev = end + len(tag), None
+            else:
+                i, prev = i + 1, None
+
+    scan(text)
+    return found
+
+
+def parse(files, client, out):
+    """Has Postgres parse every do block of each (name, text), never running it, and prints one line per name.
+    Returns the names that don't parse. NotFound when staging's helper has no zz_scratch_parse."""
+    bad, parsed = [], False
+    for name, text in files:
+        bodies = do_blocks(text)
+        if not bodies:
+            print(f'{name} not parsed: no do block in it', file=out)
+            continue
+        slips = []
+        for i, body in enumerate(bodies, 1):
+            msg = client.call(PARSE, {'p_body': body})
+            parsed = True
+            if msg is not None:
+                slips.append((i, ' '.join(str(msg).split())[:300]))
+        for i, msg in slips:
+            print(f'{name} does not parse: do block {i} of {len(bodies)}: {msg} (it stays stored: fix the file and load it'
+                  ' under a new name)', file=out)
+        if slips:
+            bad.append(name)
+        else:
+            print(f'{name} parses: {len(bodies)} do block{"" if len(bodies) == 1 else "s"}', file=out)
+    if parsed:
+        print(SYNTAX_ONLY, file=out)
+    return bad
+
+
 def load(pairs, client, out):
-    """Stores each (name, path) and checks it. Returns 0 if every name matches, 1 otherwise."""
+    """Stores each (name, path), checks it, and has each one whose md5 matched parsed. Returns (0 if every name
+    matches and parses, 1 otherwise; the names that don't parse)."""
     files = []
     for name, path in pairs:
         with open(path, encoding='utf-8', newline='') as f:
@@ -211,18 +330,24 @@ def load(pairs, client, out):
             if got is not None and got != len(body):
                 raise Failed(f'staging: {PUT} stored {got} characters of {name} piece {n}, not {len(body)}')
     server = {r['block']: r for r in (client.call(CHECK, {'p_names': names}) or [])}
-    bad = 0
+    bad, matched = 0, []
     for name, text in files:
         mine = f'pieces={len(sql_send.split(text, SIZE))} chars={len(text)} md5={md5(text)}'
         s = server.get(name)
         theirs = s and f'pieces={s["pieces"]} chars={s["chars"]} md5={s["md5sum"]}'
         if theirs == mine:
             print(f'{name} {mine} ok', file=out)
+            matched.append((name, text))
         else:
             bad += 1
             print(f'{name} {mine} differs: server {theirs or "has nothing"}', file=out)
+    try:
+        refused = parse(matched, client, out)
+    except NotFound:
+        print(OLD_HELPER, file=out)
+        refused, bad = [], bad + 1
     print(f'built from commit {commit()}', file=out)
-    return 1 if bad else 0
+    return (1 if bad or refused else 0), refused
 
 
 SUITE = os.path.join(HERE, 'rollback_tests', 'suite.py')
@@ -252,13 +377,17 @@ def helper_sql():
     own setup text, so the two can't drift."""
     setup = '\n'.join('    ' + ln for ln in sql_send.setup_sql().splitlines())
     put, chk = 'public.zz_scratch_put(text, integer, text)', 'public.zz_scratch_check(text[])'
-    return f"""-- Staging only: the scratch loader's two functions (ticket 54, 15 Dec 2026). Made by
--- `python3 tools/staging_send.py --helper-sql`; tools/staging_send_check.py checks this file and the staging seed
--- hold that text word for word. Never in supabase/migrations/, which reach production.
+    prs = 'public.zz_scratch_parse(text)'
+    return f"""-- Staging only: the scratch loader's three functions (ticket 54, 15 Dec 2026; the parse, 20 Dec, working-notes 06).
+-- Made by `python3 tools/staging_send.py --helper-sql`; tools/staging_send_check.py checks this file and the staging
+-- seed hold that text word for word. Never in supabase/migrations/, which reach production.
 -- zz_scratch_put stores one piece of text in zz_scratch.blocks (making the table with the text of
 -- `sql_send.py setup` when it is missing) and refuses a piece that is already there. zz_scratch_check reports each
--- name's pieces, characters and md5. Neither runs the text: running stays with `sql_send.py run` through
--- execute_sql. Only service_role (staging's secret key) may call them. Safe to run again.
+-- name's pieces, characters and md5. zz_scratch_parse has Postgres parse one do block's body: it makes a throwaway
+-- plpgsql function with that body (Postgres checks its syntax as it is made, with check_function_bodies on), never
+-- calls it, and always rolls it back; it returns null, or Postgres's message. So the helper stores text and has
+-- Postgres parse it; it still never runs it: running stays with `sql_send.py run` through execute_sql. Only
+-- service_role (staging's secret key) may call them. Safe to run again.
 do $guard$ begin
   if private.is_production() or exists (select 1 from auth.users where email not like '%@example.test') then
     raise exception 'This is production. The scratch loader is for staging only.';
@@ -299,10 +428,38 @@ begin
     from zz_scratch.blocks b where b.name = any(p_names) group by b.name order by b.name;
 end $f$;
 
+create or replace function public.zz_scratch_parse(p_body text) returns text
+language plpgsql security definer set search_path = '' set check_function_bodies = on as $f$
+declare
+  made boolean := false;
+  msg text;
+begin
+  if private.is_production() then
+    raise exception 'zz_scratch_parse: this is production; the scratch loader is for staging only';
+  end if;
+  if p_body is null then
+    raise exception 'zz_scratch_parse: a body has text';
+  end if;
+  -- the body goes in as a quoted literal (%L), never as a statement; the function made is never called, and the
+  -- raise at the end of this sub-block rolls it back every time
+  begin
+    execute pg_catalog.format('create function pg_temp.zz_scratch_parse_probe() returns void language plpgsql as %L', p_body);
+    made := true;
+    raise exception 'zz_scratch_parse: parsed; rolled back';
+  exception when others then
+    if not made then
+      msg := sqlerrm;
+    end if;
+  end;
+  return msg;
+end $f$;
+
 revoke all on function {put} from public, anon, authenticated;
 revoke all on function {chk} from public, anon, authenticated;
+revoke all on function {prs} from public, anon, authenticated;
 grant execute on function {put} to service_role;
 grant execute on function {chk} to service_role;
+grant execute on function {prs} to service_role;
 notify pgrst, 'reload schema';
 """
 
@@ -349,10 +506,11 @@ def main(argv, out=None, _base=None, _ref=REF, _key_reader=read_key, _timeout=TI
             print(NO_KEY, file=out); return 1
         out.key = key
         client = Client(key, **client_args)
-        code = load(pairs, client, out)
+        code, refused = load(pairs, client, out)
         if argv[0] == '--suite':
             for name, _ in pairs:
-                print(f'python3 tools/sql_send.py run {name}', file=out)
+                if name not in refused:
+                    print(f'python3 tools/sql_send.py run {name}', file=out)
         return code
     except Failed as e:
         print(str(e), file=out); return 1
