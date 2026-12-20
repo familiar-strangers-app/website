@@ -41,6 +41,8 @@ stats_check.py 1280
 stats_check.py 390
 eventcard_check.py
 eventpage_check.py
+checkin_check.py 390
+checkin_check.py 1280
 todayflag_check.py 390
 todayflag_check.py 1280
 reads_check.py
@@ -55,6 +57,8 @@ listinvites_check.py 390
 listinvites_check.py 1280
 boards_check.py 390
 boards_check.py 1280
+replykept_check.py 390
+replykept_check.py 1280
 hiddendetails_check.py 390
 hiddendetails_check.py 1280
 bizinbox_check.py 390
@@ -98,6 +102,8 @@ yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
 contacts7c_check.py 1280
+keepplace_check.py 390
+keepplace_check.py 1280
 lists7c_check.py 390
 lists7c_check.py 1280
 liststable_check.py 390

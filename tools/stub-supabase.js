@@ -33,6 +33,9 @@ const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (type
 const never = () => new Promise(() => {});
 const answer = (pr, hold) => Object.assign(Object.create(Builder), { _go: () => pr, _hold: hold });
 function q(table) {
+  // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
+  // the requests one action makes)
+  (window.__fromCalls = window.__fromCalls || []).push(table);
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
   if (hangs(window.__tableFail, table)) err = { message: 'network' };
