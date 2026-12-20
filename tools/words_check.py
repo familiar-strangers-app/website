@@ -2,6 +2,7 @@
 #   1. Words: every key is in en.json, ja.json and es-419.json, with the same {placeholders} in each, and every key
 #      the code names outright exists.
 #   2. Pop-ups: the browser's own prompt(), confirm() and alert() only go down. New flows use appDialog (lib.js).
+#   3. CLAUDE.md stays short: it is loaded on every turn of every session, so it has a size limit (working-notes 15).
 # Usage: python3 tools/words_check.py     The last line is `errors: []` when all is well.
 import glob, json, os, re
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -61,6 +62,23 @@ for f in sorted(glob.glob('docs/app/*.js')):
     n = len(CALL.findall(open(f, encoding='utf-8').read())); allowed = POPUPS.get(name, 0)
     if n > allowed: errors.append('%s has %d browser pop-ups (prompt, confirm, alert); %d allowed. Use appDialog from lib.js' % (name, n, allowed))
     elif n < allowed: errors.append('%s is down to %d browser pop-ups: lower its number in tools/words_check.py from %d' % (name, n, allowed))
+
+# ---- 3. CLAUDE.md's size ----
+# Set just above the file's size on 20 Dec 2026 (14,460 bytes). A new rule may need the limit raised by its own
+# length; the story behind a rule never does.
+CLAUDE_MD_LIMIT = 14600
+def claude_md_error(size, limit=CLAUDE_MD_LIMIT):
+    if size <= limit: return None
+    return ('CLAUDE.md is %d bytes; the limit is %d. A rule keeps its sentence, who said it, the date and a few words '
+            'of why. The story behind it (which pull request, what it cost) goes in supabase/MIGRATIONS.md, '
+            '"Why each rule is there"' % (size, limit))
+if claude_md_error(CLAUDE_MD_LIMIT) or not claude_md_error(CLAUDE_MD_LIMIT + 1) \
+        or 'Why each rule is there' not in claude_md_error(CLAUDE_MD_LIMIT + 1):
+    errors.append("the CLAUDE.md size test doesn't fail one byte over its limit, or doesn't say where a story goes")
+e = claude_md_error(os.path.getsize('CLAUDE.md'))
+if e: errors.append(e)
+if '## Why each rule is there' not in open('supabase/MIGRATIONS.md', encoding='utf-8').read():
+    errors.append('supabase/MIGRATIONS.md has no section "Why each rule is there", which CLAUDE.md points at')
 
 for e in errors[:40]: print('FAIL', e)
 if len(errors) > 40: print('… and %d more' % (len(errors) - 40))

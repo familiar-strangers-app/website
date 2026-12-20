@@ -69,3 +69,19 @@ When to write "Confirmation needed at the Mac" (`CLAUDE.md`, "Working fast witho
 - **A brief for anything kept in the browser** says which member it belongs to, and that every use checks the signed-in member. The browser can change hands (20 Dec, review-fixes 21: kept shares went back twice for the same fault, in two places, after a switch of account in the same tab).
 - **A select that returns two values names both columns** (20 Dec: a worker's md5 read came back with one column instead of two, both named `md5`).
 - **When two tickets in a batch each bring a migration,** the lead adds both lines to the list in `tools/date_migrations.py` before the workers start (20 Dec: review-fixes 22 and working-notes 03 each added a line to it, and the merge conflicted).
+
+## Why each rule is there
+The story behind rules in `CLAUDE.md`: which pull request, what it cost, who chose what. `CLAUDE.md` keeps each rule, who said it, the date and a few words of why; the rest is here, one line per rule, under the rule's first words. A new rule's story goes here too, never into `CLAUDE.md` (`tools/words_check.py` holds its size limit).
+- **"`python3 tools/stamp.py` (version tags…"** (rule 2; Tim, 19 Dec): after pull request 73's stamps cost pull request 74 a merge, a restamp and a second full run.
+- **"A pull request that changes only `.md` files outside `docs/`…"** (rule 2; Tim, 20 Dec): after working-notes 09 waited 15 minutes on screen tests no rule line can change.
+- **"When `main` moves under a branch…"** (rule 2; Tim, 19 Dec): after two sessions chose differently on the same day.
+- **"Until 5 Dec 2026 new tables did get TRUNCATE…"** (rule 3): `20261204214417_groups_2a_grants_message_source.sql` took them away and changed the default.
+- **"A pull request with a migration is pushed only after production has the migration…"** (rule 6; Tim, 13 Dec): after pull request 50.
+- **"Before pushing, read the board for another open pull request…"** (rule 6; 19 Dec): after pull request 73 merged between pull request 74's push and its merge.
+- **"Agents' working folders sit outside the repo"** (13 Dec): after a checker's scratch folder went into a commit.
+- **"Every brief for a worker or reviewer subagent"** (12 Dec): after a reviewer's `find /` made macOS ask Tim for access to his private folders.
+- **"After a merge,"** (19 Dec): this line used to say the browser step takes about 14 minutes; 29 of the last 30 runs took under two minutes and one took six, and `tools/live_browser.mjs` hasn't changed since 4 Dec.
+- **"Supabase's prompt shows only at Tim's Mac"**: the cases measured, and the calls that raise no prompt, are under "Supabase's prompt" above.
+- **"Tim's yes is not a prompt."** The session confirms which action a yes covers (Tim, 19 Dec): after one yes answered a question that asked for two things. A permanent action gets its own question (19 Dec, ticketing 02): a redeploy and a permanent delete were asked in one message, twice; Tim answered one and the delete waited several turns.
+- **"A link that expires is sent on its own, first in the message"** (19 Dec, ticketing 02): links that last five minutes came at the end of long messages.
+- **"Pushes:" … search the board's Messages and Product sections** (19 Dec): after a message addressed to a branch by name was missed and its pull request was stamped anyway.
