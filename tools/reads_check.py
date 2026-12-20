@@ -38,8 +38,8 @@ with sync_playwright() as p:
     def ctx_for(m, init=''):
         c = b.new_context(viewport={'width': 390, 'height': 900}, locale='en')
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + FAST + init)
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         return c, pg
@@ -142,7 +142,7 @@ with sync_playwright() as p:
 
     # the numbers live in one place, and a page that doesn't shorten them gets the real ones
     c = b.new_context(); pg = c.new_page()
-    c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     c.add_init_script('window.__MOCK=' + json.dumps({'session': None, 'tables': {}, 'rpc': {}}))
     pg.goto(url); pg.wait_for_timeout(500)
     tm = pg.evaluate("import('./db.js').then(m => m.timing)")

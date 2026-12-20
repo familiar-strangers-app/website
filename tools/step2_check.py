@@ -27,8 +27,8 @@ with sync_playwright() as p:
     def ctx_for(m, lang='en', pre=''):
         c = b.new_context(viewport={'width':size,'height':900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + pre)
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(c,u){window.__qr=u}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(c,u){window.__qr=u}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e))); pg.on('dialog', lambda d: d.accept())
         return c, pg

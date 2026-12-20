@@ -37,8 +37,8 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={'width': W, 'height': 900})
         mock = {'session': session, 'tables': {}, 'rpc': rpc or {}}
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + ';')
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         ctx.route('**/config.js*', lambda r: r.fulfill(status=200, content_type='application/javascript',
             body='window.FS_CONFIG={SUPABASE_URL:"https://stub.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))

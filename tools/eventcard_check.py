@@ -18,8 +18,8 @@ with sync_playwright() as p:
     for w in (390, 1280):
         ctx = b.new_context(viewport={'width':w,'height':900}, accept_downloads=True)
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
         pg.goto(BASE + '/app/#/event/' + ev['id']); pg.wait_for_timeout(1000)

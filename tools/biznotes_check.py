@@ -66,8 +66,8 @@ def check(name, ok, info=''):
 def open_page(b, m, hsh, init='', wait='main .dt [data-id]'):
     ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='en')
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pg.on('pageerror', lambda e: errs.append(f'{W}: pageerror {hsh}: ' + str(e)))
     pg.on('dialog', lambda d: (popups.append(d.type + ': ' + d.message), d.dismiss()))
@@ -89,7 +89,7 @@ def open_notes(pg, i):
     pg.wait_for_selector('dialog.biznotes[open]', timeout=4000); pg.wait_for_timeout(500)
 # a call straight to the database, past the screens (the stub client, as the signed-in person); answers the SQLSTATE or 'ok'
 def call(pg, fn, args):
-    return pg.evaluate("async ([f, a]) => { const m = await import('https://esm.sh/@supabase/supabase-js@2.49.4'); const r = await m.createClient('x', 'y').rpc(f, a); return r.error ? r.error.code : 'ok'; }", [fn, args])
+    return pg.evaluate("async ([f, a]) => { const m = await import('./vendor/supabase-js-2.49.4.js'); const r = await m.createClient('x', 'y').rpc(f, a); return r.error ? r.error.code : 'ok'; }", [fn, args])
 def save(pg, wait=700):
     nd(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(wait)
 
