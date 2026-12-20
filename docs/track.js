@@ -3,6 +3,12 @@
 // browser only. The join form sends it along with their signup.
 (function () {
   var KEY = 'fs_first_touch';
+  // A noted door is forgotten 30 days after it was last noted, so a browser that changes hands doesn't credit the next
+  // person to join to a card they never opened (review-fixes 63). Both records lapse: with no door on the list the
+  // database rebuilds one from the first touch's card, event, invite and News wire. A record with no time, or a time in
+  // the future, is stamped with now and counted from there.
+  var MAX_AGE = 30 * 864e5;
+  var now = Date.now(), nowIso = new Date(now).toISOString();
   try {
     var params = new URLSearchParams(window.location.search);
     var utm = {};
@@ -25,34 +31,48 @@
     var wp = ws && uuid.test(params.get('wp') || '') ? params.get('wp') : null;
 
     var stored = JSON.parse(localStorage.getItem(KEY) || 'null');
+    var save = false;
     if (!stored) {
       stored = {
         source: src || utm.utm_source || null,
         landing: (window.location.pathname + window.location.search).slice(0, 500),
         referrer: document.referrer ? document.referrer.slice(0, 500) : null,
         utm: utm,
-        invite: invite || null
+        invite: invite || null,
+        at: nowIso
       };
-      localStorage.setItem(KEY, JSON.stringify(stored));
-    } else if (invite && !stored.invite) {
-      stored.invite = invite;
-      localStorage.setItem(KEY, JSON.stringify(stored));
+      save = true;
+    } else {
+      // 30 days on, who brought them in is forgotten; where the first visit came from (source, landing, referrer,
+      // utm) is kept, since it names no one
+      var t = typeof stored.at === 'string' ? Date.parse(stored.at) : NaN;
+      if (isNaN(t) || t > now) {
+        stored.at = nowIso; save = true;
+      } else if (now - t >= MAX_AGE) {
+        ['card', 'tag', 'event', 'guest_invite', 'invite', 'wire_sender', 'wire_promo'].forEach(function (f) { stored[f] = null; });
+        stored.at = nowIso; save = true;
+      }
+      if (invite && !stored.invite) { stored.invite = invite; save = true; }
     }
     if (card || ev) {
       stored.card = card; stored.tag = card ? tag : null; stored.event = ev; stored.guest_invite = gi;
-      localStorage.setItem(KEY, JSON.stringify(stored));
+      save = true;
     }
     if (ws) {
       stored.wire_sender = ws; stored.wire_promo = wp;
-      localStorage.setItem(KEY, JSON.stringify(stored));
+      save = true;
     }
+    // the link reopened starts a fresh 30 days
+    if (card || ev || ws || invite) { stored.at = nowIso; save = true; }
+    if (save) localStorage.setItem(KEY, JSON.stringify(stored));
     window.FS_FIRST_TOUCH = stored;
   } catch (e) {
     window.FS_FIRST_TOUCH = null; // storage blocked: the form still works
   }
   // Every door, in the order they came: a card or share, an event (and its guest invite), a personal invite, the
-  // News wire. An earlier door is never overwritten or dropped; at most 20 are kept, and an arrival the same as the
-  // last one isn't added twice. The join form sends the list; the database works out who each one credits.
+  // News wire. An earlier door is never overwritten; one 30 days old is dropped; at most 20 are kept, and an arrival
+  // the same as the last one isn't added twice but starts its 30 days again. The join form sends the list; the database
+  // works out who each one credits.
   try {
     var DOORS = 'fs_doors';
     var q = new URLSearchParams(window.location.search);
@@ -77,11 +97,25 @@
     var same = function (a, b) {
       return !!a && !!b && ['k', 't', 'e', 'g', 'i', 'ws', 'wp', 'b'].every(function (f) { return a[f] === b[f]; });
     };
-    if (Object.keys(door).length && doors.length < 20 && !same(doors[doors.length - 1], door)) {
-      door.at = new Date().toISOString();
-      doors.push(door);
-      localStorage.setItem(DOORS, JSON.stringify(doors));
+    var changed = false;
+    doors = doors.filter(function (d) {
+      if (!d || typeof d !== 'object') return true;   // not a door: left for the database to skip, as before
+      var t = typeof d.at === 'string' ? Date.parse(d.at) : NaN;
+      if (isNaN(t) || t > now) { d.at = nowIso; changed = true; return true; }
+      if (now - t >= MAX_AGE) { changed = true; return false; }
+      return true;
+    });
+    var last = doors[doors.length - 1];
+    if (Object.keys(door).length) {
+      if (same(last, door)) {
+        last.at = nowIso; changed = true;
+      } else if (doors.length < 20) {
+        door.at = nowIso;
+        doors.push(door);
+        changed = true;
+      }
     }
+    if (changed) localStorage.setItem(DOORS, JSON.stringify(doors));
     window.FS_DOORS = doors;
   } catch (e) {
     window.FS_DOORS = []; // storage blocked: the form sends what it always did
