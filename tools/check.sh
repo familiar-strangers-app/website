@@ -1,9 +1,11 @@
 #!/bin/sh
 # Runs every screen check against a fresh local server. Usage: sh tools/check.sh [quick]
 # quick (working-notes 10) runs only the checks that need no browser and no server, then the email and wire checks:
-# no server, no port, no test pictures, in seconds. A check needs the browser when its file uses sync_playwright or
-# imports chrome.py (where the server's address comes from); that is read from the file itself, so a new check needs
-# no mark. FS_TEST_PORT is ignored in quick mode; JOBS works in both.
+# no server, no test pictures, in seconds. A check needs the browser when its code uses sync_playwright or imports
+# chrome.py (where the server's address comes from); tools/opens_browser.py reads that from the file itself, the one
+# rule check_quick_check.py reads too, so a new check needs no mark. In quick mode the caller's FS_TEST_PORT is never
+# used: the checks get a free port with nothing served on it, so one that reaches the server without chrome.py fails
+# on a refused connection instead of passing against some other server. JOBS works in both.
 case "$#:$1" in
   0:) MODE=full;;
   1:quick) MODE=quick;;
@@ -49,7 +51,9 @@ owned() {
   return 1
 }
 if [ "$MODE" = quick ]; then
-  :   # no server
+  # no server: a port the system hands out, bound and released, so nothing is listening on it
+  FS_TEST_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("", 0)); print(s.getsockname()[1])')
+  [ -n "$FS_TEST_PORT" ] || { echo "check.sh: couldn't get a free port for quick mode" >&2; exit 2; }
 elif [ -n "$FS_TEST_PORT" ]; then
   case $FS_TEST_PORT in *[!0-9]*) echo "check.sh: FS_TEST_PORT must be a number, got '$FS_TEST_PORT'" >&2; exit 2;; esac
   if lsof -nP -iTCP:"$FS_TEST_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
@@ -82,10 +86,14 @@ export FS_TEST_PORT
 OUT=$(mktemp -d)
 i=0
 # The list of checks is tools/checks.txt, one per line, so two branches adding a check don't collide.
-# quick leaves out a check whose file opens the browser or reads the server's address.
-grep -v '^#' tools/checks.txt | grep . | while IFS= read -r c; do
-  [ "$MODE" = quick ] && grep -qE 'sync_playwright|from chrome import|import chrome' "tools/${c%% *}" && continue
-  i=$((i+1)); echo "$i|$c"; done > "$OUT/list"
+# quick leaves out a check whose file opens the browser or reads the server's address (tools/opens_browser.py, run
+# once for every file).
+grep -v '^#' tools/checks.txt | grep . > "$OUT/lines"
+: > "$OUT/browser"
+[ "$MODE" = quick ] && { cut -d' ' -f1 "$OUT/lines" | sort -u | sed 's#^#tools/#' | tr '\n' '\0' | xargs -0 python3 tools/opens_browser.py > "$OUT/browser" || exit 2; }
+while IFS= read -r c; do
+  grep -qxF "tools/${c%% *}" "$OUT/browser" && continue
+  i=$((i+1)); echo "$i|$c"; done < "$OUT/lines" > "$OUT/list"
 cut -d'|' -f1,2 "$OUT/list" | tr '|' '\0' | tr '\n' '\0' | xargs -0 -n 2 -P "${JOBS:-3}" sh -c 'exec python3 tools/$1 > "'"$OUT"'/$0.log" 2>&1' & RUNNER=$!
 # waited for in the background, so a signal stops the run at once and not after the checks end
 wait "$RUNNER"; RUNNER=
