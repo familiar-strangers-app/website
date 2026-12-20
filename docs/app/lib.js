@@ -1,10 +1,26 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.49.4';
-import { t } from './i18n.js?v=20261220220042';
+import { createClient } from './vendor/supabase-js-2.49.4.js';
+import { t } from './i18n.js?v=20261220224755';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
+
+// The QR library, from our own site (vendor/), fetched only when a QR is about to be drawn (review-fixes 18). Every QR
+// in the app, the card and business pages and the posters asks this one loader. A load that fails is tried twice more,
+// a little apart, before the draw gives up, and a failure isn't kept: the next draw starts again. Each retry asks a new
+// address (?try=n), since Chrome keeps a failed module load and answers the same address with the same failure.
+let qrLib = null, qrTries = 0;
+export function loadQR() {
+  if (!qrLib) qrLib = (async () => {
+    for (let n = 0; ; n++) {
+      const tryNo = qrTries++;
+      try { return (await import('./vendor/qrcode-1.5.4.js' + (tryNo ? '?try=' + tryNo : ''))).default; }
+      catch (e) { if (n >= 2) { qrLib = null; throw e; } await new Promise(r => setTimeout(r, 700 * (n + 1))); }
+    }
+  })();
+  return qrLib;
+}
 
 // A device still holding a deleted member's sign-in gets every call refused with this (the database's request gate,
 // ticket 27) until the token runs out. On that answer, forget the sign-in on this device only (no network needed: the

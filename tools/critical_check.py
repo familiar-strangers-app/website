@@ -22,9 +22,9 @@ with sync_playwright() as p:
     def ctx_for(m, w=390):
         c = b.new_context(viewport={'width':w,'height':900})
         c.add_init_script('window.__MOCK=' + json.dumps(m))
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
-        for u in ('https://fonts.googleapis.com/**','https://unpkg.com/**','https://photon.komoot.io/**'): c.route(u, lambda r: r.abort())
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        for u in ('https://fonts.googleapis.com/**','https://basemaps.cartocdn.com/**','https://photon.komoot.io/**'): c.route(u, lambda r: r.abort())
         pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('dialog', lambda d: d.accept())
         return c, pg, errs
     rs = lambda pg: pg.evaluate("(window.__MOCK.tables.rsvps||[]).filter(r=>r.event_id==='e1'&&r.profile_id==='u1').map(r=>r.status)")

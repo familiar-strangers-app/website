@@ -24,7 +24,7 @@ with sync_playwright() as p:
     def open_page(qs, rpc, rpc_fail=0):
         ctx = b.new_context(viewport={'width': W, 'height': 900})
         ctx.add_init_script('window.__MOCK=' + json.dumps({'session': None, 'tables': {}, 'rpc': rpc}) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else ''))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
         pg.goto(BASE + 'email.html' + qs); pg.wait_for_timeout(1200)
@@ -125,7 +125,7 @@ with sync_playwright() as p:
     # 5. Japanese
     ctx = b.new_context(viewport={'width': W, 'height': 900}, locale='ja-JP')
     ctx.add_init_script('window.__MOCK=' + json.dumps({'session': None, 'tables': {}, 'rpc': {'email_stop': {'ok': True, 'sender': 'Northside Records'}}}))
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pg.goto(BASE + 'email.html?stop=' + TOK); pg.wait_for_timeout(1200)
     check('Japanese stop page', 'Northside Recordsからの招待は届かなくなりました。' in pg.locator('main').inner_text())

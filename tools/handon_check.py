@@ -36,8 +36,8 @@ with sync_playwright() as p:
     for w in widths:
         ctx = b.new_context(viewport={'width': w, 'height': 900})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock('u1')))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         natives = []; pg.on('dialog', lambda d: (natives.append(d.message), d.dismiss()))
@@ -68,8 +68,8 @@ with sync_playwright() as p:
         # an organizer who isn't an admin runs the event but can't hand it on
         ctx = b.new_context(viewport={'width': w, 'height': 900})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock('u3')))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/app/#/event/' + E1); pg.wait_for_timeout(1200)

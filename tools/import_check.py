@@ -88,7 +88,7 @@ with sync_playwright() as p:
     # 2. Admins only: the team doesn't see Add people, and the database refuses them
     ctx, pg = open_page(b, mock(role='team'), '#/b/northside/contacts')
     check('the team has no Add people', pg.locator('main .bimp-btn').count() == 0 and 'Add people' not in pg.locator('main').inner_text())
-    res = pg.evaluate("""import('https://esm.sh/@supabase/supabase-js@2.49.4').then(async m => { const c = m.createClient();
+    res = pg.evaluate("""import('./vendor/supabase-js-2.49.4.js').then(async m => { const c = m.createClient();
       const a = await c.rpc('business_contacts_import', { p_business: '%s', p_rows: [{ name: 'X', email: 'x@x.test' }], p_file_name: 'x.csv', p_dry_run: true });
       const b = await c.rpc('business_contact_add', { p_business: '%s', p_name: 'X', p_email: 'x@x.test' });
       const d = await c.rpc('business_imports_list', { p_business: '%s' });

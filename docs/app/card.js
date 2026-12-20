@@ -1,9 +1,9 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261220220042';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220220042';
-import { avatar, logoBox } from './media.js?v=20261220220042';
-import { read } from './db.js?v=20261220220042';
-import { noteJoinLink } from './doors.js?v=20261220220042';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded, loadQR } from './lib.js?v=20261220224755';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220224755';
+import { avatar, logoBox } from './media.js?v=20261220224755';
+import { read } from './db.js?v=20261220224755';
+import { noteJoinLink } from './doors.js?v=20261220224755';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -64,10 +64,10 @@ function show() {
 
   // The card's own QR, so someone can scan it off this screen. Loaded on its own: if it can't load, the card still works.
   const qrBox = h('div', { class: 'pubqr' });
-  import('https://esm.sh/qrcode@1.5.4').then(m => {
+  loadQR().then(QR => {
     const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR' });
     const u = new URL(location.href); u.hash = '';
-    m.default.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+    QR.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
     qrBox.replaceChildren(canvas, h('p', { text: t('public.scan_here', { name: card.first_name || card.handle }) }));
   }).catch(() => qrBox.remove());
 

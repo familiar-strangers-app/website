@@ -39,8 +39,8 @@ def mock(flags=FLAGS, admin=True, lang='en', **adm):
 def open_page(b, m, hsh, init='', wait='.dt [data-id], .dt-empty, .dt [role=alert]'):
     ctx = b.new_context(viewport={'width': W, 'height': 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     pops = []; pg.on('dialog', lambda d: (pops.append(d.message), d.dismiss()))
@@ -143,7 +143,7 @@ with sync_playwright() as p:
     # and the stub's function itself refuses a member, as the database does (private.is_admin)
     ctx, pg, pe = open_page(b, mock(admin=False), '#/profile', wait=None)
     pg.wait_for_timeout(500)
-    res = pg.evaluate("import('https://esm.sh/@supabase/supabase-js@2.49.4').then(m => m.createClient().rpc('admin_request_flags')).then(r => r.error && r.error.code)")
+    res = pg.evaluate("import('./vendor/supabase-js-2.49.4.js').then(m => m.createClient().rpc('admin_request_flags')).then(r => r.error && r.error.code)")
     check('a member calling it is refused with 42501', res == '42501', res)
     ctx.close()
 

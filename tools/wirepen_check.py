@@ -46,8 +46,8 @@ def check(name, ok, info=''):
 def open_page(b, mock, hsh):
     ctx = b.new_context(viewport={'width': W, 'height': 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     dialogs = []; pg.on('dialog', lambda d: (dialogs.append(d.message), d.dismiss()))

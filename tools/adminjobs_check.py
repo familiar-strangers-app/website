@@ -35,8 +35,8 @@ WAIT = 'main .ajobs-part, main .ajobs-failed'
 def open_page(b, m, hsh, init='', wait=WAIT):
     ctx = b.new_context(viewport={'width': W, 'height': 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000)
@@ -131,7 +131,7 @@ with sync_playwright() as p:
     check('a member is sent away from #/admin/jobs', pg.evaluate('location.hash') == '#/profile', pg.evaluate('location.hash'))
     check('nothing asked of the database', not rpcs(pg, 'admin_jobs'))
     check('no Jobs entry anywhere', pg.locator('a[href="#/admin/jobs"]').count() == 0)
-    res = pg.evaluate("import('https://esm.sh/@supabase/supabase-js@2.49.4').then(m => m.createClient().rpc('admin_jobs')).then(r => r.error && r.error.code)")
+    res = pg.evaluate("import('./vendor/supabase-js-2.49.4.js').then(m => m.createClient().rpc('admin_jobs')).then(r => r.error && r.error.code)")
     check('a member calling it is refused with 42501', res == '42501', res)
     ctx.close()
 

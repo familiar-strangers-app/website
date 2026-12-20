@@ -24,8 +24,8 @@ with sync_playwright() as p:
     def ctx_for(m):
         c = b.new_context(viewport={'width': size, 'height': 900})
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';')
-        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         return c, pg
@@ -67,7 +67,9 @@ with sync_playwright() as p:
         c.close()
 
     # h() on its own: unsafe addresses never land in a link or a frame; everything the app really uses still does
+    # the picture address is the database's storage, which the card page's policy allows (review-fixes 37); answered here
     c, pg = ctx_for(mock(None))
+    c.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
     pg.goto(f'{BASE}/app/card.html'); pg.wait_for_timeout(600)
     res = pg.evaluate("""import('./lib.js').then(({ h }) => {
       const at = (tag, k, v) => h(tag, { [k]: v }).getAttribute(k);
@@ -78,7 +80,7 @@ with sync_playwright() as p:
         if (at(tag, k, v) != null) out.leaked.push(tag + ' ' + k + ' ' + JSON.stringify(v));
       for (const [tag, k, v] of [['a', 'href', 'https://x.example/a'], ['a', 'href', 'http://x.example'], ['a', 'href', 'mailto:a@b.example'], ['a', 'href', '#/m/leo'],
            ['a', 'href', '../join.html?i=leo'], ['a', 'href', './'], ['a', 'href', 'blob:https://x.example/1'], ['a', 'href', 'tel:+6421'],
-           ['img', 'src', 'data:image/svg+xml;utf-8,<svg></svg>'], ['img', 'src', 'data:image/png;base64,iVBOR'], ['img', 'src', 'https://x.example/a.png'],
+           ['img', 'src', 'data:image/svg+xml;utf-8,<svg></svg>'], ['img', 'src', 'data:image/png;base64,iVBOR'], ['img', 'src', 'https://wbxeqxogzdcguwahoqnp.supabase.co/storage/v1/object/public/media/a.png'],
            ['a', 'title', 'javascript: is just words here'], ['img', 'alt', 'data: words']])
         if (at(tag, k, v) !== v) out.blocked.push(tag + ' ' + k + ' ' + v);
       if (h('iframe', { srcdoc: '<script>alert(1)</script>' }).hasAttribute('srcdoc')) out.leaked.push('iframe srcdoc');

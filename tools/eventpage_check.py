@@ -24,8 +24,8 @@ with sync_playwright() as p:
     def ctx_for(w, mock, rpc_fail=0):
         ctx = b.new_context(viewport={'width': w, 'height': 900}, accept_downloads=True)
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else ''))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         ctx.route('**/storage/v1/object/public/media/**', lambda r: r.fulfill(status=200, content_type='image/jpeg',
             headers={'Access-Control-Allow-Origin': '*'}, body=open('/tmp/k/' + ('wide.jpg' if 'wide' in r.request.url else 'poster.jpg'), 'rb').read()))

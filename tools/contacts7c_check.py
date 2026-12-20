@@ -54,8 +54,8 @@ def mock(prefs=None):
 def open_page(b, m, hsh):
     ctx = b.new_context(viewport={'width': W, 'height': 900})
     ctx.add_init_script('window.__MOCK=' + json.dumps(m))
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(hsh + ': ' + str(e)))
     pg.on('dialog', lambda d: d.accept('New crew') if d.type == 'prompt' else d.accept())

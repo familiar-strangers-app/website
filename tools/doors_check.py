@@ -29,6 +29,8 @@ def check(name, ok, detail=''):
     print(('ok  ' if ok else 'FAIL'), name, detail if not ok else '')
     if not ok: fails.append(name)
 
+# The fake database answers at the production address, since a page's policy (review-fixes 37) lets it reach only the
+# real database hosts; every request to that address is answered or refused here, so none leaves the machine.
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     def ctx_for(session=None, rpc=None, signup=201, repeat=(204,)):
@@ -37,11 +39,12 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={'width': W, 'height': 900})
         mock = {'session': session, 'tables': {}, 'rpc': rpc or {}}
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + ';')
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
         ctx.route('**/config.js*', lambda r: r.fulfill(status=200, content_type='application/javascript',
-            body='window.FS_CONFIG={SUPABASE_URL:"https://stub.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+            body='window.FS_CONFIG={SUPABASE_URL:"https://wbxeqxogzdcguwahoqnp.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
         ctx.sent, ctx.repeats = [], []
         def post(r):
             ctx.sent.append(json.loads(r.request.post_data))
@@ -51,8 +54,8 @@ with sync_playwright() as p:
             ctx.repeats.append(json.loads(r.request.post_data))
             st = repeat[min(len(ctx.repeats), len(repeat)) - 1]
             r.fulfill(status=st, content_type='application/json', body='' if st < 300 else '{"message":"boom"}')
-        ctx.route('https://stub.supabase.co/rest/v1/signups', post)
-        ctx.route('https://stub.supabase.co/rest/v1/rpc/signup_repeat_doors', rep)
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/signups', post)
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/rpc/signup_repeat_doors', rep)
         pg = ctx.new_page(); ctx.errs = []
         pg.on('pageerror', lambda e: ctx.errs.append(str(e)))
         return ctx, pg

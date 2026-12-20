@@ -25,8 +25,8 @@ def run(b, rpc, hsh, lang='en'):
     m = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [dict(me, locale=lang)], 'profile_private': []}, 'rpc': rpc}
     ctx = b.new_context(viewport={'width': 390, 'height': 844})
     ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';localStorage.setItem("fs_locale",' + json.dumps(lang) + ')')
-    ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
     pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('.searchpage', timeout=8000); pg.wait_for_timeout(500)

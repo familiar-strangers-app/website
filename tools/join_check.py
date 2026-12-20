@@ -11,17 +11,20 @@ def check(name, ok, detail=''):
     print(('ok  ' if ok else 'FAIL'), name, detail if not ok else '')
     if not ok: fails.append(name)
 
+# The fake database answers at the production address, since a page's policy (review-fixes 37) lets it reach only the
+# real database hosts; every request to that address is answered or refused here, so none leaves the machine.
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     def run(query, email, status=201, body='', linkedin='instagram.com/sam', box1=True, box2=False):
         ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
         ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript',
-            body='window.FS_CONFIG={SUPABASE_URL:"https://stub.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+            body='window.FS_CONFIG={SUPABASE_URL:"https://wbxeqxogzdcguwahoqnp.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
         def post(r):
             sent.append(json.loads(r.request.post_data)); r.fulfill(status=status, content_type='application/json', body=body)
-        ctx.route('https://stub.supabase.co/rest/v1/signups', post)
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/signups', post)
         pg.goto(BASE + 'join.html' + query); pg.wait_for_timeout(400)
         f = pg.locator('#join-form')
         f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
@@ -70,9 +73,10 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
     pg.on('pageerror', lambda e: errs.append(str(e)))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
     ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript',
-        body='window.FS_CONFIG={SUPABASE_URL:"https://stub.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
-    ctx.route('https://stub.supabase.co/rest/v1/signups', lambda r: (sent.append(json.loads(r.request.post_data)), r.fulfill(status=201)))
+        body='window.FS_CONFIG={SUPABASE_URL:"https://wbxeqxogzdcguwahoqnp.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+    ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/signups', lambda r: (sent.append(json.loads(r.request.post_data)), r.fulfill(status=201)))
     pg.goto(BASE + f'join.html?i=@ana&k={K}&t=abcd1234'); pg.wait_for_timeout(200)
     pg.goto(BASE + f'join.html?i=@ana&k={K}&t=abcd1234'); pg.wait_for_timeout(200)
     pg.goto(BASE + f'join.html?e={E}'); pg.wait_for_timeout(300)

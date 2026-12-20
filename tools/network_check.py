@@ -29,9 +29,9 @@ with sync_playwright() as p:
     for w in (390, 1280):
         ctx = b.new_context(viewport={'width':w,'height':900})
         ctx.add_init_script('window.__MOCK=' + json.dumps(mock))
-        ctx.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-        ctx.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
-        for u in ('https://fonts.googleapis.com/**','https://unpkg.com/**','https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
+        ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        for u in ('https://fonts.googleapis.com/**','https://basemaps.cartocdn.com/**','https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(BASE + '/app/#/network'); pg.wait_for_selector('svg.web .nd')
         n, ln, tl = pg.locator('svg.web .nd').count(), pg.locator('svg.web .ln').count(), pg.locator('.timeline .tl-item').count()

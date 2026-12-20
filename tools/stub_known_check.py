@@ -186,9 +186,12 @@ def enclosing_fn(skel, pos, param):
 
 
 def app_files(root):
+    """Every file under docs/ that can hold a call, except docs/app/vendor/: the libraries saved from npm, never edited
+    by hand (review-fixes 18), whose own .rpc( is the database library's, not the app's."""
     out = []
+    vendor = os.path.join(root, 'docs', 'app', 'vendor')
     for d, dirs, files in os.walk(os.path.join(root, 'docs')):
-        dirs.sort()
+        dirs[:] = sorted(x for x in dirs if os.path.join(d, x) != vendor)
         for f in sorted(files):
             if f.endswith(('.js', '.mjs', '.html')):
                 out.append(os.path.join(d, f))

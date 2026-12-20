@@ -4,9 +4,9 @@
 // With no poster: our template. Pink or black for our own events (businesses with is_house);
 // other hosts pick a background, a highlight and whether their logo shows. Text turns black or white to stay readable.
 // Designs: canvas "Profile and card redesign", boards ImgSide, ImgBand, ImgTall, PosterPink, PosterBlack, PosterHostBW, PosterHostColour.
-import { h } from './lib.js?v=20261220220042';
-import { t, locale } from './i18n.js?v=20261220220042';
-import { mediaUrl } from './media.js?v=20261220220042';
+import { h, loadQR } from './lib.js?v=20261220224755';
+import { t, locale } from './i18n.js?v=20261220224755';
+import { mediaUrl } from './media.js?v=20261220224755';
 
 export const PINK = '#f9a8d4';
 const INK = '#111111', WHITE = '#ffffff';
@@ -14,9 +14,6 @@ const HEX = /^#[0-9a-f]{6}$/i;
 const NAMED = { black: INK, white: WHITE, pink: PINK };
 const MONO = '"IBM Plex Mono", "Hiragino Sans", "Noto Sans JP", monospace', RUBIK = 'Rubik, "Hiragino Sans", "Noto Sans JP", sans-serif';
 
-// The QR library loads only when needed, so a slow CDN never stops the page itself from showing
-let qrLib = null;
-const getQR = () => qrLib || (qrLib = import('https://esm.sh/qrcode@1.5.4').then(m => m.default).catch(e => { qrLib = null; throw e; }));
 
 export const titleOf = ev => (ev.translations?.[locale()]?.title) || ev.title;
 export const descOf = ev => (ev.translations?.[locale()]?.description) || ev.description;
@@ -72,9 +69,11 @@ async function fontsReady() {
       new Promise(r => setTimeout(r, 2500))]);
   } catch (e) {}
 }
+// The QR library loads only when a QR is drawn (lib.js loadQR), so the page itself never waits for it; a poster does,
+// through the loader's retries, so one made while it's still on its way has its QR
 async function qrImage(url, px) {
   if (!url) return null;
-  try { const QR = await getQR(); const c = document.createElement('canvas'); await QR.toCanvas(c, url, { width: Math.round(px), margin: 0, color: { dark: INK, light: WHITE } }); return c; }
+  try { const QR = await loadQR(); const c = document.createElement('canvas'); await QR.toCanvas(c, url, { width: Math.round(px), margin: 0, color: { dark: INK, light: WHITE } }); return c; }
   catch (e) { return null; }
 }
 

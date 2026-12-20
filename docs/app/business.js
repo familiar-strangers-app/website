@@ -1,8 +1,8 @@
 // A business's public page: what someone sees after scanning its QR. Works without signing in.
-import { sb, h, safeUrl } from './lib.js?v=20261220220042';
-import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261220220042';
-import { logoBox } from './media.js?v=20261220220042';
-import { noteDoor } from './doors.js?v=20261220220042';
+import { sb, h, safeUrl, loadQR } from './lib.js?v=20261220224755';
+import { t, setLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261220224755';
+import { logoBox } from './media.js?v=20261220224755';
+import { noteDoor } from './doors.js?v=20261220224755';
 
 const root = document.getElementById('app');
 const handle = (new URLSearchParams(location.search).get('h') || '').replace(/^@/, '').trim();
@@ -31,10 +31,10 @@ function show() {
   const links = (biz.links || []).filter(l => safeUrl(l.url));
   // The page's own QR, so someone can scan it off this screen with another phone
   const qrBox = h('div', { class: 'pubqr' });
-  import('https://esm.sh/qrcode@1.5.4').then(m => {
+  loadQR().then(QR => {
     const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR' });
     const u = new URL(location.href); u.hash = '';
-    m.default.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
+    QR.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
     qrBox.replaceChildren(canvas, h('p', { text: t('bizpage.scan_here', { name: biz.name }) }));
   }).catch(() => qrBox.remove());
 
