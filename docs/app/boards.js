@@ -94,7 +94,7 @@ export async function boardsView() {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_invite_answer', { p_invite: i.id, p_accept: false });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          nav.run(boardsView); } })))))) : null;
+          nav.run(boardsView, 'again'); } })))))) : null;
 
   const mine = h('section', { class: 'card' }, h('h2', { class: 'first', i18n: 'boards.yours' }),
     d.mine.length ? h('ul', { class: 'plain boardlist' }, d.mine.map(b => h('li', { class: 'contact' },
@@ -132,7 +132,7 @@ export async function boardsView() {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_request_join', { p_board: b.id, p_note: note.value.trim() || null });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(boardsView); } })));
+          track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(boardsView, 'again'); } })));
         note.focus(); } });
       return h('li', { class: 'contact', 'data-tags': JSON.stringify((b.tags || []).map(x => x.name)) }, h('strong', { text: b.name }),
         detailLine(b),
@@ -267,7 +267,7 @@ export async function boardView(boardId, kind) {
         e.target.disabled = true;
         const { error } = await sb.rpc('board_request_join', { p_board: boardId, p_note: note.value.trim() || null });
         if (error) { e.target.disabled = false; return ctx.fail(error); }
-        track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(() => boardView(boardId)); } }))));
+        track('board_ask'); ctx.flash(t('boards.asked_flash'), 'ok'); nav.run(() => boardView(boardId), 'again'); } }))));
   }
   kind = KINDS.includes(kind) ? kind : null;
   const tabs = h('div', { class: 'chiprow', role: 'tablist' }, [null, ...KINDS].map(k => h('a', { href: '#/boards/' + boardId + (k ? '/' + k : ''), class: 'fchip' + (kind === k ? ' on' : ''), 'aria-current': kind === k ? 'page' : null, i18n: k ? 'boards.kinds_' + k : 'boards.all' })));
@@ -339,7 +339,7 @@ export async function boardMembersView(boardId) {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_set_moderator', { p_board: boardId, p_profile: p.profile_id, p_on: !p.moderator });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_mod', p.moderator ? 'off' : 'on'); nav.run(() => boardMembersView(boardId)); } }) : null))),
+          track('board_mod', p.moderator ? 'off' : 'on'); nav.run(() => boardMembersView(boardId), 'again'); } }) : null))),
       h('div', { class: 'btns' }, leave)));
 }
 
@@ -411,12 +411,12 @@ export async function boardModView(boardId) {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_hide', { p_post: r.post_id, p_reply: r.reply_id, p_hide: true, p_reason: r.reason });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          track('board_hide'); nav.run(() => boardModView(boardId)); } }),
+          track('board_hide'); nav.run(() => boardModView(boardId), 'again'); } }),
         h('button', { class: 'btn small ghost', i18n: 'boards.keep', onclick: async e => {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_hide', { p_post: r.post_id, p_reply: r.reply_id, p_hide: false });
           if (error) { e.target.disabled = false; return ctx.fail(error); }
-          nav.run(() => boardModView(boardId)); } })))))
+          nav.run(() => boardModView(boardId), 'again'); } })))))
     : h('p', { class: 'hint', i18n: 'boards.no_reports' }));
 
   const pick = h('select', { 'aria-label': t('boards.invite_list') }, (lists || []).map(g => h('option', { value: g.id, text: t('boards.list_option', { name: g.name, count: g.count }) })));
@@ -511,6 +511,10 @@ function boardLookup(boardId) {
 
 // ---------- a thread ----------
 // Replies go two levels deep: a reply, and replies to it. The answer comes first.
+// A small action (useful, a bell, a favourite, the answer, pin, hide) changes only what it touches, in place, from what
+// the database confirmed: every reply box keeps its text, caret and focus, and the window stays put (review-fixes 23).
+// Sending a reply reads the thread again and fits it into what's on screen the same way: the box sent from empties,
+// every other box keeps its text.
 export async function boardPostView(postId, focusReply) {
   const nav = ctx.here(), { page } = nav;
   loading(page);
@@ -520,8 +524,12 @@ export async function boardPostView(postId, focusReply) {
   if (p.hidden && !p.id) return page(back('#/boards', 'boards.heading'), h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'boards.post_hidden' })));
   const meId = ctx.me().id;
   const canAnswer = p.mine || p.moderator;
-  const belledPeople = new Set(p.bell_people || []);
-  const again = () => nav.run(() => boardPostView(postId));
+  let belledPeople = new Set(p.bell_people || []);
+  // the server's order: the answer first, then oldest first (board_post); ties keep the order they came in
+  const seq = new Map(p.replies.map((r, i) => [r.id, i]));
+  const ordered = () => p.replies.slice().sort((a, b) => (b.id === p.answer_reply) - (a.id === p.answer_reply)
+    || String(a.created_at).localeCompare(String(b.created_at)) || (seq.get(a.id) ?? 1e9) - (seq.get(b.id) ?? 1e9));
+  const isTop = r => !r.parent_id || !p.replies.some(x => x.id === r.parent_id);
   const report = (replyId) => async e => {
     const why = prompt(t('boards.report_why'));
     if (why === null) return;
@@ -530,18 +538,21 @@ export async function boardPostView(postId, focusReply) {
     if (error) { e.target.disabled = false; return ctx.fail(error); }
     track('board_report'); ctx.flash(t('boards.reported'), 'ok');
   };
-  const hide = (replyId, on) => async e => {
+  const hide = (r, on) => async e => {
     const why = on ? prompt(t('boards.hide_why')) : '';
     if (why === null) return;
     e.target.disabled = true;
-    const { error } = await sb.rpc('board_hide', { p_post: p.id, p_reply: replyId, p_hide: on, p_reason: why || null });
+    const { error } = await sb.rpc('board_hide', { p_post: p.id, p_reply: r ? r.id : null, p_hide: on, p_reason: why || null });
     if (error) { e.target.disabled = false; return ctx.fail(error); }
-    track('board_hide', on ? 'on' : 'off'); again();
+    track('board_hide', on ? 'on' : 'off');
+    if (r) { r.hidden = on; fillReply(r); drawCount(); }
+    else { p.hidden = on; drawHead(); fillAll(); mainBox.hidden = !!p.hidden; }
   };
   // A bell on a person: hear only when they write in this thread (in the "…" menu)
   const personItem = a => !a || !a.id || a.id === meId || isFormer(a) ? null : { icon: 'contacts',
     label: t(belledPeople.has(a.id) ? 'boards.person_bell_off' : 'boards.person_bell_on', { name: (a.name || '').split(' ')[0] || t('boards.someone') }),
-    onclick: async () => { if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: !belledPeople.has(a.id) })) { track('board_bell', 'person'); again(); } } };
+    onclick: async () => { const on = !belledPeople.has(a.id);
+      if (await call('board_bell_person', { p_post: p.id, p_person: a.id, p_on: on })) { track('board_bell', 'person'); on ? belledPeople.add(a.id) : belledPeople.delete(a.id); drawHead(); fillAll(); } } };
   const replyBox = (parent, onDone) => {
     const box = noteEditor('', { triggers: '@', lookup: boardLookup(p.board_id), placeholder: t(parent ? 'boards.reply_to_reply_ph' : 'boards.reply_ph'), hint: 'boards.editor_help' });
     const form = h('form', { class: parent ? 'subreply' : 'card replyform' }, parent ? null : h('h2', { i18n: 'boards.your_reply' }), box,
@@ -555,41 +566,98 @@ export async function boardPostView(postId, focusReply) {
       const { error } = await sb.rpc('board_reply_create', { p_post: p.id, p_body: text, p_parent: parent || null });
       btn.disabled = false;
       if (error) return ctx.fail(error);
-      track('board_reply', parent ? 'nested' : 'top'); again();
+      track('board_reply', parent ? 'nested' : 'top');
+      // the box sent from empties (a reply to a reply closes, as Cancel does); every other box is left as it is
+      if (parent) onDone(); else { const fresh = replyBox(null); fresh.hidden = form.hidden; form.replaceWith(fresh); mainBox = fresh; }
+      const { data: q, error: e2 } = await rpc('board_post', { p_post: postId });
+      if (e2) return ctx.fail(e2);
+      if (q && q.id && nav.live()) sync(q);
     };
     return form;
   };
-  const reply = (r, nested) => {
+
+  // Each reply's row: what sits above its reply box (the answer mark, byline, text, tools) is drawn again when it
+  // changes; the box (slot) and the replies under it stay where they are.
+  const rows = new Map();   // id -> { r, li, slot, kids }
+  const replyParts = (r, nested) => {
     const isAnswer = r.id === p.answer_reply;
-    const kids = nested ? [] : p.replies.filter(x => x.parent_id === r.id);
-    const slot = h('div');
-    const useful = !r.mine && !r.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-pressed': String(!!r.i_found_useful), onclick: async e => {
-        e.currentTarget.disabled = true;
-        if (await call('board_mark_useful', { p_reply: r.id, p_on: !r.i_found_useful })) { track('board_useful'); again(); } } },
+    const useful = !r.mine && !r.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', 'data-tool': 'useful', 'aria-pressed': String(!!r.i_found_useful), onclick: async e => {
+        const b = e.currentTarget, on = !r.i_found_useful; b.disabled = true;
+        if (await call('board_mark_useful', { p_reply: r.id, p_on: on })) {
+          track('board_useful'); r.i_found_useful = on; r.useful = Math.max(0, (r.useful || 0) + (on ? 1 : -1)); fillReply(r);
+        } else b.disabled = false; } },
         r.i_found_useful ? icon('check', 16) : null, h('span', { text: t('boards.useful_n', { count: r.useful || 0 }) }))
       : r.useful ? h('span', { class: 'hint', text: t('boards.n_useful', { count: r.useful }) }) : null;
-    const replyBtn = !nested && !r.hidden && !p.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: () => {
-      slot.replaceChildren(replyBox(r.id, () => slot.replaceChildren())); const ed = slot.querySelector('.editor'); if (ed) ed.focus(); } }, icon('reply', 16), h('span', { i18n: 'boards.reply_to_this' })) : null;
+    const slot = rows.get(r.id).slot;
+    const replyBtn = !nested && !r.hidden && !p.hidden ? h('button', { type: 'button', class: 'btn small ghost withicon', 'data-tool': 'reply', onclick: () => {
+      if (!slot.firstChild) slot.replaceChildren(replyBox(r.id, () => slot.replaceChildren()));
+      const ed = slot.querySelector('.editor'); if (ed) ed.focus(); } }, icon('reply', 16), h('span', { i18n: 'boards.reply_to_this' })) : null;
     const menu = moreMenu([
-      r.hidden ? null : { icon: 'save', label: t(r.fav ? 'boards.fav_off' : 'boards.fav_on'), onclick: async () => { if (await call('board_fav', { p_post: p.id, p_reply: r.id, p_on: !r.fav })) { track('board_fav'); again(); } } },
-      r.hidden ? null : { icon: r.bell ? 'belloff' : 'bell', label: t(r.bell ? 'boards.bell_off' : 'boards.bell_reply'), onclick: async () => { if (await call('board_bell', { p_post: p.id, p_reply: r.id, p_scope: r.bell ? null : 'all' })) { track('board_bell', 'reply'); again(); } } },
+      r.hidden ? null : { icon: 'save', label: t(r.fav ? 'boards.fav_off' : 'boards.fav_on'), onclick: async () => {
+        if (await call('board_fav', { p_post: p.id, p_reply: r.id, p_on: !r.fav })) { track('board_fav'); r.fav = !r.fav; fillReply(r); } } },
+      r.hidden ? null : { icon: r.bell ? 'belloff' : 'bell', label: t(r.bell ? 'boards.bell_off' : 'boards.bell_reply'), onclick: async () => {
+        if (await call('board_bell', { p_post: p.id, p_reply: r.id, p_scope: r.bell ? null : 'all' })) { track('board_bell', 'reply'); r.bell = !r.bell; fillReply(r); } } },
       personItem(r.author),
-      canAnswer && !r.hidden ? { icon: 'check', label: t(isAnswer ? 'boards.unmark_answer' : 'boards.mark_answer'), onclick: async () => { if (await call('board_mark_answer', { p_post: p.id, p_reply: isAnswer ? null : r.id })) { track('board_answer'); again(); } } } : null,
+      canAnswer && !r.hidden ? { icon: 'check', label: t(isAnswer ? 'boards.unmark_answer' : 'boards.mark_answer'), onclick: async () => {
+        if (await call('board_mark_answer', { p_post: p.id, p_reply: isAnswer ? null : r.id })) { track('board_answer'); p.answer_reply = isAnswer ? null : r.id; drawHead(); fillAll(); order(); } } } : null,
       !r.mine && !p.moderator ? { icon: 'info', label: t('boards.report'), onclick: report(r.id) } : null,
-      p.moderator ? { label: t(r.hidden ? 'boards.unhide' : 'boards.hide'), danger: !r.hidden, onclick: hide(r.id, !r.hidden) } : null]);
-    return h('li', { id: 'r-' + r.id, class: 'reply' + (isAnswer ? ' answer' : '') + (r.hidden ? ' hiddenpost' : '') + (nested ? ' nested' : '') },
+      p.moderator ? { label: t(r.hidden ? 'boards.unhide' : 'boards.hide'), danger: !r.hidden, onclick: hide(r, !r.hidden) } : null]);
+    return { cls: 'reply' + (isAnswer ? ' answer' : '') + (r.hidden ? ' hiddenpost' : '') + (nested ? ' nested' : ''), parts: [
       isAnswer ? h('p', { class: 'answerlabel' }, icon('check', 14), h('span', { i18n: 'boards.the_answer' })) : null,
       byline(r.author, r.created_at),
       r.body != null ? h('div', { class: 'note' }, renderNote(r.body)) : h('p', { class: 'hint', i18n: 'boards.reply_hidden' }),
       r.hidden && r.body != null ? h('p', { class: 'hint', i18n: 'boards.hidden_mod_sees' }) : null,
-      h('div', { class: 'btns replytools' }, useful, replyBtn, h('span', { class: 'grow' }), menu),
-      slot,
-      kids.length ? h('ul', { class: 'plain replies sub' }, kids.map(k => reply(k, true))) : null);
+      h('div', { class: 'btns replytools' }, useful, replyBtn, h('span', { class: 'grow' }), menu)].filter(Boolean) };
   };
-  const top = p.replies.filter(r => !r.parent_id || !p.replies.some(x => x.id === r.parent_id));
-  const visible = p.replies.filter(r => !r.hidden).length;
-  const drawn = page(back('#/boards/' + p.board_id, null, p.board),
-    h('article', { class: 'card pinned thread' + (p.hidden ? ' hiddenpost' : '') },
+  const fillReply = r => {
+    const row = rows.get(r.id); if (!row) return;
+    row.r = r;
+    const { cls, parts } = replyParts(r, row.nested);
+    // focus on a control that is drawn again goes to the same control in the new tools (or the "…" button)
+    const was = document.activeElement && row.li.contains(document.activeElement) && !row.slot.contains(document.activeElement) && !(row.kids && row.kids.contains(document.activeElement))
+      ? (document.activeElement.closest('[data-tool]') || {}).dataset || {} : null;
+    row.li.className = cls;
+    while (row.li.firstChild && row.li.firstChild !== row.slot) row.li.firstChild.remove();
+    row.li.prepend(...parts);
+    if (was) { const to = row.li.querySelector(':scope > .replytools [data-tool="' + was.tool + '"]') || row.li.querySelector(':scope > .replytools .moremenu > summary'); if (to) to.focus({ preventScroll: true }); }
+  };
+  const fillAll = () => rows.forEach(row => fillReply(row.r));
+  const makeReply = (r, nested) => {
+    const row = { r, nested, slot: h('div'), kids: nested ? null : h('ul', { class: 'plain replies sub', hidden: true }) };
+    row.li = h('li', { id: 'r-' + r.id }, row.slot, row.kids);
+    rows.set(r.id, row);
+    fillReply(r);
+    return row;
+  };
+  const list = h('ul', { class: 'plain replies' });
+  const none = h('p', { class: 'hint', i18n: 'boards.no_replies' });
+  const countH = h('h2', { class: 'first' });
+  const drawCount = () => { countH.textContent = t('boards.n_replies', { count: p.replies.filter(r => !r.hidden).length }); };
+  // Puts each reply where the server's order says, moving only the ones out of place, and keeps the caret where it was
+  const order = () => {
+    const a = document.activeElement, sel = getSelection(), range = sel && sel.rangeCount ? sel.getRangeAt(0).cloneRange() : null;
+    const place = (ul, want) => want.forEach((row, i) => { if (ul.children[i] !== row.li) ul.insertBefore(row.li, ul.children[i] || null); });
+    const all = ordered();
+    place(list, all.filter(isTop).map(r => rows.get(r.id)));
+    rows.forEach(row => { if (row.kids) { place(row.kids, all.filter(x => !isTop(x) && x.parent_id === row.r.id).map(x => rows.get(x.id))); row.kids.hidden = !row.kids.children.length; } });
+    list.hidden = !list.children.length; none.hidden = !list.hidden;
+    if (a && a.isConnected && document.activeElement !== a) { a.focus({ preventScroll: true }); if (range) { sel.removeAllRanges(); sel.addRange(range); } }
+  };
+  // A thread read again (after sending a reply): rows already shown are filled from it, new ones added, gone ones taken out
+  const sync = q => {
+    Object.assign(p, q); belledPeople = new Set(p.bell_people || []);
+    const ids = new Set(p.replies.map(r => r.id));
+    rows.forEach((row, id) => { if (!ids.has(id)) { row.li.remove(); rows.delete(id); } });
+    p.replies.forEach((r, i) => { if (!seq.has(r.id)) seq.set(r.id, seq.size + i); });
+    for (const r of p.replies) { const top = isTop(r), row = rows.get(r.id);
+      if (row && row.nested === !top) fillReply(r);
+      else { if (row) { row.li.remove(); rows.delete(r.id); } makeReply(r, !top); } }
+    order(); drawHead(); drawCount();
+  };
+  const article = h('article', {});
+  const drawHead = () => {
+    article.className = 'card pinned thread' + (p.hidden ? ' hiddenpost' : '');
+    article.replaceChildren(
       h('p', { class: 'hint' }, h('a', { href: '#/boards/' + p.board_id, text: p.board })),
       h('div', { class: 'pills' }, p.pinned ? h('span', { class: 'pill black', i18n: 'boards.pinned' }) : null, kindChip(p.kind), p.answer_reply ? h('span', { class: 'pill on', i18n: 'boards.answered' }) : null),
       h('h1', { text: p.title }),
@@ -599,16 +667,20 @@ export async function boardPostView(postId, focusReply) {
       p.hidden ? h('p', { class: 'hint', i18n: 'boards.post_hidden_note' }) : null,
       p.rights_note ? rightsNote() : null,
       h('div', { class: 'btns posttools' },
-        postBell(p.bell, scope => call('board_bell', { p_post: p.id, p_reply: null, p_scope: scope }).then(ok => { if (ok) track('board_bell', scope || 'off'); return ok; })),
-        saveBtn(p.fav, on => call('board_fav', { p_post: p.id, p_reply: null, p_on: on }).then(ok => { if (ok) track('board_fav'); return ok; })),
+        postBell(p.bell, scope => call('board_bell', { p_post: p.id, p_reply: null, p_scope: scope }).then(ok => { if (ok) { track('board_bell', scope || 'off'); p.bell = scope; } return ok; })),
+        saveBtn(p.fav, on => call('board_fav', { p_post: p.id, p_reply: null, p_on: on }).then(ok => { if (ok) { track('board_fav'); p.fav = on; } return ok; })),
         h('span', { class: 'grow' }),
         moreMenu([personItem(p.author),
-          p.moderator ? { icon: 'pin', label: t(p.pinned ? 'boards.unpin' : 'boards.pin'), onclick: async () => { if (await call('board_pin', { p_post: p.id, p_on: !p.pinned })) { track('board_pin', p.pinned ? 'off' : 'on'); again(); } } } : null,
+          p.moderator ? { icon: 'pin', label: t(p.pinned ? 'boards.unpin' : 'boards.pin'), onclick: async () => {
+            if (await call('board_pin', { p_post: p.id, p_on: !p.pinned })) { track('board_pin', p.pinned ? 'off' : 'on'); p.pinned = !p.pinned; drawHead(); } } } : null,
           !p.mine && !p.moderator ? { icon: 'info', label: t('boards.report'), onclick: report(null) } : null,
-          p.moderator ? { label: t(p.hidden ? 'boards.unhide' : 'boards.hide'), danger: !p.hidden, onclick: hide(null, !p.hidden) } : null]))),
-    h('section', { class: 'card' }, h('h2', { class: 'first', text: t('boards.n_replies', { count: visible }) }),
-      top.length ? h('ul', { class: 'plain replies' }, top.map(r => reply(r, false))) : h('p', { class: 'hint', i18n: 'boards.no_replies' })),
-    p.hidden ? null : replyBox(null));
+          p.moderator ? { label: t(p.hidden ? 'boards.unhide' : 'boards.hide'), danger: !p.hidden, onclick: hide(null, !p.hidden) } : null])));
+  };
+  for (const r of p.replies) makeReply(r, !isTop(r));
+  order(); drawHead(); drawCount();
+  let mainBox = replyBox(null);
+  mainBox.hidden = !!p.hidden;
+  const drawn = page(back('#/boards/' + p.board_id, null, p.board), article, h('section', { class: 'card' }, countH, list, none), mainBox);
   if (drawn && focusReply) { const el = document.getElementById('r-' + focusReply); if (el) { el.classList.add('focus'); el.scrollIntoView({ block: 'center' }); } }
 }
 

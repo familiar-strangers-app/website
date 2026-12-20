@@ -222,12 +222,23 @@ function editBar(form, cancel) {
 // where here() answers that navigation; anywhere else here() answers the current one. A view calls another view, or
 // itself (a redraw after a save, Try again), through nav.run(() => …), which does nothing once the navigation is stale.
 // Helpers that draw are handed the view's page. tools/nav_check.py checks that every draw goes this way.
+// A redraw after a small action is nav.run(() => view(…), 'again') (review-fixes 23): the screen stays as it is while
+// the view reads again (its "Loading…" line isn't drawn, so the page never shrinks and jumps to the top), and once the
+// new screen is drawn the window goes back to where it was.
 let navNow = null, navIn = null;
+const isLoadingLine = kids => kids.length === 1 && kids[0] instanceof Element && kids[0].matches('p.hint') && kids[0].textContent === t('common.loading');
 function startNav() {
   const nav = {};
+  let keep = null;   // the scroll position to put back, while a redraw is under way
   nav.live = () => navNow === nav;
-  nav.run = fn => { if (!nav.live()) return; const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
-  nav.page = (...kids) => nav.run(() => { drawPage(...kids); return true; });   // true when drawn
+  nav.run = (fn, again) => { if (!nav.live()) return; if (again === 'again') keep = { y: window.scrollY }; const was = navIn; navIn = nav; try { return fn(); } finally { navIn = was; } };
+  nav.page = (...kids) => nav.run(() => {   // true when drawn
+    if (keep && isLoadingLine(kids)) return true;
+    const k = keep; keep = null;
+    drawPage(...kids);
+    if (k) window.scrollTo(0, k.y);
+    return true;
+  });
   nav.show = (...a) => nav.run(() => { drawShow(...a); return true; });
   nav.whole = (...nodes) => nav.run(() => { app.replaceChildren(...nodes); return true; });
   nav.go = to => nav.run(() => { location.hash = to; });
@@ -1110,8 +1121,11 @@ async function metPicker(onPick) {
   } }, h('div', { class: 'inline-add' }, sel, h('button', { class: 'btn small', i18n: 'met.add_button' })), newBox);
 }
 
-// The people you met at one event (yours only)
+// The people you met at one event (yours only). Adding or removing someone draws this box again, in place, so the
+// page keeps its place (review-fixes 23).
 async function metList(where) {
+  const box = h('div', { class: 'metbox' });
+  const again = async () => box.replaceWith(await metList(where));
   const q = sb.from('met_at').select('id,member_id,offline_id,source');
   const { data } = await (where.event_id ? q.eq('event_id', where.event_id) : q.eq('log_event_id', where.log_event_id));
   const people = await profilesById((data || []).map(m => m.member_id), { former: true });
@@ -1125,15 +1139,15 @@ async function metList(where) {
       m.member_id ? (isFormer(p) ? h('span', { text: fullName(p) }) : h('a', { href: memberHref(p), text: fullName(p) })) : h('a', { href: '#/person/' + p.id, text: p.name }),
       m.member_id ? null : h('span', { class: 'chip', i18n: 'offline.not_member' }),
       m.source === 'scan' ? h('span', { class: 'hint', i18n: 'met.scanned' }) : null,
-      h('button', { class: 'link', i18n: 'common.remove', onclick: async () => { await sb.from('met_at').delete().eq('id', m.id); render(); } }));
+      h('button', { class: 'link', i18n: 'common.remove', onclick: async () => { await sb.from('met_at').delete().eq('id', m.id); again(); } }));
   });
   const picker = await metPicker(async who => {
     const { error } = await sb.from('met_at').insert(Object.assign({ owner: me.id }, where, who));
     if (error && error.code !== '23505') return fail(error);
-    render();
+    again();
   });
-  return h('div', { class: 'metbox' }, h('h2', { i18n: 'met.heading' }),
-    items.filter(Boolean).length ? h('ul', { class: 'plain' }, items) : null, picker);
+  box.append(h('h2', { i18n: 'met.heading' }), items.filter(Boolean).length ? h('ul', { class: 'plain' }, items) : null, picker);
+  return box;
 }
 
 // ---------- "We talked about" ----------
@@ -1353,7 +1367,7 @@ async function memberView(x) {
     if (i.introducer === uid) return h('span', { text: t('net.you_introduced_to', { name: nameOf(i.person_a === p.id ? i.person_b : i.person_a) }) });
     return h('span', { text: t('net.they_introduced_you', { name: nameOf([i.person_a, i.person_b].find(z => z !== uid)) }) });
   });
-  const introPanel = connected ? await introducePanel(p.id, () => nav.run(() => memberView(x))) : null;
+  const introPanel = connected ? await introducePanel(p.id, () => nav.run(() => memberView(x), 'again')) : null;
   const [{ data: common }, { data: pass }] = connected
     ? await Promise.all([sb.rpc('common_connections', { p_other: p.id, p_lim: 5 }), sb.rpc('pass_on_card', { p_other: p.id })]) : [{}, {}];
   const mHref = '#/m/' + encodeURIComponent(p.handle);
@@ -1365,11 +1379,11 @@ async function memberView(x) {
     const { error } = saved ? await sb.rpc('contact_unsave', { p_member: p.id })
       : await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
     if (error) return fail(error); track(saved ? 'contact_unsave' : 'contact_save', 'member_page');
-    if (!saved) flash(t('member.saved_now'), 'ok'); nav.run(() => memberView(x)); };
+    if (!saved) flash(t('member.saved_now'), 'ok'); nav.run(() => memberView(x), 'again'); };
   const doRemove = async () => {
     if (!confirm(t('member.remove_confirm'))) return;
     const { error } = await sb.rpc('connection_remove', { p_connection: conn.id });
-    if (error) return fail(error); track('connect_remove'); nav.run(() => memberView(x)); };
+    if (error) return fail(error); track('connect_remove'); nav.run(() => memberView(x), 'again'); };
   // Status as words with a tick; the one main action is Connect when you aren't yet
   const statusLine = connected || conn && conn.requester === uid || saved
     ? h('p', { class: 'status' }, connected || saved ? icon('check', 16) : null,
@@ -1377,10 +1391,10 @@ async function memberView(x) {
   const connectBtn = connected || (conn && conn.requester === uid) ? null
     : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
         const { error } = await sb.rpc('connection_accept', { p_connection: conn.id });
-        if (error) return fail(error); track('connect_accept'); nav.run(() => memberView(x)); } })
+        if (error) return fail(error); track('connect_accept'); nav.run(() => memberView(x), 'again'); } })
     : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
         const { error } = await sb.rpc('connect_request', { p_member: p.id, p_message: null, p_source: 'app' });
-        if (error) return connectFailed(error); track('connect_request'); nav.run(() => memberView(x)); } });
+        if (error) return connectFailed(error); track('connect_request'); nav.run(() => memberView(x), 'again'); } });
   // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
   let theirNote = null;
   if (conn && !connected && conn.requester === p.id) {
@@ -1448,7 +1462,7 @@ async function memberView(x) {
     isAdmin && p.avatar_path ? h('button', { class: 'link', i18n: 'admin.remove_photo', onclick: async () => {
       if (!confirm(t('admin.remove_photo_confirm'))) return;
       const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) return fail(error);
-      await sb.storage.from('media').remove([p.avatar_path]); nav.run(() => memberView(x)); } }) : null,
+      await sb.storage.from('media').remove([p.avatar_path]); nav.run(() => memberView(x), 'again'); } }) : null,
     statusLine,
     commonRow,
     theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
@@ -2923,7 +2937,7 @@ function newListButton(then) {
 async function listsTableView(focusNew, owner) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const made = g => { flash(t('lists.made', { name: g.name }), 'ok'); nav.run(() => listsTableView(true, owner)); };
+  const made = g => { flash(t('lists.made', { name: g.name }), 'ok'); nav.run(() => listsTableView(true, owner), 'again'); };
   const done = section => {
     if (page(section) && focusNew) { const b = document.querySelector('main .pagehead .ng-open'); if (b) b.focus(); }
   };
@@ -3180,9 +3194,16 @@ async function contactsView(kindArg) {
   const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
     h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
     p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
-    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async e => {
+      const btn = e.currentTarget; btn.disabled = true;
       const { error } = await sb.rpc('connection_accept', { p_connection: p.connection_id });
-      if (error) return fail(error); track('connect_accept'); nav.run(() => contactsView(kindArg)); } })))));
+      if (error) { btn.disabled = false; return fail(error); }
+      track('connect_accept');
+      // in place (review-fixes 23): the request goes, with its heading once it was the last, and the table reads again
+      const li = btn.closest('li'), box = li && li.closest('ul');
+      if (li) li.remove();
+      if (box && !box.children.length && box.parentNode) box.parentNode.remove();
+      if (table) table.reload(); else nav.run(() => contactsView(kindArg), 'again'); } })))));   // the directory: drawn again
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
@@ -3444,7 +3465,7 @@ async function contactsWebView(byArg) {
     data = got; drawChips(); drawWeb();
   };
   const intros = (d.intros || []).slice().sort((a, b) => String(b.on).localeCompare(String(a.on)));
-  const intro = await introducePanel(null, () => nav.run(() => contactsWebView(by)));
+  const intro = await introducePanel(null, () => nav.run(() => contactsWebView(by), 'again'));
   page(h('section', { class: 'card pinned contacts7c' },
     ...contactsHead('web'),
     h('div', { class: 'webtools' }, chips, bySeg),
@@ -3925,15 +3946,17 @@ async function eventView(id, mode) {
   const goingAll = (rsvps || []).filter(r => r.status === 'going');
   const isPast = new Date(ev.ends_at || ev.starts_at) < new Date();
   const isRegular = (reg || []).length > 0;
-  let insights = null, insightMap = null, insightCities = [];
+  let insights = null, insightMap = null, insightCities = [], checkedIn = 0, checkedLine = null;
   if (canManage) {
     const { data: ins } = await sb.rpc('event_insights', { p_event: id });
     if (ins) {
       insightCities = ins.cities || [];
       insightMap = insightCities.length ? h('div', { class: 'bigmap small' }) : null;
+      checkedIn = ins.checked_in || 0;
+      checkedLine = h('p', { class: 'hint', text: t('ins.checked_in', { n: checkedIn }) });
       insights = h('div', { class: 'insights' }, h('h2', { i18n: 'ins.heading' }),
         rsvpChart(ins.rsvps || [], ev.starts_at),
-        h('p', { class: 'hint', text: t('ins.checked_in', { n: ins.checked_in || 0 }) }),
+        checkedLine,
         insightCities.length ? [h('h3', { class: 'label', i18n: 'ins.where_from' }), insightMap,
           h('ul', { class: 'plain citylist' }, insightCities.slice(0, 8).map(c => h('li', {}, h('span', { text: c.city }), h('strong', { text: String(c.n) }))))] : null);
     }
@@ -3975,7 +3998,7 @@ async function eventView(id, mode) {
     if (error) { await new Promise(r => setTimeout(r, 1200)); error = await save(); }
     saving = false;
     if (error) { document.querySelectorAll('.rsvp-seg button').forEach(b => { b.disabled = false; }); console.error(error); flash(t('rsvp.not_saved'), 'bad'); return; }
-    flash(t('rsvp.saved')); nav.run(() => eventView(id));
+    flash(t('rsvp.saved')); nav.run(() => eventView(id), 'again');
   };
   showMe.addEventListener('change', () => { if (mine) setRsvp(mine.status); });
   // RSVP as the black switch, with a tick on your answer
@@ -4011,7 +4034,7 @@ async function eventView(id, mode) {
             return data && data.status === 'not_admin' ? 'events.hand_on_not_admin' : true;
           } });
         if (!ok) return;
-        track('event_hand_on', id); flash(t('events.handed_on', { name: who })); nav.run(() => eventView(id));
+        track('event_hand_on', id); flash(t('events.handed_on', { name: who })); nav.run(() => eventView(id), 'again');
       } }, field('events.hand_on', pick), h('button', { class: 'btn small', i18n: 'events.hand_on_button' }));
     }
   }
@@ -4023,7 +4046,7 @@ async function eventView(id, mode) {
       e.preventDefault(); const p = await profileByHandle(handle.value);
       if (!p) return flash(t('contacts.no_match'), 'bad');
       const { error } = await sb.from('event_organizers').insert({ event_id: id, profile_id: p.id });
-      if (error && error.code !== '23505') return fail(error); nav.run(() => eventView(id));
+      if (error && error.code !== '23505') return fail(error); nav.run(() => eventView(id), 'again');
     } }, field('events.add_organizer', handle), h('button', { class: 'btn small', i18n: 'common.add' }));
   }
 
@@ -4043,7 +4066,7 @@ async function eventView(id, mode) {
     const a = h('a', { href: URL.createObjectURL(new Blob([lines.join('\r\n') + '\r\n'], { type: 'text/calendar' })), download: (titleOf(ev) || 'event').replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) + '.ics' });
     document.body.append(a); a.click(); a.remove(); track('event_calendar', id);
   };
-  const hostInvites = canManage && !isPast && !ev.cancelled ? await hostInvitesBlock(id, ev, biz, () => nav.run(() => eventView(id))) : null;
+  const hostInvites = canManage && !isPast && !ev.cancelled ? await hostInvitesBlock(id, ev, biz, () => nav.run(() => eventView(id), 'again')) : null;
   if (hostInvites) hostInvites.id = 'invites';
   // Host tools, together, only for hosts
   const hostBox = canManage ? h('div', { class: 'hostbox' }, h('span', { class: 'ltag', i18n: 'events.you_host' }),
@@ -4054,7 +4077,7 @@ async function eventView(id, mode) {
     series && !isPast ? h('button', { type: 'button', class: 'link danger', i18n: ev.cancelled ? 'series.uncancel' : 'series.cancel_night', onclick: async () => {
       if (!ev.cancelled && !confirm(t('series.cancel_confirm'))) return;
       const { error } = await sb.from('events').update({ cancelled: !ev.cancelled }).eq('id', id);
-      if (error) return fail(error); nav.run(() => eventView(id)); } }) : null) : null;
+      if (error) return fail(error); nav.run(() => eventView(id), 'again'); } }) : null) : null;
   page(backLink('#/events', t('events.heading')),
     h('section', { class: 'card pinned evpage' },
     h('h1', { text: titleOf(ev) }),
@@ -4086,9 +4109,16 @@ async function eventView(id, mode) {
     canManage ? h('div', { class: 'door' }, h('h2', { i18n: 'host.door_list' }),
       h('ul', { class: 'plain' }, goingAll.map(r => h('li', { class: 'person' }, personLink(r.profile_id),
         r.checked_in_at ? h('span', { class: 'pill', i18n: 'host.checked_in' }) :
-          h('button', { class: 'btn small ghost', i18n: 'host.check_in', onclick: async () => {
+          h('button', { class: 'btn small ghost', i18n: 'host.check_in', onclick: async e => {
+            const btn = e.currentTarget; btn.disabled = true;
             const { error } = await sb.rpc('check_in', { p_event: id, p_profile: r.profile_id });
-            if (error) return fail(error); track('check_in', id); nav.run(() => eventView(id)); } })))), orgAdd, handOn) : null));
+            if (error) { btn.disabled = false; return fail(error); }
+            track('check_in', id);
+            // this guest's row and the count only, as a full reload would draw them: the host stays where they are in
+            // the list, and nothing is read again (review-fixes 23)
+            r.checked_in_at = new Date().toISOString();
+            btn.replaceWith(h('span', { class: 'pill', i18n: 'host.checked_in' }));
+            if (checkedLine) checkedLine.textContent = t('ins.checked_in', { n: ++checkedIn }); } })))), orgAdd, handOn) : null));
   if (insightMap) cityHeat(insightMap, insightCities, loadLeaflet, baseMap);
 }
 
@@ -4103,7 +4133,7 @@ async function logView(id) {
     h('form', { onsubmit: async e => {
       e.preventDefault();
       const { error } = await sb.from('my_log_events').update({ name: f.name.value.trim(), happened_on: f.date.value, place: f.place.value.trim() || null, notes: f.notes.value.trim() || null }).eq('id', id);
-      if (error) return fail(error); flash(t('common.saved')); nav.run(() => logView(id));
+      if (error) return fail(error); flash(t('common.saved')); nav.run(() => logView(id), 'again');
     } }, field('log.name', f.name), h('div', { class: 'row' }, field('log.date', f.date), field('log.place', f.place)), field('contacts.note', f.notes),
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {

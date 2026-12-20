@@ -77,6 +77,7 @@ with sync_playwright() as p:
     u = pg.locator('#r-' + R4 + ' > .replytools button', has_text='Useful')
     check('useful shows pressed, with the new count', u.count() == 1 and u.get_attribute('aria-pressed') == 'true' and 'Useful · 1' in u.inner_text(), u.inner_text() if u.count() else '')
     check('after useful, both drafts are still there', texts() == ('My main draft', 'My nested draft'), texts())
+    check('after useful, the caret is still in the nested box', pg.evaluate("!!(document.activeElement && document.activeElement.closest('#r-%s .subreply'))" % R2))
     check('after useful, the window stays where it was', abs(pg.evaluate('window.scrollY') - y0) <= 1, (y0, pg.evaluate('window.scrollY')))
 
     # a reply's bell and favourite, from its "…" menu
