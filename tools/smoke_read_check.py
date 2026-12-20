@@ -8,6 +8,9 @@
 #    are not comments; line numbers are the file's own
 #  - --diff <ref> prints what a tree adds and drops against a commit: writes, their columns, calls, their arguments
 #  - SMOKE_SRC set to a missing folder fails with a plain line; an unknown ref too
+#  - (working-notes 16) bizcRead(…) is read as business_contacts_table; connect_by_card's and notifications_seen's
+#    argument names, kept by hand, are checked; sb.from (t) and sb['from'](t) are read; a select from a table the call
+#    doesn't name stops the build; a count of one is singular ("1 select")
 # No browser, no database. python3 tools/smoke_read_check.py     The last line is `errors: []` when all is well.
 import os, shutil, subprocess, sys, tempfile
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -177,6 +180,43 @@ try:
     check('an array followed by more ([…].concat(x)): fails', fails(r) and 'zz_cat' in r.stderr, [r.returncode, r.stderr])
     r = smoke(tree('arropts', {'a.js': "await sb.from('contact_notes').upsert([{ owner: 1 }], { onConflict: 'owner' });\n"}))
     check('an array followed by an options argument: still builds', r.returncode == 0, [r.returncode, r.stderr])
+
+    # working-notes 16: the three calls whose argument names went unchecked
+    r = smoke(tree('bizc', {'a.js': "await bizcRead({ p_business: 1, p_q: 2 });\n"}))
+    check('bizcRead(…): read as a call to business_contacts_table with its arguments',
+          r.returncode == 0 and "('business_contacts_table',array['p_business','p_q']::text[],false)" in r.stdout, [r.returncode, r.stderr])
+    r = smoke(tree('cards', {'card.js': call * 2}))
+    check("connect_by_card: the argument names kept by hand are checked",
+          r.returncode == 0 and "('connect_by_card',array['p_face','p_handle','p_tag','p_token']::text[],false)" in r.stdout, [r.returncode, r.stderr])
+    r = smoke(tree('seen', {'boards.js': "await sb.rpc('notifications_seen', all ? { p_all: true } : undefined);\n"
+                                     "await inviteToBoard(x ? { p_board: 1 } : { p_board: 2 });\n"}))
+    check('notifications_seen: both argument lists kept by hand are checked (p_all, and none)',
+          r.returncode == 0 and "('notifications_seen',array['p_all']::text[],false)" in r.stdout
+          and "('notifications_seen',array[]::text[],false)" in r.stdout, [r.returncode, r.stderr])
+
+    # working-notes 16: sb.from (t) with a space and sb['from'] are read; a select from a table the call doesn't name stops
+    r = smoke(tree('fromsp', {'a.js': "await sb.from ('contact_notes').insert({ owner: 1, zz_sp_col: 2 });\n"
+                                      "const r = await sb.from ('zz_sp_sel').select('a, b');\n"
+                                      "await sb['from']('contact_notes').update({ zz_br_col: 1 }).eq('id', 1);\n"
+                                      "const q = await sb[\"from\"]('zz_br_sel').select('c');\n"}))
+    check("sb.from (t) and sb['from'](t): their writes and selects are read",
+          r.returncode == 0 and all(s in r.stdout for s in ("'zz_sp_col'", "('zz_sp_sel','a, b')", "'zz_br_col'", "('zz_br_sel','c')")), [r.returncode, r.stderr])
+    r = smoke(tree('fromsp2', {'a.js': "\nawait sb.from ('zz_sp2').insert(row);\nawait sb['from']('zz_br2').upsert(row);\n"}))
+    check("... and an unreadable row through either still stops the build, naming file and line",
+          fails(r) and all(s in r.stderr for s in ('docs/app/a.js:2', 'zz_sp2', 'docs/app/a.js:3', 'zz_br2')), r.stderr)
+    r = smoke(tree('selfn', {'a.js': "const x = 1;\nconst r = await sb.from(tableFor(x)).select('a');\nconst s = await sb.from(t).select('b');\n"}))
+    check('a select from a table the call does not name (.from(f(x)).select, .from(t).select): stops, naming file, line and form',
+          fails(r) and all(s in r.stderr for s in ('docs/app/a.js:2', 'docs/app/a.js:3', '.from(<name>).select(')), r.stderr)
+
+    # working-notes 16: a count of one reads "1 select", "1 write", not "1 selects"
+    r = smoke(tree('one', {'a.js': "const r = await sb.from('zz_one').select('a');\n"}))
+    check('the count line: "1 select", not "1 selects"', r.returncode == 0 and ' 1 select' in r.stderr and '1 selects' not in r.stderr, r.stderr)
+    repo = tree('onerepo', {'a.js': "await sb.from('contact_notes').upsert(row);\n"})
+    git = lambda *a: subprocess.run(['git', '-C', repo] + list(a), check=True, capture_output=True)
+    git('init', '-q', '-b', 'main'); git('add', '.')
+    git('-c', 'user.name=t', '-c', 'user.email=t@example.test', 'commit', '-qm', 'main')
+    r = smoke(repo, '--diff', 'main')
+    check('--diff: "1 write it can\'t see into", not "1 writes"', "1 write it can't see into" in r.stdout and '1 writes' not in r.stdout, r.stdout)
 finally:
     shutil.rmtree(work, ignore_errors=True)
 

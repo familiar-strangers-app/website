@@ -1,16 +1,23 @@
 # `sh tools/check.sh quick` (working-notes 10), and how check.sh reads a check's last line, in both modes. No browser,
 # no server. Usage, from anywhere: python3 tools/check_quick_check.py     The last line is `errors: []` when clean.
-# Each case runs a copy of tools/check.sh in a temp folder of its own, next to a checks.txt and stand-in checks. A
-# stand-in has the real tool's text below it, every line commented out, so check.sh decides what to run from the
-# real text, but only the stand-in runs: it notes its name, its arguments and FS_TEST_PORT in a log, then prints the
-# last line the case wants. So this test runs inside the quick run without running the real checks, or itself.
+# Each case runs a copy of tools/check.sh (and tools/opens_browser.py, the rule it reads) in a temp folder of its own,
+# next to a checks.txt and stand-in checks. A stand-in has the real tool's text below it, after a line that ends the
+# stand-in, so check.sh decides what to run from the real code, but only the stand-in runs: it notes its name, its
+# arguments and FS_TEST_PORT in a log, then prints the last line the case wants. So this test runs inside the quick
+# run without running the real checks, or itself.
 #  1. the real tools/checks.txt, quick, run from another folder: it runs every check whose tool opens no browser
-#     (today's thirteen at least), none that does, then the three email and wire checks; no port, no test pictures
-#  2. quick ignores FS_TEST_PORT, even a port in use or one that isn't a number (the full run refuses both)
+#     (by tools/opens_browser.py, the rule check.sh reads; the hand-measured TODAY at least), none that does, then the
+#     three email and wire checks; every check is handed the same free port, with nothing on it; no test pictures
+#  2. quick never uses the caller's FS_TEST_PORT: unset, empty, a free port, a port in use or one that isn't a number
+#     (the full run refuses the last two), each check gets a port of its own choosing with nothing listening on it
 #  3. any argument but `quick` is refused: a usage line, exit 2, nothing run
 #  4. a last line that is neither `errors: []` nor `PASS []`: the failure says "no result line" and shows that
 #     line; a check that fails with a result line is reported as before
 #  5. JOBS is honoured: JOBS=1 runs one at a time, JOBS=3 runs three at once
+#  6. the rule: `import chromedriver`, `from chromedriver import x`, `import chrome_helper` and a comment naming
+#     `import chrome` or sync_playwright run in quick; `import chrome`, `from chrome import x`, `import os, chrome` and a
+#     sync_playwright use are left out
+#  7. a check that reaches the server without importing chrome.py fails loudly in quick (nothing is served)
 import os, shutil, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -24,12 +31,12 @@ def check(name, ok, detail=''):
     if not ok: fails.append(name)
 
 NODE = ('emails_check.mjs', 'emails_run_check.mjs', 'wire_pipeline_check.mjs')
-# What a browser check's file holds, written in two parts so this file doesn't hold it.
-LAUNCH = 'chromium' + '.launch'
-# Measured on 20 Dec by reading each tool: the lines of checks.txt that need no browser and no server.
-TODAY = ['stamp_check.py', 'words_check.py', 'lists_names_check.py', 'nav_check.py', 'baseline_static_check.py',
-         'use_before_create_check.py', 'policy_uid_check.py', 'fk_index_check.py', 'table_grants_check.py',
-         'rollback_suite_check.py', 'sql_send_check.py', 'staging_send_check.py', 'deploy_functions_check.py']
+# Measured on 20 Dec by reading each tool, again for working-notes 16: the lines of checks.txt that need no browser
+# and no server. The anchor for the rule both this test and check.sh read (tools/opens_browser.py).
+TODAY = ['stamp_check.py', 'smoke_read_check.py', 'words_check.py', 'lists_names_check.py', 'lists_contract_words_check.py',
+         'nav_check.py', 'baseline_static_check.py', 'use_before_create_check.py', 'policy_uid_check.py', 'fk_index_check.py',
+         'table_grants_check.py', 'rollback_suite_check.py', 'sql_send_check.py', 'staging_send_check.py',
+         'deploy_functions_check.py', 'check_quick_check.py', 'stub_known_check.py']
 
 def stand_in(last, real='', sleep=0, out=None):
     """A stand-in check: logs itself, then prints `last` as its last line. `out` replaces everything it prints."""
@@ -38,7 +45,8 @@ def stand_in(last, real='', sleep=0, out=None):
              "open(os.environ['QUICK_LOG'], 'a').write('%s|%s|%s|%.3f|%.3f\\n' % (os.path.basename(__file__), "
              "' '.join(sys.argv[1:]), os.environ.get('FS_TEST_PORT', '-'), t0, time.time()))"]
     lines += ['sys.stdout.write(%r)' % out] if out is not None else ["print('ok   stand-in')", 'print(%r)' % last]
-    return '\n'.join(lines) + '\n' + ''.join('# ' + l + '\n' for l in real.splitlines())
+    # the real text stays code (the rule reads code, not comments), but never runs
+    return '\n'.join(lines + ['sys.stdout.flush(); os._exit(0)']) + '\n' + real + '\n'
 
 def node_stand_in(last):
     return ("import { appendFileSync } from 'node:fs';\n"
@@ -51,6 +59,7 @@ def copy(name, checks, tools, node_last=None):
     d = os.path.join(TMP, name)
     os.makedirs(os.path.join(d, 'tools')); os.makedirs(os.path.join(d, 'docs'))
     shutil.copy(os.path.join(ROOT, 'tools', 'check.sh'), os.path.join(d, 'tools', 'check.sh'))
+    if os.path.exists(RULE): shutil.copy(RULE, os.path.join(d, 'tools', 'opens_browser.py'))
     open(os.path.join(d, 'tools', 'checks.txt'), 'w').write(checks)
     for f, text in tools.items(): open(os.path.join(d, 'tools', f), 'w').write(text)
     for f in NODE:
@@ -63,6 +72,18 @@ os.makedirs(FAKE)
 open(os.path.join(FAKE, '__init__.py'), 'w').write('open(%r, "a").write("made\\n")\n' % PICTURES)
 open(os.path.join(FAKE, 'Image.py'), 'w').write('def new(*a):\n    class I:\n        def save(self, *a): pass\n    return I()\n')
 ELSEWHERE = os.path.join(TMP, 'elsewhere'); os.makedirs(ELSEWHERE)
+RULE = os.path.join(ROOT, 'tools', 'opens_browser.py')
+
+def listening(port):
+    s = socket.socket()
+    try: return s.connect_ex(('127.0.0.1', int(port))) == 0
+    finally: s.close()
+
+def handed(ran, caller=None):
+    """Every check was handed the same port, a number, nothing listening on it, and not the caller's."""
+    ports = {r[2] for r in ran}
+    p = next(iter(ports)) if len(ports) == 1 else None
+    return bool(ran) and p is not None and p.isdigit() and 0 < int(p) < 65536 and p != str(caller) and not listening(p)
 
 def run(d, args=(), **env_extra):
     for f in (LOG, PICTURES):
@@ -88,31 +109,35 @@ try:
     check('1: exit 0 when every check passes', code == 0, '%s\n%s\n%s' % (code, out[-800:], err[-400:]))
     py = [(r[0] + (' ' + r[1] if r[1] else '')) for r in ran if r[0] not in NODE]
     check('1: each check ran once', len(py) == len(set(py)), py)
-    browser = [l for l in lines if LAUNCH in real[l.split()[0]]]
+    opens = set(subprocess.run([sys.executable, RULE] + sorted(real), cwd=os.path.join(ROOT, 'tools'),
+                               capture_output=True, text=True, check=True).stdout.split())
+    browser = [l for l in lines if l.split()[0] in opens]
     check('1: no check that opens a browser ran', not set(py) & set(browser), sorted(set(py) & set(browser)))
     want = [l for l in lines if l not in browser]
     check('1: every check that opens no browser ran', set(py) == set(want), sorted(set(want) ^ set(py)))
-    check("1: today's thirteen are among them", set(TODAY) <= set(py), sorted(set(TODAY) - set(py)))
+    check("1: the hand-measured TODAY are among them", set(TODAY) <= set(py), sorted(set(TODAY) - set(py)))
     check('1: and the three email and wire checks', sorted(r[0] for r in ran if r[0] in NODE) == sorted(NODE), ran)
     printed = [l for l in out.splitlines() if not l.startswith('ok ')]
     check('1: one line per check, in the order of checks.txt, then the email and wire checks',
           printed == ['%s: errors: []' % l for l in want] + ['%s: errors: []' % f for f in NODE], printed)
-    check('1: no port taken (no FS_TEST_PORT handed to the checks)', all(r[2] == '-' for r in ran), {r[2] for r in ran})
+    check('1: every check handed the same free port, nothing served on it', handed(ran), {r[2] for r in ran})
+    check('1: no browser check among TODAY', not set(TODAY) & opens, sorted(set(TODAY) & opens))
     check('1: no test pictures made', not os.path.exists(PICTURES))
     check('1: nothing on stderr', err == '', err[-400:])
 
-    # 2. FS_TEST_PORT is ignored in quick mode: a port in use, then one that isn't a number
+    # 2. the caller's FS_TEST_PORT is never used in quick mode: unset, empty, free, in use, not a number
     small = 'a_check.py\nb_check.py\n'
     d = copy('port', small, {'a_check.py': stand_in('errors: []'), 'b_check.py': stand_in('PASS []')})
+    s = socket.socket(); s.bind(('127.0.0.1', 0)); free = s.getsockname()[1]; s.close()
     s = socket.socket(); s.bind(('127.0.0.1', 0)); s.listen(1); busy = s.getsockname()[1]
     try:
-        code, out, err, ran = run(d, ['quick'], FS_TEST_PORT=busy)
+        for what, val in (('unset', None), ('empty', ''), ('a free port', free), ('a port in use', busy), ('not a number', '88x')):
+            code, out, err, ran = run(d, ['quick'], **({} if val is None else {'FS_TEST_PORT': val}))
+            check('2: %s: runs, not refused' % what, code == 0 and err == '' and len(ran) == 5, '%s %s %s' % (code, err[-300:], ran))
+            check('2: %s: every check handed the same free port, not the caller\'s' % what, handed(ran, val), {r[2] for r in ran})
+            check('2: %s: no line about ports' % what, 'port' not in out, out[-300:])
     finally:
         s.close()
-    check('2: a port in use is ignored, not refused', code == 0 and err == '' and len(ran) == 5, '%s %s %s' % (code, err[-300:], ran))
-    check('2: no line about ports', 'port' not in out, out[-300:])
-    code, out, err, ran = run(d, ['quick'], FS_TEST_PORT='88x')
-    check('2: a port that is not a number is ignored too', code == 0 and err == '' and len(ran) == 5, '%s %s' % (code, err[-300:]))
 
     # 3. any other argument: usage, exit 2, nothing run
     for args in (['quik'], ['quick', 'more'], [''], ['--quick'], ['full']):
@@ -147,6 +172,29 @@ try:
         one_at_a_time = len(spans) == 3 and all(spans[i][1] <= spans[i + 1][0] + 0.01 for i in range(2))
         all_at_once = len(spans) == 3 and max(a for a, _ in spans) < min(b for _, b in spans)
         check('5: JOBS=%d honoured' % jobs, code == 0 and (one_at_a_time if apart else all_at_once), '%s %s' % (code, spans))
+
+    # 6. the rule: what counts as opening the browser, and what doesn't
+    runs = {'r1_check.py': 'import chromedriver\n', 'r2_check.py': 'from chromedriver import x\n',
+            'r3_check.py': 'import chrome_helper\n', 'r4_check.py': '# import chrome\n', 'r5_check.py': 'x = 1   # uses sync_playwright\n'}
+    left = {'l1_check.py': 'import chrome\n', 'l2_check.py': 'from chrome import x\n', 'l3_check.py': 'import os, chrome\n',
+            'l4_check.py': 'with sync_playwright() as p:\n    pass\n'}
+    both = dict(runs, **left)
+    d = copy('rule', ''.join(f + '\n' for f in both), {f: stand_in('errors: []', t) for f, t in both.items()})
+    code, out, err, ran = run(d, ['quick'])
+    py = {r[0] for r in ran if r[0] not in NODE}
+    for f, t in runs.items():
+        check('6: %r is not a browser check: runs in quick' % t.strip(), f in py, sorted(py))
+    for f, t in left.items():
+        check('6: %r is a browser check: left out of quick' % t.strip().split('\n')[0], f not in py, sorted(py))
+
+    # 7. a check that reaches the server without chrome.py: refused, and it fails
+    reach = ("import os, urllib.request\n"
+             "urllib.request.urlopen('http://localhost:%s/' % os.environ['FS_TEST_PORT'], timeout=5)\n"
+             "print('errors: []')\n")
+    d = copy('reach', 'reach_check.py\n', {'reach_check.py': reach})
+    code, out, err, ran = run(d, ['quick'])
+    check('7: a check reaching the server without chrome.py fails loudly',
+          code == 1 and 'reach_check.py: no result line' in out and 'Connection refused' in out, out[-800:])
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
