@@ -1,5 +1,9 @@
 """tools/sql_send.py, no database: pieces join back to the file exactly, each is one insert of at most the piece size,
 the md5 it prints is the file's own, a text holding the quote tag is refused, and the apply wrapper names that md5.
+The clean-up, through the command line (run from another folder) and through drop_sql(): `drop <prefix> ...` prints one
+`delete ... where starts_with(name, '<p>') [or ...] returning name, n;` for one prefix and for several; `drop` alone
+prints the whole-schema drop under its comment line; and a prefix that is an empty string, `%`, holds a quote, is 2
+characters, or is one bad prefix among good ones, is refused with a reason on stderr and nothing on stdout.
 Ends 'errors: []'."""
 import hashlib, os, re, subprocess, sys, tempfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -60,7 +64,39 @@ want("array['a1', 'b2']" in run and run.rstrip().endswith('end $r$;') and "raise
 setup = sql_send.setup_sql()
 want(setup.count('from public, anon, authenticated') == 2 and 'grant' not in setup.lower(), 'the scratch table is not closed to members')
 want("string_agg(body, '' order by n)" in sql_send.check_sql(['a1']), 'check does not join the pieces in order')
-want(sql_send.drop_sql() == 'drop schema zz_scratch cascade;', 'drop is not the one statement')
+
+# 6. clean-up: `drop <prefix> ...` prints one delete of the batch's own blocks; `drop` alone prints the whole-schema drop
+#    under a comment line; a prefix that is empty, not a good name, or under 3 characters is refused with nothing printed
+WHOLE = ("-- Removes every session's blocks: only for an empty or abandoned scratch schema."
+         " One batch's own blocks: sql_send.py drop <prefix>.\n"
+         "drop schema zz_scratch cascade;")
+ONE = "delete from zz_scratch.blocks where starts_with(name, 'w45_') returning name, n;"
+TWO = "delete from zz_scratch.blocks where starts_with(name, 'w45_') or starts_with(name, 'r45_') returning name, n;"
+
+def drop_cli(*args):
+    return subprocess.run([sys.executable, TOOL, 'drop', *args], capture_output=True, text=True, cwd=tempfile.gettempdir())
+
+for args, want_out, what in [((), WHOLE, 'no prefix'), (('w45_',), ONE, 'one prefix'), (('w45_', 'r45_'), TWO, 'two prefixes')]:
+    r = drop_cli(*args)
+    want(r.returncode == 0 and r.stdout == want_out + '\n' and r.stderr == '', f'drop with {what} printed {r.stdout!r} {r.stderr!r}')
+want(sql_send.drop_sql() == WHOLE, 'drop_sql() is not the commented whole-schema drop')
+want(sql_send.drop_sql([]) == WHOLE, 'drop_sql([]) is not the commented whole-schema drop')
+want(sql_send.drop_sql(['w45_']) == ONE, 'drop_sql with one prefix is wrong')
+want(sql_send.drop_sql(['w45_', 'r45_']) == TWO, 'drop_sql with two prefixes is wrong')
+
+for args, what, says in [(('',), 'an empty prefix', 'letters, digits'), (('%',), 'a % prefix', 'letters, digits'),
+                         (("w45'x",), 'a prefix with a quote', 'letters, digits'), (('w4',), 'a 2-character prefix', '3 characters'),
+                         (('w45_', 'r%'), 'one bad prefix among good ones', 'letters, digits'),
+                         (('w45_', 'ab'), 'one short prefix among good ones', '3 characters')]:
+    r = drop_cli(*args)
+    want(r.returncode != 0 and r.stdout == '' and says in r.stderr, f'drop refused {what} wrongly: {r.returncode} {r.stdout!r} {r.stderr!r}')
+r = drop_cli('w4')
+want('`drop` with no prefix' in r.stderr,'the short-prefix refusal does not name the whole-schema form')
+for bad in ([''], ['%'], ["w45'x"], ['w4'], ['w45_', 'r%']):
+    try:
+        sql_send.drop_sql(bad); want(False, f'drop_sql accepted {bad!r}')
+    except SystemExit as e:
+        want(e.code not in (None, 0), f'drop_sql refused {bad!r} with exit 0')
 
 print('errors:', errors)
 sys.exit(1 if errors else 0)

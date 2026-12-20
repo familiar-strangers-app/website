@@ -117,6 +117,7 @@ tim_check.py 1280
 listactions_check.py 390
 listactions_check.py 1280
 stamp_check.py
+smoke_read_check.py
 words_check.py
 lists_names_check.py
 lists_contract_words_check.py
@@ -132,3 +133,4 @@ sql_send_check.py
 staging_send_check.py
 deploy_functions_check.py
 check_quick_check.py
+stub_known_check.py
