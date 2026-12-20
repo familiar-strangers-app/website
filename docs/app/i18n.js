@@ -1,6 +1,6 @@
 // Every word the app shows comes from i18n/<locale>.json.
 // Add a language by adding its file and listing it in LOCALES.
-import { read } from './db.js?v=20261220113713';
+import { read } from './db.js?v=20261220161600';
 export const LOCALES = [
   { code: 'en', label: 'English', ready: true },
   { code: 'ja', label: '日本語', ready: true },
@@ -42,7 +42,7 @@ export function pickLocale(saved) {
 // One language file, through db.js (tried again, with a time limit): the words, or null if it couldn't be loaded.
 // A status that isn't 200, or a body that isn't JSON, comes back as an error with its status.
 async function loadFile(code) {
-  const url = new URL(`./i18n/${code}.json?v=20261220113713`, import.meta.url);
+  const url = new URL(`./i18n/${code}.json?v=20261220161600`, import.meta.url);
   const r = await read(async signal => {
     const res = await fetch(url, { signal });
     if (!res.ok) return { data: null, error: { message: 'language file ' + code + ': ' + res.status, status: res.status }, status: res.status };
