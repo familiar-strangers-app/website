@@ -1,28 +1,28 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261220113713';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220113713';
-import { read, temporary } from './db.js?v=20261220113713';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261220113713';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220113713';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261220161600';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220161600';
+import { read, temporary } from './db.js?v=20261220161600';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261220161600';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220161600';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220113713';
-import { placePicker } from './places.js?v=20261220113713';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220113713';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261220113713';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261220113713';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261220113713';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261220113713';
-import { businessWireSection } from './wire_biz.js?v=20261220113713';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261220113713';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261220113713';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261220113713';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220113713';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220113713';
-import { addPeopleButton } from './bizimport.js?v=20261220113713';
-import { noteDoor } from './doors.js?v=20261220113713';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220161600';
+import { placePicker } from './places.js?v=20261220161600';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220161600';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261220161600';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261220161600';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261220161600';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261220161600';
+import { businessWireSection } from './wire_biz.js?v=20261220161600';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261220161600';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261220161600';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261220161600';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220161600';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220161600';
+import { addPeopleButton } from './bizimport.js?v=20261220161600';
+import { noteDoor } from './doors.js?v=20261220161600';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261220113713';
+const STAMP = '20261220161600';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -252,33 +252,88 @@ function drawPage(...kids) {
 }
 
 // ---------- signed out ----------
+// The captcha on the sign-in box (review-fixes 31): Cloudflare Turnstile, only when config.js has TURNSTILE_SITE_KEY.
+// Without a key nothing is loaded and nothing is sent. With one, the script is loaded on the sign-in screen only, and the
+// box never dies on our side: Submit waits at most CAPTCHA_WAIT for a token, then sends without one and the server decides.
+const CAPTCHA_WAIT = 8000;
+const TURNSTILE_SRC = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+const captchaKey = () => String((window.FS_CONFIG || {}).TURNSTILE_SITE_KEY || '').trim();
+let turnstileLoading = null;
+function loadTurnstile() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  return turnstileLoading = turnstileLoading || new Promise((ok, no) => {
+    const s = document.createElement('script');
+    s.src = TURNSTILE_SRC; s.async = true;
+    s.onload = () => window.turnstile ? ok(window.turnstile) : no(new Error('turnstile missing'));
+    s.onerror = () => { turnstileLoading = null; s.remove(); no(new Error('turnstile blocked')); };
+    document.head.append(s);
+  });
+}
+// One widget. box.token() answers its token, or null once it has failed or CAPTCHA_WAIT has passed; box.drop() removes it.
+// A token works once, so the sign-in form makes a fresh box after every request.
+let captchaNow = null;   // the one widget on screen; a redrawn sign-in screen (a new language) removes the last one
+function captchaBox(key) {
+  if (captchaNow) captchaNow.drop();
+  const box = captchaNow = h('div', { class: 'captcha' });
+  let id = null, token = null, failed = false, dropped = false, waiting = [];
+  const answer = v => { const w = waiting; waiting = []; w.forEach(f => f(v)); };
+  loadTurnstile().then(ts => {
+    if (dropped) return;
+    id = ts.render(box, { sitekey: key, language: locale() === 'es-419' ? 'es' : locale(), theme: 'light', size: 'flexible',
+      callback: v => { token = v; failed = false; answer(v); },
+      'expired-callback': () => { token = null; },
+      'error-callback': () => { token = null; failed = true; answer(null); } });
+  }).catch(() => { failed = true; answer(null); });
+  box.token = () => token ? Promise.resolve(token) : failed ? Promise.resolve(null)
+    : new Promise(ok => { waiting.push(ok); setTimeout(() => ok(null), CAPTCHA_WAIT); });
+  box.drop = () => { dropped = true; answer(null); if (id != null && window.turnstile) { try { window.turnstile.remove(id); } catch (e) {} } id = null; };
+  return box;
+}
+// What a refused sign-in email means. Each is one list, so a code the staging probe finds is added in one line.
+const NO_ACCOUNT_CODES = ['signup_disabled', 'otp_disabled'];
+const isNoAccount = e => NO_ACCOUNT_CODES.includes(e.code) || /signups? not allowed/i.test(e.message || '');
+const CAPTCHA_CODES = ['captcha_failed'];
+const isCaptchaRefused = e => CAPTCHA_CODES.includes(e.code) || /captcha/i.test(e.message || '');
+const isTooMany = e => e.status === 429 || /rate limit/i.test(e.message || '') || e.code === 'over_email_send_rate_limit';
+
 function signInView(notice) {
   const nav = here(), { page } = nav;
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
-  let sentTo = null;
+  let sentTo = null, captcha = null;
+  const dropCaptcha = () => { if (captcha) captcha.drop(); captcha = null; };
   const form = h('form', { class: 'card pinned' });
   const askEmail = () => {
+    dropCaptcha();
+    const key = captchaKey();
+    captcha = key ? captchaBox(key) : null;
     form.replaceChildren(...[
       h('h1', { i18n: 'signin.heading' }),
       notice ? h('p', { class: 'error', text: notice }) : null,
       h('p', { class: 'typed', i18n: 'signin.intro' }),
       field('signin.email', email),
+      captcha,
       h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
       h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })),
       h('p', { class: 'hint' }, h('a', { href: '#/help/getting-started', i18n: 'help.getting_started' })),
       legalLinks()].filter(Boolean));
     form.onsubmit = async e => {
       e.preventDefault();
-      const btn = form.querySelector('button'); btn.disabled = true;
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
       sentTo = email.value.trim();
-      const { error } = await sb.auth.signInWithOtp({ email: sentTo,
-        options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+      const options = { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname };
+      const captchaToken = captcha ? await captcha.token() : null;
+      if (captchaToken) options.captchaToken = captchaToken;
+      const { error } = await sb.auth.signInWithOtp({ email: sentTo, options });
       btn.disabled = false;
+      dropCaptcha();   // a token works once: the email step always comes back with a fresh widget
       if (error) {
-        const tooMany = error.status === 429 || /rate limit/i.test(error.message || '') || error.code === 'over_email_send_rate_limit';
-        if (tooMany) { notice = t('signin.too_many'); askEmail(); return; }
+        // rate limiting wins over both of the others
+        const words = isTooMany(error) ? 'signin.too_many' : isCaptchaRefused(error) ? 'signin.captcha_failed' : isNoAccount(error) ? 'signin.no_account' : null;
+        if (words) { notice = t(words); askEmail(); return; }
+        if (captchaKey()) askEmail();   // a fresh widget; with no captcha the screen stays as it was
         return fail(error);
       }
+      notice = null;   // the email went: an earlier refusal's words don't come back with "Use a different email"
       askCode();
     };
   };
@@ -3540,14 +3595,20 @@ async function eventsView() {
   const going = Object.fromEntries((mine || []).map(r => [r.event_id, r.status]));
   const wentIds = new Set((mine || []).filter(r => r.status === 'going').map(r => r.event_id));
   const goingIds = (mine || []).filter(r => ['going', 'maybe'].includes(r.status)).map(r => r.event_id);
+  // "Today" is this device's day, midnight to midnight, whatever the event's own time zone (review-fixes 20)
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const dayEnd = new Date(dayStart); dayEnd.setDate(dayEnd.getDate() + 1);
   // Your events and the ones you're going to always show in full, whatever page they'd fall on.
-  const [{ data: hosted }, { data: organized }, { data: bizEvents }, { data: goingEvents }, { data: pastEvs }] = await Promise.all([
+  const [{ data: hosted }, { data: organized }, { data: bizEvents }, { data: goingEvents }, { data: pastEvs }, { data: todayEvs }] = await Promise.all([
     sb.from('events').select(COLS).gte('starts_at', from).eq('host_id', me.id).order('starts_at'),
     orgIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', orgIds).order('starts_at') : { data: [] },
     adminBiz.length ? sb.from('events').select(COLS).gte('starts_at', from).in('business_id', adminBiz).order('starts_at') : { data: [] },
     goingIds.length ? sb.from('events').select(COLS).gte('starts_at', from).in('id', goingIds).order('starts_at') : { data: [] },
     sb.from('events').select('id,title,translations,starts_at,timezone,venue,city,cancelled')
-      .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200)]);
+      .lt('starts_at', now).gte('starts_at', new Date(Date.now() - 365 * 864e5).toISOString()).order('starts_at', { ascending: false }).limit(200),
+    // the ones you're going to (or maybe) that start today, however long ago they began: the Today flags
+    goingIds.length ? sb.from('events').select('id,title,translations,starts_at,ends_at,timezone,cancelled').in('id', goingIds)
+      .gte('starts_at', dayStart.toISOString()).lt('starts_at', dayEnd.toISOString()).order('starts_at') : { data: [] }]);
   const byStart = (a, b) => new Date(a.starts_at) - new Date(b.starts_at);
   const uniq = list => [...new Map(list.map(e => [e.id, e])).values()].sort(byStart);
   const myEvents = collapseSeries(uniq([...(hosted || []), ...(organized || []), ...(bizEvents || [])]));
@@ -3649,10 +3710,21 @@ async function eventsView() {
     h('p', {}, h('button', { type: 'button', class: 'link iconlink', onclick: toggle(logForm) }, icon('plus', 16), h('span', { i18n: 'log.new' }))),
     logForm);
 
+  // Today: one flag per event you RSVPed going or maybe to that starts today on this device and hasn't ended
+  // (no end time: it clears at midnight). A plain read of your RSVPs: nothing is sent, so no consent check.
+  const nowMs = Date.now();
+  const today = (todayEvs || []).filter(e => !e.cancelled && ['going', 'maybe'].includes(going[e.id])
+    && new Date(e.starts_at) >= dayStart && new Date(e.starts_at) < dayEnd && (e.ends_at ? nowMs < new Date(e.ends_at).getTime() : nowMs < dayEnd.getTime()))
+    .sort(byStart);
+  const todayFlags = today.length ? h('div', { class: 'events' }, today.map(e => h('a', { class: 'event', href: '#/event/' + e.id },
+    h('strong', { i18n: 'events.today_flag' }),
+    h('span', { class: 'hint', text: [titleOf(e), formatDate(e.starts_at, e.timezone)].join(' · ') })))) : null;
+
   const search = searchField(t('events.find'), () => runFind());
   page(h('section', { class: 'card pinned' },
     pageHead('events.heading', postBtn),
     viewSwitch('events', '', [['', 'view.list'], ['calendar', 'view.calendar'], ['map', 'view.map']]),
+    todayFlags,
     hasAny ? h('div', { class: 'topsearch' }, search) : null, none, found, sections));
 }
 
@@ -5495,9 +5567,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261220113713'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261220161600'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261220113713'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261220161600'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

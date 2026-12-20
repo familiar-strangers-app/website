@@ -1,0 +1,170 @@
+# The sign-in box (review-fixes 31): the captcha (Cloudflare Turnstile) and the words for an email that isn't a member's.
+# Nothing reaches Cloudflare: the test answers the Turnstile script's address with a small fake window.turnstile, and sets
+# the site key through the config.js route. The fake database's signInWithOtp records what it was sent (window.__otp) and
+# has switches: window.__RL (rate limit), window.__noAccount (sign-ups refused), window.__captchaRequired (refuses a
+# request with no captchaToken).
+# Usage: python3 tools/signin_check.py [width]  (needs the local server on FS_TEST_PORT, default 8791)
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, sys
+stub = open('tools/stub-supabase.js').read()
+W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+WORDS = {code: json.load(open(f'docs/app/i18n/{code}.json')) for code in ('en', 'ja', 'es-419')}
+TS_LANG = {'en': 'en', 'ja': 'ja', 'es-419': 'es'}
+KEY = '1x00000000000000000000AA'
+CF = 'https://challenges.cloudflare.com/'
+# The fake Turnstile. window.__tsMode: 'ok' (a token 50 ms after each render or reset), 'never' (no answer at all),
+# 'error' (the widget reports an error). Each token is new: tok-<widget>-<n>.
+FAKE_TS = r"""
+(() => {
+  const T = window.__ts = { renders: [], resets: [], removes: [] };
+  let n = 0, k = 0; const live = {};
+  const answer = id => { const o = live[id]; if (!o) return; const mode = window.__tsMode || 'ok';
+    if (mode === 'ok') setTimeout(() => { if (live[id]) o.callback('tok-' + id + '-' + (++k)); }, 50);
+    if (mode === 'error') setTimeout(() => { if (live[id] && o['error-callback']) o['error-callback']('110200'); }, 50); };
+  window.turnstile = {
+    render(el, o) { const id = 'w' + (++n); live[id] = o;
+      T.renders.push({ id, sitekey: o.sitekey, language: o.language, size: o.size, theme: o.theme });
+      const box = document.createElement('div'); box.className = 'fake-ts'; box.style.cssText = 'width:300px;height:65px;background:#eee';
+      el.appendChild(box); answer(id); return id; },
+    reset(id) { T.resets.push(id); answer(id); },
+    remove(id) { T.removes.push(id); delete live[id]; },
+    getResponse() { return undefined; }
+  };
+})();
+"""
+fails = []
+def check(name, ok, detail=''):
+    print(('ok  ' if ok else 'FAIL'), name, detail if not ok else '')
+    if not ok: fails.append(name)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+    def open_signin(key='', lang='en', mode='ok', block=False, flags=None):
+        """The signed-out app on its sign-in screen. Returns (ctx, page, errors, cloudflare requests)."""
+        c = b.new_context(viewport={'width': W, 'height': 900})
+        init = {'session': None, 'tables': {}, 'rpc': {}}
+        c.add_init_script('window.__MOCK=' + json.dumps(init) + ';window.__tsMode=' + json.dumps(mode) + ';'
+                          + ''.join(f'window.{k}={json.dumps(v)};' for k, v in (flags or {}).items())
+                          + 'try{localStorage.setItem("fs_locale",' + json.dumps(lang) + ')}catch(e){}')
+        c.route('https://esm.sh/@supabase/**', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('https://esm.sh/qrcode**', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        cfg = {'SUPABASE_URL': 'https://stub.supabase.co', 'SUPABASE_ANON_KEY': 'sb_publishable_test'}
+        if key is not None: cfg['TURNSTILE_SITE_KEY'] = key
+        c.route('**/config.js*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='window.FS_CONFIG=' + json.dumps(cfg) + ';'))
+        cf = []
+        c.on('request', lambda r: cf.append(r.url) if r.url.startswith(CF) else None)
+        c.route(CF + '**', (lambda r: r.abort()) if block else (lambda r: r.fulfill(status=200, content_type='application/javascript', body=FAKE_TS)))
+        pg = c.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+        pg.goto(BASE + '/app/'); pg.wait_for_timeout(800)
+        return c, pg, errs, cf
+    def send(pg, email='sam@example.com', wait=600):
+        pg.locator('form.card input[type=email]').fill(email)
+        pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(wait)
+    otp = lambda pg: pg.evaluate('window.__otp || []')
+    ts = lambda pg: pg.evaluate('window.__ts || null')
+    err_text = lambda pg: pg.locator('form.card p.error').inner_text() if pg.locator('form.card p.error').count() else ''
+    def tok(call): return ((call or {}).get('options') or {}).get('captchaToken')
+    def fits(pg):
+        """The widget sits inside the form, and nothing in the form runs past the card or the screen."""
+        return pg.evaluate("""() => { const f = document.querySelector('form.card'), r = f.getBoundingClientRect();
+          const out = [...f.querySelectorAll('*')].filter(e => { const q = e.getBoundingClientRect(); return q.width && (q.right > r.right + 1 || q.left < r.left - 1); });
+          return { ok: !out.length && r.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth, out: out.map(e => e.className || e.tagName).slice(0, 5) }; }""")
+
+    # A. No key (unset, and an empty string): no widget, nothing from Cloudflare, sign-in as before.
+    for label, key in (('unset', None), ('empty', ''), ('spaces', '  ')):
+        c, pg, errs, cf = open_signin(key=key)
+        check(f'A {label}: the sign-in screen shows', pg.locator('form.card input[type=email]').count() == 1, pg.locator('main').inner_text()[:80])
+        check(f'A {label}: no widget', pg.locator('form.card .captcha').count() == 0)
+        send(pg)
+        check(f'A {label}: the request goes, with no token', len(otp(pg)) == 1 and 'captchaToken' not in (otp(pg)[0].get('options') or {}), otp(pg))
+        check(f'A {label}: the code step shows', pg.locator('input[autocomplete=one-time-code]').count() == 1)
+        check(f'A {label}: nothing asked of Cloudflare', not cf and not ts(pg), cf)
+        check(f'A {label}: no page errors', not errs, errs); c.close()
+
+    # B. Key set, in each language: the widget shows in the email step in that language, fits the form, its token goes,
+    # and the next request carries a new one.
+    for lang in ('en', 'ja', 'es-419'):
+        c, pg, errs, cf = open_signin(key=KEY, lang=lang)
+        r = (ts(pg) or {}).get('renders') or []
+        check(f'B {lang}: the script is loaded once, rendered explicitly', len(cf) == 1 and 'render=explicit' in cf[0], cf)
+        check(f'B {lang}: one widget, with the key and the language', len(r) == 1 and r[0]['sitekey'] == KEY and r[0]['language'] == TS_LANG[lang], r)
+        check(f'B {lang}: the widget sits in the email step, before the button',
+              pg.evaluate("(() => { const w = document.querySelector('form.card .captcha'), btn = document.querySelector('form.card button[type=submit]'); return !!w && !!w.querySelector('.fake-ts') && !!(w.compareDocumentPosition(btn) & Node.DOCUMENT_POSITION_FOLLOWING); })()"))
+        f = fits(pg); check(f'B {lang}: the form keeps its layout at {W}', f['ok'], f)
+        pg.screenshot(path=f'/tmp/k/signin_{W}_{lang}.png', full_page=True)
+        send(pg)
+        first = tok(otp(pg)[0]) if otp(pg) else None
+        check(f'B {lang}: the request carries the token', bool(first) and first.startswith('tok-'), otp(pg))
+        check(f'B {lang}: the code step shows', pg.locator('input[autocomplete=one-time-code]').count() == 1)
+        # a second request: back to the email step, a fresh widget, a new token
+        pg.locator('form.card button.link').click(); pg.wait_for_timeout(400)
+        send(pg)
+        second = tok(otp(pg)[1]) if len(otp(pg)) > 1 else None
+        check(f'B {lang}: a second request carries a new token', bool(second) and second != first, otp(pg))
+        check(f'B {lang}: no page errors', not errs, errs); c.close()
+
+    # Changing the language on the sign-in screen: a fresh widget in the new language, the old one removed.
+    c, pg, errs, cf = open_signin(key=KEY)
+    pg.locator('select.lang').select_option('ja'); pg.wait_for_timeout(800)
+    t = ts(pg) or {}; r = t.get('renders') or []
+    check('language change: a fresh widget in the new language, the old one removed', len(r) == 2 and r[1]['language'] == 'ja'
+          and t.get('removes') == [r[0]['id']] and pg.locator('form.card .captcha .fake-ts').count() == 1, t)
+    check('language change: the script is not loaded again', len(cf) == 1, cf)
+    check('language change: no page errors', not errs, errs); c.close()
+
+    # C. The widget never answers: the request still goes after the wait (8 s), without a token. The script blocked: at once.
+    c, pg, errs, cf = open_signin(key=KEY, mode='never')
+    send(pg, wait=2000)
+    check('C never: nothing sent while waiting for the widget', len(otp(pg)) == 0, otp(pg))
+    check('C never: the button waits, disabled', pg.locator('form.card button[type=submit]').is_disabled())
+    pg.wait_for_timeout(7000)
+    check('C never: after the wait the request goes without a token', len(otp(pg)) == 1 and not tok(otp(pg)[0]), otp(pg))
+    check('C never: the code step shows', pg.locator('input[autocomplete=one-time-code]').count() == 1)
+    check('C never: no page errors', not errs, errs); c.close()
+    c, pg, errs, cf = open_signin(key=KEY, block=True)
+    check('C blocked: the form still shows', pg.locator('form.card input[type=email]').count() == 1)
+    send(pg, wait=1000)
+    check('C blocked: the request goes without a token, without waiting', len(otp(pg)) == 1 and not tok(otp(pg)[0]), otp(pg))
+    check('C blocked: no page errors', not errs, errs); c.close()
+    c, pg, errs, cf = open_signin(key=KEY, mode='error')
+    send(pg, wait=1000)
+    check('C error: the request goes without a token, without waiting', len(otp(pg)) == 1 and not tok(otp(pg)[0]), otp(pg))
+    check('C error: no page errors', not errs, errs); c.close()
+
+    # D. What the server says. Captcha refused: its words and a fresh widget, whose token gets through.
+    for lang in ('en', 'ja', 'es-419'):
+        c, pg, errs, cf = open_signin(key=KEY, lang=lang, mode='error', flags={'__captchaRequired': True})
+        send(pg, wait=1000)
+        check(f'D {lang} captcha: the captcha words', err_text(pg) == WORDS[lang]['signin.captcha_failed'], err_text(pg))
+        check(f'D {lang} captcha: still on the email step, the email kept', pg.locator('form.card input[type=email]').input_value() == 'sam@example.com')
+        pg.evaluate("window.__tsMode = 'ok'")
+        r = (ts(pg) or {}).get('renders') or []
+        check(f'D {lang} captcha: a fresh widget', len(r) == 2 and pg.locator('form.card .captcha .fake-ts').count() == 1, r)
+        pg.wait_for_timeout(300)  # (the fresh widget rendered while the mode was 'error'; a reset brings a token)
+        pg.evaluate("turnstile.reset(window.__ts.renders.at(-1).id)"); pg.wait_for_timeout(300)
+        pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(600)
+        check(f'D {lang} captcha: with a token it goes through', len(otp(pg)) == 2 and tok(otp(pg)[1]) and pg.locator('input[autocomplete=one-time-code]').count() == 1, otp(pg))
+        check(f'D {lang} captcha: no page errors', not errs, errs); c.close()
+        # no such member
+        c, pg, errs, cf = open_signin(key='', lang=lang, flags={'__noAccount': True})
+        send(pg)
+        check(f'D {lang} no account: its own words', err_text(pg) == WORDS[lang]['signin.no_account'], err_text(pg))
+        check(f'D {lang} no account: no general error', pg.locator('.flash.bad').count() == 0)
+        check(f'D {lang} no account: the join link is still under the button', pg.locator('form.card a[href="../join.html"]').count() == 1)
+        # the spelling is fixed and the email goes: "Use a different email" must not bring the old words back
+        pg.evaluate('window.__noAccount = false'); send(pg)
+        pg.locator('form.card button.link').click(); pg.wait_for_timeout(300)
+        check(f'D {lang} no account: gone after a send that worked', err_text(pg) == '' and pg.locator('form.card input[type=email]').count() == 1, err_text(pg))
+        c.close()
+    # rate limit keeps its words, and wins over both
+    for label, flags, key in (('alone', {'__RL': True}, ''), ('over no account', {'__RL': True, '__noAccount': True}, ''),
+                              ('over captcha', {'__RL': True, '__captchaRequired': True}, KEY)):
+        c, pg, errs, cf = open_signin(key=key, mode='error' if key else 'ok', flags=flags)
+        send(pg, wait=1000)
+        check(f'D rate limit {label}: the too-many words', err_text(pg) == WORDS['en']['signin.too_many'], err_text(pg))
+        c.close()
+    b.close()
+print('errors:', fails)   # the last line check.sh reads: errors: [] when clean
+raise SystemExit(1 if fails else 0)
