@@ -44,6 +44,7 @@ eventpage_check.py
 checkin_check.py 390
 checkin_check.py 1280
 ownsite_check.py
+policy_check.py
 todayflag_check.py 390
 todayflag_check.py 1280
 reads_check.py
@@ -149,3 +150,4 @@ deploy_functions_check.py
 check_quick_check.py
 stub_known_check.py
 ownsite_static_check.py
+policy_static_check.py

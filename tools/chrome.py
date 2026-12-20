@@ -97,11 +97,60 @@ try:
                 return
             _sleep(page, 50)
 
+    # --- Content security policy violations fail the test (review-fixes 37) ----------------------
+    # Every page under docs/ carries a policy (a meta tag; see supabase/built.md). Each page a test opens reports any
+    # violation as a console error marked [fs-csp], and the browser prints its own "Refused to ..." error too. Both land
+    # in CSP_SEEN, and when the test ends, its last line becomes an errors: line naming them, so check.sh fails it, and
+    # the exit code is 1. A test that sets off violations on purpose (tools/policy_check.py) calls csp_expected(page)
+    # first: that page's violations go to the list it returns instead, and fail nothing.
+    CSP_SEEN = []
+    _CSP = r"""(() => { if (window.__fsCspWatch) return; window.__fsCspWatch = true;
+  addEventListener('securitypolicyviolation', e => console.error('[fs-csp] ' + (e.effectiveDirective || e.violatedDirective)
+    + ' blocked ' + (e.blockedURI || '?') + ' on ' + location.pathname + (e.sample ? ' (' + e.sample.slice(0, 60) + ')' : '')), true);
+})()"""
+
+    def _is_csp(msg):
+        try:
+            text = msg.text
+            return msg.type == 'error' and (text.startswith('[fs-csp]') or 'Content Security Policy' in text), text
+        except _PWError:
+            return False, ''
+
+    def _watch_csp(page):
+        if getattr(page, '_fs_csp_on', False): return
+        page._fs_csp_on = True
+        def seen(msg):
+            hit, text = _is_csp(msg)
+            if not hit: return
+            where = getattr(page, '_fs_csp', None)
+            (where if where is not None else CSP_SEEN).append(text)
+        page.on('console', seen)
+
+    def csp_expected(page):
+        """This page's violations are expected: they go to the list returned, not to the test's result."""
+        _watch_csp(page)
+        page._fs_csp = []
+        return page._fs_csp
+
+    def _csp_report():
+        if not CSP_SEEN: return
+        import sys
+        uniq = list(dict.fromkeys(CSP_SEEN))
+        print('CONTENT SECURITY POLICY: %d violations while the test ran (each page lists what it may load; '
+              'see supabase/built.md):' % len(CSP_SEEN))
+        for t in uniq[:20]: print('  ' + t[:300])
+        print("errors: ['content security policy: %d violations, listed above']" % len(CSP_SEEN))
+        sys.stdout.flush(); sys.stderr.flush()
+        os._exit(1)
+    import atexit as _atexit
+    _atexit.register(_csp_report)
+
     def _new_context(self, *a, **k):
-        ctx = _orig_context(self, *a, **k); ctx.add_init_script(_TRACK); ctx.on('page', _watch); return ctx
+        ctx = _orig_context(self, *a, **k); ctx.add_init_script(_TRACK); ctx.add_init_script(_CSP)
+        ctx.on('page', _watch); ctx.on('page', _watch_csp); return ctx
 
     def _new_page(self, *a, **k):
-        pg = _orig_page(self, *a, **k); pg.add_init_script(_TRACK); _watch(pg); return pg
+        pg = _orig_page(self, *a, **k); pg.add_init_script(_TRACK); pg.add_init_script(_CSP); _watch(pg); _watch_csp(pg); return pg
 
     # Closing a page or context while one of the test's own route handlers is still fetching (say a file
     # the app imports late, on a slow machine) makes that handler fail, and Playwright raises the failure
