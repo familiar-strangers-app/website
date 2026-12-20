@@ -6,8 +6,9 @@
 // needs an account, so Sign in to claim brings them back to the claim page afterwards. Create your profile goes to the
 // join form with the sender and newest promo (?ws=&wp=), so the sign-up records that the News wire brought them in.
 // Joining is vetted, so someone new opens the email's link again once they're in (it lasts 30 days).
-import { sb, h } from './lib.js?v=20261220014103';
-import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
+import { sb, h } from './lib.js?v=20261220113713';
+import { t, setLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220113713';
+import { noteJoinLink } from './doors.js?v=20261220113713';
 
 const root = document.getElementById('app');
 const raw = (new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
@@ -93,6 +94,9 @@ function showSender() {
   if (preview === undefined) return loadPreview();
   if (!preview) return senderDead();
   const d = preview, n = d.promos.length;
+  // only signed out gets here with a preview: the News wire is a door, noted as Create your profile would note it (ticket 45)
+  const joinHref = '../join.html?ws=' + sender + (n ? '&wp=' + d.promos[0].id : '');
+  noteJoinLink(joinHref);
   const day = s => { try { return new Date(s).toLocaleDateString(locale(), { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { return ''; } };
   const note = h('p', { class: 'typed', role: 'status' });
   const notUs = h('button', { type: 'button', class: 'btn small ghost', i18n: 'claim.not_us', onclick: async () => {
@@ -112,7 +116,7 @@ function showSender() {
     d.claimed ? null : h('p', { class: 'typed', i18n: 'claimpage.sender_signin' }),
     d.claimed ? null : h('div', { class: 'btns' },
       h('button', { type: 'button', class: 'btn', i18n: 'claimpage.sender_signin_btn', onclick: () => goSignIn('./') }),
-      h('a', { class: 'btn ghost', href: '../join.html?ws=' + sender + (n ? '&wp=' + d.promos[0].id : ''), i18n: 'claimpage.sender_join_btn' })),
+      h('a', { class: 'btn ghost', href: joinHref, i18n: 'claimpage.sender_join_btn' })),
     h('div', { class: 'claimnotus' }, h('h2', { i18n: 'claim.not_us_h' }), h('p', { class: 'hint', i18n: 'claim.not_us_hint' }), notUs), note,
     h('p', { class: 'hint', i18n: 'claimpage.help' }));
 }

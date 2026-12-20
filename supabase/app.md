@@ -18,7 +18,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   Sign-ups from before the two boxes have `hear_from = true` (Tim, 13 Dec: both boxes ticked) and no `hear_from_text`;
   their consent rows were not touched, so a member's own later Settings choice stands.
   `src_doors` is every door the visitor's browser saw before signing up (`docs/track.js`, localStorage `fs_doors`:
-  card or share, event, guest invite, personal invite, News wire, each with the browser's time; at most 20, the
+  card or share, event, guest invite, personal invite, News wire, business page (`b`, ticket 45), each with the browser's time; at most 20, the
   earliest kept). anon may send it; nobody reads it. The `src_*` columns still hold the latest door, and `came_via` /
   `brought_by` (what Join requests shows) still come from them alone.
 - signup_doors: one row per door a sign-up came through, written by the database when the sign-up is inserted
@@ -32,6 +32,17 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   19 Dec 2026, from their single credit). `member_id` is filled once, when the member's profile is made. Nobody reads
   or writes it but the database; a trigger refuses every change and delete except that one fill. It stays when a
   member leaves.
+  Ticket 45 (`20261219225958_join_links_door.sql`): kind `business` (a business page; the handle as the link gave it in
+  `src_business`, resolved through `private.business_handles`: found, `proven` and `credited_business`, no person;
+  not found, `claimed`). `repeat_of` marks doors sent by a second sign-up from an email already on the list
+  (`public.signup_repeat_doors(p_email, p_doors)`, anon only, called by the join form after its insert is refused;
+  answers nothing whatever the email, at most 20 a call, 100 a sign-up, within the join form's brake): `repeat_of` is
+  the first sign-up, `signup_id` that attempt's own id (no sign-up row has it), `member_id` set when a profile already
+  exists. Repeats never change the sign-up's credit, `brought_in_by` or any first door, and connect nobody.
+  When a profile is made (`private.signup_doors_connect`, after insert on profiles), each `proven` `card` or `share`
+  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row a scan makes
+  (`connect_by_card`: source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
+  the office account, the member's own card, a pair already connected. Never stops the profile being made.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   background answers (`about`), language, auto-accept setting. The card token
   (what the QR code carries) can't be read directly, only through my_card_token().
