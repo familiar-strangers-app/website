@@ -71,8 +71,8 @@ if '--from' in sys.argv:   # build from another commit's checkout (main: the liv
 sys.path.insert(0, os.path.join(HERE, 'rollback_tests'))
 from blockcheck import refuse
 
-# SMOKE_SRC: the folder whose docs/app/*.js and docs/join.html are read (smoke_read_check.py points it at made-up
-# apps). Unset or empty: this repo. A folder that doesn't exist, or holds no docs/app/*.js: a plain line, exit 2.
+# SMOKE_SRC: the folder whose docs/app/*.js and join form (docs/join.js, or docs/join.html before review-fixes 37) are
+# read (smoke_read_check.py points it at made-up apps). Unset or empty: this repo. A folder that doesn't exist, or holds no docs/app/*.js: a plain line, exit 2.
 # --from ignores it (it reads the commit's own files); --diff reads its docs and runs git in it.
 SRC = os.environ.get('SMOKE_SRC', '')
 APP_ROOT = os.path.abspath(SRC) if SRC else ROOT
@@ -383,8 +383,10 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'admin_jobs'):
     calls.add((fn, None, False))
 
-# the join form (docs/join.html): one insert into signups, signed out
-jpath = os.path.join(APP_ROOT, 'docs', 'join.html')
+# the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
+# runs no inline script); before that, inline in docs/join.html, which an older tree (--from, --diff, SMOKE_SRC) still has.
+jpath = os.path.join(APP_ROOT, 'docs', 'join.js')
+if not os.path.exists(jpath): jpath = os.path.join(APP_ROOT, 'docs', 'join.html')
 if not os.path.exists(jpath): bail(f'no join form at {jpath}')
 join = open(jpath).read()
 jm = re.search(r"var row = \{", join)

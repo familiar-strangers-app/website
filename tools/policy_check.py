@@ -13,7 +13,7 @@
 # Usage: python3 tools/policy_check.py [390|1280]   (needs the local server from check.sh on FS_TEST_PORT)
 from chrome import CHROME, BASE, csp_expected
 from playwright.sync_api import sync_playwright
-import base64, json, os, subprocess, sys, tempfile
+import base64, json, os, re, subprocess, sys, tempfile
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
 QR = ('export default {toCanvas(c,u,o){const w=(o&&o.width)||100;c.width=w;c.height=w;const x=c.getContext("2d");'
@@ -69,7 +69,7 @@ PAGES = [
     ('join.html?k=' + CODE, None, 'Join the list'),
     ('terms.html', None, ''),
     ('privacy.html', None, ''),
-    ('tim/', None, 'Tim Bern'),
+    ('tim/', None, 'I help music companies'),
 ]
 PAGES += [('go/' + d + '/', None, 'Join the list') for d in sorted(os.listdir('docs/go')) if os.path.isfile(f'docs/go/{d}/index.html')]
 
@@ -107,6 +107,11 @@ with sync_playwright() as p:
         check(f'(a) {path}: opens' + (f' and shows "{want}"' if want else ''), (want in body) and not st['pageerror'] and pg.locator('p.boot').count() == 0,
               (st['pageerror'], body[:160]))
         check(f'(a) {path}: no violation', not st['csp'], st['csp'])
+        if path.startswith('go/'):
+            d = re.search(r'data-source="([^"]+)"', open(f'docs/{path}index.html').read()).group(1)
+            pg.goto(f'{BASE}/{path}?utm_source=x'); pg.wait_for_timeout(800)
+            check(f'(a) {path}: sends the visitor on to the join page with its source, the query kept',
+                  pg.url.endswith(f'/join.html?src={d}&utm_source=x'), pg.url)
         if path == 'app/#/events/map':
             check('(a) app map: the map is drawn with its tiles', pg.locator('.bigmap.leaflet-container').count() == 1
                   and any(u.startswith(TILES) for u in st['out']), st['out'][:5])

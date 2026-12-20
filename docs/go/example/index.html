@@ -2,18 +2,16 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'">
   <meta name="robots" content="noindex">
   <title>Familiar Strangers</title>
   <!--
     A short campaign link: familiarstrangers.org/go/example/
     To make a new one, copy this folder, rename it (e.g. go/bfm-panel/),
-    and change SOURCE below. It records the source, then sends the visitor
-    on to the join page.
+    and change data-source below. It records the source, then sends the visitor
+    on to the join page (the work is in go/go.js, since the page's policy runs no inline script).
   -->
-  <script>
-    var SOURCE = 'example';
-    window.location.replace('../../join.html?src=' + encodeURIComponent(SOURCE) + window.location.search.replace(/^\?/, '&'));
-  </script>
+  <script src="../go.js" data-source="example"></script>
 </head>
 <body>
   <p><a href="../../join.html?src=example">Continue to Familiar Strangers</a></p>
