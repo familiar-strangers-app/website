@@ -34,9 +34,9 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': W, 'height': 700})
     ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + ';')
     # both addresses of each library, so this passes before and after the libraries were saved into the repo
-    for pat in ('https://esm.sh/@supabase/**', '**/vendor/supabase-js-*.js'):
+    for pat in ('**/vendor/supabase-js-*.js',):
         ctx.route(pat, lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
-    for pat in ('https://esm.sh/qrcode**', '**/vendor/qrcode-*.js'):
+    for pat in ('**/vendor/qrcode-*.js',):
         ctx.route(pat, lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pe = []
