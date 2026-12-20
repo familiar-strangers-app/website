@@ -73,6 +73,7 @@ ALLOW = [
     ('tools/table_grants_check.py', r'\bgroups_2a\b', 'the applied migration groups_2a, by name'),
     ('tools/rollback_tests/lists_names_added_checks.sql', None, "the expand's test compares every old name with its new one (skipped once they're gone)"),
     ('tools/rollback_tests/lists_old_names_gone_checks.sql', None, "the contract's test asserts every old name is gone, so it names them"),
+    ('tools/lists_contract_words_check.py', None, "replays the contract's word check on the files before it, so it names the old words"),
 ]
 
 

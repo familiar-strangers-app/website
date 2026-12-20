@@ -1,27 +1,28 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261220014103';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220014103';
-import { read, temporary } from './db.js?v=20261220014103';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261220014103';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220014103';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded } from './lib.js?v=20261220113713';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220113713';
+import { read, temporary } from './db.js?v=20261220113713';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261220113713';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220113713';
 import QRCode from 'https://esm.sh/qrcode@1.5.4';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220014103';
-import { placePicker } from './places.js?v=20261220014103';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220014103';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261220014103';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261220014103';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261220014103';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261220014103';
-import { businessWireSection } from './wire_biz.js?v=20261220014103';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261220014103';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261220014103';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261220014103';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220014103';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220014103';
-import { addPeopleButton } from './bizimport.js?v=20261220014103';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220113713';
+import { placePicker } from './places.js?v=20261220113713';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220113713';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261220113713';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261220113713';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261220113713';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261220113713';
+import { businessWireSection } from './wire_biz.js?v=20261220113713';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261220113713';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261220113713';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261220113713';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220113713';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220113713';
+import { addPeopleButton } from './bizimport.js?v=20261220113713';
+import { noteDoor } from './doors.js?v=20261220113713';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261220014103';
+const STAMP = '20261220113713';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -5519,7 +5520,9 @@ const ROUTES = [
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
-  { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub) },
+  // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
+  { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
+    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
   // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
   { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
   { path: 'profile', view: () => profileReadView() },
@@ -5564,9 +5567,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261220014103'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261220113713'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261220014103'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261220113713'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

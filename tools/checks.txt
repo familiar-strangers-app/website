@@ -1,5 +1,6 @@
 # The screen checks check.sh runs, one per line, in the order their results print.
 # A new check goes on its own line, beside the checks nearest to it.
+# `sh tools/check.sh quick` runs only the lines whose file opens no browser (no sync_playwright, no chrome.py).
 ui_check.py 390
 ui_check.py 1280
 signin_check.py 390
@@ -115,13 +116,17 @@ wireeditor_check.py 390
 wireeditor_check.py 1280
 join_check.py 390
 join_check.py 1280
+doors_check.py 390
+doors_check.py 1280
 tim_check.py 390
 tim_check.py 1280
 listactions_check.py 390
 listactions_check.py 1280
 stamp_check.py
+smoke_read_check.py
 words_check.py
 lists_names_check.py
+lists_contract_words_check.py
 critical_check.py
 nav_check.py
 baseline_static_check.py
@@ -134,3 +139,5 @@ sql_send_check.py
 staging_send_check.py
 auth_probe_check.py
 deploy_functions_check.py
+check_quick_check.py
+stub_known_check.py

@@ -339,16 +339,36 @@
       // Newer publishable keys (sb_publishable_...) go in apikey only.
       if (/^eyJ/.test(cfg.SUPABASE_ANON_KEY || '')) headers['Authorization'] = 'Bearer ' + cfg.SUPABASE_ANON_KEY;
 
-      fetch(cfg.SUPABASE_URL.replace(/\/+$/, '') + '/rest/v1/signups', {
+      var base = cfg.SUPABASE_URL.replace(/\/+$/, '');
+      // The form is answered: the doors have gone with it, so the browser starts afresh (ticket 45)
+      function forgetDoors() {
+        try { localStorage.removeItem('fs_doors'); localStorage.removeItem('fs_first_touch'); } catch (e) {}
+      }
+      // Already on the list: the doors are kept against the first sign-up (signup_repeat_doors, which answers the
+      // same whatever the email). Three tries; if none works the list stays for next time. The person sees the same
+      // words either way.
+      function sendRepeat(tries) {
+        return fetch(base + '/rest/v1/rpc/signup_repeat_doors', {
+          method: 'POST', headers: headers, body: JSON.stringify({ p_email: row.email, p_doors: doors })
+        }).then(function (r) { if (!r.ok) throw new Error('repeat ' + r.status); forgetDoors(); })
+          .catch(function () {
+            if (tries <= 1) return;
+            return new Promise(function (ok) { setTimeout(ok, 800 * (4 - tries)); }).then(function () { return sendRepeat(tries - 1); });
+          });
+      }
+
+      fetch(base + '/rest/v1/signups', {
         method: 'POST',
         headers: headers,
         body: JSON.stringify(row)
       }).then(function (res) {
-        if (res.ok) { showThanks(); return; }
+        if (res.ok) { forgetDoors(); showThanks(); return; }
         return res.json().catch(function () { return {}; }).then(function (body) {
           var msg = String((body && (body.message || body.details)) || '');
           if (res.status === 409 && msg.indexOf('signups_email_unique') !== -1) {
             showThanks('You’re already on the list.', 'That email is already signed up, so there’s nothing more to do. See you at the next event.');
+            if (doors.length) return sendRepeat(3);
+            forgetDoors();
           } else if (res.status === 429 || (body && body.code === 'PT429')) {
             // the database takes only so many sign-ups a minute (join_form_flood_brake)
             showError('Lots of people are joining right now. Please try again in a minute.');

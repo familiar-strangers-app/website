@@ -75,7 +75,7 @@
     var doors = JSON.parse(localStorage.getItem(DOORS) || '[]');
     if (!Array.isArray(doors)) doors = [];
     var same = function (a, b) {
-      return !!a && !!b && ['k', 't', 'e', 'g', 'i', 'ws', 'wp'].every(function (f) { return a[f] === b[f]; });
+      return !!a && !!b && ['k', 't', 'e', 'g', 'i', 'ws', 'wp', 'b'].every(function (f) { return a[f] === b[f]; });
     };
     if (Object.keys(door).length && doors.length < 20 && !same(doors[doors.length - 1], door)) {
       door.at = new Date().toISOString();

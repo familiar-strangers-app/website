@@ -1,8 +1,9 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261220014103';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220014103';
-import { avatar, logoBox } from './media.js?v=20261220014103';
-import { read } from './db.js?v=20261220014103';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261220113713';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261220113713';
+import { avatar, logoBox } from './media.js?v=20261220113713';
+import { read } from './db.js?v=20261220113713';
+import { noteJoinLink } from './doors.js?v=20261220113713';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -88,8 +89,9 @@ function show() {
       h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
     status,
     session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ',
-      h('a', { href: '../join.html?i=' + encodeURIComponent(card.handle) + (token ? '&k=' + encodeURIComponent(token) : '') + (tag ? '&t=' + tag : ''), i18n: 'signin.join' }))), qrBox)));
+      h('a', { href: joinHref(), i18n: 'signin.join' }))), qrBox)));
 }
+const joinHref = () => '../join.html?i=' + encodeURIComponent(card.handle) + (token ? '&k=' + encodeURIComponent(token) : '') + (tag ? '&t=' + tag : '');
 
 (async function () {
   await words(pickLocale());
@@ -104,5 +106,7 @@ function show() {
     if (r.state === 'refused' && isGone(r.error) && session) { await forgetGoneSession(); session = null; r = await read(ask); }
     if (r.state === 'answered') card = r.data || null; else loadFailed = true;
   }
+  // signed out: this card is a door, noted as its own Join link would note it, the single credit too (ticket 45)
+  if (!session && card) noteJoinLink(joinHref());
   show();
 })();
