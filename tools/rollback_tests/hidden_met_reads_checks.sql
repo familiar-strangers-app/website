@@ -185,7 +185,7 @@
   delete from public.met_at where log_event_id = le;
 
   -- 6. sight comes back: Ravi is invited, Hedy's event is opened again, and every read is a reader's again
-  -- (the invite's row straight in: the app's invites don't go to an event that has started)
+  -- (the invite's row straight in: invite_people_to_event passes over anyone with an answer, a "not going" too)
   insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, rv, a, bz);
   update public.events set visibility = 'members' where id = ev_c;
   for r in select * from (values ('invited again', rv, ev_h), ('the event opened again', hd, ev_c)) v(label, pid, ev) loop
