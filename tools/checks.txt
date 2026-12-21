@@ -156,3 +156,4 @@ policy_static_check.py
 seed_check.py
 welcome_run_check.py
 functions_pins_check.py
+functions_run_check.py
