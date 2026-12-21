@@ -336,6 +336,18 @@ with sync_playwright() as p:
     check('busy threads fold into one note', 'Ben Ortiz and 2 others replied to “Who has the publishing on Marea?”' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
     c.close()
 
+    # dec-design 01: plurals read right at 1. The singular follows the number of others, never the reply count.
+    note = lambda i, post, count, others: {'id': i, 'kind': 'board_reply', 'created_at': '2026-12-04T12:00:00+00:00', 'seen': True, 'board_id': BD, 'board': 'Sync rights',
+                                           'post_id': P1, 'post': post, 'reply_id': R3, 'count': count, 'others': others, 'actor': 'Ben Ortiz', 'actor_handle': 'ben'}
+    for lang, one, two in (('en', 'Ben Ortiz and 1 other replied to “A”', 'Ben Ortiz and 2 others replied to “B”'),
+                           ('es-419', 'Ben Ortiz y 1 más respondieron a “A”', 'Ben Ortiz y 2 más respondieron a “B”')):
+        m = mock(rpc={'my_notifications': [note(11, 'A', 5, 1), note(12, 'B', 1, 2)]}); m['tables']['profiles'] = [dict(me, locale=lang)]
+        c, pg = ctx_for(m, lang)
+        pg.goto(url + 'notes'); pg.wait_for_timeout(1200)
+        txt = pg.locator('main').inner_text()
+        check('plurals: ' + lang + ' one other, and two others with one reply', one in txt and two in txt, txt[:400])
+        c.close()
+
     # 10. Japanese and Spanish
     for lang, word in (('ja', 'ボード'), ('es-419', 'Tableros')):
         m = mock(); m['tables']['profiles'] = [dict(me, locale=lang)]

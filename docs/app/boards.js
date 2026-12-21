@@ -790,7 +790,7 @@ export async function notesView() {
     }
     if (n.kind === 'team_invite') { const role = ((n.detail || {}).title || '').trim();
       return role ? t('notes_page.team_invite_as', { business: v.business, role }) : t('notes_page.team_invite', v); }
-    if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
+    if (n.kind === 'board_reply' && n.others) return t(v.others === 1 ? 'notes_page.board_reply_other' : 'notes_page.board_reply_others', v);   // picked by others, never by count (t() swaps _one on count)
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
   };
