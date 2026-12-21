@@ -1,4 +1,4 @@
--- Checks for hidden_met_reads.sql (hidden events 08): a member's own "met at" records and notes follow the helper. Six
+-- Checks for 20261221230815_hidden_met_reads.sql (hidden events 08): a member's own "met at" records and notes follow the helper. Six
 -- members each hold the same records (they met Zzfay, a contact, and an offline contact at an event, and wrote a note
 -- about it): five lose sight of the event, each in a different way, through the app's own door where there is one (an
 -- answer changed away from going with no invite; an organizer taken off; taken off the business's team; no longer a
