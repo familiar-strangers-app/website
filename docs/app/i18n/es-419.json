@@ -2351,7 +2351,7 @@
  "aclaims.col_how": "Cómo",
  "aclaims.review": "Revisar",
  "aclaims.super_only": "Esta no pasó la verificación, así que solo el superadministrador puede aprobarla.",
- "nav.g_network": "Tu red",
+ "nav.g_network": "Red",
  "lists.new": "Lista nueva",
  "lists.made": "Creaste {name}.",
  "lists.empty": "Todavía no creaste ninguna lista.",

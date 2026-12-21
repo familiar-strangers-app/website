@@ -151,6 +151,8 @@ with sync_playwright() as p:
     pg.goto(url + 'post/' + P1); pg.wait_for_timeout(1300)
     txt = pg.locator('main').inner_text()
     check('thread shows the fields and the rights note', 'Marea' in txt and 'Live at Roundhouse, 2019' in txt and 'not legal advice' in txt, txt[:600])
+    rc = pg.locator('main section.card > h2.first').first
+    check('the reply count reads "3 replies", not in capitals', rc.inner_text().strip() == '3 replies', rc.inner_text())
     check('the answer is marked and comes first', pg.locator('.reply').first.get_attribute('class').find('answer') >= 0 and 'The answer' in pg.locator('.reply').first.inner_text())
     check('mentions link to the person and the business', pg.locator('.thread a.mention[href="#/m/' + BEN + '"]').count() == 1 and pg.locator('.thread a.mention[href="#/b/' + BIZ + '"]').count() == 1)
     pg.locator('.reply').first.locator('> .replytools button', has_text='Useful').click(); pg.wait_for_timeout(500)
@@ -325,6 +327,11 @@ with sync_playwright() as p:
     txt = pg.locator('main').inner_text()
     check('library lists saved replies and belled posts', txt.count('Who has the publishing on Marea?') == 2 and 'Koze Music since 2021.' in txt, txt[:400])
     check('library links straight to the reply', pg.locator('.library a[href="#/post/' + P1 + '/' + R1 + '"]').count() >= 1)
+    # dec-design 01: a reply's bell button says Alert off / Alert on
+    rb = pg.locator('.library li', has=pg.locator('a[href="#/post/' + P1 + '/' + R1 + '"]')).locator('button[aria-pressed]').first
+    check('a reply bell says Alert off', rb.inner_text().strip() == 'Alert off', rb.inner_text())
+    rb.click(); pg.wait_for_timeout(500)
+    check('and Alert on once turned on', rb.inner_text().strip() == 'Alert on', rb.inner_text())
     pg.locator('.libfilters input').fill('Koze'); pg.wait_for_timeout(600)
     pg.locator('[role=radio]', has_text='Saved').click(); pg.wait_for_timeout(400)
     last = rpcs(pg, 'board_library')[-1]

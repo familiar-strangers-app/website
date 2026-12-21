@@ -631,7 +631,7 @@ export async function boardPostView(postId, focusReply) {
   };
   const list = h('ul', { class: 'plain replies' });
   const none = h('p', { class: 'hint', i18n: 'boards.no_replies' });
-  const countH = h('h2', { class: 'first' });
+  const countH = h('h2', { class: 'first replycount' });
   const drawCount = () => { countH.textContent = t('boards.n_replies', { count: p.replies.filter(r => !r.hidden).length }); };
   // Puts each reply where the server's order says, moving only the ones out of place, and keeps the caret where it was
   const order = () => {

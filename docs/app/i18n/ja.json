@@ -2351,7 +2351,7 @@
  "aclaims.col_how": "方法",
  "aclaims.review": "確認する",
  "aclaims.super_only": "このリクエストはチェックを通らなかったため、承認できるのはスーパー管理者だけです。",
- "nav.g_network": "あなたのネットワーク",
+ "nav.g_network": "ネットワーク",
  "lists.new": "新しいリスト",
  "lists.made": "「{name}」を作りました。",
  "lists.empty": "まだリストを作っていません。",
