@@ -1,4 +1,4 @@
--- Checks for 20261221000002_hidden_events_follow.sql (hidden events 02): everything that hangs off an event follows
+-- Checks for 20261221045728_hidden_events_follow.sql (hidden events 02): everything that hangs off an event follows
 -- ticket 01's helper. The cast is ticket 01's: Zzhf Main with admins Ada and Abe and Tess on its team, an office with
 -- its own admin and team, a hidden dinner with an invited member, a guest going and one maybe without an invite, one
 -- who said "not going" without an invite, two organizers, and a hidden series with someone invited to one night and a

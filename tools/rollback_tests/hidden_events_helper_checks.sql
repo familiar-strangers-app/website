@@ -1,4 +1,4 @@
--- Checks for 20261221000001_hidden_events_helper.sql (hidden events 01). Who can see what, at three levels: a public
+-- Checks for 20261221044334_hidden_events_helper.sql (hidden events 01). Who can see what, at three levels: a public
 -- event, a members event and a hidden one, all of one business (Zzhe Main). Readers of the hidden one: the invited, the
 -- going or maybe, an organizer who holds their place, the business's admins and team, and an email guest who joined
 -- through their invite link. Not readers: a stranger, an uninvited member, someone who answered "not going" without an
