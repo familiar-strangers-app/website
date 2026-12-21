@@ -466,7 +466,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -561,6 +561,12 @@ add("do $smoke$",
     f"  {as_('cl_b')}",
     "  perform public.team_remove(bb, d);   -- Bea takes Dov off her team",
     f"  {BACK}",
+    "  -- a hidden event of Bea's business, made as the database owner (members can't make one until hidden events 04)",
+    "  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)",
+    "  values (b, bb, 'Zzsmoke private dinner', now() + interval '23 days', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_h;",
+    "  -- one guest going (so a reader) and one invite on it, for the must-nots below (hidden events 02)",
+    "  insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, u, 'going', 'public');",
+    "  insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, v, b, bb);",
     "  ok := ok + 1;",
     "",
     "  -- 5. every direct write the app makes, for real, as the member (rolled back with everything else)",
@@ -754,6 +760,14 @@ cant('change or delete a first link', 'cl_c',
 cant('accept with a time of your choosing', 'cl_u',
      "update public.connections set accepted_at = '2015-01-01' where requester = b and addressee = u;\n"
      "select count(*) into n from public.connections where requester = b and addressee = u and accepted_at < now() - interval '1 day';")
+cant('read a hidden event without being one of its readers', 'cl_c', "select count(*) into n from public.events where id = ev_h;")
+cant('read a hidden event\'s RSVPs without being one of its readers', 'cl_c', "select count(*) into n from public.rsvps where event_id = ev_h;")
+cant('read a hidden event\'s invites without being one of its readers', 'cl_c', "select count(*) into n from public.event_invites where event_id = ev_h;")
+cant('find a hidden event by its words without being one of its readers', 'cl_c',
+     "select (select count(*) from jsonb_array_elements(public.find_events('Zzsmoke private dinner')) x where x->>'id' = ev_h::text)\n"
+     "     + (select count(*) from jsonb_array_elements(public.search_v2('Zzsmoke private dinner', 'events')->'results'->'events') x where x->>'id' = ev_h::text)\n"
+     "     + (select count(*) from jsonb_array_elements(public.search_all('Zzsmoke private dinner')->'events') x where x->>'id' = ev_h::text)\n"
+     "  into n;")
 cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
 cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
 cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")

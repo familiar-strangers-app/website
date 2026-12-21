@@ -63,6 +63,48 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
+  - Hidden events (21 Dec 2026, migration `hidden_events_helper`, database only so far): a third visibility, `hidden`
+    (only people invited), which needs a business (`events_hidden_has_business`). `email_guests` (nullable boolean):
+    null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;
+    strangers don't, and nobody may insert or update it yet. Until ticket 04 the trigger `events_hidden_shut` refuses
+    any change into `hidden` from anyone signed in or through the API (members, functions they call, the service role);
+    only the database owner with no sign-in can, as the rolled-back tests do. Ticket 04 drops it.
+  - `private.can_see_event(e)`: the one "can the signed-in person see this event" check, for read rules and
+    security-definer functions (no viewer argument: it answers for `(select auth.uid())`). Public: yes. Members: any
+    member. Hidden: a member invited to it (`event_invites`); going or maybe; an organizer who holds their place
+    (`private.event_organizer_holds`); an admin or team member of its own business (`is_business_admin`,
+    `is_business_staff`; an office's event is its own team's, never the main business's); an email guest who joined
+    through their invite link (the profile's `joined_signup` whose `signups.guest_invite_id` is the invite, or a
+    `signup_doors` row with their `member_id` and that `guest_invite_id`; never a match on the address); and, on a
+    series night, anyone invited to any night of the series (in the app or as a joined email guest) or a regular of
+    it (`series_regulars`). App admins get nothing extra. Each reader is its own arm, so members an event is shared
+    with later are one more arm, with no change to callers.
+  - Members' read rule on events: everything not hidden, as before; a hidden event when `can_see_event` says yes.
+    Strangers' rule unchanged (public only).
+  - What else asks the helper (21 Dec 2026, migration `hidden_events_follow`): the read rules on `rsvps` ("see own
+    and public rsvps": the helper first, then own, public or those who run it, as before) and `event_organizers`.
+    `private.can_see_series(s)`: a series counts as hidden while one of its nights is hidden (until ticket 05 gives
+    series their own setting); yes when none is, or when the member can see at least one night. The series read rule,
+    `series_regular_count` and "become a regular" ask it. Write rules ask the helper for the new row's event, so
+    nobody holding an id makes themselves a reader or puts a hidden event on their own record: "rsvp yourself",
+    "change own rsvp" (an uninvited "not going" can't become "going"), "become a regular". A member's own `met_at`
+    (event_id), `conversations` (event_id) and `conversation_links` (an 'event' target) are checked by the trigger
+    `private.own_record_event_check` instead of their rules, on direct member writes only: it asks only when a row is
+    new or its event changes to another, so an unchanged event (or a link sent again) and taking the event off always
+    pass, and a record already on an event that later became hidden stays editable and deletable. Rows already there
+    are left alone. Search asks it in `find_events`, `private.sv_events`, `search_v2` (the events' cities and hosts it
+    offers as filters) and `search_all` (its event hits, which also pull in notes and contacts met there).
+    `business_network` asks it (a main business's admins don't get an office's hidden events or guests);
+    `contact_save` keeps a hidden event the caller can't see as no event; `private.holiday_notes_due` (a job, nobody
+    signed in) counts only events that aren't hidden. No change, since they name only events on the caller's own
+    records once those writes are shut: the `*_hay` search texts, `my_contacts_table`, `my_contacts_page`,
+    `my_contact_dates`, `events_together`, `my_network`, `my_following`, `private.sv_people`, `private.sv_notes`.
+    No change either: `event_invites_read` and "see own regular status" (your own rows, or those who run it); the
+    runners' and business team's reads (`event_insights`, `event_invite_people`, `event_invite_stats`,
+    `business_contacts_table`, `private.business_contact_links`: a hidden event's guests count as guests); the
+    service-role jobs (reminders go to going, maybe and a series' regulars through `private.may_send`, as before).
+    `public_event`, `guest_invite_view`, `guest_rsvp` are ticket 03; `admin_stats`, `link_health`,
+    `admin_signups_page` ticket 07.
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 
