@@ -119,9 +119,7 @@
   for r in select * from (values
       ('rsvps', 'see own and public rsvps', 'q', 'can_see_event(event_id)'), ('event_organizers', 'members read organizers', 'q', 'can_see_event(event_id)'),
       ('event_series', 'members read series', 'q', 'can_see_series(id)'), ('rsvps', 'rsvp yourself', 'c', 'can_see_event(event_id)'),
-      ('rsvps', 'change own rsvp', 'c', 'can_see_event(event_id)'), ('series_regulars', 'become a regular', 'c', 'can_see_series(series_id)'),
-      ('met_at', 'own met-at', 'c', 'can_see_event(event_id)'), ('conversations', 'own conversations', 'c', 'can_see_event(event_id)'),
-      ('conversation_links', 'own conversation links', 'c', 'can_see_event(target)')) v(tb, pol, part, want) loop
+      ('rsvps', 'change own rsvp', 'c', 'can_see_event(event_id)'), ('series_regulars', 'become a regular', 'c', 'can_see_series(series_id)')) v(tb, pol, part, want) loop
     select case when r.part = 'q' then qual else with_check end into txt from pg_policies
     where schemaname = 'public' and tablename = r.tb and policyname = r.pol;
     if txt is null or txt not like '%' || r.want || '%' then bad := bad || format(' %s.%s;', r.tb, r.pol); end if;
@@ -131,6 +129,17 @@
        not like '%is_member()%visibility = ''public''::text%is_event_host(event_id)%' then bad := bad || ' rsvps narrowing;'; end if;
   if (select qual from pg_policies where schemaname = 'public' and tablename = 'series_regulars' and policyname = 'see own regular status')
        <> '(profile_id = ( SELECT auth.uid() AS uid))' then bad := bad || ' see own regular status changed;'; end if;
+  -- one's own records: a trigger asks, not their rules (which stay as they were)
+  for r in select * from (values ('met_at', 'met_at_event_check'), ('conversations', 'conversations_event_check'),
+      ('conversation_links', 'conversation_links_event_check')) v(tb, tg) loop
+    if not exists (select 1 from pg_trigger where tgrelid = ('public.' || r.tb)::regclass and tgname = r.tg and not tgisinternal
+                   and tgfoid = to_regprocedure('private.own_record_event_check()')) then bad := bad || ' trigger ' || r.tg || ';'; end if;
+    if exists (select 1 from pg_policies where schemaname = 'public' and tablename = r.tb and coalesce(with_check, '') like '%can_see_event%')
+    then bad := bad || ' ' || r.tb || '''s rule asks the helper on every write;'; end if;
+  end loop;
+  if pg_get_functiondef(to_regprocedure('private.own_record_event_check()')) not like '%private.can_see_event(ev)%'
+     or (select prosecdef from pg_proc where oid = to_regprocedure('private.own_record_event_check()'))
+  then bad := bad || ' own_record_event_check;'; end if;
   if bad = '' then ok := ok + 1; else problems := problems || ('rules that don''t ask the helper:' || bad); end if;
   -- the changed functions: each asks the helper, keeps its settings and grants
   bad := '';
@@ -311,6 +320,66 @@
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
   if bad = '' then ok := ok + 1; else problems := problems || ('own records:' || bad); end if;
+
+  -- 6b. a record already on an event that then becomes hidden to its owner stays theirs to edit and delete; it can't be
+  -- moved onto another hidden event they can't see, and nothing new can be put on that event
+  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
+  values (a, bz, 'Zzhf closing night', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_pm;
+  bad := '';
+  perform set_config('request.jwt.claims', json_build_object('sub', un, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    insert into public.met_at (owner, member_id, event_id) values (un, mb, ev_pm);
+    insert into public.conversations (owner, body, happened_on, event_id) values (un, 'Zzhf closing note', current_date, ev_pm) returning id into cv;
+    insert into public.conversation_links (conversation_id, owner, kind, target) values (cv, un, 'event', ev_pm);
+  exception when others then bad := bad || ' writing them while it was open: ' || sqlerrm || ';'; end;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+  update public.events set visibility = 'hidden' where id = ev_pm;   -- closed (as the owner: members can't yet)
+  perform set_config('request.jwt.claims', json_build_object('sub', un, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    -- as the app saves an edit: every field sent, the event unchanged; then the note's links sent again
+    update public.conversations set body = 'Zzhf closing note, edited', happened_on = current_date, event_id = ev_pm, log_event_id = null,
+      updated_at = now() where id = cv;
+    get diagnostics cnt = row_count;
+    if cnt <> 1 then bad := bad || ' the edit changed nothing;'; end if;
+    insert into public.conversation_links (conversation_id, owner, kind, target) values (cv, un, 'event', ev_pm) on conflict do nothing;
+  exception when others then bad := bad || ' editing: ' || sqlerrm || ';'; end;
+  begin
+    update public.conversations set event_id = ev_h where id = cv;
+    bad := bad || ' moved onto another hidden event;';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.met_at (owner, member_id, event_id) values (un, g, ev_pm);
+    bad := bad || ' a new met-at;';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.conversations (owner, body, happened_on, event_id) values (un, 'Zzhf new note', current_date, ev_pm);
+    bad := bad || ' a new note;';
+  exception when insufficient_privilege then null; end;
+  begin
+    insert into public.conversation_links (conversation_id, owner, kind, target)
+    select c.id, un, 'event', ev_pm from public.conversations c where c.owner = un and c.id <> cv limit 1;
+    get diagnostics cnt = row_count;
+    if cnt > 0 then bad := bad || ' a new link;'; end if;
+  exception when insufficient_privilege then null; end;
+  begin
+    update public.conversations set event_id = null where id = cv;   -- taking the event off passes
+    delete from public.conversation_links where conversation_id = cv and kind = 'event' and target = ev_pm;
+    get diagnostics cnt = row_count;
+    if cnt <> 1 then bad := bad || ' the link wasn''t deleted;'; end if;
+    delete from public.met_at where owner = un and event_id = ev_pm;
+    get diagnostics cnt = row_count;
+    if cnt <> 1 then bad := bad || ' the met-at wasn''t deleted;'; end if;
+    delete from public.conversations where id = cv;
+    get diagnostics cnt = row_count;
+    if cnt <> 1 then bad := bad || ' the note wasn''t deleted;'; end if;
+  exception when others then bad := bad || ' taking off and deleting: ' || sqlerrm || ';'; end;
+  reset role;
+  perform set_config('request.jwt.claims', '{}', true);
+  if (select body from public.conversations where id = cv) is not null then bad := bad || ' the note is still there;'; end if;
+  if bad = '' then ok := ok + 1; else problems := problems || ('a record on an event that became hidden:' || bad); end if;
 
   -- 7. search: no word of a hidden event, its business's name, or a browse finds it for someone who can't see it
   for r in select * from (values ('invited member', inv, 1), ('team member', t, 1), ('uninvited member', un, 0), ('not going, uninvited', ng, 0),

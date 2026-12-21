@@ -14,9 +14,10 @@
 --      regular" ask it.
 --   3. Write rules that would let someone who isn't a reader, holding the id, make themselves one or put the event on
 --      their own record: "rsvp yourself", "change own rsvp" (a with check sees the row as it was, so an uninvited
---      "not going" can't be turned into "going"), "become a regular", and the with checks of "own met-at" (its
---      event_id), "own conversations" (its event_id) and "own conversation links" (an 'event' link's target). Rows
---      already there are left as they are.
+--      "not going" can't be turned into "going"), "become a regular"; and a member's own met-at (its event_id), notes (their
+--      event_id) and a note's links (an 'event' target), by a trigger that asks only when the row is new or its event
+--      changes, so a record already on an event that later became hidden stays editable. Rows already there are left
+--      as they are.
 --   4. Search: find_events, private.sv_events (an empty search lists every event), search_v2 (the events' cities and
 --      hosts it offers as filters) and search_all (also every event of a business whose name matches, and so the
 --      notes and contacts it finds through those events) return and match nothing of a hidden event the caller can't
@@ -65,25 +66,43 @@ drop policy if exists "become a regular" on public.series_regulars;
 create policy "become a regular" on public.series_regulars for insert to authenticated
   with check (profile_id = (select auth.uid()) and private.can_see_series(series_id));
 
-drop policy if exists "own met-at" on public.met_at;
-create policy "own met-at" on public.met_at for all to authenticated
-  using (owner = (select auth.uid()))
-  with check (owner = (select auth.uid())
-    and (offline_id is null or exists (select 1 from public.offline_contacts c where c.id = met_at.offline_id and c.owner = (select auth.uid())))
-    and (log_event_id is null or exists (select 1 from public.my_log_events l where l.id = met_at.log_event_id and l.owner = (select auth.uid())))
-    and (event_id is null or private.can_see_event(event_id)));
-
-drop policy if exists "own conversations" on public.conversations;
-create policy "own conversations" on public.conversations for all to authenticated
-  using (owner = (select auth.uid()))
-  with check (owner = (select auth.uid()) and (event_id is null or private.can_see_event(event_id)));
-
-drop policy if exists "own conversation links" on public.conversation_links;
-create policy "own conversation links" on public.conversation_links for all to authenticated
-  using (owner = (select auth.uid()))
-  with check (owner = (select auth.uid()) and exists (select 1 from public.conversations c
-    where c.id = conversation_links.conversation_id and c.owner = (select auth.uid()))
-    and (kind <> 'event' or private.can_see_event(target)));
+-- Your own records (met-at, notes, a note's links) are checked by a trigger, not their rules: a rule can't see the old
+-- row, and a note or met-at already on an event that later became hidden to you must stay yours to edit and delete.
+-- The helper is asked only when a row is new or its event changes to another one; an unchanged event, or taking the
+-- event off, always passes. A link sent again unchanged (the app's upsert of a note's links) passes too. Only direct
+-- writes by a member are checked, as their rules are: functions the app calls (owner) and the service role are not.
+create or replace function private.own_record_event_check() returns trigger
+language plpgsql set search_path to '' as $$
+declare ev uuid; was uuid;
+begin
+  if current_user <> 'authenticated' then return new; end if;
+  if tg_table_name = 'conversation_links' then
+    if new.kind <> 'event' then return new; end if;
+    ev := new.target;
+    if tg_op = 'UPDATE' and old.kind = 'event' then was := old.target; end if;
+    -- the same link sent again: it is already there, so it isn't new
+    if tg_op = 'INSERT' and exists (select 1 from public.conversation_links l where l.conversation_id = new.conversation_id
+                                    and l.kind = 'event' and l.target = new.target) then return new; end if;
+  else
+    ev := new.event_id;
+    if tg_op = 'UPDATE' then was := old.event_id; end if;
+  end if;
+  if ev is null or ev is not distinct from was then return new; end if;
+  if not private.can_see_event(ev) then
+    raise exception 'new row violates row-level security policy for table "%"', tg_table_name using errcode = '42501';
+  end if;
+  return new;
+end $$;
+revoke all on function private.own_record_event_check() from public, anon, authenticated;
+drop trigger if exists met_at_event_check on public.met_at;
+create trigger met_at_event_check before insert or update of event_id on public.met_at
+  for each row execute function private.own_record_event_check();
+drop trigger if exists conversations_event_check on public.conversations;
+create trigger conversations_event_check before insert or update of event_id on public.conversations
+  for each row execute function private.own_record_event_check();
+drop trigger if exists conversation_links_event_check on public.conversation_links;
+create trigger conversation_links_event_check before insert or update of kind, target on public.conversation_links
+  for each row execute function private.own_record_event_check();
 
 -- 4. Search -----------------------------------------------------------------------------------------------------------
 create or replace function public.find_events(q text, lim int default 30)

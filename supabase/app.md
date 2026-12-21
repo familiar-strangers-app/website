@@ -87,8 +87,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     series their own setting); yes when none is, or when the member can see at least one night. The series read rule,
     `series_regular_count` and "become a regular" ask it. Write rules ask the helper for the new row's event, so
     nobody holding an id makes themselves a reader or puts a hidden event on their own record: "rsvp yourself",
-    "change own rsvp" (an uninvited "not going" can't become "going"), "become a regular", and the with checks of
-    `met_at` (event_id), `conversations` (event_id) and `conversation_links` (an 'event' target). Rows already there
+    "change own rsvp" (an uninvited "not going" can't become "going"), "become a regular". A member's own `met_at`
+    (event_id), `conversations` (event_id) and `conversation_links` (an 'event' target) are checked by the trigger
+    `private.own_record_event_check` instead of their rules, on direct member writes only: it asks only when a row is
+    new or its event changes to another, so an unchanged event (or a link sent again) and taking the event off always
+    pass, and a record already on an event that later became hidden stays editable and deletable. Rows already there
     are left alone. Search asks it in `find_events`, `private.sv_events`, `search_v2` (the events' cities and hosts it
     offers as filters) and `search_all` (its event hits, which also pull in notes and contacts met there).
     `business_network` asks it (a main business's admins don't get an office's hidden events or guests);
