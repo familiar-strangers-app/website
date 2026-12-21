@@ -1,9 +1,11 @@
 // Sends the "You're in" email after an admin approves someone.
 // Uses Supabase's own invite email (sent through Resend), so no extra keys are needed.
+// Off production, only the addresses ../_shared/mail/send.ts allows there are sent to (review-fixes 25); the decision
+// is run.ts's, checked by tools/welcome_run_check.mjs.
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-
-const APP_URL = "https://familiarstrangers.org/app/";
+import { isProduction } from "../_shared/mail/send.ts";
+import { welcomeSend } from "./run.ts";
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -37,19 +39,13 @@ Deno.serve(async (req) => {
   if (sErr || !s) return json({ error: "signup not found" }, 404);
   if (!s.approved) return json({ error: "not approved" }, 400);
 
-  // 3. Send the invite ("You're in") email. If they already have an account,
-  //    send a normal sign-in email instead.
-  let kind = "invite";
-  const inv = await admin.auth.admin.inviteUserByEmail(s.email, {
-    redirectTo: APP_URL,
-    data: { first_name: s.first_name },
+  // 3. Send the invite ("You're in") email, or a sign-in email when they already have an account (run.ts).
+  const { status, body } = await welcomeSend({
+    email: s.email,
+    firstName: s.first_name,
+    allowAll: isProduction(Deno.env.get("SUPABASE_URL")),
+    auth: admin.auth,
+    stamp: () => admin.from("signups").update({ welcome_sent_at: new Date().toISOString() }).eq("id", s.id),
   });
-  if (inv.error) {
-    kind = "signin";
-    const otp = await admin.auth.signInWithOtp({ email: s.email, options: { shouldCreateUser: false, emailRedirectTo: APP_URL } });
-    if (otp.error) return json({ error: "email failed", detail: otp.error.message }, 502);
-  }
-
-  await admin.from("signups").update({ welcome_sent_at: new Date().toISOString() }).eq("id", s.id);
-  return json({ ok: true, kind });
+  return json(body, status);
 });

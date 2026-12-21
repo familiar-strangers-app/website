@@ -61,13 +61,13 @@ async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wire
 // The answer: the 10 counters, errors and wire (ticket 60 took out the cover reminder's two). There is no `gave_up`: email_failed answers
 // nothing, so this function can't tell a last try from the others (the database's stuck list has them).
 // Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
-// because their address isn't one of Resend's test addresses (all queues, wire included). Not `skipped`: a top-level
+// because their address may not be mailed off production (send.ts, mayMailOffProduction) (all queues, wire included). Not `skipped`: a top-level
 // `skipped` means the whole run was skipped, and private.job_problem_of reports it as a problem. Every answer also has
-// `sending_to`: 'everyone' (production) or 'test addresses only'.
-export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; wireFrom: string | null | undefined }) {
+// `sending_to`: 'everyone' (production) or "test addresses and the owner's mailbox only"; `owner` is for the checks only.
+export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; owner?: string; wireFrom: string | null | undefined }) {
   const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
   const allowAll = o.allowAll === true;
-  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), allowAll, errors: out.errors };
+  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), allowAll, owner: o.owner, errors: out.errors };
   const counts = out as unknown as Record<string, number>;
   const skipped = { n: 0 };
   const extra = () => (allowAll ? { sending_to: sendingTo(allowAll) } : { sending_to: sendingTo(allowAll), not_sent_here: skipped.n });

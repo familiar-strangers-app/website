@@ -36,13 +36,13 @@ export function reminderEmail(r: any, functions: string) {
 // reported, as before: a failed reminder is lost, never sent twice. After it, every row reports, and the database
 // hands a failed one out again while the event hasn't started.
 // Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
-// because their address isn't one of Resend's test addresses, and `due` leaves them out: private.job_problem_of
+// because their address may not be mailed off production (send.ts, mayMailOffProduction), and `due` leaves them out: private.job_problem_of
 // reports a reminders answer whose sent is below its due. Every answer, the failed queue's too, has `sending_to`:
-// 'everyone' (production) or 'test addresses only'.
-export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; functions: string }) {
+// 'everyone' (production) or "test addresses and the owner's mailbox only"; `owner` is for the checks only.
+export async function runReminders(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; owner?: string; functions: string }) {
   const errors: string[] = [];
   const allowAll = o.allowAll === true;
-  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'reminders'), allowAll, errors };
+  const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'reminders'), allowAll, owner: o.owner, errors };
   const { data, error } = await call(o.rpc, 'reminder_emails_due', { lim: 200 });
   const sending_to = sendingTo(allowAll);
   if (error) return { status: 500, body: { error: scrub(error), sending_to } };

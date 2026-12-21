@@ -250,6 +250,8 @@ check('reminderEmail: no address part when there is none', !reminderEmail({ ...r
 
 // ---------- ticket 61: outside production, only Resend's three test addresses are handed to Resend ----------
 const SKIP = 'skipped:not-production:';
+// review-fixes 25: off production the answer says who may be mailed there, now the owner's mailbox too
+const OFF = "test addresses and the owner's mailbox only";
 const isSkip = id => typeof id === 'string' && id.startsWith(SKIP) && /^[0-9a-f]{32}$/.test(id.slice(SKIP.length));
 {
   const PROD = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
@@ -376,7 +378,7 @@ for (const allowAll of [false, undefined]) {
   check('sendRow, not production: a row that can\'t be built still fails, as today', !out3.ok && db3.calls[0].fn === 'email_failed', JSON.stringify(out3));
 }
 // sending_to: always there, the mode the run went in, also when nothing was due (send-back on ticket 61)
-for (const [allowAll, want] of [[true, 'everyone'], [false, 'test addresses only'], [undefined, 'test addresses only']]) {
+for (const [allowAll, want] of [[true, 'everyone'], [false, OFF], [undefined, OFF]]) {
   const o = allowAll === undefined ? {} : { allowAll };
   for (const [what, data] of [['rows due', mixed()], ['nothing due', {}]]) {
     const e1 = await runEmails({ rpc: fakeDb({ data }).rpc, fetch: fakeResend().fetch, key: 'k', ...o, wireFrom: 'W <w@w.invalid>' });
@@ -429,6 +431,57 @@ for (const [allowAll, want] of [[true, 'everyone'], [false, 'test addresses only
   const again = await runEmails({ rpc: db.rpc, fetch: fakeResend().fetch, key: 'k', allowAll: false, wireFrom: null });
   const second = results(db.calls.slice(before)).filter(c => isSkip(c.args.p_resend_id)).map(c => c.args.p_resend_id);
   check('unique ids: the same rows tried again get the same ids, and are saved', first.length === 7 && new Set(first).size === 7 && JSON.stringify(first) === JSON.stringify(second) && again.errors.length === 0, JSON.stringify([first, second, again.errors]));
+}
+// ---------- review-fixes 25: off production, the owner's one mailbox (with or without a +label) may be mailed too ----------
+// The real address is never in the repo; these cases use a made-up mailbox and its own fingerprint, passed in.
+{
+  const may = (v, own) => (typeof send.mayMailOffProduction === 'function' ? send.mayMailOffProduction(v, own) : 'missing');
+  const MINE = 'sam.fake@owner.example.test';
+  const OWN = createHash('md5').update(MINE).digest('hex');
+  check('owner fingerprint: the real one is a 32-hex md5', typeof send.OWNER_MAILBOX_MD5 === 'string' && /^[0-9a-f]{32}$/.test(send.OWNER_MAILBOX_MD5), String(send.OWNER_MAILBOX_MD5));
+  check('owner fingerprint: the made-up mailbox is not the real one', may(MINE) === false && may('sam.fake+x@owner.example.test') === false, String(may(MINE)));
+  for (const a of ['delivered@resend.dev', 'bounced+x@resend.dev', ' Complained@Resend.dev '])
+    check(`may mail off production, the real fingerprint: Resend's ${JSON.stringify(a)}`, may(a) === true, String(may(a)));
+  for (const a of [MINE, 'sam.fake+alpha@owner.example.test', 'sam.fake+a.b_c-9@owner.example.test', 'Sam.Fake@Owner.Example.Test',
+    'SAM.FAKE+Beta@OWNER.EXAMPLE.TEST', '  sam.fake+x@owner.example.test  ', '\tsam.fake@owner.example.test\n', 'delivered@resend.dev'])
+    check(`may mail off production: ${JSON.stringify(a)}`, may(a, OWN) === true, String(may(a, OWN)));
+  for (const a of ['other@owner.example.test', 'sam.fake2@owner.example.test', 'sam@owner.example.test', 'x+sam.fake@owner.example.test', 'other+sam.fake@owner.example.test',
+    '+sam.fake@owner.example.test', 'sam.fake@xowner.example.test', 'sam.fake@mail.owner.example.test', 'sam.fake@owner.example.test.evil', 'sam.fake@owner.example',
+    'sam.fake@example.test', 'kim@example.test', 'sam.fake@owner.example.test@owner.example.test', 'sam.fake@@owner.example.test', 'sam.fake', '@owner.example.test', 'sam.fake@',
+    'Sam <sam.fake@owner.example.test>', 'sam.fake@owner.example.test, other@x.test', 's am.fake@owner.example.test', '', '   ', 'other@resend.dev',
+    // a label is letters, digits, dot, underscore and hyphen only, as for Resend's test addresses: nothing a mail server could read as a second address
+    'sam.fake+,kim@owner.example.test', 'sam.fake+;kim@owner.example.test', 'sam.fake+x>,kim@owner.example.test', 'sam.fake+"<kim@owner.example.test', 'sam.fake+x kim@owner.example.test',
+    'sam.fake+(c)@owner.example.test', 'sam.fake+@owner.example.test', 'sam.fake+a+b@owner.example.test', 'sam.fake+x@owner.example.test,kim@owner.example.test', 'sam.fake@owner.example.test;kim',
+    null, undefined, 42, [MINE], { to: MINE }])
+    check(`may not mail off production: ${JSON.stringify(a)}`, may(a, OWN) === false, String(may(a, OWN)));
+  // sendRow with the made-up fingerprint (ctx.owner stands in for the real one): the owner's mailbox is sent, unchanged
+  const row = (payload, i) => ({ kind: 'invite', ref: 'o' + i, key: { p_id: i }, build: () => payload, label: 'test' });
+  const go = async (payload, i, extra = {}) => { const db = fakeDb(); const rs = fakeResend(); const out = await send.sendRow({ rpc: db.rpc, fetch: rs.fetch, key: 'k', reporting: true, allowAll: false, errors: [], owner: OWN, ...extra }, row(payload, i)); return { db, rs, out }; };
+  {
+    const { db, rs, out } = await go({ from: 'a', to: ' Sam.Fake+Alpha@owner.example.test ', subject: 's', html: 'h' }, 1);
+    check('sendRow, not production: the owner\'s mailbox with a +label is sent, the address unchanged', rs.sent.length === 1 && rs.sent[0].body.to === ' Sam.Fake+Alpha@owner.example.test ' && out.ok && !out.skipped && db.calls[0].args.p_resend_id === 're_0', JSON.stringify(out));
+  }
+  for (const [i, [what, payload]] of [['another name at the owner\'s domain', { to: 'other@owner.example.test' }], ['a look-alike label', { to: 'x+sam.fake@owner.example.test' }],
+    ['the owner with a cc', { to: MINE, cc: 'other@x.test' }], ['the owner with a bcc', { to: MINE, bcc: [MINE] }], ['the owner in an array', { to: [MINE] }]].entries()) {
+    const { db, rs, out } = await go({ from: 'a', subject: 's', html: 'h', ...payload }, 10 + i);
+    check(`sendRow, not production, ${what}: skipped, Resend never called`, rs.sent.length === 0 && out.ok && out.skipped === true && out.id === SKIP + createHash('md5').update(`fs/invite/o${10 + i}`).digest('hex')
+      && db.calls.length === 1 && db.calls[0].fn === 'email_sent', JSON.stringify(out));
+  }
+  {
+    const { rs, out } = await go({ from: 'a', to: MINE, subject: 's', html: 'h' }, 20, { owner: undefined });
+    check('sendRow, not production, no owner given: the real fingerprint decides, so the made-up mailbox is skipped', rs.sent.length === 0 && out.skipped === true, JSON.stringify(out));
+    const p = await go({ from: 'a', to: 'other@owner.example.test', subject: 's', html: 'h' }, 21, { allowAll: true });
+    check('sendRow, production: any address is sent, as today', p.rs.sent.length === 1 && p.out.ok && !p.out.skipped, JSON.stringify(p.out));
+  }
+  // the reminders and emails runs count the owner's mailbox as sent, the rest under not_sent_here (ctx.owner passed through)
+  {
+    const data = mixed(); data.reminder_emails_due[1].email = 'sam.fake+r@owner.example.test';
+    const { body } = await runReminders({ rpc: fakeDb({ data }).rpc, fetch: fakeResend().fetch, key: 'k', allowAll: false, owner: OWN, functions: 'x' });
+    check('reminders, not production: the owner\'s mailbox is sent, the other address not', body.sent === 2 && body.not_sent_here === 1 && body.due === 2 && body.sending_to === OFF, JSON.stringify(body));
+    const d2 = mixed(); d2.signup_thanks_due[0].email = 'SAM.FAKE@owner.example.test';
+    const out = await runEmails({ rpc: fakeDb({ data: d2 }).rpc, fetch: fakeResend().fetch, key: 'k', allowAll: false, owner: OWN, wireFrom: 'W <w@w.invalid>' });
+    check('emails, not production: the owner\'s mailbox is sent, the rest as before', out.thanks === 1 && out.not_sent_here === 3 && out.sending_to === OFF, JSON.stringify(out));
+  }
 }
 // the two index.ts files: the flag comes from SUPABASE_URL through isProduction, after the key check (no key: the run stops first)
 for (const f of ['emails', 'reminders']) {
