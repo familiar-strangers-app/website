@@ -3945,7 +3945,16 @@ async function eventView(id, mode) {
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
-  if (mode === 'card') return nav.run(() => eventCardView(ev, biz));
+  // Share on a hidden event (hidden events 06): only for those who run it or are on its business's team, never a
+  // guest. The card's own address refuses a guest the same way, by showing the event page. A role that can't be read
+  // withholds Share; the page shows as normal.
+  let mayShare = true;
+  if (ev.visibility === 'hidden' && !canManage) {
+    const { data: role, error: roleErr } = await readTwice(() => sb.from('business_members').select('role').eq('business_id', ev.business_id).eq('profile_id', me.id));
+    if (roleErr) console.error(roleErr);
+    mayShare = !roleErr && (role || []).some(m => ['admin', 'team'].includes(m.role));
+  }
+  if (mode === 'card' && mayShare) return nav.run(() => eventCardView(ev, biz));
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
@@ -4102,7 +4111,7 @@ async function eventView(id, mode) {
     ev.venue || ev.address ? h('p', {}, ev.venue ? (venueBiz ? h('a', { href: '#/b/' + venueBiz.handle }, h('strong', { text: ev.venue })) : h('strong', { text: ev.venue })) : null, ev.venue && ev.address ? h('br') : null,
       ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     h('div', { class: 'btns' },
-      h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
+      mayShare ? h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })) : null,
       isPast || ev.cancelled ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
     lookEl,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
