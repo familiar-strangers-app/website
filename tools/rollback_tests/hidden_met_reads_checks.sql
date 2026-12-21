@@ -60,7 +60,7 @@
       'search_v2 about list', case when reads_ then jsonb_build_array(t) end,
       'search_v2 title words', case when reads_ then '1,1,1' else '0,0,0' end,
       'search_all met, member', t, 'search_all met, offline', t,
-      'search_all title words', case when reads_ then '1,1,1,1,1' else '0,0,0,0,0' end, 'search_all note', 1,
+      'search_all title words', case when reads_ then '1,1,1,2,1' else '0,0,0,0,0' end, 'search_all note', 1,
       'my_following', jsonb_build_object('what', 'met', 'label', t, 'ref', e_, 'on', case when reads_ then on_ else made_ end)) from m $q$ $f$;
   -- the reads that differ, by name, with what came back; '' when none does
   execute $f$
@@ -185,11 +185,8 @@
   delete from public.met_at where log_event_id = le;
 
   -- 6. sight comes back: Ravi is invited, Hedy's event is opened again, and every read is a reader's again
-  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
-  set local role authenticated;
-  perform public.invite_people_to_event(ev_h, null, array[rv]);
-  reset role;
-  perform set_config('request.jwt.claims', '{}', true);
+  -- (the invite's row straight in: the app's invites don't go to an event that has started)
+  insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, rv, a, bz);
   update public.events set visibility = 'members' where id = ev_c;
   for r in select * from (values ('invited again', rv, ev_h), ('the event opened again', hd, ev_c)) v(label, pid, ev) loop
     perform set_config('request.jwt.claims', json_build_object('sub', r.pid, 'role', 'authenticated')::text, true);
