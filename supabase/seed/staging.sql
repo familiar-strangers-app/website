@@ -1,7 +1,11 @@
--- Seed data for the staging branch (6 Dec 2026). A branch starts with the schema and no rows, and the
--- smoke test needs a member with a card, a work face, a business, a list, a connection and an event.
+-- Seed data for the staging branch (6 Dec 2026). A branch starts with the schema and no rows. The smoke test needs
+-- only the seed admin: a member with a profile, a handle and a card, in private.admins (so it can approve sign-ups);
+-- it makes its own people. The rest here (Ana, a work face, a business, a list, a connection, an event) is for
+-- looking around. The second seed, supabase/seed/staging_alpha.sql, runs after this one.
 -- Run it on staging with execute_sql (as the database owner). Safe to run again: fixed ids, on conflict do nothing.
--- Never on production: it stops if production's address is set or if any account isn't on example.test.
+-- Never on production: it stops when private.is_production() says so. It no longer looks at the accounts: staging
+-- may hold one that isn't on example.test (a sign-in probe), and the file stopped there (review-fixes 25).
+-- To start staging again from nothing: supabase/seed/staging_reset.sql, then this file, then the alpha seed.
 --
 -- Making a new staging branch from the files (since 12 Dec): run supabase/migrations/ in order (baseline_signups,
 -- baseline, then the rest), do the steps in supabase/BY_HAND.md that a test project needs, then this seed. No
@@ -17,7 +21,8 @@
 --
 -- Smoke test on staging, signed in as the seed admin:
 --   python3 tools/smoke.py 5eed0000-0000-4000-8000-000000000001 | python3 tools/smoke_compact.py
--- Nobody can sign in as these people: the addresses are on example.test, which takes no mail.
+-- Nobody can sign in as Sam or Ana: their addresses are on example.test, which takes no mail, so no sign-in code
+-- reaches anyone. Other accounts on staging (a sign-in probe, members on a real test domain) are not this file's.
 -- It also makes the scratch loader's helper functions (see supabase/seed/staging_helper.sql and tools/staging_send.py).
 
 do $seed$
@@ -29,8 +34,7 @@ declare
   lst uuid := '5eed0000-0000-4000-8000-000000000201';
   ev uuid := '5eed0000-0000-4000-8000-000000000301';
 begin
-  -- Real accounts never use example.test, so any other address means this isn't staging.
-  if private.is_production() or exists (select 1 from auth.users where email not like '%@example.test') then
+  if private.is_production() then
     raise exception 'This is production. The staging seed only runs on a staging branch.';
   end if;
 

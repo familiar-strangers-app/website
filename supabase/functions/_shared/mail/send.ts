@@ -16,14 +16,16 @@ export type Fetch = (url: string, init: { method: string; headers: Record<string
 
 export const RESEND_URL = 'https://api.resend.com/emails';
 
-// Ticket 61: outside production the functions hand an email to Resend only when its one recipient is one of Resend's
-// test addresses; every other row is recorded as done with SKIPPED_PREFIX + md5 of its idempotency key (its own id, the
-// same on every try: event_invites.resend_id and guest_invites.resend_id are unique) and never sent. Production is this project's
-// address, the same one private.is_production() compares against. Missing, empty or anything else is not production.
+// Ticket 61, widened by review-fixes 25: outside production the functions hand an email to Resend only when its one
+// recipient may be mailed there (mayMailOffProduction: one of Resend's three test addresses, or the owner's one mailbox
+// with or without a +label); every other row is recorded as done with SKIPPED_PREFIX + md5 of its idempotency key (its
+// own id, the same on every try: event_invites.resend_id and guest_invites.resend_id are unique) and never sent. `welcome`
+// asks the same function before it asks Auth. Production is this project's address, the same one private.is_production()
+// compares against. Missing, empty or anything else is not production.
 export const PRODUCTION_URL = 'https://wbxeqxogzdcguwahoqnp.supabase.co';
 export const SKIPPED_PREFIX = 'skipped:not-production:';
 // Every answer says which mode the run went in (`sending_to`), so production recording real email as skipped can't go unseen.
-export const sendingTo = (allowAll: boolean) => (allowAll ? 'everyone' : 'test addresses only');
+export const sendingTo = (allowAll: boolean) => (allowAll ? 'everyone' : "test addresses and the owner's mailbox only");
 
 // True only for production's address (SUPABASE_URL), a trailing slash allowed.
 export function isProduction(url: unknown): boolean {
@@ -35,9 +37,31 @@ export function isResendTestAddress(to: unknown): boolean {
   return typeof to === 'string' && /^(delivered|bounced|complained)(\+[a-z0-9._-]+)?@resend\.dev$/.test(to.trim().toLowerCase());
 }
 
-// Outside production: one string `to` that is a test address, and no cc or bcc.
-function mayHandOver(payload: Record<string, unknown>): boolean {
-  return isResendTestAddress(payload?.to) && payload.cc == null && payload.bcc == null;
+// The owner's one mailbox, as a fingerprint only (the repo is public, so the address itself is never written here):
+// md5 of `name@domain` in lower case, with no +label.
+export const OWNER_MAILBOX_MD5 = '440c4f0af7001b1579d72395f07bb0ec';
+
+// md5 of an address's mailbox: trimmed, lower case, one plain address (a name, at most one +label, one `@`, a domain),
+// the label left out. Name and label are letters, digits, dot, underscore and hyphen only, as for Resend's test
+// addresses, so nothing a mail server could read as a second address or a display name gets through. Null otherwise.
+function mailboxMd5(to: unknown): string | null {
+  if (typeof to !== 'string') return null;
+  const m = /^([a-z0-9._-]+)(\+[a-z0-9._-]+)?@([a-z0-9.-]+)$/.exec(to.trim().toLowerCase());
+  return m ? md5(`${m[1]}@${m[3]}`) : null;
+}
+
+// The one rule for who may be mailed off production, used by sendRow and by `welcome`: Resend's test addresses, or
+// the owner's mailbox (with or without a plain +label, any case, spaces around). `owner` is the fingerprint to compare with; only the
+// checks pass another, a made-up mailbox's.
+export function mayMailOffProduction(to: unknown, owner: string = OWNER_MAILBOX_MD5): boolean {
+  if (isResendTestAddress(to)) return true;
+  const m = mailboxMd5(to);
+  return m !== null && m === owner;
+}
+
+// Outside production: one string `to` that may be mailed there, and no cc or bcc.
+function mayHandOver(payload: Record<string, unknown>, owner?: string): boolean {
+  return mayMailOffProduction(payload?.to, owner) && payload.cc == null && payload.bcc == null;
 }
 
 // An rpc that never throws: a thrown call (network) becomes an error message.
@@ -122,8 +146,9 @@ export async function classify(res: Response): Promise<Outcome> {
   return { ok: false, error: scrub(`${res.status} ${text}`) };
 }
 
-// allowAll: true only on production (isProduction(SUPABASE_URL)); otherwise only Resend's test addresses are sent to.
-export type Ctx = { rpc: Rpc; fetch: Fetch; key: string; reporting: boolean; allowAll: boolean; errors: string[] };
+// allowAll: true only on production (isProduction(SUPABASE_URL)); otherwise only mayMailOffProduction's addresses are
+// sent to. owner: left out by the functions (the real fingerprint); the checks pass a made-up mailbox's.
+export type Ctx = { rpc: Rpc; fetch: Fetch; key: string; reporting: boolean; allowAll: boolean; errors: string[]; owner?: string };
 export type Row = {
   kind: string; // the ledger's kind
   ref: string; // the ledger's ref, as design Part 1's table
@@ -142,8 +167,8 @@ export async function sendRow(ctx: Ctx, row: Row): Promise<Outcome> {
   let out: Outcome;
   try {
     const payload = row.build();
-    if (ctx.allowAll !== true && !mayHandOver(payload)) {
-      // not production and not a test address: done, never handed to Resend (reported below as sent, with the row's own skip id)
+    if (ctx.allowAll !== true && !mayHandOver(payload, ctx.owner)) {
+      // not production and not an address that may be mailed there: done, never handed to Resend (reported below as sent, with the row's own skip id)
       out = { ok: true, id: SKIPPED_PREFIX + md5(idempotencyKey(row.kind, row.ref)), skipped: true };
     } else {
       const res = await ctx.fetch(RESEND_URL, {
