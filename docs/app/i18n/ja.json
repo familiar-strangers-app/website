@@ -844,6 +844,7 @@
  "evpage.cancelled": "このイベントは中止になりました。",
  "evpage.finished": "このイベントは終了しました。",
  "evpage.load_failed": "イベントを読み込めませんでした。接続を確認して、もう一度お試しください。",
+ "evpage.private": "これは非公開のイベントです",
  "look.heading": "見た目",
  "look.layout": "ポスターの配置",
  "look.layout_beside": "詳細の横",
