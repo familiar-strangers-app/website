@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261221231546';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261221231546';
-import { read, temporary } from './db.js?v=20261221231546';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261221231546';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261221231546';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261221231546';
-import { placePicker } from './places.js?v=20261221231546';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261221231546';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261221231546';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261221231546';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261221231546';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261221231546';
-import { businessWireSection } from './wire_biz.js?v=20261221231546';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261221231546';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261221231546';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261221231546';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221231546';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261221231546';
-import { addPeopleButton } from './bizimport.js?v=20261221231546';
-import { noteDoor } from './doors.js?v=20261221231546';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261222075959';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261222075959';
+import { read, temporary } from './db.js?v=20261222075959';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261222075959';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261222075959';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261222075959';
+import { placePicker } from './places.js?v=20261222075959';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261222075959';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261222075959';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261222075959';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261222075959';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261222075959';
+import { businessWireSection } from './wire_biz.js?v=20261222075959';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261222075959';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261222075959';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261222075959';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222075959';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261222075959';
+import { addPeopleButton } from './bizimport.js?v=20261222075959';
+import { noteDoor } from './doors.js?v=20261222075959';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261221231546';
+const STAMP = '20261222075959';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -727,6 +727,7 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
         : act('download', 'card.save_qr', async () => { try { await redraw(link('save_qr')); } catch (e) { return fail(e); } canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
       acts.includes('print') ? act('print', printKey, async () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } try { await redraw(link('print')); } catch (e) { return fail(e); } window.print(); }) : null)];
 }
+// label says what is shown (an event, a business, a card passed on); your own card passes none and has no tag line.
 function drawShow(closeHref, label, ...kids) {
   closeDrawer();
   document.body.classList.add('showing');
@@ -734,7 +735,7 @@ function drawShow(closeHref, label, ...kids) {
   app.replaceChildren(h('main', { class: 'wrap showmode' },
     h('div', { class: 'showtop' },
       h('a', { class: 'iconbtn bare', href: closeHref, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 22)),
-      h('p', { class: 'tag' }, label, h('br'), t('card.screen_on')),
+      label ? h('p', { class: 'tag' }, label) : null,
       h('span', { class: 'iconspace' })),
     ...kids));
 }
@@ -745,7 +746,7 @@ async function cardView() {
   const card = await cardOrRetry(page, face, () => nav.run(cardView)); if (!card || !nav.live()) return;
   const url = shareLink(card, 'show'); track('share_show', card.kind);
   const canvas = qrCanvas(url, 240);
-  nav.show('#/profile', t('card.showing'),
+  nav.show('#/profile', null,
     faceTabs(face, () => nav.run(cardView)),
     h('section', { class: 'card pinned center showcard' },
       h('div', { class: 'mycard-head' }, avatar(me, 'lg'),
@@ -1913,7 +1914,7 @@ async function hearFromBlock() {
     drawList('');
     box.replaceChildren(
       h('p', { class: 'hint', i18n: 'hear.intro' }),
-      h('p', { class: 'hint', text: t('hear.emails_to', { email: me.email || '' }) }),
+      h('p', { class: 'hint', text: t('hear.emails_to', { email: (session.user && session.user.email) || '' }) }),
       h('h3', { class: 'label', i18n: 'hear.by_kind' }),
       kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
       kindRow('hear.news', 'hear.news_hint', 'news', d.news),
@@ -2509,18 +2510,21 @@ async function introducePanel(preA, done) {
   const { data: conns } = await sb.from('connections').select('requester,addressee,status').eq('status', 'accepted');
   const people = Object.values(await profilesById((conns || []).map(c => c.requester === me.id ? c.addressee : c.requester)))
     .sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const pick = (sel) => h('select', { 'aria-label': t('net.person') }, h('option', { value: '', i18n: 'net.choose' }),
-    people.map(p => h('option', { value: p.id, selected: p.id === sel, text: fullName(p) + ' · @' + p.handle })));
-  const a = pick(preA), b = pick(null), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
+  const pick = (sel, leave) => h('select', { 'aria-label': t('net.person') }, h('option', { value: '', i18n: 'net.choose' }),
+    people.filter(p => p.id !== leave).map(p => h('option', { value: p.id, selected: p.id === sel, text: fullName(p) + ' · @' + p.handle })));
+  // From someone's page that person is fixed: shown as text, sent as p_a (dec-design 01)
+  const fixed = preA ? people.find(p => p.id === preA) : null;
+  const a = fixed ? { value: fixed.id } : pick(preA), b = pick(null, fixed && fixed.id), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
+  const first = fixed ? h('span', { class: 'fixedperson', text: fullName(fixed) + ' · @' + fixed.handle }) : a;
   const err = h('p', { class: 'error' });
-  return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: 'net.introduce_hint' }),
+  return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: fixed ? 'net.introduce_hint_fixed' : 'net.introduce_hint' }),
     h('form', { onsubmit: async e => {
       e.preventDefault(); err.textContent = '';
       if (!a.value || !b.value || a.value === b.value) { err.textContent = t('net.pick_two'); return; }
       const { error } = await sb.rpc('introduce', { p_a: a.value, p_b: b.value, p_note: note.value.trim() || null });
       if (error) return fail(error); track('introduce');
       flash(t('net.introduced')); done && done();
-    } }, field('net.person_a', a), field('net.person_b', b), field('net.intro_note', note), err,
+    } }, field('net.person_a', first), field('net.person_b', b), field('net.intro_note', note), err,
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'net.introduce' }))));
 }
 
@@ -2533,6 +2537,7 @@ function introLine(i, P, meId) {
 
 // A business's network (admins, from its dashboard's Team tile). Only a refusal (42501) says it's for admins; any other
 // failure says it couldn't be loaded, with Try again. The way back is to the dashboard.
+// Hidden for now (Tim, 21 Dec; dec-design 01): no route reaches it, kept for batch C to decide its future.
 async function businessNetworkView(handle) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -2755,7 +2760,8 @@ async function addToList(allRows) {
 // Lists carries a count of every list you can use, personal and business; it fills in once known, and if the count
 // can't be had the bar works without it.
 // Each: [key, label, address if not the key].
-const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+// The Web view (['web', 'view.web']) is hidden for now (Tim, 21 Dec; dec-design 01): its addresses open People.
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['dates', 'view.birthdays']];
 let listCount = null;
 const showListCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="lists"] .num')]
   .forEach(n => { n.textContent = listCount == null ? '' : ' ' + listCount; });
@@ -3438,6 +3444,7 @@ function directoryView(waiting, requests0) {
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
+// Hidden for now (Tim, 21 Dec; dec-design 01): no route reaches it, kept for batch C to decide its future.
 async function contactsWebView(byArg) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -4540,7 +4547,7 @@ async function businessDashboardView(b, role, team, evs) {
     // no count: the list is worked out on demand, so asking for a number would cost a whole read of it
     contacts: s => tile(s, t('dash.contacts_hint'), go(s.href, 'contacts', 'dash.see_contacts')),
     inbox: s => tile(s, open == null ? null : open ? t('biz.inbox_new', { count: open }) : t('dash.inbox_clear'), go(s.href, 'bell', 'dash.open_inbox')),
-    team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team'), go(at + '/network', 'network', 'net.heading')),
+    team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team')),
     edit: s => tile(s, t('dash.edit_hint'), go(s.href, 'pen', 'dash.edit_link')) };
   page(h('section', { class: 'card pinned wide' },
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path, b.name, 'lg'),
@@ -4907,8 +4914,7 @@ function businessTeamView(b, team, people, offices, handle) {
     offices.length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: offices.length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
         officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
-      officeAdd, offices.length ? officeList(b, offices) : null] : null,
-    h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' })))));
+      officeAdd, offices.length ? officeList(b, offices) : null] : null));
 }
 
 // Wording with links inside it: t() with element values, returned as a list of text and elements
@@ -5534,7 +5540,7 @@ const ROUTES = [
   { path: 'contacts/groups/:owner/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
-  { path: 'contacts/web/:sub?', view: p => contactsWebView(p.sub) },
+  { path: 'contacts/web/:sub?', view: () => location.replace('#/contacts') },   // the Web view is hidden for now (dec-design 01)
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
   // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them
@@ -5563,7 +5569,7 @@ const ROUTES = [
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
   { path: 'following/businesses', view: () => location.replace('#/contacts/businesses/following') },
   { path: 'following', view: () => location.replace('#/contacts/on_app') },
-  { path: 'network', view: () => location.replace('#/contacts/web') },
+  { path: 'network', view: () => location.replace('#/contacts') },
   { path: 'search/:q?/:kind?/:filters?', view: p => searchView(p.q, p.kind, p.filters) },
   { path: 'series/:id', view: p => seriesView(p.id) },
   { path: 'events/calendar/:month?', view: p => eventsCalendarView(p.month) },
@@ -5573,7 +5579,7 @@ const ROUTES = [
   { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true) },
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
-  { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
+  { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
     signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
@@ -5621,9 +5627,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261221231546'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261222075959'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261221231546'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261222075959'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

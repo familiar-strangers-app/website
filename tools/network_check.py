@@ -1,4 +1,5 @@
-# Contacts › Web (was the Network page; #/network still lands there), introductions, business network and follower map, event RSVP chart
+# Contacts › Web and the business network page are hidden for now (dec-design 01): their addresses, and the old #/network,
+# land on Contacts › People and the business page. Introductions (from a member page, that person fixed), event RSVP chart.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, datetime
@@ -33,17 +34,26 @@ with sync_playwright() as p:
         ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         for u in ('https://fonts.googleapis.com/**','https://basemaps.cartocdn.com/**','https://photon.komoot.io/**'): ctx.route(u, lambda r: r.abort())
         pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
-        pg.goto(BASE + '/app/#/network'); pg.wait_for_selector('svg.web .nd')
-        n, ln, tl = pg.locator('svg.web .nd').count(), pg.locator('svg.web .ln').count(), pg.locator('.timeline .tl-item').count()
-        # the web shows your contacts (Sam, Ana) around you; Lee only came up in an introduction, so he's in the trail, not a dot
-        print(w, 'web nodes:', n, '| lines:', ln, '| intro trail:', tl, '| landed on:', pg.evaluate('location.hash'))
-        if n != 3 or tl != 2 or pg.evaluate('location.hash') != '#/contacts/web': fails.append('network')
+        hs = lambda: pg.evaluate('location.hash')
+        # dec-design 01: the Web view is hidden for now (Tim, 21 Dec). Its addresses, and the old #/network, open Contacts › People.
+        for at in ('#/network', '#/contacts/web', '#/contacts/web/event'):
+            pg.goto(BASE + '/app/' + at); pg.wait_for_function("() => location.hash === '#/contacts'"); pg.wait_for_selector('main nav.seg.views'); pg.wait_for_timeout(300)
+            views = pg.locator('main nav.seg.views a').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
+            print(w, at, 'lands on:', hs(), '| web drawn:', pg.locator('svg.web').count(), '| views:', views)
+            if hs() != '#/contacts' or pg.locator('svg.web').count() or any('/web' in (v or '') for v in views): fails.append('web hidden: ' + at)
         pg.screenshot(path=f'/tmp/k/net_{w}.png', full_page=True)
-        pg.locator('button', has_text='Introduce').first.click()
-        sels = pg.locator('.newpanel select'); sels.nth(0).select_option(U(2)); sels.nth(1).select_option(U(3))
-        pg.locator('.newpanel textarea').fill('Meet!'); pg.locator('.newpanel form button').click(); pg.wait_for_function("(window.__rpcs || []).some(r => r.fn === 'introduce')")
-        calls = [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'introduce'] if pg.evaluate('!!window.__rpcs') else None
+        # an introduction starts from a member page, and that person is fixed
+        pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
+        pg.locator('main button', has_text='Introduce').first.click()
+        ip = pg.locator('.newpanel', has=pg.locator('select'))
+        fixed = ip.locator('.fixedperson')
+        print(w, 'introduce: selects:', ip.locator('select').count(), '| fixed person:', fixed.inner_text() if fixed.count() else None)
+        if ip.locator('select').count() != 1 or fixed.count() != 1 or 'Sam Rivera' not in fixed.inner_text(): fails.append('intro: first person fixed')
+        ip.locator('select').select_option(U(3))
+        ip.locator('textarea').fill('Meet!'); ip.locator('form button').click(); pg.wait_for_function("(window.__rpcs || []).some(r => r.fn === 'introduce')")
+        calls = [c.get('args') for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'introduce']
         print(w, 'introduce rpc:', calls)
+        if calls != [{'p_a': U(2), 'p_b': U(3), 'p_note': 'Meet!'}]: fails.append('intro: sent for the fixed person')
         pg.goto(BASE + '/app/#/m/sam'); pg.wait_for_selector('main :text("you introduced them to")')
         txt = pg.locator('main').inner_text()
         print(w, 'member page intro lines:', 'you introduced them to Ana Ko' in txt, 'they introduced you to Lee Park' in txt)
@@ -52,56 +62,31 @@ with sync_playwright() as p:
         txt = pg.locator('main').inner_text()
         print(w, 'contacts intros for you:', 'Introductions for you' in txt, 'Sam Rivera introduced you to' in txt)
         if 'Sam Rivera introduced you to' not in txt: fails.append('contacts intros')
-        # the business's Network is on its dashboard now (ticket 10), in the Team section
-        pg.goto(BASE + '/app/#/b/familiarstrangers/manage'); pg.wait_for_selector('main .dash [data-section="team"] a[href="#/b/familiarstrangers/network"]')
-        print(w, 'business Network button:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
-        pg.goto(BASE + '/app/#/b/familiarstrangers/network'); pg.wait_for_selector('svg.web .nd')
-        print(w, 'business web nodes:', pg.locator('svg.web .nd').count(), '| cities listed:', pg.locator('.citylist li').count())
-        if pg.locator('svg.web .nd').count() != 4: fails.append('biz net')
-        pg.screenshot(path=f'/tmp/k/bnet_{w}.png', full_page=True)
-        # its way back is the dashboard; only a refusal says it's for admins, any other failure says so with Try again
-        back = pg.locator('main a.backlink').evaluate_all('xs => xs.map(x => x.getAttribute("href"))')
-        print(w, 'business network back link:', back)
-        if back != ['#/b/familiarstrangers/manage']: fails.append('biz net back link')
-        pg.evaluate("window.__rpcFailIf = n => n === 'business_network'")
-        go = lambda hs: pg.evaluate('h => { location.hash = h; }', hs)
-        go('#/b/familiarstrangers/manage'); pg.wait_for_selector('main .dash')
-        go('#/b/familiarstrangers/network'); pg.wait_for_selector('main .bnetfailed', timeout=6000)
-        txt = pg.locator('main').inner_text()
-        print(w, 'business network failed:', txt.replace('\n', ' / ')[:160])
-        if "This business’s network couldn’t be loaded." not in txt or 'admins' in txt or pg.locator('main .bnetfailed button', has_text='Try again').count() != 1: fails.append('biz net failed')
-        if pg.locator('main a.backlink[href="#/b/familiarstrangers/manage"]').count() != 1: fails.append('biz net failed: back link')
-        pg.evaluate('window.__rpcFailIf = null')
-        pg.locator('main .bnetfailed button', has_text='Try again').click(); pg.wait_for_selector('svg.web .nd', timeout=6000)
-        if pg.locator('svg.web .nd').count() != 4: fails.append('biz net try again')
-        pg.evaluate("window.__rpcFailIf = n => n === 'business_follower_cities'")
-        pg.locator('main a.backlink').click(); pg.wait_for_selector('main .dash')
-        go('#/b/familiarstrangers/network'); pg.wait_for_selector('svg.web .nd'); pg.wait_for_timeout(300)
-        txt = pg.locator('main').inner_text()
-        if 'Where its followers are couldn’t be loaded.' not in txt or 'No followers with a city yet.' in txt: fails.append('biz net cities failed')
-        pg.evaluate("window.__rpcFailIf = null; window.__MOCK.rpc.business_network = { __error: { code: '42501', message: 'not allowed' } }")
-        pg.locator('main a.backlink').click(); pg.wait_for_selector('main .dash')
-        go('#/b/familiarstrangers/network'); pg.wait_for_timeout(1200)
-        txt = pg.locator('main').inner_text()
-        print(w, 'business network refused:', txt.replace('\n', ' / ')[:160])
-        if "Only this business's admins can see its network." not in txt or pg.locator('main .bnetfailed').count(): fails.append('biz net refused')
-        pg.evaluate("window.__MOCK.rpc.business_network = %s" % json.dumps(bnet))
+        # dec-design 01: the business network page is hidden. No link on the dashboard's Team tile or the Team page, and its
+        # address opens the business page.
+        pg.goto(BASE + '/app/#/b/familiarstrangers/manage'); pg.wait_for_selector('main .dash [data-section="team"]')
+        print(w, 'business Network button on the dashboard:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
+        if pg.locator('a[href="#/b/familiarstrangers/network"]').count(): fails.append('biz net: dashboard link')
+        pg.goto(BASE + '/app/#/b/familiarstrangers/team'); pg.wait_for_selector('main .headrow'); pg.wait_for_timeout(300)
+        print(w, 'business Network link on the Team page:', pg.locator('a[href="#/b/familiarstrangers/network"]').count())
+        if pg.locator('a[href="#/b/familiarstrangers/network"]').count(): fails.append('biz net: team page link')
+        pg.goto(BASE + '/app/#/b/familiarstrangers/network'); pg.wait_for_function("() => location.hash === '#/b/familiarstrangers'"); pg.wait_for_selector('main h1'); pg.wait_for_timeout(300)
+        print(w, 'business network address lands on:', hs(), '| web drawn:', pg.locator('svg.web').count(), '| asked for business_network:', [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') == 'business_network'] != [])
+        if hs() != '#/b/familiarstrangers' or pg.locator('svg.web').count() or 'Familiar Strangers' not in pg.locator('main h1').first.inner_text(): fails.append('biz net: lands on the business page')
+        if [c for c in pg.evaluate('window.__rpcs || []') if c.get('fn') in ('business_network', 'business_follower_cities')]: fails.append('biz net: never asked for')
         pg.goto(BASE + '/app/#/event/e1'); pg.wait_for_selector('svg.rsvpchart')
         print(w, 'rsvp chart:', pg.locator('svg.rsvpchart').count(), '|', pg.locator('.insights').inner_text()[:120].replace('\n',' / ') if pg.locator('.insights').count() else '')
         if pg.locator('svg.rsvpchart').count() != 1: fails.append('chart')
         pg.screenshot(path=f'/tmp/k/ins_{w}.png', full_page=True)
-        # a crowded web: 40 contacts with long names. No two names may overlap.
+        # the crowded web (40 contacts, no names overlapping) was drawn in the Web view, hidden for now (dec-design 01):
+        # its address, with a crowd of contacts, opens Contacts › People.
         crowd = [{'id':'00000000-0000-4000-8000-0000000c%04d' % i,'handle':'p%d' % i,'first_name':'Person%02d' % i,'last_name':'Longsurname-%d' % i,'city':'Auckland'} for i in range(40)]
         rows = [{'kind':'connected','id':c['id'],'handle':c['handle'],'name':c['first_name'] + ' ' + c['last_name'],'city':c['city'],'met':[],'lists':[]} for c in crowd]
         ctab = {'counts':{'all':40,'connected':40,'on_app':0,'not_on_app':0},'total':40,'rows':rows,'facets':{'cities':[],'lists':[]}}
         pg.evaluate('n => { window.__MOCK.rpc.my_contacts_table = n; }', ctab)
-        pg.goto(BASE + '/app/#/contacts/web'); pg.wait_for_function('document.querySelectorAll("svg.web .nd").length > 40')
-        over = pg.evaluate('''() => { const r = [...document.querySelectorAll('svg.web .nd')].map(g => { const b = g.querySelector('.lbl').getBBox(), m = g.transform.baseVal.consolidate().matrix; return {x: b.x + m.e, y: b.y + m.f, w: b.width, h: b.height}; });
-          let n = 0; for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], c = r[j];
-            if (a.x < c.x + c.w - 1 && c.x < a.x + a.w - 1 && a.y < c.y + c.h - 1 && c.y < a.y + a.h - 1) n++; } return [r.length, n]; }''')
-        print(w, 'crowded web: nodes, overlapping names:', over)
-        if over[0] != 41 or over[1] != 0: fails.append('names overlap')
-        pg.screenshot(path=f'/tmp/k/net_crowd_{w}.png')
+        pg.goto(BASE + '/app/#/contacts/web/city'); pg.wait_for_function("() => location.hash === '#/contacts'"); pg.wait_for_timeout(600)
+        print(w, 'crowded web address lands on:', hs(), '| web drawn:', pg.locator('svg.web').count())
+        if hs() != '#/contacts' or pg.locator('svg.web').count(): fails.append('web hidden: crowded')
         print(w, 'errors:', errs); fails += errs
         ctx.close()
 print('FAIL' if fails else 'PASS', fails)

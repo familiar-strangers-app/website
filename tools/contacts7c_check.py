@@ -3,7 +3,8 @@
 #  - the table: default columns, kind dots, email rules, sort, search, filters, columns menu (kept on the server:
 #    show, hide, move, resize, reset), ticks and the black bar (Add to a list, Invite to an event; connected only)
 #  - phone: no columns menu, kind and city on the right, no sideways scrolling
-#  - the Web view: same people and chips, By event and By city; old links (#/network, #/following) land here
+#  - the Web view is hidden for now (dec-design 01): its addresses and #/network open People; #/following opens On the app;
+#    introductions start from a member page, that person fixed
 #  - a member page: Save to contacts / In your contacts / Remove from contacts; saving from search
 # python3 tools/contacts7c_check.py [width]
 from chrome import CHROME, BASE
@@ -76,7 +77,7 @@ with sync_playwright() as p:
     check('chips with counts: All 4, Connected 1, On the app 2, Not on the app 1', chips[:4] == ['All 4', 'Connected 1', 'On the app 2', 'Not on the app 1'], chips)
     check('rows A to Z, all three kinds', names(pg) == ['Ana Ko', 'Lee Park', 'Olga Petrova', 'Sam Rivera'], names(pg))
     bar = [' '.join(x.split()) for x in pg.locator('.seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Lists, Web, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Web', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
+    check('views bar: People, Businesses, Lists, Birthdays', [re.sub(r' \d+$', '', x) for x in bar] == ['People', 'Businesses', 'Lists', 'Birthdays'] and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People', bar)
     check('Lee shows Wants to connect', 'Wants to connect' in pg.locator('.dt [data-id="%s"]' % LEE['id']).inner_text())
     if not PHONE:
         check('default columns', heads(pg) == ['Name', 'On the app', 'Role', 'Business', 'City', 'Email', 'Lists'], heads(pg))
@@ -166,24 +167,21 @@ with sync_playwright() as p:
         check('saved width loads', abs(pg.locator('.dt-table th:has(.dt-sort[data-sort="city"])').bounding_box()['width'] - 180) < 2)
         errs.extend(pe); ctx.close()
 
-    # 3. The Web view
-    ctx, pg, pe = open_page(b, mock(), '#/network')
-    pg.wait_for_selector('svg.web .nd')
-    check('#/network opens Contacts › Web', pg.evaluate('location.hash') == '#/contacts/web' and pg.locator('.seg a.segbtn.on').inner_text().strip() == 'Web')
-    nd = lambda c: pg.locator('svg.web .nd.' + c).count()
-    check('web: you and the four contacts, in their kinds', nd('me') == 1 and nd('connected') == 1 and nd('on_app') == 2 and nd('not_on_app') == 1)
-    check('web: dashed line to someone not on the app', pg.locator('svg.web .ln.offline').count() == 1)
-    check('web: tapping a dot opens the person', pg.locator('svg.web a.nd.connected').get_attribute('href') == '#/m/sam')
-    pg.click('.webtools .dt-chip[data-status="on_app"]'); pg.wait_for_timeout(300)
-    check('web: the same chips filter the dots', nd('on_app') == 2 and nd('connected') == 0)
-    pg.click('.webtools .dt-chip[data-status="all"]'); pg.wait_for_timeout(300)
-    pg.click('[data-by="event"]'); pg.wait_for_timeout(300)
-    check('web: By event adds where you met', nd('event') == 1 and pg.evaluate('location.hash') == '#/contacts/web/event')
-    pg.click('[data-by="city"]'); pg.wait_for_timeout(300)
-    check('web: By city adds cities', nd('city') == 3 and nd('event') == 0, nd('city'))
-    check('web: introductions stay below', pg.locator('main h2', has_text='Introductions').count() == 1 and pg.locator('main button:visible', has_text='Introduce').count() == 1)
-    check('no sideways scrolling (web)', nowide(pg))
-    pg.screenshot(path=f'/tmp/k/contactsweb7c_{W}.png', full_page=True)
+    # 3. The Web view is hidden for now (dec-design 01): its addresses, and the old #/network, open Contacts › People
+    for old in ('#/network', '#/contacts/web', '#/contacts/web/event', '#/contacts/web/city'):
+        ctx, pg, pe = open_page(b, mock(), old)
+        pg.wait_for_selector('.seg.views .segbtn.on')
+        check(f'{old} opens Contacts › People', pg.evaluate('location.hash') == '#/contacts' and pg.locator('.seg.views .segbtn.on').inner_text().strip() == 'People'
+              and pg.locator('svg.web').count() == 0 and pg.locator('.seg.views a[href^="#/contacts/web"]').count() == 0, pg.evaluate('location.hash'))
+        errs.extend(pe); ctx.close()
+    # introductions start from a member page now, with that person fixed
+    ctx, pg, pe = open_page(b, mock(), '#/m/sam')
+    pg.locator('main button', has_text='Introduce').first.click(); pg.wait_for_timeout(300)
+    ip = pg.locator('.newpanel', has=pg.locator('select'))
+    check('member page: Introduce has Sam fixed and one person to pick', ip.locator('.fixedperson').count() == 1 and 'Sam' in ip.locator('.fixedperson').inner_text()
+          and ip.locator('select').count() == 1 and ip.locator('select option[value="00000000-0000-4000-8000-000000000002"]').count() == 0, ip.inner_text() if ip.count() else '')
+    check('member page: the hint asks for one person, not two', 'Pick who they should meet' in ip.inner_text() and 'Pick two' not in ip.inner_text(), ip.inner_text() if ip.count() else '')
+    check('no sideways scrolling (introduce)', nowide(pg))
     errs.extend(pe); ctx.close()
     for old, want in (('#/following', '#/contacts/on_app'), ('#/following/people', '#/contacts/on_app')):
         ctx, pg, pe = open_page(b, mock(), old)

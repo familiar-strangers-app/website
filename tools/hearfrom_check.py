@@ -45,12 +45,14 @@ with sync_playwright() as p:
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
     wide = lambda pg: pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
     m = copy.deepcopy(base); m['rpc']['my_email_prefs'] = prefs; m['rpc']['admin_email_blocks'] = blocks
+    m['session']['user']['email'] = 'me@example.com'   # dec-design 01: the line names the signed-in address (the mock session has none)
 
     # 1. Settings → Who you hear from
     ctx, pg, pe = open_page(m, '#/settings/emails')
     hf = pg.locator('#emails')
     txt = hf.text_content() if hf.count() else ''
     check('section is there, in the drawn order', hf.count() == 1 and txt.index('By kind') < txt.index('Snooze everything') < txt.index('By sender') < txt.index('All Familiar Strangers emails'), txt[:300])
+    check('says where emails come to: the signed-in address', 'Emails come to me@example.com.' in txt, txt[:300])
     check('lands on the section', pg.evaluate("Math.abs(document.getElementById('emails').getBoundingClientRect().top) < 400"))
     check('kinds show their state', hf.locator('label.switchrow', has_text='Event invites').locator('input').is_checked()
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())

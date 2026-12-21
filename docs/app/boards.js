@@ -2,13 +2,13 @@
 // the moderator's page, in-app notes and the admin roles page.
 // Boards are private to their members. Everything goes through the board_* functions; the database checks who
 // may do what, so these screens only hide buttons that would be refused anyway.
-import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261221231546';
-import { t, formatDate } from './i18n.js?v=20261221231546';
-import { avatar } from './media.js?v=20261221231546';
-import { renderNote, plainNote, noteEditor } from './notes.js?v=20261221231546';
-import { track } from './activity.js?v=20261221231546';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221231546';
-import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261221231546';
+import { sb, h, field, hintFor, fullName, isFormer, goneHandle, icon, backLink, moreMenu, searchField, appDialog, noSuchFn } from './lib.js?v=20261222075959';
+import { t, formatDate } from './i18n.js?v=20261222075959';
+import { avatar } from './media.js?v=20261222075959';
+import { renderNote, plainNote, noteEditor } from './notes.js?v=20261222075959';
+import { track } from './activity.js?v=20261222075959';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222075959';
+import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261222075959';
 
 let ctx = null;   // { here, fail, flash, me, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
@@ -631,7 +631,7 @@ export async function boardPostView(postId, focusReply) {
   };
   const list = h('ul', { class: 'plain replies' });
   const none = h('p', { class: 'hint', i18n: 'boards.no_replies' });
-  const countH = h('h2', { class: 'first' });
+  const countH = h('h2', { class: 'first replycount' });
   const drawCount = () => { countH.textContent = t('boards.n_replies', { count: p.replies.filter(r => !r.hidden).length }); };
   // Puts each reply where the server's order says, moving only the ones out of place, and keeps the caret where it was
   const order = () => {
@@ -790,7 +790,7 @@ export async function notesView() {
     }
     if (n.kind === 'team_invite') { const role = ((n.detail || {}).title || '').trim();
       return role ? t('notes_page.team_invite_as', { business: v.business, role }) : t('notes_page.team_invite', v); }
-    if (n.kind === 'board_reply' && n.others) return t('notes_page.board_reply_others', v);
+    if (n.kind === 'board_reply' && n.others) return t(v.others === 1 ? 'notes_page.board_reply_other' : 'notes_page.board_reply_others', v);   // picked by others, never by count (t() swaps _one on count)
     if (n.kind === 'board_reply' && n.count > 1) return t('notes_page.board_reply_many', v);
     return t('notes_page.' + n.kind, v);
   };

@@ -291,6 +291,13 @@ with sync_playwright() as p:
     check('a visitor still sees its offices', pg.locator('main a[href="#/b/northside_tokyo"]').count() == 1 and '1 office' in main.lower(), main[:400])
     check('a visitor sees no Manage', pg.locator('main a[href="#/b/northside/manage"]').count() == 0)
     ctx.close()
+    # dec-design 01: plurals read right at 1
+    for n, want in ((1, '1 follower'), (2, '2 followers')):
+        m = mock(role=None); m['rpc']['business_follower_count'] = n
+        ctx, pg = open_page(b, m, '#/b/northside')
+        line = pg.locator('main p.hint', has_text='@northside').first.inner_text()
+        check(f'plurals: {want}', line.endswith(' · ' + want), line)
+        ctx.close()
     for role in ('admin', 'team'):
         ctx, pg = open_page(b, mock(role=role), '#/b/northside')
         main = pg.locator('main').inner_text()
