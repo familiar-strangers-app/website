@@ -38,8 +38,13 @@ Deploy each folder in `supabase/functions/` (except `_shared`). Their secrets (E
 by Supabase. Resend's webhooks (sending events, and inbound mail for the News wire) need pointing at the new
 project's `resend-webhook` and `wire-inbound` functions.
 Outside production (any `SUPABASE_URL` but production's), `emails` and `reminders` send only to Resend's three test
-addresses (`delivered@`, `bounced@`, `complained@resend.dev`, with or without a `+label`), whatever key is set; every
-other row is marked done with the id `skipped:not-production:<md5 of its idempotency key>` and never sent (ticket 61).
+addresses (`delivered@`, `bounced@`, `complained@resend.dev`) and to Tim's one mailbox, each with or without a
+`+label`, whatever key is set; every other row is marked done with the id `skipped:not-production:<md5 of its
+idempotency key>` and never sent (ticket 61, review-fixes 25). `welcome` asks the same rule: any other address gets no
+invite and no sign-in mail, only `welcome_sent_at`, and the answer `kind: "not-sent-here"`. The mailbox is in the code
+only as a fingerprint (`OWNER_MAILBOX_MD5` in `_shared/mail/send.ts`, md5 of `name@domain` in lower case with no
+`+label`); to change the mailbox, change that line. Staging's `RESEND_API_KEY` is its own key, for the sending domain
+only, never production's.
 
 From Tim's Mac, `python3 tools/deploy_functions.py <function> --staging|--production` deploys one function from the
 commit's files (production only from a clean `main` equal to `origin/main`) and keeps its `verify_jwt` as the target
@@ -70,7 +75,9 @@ notify pgrst, 'reload config';
 
 ## Auth settings (Authentication)
 
-- Custom SMTP through Resend, with the rate limit at 100 emails an hour.
+- Custom SMTP through Resend, with the rate limit at 100 emails an hour. Staging's SMTP uses staging's own Resend
+  key, not production's, and staging has new sign-ups switched off by hand, so
+  Auth there mails only accounts that already exist and the invites `welcome` lets through.
 - The sign-in email: paste `supabase/email-invite.html` into the email template production uses it for (compare
   with production's Email Templates page). The link and the code in one email share a single use.
 - Site URL and redirect URLs: the site's `/app/` address (and the staging or local address on a test project).
