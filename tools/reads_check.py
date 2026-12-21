@@ -94,6 +94,27 @@ with sync_playwright() as p:
     pg.goto(eurl); pg.wait_for_timeout(1500)
     check('event: an answered "no event" still says removed', en['evpage.removed'] in main(pg) and calls(pg, 'public_event') == 1, main(pg)[:120])
     c.close()
+    # a hidden event (hidden events 03): a guest link whose invite read never answers is "couldn't load", never private
+    HID = dict(EV, visibility='hidden')
+    c, pg = ctx_for({'session': None, 'tables': {}, 'rpc': {'public_event': HID, 'guest_invite_view': {'event_id': EID, 'first_name': 'Sam', 'from_name': 'Bob', 'can_rsvp': True}}},
+                    "window.__rpcHang = { guest_invite_view: true };")
+    pg.goto(eurl + '&g=' + GID); pg.wait_for_timeout(3000)
+    t = main(pg)
+    check('hidden event, guest link: the invite never answers: three tries, then "couldn\'t load", not private', calls(pg, 'guest_invite_view') == 3
+          and en['evpage.load_failed'] in t and en['evpage.private'] not in t, (calls(pg, 'guest_invite_view'), t[:120]))
+    pg.evaluate('window.__rpcHang = {}'); again(pg, 1200)
+    check('hidden event, guest link: Try again shows the guest the event', 'Northside showcase' in main(pg), main(pg)[:120])
+    c.close()
+    # in the app, no events row: the private answer is asked through the same retrying read
+    m = member_mock([dict(me)]); m['tables']['events'] = []; m['rpc']['public_event'] = HID
+    c, pg = ctx_for(m, "window.__rpcHang = { public_event: true };")
+    pg.goto(f'{BASE}/app/#/event/{EID}'); pg.wait_for_timeout(3000)
+    t = main(pg)
+    check('app event, no row: public_event never answers: three tries, then load failed', calls(pg, 'public_event') == 3 and en['events.load_failed'] in t
+          and en['evpage.private'] not in t and en['events.gone'] not in t, (calls(pg, 'public_event'), t[:120]))
+    pg.evaluate('window.__rpcHang = {}'); again(pg, 1200)
+    check('app event, no row: Try again shows the private page', en['evpage.private'] in main(pg), main(pg)[:120])
+    c.close()
     # from an invite email: the click record never answers, and the page still loads at once
     c, pg = ctx_for({'session': None, 'tables': {}, 'rpc': {'public_event': EV}}, "window.__rpcHang = { invite_clicked: true };")
     pg.goto(eurl + '&i=' + INV); pg.wait_for_timeout(1000)
