@@ -7,7 +7,7 @@
 -- the office's own team, not the main business's. On a hidden series, an invite to one night (in the app, or as an
 -- email guest who joined) and being a regular open every night. Every event that was there before is exactly as
 -- visible as before. Members can't set the hidden value by any path; the database owner can (as these tests do).
--- declare: a uuid; a2 uuid; t uuid; o uuid; o2 uuid; inv uuid; g uuid; mb uuid; ng uuid; un uuid; jg uuid; jo uuid; sinv uuid; sreg uuid; oa uuid; ot uuid; adm uuid; bz uuid; bo uuid; ev_p uuid; ev_m uuid; ev_h uuid; ev_oh uuid; ev_x uuid; sr uuid; n1 uuid; n2 uuid; gi uuid; gtok uuid; sid uuid; em_g text; cl text; cnt int; cnt2 int; txt text; bad text; r record; st text; b_un text; b_an text; b_ad text; a_un text; a_an text; a_ad text;
+-- declare: a uuid; a2 uuid; t uuid; o uuid; o2 uuid; inv uuid; g uuid; mb uuid; ng uuid; un uuid; jg uuid; jo uuid; sinv uuid; sreg uuid; oa uuid; ot uuid; adm uuid; bz uuid; bo uuid; ev_p uuid; ev_m uuid; ev_h uuid; ev_oh uuid; ev_x uuid; sr uuid; n1 uuid; n2 uuid; gi uuid; gtok uuid; jsid uuid; em_g text; cl text; cnt int; cnt2 int; txt text; bad text; r record; st text; b_un text; b_an text; b_ad text; a_un text; a_an text; a_ad text;
 
 -- before:
   -- what an ordinary member, an app admin and a stranger read of the events already there, before the migration
@@ -110,17 +110,17 @@
     null, null, null, null, null, null, null, null, null, '/join.html', null, '{}', 'en', gtok);
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
-  select id into sid from public.signups where lower(email) = em_g;
+  select id into jsid from public.signups where lower(email) = em_g;
   perform set_config('request.jwt.claims', json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2',
     'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
-  perform public.admin_signup_decide(array[sid], 'approve');
+  perform public.admin_signup_decide(array[jsid], 'approve');
   reset role;
   jg := gen_random_uuid();
   insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, invited_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
   values ('00000000-0000-0000-0000-000000000000', jg, 'authenticated', 'authenticated', em_g, now(), now(),
           '{"provider":"email","providers":["email"]}', '{}', now(), now());
-  update public.signups set welcome_sent_at = now() where id = sid;
+  update public.signups set welcome_sent_at = now() where id = jsid;
   perform set_config('request.jwt.claims', json_build_object('sub', jg, 'role', 'authenticated', 'email', em_g)::text, true);
   set local role authenticated;
   insert into public.profiles (id, handle, first_name, last_name, city, roles, company, linkedin, about, locale, interests,
@@ -129,8 +129,8 @@
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
   -- the recorded link the helper reads: the sign-up that recorded the invite, and the door kept with the member's id
-  if (select p.joined_signup from public.profiles p where p.id = jg) = sid
-     and (select s.guest_invite_id from public.signups s where s.id = sid) = gi
+  if (select p.joined_signup from public.profiles p where p.id = jg) = jsid
+     and (select s.guest_invite_id from public.signups s where s.id = jsid) = gi
      and exists (select 1 from public.signup_doors d where d.member_id = jg and d.guest_invite_id = gi)
   then ok := ok + 1; else problems := problems || 'the joined email guest has no recorded link to their invite'::text; end if;
 
@@ -187,7 +187,7 @@
     select count(*) filter (where id in (ev_p, ev_m)), count(*) filter (where id = ev_h) into cnt, cnt2
     from public.events where id in (ev_p, ev_m, ev_h);
     reset role;
-    if cnt = 2 and cnt2 = case when r.sees_h then 1 else 0 end then ok := ok + 1;
+    if cnt = 2 and cnt2 = (case when r.sees_h then 1 else 0 end) then ok := ok + 1;
     else problems := problems || format('%s: read %s of public and members, %s of the hidden one (expected %s)', r.label, cnt, cnt2,
                                         case when r.sees_h then 1 else 0 end); end if;
   end loop;
@@ -208,7 +208,7 @@
     set local role authenticated;
     select count(*) into cnt from public.events where id = ev_oh;
     reset role;
-    if cnt = case when r.sees then 1 else 0 end then ok := ok + 1;
+    if cnt = (case when r.sees then 1 else 0 end) then ok := ok + 1;
     else problems := problems || format('office''s hidden event, %s: read %s', r.label, cnt); end if;
   end loop;
   perform set_config('request.jwt.claims', '{}', true);
