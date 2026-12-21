@@ -1913,7 +1913,7 @@ async function hearFromBlock() {
     drawList('');
     box.replaceChildren(
       h('p', { class: 'hint', i18n: 'hear.intro' }),
-      h('p', { class: 'hint', text: t('hear.emails_to', { email: me.email || '' }) }),
+      h('p', { class: 'hint', text: t('hear.emails_to', { email: (session.user && session.user.email) || '' }) }),
       h('h3', { class: 'label', i18n: 'hear.by_kind' }),
       kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
       kindRow('hear.news', 'hear.news_hint', 'news', d.news),
