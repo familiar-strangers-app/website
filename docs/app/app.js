@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261220224755';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261220224755';
-import { read, temporary } from './db.js?v=20261220224755';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261220224755';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261220224755';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261220224755';
-import { placePicker } from './places.js?v=20261220224755';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261220224755';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261220224755';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261220224755';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261220224755';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261220224755';
-import { businessWireSection } from './wire_biz.js?v=20261220224755';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261220224755';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261220224755';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261220224755';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261220224755';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261220224755';
-import { addPeopleButton } from './bizimport.js?v=20261220224755';
-import { noteDoor } from './doors.js?v=20261220224755';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261221103133';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261221103133';
+import { read, temporary } from './db.js?v=20261221103133';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261221103133';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261221103133';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261221103133';
+import { placePicker } from './places.js?v=20261221103133';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261221103133';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261221103133';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261221103133';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261221103133';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261221103133';
+import { businessWireSection } from './wire_biz.js?v=20261221103133';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261221103133';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261221103133';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261221103133';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221103133';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261221103133';
+import { addPeopleButton } from './bizimport.js?v=20261221103133';
+import { noteDoor } from './doors.js?v=20261221103133';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261220224755';
+const STAMP = '20261221103133';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3494,20 +3494,6 @@ async function contactsWebView(byArg) {
   await load();
 }
 
-// Why a contact can't be deleted yet: the events they're a guest of, from the refusal's detail (newest first, up to 3
-// named, then "and N more"). Without readable events it still says they're on a guest list.
-function guestListText(name, details) {
-  let evs = [];
-  try { evs = JSON.parse(details || '[]'); } catch (e) {}
-  const titles = (Array.isArray(evs) ? evs : []).map(titleOf).filter(Boolean);
-  if (!titles.length) return t('offline.guest_block_none', { name });
-  const shown = titles.slice(0, 3), more = titles.length - shown.length;
-  if (more) shown.push(t('offline.guest_block_more', { count: more }));
-  let list = shown.join(', ');
-  try { list = new Intl.ListFormat(locale(), { type: 'conjunction' }).format(shown); } catch (e) {}
-  return t(titles.length === 1 ? 'offline.guest_block_one' : 'offline.guest_block', { name, events: list });
-}
-
 // Someone who isn't a member: private record
 async function personView(id) {
   const nav = here(), { page } = nav;
@@ -3524,7 +3510,6 @@ async function personView(id) {
     notes: h('textarea', { rows: 4, maxlength: 4000, value: o.notes || '' })
   };
   const links = linksEditor(o.links);
-  const guestNote = h('p', { class: 'error guestlist', role: 'alert' });
   const form = h('form', { 'data-guard': id === 'new' ? 'back' : '#/person/' + id, onsubmit: async e => {
     e.preventDefault();
     const row = { name: f.name.value.trim(), company: f.company.value.trim() || null, roles: f.roles.value.trim() || null,
@@ -3546,12 +3531,10 @@ async function personView(id) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
       id === 'new' ? null : h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
         if (!confirm(t('offline.delete_confirm'))) return;
-        guestNote.textContent = '';
+        // a guest of an event stays on its guest list with their own name and email (20261220213032_guest_list_event_owned.sql)
         const { error } = await sb.from('offline_contacts').delete().eq('id', id);
-        // a guest of an event can't be deleted (20261211233350_contact_delete_guest_guard.sql): say which events, and keep them
-        if (error && error.code === 'FS409') { guestNote.textContent = guestListText(o.name, error.details); return; }
         if (error) return fail(error);
-        location.hash = '#/contacts'; } })), guestNote);
+        location.hash = '#/contacts'; } })));
   const metEvents = [];
   if (id !== 'new') {
     const { data: mets } = await sb.from('met_at').select('event_id,log_event_id').eq('offline_id', id);
@@ -5615,9 +5598,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261220224755'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261221103133'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261220224755'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261221103133'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
