@@ -73,13 +73,12 @@ with sync_playwright() as p:
     check('event: one refused call, then one as a stranger', len(calls) == 2, len(calls))
     check('event: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
     c.close()
-    # an admin screen and a business screen, when the token dies after the app opened: the app loaded as a member, then
+    # an admin screen, when the token dies after the app opened: the app loaded as a member, then
     # the screen's own call is refused by the gate with 42501. Those screens read a 42501 as "admins only", so the
     # refusal must be caught before them (onGoneRefusal, lib.js): the stored sign-in goes and the app lands signed out
     src = open('tools/ui_check.py').read().split('W=int')[0]
     ns = {}; exec(src, ns); base = ns['mock']
-    for name, hsh, fn, words in [('admin screen', '#/admin/flags', 'admin_request_flags', 'Only admins can see this'),
-                                 ('business screen', '#/b/disco/network', 'business_network', "Only this business's admins")]:
+    def gone_page(hsh, fn):
         m = json.loads(json.dumps(base)); m['rpc']['am_i_admin'] = True; m['requestFlags'] = {'rules': {}, 'members': []}
         c = b.new_context(viewport={'width': size, 'height': 900})
         c.add_init_script('window.__MOCK=' + json.dumps(m) + ';try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}'
@@ -90,11 +89,22 @@ with sync_playwright() as p:
         c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         pg = c.new_page(); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
         pg.goto(f'{BASE}/app/{hsh}'); pg.wait_for_timeout(3000)
+        return c, pg, pe
+    for name, hsh, fn, words in [('admin screen', '#/admin/flags', 'admin_request_flags', 'Only admins can see this')]:
+        c, pg, pe = gone_page(hsh, fn)
         body = pg.locator('body').inner_text()
         check(f'{name}: lands signed out (the sign-in screen)', pg.locator('input[type=email]').count() >= 1, body[:200])
         check(f'{name}: never says admins only', words not in body and not pe, (body[:200], pe))
         check(f'{name}: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
         c.close()
+    # the business network screen is hidden for now (dec-design 01): its address lands on the business page and never
+    # asks for the network, so it never says admins only
+    c, pg, pe = gone_page('#/b/disco/network', 'business_network')
+    body = pg.locator('body').inner_text()
+    check('business network address: lands on the business page', pg.evaluate('location.hash') == '#/b/disco', pg.evaluate('location.hash'))
+    check('business network address: never asks for the network or says admins only',
+          not [r for r in (pg.evaluate('window.__rpcs || []') or []) if r['fn'] == 'business_network'] and "Only this business's admins" not in body and not pe, (body[:200], pe))
+    c.close()
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)
