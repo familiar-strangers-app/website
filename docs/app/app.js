@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261221195428';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261221195428';
-import { read, temporary } from './db.js?v=20261221195428';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261221195428';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261221195428';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261221195428';
-import { placePicker } from './places.js?v=20261221195428';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261221195428';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261221195428';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261221195428';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261221195428';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261221195428';
-import { businessWireSection } from './wire_biz.js?v=20261221195428';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261221195428';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261221195428';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261221195428';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221195428';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261221195428';
-import { addPeopleButton } from './bizimport.js?v=20261221195428';
-import { noteDoor } from './doors.js?v=20261221195428';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261221231546';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261221231546';
+import { read, temporary } from './db.js?v=20261221231546';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261221231546';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261221231546';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261221231546';
+import { placePicker } from './places.js?v=20261221231546';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261221231546';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261221231546';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261221231546';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261221231546';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261221231546';
+import { businessWireSection } from './wire_biz.js?v=20261221231546';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261221231546';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261221231546';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261221231546';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221231546';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261221231546';
+import { addPeopleButton } from './bizimport.js?v=20261221231546';
+import { noteDoor } from './doors.js?v=20261221231546';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261221195428';
+const STAMP = '20261221231546';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3945,7 +3945,16 @@ async function eventView(id, mode) {
     ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
-  if (mode === 'card') return nav.run(() => eventCardView(ev, biz));
+  // Share on a hidden event (hidden events 06): only for those who run it or are on its business's team, never a
+  // guest. The card's own address refuses a guest the same way, by showing the event page. A role that can't be read
+  // withholds Share; the page shows as normal.
+  let mayShare = true;
+  if (ev.visibility === 'hidden' && !canManage) {
+    const { data: role, error: roleErr } = await readTwice(() => sb.from('business_members').select('role').eq('business_id', ev.business_id).eq('profile_id', me.id));
+    if (roleErr) console.error(roleErr);
+    mayShare = !roleErr && (role || []).some(m => ['admin', 'team'].includes(m.role));
+  }
+  if (mode === 'card' && mayShare) return nav.run(() => eventCardView(ev, biz));
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
@@ -4102,7 +4111,7 @@ async function eventView(id, mode) {
     ev.venue || ev.address ? h('p', {}, ev.venue ? (venueBiz ? h('a', { href: '#/b/' + venueBiz.handle }, h('strong', { text: ev.venue })) : h('strong', { text: ev.venue })) : null, ev.venue && ev.address ? h('br') : null,
       ev.address || mapUrl ? h('a', { href: mapUrl, target: '_blank', rel: 'noopener', text: [ev.address, ev.city].filter(Boolean).join(', ') || t('place.open_map') }) : null) : null,
     h('div', { class: 'btns' },
-      h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })),
+      mayShare ? h('a', { class: 'btn small ghost withicon', href: '#/event/' + id + '/card' }, icon('share', 16), h('span', { i18n: 'common.share' })) : null,
       isPast || ev.cancelled ? null : h('button', { type: 'button', class: 'btn small ghost withicon', onclick: calendar }, icon('calendar', 16), h('span', { i18n: 'events.add_calendar' }))),
     lookEl,
     descOf(ev) ? h('p', { class: 'typed pre', text: descOf(ev) }) : null,
@@ -5612,9 +5621,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261221195428'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261221231546'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261221195428'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261221231546'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

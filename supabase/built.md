@@ -40,6 +40,10 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
        - Members also had a table-wide INSERT on `businesses` (so they could set `is_house`); swapped for a column list (`businesses_insert_columns`, noted at the end of `20261204070529_event_look_public_page.sql`).
        - Tests: `tools/eventpage_check.py`; `critical_check.py`, `live_check.mjs` and `live_browser.mjs` cover the public page.
      - Members still see the street address in the app without RSVPing. Tim decided (4 Dec) that's fine; don't build the members-RSVP-first version unless he asks.
+     - **Hidden events 06** (the app's screens with a hidden event in them):
+       - Share on a hidden event lives in `eventView` (`mayShare`): only for someone `can_i_manage_event` says runs it, or who is admin or team of the event's business (`business_members`, read twice). A guest gets no Share button, and `#/event/<id>/card` shows them the event page instead. A role that can't be read withholds Share. Events that aren't hidden: as before.
+       - `tools/stub-supabase.js` models who reads a hidden event (`readsEvent()`, mirroring `private.can_see_event`): invited, going or maybe, organizers, the business's admins and team, a series' regulars and anyone invited to any night. Reads of `events`, `rsvps`, `event_organizers` and `event_invites` drop the rest; an RSVP insert on one is refused (42501); `public_event` and `public_business` answer from the tables when a test doesn't give them. Not modelled: email guests who joined through their link, and app admins.
+       - Test: `tools/hiddenscreens_check.py 390` and `1280` (every screen, as a reader and not).
   6. support@familiarstrangers.org is an alias of Tim's own address for now (Dec 2026). Tim will add a separate inbox on GoDaddy once things are up and running; connect that to the feedback inbox then, not before.
 - **Decided but not built:** the enterprise team book plus owner and coordinator roles, and Stripe plans (Free, Connector $15, Business $50, Enterprise).
 

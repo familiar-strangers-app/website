@@ -37,6 +37,9 @@ function q(table) {
   // the requests one action makes)
   (window.__fromCalls = window.__fromCalls || []).push(table);
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
+  // hidden events 06: a hidden event the caller can't read, and its RSVPs, organizers and invites, aren't there
+  if (table === 'events') rows = rows.filter(r => readsEvent(r));
+  else if (EVENT_ROWS.includes(table)) rows = rows.filter(r => !hiddenFrom(r.event_id));
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
   if (hangs(window.__tableFail, table)) err = { message: 'network' };
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
@@ -55,6 +58,8 @@ function q(table) {
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
+      // "rsvp yourself" (20261221045728_hidden_events_follow.sql): never on a hidden event the caller can't read
+      if (table === 'rsvps' && r && hiddenFrom(r.event_id)) { err = { code: '42501', message: 'new row violates row-level security policy for table "rsvps"' }; return api; }
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
@@ -94,6 +99,35 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
 // Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
 // first note), its notes, and a note in the shape business_notes_list() returns
 const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
+// ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261221044334_hidden_events_helper.sql) ----
+// An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
+// (event_invites), going or maybe (rsvps), one of its organizers (event_organizers; the stub doesn't model an organizer
+// who left the team losing their place), an admin or team member of its own business (business_members), or, on a night
+// of a series, a regular (series_regulars) or someone invited to any night of it. Signed out: no hidden event. Every
+// other event reads as before. Table reads of events drop the rest, and reads of rsvps, event_organizers and
+// event_invites drop their rows; an rsvp inserted on one is refused with 42501, as "rsvp yourself" refuses it (an update
+// finds no row, as the database's does). public_event and public_business, when a test doesn't give them, answer from
+// the tables the same way. Not modelled: the email guest who joined through their own invite link (two cases are open
+// with Tim), and app admins (they get nothing extra, so there's nothing to model). S.reader and a test's own
+// S.rpc.public_event (hidden events 03, hiddenEvent() below) work as before and ask none of this.
+const EVENT_ROWS = ['rsvps', 'event_organizers', 'event_invites'];
+function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
+  if (!e || e.visibility !== 'hidden') return true;
+  if (!uid) return false;
+  const T = S.tables, mine = r => r.profile_id === uid;
+  if ((T.event_invites || []).some(i => i.event_id === e.id && mine(i))) return true;
+  if ((T.rsvps || []).some(r => r.event_id === e.id && mine(r) && ['going', 'maybe'].includes(r.status))) return true;
+  if ((T.event_organizers || []).some(o => o.event_id === e.id && mine(o))) return true;
+  if (e.business_id && ['admin', 'team'].includes(bizRole(e.business_id, uid))) return true;
+  if (e.series_id) {
+    if ((T.series_regulars || []).some(r => r.series_id === e.series_id && mine(r))) return true;
+    const nights = new Set((T.events || []).filter(n => n.series_id === e.series_id).map(n => n.id));
+    if ((T.event_invites || []).some(i => nights.has(i.event_id) && mine(i))) return true;
+  }
+  return false;
+}
+// an event held in the tables that the caller can't read (an id not in the tables is never hidden here)
+const hiddenFrom = id => { const e = id && (S.tables.events || []).find(x => x.id === id); return !!e && !readsEvent(e); };
 const bizRow = (biz, id) => ((S.bizContacts || {})[biz] || []).find(r => r.id === id || r._was === id) || null;
 // today on this device, as YYYY-MM-DD (the database's current_date, near enough for the tests)
 const localDay = () => { const x = new Date(); return new Date(x.getTime() - x.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -517,6 +551,40 @@ const derived = {
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
   find_events() { return []; },
+  // Hidden events 06: the public event page's answer for an event held in the tables (a test's own S.rpc.public_event,
+  // even null, wins): the short private answer for a hidden event the caller can't read, else the event as
+  // private.event_page_json gives it (20261221074256_hidden_private_page.sql)
+  public_event(a) {
+    if (Object.prototype.hasOwnProperty.call(S.rpc, 'public_event')) return S.rpc.public_event;
+    const T = S.tables, uid = S.session && S.session.user && S.session.user.id, e = (T.events || []).find(x => x.id === a.p_id);
+    if (!e) return null;
+    const biz = id => (T.businesses || []).find(x => x.id === id), b = e.business_id && biz(e.business_id), pb = b && b.parent_id && biz(b.parent_id);
+    const p = !b && (T.profiles || []).find(x => x.id === e.host_id);
+    const host = b ? { name: b.name, handle: b.handle, logo_path: b.logo_path || (pb && pb.logo_path) || null, business: true }
+      : { name: p ? [p.first_name, p.last_name].filter(Boolean).join(' ') || p.handle : null, handle: p ? p.handle : null, logo_path: null, business: false };
+    if (!readsEvent(e)) return { private: true, host, signed_in: !!uid };
+    const mine = uid && (T.rsvps || []).find(r => r.event_id === e.id && r.profile_id === uid), st = mine ? mine.status : null;
+    const manages = !!uid && (bizRole(e.business_id, uid) === 'admin' || (T.event_organizers || []).some(o => o.event_id === e.id && o.profile_id === uid));
+    const end = e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 3 * 3600e3);
+    return { id: e.id, title: e.title, translations: e.translations || {}, starts_at: e.starts_at, ends_at: e.ends_at || null, timezone: e.timezone || null,
+      venue: e.venue || null, city: e.city || null, address: st === 'going' || st === 'maybe' || manages ? e.address || null : null,
+      description: e.visibility === 'public' || uid ? e.description || null : null, members_only: e.visibility !== 'public',
+      cancelled: !!e.cancelled, rsvp_open: e.rsvp_open !== false, over: end < new Date(), poster_path: e.poster_path || null, cover_path: e.cover_path || null,
+      look: e.look || {}, poster_line: e.poster_line || null, host, house: !!(b && b.is_house), signed_in: !!uid, member: !!uid, my_rsvp: st };
+  },
+  // The public business page's answer for a business held in the tables (a test's own S.rpc.public_business, even null,
+  // wins). Its next event is the next public one only, as in 20261213033327_business_handles_kept.sql: never a hidden one.
+  public_business(a) {
+    if (Object.prototype.hasOwnProperty.call(S.rpc, 'public_business')) return S.rpc.public_business;
+    const T = S.tables, hd = String(a.p_handle || '').replace(/^@/, '').toLowerCase(), b = (T.businesses || []).find(x => (x.handle || '').toLowerCase() === hd);
+    if (!b) return null;
+    const pb = b.parent_id && (T.businesses || []).find(x => x.id === b.parent_id), now = new Date();
+    const next = (T.events || []).filter(e => e.business_id === b.id && e.visibility === 'public' && !e.cancelled
+      && (e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 3 * 3600e3)) > now).sort((x, y) => x.starts_at.localeCompare(y.starts_at))[0];
+    return { id: b.id, name: b.name, handle: b.handle, city: b.city || null, logo_path: b.logo_path || (pb && pb.logo_path) || null, description: b.description || null,
+      links: b.links || [], parent: pb ? { name: pb.name, handle: pb.handle } : null, followers: (T.business_follows || []).filter(f => f.business_id === b.id).length,
+      next_event: next ? { id: next.id, title: next.title, translations: next.translations || {}, starts_at: next.starts_at, timezone: next.timezone || null, venue: next.venue || null, city: next.city || null } : null };
+  },
   // Admin lists as tables (7b PR 2): worked out from the older list a test gives (admin_signups and so on), with
   // status, search, sort and paging done here the way the database does them.
   admin_signups_page(a) {
@@ -824,7 +892,8 @@ function wrongListArgs(name, a) {
 // A test gives S.rpc.public_event a full event with visibility: 'hidden'. public_event then answers as the database
 // does for someone who isn't a reader: only { private, host, signed_in }. S.reader = true makes the caller a reader
 // (the full event). guest_invite_view and guest_rsvp, for an invite to that event, gain `event`: the event as a reader
-// gets it, address null. The key visibility itself is never in an answer. Who is a reader is not modelled (ticket 06).
+// gets it, address null. The key visibility itself is never in an answer. This switch asks nothing of the tables; who
+// reads an event held in the tables is readsEvent() above (ticket 06), used when a test gives no S.rpc.public_event.
 function hiddenEvent(name, data) {
   const e = S.rpc.public_event;
   if (!e || e.visibility !== 'hidden' || !data || data.__error) return data;
