@@ -25,6 +25,7 @@ from blockcheck import refuse
 # migration renamed something its function bodies read. Their before section and checks still run, against the
 # functions as they are now.
 NO_REPLAY = {
+    'hidden_events_helper',  # its migration puts back the trigger that holds 'hidden' shut and the first read rule and helper, over what later tickets change
     'team_invites',  # its migration puts back a team_invite that reads the opt-outs table under the name it had before lists_old_names_gone
 }
 

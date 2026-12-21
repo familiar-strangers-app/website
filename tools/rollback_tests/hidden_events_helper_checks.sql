@@ -47,8 +47,6 @@
   if a_un = b_un and a_ad = b_ad and a_an = b_an and b_un not like '0 %' then ok := ok + 1;
   else problems := problems || format('existing events read differently: member %s -> %s, app admin %s -> %s, stranger %s -> %s',
                                       b_un, a_un, b_ad, a_ad, b_an, a_an); end if;
-  if not exists (select 1 from public.events where visibility = 'hidden') then ok := ok + 1;
-  else problems := problems || 'a hidden event exists before the tests made one'::text; end if;
 
   -- people, made through the real doors
   a := pg_temp.test_member('zzhe.a', 'Ada', p_business => 'Zzhe Main');
