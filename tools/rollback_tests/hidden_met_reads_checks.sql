@@ -6,7 +6,7 @@
 -- before and after: a reader gets the title, translations and date; a former reader gets the record, with its event
 -- id, and none of the three, in no filter list and by no word of the title. Then sight comes back, and so does the
 -- name. A member checked in whose answer is no longer going has the event in no filter either. It seeds all it reads.
--- declare: a uuid; fr uuid; fg uuid; rv uuid; og uuid; tm uuid; rg uuid; hd uuid; iv uuid; ck uuid; oc uuid; cv uuid; le uuid; bz uuid; sr uuid; ev_h uuid; ev_s uuid; ev_c uuid; sb uuid; j jsonb; want jsonb; r record; bad text; cnt int; t0 timestamptz := now() - interval '3 days'; m0 timestamptz := now() - interval '10 days'; tr jsonb := '{"ja": {"title": "Zzhm ja"}}'; seen jsonb := '{}';
+-- declare: a uuid; fr uuid; fg uuid; rv uuid; og uuid; tm uuid; rg uuid; hd uuid; iv uuid; ck uuid; oc uuid; cv uuid; le uuid; bz uuid; sr uuid; ev_h uuid; ev_s uuid; ev_c uuid; j jsonb; want jsonb; r record; bad text; cnt int; t0 timestamptz := now() - interval '3 days'; m0 timestamptz := now() - interval '10 days'; tr jsonb := '{"ja": {"title": "Zzhm ja"}}'; seen jsonb := '{}';
 
   perform set_config('request.jwt.claims', '{}', true);
 
@@ -150,7 +150,6 @@
       reset role;
       perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
       set local role authenticated;
-      delete from public.event_organizers where event_id = ev_h and profile_id = og;
       perform public.team_remove(bz, tm);
       reset role;
       perform set_config('request.jwt.claims', json_build_object('sub', rg, 'role', 'authenticated')::text, true);
@@ -159,6 +158,7 @@
       reset role;
       perform set_config('request.jwt.claims', '{}', true);
       update public.events set visibility = 'hidden' where id = ev_c;   -- as the owner: members can't yet
+      delete from public.event_organizers where event_id = ev_h and profile_id = og;   -- as the owner: the app has no way to
       update public.rsvps set status = 'not_going' where event_id = ev_h and profile_id = ck;
     end if;
   end loop;
