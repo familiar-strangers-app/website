@@ -159,7 +159,7 @@ want(not [h.proxies for h in fresh.OPENER.handlers if isinstance(h, urllib.reque
      'the opener, made with proxy variables set, ignores them')
 want(any(h.__class__.__name__ == 'NoRedirect' for h in fr.OPENER.handlers), 'the opener refuses redirects')
 
-# ---------- mode 2: the SQL that calls the five with the cron secret ----------
+# ---------- mode 2: the SQL that calls the four (five with --with-account-delete) with the cron secret ----------
 def outside_strings(sql):
     """The SQL with every '…' literal emptied, so words in strings don't count."""
     return re.sub(r"'(?:[^']|'')*'", "''", sql)
@@ -168,10 +168,21 @@ PROMPT = re.compile(r'\b(drop|delete|truncate|alter|update)\b', re.I)
 code, sql, fake, _ = run(['--staging', '--sql'])
 want(code == 0 and not fake.calls, '--sql calls nothing')
 bare = outside_strings(sql)
-for fn, how in (('emails', 'http_post'), ('reminders', 'http_post'), ('account-delete', 'http_post'),
-                ('wire-process?selftest', 'http_get'), ('wire-images?selftest', 'http_get')):
+CALLED = (('emails', 'http_post'), ('reminders', 'http_post'), ('wire-process?selftest', 'http_get'), ('wire-images?selftest', 'http_get'))
+for fn, how in CALLED:
     want(re.search(rf"net\.{how}\(\s*url\s*:=\s*c\.base\s*\|\|\s*'/functions/v1/{re.escape(fn)}'", sql), f'--sql calls {fn} with {how}')
-want(sql.count('net.http_') == 5, '--sql makes exactly five calls')
+want(sql.count('net.http_') == 4, '--sql makes exactly four calls by default')
+want('account-delete' not in sql and 'delete' not in sql.lower(), '--sql leaves account-delete (the real deletion run) out by default')
+code, sql5, fake, _ = run(['--staging', '--sql', '--with-account-delete'])
+want(code == 0 and not fake.calls and sql5.count('net.http_') == 5
+     and re.search(r"net\.http_post\(\s*url\s*:=\s*c\.base\s*\|\|\s*'/functions/v1/account-delete'", sql5),
+     '--with-account-delete adds the account-delete call')
+want(sql5.startswith('--') and 'WARNING' in sql5.split('select', 1)[0] and 'deletes every staging account that is due' in sql5
+     and "Tim's yes" in sql5.split('select', 1)[0], f'--with-account-delete says plainly at the top that it deletes for real: {sql5[:300]}')
+want('deletes every staging account that is due' in fr.__doc__ and "Tim's yes" in fr.__doc__, 'the flag\'s help says it too')
+for argv in (['--staging', '--with-account-delete'], ['--staging', '--read', '{}', '--with-account-delete']):
+    code, text, fake, _ = run(argv)
+    want(code != 0 and not fake.calls and 'select' not in text, f'--with-account-delete goes with --sql only: {argv}')
 want("vault.decrypted_secrets" in sql and "'cron_secret'" in sql and 'private.project_url()' in sql, '--sql reads the secret and the address inside the database')
 want('call_edge' not in sql, '--sql does not go through private.call_edge')
 want(not PROMPT.search(bare), f'--sql holds no word that raises the prompt as a statement: {PROMPT.findall(bare)}')
@@ -198,11 +209,79 @@ want(uses and all(u.endswith('coalesce(h.content') for u in uses) and not re.sea
      f'--read reads a body only inside a test, never returns one: {uses}')
 want(not PROMPT.search(bare) and not re.search(r'\bdo\s*\$', bare, re.I), '--read holds no prompt word and no do block')
 want(bare.count('(') == bare.count(')') and sql.count("'") % 2 == 0 and bare.count(';') == 1, '--read is one balanced statement')
+# the pass conditions, applied in Python to sample answers: Postgres's regular expressions here are plain enough to
+# mean the same in Python (anchors, classes, escaped brackets), and strpos is `in`
+def case_of(sql, fn):
+    m = re.search(rf"when '{re.escape(fn)}' then (.*?)(?=\n\s*when '|\n\s*else |\n\s*end as good)", sql, re.S)
+    if m:
+        return m.group(1)
+    return re.search(r"else (left\(.*)\n", sql).group(1)
+
+def lit(x):
+    return x[1:-1].replace("''", "'")
+
+def passes(sql, fn, body):
+    cond, ok = case_of(sql, fn), True
+    for part in re.split(r'\n\s*and ', cond.strip()):
+        part = part.strip()
+        if m := re.fullmatch(r"strpos\(coalesce\(h\.content, ''\), ('(?:[^']|'')*')\) > 0", part):
+            ok &= lit(m.group(1)) in body
+        elif m := re.fullmatch(r"coalesce\(h\.content, ''\) (!?~) ('(?:[^']|'')*')", part):
+            hit = re.search(lit(m.group(2)), body) is not None
+            ok &= hit if m.group(1) == '~' else not hit
+        elif m := re.fullmatch(r"left\(coalesce\(h\.content, ''\), (\d+)\) = ('(?:[^']|'')*')", part):
+            ok &= body[:int(m.group(1))] == lit(m.group(2))
+        else:
+            want(False, f'a condition this check can\'t read: {part}')
+            return None
+    return ok
+
+OFF = fr.OFF_PRODUCTION
+E_OK = json.dumps({'invites': 2, 'invites_failed': 0, 'guests': 0, 'guests_failed': 0, 'confirms': 1, 'confirms_failed': 0,
+                   'work_confirms': 0, 'work_confirms_failed': 0, 'thanks': 0, 'thanks_failed': 0, 'errors': [],
+                   'wire': 'WIRE_FROM not set', 'sending_to': OFF, 'not_sent_here': 3}, separators=(',', ':'), ensure_ascii=False)
+E_WIRE = E_OK.replace('"wire":"WIRE_FROM not set"', '"wire":{"approvals":0,"approvals_failed":0,"claims":0,"claims_failed":0}')
+R_OK = json.dumps({'due': 1, 'sent': 0, 'failed': 0, 'errors': [], 'sending_to': OFF, 'not_sent_here': 4}, separators=(',', ':'), ensure_ascii=False)
+A_OK = '{"due":0,"deleted":0,"failed":[],"pictures_left":[]}'
+for fn, body, good, why in (
+        ('emails', E_OK, True, 'a clean run'), ('emails', E_WIRE, True, 'a clean run with the wire'),
+        ('emails', E_OK.replace('"thanks_failed":0', '"thanks_failed":1').replace('"errors":[]', '"errors":["x"]'), False, 'a failed send'),
+        ('emails', E_OK.replace('"confirms_failed":0', '"confirms_failed":12'), False, 'a failed count alone'),
+        ('emails', E_WIRE.replace('"claims_failed":0', '"claims_failed":2'), False, 'a failed wire claim'),
+        ('emails', E_OK.replace('"errors":[]', '"errors":["invites: boom"]'), False, 'an error alone'),
+        ('emails', E_OK.replace(OFF, 'everyone'), False, 'sending to everyone'),
+        ('emails', '{"skipped":"RESEND_API_KEY not set"}', False, 'skipped'), ('emails', '', False, 'an empty body'),
+        ('emails', 'not json at all', False, 'not JSON'),
+        ('reminders', R_OK, True, 'a clean run'), ('reminders', R_OK.replace('"failed":0', '"failed":1'), False, 'a failed reminder'),
+        ('reminders', R_OK.replace('"errors":[]', '"errors":["x"]'), False, 'an error'),
+        ('reminders', json.dumps({'error': 'x', 'sending_to': OFF}, separators=(',', ':')), False, 'the 500 answer'),
+        ('account-delete', A_OK, True, 'a clean run'),
+        ('account-delete', '{"due":1,"deleted":1,"failed":[],"pictures_left":["u1"]}', True, 'pictures left (recorded, retried)'),
+        ('account-delete', '{"due":1,"deleted":0,"failed":["u: boom"],"pictures_left":[]}', False, 'a failed deletion'),
+        ('wire-process', '{"ok":true,"blocks":4}', True, 'the self-test passing'),
+        ('wire-process', '{"ok":false,"blocks":4}', False, 'the self-test failing'),
+        ('wire-images', '{"ok":false,"error":"boom"}', False, 'the self-test throwing'),
+        ('wire-images', '{"ok":true,"bytes":40}', True, 'the self-test passing')):
+    got = passes(sql, fn, body)
+    want(got is good, f'--read: {fn} with {why} is {"a pass" if good else "a fail"} (got {got})')
+want(re.search(r"'_failed\":\[1-9\]'", sql) and "'\"errors\":[]'" in sql and '"failed":\[\]' in sql,
+     '--read holds the failed-count, errors and failed-list conditions')
+IDS4 = {k: v for k, v in IDS.items() if k != 'account-delete'}
+code, sql4, fake, _ = run(['--staging', '--read', json.dumps(IDS4)])
+want(code == 0 and "('account-delete'" not in sql4 and len(re.findall(r"\('[a-z-]+', \d+\)", sql4)) == 4, f'--read takes the four ids of the default run: {sql4[:200]}')
+want("array['emails', 'reminders', 'wire-process', 'wire-images']" in sql4, '--read counts only what was asked')
 for bad, why in (('{"emails": 1}', 'a name missing'), (json.dumps({**IDS, 'welcome': 6}), 'an extra name'),
                  (json.dumps({**IDS, 'emails': 'x'}), 'an id that is not a number'), (json.dumps({**IDS, 'emails': True}), 'true as an id'),
                  ('not json', 'not JSON'), (json.dumps({**IDS, 'emails': "1); select 1; --"}), 'text as an id')):
     code, text, fake, _ = run(['--staging', '--read', bad])
-    want(code != 0 and 'select' not in text.lower().replace('select 1', ''), f'--read refuses {why}: {text[:200]}')
+    want(code == 1 and 'select' not in text.lower().replace('select 1', '') and len(text.strip().splitlines()) == 1
+         and 'Traceback' not in text, f'--read refuses {why} in one plain line: {text[:200]}')
+for bad in ('[{"a":"{bad"}]', '[1]', '[]', '""', 'null', '{"emails": {"x": 1}}', '[{"requests": "not json"}]', '[' * 5000):
+    try:
+        code, text, fake, _ = run(['--staging', '--read', bad])
+        want(code == 1 and len(text.strip().splitlines()) == 1, f'--read refuses {bad[:30]!r} in one plain line: {text[:200]}')
+    except Exception as e:
+        want(False, f'--read {bad[:30]!r} raised {e.__class__.__name__}')
 code, sql, fake, _ = run(['--staging', '--read', json.dumps([{'requests': IDS}])])
 want(code == 0 and "('emails', 101)" in sql, '--read also takes the result row as execute_sql gives it')
 code, sql, fake, _ = run(['--staging', '--read', json.dumps({'refused': 'production'})])

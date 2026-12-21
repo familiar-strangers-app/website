@@ -237,6 +237,25 @@ with tempfile.TemporaryDirectory() as t:
     code, text, api, cli = run(['emails', '--staging', '--record', rec])
     with open(rec, encoding='utf-8') as f: got = f.read()
     want(code == 0 and got.startswith(nonl + '\n- **') and got.count('\n') == 2, f'no ## Backend: appended on a line of its own: {got!r}')
+    # written through a temporary file in the same folder and os.replace: a crash mid-write leaves the board whole
+    with open(rec, 'w', encoding='utf-8') as f: f.write(BOARD)
+    os.chmod(rec, 0o640)
+    real_replace, seen_tmp = os.replace, []
+    def broken_replace(src, dst):
+        seen_tmp.append((os.path.dirname(src), open(src, encoding='utf-8').read(), oct(os.stat(src).st_mode & 0o777)))
+        raise OSError('disk gone')
+    os.replace = broken_replace
+    try:
+        code, text, api, cli = run(['emails', '--staging', '--record', rec])
+    finally:
+        os.replace = real_replace
+    with open(rec, encoding='utf-8') as f: got = f.read()
+    want(code == 1 and got == BOARD and 'record not written' in text and seen_tmp and seen_tmp[0][0] == os.path.dirname(rec)
+         and '## Backend\n- **' in seen_tmp[0][1] and seen_tmp[0][2] == '0o640', f'a failed replace leaves the board whole: {seen_tmp} {text}')
+    want(sorted(os.listdir(t)) == ['Status.md'], f'no temporary file is left behind: {os.listdir(t)}')
+    code, text, api, cli = run(['emails', '--staging', '--record', rec])
+    want(code == 0 and oct(os.stat(rec).st_mode & 0o777) == '0o640', 'the board keeps its permissions')
+    with open(rec, 'w', encoding='utf-8') as f: f.write(BOARD)
     new_file = os.path.join(t, 'new.md')
     code, text, api, cli = run(['emails', '--staging', '--record', new_file])
     want(code == 0 and open(new_file, encoding='utf-8').read().startswith('- **'), 'a record file that doesn\'t exist is made')

@@ -5,14 +5,19 @@
       `FAILED` with the status and at most 120 characters of the body, or `NO ANSWER` when staging couldn't be
       reached), then `FUNCTIONS (from the Mac) ok=<n> failed=<names or none>` (and ` no_answer=<names>` when some
       couldn't be reached). Exits 0 only when every one passed.
-  python3 tools/functions_run.py --staging --sql
-      prints one SQL statement to send to staging with execute_sql. It calls emails, reminders, account-delete and
-      the self-tests of wire-process and wire-images with the cron secret, which it reads inside the database (as
-      private.call_edge does, without going through it, so no job record is written), and returns the five request
-      ids as one JSON value.
+  python3 tools/functions_run.py --staging --sql [--with-account-delete]
+      prints one SQL statement to send to staging with execute_sql. It calls emails, reminders and the self-tests of
+      wire-process and wire-images with the cron secret, which it reads inside the database (as private.call_edge
+      does, without going through it, so no job record is written), and returns the request ids as one JSON value.
+      --with-account-delete adds the account-delete call. Careful: that is the real daily deletion run, which
+      deletes every staging account that is due, for real, and needs Tim's yes each time. Without it, account-delete is covered by
+      the call from the Mac only.
   python3 tools/functions_run.py --staging --read '<that JSON>'
-      prints a second statement that reads those five answers and returns, per function, only the status and pass,
-      fail or waiting (computed in SQL, never the body), then `FUNCTIONS (cron) ok=<n> failed=<…> waiting=<…>`.
+      prints a second statement that reads those answers (four, or five with account-delete) and returns, per
+      function, only the status and pass, fail or waiting (computed in SQL, never the body), then
+      `FUNCTIONS (cron) ok=<n> failed=<…> waiting=<…>`, counting only the calls asked for. A pass means the run
+      worked: emails and reminders with every failed count 0, no errors and the off-production `sending_to`;
+      account-delete with no failures; each self-test answering ok.
 
 The calls from the Mac carry no secret. For the nine functions whose sign-in check is off (supabase/config.toml),
 the function's own refusal is the pass and a refusal by Supabase's gateway is a failure. For the two whose check is
@@ -220,6 +225,9 @@ def run_mac(key, send, sleep, out):
 # ---------- the cron calls, as SQL for the lead to send ----------
 CRON = (('emails', 'post', 'emails'), ('reminders', 'post', 'reminders'), ('account-delete', 'post', 'account-delete'),
         ('wire-process', 'get', 'wire-process?selftest'), ('wire-images', 'get', 'wire-images?selftest'))
+DELETES = 'account-delete'                  # the real daily deletion run: only with --with-account-delete (Tim's yes)
+DELETE_WARNING = ('account-delete is the real daily deletion run: it deletes every staging account that is due, for '
+                  'real, and needs Tim\'s yes each time')
 CRON_NAMES = tuple(n for n, _, _ in CRON)
 
 
@@ -227,9 +235,11 @@ def q(text):
     return "'" + str(text).replace("'", "''") + "'"
 
 
-def cron_sql():
+def cron_sql(with_delete=False):
     calls = []
     for name, how, path in CRON:
+        if name == DELETES and not with_delete:
+            continue
         if how == 'post':
             calls.append(f"      {q(name)}, net.http_post(url := c.base || {q('/functions/v1/' + path)}, body := '{{}}'::jsonb,\n"
                          f"        headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-secret', c.sec),"
@@ -238,8 +248,10 @@ def cron_sql():
             calls.append(f"      {q(name)}, net.http_get(url := c.base || {q('/functions/v1/' + path)},\n"
                          f"        headers := jsonb_build_object('x-cron-secret', c.sec), timeout_milliseconds := 60000)")
     body = ',\n'.join(calls)
-    return f"""-- tools/functions_run.py --staging --sql (ticket 41). Staging only: five calls with the cron secret, read here.
-select case
+    head = f'-- tools/functions_run.py --staging --sql (ticket 41). Staging only: {len(calls)} calls with the cron secret, read here.\n'
+    if with_delete:
+        head += f'-- WARNING: {DELETE_WARNING}.\n'
+    return head + f"""select case
   when c.base = {q(ORIGIN)} and not private.is_production() and c.sec is not null then
     jsonb_build_object(
 {body})
@@ -251,17 +263,24 @@ from (select private.project_url() as base,
 
 
 def read_ids(text):
-    """The five request ids from --sql's answer: the JSON object, or execute_sql's row holding it."""
+    """The request ids from --sql's answer (the four, or five with account-delete): the JSON object, or execute_sql's
+    row holding it. Anything else is one plain refusal."""
+    plain = 'refused: --read takes the JSON that --sql returned'
     try:
         v = json.loads(text)
-    except ValueError:
-        raise Failed('refused: --read takes the JSON that --sql returned')
-    if isinstance(v, list) and len(v) == 1 and isinstance(v[0], dict) and len(v[0]) == 1:
-        v = next(iter(v[0].values()))
-        if isinstance(v, str):
-            v = json.loads(v) if v.strip().startswith('{') else v
-    if not isinstance(v, dict) or sorted(v) != sorted(CRON_NAMES):
-        raise Failed(f'refused: --read wants exactly {", ".join(CRON_NAMES)}, each with its request id')
+        if isinstance(v, list) and len(v) == 1 and isinstance(v[0], dict) and len(v[0]) == 1:
+            v = next(iter(v[0].values()))
+            if isinstance(v, str):
+                v = json.loads(v)
+    except (ValueError, TypeError, RecursionError):
+        raise Failed(plain)
+    need = [n for n in CRON_NAMES if n != DELETES]
+    if not isinstance(v, dict) or not all(isinstance(k, str) for k in v):
+        raise Failed(plain)
+    unknown = sorted(k for k in v if k not in CRON_NAMES)
+    if unknown or not all(n in v for n in need):
+        raise Failed(f'refused: --read wants {", ".join(need)} (and {DELETES} if it was called), each with its request id'
+                     + (f'; unknown: {", ".join(unknown)}' if unknown else ''))
     bad = [k for k, i in v.items() if isinstance(i, bool) or not isinstance(i, int) or i < 1]
     if bad:
         raise Failed(f'refused: not a request id: {", ".join(sorted(bad))}')
@@ -270,16 +289,21 @@ def read_ids(text):
 
 def read_sql(ids):
     sending = q('"sending_to":"' + OFF_PRODUCTION + '"')
-    order = 'array[' + ', '.join(q(n) for n in CRON_NAMES) + ']'
-    values = ', '.join(f'({q(n)}, {ids[n]})' for n in CRON_NAMES)
+    names = [n for n in CRON_NAMES if n in ids]
+    order = 'array[' + ', '.join(q(n) for n in names) + ']'
+    values = ', '.join(f'({q(n)}, {ids[n]})' for n in names)
     return f"""-- tools/functions_run.py --staging --read (ticket 41): status and pass, fail or waiting per call, never a body.
 with ids(fn, id) as (values {values}),
 got as (
   select i.fn, h.id is not null as answered, h.status_code,
     case i.fn
       when 'emails' then strpos(coalesce(h.content, ''), {sending}) > 0
+        and strpos(coalesce(h.content, ''), '"errors":[]') > 0
+        and coalesce(h.content, '') !~ '_failed":[1-9]'
+        and coalesce(h.content, '') ~ '^\\{{"invites":[0-9]+,"invites_failed":0,"guests":[0-9]+,"guests_failed":0,"confirms":[0-9]+,"confirms_failed":0,"work_confirms":[0-9]+,"work_confirms_failed":0,"thanks":[0-9]+,"thanks_failed":0,"errors":\\[\\],"wire":'
       when 'reminders' then strpos(coalesce(h.content, ''), {sending}) > 0
-      when 'account-delete' then coalesce(h.content, '') ~ '^\\{{"due":[0-9]+,"deleted":[0-9]+,"failed":\\[.*\\],"pictures_left":\\[.*\\]\\}}$'
+        and coalesce(h.content, '') ~ '^\\{{"due":[0-9]+,"sent":[0-9]+,"failed":0,"errors":\\[\\],"sending_to":'
+      when 'account-delete' then coalesce(h.content, '') ~ '^\\{{"due":[0-9]+,"deleted":[0-9]+,"failed":\\[\\],"pictures_left":\\[.*\\]\\}}$'
       else left(coalesce(h.content, ''), 10) = '{{"ok":true'
     end as good
   from ids i left join net._http_response h on h.id = i.id
@@ -303,7 +327,7 @@ USAGE = __doc__.split('\n\n')[1]
 
 
 def parse(argv):
-    o = {'sql': False, 'read': None}
+    o = {'sql': False, 'read': None, 'delete': False}
     if argv.count('--staging') != 1:
         raise Failed('refused: give --staging (this tool runs on staging only)')
     i = 0
@@ -313,6 +337,8 @@ def parse(argv):
             pass
         elif a == '--sql':
             o['sql'] = True
+        elif a == '--with-account-delete':
+            o['delete'] = True
         elif a == '--read':
             if i + 1 >= len(argv) or o['read'] is not None:
                 raise Failed('refused: --read takes the JSON that --sql returned')
@@ -322,6 +348,8 @@ def parse(argv):
         i += 1
     if o['sql'] and o['read'] is not None:
         raise Failed('refused: give --sql or --read, not both')
+    if o['delete'] and not o['sql']:
+        raise Failed('refused: --with-account-delete goes with --sql only')
     return o
 
 
@@ -334,7 +362,7 @@ def main(argv, out=None, _key_reader=staging_send.read_key, _send=send, _sleep=t
     try:
         o = parse(argv)
         if o['sql']:
-            out.write(cron_sql()); return 0
+            out.write(cron_sql(o['delete'])); return 0
         if o['read'] is not None:
             out.write(read_sql(read_ids(o['read']))); return 0
         if _config is None:

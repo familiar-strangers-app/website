@@ -343,7 +343,9 @@ def board_line(fn, target, sha, after, fs, when=None):
 
 def write_record(path, line):
     """Puts the line directly under the file's one `## Backend` line, or at the end when there is none or more than
-    one; a missing file is made. The file is read and written once, as UTF-8, and nothing else in it changes."""
+    one; a missing file is made. Read, insert and replace in one go, as UTF-8, right before writing: the new text goes
+    to a temporary file in the same folder, which then replaces the board (os.replace), so a crash mid-write can't lose
+    lines. Nothing else in it changes, and it keeps its permissions."""
     try:
         with open(path, encoding='utf-8', newline='') as f:
             text = f.read()
@@ -361,8 +363,24 @@ def write_record(path, line):
         if text and not text.endswith('\n'):
             text += '\n'
         text += line + '\n'
-    with open(path, 'w', encoding='utf-8', newline='') as f:
-        f.write(text)
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=folder)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            shutil.copymode(path, tmp)
+        except FileNotFoundError:
+            os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def tail(text, token, n=6):
