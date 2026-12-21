@@ -184,7 +184,8 @@ ALPHA = r"""-- Staging's second seed, the alpha (review-fixes 25, 21 Dec 2026): 
 -- to type into one call: from the repo root,
 --   python3 tools/staging_send.py <name>=supabase/seed/staging_alpha.sql
 -- then send the wrapper `python3 tools/sql_send.py apply <name> supabase/seed/staging_alpha.sql` prints, with
--- execute_sql (not apply_migration: a seed is not a migration). Its last line counts what exists.
+-- execute_sql (not apply_migration: a seed is not a migration). The wrapper answers nothing: to see what exists,
+-- send this file's last `select` (the counts) on its own afterwards.
 -- It refuses on production (private.is_production()), and does nothing on a database that already has it.
 -- It leaves the first seed's rows as they are. The join form takes 20 sign-ups a minute: the seed raises that for its
 -- own run and puts back the value it found, in the same transaction; its 30 sign-ups still fill the next minute's
