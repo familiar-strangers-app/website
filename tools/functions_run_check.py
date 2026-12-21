@@ -264,7 +264,7 @@ for fn, body, good, why in (
         ('wire-images', '{"ok":true,"bytes":40}', True, 'the self-test passing')):
     got = passes(sql, fn, body)
     want(got is good, f'--read: {fn} with {why} is {"a pass" if good else "a fail"} (got {got})')
-want(re.search(r"'_failed\":\[1-9\]'", sql) and "'\"errors\":[]'" in sql and '"failed":\[\]' in sql,
+want(re.search(r"'_failed\":\[1-9\]'", sql) and "'\"errors\":[]'" in sql and r'"failed":\[\]' in sql,
      '--read holds the failed-count, errors and failed-list conditions')
 IDS4 = {k: v for k, v in IDS.items() if k != 'account-delete'}
 code, sql4, fake, _ = run(['--staging', '--read', json.dumps(IDS4)])
