@@ -8,6 +8,7 @@
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
 import json, sys
+from datetime import datetime, timedelta, timezone
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
 CODE = '00000000-0000-4000-8000-00000000c0de'
@@ -209,6 +210,104 @@ with sync_playwright() as p:
     pg.goto(f'{BASE}/join.html'); pg.wait_for_timeout(400)
     fill_and_send(pg, 'old@example.com')
     check('already, no doors: no repeat call, the same words', not ctx.repeats and pg.locator('#thanks-title').inner_text() == WORDS[0], ctx.repeats)
+    ctx.close()
+
+    # 10. A noted door lapses after 30 days (review-fixes 63): both records, fs_doors and fs_first_touch's who-fields. A
+    #     record with no time, or a time in the future, is stamped with now; a door noted again starts a fresh 30 days.
+    #     Seeded on the test origin, then the join form (track.js) or an app page (doors.js).
+    WHO = ('src_card_code', 'src_tag', 'src_event', 'src_invite', 'invite_code', 'src_wire_sender', 'src_wire_promo', 'invited_by', 'heard_about')
+    def ago(days):
+        return (datetime.now(timezone.utc) - timedelta(days=days)).strftime('%Y-%m-%dT%H:%M:%S.%f')[:-3] + 'Z'
+    def fresh(at):
+        """A time within the last two minutes, as track.js writes it"""
+        try: t = datetime.strptime(at, '%Y-%m-%dT%H:%M:%S.%fZ').replace(tzinfo=timezone.utc)
+        except Exception: return False
+        return abs((datetime.now(timezone.utc) - t).total_seconds()) < 120
+    touch = lambda pg: pg.evaluate("JSON.parse(localStorage.getItem('fs_first_touch') || 'null')")
+    def seeded(ds, ft, url, rpc=None, wait=500):
+        """A browser holding these two records, then url opened"""
+        ctx, pg = ctx_for(rpc=rpc)
+        pg.goto(f'{BASE}/join.html'); pg.wait_for_timeout(300)
+        pg.evaluate("([d, t]) => { localStorage.clear(); if (d) localStorage.setItem('fs_doors', JSON.stringify(d));"
+                    " if (t) localStorage.setItem('fs_first_touch', JSON.stringify(t)); }", [ds, ft])
+        pg.goto(url); pg.wait_for_timeout(wait)
+        return ctx, pg
+    FIRST = {'source': 'poster', 'landing': '/tim/?src=poster', 'referrer': 'https://example.test/', 'utm': {'utm_source': 'poster'}}
+    FULL = dict(FIRST, card=CODE, tag='abcd1234', event=EID, guest_invite=GID, invite='ana', wire_sender=SND, wire_promo=PRM)
+
+    # a door 31 days old, beside a first touch as old holding a card: nothing sent, nobody credited
+    ctx, pg = seeded([{'k': CODE, 'at': ago(31)}], dict(FIRST, card=CODE, at=ago(31)), f'{BASE}/join.html')
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('lapse: a door 31 days old is not sent', len(ctx.sent) == 1 and 'src_doors' not in s, s.get('src_doors'))
+    check('lapse: its old first touch sends no card, so nobody is credited', s.get('src_card_code') is None, s.get('src_card_code'))
+    ctx.close()
+
+    # 29 days old: sent as before, card included
+    ctx, pg = seeded([{'k': CODE, 'at': ago(29)}], dict(FIRST, card=CODE, at=ago(29)), f'{BASE}/join.html')
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('lapse: a door 29 days old is sent, card included', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
+    ctx.close()
+
+    # no time on either: stamped with now (kept in storage), and sent
+    ctx, pg = seeded([{'k': CODE}], dict(FIRST, card=CODE), f'{BASE}/join.html')
+    ds, ft = doors(pg), touch(pg)
+    check('lapse: a door with no time is stamped', ds and len(ds) == 1 and fresh(ds[0].get('at')), ds)
+    check('lapse: a first touch with no time is stamped', ft and fresh(ft.get('at')) and ft.get('card') == CODE, ft)
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('lapse: both, stamped, are sent', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
+    ctx.close()
+
+    # a lapsed list beside an old first touch holding every who-field: none sent, the first visit kept
+    ctx, pg = seeded([{'k': CODE, 'at': ago(40)}, {'e': EID, 'g': GID, 'at': ago(35)}, {'ws': SND, 'wp': PRM, 'i': 'ana', 'at': ago(31)}],
+                     dict(FULL, at=ago(31)), f'{BASE}/join.html')
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('lapse: a lapsed list sends no doors', len(ctx.sent) == 1 and 'src_doors' not in s, s.get('src_doors'))
+    check('lapse: the old first touch sends no who-field', all(s.get(k) is None for k in WHO), {k: s.get(k) for k in WHO})
+    check('lapse: the first visit is still sent', s.get('first_source') == 'poster' and s.get('first_landing') == '/tim/?src=poster'
+          and s.get('referrer') == 'https://example.test/' and s.get('utm') == {'utm_source': 'poster'}, s)
+    ctx.close()
+
+    # what every browser holds today: a first touch with no time, doors with theirs: sent in full
+    today = [{'k': CODE, 't': 'abcd1234', 'at': ago(2)}, {'e': EID, 'g': GID, 'at': ago(1)}, {'ws': SND, 'wp': PRM, 'i': 'ana', 'at': ago(0.5)}]
+    ctx, pg = seeded(today, dict(FULL), f'{BASE}/join.html')
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check("lapse: today's records are sent in full", s.get('src_doors') == today and s.get('src_card_code') == CODE and s.get('src_tag') == 'abcd1234'
+          and s.get('src_event') == EID and s.get('src_invite') == GID and s.get('invite_code') == 'ana' and s.get('invited_by') == 'Invited by @ana'
+          and s.get('src_wire_sender') == SND and s.get('src_wire_promo') == PRM and s.get('first_source') == 'poster', s)
+    ctx.close()
+
+    # a time in the future: counted from now (kept, stamped again)
+    ctx, pg = seeded([{'k': CODE, 'at': ago(-5)}], dict(FIRST, card=CODE, at=ago(-5)), f'{BASE}/join.html')
+    ds, ft = doors(pg), touch(pg)
+    check('lapse: a future time is counted from now', ds and len(ds) == 1 and fresh(ds[0].get('at')) and ft and fresh(ft.get('at'))
+          and ft.get('card') == CODE, (ds, ft))
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('lapse: a future time, kept, is sent', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
+    ctx.close()
+
+    # a door noted again starts a fresh 30 days: through track.js (the link reopened) ...
+    ctx, pg = seeded([{'k': CODE, 'at': ago(29)}], dict(FIRST, card=CODE, at=ago(29)), f'{BASE}/join.html?k={CODE}')
+    ds, ft = doors(pg), touch(pg)
+    check('lapse: track.js, a door noted again gets a new time, one row', ds and strip(ds) == [{'k': CODE}] and fresh(ds[0].get('at')), ds)
+    check('lapse: track.js, the link reopened gives the first touch a new time', ft and fresh(ft.get('at')), ft)
+    ctx.close()
+    # ... and through doors.js (a card page in the app)
+    ctx, pg = seeded([{'k': CODE, 'i': 'ana', 'at': ago(29)}], None, f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
+    ds = doors(pg)
+    check('lapse: doors.js, a door noted again gets a new time, one row', ds and strip(ds) == [{'k': CODE, 'i': 'ana'}] and fresh(ds[0].get('at')), ds)
+    ctx.close()
+
+    # doors.js drops a 31-day-old row when a new door is noted (a business page) ...
+    ctx, pg = seeded([{'b': 'old', 'at': ago(31)}], None, f'{BASE}/app/business.html?h=koze', rpc={'public_business': BIZ}, wait=1000)
+    check('lapse: doors.js drops a 31-day-old row', strip(doors(pg)) == [{'b': 'koze'}], doors(pg))
+    check('lapse: no page errors', not ctx.errs, ctx.errs); ctx.close()
+    # ... and noteJoinLink clears an old first touch's who-fields before the card page fills its own
+    ctx, pg = seeded(None, dict(FULL, card='00000000-0000-4000-8000-0000000000c1', invite='bob', at=ago(31)),
+                     f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
+    ft = touch(pg) or {}
+    check('lapse: doors.js clears an old first touch, then this visit fills it', ft.get('card') == CODE and ft.get('invite') == 'ana'
+          and ft.get('event') is None and ft.get('guest_invite') is None and ft.get('wire_sender') is None and ft.get('wire_promo') is None
+          and ft.get('source') == 'poster' and ft.get('landing') == '/tim/?src=poster' and fresh(ft.get('at')), ft)
     ctx.close()
     b.close()
 print('errors:', fails)

@@ -6,12 +6,15 @@
 // visitor who joins by any route (Sign in to add, then Join; the home page days later) is credited the same. A business
 // page has no single credit: it adds its door to the list only (noteDoor). Nothing leaves the browser until the join
 // form is sent. Callers note only when nobody is signed in. Storage blocked: nothing is noted, nothing breaks.
+// Both records are forgotten 30 days after they were last noted, as in track.js (review-fixes 63).
 // Keep in step with docs/track.js: tools/doors_check.py compares what the form sends both ways.
 const KEY = 'fs_doors';
+const MAX_AGE = 30 * 864e5;
 const FIELDS = ['k', 't', 'e', 'g', 'i', 'ws', 'wp', 'b'];
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// One door on the list: at most 20, an arrival the same as the last row isn't added twice (track.js's rules)
+// One door on the list (track.js's rules): one 30 days old is dropped first; at most 20; an arrival the same as the last
+// row isn't added twice but starts its 30 days again
 export function noteDoor(door) {
   try {
     const d = {};
@@ -21,11 +24,24 @@ export function noteDoor(door) {
     if (!Object.keys(d).length) return;
     let list = JSON.parse(localStorage.getItem(KEY) || '[]');
     if (!Array.isArray(list)) list = [];
+    const now = Date.now(), nowIso = new Date(now).toISOString();
+    let changed = false;
+    list = list.filter(x => {
+      if (!x || typeof x !== 'object') return true;   // not a door: left for the database to skip, as before
+      const t = typeof x.at === 'string' ? Date.parse(x.at) : NaN;
+      if (isNaN(t) || t > now) { x.at = nowIso; changed = true; return true; }
+      if (now - t >= MAX_AGE) { changed = true; return false; }
+      return true;
+    });
     const last = list[list.length - 1];
-    if (list.length >= 20 || (last && FIELDS.every(f => last[f] === d[f]))) return;
-    d.at = new Date().toISOString();
-    list.push(d);
-    localStorage.setItem(KEY, JSON.stringify(list));
+    if (last && typeof last === 'object' && FIELDS.every(f => last[f] === d[f])) {
+      last.at = nowIso; changed = true;
+    } else if (list.length < 20) {
+      d.at = nowIso;
+      list.push(d);
+      changed = true;
+    }
+    if (changed) localStorage.setItem(KEY, JSON.stringify(list));
   } catch (e) {}
 }
 
@@ -53,7 +69,7 @@ export function noteJoinLink(href) {
 }
 
 // track.js's first touch, line for line: made once (first wins), the invite filled once, the latest card or event and
-// the latest News wire win
+// the latest News wire win; 30 days on, who brought them in is forgotten and the first visit kept
 function firstTouch(params, landing) {
   try {
     const KEY1 = 'fs_first_touch';
@@ -66,21 +82,31 @@ function firstTouch(params, landing) {
     const gi = ev && ID.test(params.get('g') || '') ? params.get('g') : null;
     const ws = ID.test(params.get('ws') || '') ? params.get('ws') : null;
     const wp = ws && ID.test(params.get('wp') || '') ? params.get('wp') : null;
+    const now = Date.now(), nowIso = new Date(now).toISOString();
     let stored = JSON.parse(localStorage.getItem(KEY1) || 'null');
+    let save = false;
     if (!stored) {
-      stored = { source: src || utm.utm_source || null, landing, referrer: location.href.slice(0, 500), utm, invite: invite || null };
-      localStorage.setItem(KEY1, JSON.stringify(stored));
-    } else if (invite && !stored.invite) {
-      stored.invite = invite;
-      localStorage.setItem(KEY1, JSON.stringify(stored));
+      stored = { source: src || utm.utm_source || null, landing, referrer: location.href.slice(0, 500), utm, invite: invite || null, at: nowIso };
+      save = true;
+    } else {
+      const t = typeof stored.at === 'string' ? Date.parse(stored.at) : NaN;
+      if (isNaN(t) || t > now) {
+        stored.at = nowIso; save = true;
+      } else if (now - t >= MAX_AGE) {
+        for (const f of ['card', 'tag', 'event', 'guest_invite', 'invite', 'wire_sender', 'wire_promo']) stored[f] = null;
+        stored.at = nowIso; save = true;
+      }
+      if (invite && !stored.invite) { stored.invite = invite; save = true; }
     }
     if (card || ev) {
       stored.card = card; stored.tag = card ? tag : null; stored.event = ev; stored.guest_invite = gi;
-      localStorage.setItem(KEY1, JSON.stringify(stored));
+      save = true;
     }
     if (ws) {
       stored.wire_sender = ws; stored.wire_promo = wp;
-      localStorage.setItem(KEY1, JSON.stringify(stored));
+      save = true;
     }
+    if (card || ev || ws || invite) { stored.at = nowIso; save = true; }   // the link reopened starts a fresh 30 days
+    if (save) localStorage.setItem(KEY1, JSON.stringify(stored));
   } catch (e) {}
 }
