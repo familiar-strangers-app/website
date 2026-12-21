@@ -47,7 +47,7 @@ ROLES = {
     'notgoing': {'rsvps': [{'event_id': EH, 'profile_id': 'u1', 'status': 'not_going', 'visibility': 'public'}]},
     'team': {'business_members': [{'business_id': 'b1', 'profile_id': 'u1', 'role': 'team'}]},
     'admin': {'business_members': [{'business_id': 'b1', 'profile_id': 'u1', 'role': 'admin'}], 'manage': True},
-    'organizer': {'event_organizers': [{'event_id': EH, 'profile_id': 'u1'}], 'manage': True},
+    'organizer': {'event_organizers': [{'event_id': EH, 'profile_id': 'u1', 'added_by': 'u9'}], 'manage': True},   # added by an admin of the business, so they hold their place (private.event_organizer_holds)
     'regular': {'series_regulars': [{'series_id': 'ser1', 'profile_id': 'u1'}]},
     'invited_s1': {'event_invites': [{'event_id': S1, 'profile_id': 'u1'}]},
 }
