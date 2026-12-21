@@ -17,7 +17,8 @@ jobs:
   pr-check:
     name: pr-check
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    # 35, not 25: on 21 Dec 2026 the run took 24 minutes and one was cancelled at the 25-minute limit with no test failing
+    timeout-minutes: 35
     env:
       # the tests were written on Tim's Mac in Auckland; dates on screen depend on the time zone
       TZ: Pacific/Auckland
