@@ -93,7 +93,9 @@ Members can't delete an event, a series or a business (ticket 30): they cancel a
 If the law ever required one to go, the database owner deletes it in the SQL editor, for example
 `delete from public.events where id = '<id>';` (or `event_series`, or `businesses`). This wipes the guests' records
 of it: their RSVPs, "met at", invites and guest invites go with it, and deleting a business takes its events, series,
-team, follows, contacts, notes and lists too, and frees its handle for another business.
+team, follows, contacts, notes and lists too. Its handle is not freed: `private.business_handles` keeps it (its
+`business_id` set to null), and `business_handle_kept` refuses it to any other business
+(`20261213033327_business_handles_kept.sql`). On staging, `supabase/seed/staging_reset.sql` empties that table.
 
 ## Staging's scratch loader (ticket 54)
 

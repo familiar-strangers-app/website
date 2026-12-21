@@ -18,8 +18,8 @@
 -- What it leaves: the kept tables (the migrations' reference rows, the help articles, the jobs' history and the admin
 -- audit log), every table outside public and private (the scratch blocks in zz_scratch.blocks, which other sessions
 -- use, the cron history, the vault), the functions, and storage: files members uploaded (avatars, posters) stay in
--- their buckets with nothing pointing at them; Supabase refuses deleting storage rows by SQL, so remove them in the
--- dashboard's Storage page if they matter.
+-- their buckets with nothing pointing at them (the seeds upload none); remove them in the dashboard's Storage page if
+-- they matter.
 --
 -- How to run it, from the repo root, staging only:
 --   1. Send this file with execute_sql on staging, as itself (it holds truncate and delete, so Supabase's prompt

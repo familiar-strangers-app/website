@@ -80,17 +80,9 @@ EMPTIED = [
     'public.wire_settings',
     'public.wire_shares', 'public.work_email_messages', 'public.work_email_requests', 'public.work_emails',
 ]
-# Tables a migration renames at run time (execute format(...)), which a reading of the files can't follow:
-# (old, new, the file, the text in it that does it). tools/seed_check.py checks the text is still there.
-RUNTIME_RENAMES = [
-    ('public.groups', 'public.lists', '20261218210000_lists_old_names_gone.sql', "('groups', 'lists')"),
-    ('public.group_members', 'public.list_members', '20261218210000_lists_old_names_gone.sql', "('group_members', 'list_members')"),
-    ('public.group_optouts', 'public.list_optouts', '20261218210000_lists_old_names_gone.sql', "('group_optouts', 'list_optouts')"),
-    ('public.wire_promo_groups', 'public.wire_promo_lists', '20261218210000_lists_old_names_gone.sql',
-     "('wire_promo_groups', 'wire_promo_lists')"),
-    ('public.wire_download_groups', 'public.wire_download_lists', '20261218210000_lists_old_names_gone.sql',
-     "('wire_download_groups', 'wire_download_lists')"),
-]
+# Tables a migration renames at run time (execute format(...)), which a reading of the files can't follow: the file,
+# and the block in it whose first values list holds the (old, new) pairs. tools/seed_check.py reads them from there.
+RUNTIME_RENAMES = ('20261218210000_lists_old_names_gone.sql', 'do $rename$')
 
 
 class BuildError(Exception):
@@ -707,8 +699,8 @@ RESET = r"""-- Rebuilds staging from whatever state it is in (review-fixes 25, 2
 -- What it leaves: the kept tables (the migrations' reference rows, the help articles, the jobs' history and the admin
 -- audit log), every table outside public and private (the scratch blocks in zz_scratch.blocks, which other sessions
 -- use, the cron history, the vault), the functions, and storage: files members uploaded (avatars, posters) stay in
--- their buckets with nothing pointing at them; Supabase refuses deleting storage rows by SQL, so remove them in the
--- dashboard's Storage page if they matter.
+-- their buckets with nothing pointing at them (the seeds upload none); remove them in the dashboard's Storage page if
+-- they matter.
 --
 -- How to run it, from the repo root, staging only:
 --   1. Send this file with execute_sql on staging, as itself (it holds truncate and delete, so Supabase's prompt
