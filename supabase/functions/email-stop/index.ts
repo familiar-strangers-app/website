@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 // The List-Unsubscribe header in every invite email points here. Mail apps send a one-click POST
 // ("List-Unsubscribe=One-Click", RFC 8058); that stops invites from that sender, exactly like the footer's

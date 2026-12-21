@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 // Deletes a member's account.
 //  - From the app (Settings > Delete my account > Delete now): called with the member's own sign-in token.

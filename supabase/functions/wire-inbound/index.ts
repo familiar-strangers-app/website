@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { verify } from '../resend-webhook/verify.ts';
 
 // News wire (W1): Resend calls this when a promo arrives at the in. subdomain (event email.received). It only

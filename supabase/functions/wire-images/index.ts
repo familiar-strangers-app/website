@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { ImageMagick, initializeImageMagick, MagickFormat } from 'npm:@imagemagick/magick-wasm@0.0.30';
 import { sniff, outSize, MAX_BYTES } from '../_shared/wire/image.ts';
 import { cleanUrl } from '../_shared/wire/links.ts';

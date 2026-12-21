@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { verify } from './verify.ts';
 
 // Resend calls this for delivered, opened, bounced and complained (set up by Tim, 6 Dec 2026). Each call is

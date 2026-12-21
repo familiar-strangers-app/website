@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 // News wire (W1), Admin → Holding pen → "See the raw email". The signed-in admin's own token is used to ask the
 // database for the file's path (admin_wire_raw_path refuses anyone else), then a link valid for one minute is made

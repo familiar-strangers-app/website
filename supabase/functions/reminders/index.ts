@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 import { runReminders } from './run.ts';
 import { isProduction } from '../_shared/mail/send.ts';
 
