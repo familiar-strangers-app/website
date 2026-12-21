@@ -1,0 +1,41 @@
+# Each edge function's sign-in check (verify_jwt), one table per function in supabase/functions/ (ticket 41).
+# true: Supabase's gateway refuses a call with no valid sign-in token before the function runs.
+# false: every call reaches the function, which checks its own secret or token.
+# This file holds no secret. tools/deploy_functions.py reads it from the commit it deploys and sends this value; a
+# deploy never changes a sign-in check: when the target's setting differs from this file, the deploy refuses, and
+# the difference is settled by hand. The values are what ticket 01 read from production on 12 Dec 2026, which
+# production and staging both still held on 22 Dec. Only this shape is read: [functions.<name>] and one
+# `verify_jwt = true` or `verify_jwt = false` line under it. Not handed to the Supabase command-line tool.
+
+[functions.account-delete]
+verify_jwt = false
+
+[functions.email-stop]
+verify_jwt = false
+
+[functions.emails]
+verify_jwt = false
+
+[functions.ops-check]
+verify_jwt = false
+
+[functions.reminders]
+verify_jwt = false
+
+[functions.resend-webhook]
+verify_jwt = false
+
+[functions.welcome]
+verify_jwt = true
+
+[functions.wire-admin]
+verify_jwt = true
+
+[functions.wire-images]
+verify_jwt = false
+
+[functions.wire-inbound]
+verify_jwt = false
+
+[functions.wire-process]
+verify_jwt = false
