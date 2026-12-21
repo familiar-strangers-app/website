@@ -727,6 +727,7 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
         : act('download', 'card.save_qr', async () => { try { await redraw(link('save_qr')); } catch (e) { return fail(e); } canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
       acts.includes('print') ? act('print', printKey, async () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } try { await redraw(link('print')); } catch (e) { return fail(e); } window.print(); }) : null)];
 }
+// label says what is shown (an event, a business, a card passed on); your own card passes none and has no tag line.
 function drawShow(closeHref, label, ...kids) {
   closeDrawer();
   document.body.classList.add('showing');
@@ -734,7 +735,7 @@ function drawShow(closeHref, label, ...kids) {
   app.replaceChildren(h('main', { class: 'wrap showmode' },
     h('div', { class: 'showtop' },
       h('a', { class: 'iconbtn bare', href: closeHref, 'aria-label': t('common.close'), title: t('common.close') }, icon('x', 22)),
-      h('p', { class: 'tag' }, label, h('br'), t('card.screen_on')),
+      label ? h('p', { class: 'tag' }, label) : null,
       h('span', { class: 'iconspace' })),
     ...kids));
 }
@@ -745,7 +746,7 @@ async function cardView() {
   const card = await cardOrRetry(page, face, () => nav.run(cardView)); if (!card || !nav.live()) return;
   const url = shareLink(card, 'show'); track('share_show', card.kind);
   const canvas = qrCanvas(url, 240);
-  nav.show('#/profile', t('card.showing'),
+  nav.show('#/profile', null,
     faceTabs(face, () => nav.run(cardView)),
     h('section', { class: 'card pinned center showcard' },
       h('div', { class: 'mycard-head' }, avatar(me, 'lg'),

@@ -590,8 +590,6 @@
  "public.load_failed": "カードを読み込めませんでした。リンクは大丈夫です。おそらく接続の問題です。",
  "card.show_share": "表示して共有",
  "card.edit": "このカードを編集",
- "card.showing": "カードを表示中",
- "card.screen_on": "画面はオンのまま",
  "card.send": "送る",
  "card.save_qr": "QRを保存",
  "card.print": "印刷",

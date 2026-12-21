@@ -590,8 +590,6 @@
   "public.load_failed": "Couldn't load this card. The link is fine. It's probably the connection.",
   "card.show_share": "Show and share",
   "card.edit": "Edit this card",
-  "card.showing": "Showing my card",
-  "card.screen_on": "Screen stays on",
   "card.send": "Send",
   "card.save_qr": "Save QR",
   "card.print": "Print",
