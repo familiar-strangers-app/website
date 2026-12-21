@@ -41,7 +41,9 @@ Outside production (any `SUPABASE_URL` but production's), `emails` and `reminder
 addresses (`delivered@`, `bounced@`, `complained@resend.dev`) and to Tim's one mailbox, each with or without a
 `+label`, whatever key is set; every other row is marked done with the id `skipped:not-production:<md5 of its
 idempotency key>` and never sent (ticket 61, review-fixes 25). `welcome` asks the same rule: any other address gets no
-invite and no sign-in mail, only `welcome_sent_at`, and the answer `kind: "not-sent-here"`. The mailbox is in the code
+invite and no sign-in mail, only `welcome_sent_at`, and the answer `kind: "not-sent-here"`; the admin screen
+there still says the welcome email is on its way and shows it as sent, since it reads only `ok`. A `+label` is
+letters, digits, dot, underscore and hyphen. The mailbox is in the code
 only as a fingerprint (`OWNER_MAILBOX_MD5` in `_shared/mail/send.ts`, md5 of `name@domain` in lower case with no
 `+label`); to change the mailbox, change that line. Staging's `RESEND_API_KEY` is its own key, for the sending domain
 only, never production's.

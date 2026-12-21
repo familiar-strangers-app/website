@@ -41,18 +41,17 @@ export function isResendTestAddress(to: unknown): boolean {
 // md5 of `name@domain` in lower case, with no +label.
 export const OWNER_MAILBOX_MD5 = '440c4f0af7001b1579d72395f07bb0ec';
 
-// md5 of an address's mailbox: trimmed, lower case, exactly one `@`, the name cut at its first `+`. Null when it isn't
-// one address of that shape.
+// md5 of an address's mailbox: trimmed, lower case, one plain address (a name, at most one +label, one `@`, a domain),
+// the label left out. Name and label are letters, digits, dot, underscore and hyphen only, as for Resend's test
+// addresses, so nothing a mail server could read as a second address or a display name gets through. Null otherwise.
 function mailboxMd5(to: unknown): string | null {
   if (typeof to !== 'string') return null;
-  const parts = to.trim().toLowerCase().split('@');
-  if (parts.length !== 2 || !parts[1]) return null;
-  const name = parts[0].split('+')[0];
-  return name ? md5(`${name}@${parts[1]}`) : null;
+  const m = /^([a-z0-9._-]+)(\+[a-z0-9._-]+)?@([a-z0-9.-]+)$/.exec(to.trim().toLowerCase());
+  return m ? md5(`${m[1]}@${m[3]}`) : null;
 }
 
 // The one rule for who may be mailed off production, used by sendRow and by `welcome`: Resend's test addresses, or
-// the owner's mailbox (any +label, any case, spaces around). `owner` is the fingerprint to compare with; only the
+// the owner's mailbox (with or without a plain +label, any case, spaces around). `owner` is the fingerprint to compare with; only the
 // checks pass another, a made-up mailbox's.
 export function mayMailOffProduction(to: unknown, owner: string = OWNER_MAILBOX_MD5): boolean {
   if (isResendTestAddress(to)) return true;

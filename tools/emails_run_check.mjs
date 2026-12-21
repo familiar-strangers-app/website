@@ -442,13 +442,16 @@ for (const [allowAll, want] of [[true, 'everyone'], [false, OFF], [undefined, OF
   check('owner fingerprint: the made-up mailbox is not the real one', may(MINE) === false && may('sam.fake+x@owner.example.test') === false, String(may(MINE)));
   for (const a of ['delivered@resend.dev', 'bounced+x@resend.dev', ' Complained@Resend.dev '])
     check(`may mail off production, the real fingerprint: Resend's ${JSON.stringify(a)}`, may(a) === true, String(may(a)));
-  for (const a of [MINE, 'sam.fake+alpha@owner.example.test', 'sam.fake+a+b@owner.example.test', 'sam.fake+@owner.example.test', 'Sam.Fake@Owner.Example.Test',
+  for (const a of [MINE, 'sam.fake+alpha@owner.example.test', 'sam.fake+a.b_c-9@owner.example.test', 'Sam.Fake@Owner.Example.Test',
     'SAM.FAKE+Beta@OWNER.EXAMPLE.TEST', '  sam.fake+x@owner.example.test  ', '\tsam.fake@owner.example.test\n', 'delivered@resend.dev'])
     check(`may mail off production: ${JSON.stringify(a)}`, may(a, OWN) === true, String(may(a, OWN)));
   for (const a of ['other@owner.example.test', 'sam.fake2@owner.example.test', 'sam@owner.example.test', 'x+sam.fake@owner.example.test', 'other+sam.fake@owner.example.test',
     '+sam.fake@owner.example.test', 'sam.fake@xowner.example.test', 'sam.fake@mail.owner.example.test', 'sam.fake@owner.example.test.evil', 'sam.fake@owner.example',
     'sam.fake@example.test', 'kim@example.test', 'sam.fake@owner.example.test@owner.example.test', 'sam.fake@@owner.example.test', 'sam.fake', '@owner.example.test', 'sam.fake@',
     'Sam <sam.fake@owner.example.test>', 'sam.fake@owner.example.test, other@x.test', 's am.fake@owner.example.test', '', '   ', 'other@resend.dev',
+    // a label is letters, digits, dot, underscore and hyphen only, as for Resend's test addresses: nothing a mail server could read as a second address
+    'sam.fake+,kim@owner.example.test', 'sam.fake+;kim@owner.example.test', 'sam.fake+x>,kim@owner.example.test', 'sam.fake+"<kim@owner.example.test', 'sam.fake+x kim@owner.example.test',
+    'sam.fake+(c)@owner.example.test', 'sam.fake+@owner.example.test', 'sam.fake+a+b@owner.example.test', 'sam.fake+x@owner.example.test,kim@owner.example.test', 'sam.fake@owner.example.test;kim',
     null, undefined, 42, [MINE], { to: MINE }])
     check(`may not mail off production: ${JSON.stringify(a)}`, may(a, OWN) === false, String(may(a, OWN)));
   // sendRow with the made-up fingerprint (ctx.owner stands in for the real one): the owner's mailbox is sent, unchanged
