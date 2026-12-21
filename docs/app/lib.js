@@ -1,5 +1,5 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t } from './i18n.js?v=20261220224755';
+import { t } from './i18n.js?v=20261221103133';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {

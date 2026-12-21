@@ -433,6 +433,13 @@ want('execute p_body' not in low and 'execute q' not in low and '%s' not in low 
 want(' update ' not in low and 'delete' not in low and 'truncate' not in low and 'drop' not in low,
      'the helper updates, deletes or drops (not even in a comment: the rollback removes the parse function\'s probe)')
 want(low.count('if private.is_production() then') >= 3, 'a helper function does not refuse production first')
+# the file's own guard asks one question, as its functions do: staging may hold an account that is not a seed one
+# (Tim's sign-in probe), and a guard that also read the accounts stopped the file there (working-notes 18)
+guard = helper.split('do $guard$ begin\n', 1)[1].split('\nend $guard$;', 1)[0] if helper.count('do $guard$ begin\n') == 1 and '\nend $guard$;' in helper else ''
+want(guard.startswith('  if private.is_production() then\n    raise exception ') and guard.endswith('\n  end if;'),
+     'the helper file has no guard block that tests private.is_production() alone: ' + repr(guard[:120]))
+want('auth.users' not in low, 'the helper reads the accounts (its guard asks private.is_production() only)')
+want(helper.index('do $guard$ begin') < helper.index('create or replace function'), 'the helper\'s guard does not come before its functions')
 for fn in ('public.zz_scratch_put(text, integer, text)', 'public.zz_scratch_check(text[])', 'public.zz_scratch_parse(text)'):
     want(f'revoke all on function {fn} from public, anon, authenticated;' in helper, f'{fn} is not closed to members')
     want(f'grant execute on function {fn} to service_role;' in helper, f'{fn} is not granted to service_role')
