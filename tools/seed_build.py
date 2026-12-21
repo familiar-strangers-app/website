@@ -666,14 +666,14 @@ begin
   end loop;
   -- posts: a brief, a discussion, a job
   perform pg_temp.alpha_as(m[1]);
-  r := public.board_post_create(brd, 'brief', 'Warm piano piece for a café ad', 'Thirty seconds, no vocals.',
+  x := public.board_post_create(brd, 'brief', 'Warm piano piece for a café ad', 'Thirty seconds, no vocals.',
     jsonb_build_object('deadline', 'Friday', 'budget', 'Small'));
   reset role;
   perform pg_temp.alpha_as(m[3]);
-  r := public.board_post_create(brd, 'discussion', 'Who clears samples here?', 'Asking for a friend.', '{}');
+  x := public.board_post_create(brd, 'discussion', 'Who clears samples here?', 'Asking for a friend.', '{}');
   reset role;
   perform pg_temp.alpha_as_admin(sam);
-  r := public.board_post_create(brd, 'job', 'Studio runner, two days a week', 'Paid, Auckland.', '{}');
+  x := public.board_post_create(brd, 'job', 'Studio runner, two days a week', 'Paid, Auckland.', '{}');
   reset role;
 
   update private.join_form_settings set per_minute = brake where id;
