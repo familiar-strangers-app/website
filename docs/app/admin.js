@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261221103133';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261221103133';
-import { track } from './activity.js?v=20261221103133';
-import { t, locale, formatDate } from './i18n.js?v=20261221103133';
-import { avatar } from './media.js?v=20261221103133';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221103133';
-import { ROLES, rpc } from './boards.js?v=20261221103133';
+import './release.js?v=20261221140812';   // first: stops here if this file is from a newer release than the app that asked
+import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261221140812';
+import { track } from './activity.js?v=20261221140812';
+import { t, locale, formatDate } from './i18n.js?v=20261221140812';
+import { avatar } from './media.js?v=20261221140812';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261221140812';
+import { ROLES, rpc } from './boards.js?v=20261221140812';
 
 // From app.js: { here, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
