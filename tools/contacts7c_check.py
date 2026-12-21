@@ -180,6 +180,7 @@ with sync_playwright() as p:
     ip = pg.locator('.newpanel', has=pg.locator('select'))
     check('member page: Introduce has Sam fixed and one person to pick', ip.locator('.fixedperson').count() == 1 and 'Sam' in ip.locator('.fixedperson').inner_text()
           and ip.locator('select').count() == 1 and ip.locator('select option[value="00000000-0000-4000-8000-000000000002"]').count() == 0, ip.inner_text() if ip.count() else '')
+    check('member page: the hint asks for one person, not two', 'Pick who they should meet' in ip.inner_text() and 'Pick two' not in ip.inner_text(), ip.inner_text() if ip.count() else '')
     check('no sideways scrolling (introduce)', nowide(pg))
     errs.extend(pe); ctx.close()
     for old, want in (('#/following', '#/contacts/on_app'), ('#/following/people', '#/contacts/on_app')):

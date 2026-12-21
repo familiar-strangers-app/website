@@ -2517,7 +2517,7 @@ async function introducePanel(preA, done) {
   const a = fixed ? { value: fixed.id } : pick(preA), b = pick(null, fixed && fixed.id), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
   const first = fixed ? h('span', { class: 'fixedperson', text: fullName(fixed) + ' · @' + fixed.handle }) : a;
   const err = h('p', { class: 'error' });
-  return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: 'net.introduce_hint' }),
+  return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: fixed ? 'net.introduce_hint_fixed' : 'net.introduce_hint' }),
     h('form', { onsubmit: async e => {
       e.preventDefault(); err.textContent = '';
       if (!a.value || !b.value || a.value === b.value) { err.textContent = t('net.pick_two'); return; }

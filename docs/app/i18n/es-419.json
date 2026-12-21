@@ -546,6 +546,7 @@
  "net.key_team": "equipo",
  "net.introduce": "Presentar",
  "net.introduce_hint": "Elige dos de tus contactos. Ambos verán que los presentaste y podrán conectar desde ahí.",
+ "net.introduce_hint_fixed": "Elige a quién debería conocer.",
  "net.person": "Persona",
  "net.person_a": "Presentar a",
  "net.person_b": "Con",

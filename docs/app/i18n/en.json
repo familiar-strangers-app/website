@@ -546,6 +546,7 @@
   "net.key_team": "team",
   "net.introduce": "Introduce",
   "net.introduce_hint": "Pick two of your contacts. They'll both see you introduced them, and can connect from there.",
+  "net.introduce_hint_fixed": "Pick who they should meet.",
   "net.person": "Person",
   "net.person_a": "Introduce",
   "net.person_b": "To",

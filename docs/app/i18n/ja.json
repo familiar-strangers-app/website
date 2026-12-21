@@ -546,6 +546,7 @@
  "net.key_team": "チーム",
  "net.introduce": "紹介する",
  "net.introduce_hint": "連絡先から2人を選んでください。2人ともあなたの紹介を見て、そこからつながれます。",
+ "net.introduce_hint_fixed": "紹介する相手を選んでください。",
  "net.person": "人",
  "net.person_a": "紹介する人",
  "net.person_b": "紹介先",
