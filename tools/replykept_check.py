@@ -63,14 +63,20 @@ with sync_playwright() as p:
     nested_box().click(); pg.keyboard.type('My nested draft')
     check('both drafts are typed', texts() == ('My main draft', 'My nested draft'), texts())
     first = loads()
+    # The editor pulls the line being typed back into view 60 ms after each keystroke (notes.js). Let the last of those
+    # run before the window is moved, so the page is laid out the same way on a fast machine and a slow one
+    # (working-notes 21: on a slow one it ran first, and the test's own next click then moved the window).
+    pg.wait_for_timeout(200)
     # put Ben's useful button in view, a little way down the page
     pg.locator('#r-' + R4).evaluate("el => el.scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(200)
-    y0 = pg.evaluate('window.scrollY')
-    nested_box().click()   # the caret is in the nested box
+    # The caret is still in the nested box from the typing, so nothing is clicked here: a Playwright click scrolls
+    # what it clicks into view, and from here to "useful" the test must not move the window itself.
+    check('before useful, the caret is in the nested box', pg.evaluate("!!(document.activeElement && document.activeElement.closest('#r-%s .subreply'))" % R2))
 
     # "useful" on Ben's last reply: count and pressed state change, the drafts stay
     pg.evaluate('window.__rpcSlow = { board_post: 300 }')   # a real connection takes a moment
     useful = pg.locator('#r-' + R4 + ' > .replytools button', has_text='Useful')
+    y0 = pg.evaluate('window.scrollY')   # read last, so the check below measures only what pressing "useful" does
     useful.evaluate('el => el.click()'); pg.wait_for_timeout(900)
     pg.evaluate('window.__rpcSlow = null'); pg.wait_for_timeout(200)
     check('useful is sent', rpcs('board_mark_useful') == [{'p_reply': R4, 'p_on': True}], rpcs('board_mark_useful'))
