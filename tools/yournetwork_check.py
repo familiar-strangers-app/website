@@ -1,7 +1,8 @@
 # Step 7c PR 1: Your network menu, app-wide rules and businesses. Uses ui_check's mock.
-#  - the menu: Your network has one item, Contacts, lit for every view; Network and Following gone from it; their old
+#  - the menu: Network (was Your network, dec-design 01) has one item, Contacts, lit for every view; Network and Following gone from it; their old
 #    pages still open and light up Contacts
-#  - the views bar (8 Dec): People, Businesses, Lists with a count, Web and Birthdays, on one switch at phone width;
+#  - the views bar (8 Dec): People, Businesses, Lists with a count and Birthdays (Web hidden for now, dec-design 01: its
+#    address opens People), on one switch at phone width;
 #    old links to Lists (with a business) and Businesses (with Following and Yours) land on the matching view
 #  - rules: a switch that's on and a ticked box are deep pink; the star is filled deep pink while following; create
 #    buttons have a plus icon and say "New …"; menus close on an outside tap and with Escape
@@ -59,12 +60,12 @@ with sync_playwright() as p:
     # 1. The menu
     ctx, pg, pe = open_page(b, mock(), '#/contacts')
     heads = pg.evaluate("[...document.querySelectorAll('.side-nav .navgroup')].map(e => e.textContent)")
-    check('menu headings: You, Your network, What\'s on', heads == ['You', 'Your network', 'What’s on'] or heads[:2] == ['You', 'Your network'], heads)
-    items = pg.evaluate("(() => { const g = [...document.querySelectorAll('.side-nav > *')]; const i = g.findIndex(e => e.textContent === 'Your network'); const out = []; for (const e of g.slice(i + 1)) { if (e.classList.contains('navgroup')) break; out.push(e.getAttribute('href')); } return out; })()")
-    check('Your network has one item, Contacts', items == ['#/contacts'], items)
+    check('menu headings: You, Network, What\'s on', heads == ['You', 'Network', 'What’s on'] or heads[:2] == ['You', 'Network'], heads)
+    items = pg.evaluate("(() => { const g = [...document.querySelectorAll('.side-nav > *')]; const i = g.findIndex(e => e.textContent === 'Network'); const out = []; for (const e of g.slice(i + 1)) { if (e.classList.contains('navgroup')) break; out.push(e.getAttribute('href')); } return out; })()")
+    check('Network has one item, Contacts', items == ['#/contacts'], items)
     check('Network, Following, Lists and Businesses are gone from the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
     bar = lambda: [' '.join(x.split()) for x in pg.locator('main .seg.views .segbtn').all_inner_texts()]
-    check('views bar: People, Businesses, Lists with a count, Web, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Web', 'Birthdays'], bar())
+    check('views bar: People, Businesses, Lists with a count, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Birthdays'], bar())
     onview = lambda: pg.evaluate("(document.querySelector('main .seg.views .segbtn.on') || {}).dataset?.view || ''")
     check('People is on', onview() == 'people')
     boxes = pg.evaluate("[...document.querySelectorAll('main .seg.views .segbtn')].map(e => { const r = e.getBoundingClientRect(); return [r.left, r.right, r.height]; })")
@@ -72,11 +73,15 @@ with sync_playwright() as p:
     check('no sideways scrolling (views bar)', nowide(pg), pg.evaluate('document.documentElement.scrollWidth'))
     pg.screenshot(path=f'/tmp/k/viewsbar_{W}.png')
     for view, want, sel in (('lists', '#/contacts/lists', '.listsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
-                            ('web', '#/contacts/web', '.webbox'), ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
+                            ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
         check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == 'Contacts'
               and pg.locator('main ' + sel).count() >= 1 and pg.locator('main h1').inner_text() == 'Contacts', [pg.evaluate('location.hash'), onview(), navon(pg)])
         check(f'{view}: bar still says Lists 3', 'Lists 3' in bar(), bar())
+    # the Web view is hidden for now (dec-design 01): its address opens People, lit in the bar and the menu
+    pg.evaluate("location.hash = '#/contacts/web'"); pg.wait_for_timeout(900)
+    check('the Web address opens People', pg.evaluate('location.hash') == '#/contacts' and onview() == 'people' and navon(pg) == 'Contacts'
+          and pg.locator('main .webbox').count() == 0 and pg.locator('main .contacts7c').count() >= 1, [pg.evaluate('location.hash'), onview(), navon(pg)])
     errs.extend(pe); ctx.close()
     # old links land on the matching view, and the old address is replaced, not kept in history
     BIZ = biz['id']

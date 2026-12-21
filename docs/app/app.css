@@ -408,6 +408,7 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:2px solid #ddd}
 .btn.small .icon{margin-right:6px}
 .btn.danger{background:#fff;color:#b91c1c;border-color:#b91c1c;display:inline-flex;align-items:center}
 h2.first{margin-top:0}
+.card h2.replycount{text-transform:none;letter-spacing:0}
 /* Showing a card full screen */
 .showmode{max-width:480px}
 .showtop{display:flex;align-items:center;justify-content:space-between}

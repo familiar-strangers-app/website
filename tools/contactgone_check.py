@@ -72,10 +72,11 @@ with sync_playwright() as p:
         tick.first.uncheck()
     else:
         check('they can\'t be ticked for a list, invite or board', True)
-    # 1b. the contact web: their dot says they're no longer on the app, and the key says what the mark means
+    # 1b. the contact web is hidden for now (dec-design 01): its address opens People, where they stay marked
     pg.goto(BASE + '/app/#/contacts/web'); pg.wait_for_timeout(1800)
-    wtxt = pg.locator('main').inner_text() + ' ' + ' '.join(pg.eval_on_selector_all('main svg text, main svg title', 'es => es.map(e => e.textContent || "")'))
-    check('the web names them "no longer on the app", in the key too', 'Zed Former (No longer on the app)' in wtxt and pg.locator('.legend', has_text='No longer on the app').count() == 1, wtxt[:500])
+    row = pg.locator('tr, li, .row', has_text='Zed Former').last
+    check('the web address opens People, with them still marked "No longer on the app"', pg.evaluate('location.hash') == '#/contacts'
+          and pg.locator('main svg.web').count() == 0 and row.count() > 0 and 'No longer on the app' in row.inner_text(), pg.evaluate('location.hash'))
     # 2. their page: yours only
     pg.goto(BASE + '/app/#/m/' + GONE); pg.wait_for_timeout(1500)
     main = pg.locator('main').inner_text()
