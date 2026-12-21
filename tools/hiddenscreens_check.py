@@ -7,6 +7,8 @@
 #    the hidden event like any other (no label), anyone else sees nothing of it, and no count gives it away.
 #  - Share on a hidden event: only those who run it and its business's team; a guest gets no button, and the card's
 #    own address shows them the event page. A role that can't be read withholds Share. Other events: as before.
+#  - A "met at" record or a note about a hidden event its owner can no longer see (hidden events 08): Contacts' "How you met"
+#    says "An event", the event is in neither filter (Events attended, Search's Where you met), and nothing links to it.
 #  - "Add to my calendar" only for someone who can see the event (app, public page, guest-invite page).
 #  - A team member who wasn't invited can answer it; someone who can't see it can't, and the stub refuses with 42501.
 # Usage: python3 tools/hiddenscreens_check.py 390   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
@@ -207,6 +209,65 @@ with sync_playwright() as p:
         check(f'met at, {role}: ' + ('the line with the event' if sees else 'the line left out'),
               (pg.locator(f'a[href="#/event/{EH}"]').count() == 1 and 'Met at' in x) if sees else (SECRET not in x and 'Met at' not in x and 'Kai Friend' in x), x[:300])
         check(f'met at, {role}: no page errors', not pe, pe); ctx.close()
+
+    # 5b. The same record in Contacts and Search (hidden events 08): it stays, without the event's name, for someone who lost
+    #     sight of the event (here an answer changed to not going, no invite) ------------------------------------------------
+    for role, sees in (('guest', True), ('notgoing', False)):
+        m = mock(role); m['prefs'] = {'contacts': {'hidden': []}}   # every column shown, "How you met" with them
+        m['tables']['met_at'].append({'id': 'm2', 'owner': 'u1', 'offline_id': 'oc1', 'event_id': EM})
+        ctx, pg, pe = open_at(m, '/app/#/contacts')
+        cell = pg.locator('td.dt-c-how_met')
+        if W < 700: check(f'contacts, {role}: a phone lists the contact, with no How you met column', cell.count() == 0 and 'Kai Friend' in text(pg), text(pg)[:300])
+        else:
+            cell = cell.first.inner_text() if cell.count() else None
+            check(f'contacts, {role}: How you met says ' + ('the event' if sees else 'An event, never its name'),
+                  cell == (f'{SECRET}, Open night' if sees else 'An event, Open night'), cell)
+        chip = pg.locator('.dt-filter[data-filter="attended"]'); chip.click(); pg.wait_for_timeout(300)
+        opts = [' '.join(o.split()) for o in pg.locator('.dt-menu button:visible').all_inner_texts()]
+        check(f'contacts, {role}: Events attended ' + ('offers it' if sees else 'leaves it out'), len(opts) == (3 if sees else 2)
+              and any(SECRET in o for o in opts) == sees and any('Open night' in o for o in opts), opts)
+        check(f'contacts, {role}: ' + ('its name is there' if sees else 'its name nowhere, no link to it'),
+              sees or (SECRET not in pg.content() and pg.locator(f'a[href*="{EH}"]').count() == 0), text(pg)[:300])
+        d = pg.evaluate("""async () => { const m = await import('/app/vendor/supabase-js-2.49.4.js'), c = m.createClient();
+          const p = await c.rpc('my_contacts_page', {}), t = await c.rpc('my_contacts_table', {});
+          return { page: p.data.items[0].met[0], row: t.data.rows[0].met[0] }; }""")
+        want = {'title': SECRET, 'on': iso(day)[:10], 'tr': {}} if sees else {'title': None, 'on': None, 'tr': None}
+        check(f'stub, {role}: both contact lists keep the entry and its id' + ('' if sees else ', name, translations and date null'),
+              all(x['kind'] == 'event' and x['id'] == EH and x['title'] == want['title'] and x['translations'] == want['tr'] for x in d.values())
+              and d['row']['on'] == want['on'], d)
+        check(f'contacts, {role}: no page errors', not pe, pe); ctx.close()
+    # an answer that still lists the nameless event (search_v2 has no stand-in in the stub, so the test gives its answers)
+    ctx, pg, pe = open_at(mock('notgoing', rpc={'my_contacts_table': {'counts': {'all': 0}, 'total': 0, 'rows': [], 'facets': {'attended': [
+        {'id': EH, 'title': None, 'translations': None, 'starts_at': None, 'timezone': None}, {'id': EM, 'title': 'Open night', 'translations': {}, 'starts_at': iso(day), 'timezone': 'UTC'}]}}}), '/app/#/contacts')
+    pg.locator('.dt-filter[data-filter="attended"]').click(); pg.wait_for_timeout(300)
+    opts = pg.locator('.dt-menu button:visible').all_inner_texts()
+    check('contacts, an attended event with no name: skipped', len(opts) == 2 and 'Open night' in opts[1], opts)
+    check('contacts, an attended event with no name: no page errors', not pe, pe); ctx.close()
+
+    zero = {k: 0 for k in ('people', 'businesses', 'events', 'boards', 'notes', 'help')}
+    none = {k: [] for k in zero}
+    f = json.dumps({'f': {'met_at': EH}}).replace(' ', '')
+    for named in (True, False):
+        # named False: once listed with no name, once not listed at all, as the database now answers
+        for facet in ([{'id': EH, 'title': SECRET}],) if named else ([{'id': EH, 'title': None}], []):
+            ans = {'counts': zero, 'total': 0, 'results': none, 'facets': {'cities': [], 'tags': [], 'met_at': facet + [{'id': EM, 'title': 'Open night'}]}}
+            ctx, pg, pe = open_at(mock('guest' if named else 'notgoing', rpc={'search_v2': ans}), '/app/#/search//people/' + f)
+            label = 'named' if named else 'no name' if facet else 'not listed'
+            chip = pg.locator('.searchtools .removable').inner_text().strip()
+            check(f'search, Where you met, {label}: the chosen filter reads', chip == (SECRET if named else 'An event'), chip)
+            pg.locator('.searchtools button', has_text='Filters').click(); pg.wait_for_timeout(500)
+            opts = pg.locator('.filtersheet label.f', has_text='Where you met').locator('option').all_inner_texts()
+            check(f'search, Where you met, {label}: the choices', opts[1:] == ([SECRET] if named else []) + ['Open night'], opts)
+            check(f'search, Where you met, {label}: no page errors', not pe, pe); ctx.close()
+    link = lambda kind, i, name: {'kind': kind, 'id': i, 'name': name, 'handle': None, 'pinned': False}
+    for what, links, want in (('named', [link('event', EH, SECRET)], ['#/event/' + EH] * 2), ('no name', [link('event', EH, None)], []),
+                              ('no name, and an entry of my own log', [link('event', EH, None), link('log', 'lg1', 'Studio day')], ['#/log/lg1'] * 2)):
+        ans = {'counts': dict(zero, notes=1), 'total': 1, 'results': dict(none, notes=[{'id': 'c1', 'body': 'Good talk', 'happened_on': '2026-12-01', 'links': links}]), 'facets': {'about': []}}
+        ctx, pg, pe = open_at(mock('notgoing', rpc={'search_v2': ans}), '/app/#/search/talk/notes')
+        hrefs = pg.locator('.results a').evaluate_all('l => l.map(a => a.getAttribute("href"))')
+        x = pg.locator('.results').inner_text()
+        check(f'search, a note about an event, {what}: where it links', hrefs == want and 'Good talk' in x and 'null' not in x and 'undefined' not in x, (hrefs, x))
+        check(f'search, a note about an event, {what}: no page errors', not pe, pe); ctx.close()
 
     # 6. The public event page and the guest-invite page: Add to my calendar only for someone who sees it -----------------
     for signed in (False, True):
