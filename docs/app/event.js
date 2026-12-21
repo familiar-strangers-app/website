@@ -1,6 +1,10 @@
 // An event's public page: what someone sees after scanning an event QR or opening a shared event link. Works without signing in.
 // Strangers see the area only (venue and city); the street address is for people who've RSVPed. Members-only events
 // show strangers a short version. Signed-in members go straight to the event in the app.
+// A hidden event (hidden events 03) answers anyone who isn't one of its readers with only { private, host, signed_in }:
+// the private page, the business's name and Sign in, nothing of the event. It's its own state (priv), never read as an
+// event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
+// the event from guest_invite_view's own `event` key instead.
 import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261221140812';
 import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261221140812';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261221140812';
@@ -16,7 +20,7 @@ const validId = UUID.test(id);
 const g = (params.get('g') || '').trim().toLowerCase();
 const validG = validId && UUID.test(g);
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
-let ev = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
+let ev = null, priv = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
 
 // The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
 // (never a page of raw keys, never a dead link), until it can.
@@ -111,7 +115,7 @@ async function answer(v) {
     await new Promise(r => setTimeout(r, 800 * (i + 1)));
   }
   saving = false;
-  if (res && res.ok) { guest = res; applyGuest(); }
+  if (res && res.ok) { guest = res; if (res.event) ev = res.event; applyGuest(); }
   else if (res && res.why === 'closed') guest.can_rsvp = false;
   else saveFailed = true;
   show();
@@ -127,6 +131,7 @@ function show() {
     retry ? h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => { root.replaceChildren(h('p', { class: 'boot' }, '…')); load(); } })) : null,
     retry ? null : joinLine())));
   if (!ev && loadFailed) return msg('evpage.load_failed', true);
+  if (priv) return privatePage(top);
   if (!ev) return msg('evpage.removed');
 
   const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
@@ -160,8 +165,21 @@ function show() {
   root.replaceChildren(top, h('main', { class: 'wrap evwrap' }, section));
 }
 
+// A hidden event, for someone who isn't one of its readers: the heading, who hosts it, and Sign in when signed out.
+// Nothing else of the event: no title, date, place, poster, calendar or join line.
+function privatePage(top) {
+  const host = priv.host || {};
+  const hostNode = host.handle ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name || '' }))
+    : h('strong', { text: host.name || '' });
+  document.title = t('evpage.private') + ' · Familiar Strangers';
+  root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg evpriv' },
+    h('h1', { i18n: 'evpage.private' }),
+    host.name ? h('p', { class: 'evhost' }, withName('events.hosted_by', hostNode)) : null,
+    priv.signed_in === true ? null : h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', i18n: 'signin.heading', onclick: signIn })))));
+}
+
 async function load() {
-  ev = null; loadFailed = false;
+  ev = null; priv = null; guest = null; loadFailed = false;
   // Through db.js: tried again, with a time limit, so a slow connection never looks like a removed event. Only an
   // answer with no event says removed. A sign-in left from a deleted account is forgotten here and the read asked
   // again as a stranger.
@@ -172,10 +190,20 @@ async function load() {
   };
   if (validId) {
     const r = await ask(s => sb.rpc('public_event', { p_id: id }).abortSignal(s));
-    if (r.state === 'answered') ev = r.data || null; else loadFailed = true;
+    if (r.state !== 'answered') loadFailed = true;
+    else if (r.data && r.data.private === true) priv = r.data;   // a hidden event this caller can't read: never an event
+    else ev = r.data || null;
+  }
+  // a guest link on a hidden event: the guest's own invite carries the event (`event`). A token for another event, or
+  // none, leaves the private page; a read that fails is "couldn't load", never private (that would tell an invited
+  // guest the event isn't for them).
+  if (priv && validG) {
+    const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
+    if (r.state !== 'answered') { priv = null; loadFailed = true; }
+    else if (r.data && r.data.event_id === id && r.data.event) { guest = r.data; ev = r.data.event; priv = null; applyGuest(); }
   }
   // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
-  if (ev && validG) {
+  if (ev && validG && !guest) {
     const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();

@@ -844,6 +844,7 @@
  "evpage.cancelled": "Este evento se canceló.",
  "evpage.finished": "Este evento ya terminó.",
  "evpage.load_failed": "No pudimos cargar este evento. Revisa tu conexión e intenta de nuevo.",
+ "evpage.private": "Este es un evento privado",
  "look.heading": "Estilo",
  "look.layout": "Diseño del póster",
  "look.layout_beside": "Al lado de los detalles",

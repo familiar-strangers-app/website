@@ -820,6 +820,23 @@ const LIST_ARGS = { invite_people_to_event: 'p_list', invite_to_event: 'p_list',
 function wrongListArgs(name, a) {
   const k = LIST_ARGS[name]; return !!k && !(k in a);
 }
+// ---- Hidden events 03: the link to a hidden event ----
+// A test gives S.rpc.public_event a full event with visibility: 'hidden'. public_event then answers as the database
+// does for someone who isn't a reader: only { private, host, signed_in }. S.reader = true makes the caller a reader
+// (the full event). guest_invite_view and guest_rsvp, for an invite to that event, gain `event`: the event as a reader
+// gets it, address null. The key visibility itself is never in an answer. Who is a reader is not modelled (ticket 06).
+function hiddenEvent(name, data) {
+  const e = S.rpc.public_event;
+  if (!e || e.visibility !== 'hidden' || !data || data.__error) return data;
+  const full = Object.assign({}, e); delete full.visibility;
+  if (name === 'public_event') {
+    if (S.reader) return full;
+    const host = e.host || {};
+    return { private: true, host: { name: host.name, handle: host.handle, logo_path: host.logo_path ?? null, business: true }, signed_in: !!S.session };
+  }
+  if ((name === 'guest_invite_view' || name === 'guest_rsvp') && data.event_id === e.id) return Object.assign({}, data, { event: Object.assign(full, { address: null }) });
+  return data;
+}
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
@@ -831,7 +848,7 @@ function rpcAnswer(name, args) {
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
-      const data = S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null);
+      const data = hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null));
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
       const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];

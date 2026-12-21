@@ -3918,10 +3918,24 @@ async function eventView(id, mode) {
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   let { data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle();
   if (error) { await new Promise(r => setTimeout(r, 1200)); ({ data: ev, error } = await sb.from('events').select('*').eq('id', id).maybeSingle()); }
-  if (error) return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
+  const loadFailed = () => page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.load_failed' }), h('p', { class: 'typed', i18n: 'events.load_failed_body' }),
     h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => nav.run(() => eventView(id, mode)) }))));
-  if (!ev) return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
-    h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
+  if (error) return loadFailed();
+  if (!ev) {
+    // No row: a removed event, or a hidden one this member doesn't read (hidden events 03). The public event function
+    // tells them apart: null is removed; { private: true, host } is the private page, with no button (they're signed in).
+    const r = await read(s => sb.rpc('public_event', { p_id: id }).abortSignal(s));
+    if (r.state !== 'answered') return loadFailed();
+    const p = r.data;
+    if (p && p.private === true) {
+      const host = p.host || {};
+      return page(h('section', { class: 'card pinned evpriv' }, h('h1', { i18n: 'evpage.private' }),
+        host.name ? h('p', {}, ...(() => { const [a, b] = t('events.hosted_by', { name: '\u0000' }).split('\u0000');
+          return [a, host.handle ? h('a', { href: '#/b/' + host.handle, text: host.name }) : h('strong', { text: host.name }), b]; })()) : null));
+    }
+    return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
+      h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
+  }
   const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }] = await Promise.all([
     sb.from('rsvps').select('*').eq('event_id', id),
     sb.from('event_organizers').select('profile_id').eq('event_id', id),

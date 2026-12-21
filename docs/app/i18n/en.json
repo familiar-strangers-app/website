@@ -844,6 +844,7 @@
   "evpage.cancelled": "This event has been cancelled.",
   "evpage.finished": "This event has finished.",
   "evpage.load_failed": "We couldn't load this event. Check your connection and try again.",
+  "evpage.private": "This is a private event",
   "look.heading": "Look",
   "look.layout": "Poster layout",
   "look.layout_beside": "Beside the details",

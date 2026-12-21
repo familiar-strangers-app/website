@@ -21,19 +21,19 @@ def check(name, ok, detail=''):
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
-    def ctx_for(w, mock, rpc_fail=0):
+    def ctx_for(w, mock, rpc_fail=0, init=''):
         ctx = b.new_context(viewport={'width': w, 'height': 900}, accept_downloads=True)
-        ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else ''))
+        ctx.add_init_script('window.__MOCK=' + json.dumps(mock) + (f';window.__rpcFail={rpc_fail};' if rpc_fail else '') + (';' + init if init else ''))
         ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=qr))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
         ctx.route('**/storage/v1/object/public/media/**', lambda r: r.fulfill(status=200, content_type='image/jpeg',
             headers={'Access-Control-Allow-Origin': '*'}, body=open('/tmp/k/' + ('wide.jpg' if 'wide' in r.request.url else 'poster.jpg'), 'rb').read()))
         return ctx
-    def open_page(w, ev, url=None, session=None, rpc_fail=0, extra=None):
+    def open_page(w, ev, url=None, session=None, rpc_fail=0, extra=None, init=''):
         mock = {'session': session, 'tables': {}, 'rpc': {'public_event': ev}}
         if extra: mock.update(extra)
-        ctx = ctx_for(w, mock, rpc_fail); pg = ctx.new_page(); errs = []
+        ctx = ctx_for(w, mock, rpc_fail, init); pg = ctx.new_page(); errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
         pg.goto(url or BASE + 'event.html?id=' + EID); pg.wait_for_timeout(1500)
         return ctx, pg, errs
@@ -113,12 +113,101 @@ with sync_playwright() as p:
         pg.locator('button.btn').click(); pg.wait_for_timeout(1500)
         check(f'{w}: try again loads it', 'Northside showcase #12' in pg.locator('main').inner_text()); ctx.close()
 
+        # ---- a hidden event (hidden events 03): the stub answers public_event with only { private, host, signed_in } ----
+        HID = pub(visibility='hidden', description='Secret supper, upstairs.')
+        EVENTISH = ('Northside showcase', 'Foro Norte', 'Mexico City', 'Secret supper', 'Three new acts', 'Bring someone', 'Add to my calendar', 'RSVP', 'Join Familiar Strangers')
+        def private_page(pg, tag, button):
+            txt = pg.locator('main').inner_text()
+            check(f'{w}: {tag}: private heading and host', 'This is a private event' in txt and 'Hosted by Northside Records' in txt, txt[:300])
+            check(f'{w}: {tag}: host links to the business page', pg.locator('main a[href="business.html?h=northside"]').count() == 1)
+            check(f'{w}: {tag}: nothing of the event', not any(x in txt for x in EVENTISH) and pg.locator('main canvas, main img, .evlook, .evbtns, .joinline, a[href^="../join.html"]').count() == 0, txt)
+            check(f'{w}: {tag}: ' + ('one Sign in button' if button else 'no button'), pg.locator('main button').count() == (1 if button else 0)
+                  and (not button or pg.locator('main button', has_text='Sign in').count() == 1), pg.locator('main button').all_inner_texts())
+            check(f'{w}: {tag}: tab title', pg.title() == 'This is a private event · Familiar Strangers', pg.title())
+            check(f'{w}: {tag}: stays on the event page', ('/app/event.html?id=' + EID) in pg.url and '#' not in pg.url, pg.url)
+        ctx, pg, errs = open_page(w, HID)
+        private_page(pg, 'hidden, signed out', True)
+        sent = [r for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'public_event']
+        check(f'{w}: hidden: one public_event read', len(sent) == 1, str(sent))
+        pg.screenshot(path=f'/tmp/k/eventpage_private_{w}.png', full_page=True)
+        pg.locator('main button').click(); pg.wait_for_timeout(1200)
+        ret = pg.evaluate("localStorage.getItem('fs_return')") or ''
+        check(f'{w}: hidden: sign in remembers the event', ('"#/event/' + EID + '"') in ret and pg.url.endswith('/app/'), ret + ' ' + pg.url)
+        check(f'{w}: hidden: no page errors', not errs, str(errs)); ctx.close()
+        # signed in and not a reader: a member, and someone with no profile yet. Same page, no button, no redirect.
+        for who, profs in (('member', [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}]), ('no profile', [])):
+            ctx, pg, errs = open_page(w, dict(HID, signed_in=True, member=(who == 'member')), session={'user': {'id': 'u1'}},
+                                      extra={'tables': {'profiles': profs, 'profile_private': []}})
+            pg.wait_for_timeout(800)
+            private_page(pg, f'hidden, signed in {who}', False)
+            check(f'{w}: hidden, signed in {who}: no page errors', not errs, str(errs)); ctx.close()
+        # a dead connection is never the private page; Try again loads afresh
+        ctx, pg, errs = open_page(w, HID, rpc_fail=3); pg.wait_for_timeout(4000)
+        txt = pg.locator('main').inner_text()
+        check(f'{w}: hidden: a dead connection is not private', "We couldn't load this event" in txt and 'private' not in txt, txt)
+        pg.locator('button.btn').click(); pg.wait_for_timeout(1500)
+        check(f'{w}: hidden: try again loads the private page', 'This is a private event' in pg.locator('main').inner_text()); ctx.close()
+        # a guest link: the guest's own invite carries the event
+        TOK = '00000000-0000-4000-8000-0000000000a7'
+        view = {'event_id': EID, 'first_name': 'Sam', 'from_name': 'Bob', 'message': None, 'can_rsvp': True, 'rsvp': None, 'address': None}
+        gx = {'tables': {}, 'rpc': {'public_event': HID, 'guest_invite_view': view, 'invite_clicked': None,
+              'guest_rsvp': dict(view, rsvp='going', address='1 Queen Street', ok=True)}}
+        gurl = BASE + 'event.html?id=' + EID + '&g=' + TOK
+        ctx, pg, errs = open_page(w, HID, url=gurl, extra=gx)
+        txt = pg.locator('main').inner_text()
+        check(f'{w}: hidden guest: the event, with the greeting', 'Northside showcase #12' in txt and 'Hi Sam, Bob invited you.' in txt and 'Secret supper' in txt
+              and 'private' not in txt, txt[:300])
+        check(f'{w}: hidden guest: three answers, area only', pg.locator('.guestrsvp button').count() == 3 and 'Foro Norte, Mexico City' in txt and '1 Queen Street' not in txt)
+        check(f'{w}: hidden guest: tab title is the event', pg.title() == 'Northside showcase #12 · Familiar Strangers', pg.title())
+        pg.locator('.guestrsvp button[data-rsvp="going"]').click(); pg.wait_for_timeout(700)
+        txt = pg.locator('main').inner_text()
+        check(f'{w}: hidden guest: the answer saves and redraws', '1 Queen Street' in txt and 'Northside showcase #12' in txt
+              and pg.locator('.guestrsvp button[data-rsvp="going"][aria-pressed="true"]').count() == 1, txt[:400])
+        pg.screenshot(path=f'/tmp/k/eventpage_private_guest_{w}.png', full_page=True)
+        check(f'{w}: hidden guest: no page errors', not errs, str(errs)); ctx.close()
+        # a token for another event: the private page
+        ctx, pg, errs = open_page(w, HID, url=gurl, extra=dict(gx, rpc=dict(gx['rpc'], guest_invite_view=dict(view, event_id='00000000-0000-4000-8000-0000000000e9'))))
+        private_page(pg, 'hidden, wrong guest link', True); ctx.close()
+        # the guest read fails after public_event said private: couldn't load, never private; Try again loads afresh
+        ctx, pg, errs = open_page(w, HID, url=gurl, extra=gx, init="window.__rpcFailIf = n => n === 'guest_invite_view'"); pg.wait_for_timeout(3000)
+        txt = pg.locator('main').inner_text()
+        check(f'{w}: hidden guest: a failed guest read is not private', "We couldn't load this event" in txt and 'private' not in txt, txt)
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('button.btn').click(); pg.wait_for_timeout(1500)
+        check(f'{w}: hidden guest: try again shows the event', 'Hi Sam, Bob invited you.' in pg.locator('main').inner_text()); ctx.close()
+
         # other languages
         ctx, pg, errs = open_page(w, pub())
         pg.select_option('select.lang', 'ja'); pg.wait_for_timeout(800)
         check(f'{w}: Japanese', 'カレンダーに追加' in pg.locator('main').inner_text())
         pg.select_option('select.lang', 'es-419'); pg.wait_for_timeout(800)
         check(f'{w}: Spanish', 'Agregar a mi calendario' in pg.locator('main').inner_text()); ctx.close()
+
+    # a reader of a hidden event, signed in as a member: the full answer, straight into the app (hidden events 03)
+    ctx, pg, errs = open_page(390, pub(visibility='hidden', signed_in=True, member=True), session={'user': {'id': 'u1'}},
+                              extra={'reader': True, 'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
+    check('hidden, a reader: straight to the app event', pg.url.endswith('/app/#/event/' + EID), pg.url); ctx.close()
+    # in the app, a member who isn't a reader: no events row, public_event tells private from removed from failed
+    me1 = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'city': 'Auckland', 'about': {}, 'locale': 'en', 'interests': []}
+    for w in (390, 1280):
+        for case in ('private', 'removed', 'failed'):
+            mock = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me1], 'profile_private': [], 'events': []},
+                    'rpc': {'am_i_admin': False, 'am_i_approved': True, 'public_event': pub(visibility='hidden', signed_in=True, member=True) if case != 'removed' else None}}
+            ctx = ctx_for(w, mock, init="window.__rpcFailIf = n => n === 'public_event'" if case == 'failed' else '')
+            pg = ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+            pg.goto(BASE + '#/event/' + EID); pg.wait_for_timeout(1500 if case != 'failed' else 3500)
+            txt = pg.locator('main').inner_text()
+            if case == 'private':
+                check(f'app {w}: not a reader: the private page', 'This is a private event' in txt and 'Hosted by Northside Records' in txt
+                      and pg.locator('main a[href="#/b/northside"]').count() == 1 and pg.locator('.evpriv button').count() == 0
+                      and not any(x in txt for x in ('Northside showcase', 'Foro Norte', "isn't here anymore")), txt[:300])
+                pg.screenshot(path=f'/tmp/k/app_event_private_{w}.png', full_page=True)
+            elif case == 'removed':
+                check(f'app {w}: no row and no event: gone, as before', "This event isn't here anymore" in txt and 'private' not in txt, txt[:300])
+            else:
+                check(f'app {w}: public_event failing: load failed, not private', "Couldn't load this event" in txt and 'private' not in txt and "isn't here anymore" not in txt, txt[:300])
+                pg.evaluate('window.__rpcFailIf = null'); pg.locator('main button', has_text='Try again').click(); pg.wait_for_timeout(1500)
+                check(f'app {w}: try again shows the private page', 'This is a private event' in pg.locator('main').inner_text())
+            check(f'app {w} {case}: no page errors', not errs, str(errs)); ctx.close()
 
     # a member: straight into the app
     ctx, pg, errs = open_page(390, pub(signed_in=True, member=True), session={'user': {'id': 'u1'}}, extra={'tables': {'profiles': [{'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}], 'profile_private': []}})
