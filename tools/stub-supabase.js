@@ -245,7 +245,7 @@ const derived = {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
     const ev = Object.fromEntries((T.events || []).map(e => [e.id, e])), lg = Object.fromEntries((T.my_log_events || []).map(l => [l.id, l]));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
-      ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, translations: ev[m.event_id].translations }
+      ? ev[m.event_id] && Object.assign({ kind: 'event', id: m.event_id }, readsEvent(ev[m.event_id]) ? { title: ev[m.event_id].title, translations: ev[m.event_id].translations } : { title: null, translations: null })   // hidden events 08: kept without its name
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name }).filter(Boolean);
     let items = (T.connections || []).filter(c => c.status === 'accepted' && (c.requester === uid || c.addressee === uid))
       .map(c => prof[c.requester === uid ? c.addressee : c.requester]).filter(Boolean)
@@ -267,7 +267,9 @@ const derived = {
     const grp = Object.fromEntries((T.lists || []).filter(g => g.business_id ? team.has(g.business_id) : g.owner === uid).map(g => [g.id, g]));
     const listsOf = id => (T.list_members || []).filter(m => (m.profile_id === id || m.offline_id === id) && grp[m.list_id]).map(m => ({ id: m.list_id, name: grp[m.list_id].name, business_id: grp[m.list_id].business_id || null }));
     const met = id => (T.met_at || []).filter(m => m.member_id === id || m.offline_id === id).map(m => m.event_id
-      ? ev[m.event_id] && { kind: 'event', id: m.event_id, title: ev[m.event_id].title, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
+      ? ev[m.event_id] && Object.assign({ kind: 'event', id: m.event_id }, readsEvent(ev[m.event_id])
+        ? { title: ev[m.event_id].title, translations: ev[m.event_id].translations || null, on: (ev[m.event_id].starts_at || '').slice(0, 10) }
+        : { title: null, translations: null, on: null })   // hidden events 08: an event you can no longer see keeps its entry, without its name or date
       : lg[m.log_event_id] && { kind: 'log', id: m.log_event_id, title: lg[m.log_event_id].name, on: lg[m.log_event_id].happened_on }).filter(Boolean);
     // roles: the profile's, each business link's (work_emails.title) and your own contacts'; "A&R, Sync" is two
     const roleTerms = (...xs) => [...new Set(xs.filter(Boolean).flatMap(x => String(x).split(/[,;|·]/)).map(x => x.trim()).filter(Boolean))];
@@ -275,7 +277,7 @@ const derived = {
     const now = new Date().toISOString(), wentTo = (pid, eid) => (T.rsvps || []).some(r => r.event_id === eid && r.profile_id === pid && (r.status === 'going' || r.checked_in_at));
     const went = id => [...new Set((T.rsvps || []).filter(r => r.profile_id === id && (r.status === 'going' || r.checked_in_at) && ev[r.event_id] && (ev[r.event_id].starts_at || '') <= now
         && ((r.visibility === 'public' && wentTo(uid, r.event_id)) || ev[r.event_id].host_id === uid)).map(r => r.event_id)
-      .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))];
+      .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))].filter(id => !ev[id] || readsEvent(ev[id]));   // and only events you can see (hidden events 08)
     const m = {};
     for (const c of T.connections || []) {
       if (c.requester !== uid && c.addressee !== uid) continue;
