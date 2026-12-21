@@ -1,4 +1,4 @@
--- Checks for 20261221900001_hidden_private_page.sql (hidden events 03). Who gets what from public_event on a hidden
+-- Checks for 20261221074256_hidden_private_page.sql (hidden events 03). Who gets what from public_event on a hidden
 -- event of Zzpp Main: a stranger, someone signed in with no profile, an uninvited member and an app admin get only the
 -- private answer (that it's private, the business, whether they're signed in); the invited, someone going without an
 -- invite, an organizer, the team and the admins get the event as for any event. A missing event is still null, so
