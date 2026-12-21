@@ -2510,11 +2510,11 @@ async function introducePanel(preA, done) {
   const { data: conns } = await sb.from('connections').select('requester,addressee,status').eq('status', 'accepted');
   const people = Object.values(await profilesById((conns || []).map(c => c.requester === me.id ? c.addressee : c.requester)))
     .sort((a, b) => fullName(a).localeCompare(fullName(b)));
-  const pick = (sel) => h('select', { 'aria-label': t('net.person') }, h('option', { value: '', i18n: 'net.choose' }),
-    people.map(p => h('option', { value: p.id, selected: p.id === sel, text: fullName(p) + ' · @' + p.handle })));
+  const pick = (sel, leave) => h('select', { 'aria-label': t('net.person') }, h('option', { value: '', i18n: 'net.choose' }),
+    people.filter(p => p.id !== leave).map(p => h('option', { value: p.id, selected: p.id === sel, text: fullName(p) + ' · @' + p.handle })));
   // From someone's page that person is fixed: shown as text, sent as p_a (dec-design 01)
   const fixed = preA ? people.find(p => p.id === preA) : null;
-  const a = fixed ? { value: fixed.id } : pick(preA), b = pick(null), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
+  const a = fixed ? { value: fixed.id } : pick(preA), b = pick(null, fixed && fixed.id), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
   const first = fixed ? h('span', { class: 'fixedperson', text: fullName(fixed) + ' · @' + fixed.handle }) : a;
   const err = h('p', { class: 'error' });
   return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: 'net.introduce_hint' }),
