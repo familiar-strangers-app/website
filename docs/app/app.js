@@ -2512,7 +2512,10 @@ async function introducePanel(preA, done) {
     .sort((a, b) => fullName(a).localeCompare(fullName(b)));
   const pick = (sel) => h('select', { 'aria-label': t('net.person') }, h('option', { value: '', i18n: 'net.choose' }),
     people.map(p => h('option', { value: p.id, selected: p.id === sel, text: fullName(p) + ' · @' + p.handle })));
-  const a = pick(preA), b = pick(null), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
+  // From someone's page that person is fixed: shown as text, sent as p_a (dec-design 01)
+  const fixed = preA ? people.find(p => p.id === preA) : null;
+  const a = fixed ? { value: fixed.id } : pick(preA), b = pick(null), note = h('textarea', { rows: 2, maxlength: 1000, placeholder: t('net.intro_note_ph') });
+  const first = fixed ? h('span', { class: 'fixedperson', text: fullName(fixed) + ' · @' + fixed.handle }) : a;
   const err = h('p', { class: 'error' });
   return panel(h('h2', { i18n: 'net.introduce' }), h('p', { class: 'hint', i18n: 'net.introduce_hint' }),
     h('form', { onsubmit: async e => {
@@ -2521,7 +2524,7 @@ async function introducePanel(preA, done) {
       const { error } = await sb.rpc('introduce', { p_a: a.value, p_b: b.value, p_note: note.value.trim() || null });
       if (error) return fail(error); track('introduce');
       flash(t('net.introduced')); done && done();
-    } }, field('net.person_a', a), field('net.person_b', b), field('net.intro_note', note), err,
+    } }, field('net.person_a', first), field('net.person_b', b), field('net.intro_note', note), err,
       h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'net.introduce' }))));
 }
 
@@ -2534,6 +2537,7 @@ function introLine(i, P, meId) {
 
 // A business's network (admins, from its dashboard's Team tile). Only a refusal (42501) says it's for admins; any other
 // failure says it couldn't be loaded, with Try again. The way back is to the dashboard.
+// Hidden for now (Tim, 21 Dec; dec-design 01): no route reaches it, kept for batch C to decide its future.
 async function businessNetworkView(handle) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -2756,7 +2760,8 @@ async function addToList(allRows) {
 // Lists carries a count of every list you can use, personal and business; it fills in once known, and if the count
 // can't be had the bar works without it.
 // Each: [key, label, address if not the key].
-const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['web', 'view.web'], ['dates', 'view.birthdays']];
+// The Web view (['web', 'view.web']) is hidden for now (Tim, 21 Dec; dec-design 01): its addresses open People.
+const CONTACT_VIEWS = [['', 'view.people'], ['businesses', 'view.businesses'], ['lists', 'view.lists'], ['dates', 'view.birthdays']];
 let listCount = null;
 const showListCount = (...nums) => [...nums, ...document.querySelectorAll('.seg.views [data-view="lists"] .num')]
   .forEach(n => { n.textContent = listCount == null ? '' : ' ' + listCount; });
@@ -3439,6 +3444,7 @@ function directoryView(waiting, requests0) {
 }
 
 // The Web view (was Network): the same people as the table, drawn around you. By event and By city add those as dots.
+// Hidden for now (Tim, 21 Dec; dec-design 01): no route reaches it, kept for batch C to decide its future.
 async function contactsWebView(byArg) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
@@ -4541,7 +4547,7 @@ async function businessDashboardView(b, role, team, evs) {
     // no count: the list is worked out on demand, so asking for a number would cost a whole read of it
     contacts: s => tile(s, t('dash.contacts_hint'), go(s.href, 'contacts', 'dash.see_contacts')),
     inbox: s => tile(s, open == null ? null : open ? t('biz.inbox_new', { count: open }) : t('dash.inbox_clear'), go(s.href, 'bell', 'dash.open_inbox')),
-    team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team'), go(at + '/network', 'network', 'net.heading')),
+    team: s => tile(s, t(team.length === 1 ? 'dash.team_one' : 'dash.team_n', { count: team.length }), go(s.href, 'contacts', 'dash.see_team')),
     edit: s => tile(s, t('dash.edit_hint'), go(s.href, 'pen', 'dash.edit_link')) };
   page(h('section', { class: 'card pinned wide' },
     h('div', { class: 'headrow bizhead' }, h('div', { class: 'who' }, logoBox(b.logo_path, b.name, 'lg'),
@@ -4908,8 +4914,7 @@ function businessTeamView(b, team, people, offices, handle) {
     offices.length || officeAdd ? [
       h('div', { class: 'headrow' }, h('h2', { text: offices.length ? t(offices.length === 1 ? 'biz.offices_one' : 'biz.offices_count', { count: offices.length }) : t('biz.offices_none_h') }),
         officeAdd ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'biz.add_office', onclick: toggle(officeAdd) }) : null),
-      officeAdd, offices.length ? officeList(b, offices) : null] : null,
-    h('p', {}, h('a', { class: 'iconlink', href: '#/b/' + b.handle + '/network' }, icon('network', 16), h('span', { i18n: 'net.heading' })))));
+      officeAdd, offices.length ? officeList(b, offices) : null] : null));
 }
 
 // Wording with links inside it: t() with element values, returned as a list of text and elements
@@ -5535,7 +5540,7 @@ const ROUTES = [
   { path: 'contacts/groups/:owner/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },
   { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
-  { path: 'contacts/web/:sub?', view: p => contactsWebView(p.sub) },
+  { path: 'contacts/web/:sub?', view: () => location.replace('#/contacts') },   // the Web view is hidden for now (dec-design 01)
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
   // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them
@@ -5564,7 +5569,7 @@ const ROUTES = [
   // 7c: businesses you follow live in Businesses; members are contacts (On the app); Network is Contacts' Web view
   { path: 'following/businesses', view: () => location.replace('#/contacts/businesses/following') },
   { path: 'following', view: () => location.replace('#/contacts/on_app') },
-  { path: 'network', view: () => location.replace('#/contacts/web') },
+  { path: 'network', view: () => location.replace('#/contacts') },
   { path: 'search/:q?/:kind?/:filters?', view: p => searchView(p.q, p.kind, p.filters) },
   { path: 'series/:id', view: p => seriesView(p.id) },
   { path: 'events/calendar/:month?', view: p => eventsCalendarView(p.month) },
@@ -5574,7 +5579,7 @@ const ROUTES = [
   { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true) },
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
-  { path: 'b/:handle/network', view: p => businessNetworkView(p.handle) },
+  { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
     signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
