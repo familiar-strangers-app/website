@@ -103,8 +103,17 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     runners' and business team's reads (`event_insights`, `event_invite_people`, `event_invite_stats`,
     `business_contacts_table`, `private.business_contact_links`: a hidden event's guests count as guests); the
     service-role jobs (reminders go to going, maybe and a series' regulars through `private.may_send`, as before).
-    `public_event`, `guest_invite_view`, `guest_rsvp` are ticket 03; `admin_stats`, `link_health`,
-    `admin_signups_page` ticket 07.
+    `admin_stats`, `link_health`, `admin_signups_page` are ticket 07.
+  - The link to a hidden event (21 Dec 2026, migration `hidden_private_page`, ticket 03): `public_event(id)` answers
+    null for no such event, as before; for a hidden event `can_see_event` says no to (a stranger, someone signed in
+    with no profile, a member who isn't a reader), only `{"private": true, "host": {name, handle, logo_path,
+    business: true}, "signed_in"}`, the business that runs it, with no title, dates, place, description, pictures or
+    look; for anything else (an event that isn't hidden, a hidden one for a reader) the event, key for key as before.
+    The event's answer itself is `private.event_page_json(id)` (no grants), shared with `guest_invite_view(token)`,
+    which for a hidden event only adds `event`: that answer with `address` null (the guest's own `address` stays at
+    the top level, by their answer). The token alone lets the guest through, whatever `email_guests` says.
+    `guest_rsvp` returns `guest_invite_view` and so carries `event` too. For an event that isn't hidden neither
+    function's answer changed.
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 

@@ -696,6 +696,16 @@ if public.public_business(bbh) is not null then ok := ok + 1; else bad := bad ||
 step('event page', f"""{AS_ANON}
 j := public.public_event(ev_b);
 if j is not null and j ->> 'address' is null then ok := ok + 1; else bad := bad || ' | event page: empty, or shows the street address'; end if;""")
+# hidden events 03: a hidden event's link gives a stranger, and a member who isn't a reader, only the private answer
+# (never null, which is a missing event), with the business's name and no title
+step('hidden event page', f"""{AS_ANON}
+j := public.public_event(ev_h);
+if j -> 'private' = 'true'::jsonb and j -> 'host' ->> 'name' is not null and not (j ? 'title') then ok := ok + 1;
+else bad := bad || ' | hidden event page, stranger: ' || case when j is null then 'null, as if missing' else 'not the private answer' end; end if;
+{as_('cl_c')}
+j := public.public_event(ev_h);
+if j -> 'private' = 'true'::jsonb and j -> 'host' ->> 'name' is not null and not (j ? 'title') then ok := ok + 1;
+else bad := bad || ' | hidden event page, member who isn''t invited: ' || case when j is null then 'null, as if missing' else 'not the private answer' end; end if;""")
 step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
