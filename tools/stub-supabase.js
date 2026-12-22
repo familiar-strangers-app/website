@@ -39,6 +39,7 @@ function q(table) {
   let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
   // hidden events 06: a hidden event the caller can't read, and its RSVPs, organizers and invites, aren't there
   if (table === 'events') rows = rows.filter(r => readsEvent(r));
+  else if (table === 'event_series') rows = rows.filter(r => readsSeries(r));   // hidden events 05
   else if (EVENT_ROWS.includes(table)) rows = rows.filter(r => !hiddenFrom(r.event_id));
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
   if (hangs(window.__tableFail, table)) err = { message: 'network' };
@@ -61,6 +62,8 @@ function q(table) {
       // "rsvp yourself" (20261221045728_hidden_events_follow.sql): never on a hidden event the caller can't read
       if (table === 'rsvps' && r && hiddenFrom(r.event_id)) { err = { code: '42501', message: 'new row violates row-level security policy for table "rsvps"' }; return api; }
       if (table === 'events' && (err = eventRefused(r, r, true))) return api;
+      // "become a regular": only of a series the caller can read (hidden events 05)
+      if (table === 'series_regulars' && r && !readsSeries((S.tables.event_series || []).find(s => s.id === r.series_id))) { err = { code: '42501', message: 'new row violates row-level security policy for table "series_regulars"' }; return api; }
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
@@ -110,8 +113,8 @@ const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.busine
 // other event reads as before. Table reads of events drop the rest, and reads of rsvps, event_organizers and
 // event_invites drop their rows; an rsvp inserted on one is refused with 42501, as "rsvp yourself" refuses it (an update
 // finds no row, as the database's does). public_event and public_business, when a test doesn't give them, answer from
-// the tables the same way. Not modelled: the email guest who joined through their own invite link (two cases are open
-// with Tim), and app admins (they get nothing extra, so there's nothing to model). S.reader and a test's own
+// the tables the same way. Not modelled: the email guest who joined through their own invite link, outside a hidden series
+// (two cases are open with Tim), and app admins (they get nothing extra, so there's nothing to model). S.reader and a test's own
 // S.rpc.public_event (hidden events 03, hiddenEvent() below) work as before and ask none of this.
 const EVENT_ROWS = ['rsvps', 'event_organizers', 'event_invites'];
 function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
@@ -122,12 +125,28 @@ function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
   if ((T.rsvps || []).some(r => r.event_id === e.id && mine(r) && ['going', 'maybe'].includes(r.status))) return true;
   if ((T.event_organizers || []).some(o => o.event_id === e.id && mine(o))) return true;
   if (e.business_id && ['admin', 'team'].includes(bizRole(e.business_id, uid))) return true;
-  if (hiddenSeries(e.series_id)) {
-    if ((T.series_regulars || []).some(r => r.series_id === e.series_id && mine(r))) return true;
-    const nights = new Set((T.events || []).filter(n => n.series_id === e.series_id).map(n => n.id));
-    if ((T.event_invites || []).some(i => nights.has(i.event_id) && mine(i))) return true;
-  }
-  return false;
+  return hiddenSeries(e.series_id) && ofSeries(e.series_id, uid);
+}
+// A series' own people: its regulars, and anyone invited to any night of it, in the app (event_invites) or as an email
+// guest who joined through their invite (guest_invites, by the sign-up or door that recorded it: signups with the
+// profile's joined_signup, signup_doors)
+function ofSeries(id, uid) {
+  const T = S.tables, mine = r => r.profile_id === uid;
+  if ((T.series_regulars || []).some(r => r.series_id === id && mine(r))) return true;
+  const nights = new Set((T.events || []).filter(n => n.series_id === id).map(n => n.id));
+  if ((T.event_invites || []).some(i => nights.has(i.event_id) && mine(i))) return true;
+  const signup = ((T.profiles || []).find(p => p.id === uid) || {}).joined_signup;
+  const joined = [...(T.signups || []).filter(s => signup && s.id === signup), ...(T.signup_doors || []).filter(d => d.member_id === uid)].map(x => x.guest_invite_id).filter(Boolean);
+  return (T.guest_invites || []).some(g => nights.has(g.event_id) && joined.includes(g.id));
+}
+// Hidden events 05: who reads a series' row, as private.can_see_series answers. One that isn't hidden: every member. A
+// hidden one: its business's admins and team, and its own people (above). Decided from the series' own visibility, never
+// from its nights: going to, or organizing, one night gives that night only. A series not in the tables is never hidden
+// here (as with events).
+function readsSeries(s, uid = S.session && S.session.user && S.session.user.id) {
+  if (!s || s.visibility !== 'hidden') return true;
+  if (!uid) return false;
+  return ['admin', 'team'].includes(bizRole(s.business_id, uid)) || ofSeries(s.id, uid);
 }
 const hiddenSeries = id => !!id && (S.tables.event_series || []).some(s => s.id === id && s.visibility === 'hidden');
 // What the database refuses when an event is saved as hidden (20261222031033_hidden_event_settings.sql and

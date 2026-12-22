@@ -122,7 +122,6 @@
  "events.app_only_keeps": "{count} personas invitadas por correo conservan su enlace. No se pueden enviar nuevas invitaciones por correo.",
  "events.app_only_keeps_one": "1 persona invitada por correo conserva su enlace. No se pueden enviar nuevas invitaciones por correo.",
  "events.counts_failed": "No se pudo verificar",
- "events.hidden_no_repeat": "Un evento que se repite todavía no puede ser \"Solo personas invitadas\".",
  "events.create": "Publicar",
  "events.going_count": "{count} van",
  "events.hosted_by": "Organiza {name}",

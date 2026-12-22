@@ -75,6 +75,8 @@ newevent_check.py 390
 newevent_check.py 1280
 eventsettings_check.py 390
 eventsettings_check.py 1280
+seriesform_check.py 390
+seriesform_check.py 1280
 handon_check.py 390
 handon_check.py 1280
 bizcontacts_check.py 390
