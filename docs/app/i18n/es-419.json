@@ -2275,6 +2275,7 @@
  "admin.via_event_invite": "{name} lo invitó a {event}",
  "admin.via_invite_link": "Invitación: {name}",
  "admin.via_news_wire": "News wire",
+ "admin.via_private": "Privado",
  "admin.via_short_website": "Sitio web",
  "admin.via_short_card": "Enlace de tarjeta",
  "admin.via_short_share": "Tarjeta compartida",

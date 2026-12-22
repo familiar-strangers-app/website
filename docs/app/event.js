@@ -5,11 +5,11 @@
 // the private page, the business's name and Sign in, nothing of the event. It's its own state (priv), never read as an
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead.
-import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261222190819';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261222190819';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261222190819';
-import { read } from './db.js?v=20261222190819';
-import { noteJoinLink } from './doors.js?v=20261222190819';
+import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261223000648';
+import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261223000648';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261223000648';
+import { read } from './db.js?v=20261223000648';
+import { noteJoinLink } from './doors.js?v=20261223000648';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
