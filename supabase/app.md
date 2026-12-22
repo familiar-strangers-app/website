@@ -70,7 +70,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Setting them (22 Dec 2026, migration `hidden_event_settings`, ticket 04, which took off the trigger that held
     `hidden` shut): who may save `hidden` and `email_guests` is who may save the event: insert, an admin of the
     business; update, whoever `private.can_manage_event` passes. A series can't be hidden until ticket 05 (its own
-    check), but one night of it can. `event_visibility_counts(event)`, for those who may manage it: `going_maybe`
+    check), but one night of it can, if it is `detached`: the trigger `events_hidden_night_detached` refuses (P0001) a
+    hidden night that isn't, while its series isn't hidden, since an edit of the series would open it again. `event_visibility_counts(event)`, for those who may manage it: `going_maybe`
     (members and email guests) and `email_guests` (all on the list, answered or not), for the form's warnings.
     `invite_people_to_event` on a hidden event with `email_guests` false puts nobody new on the guest list: its answer
     has `skipped.app_only` (how many of the caller's contacts were left out) and `left_out` (up to 50 names, or the

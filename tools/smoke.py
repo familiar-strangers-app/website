@@ -838,6 +838,8 @@ cant('put someone on your team without their yes', 'cl_d',
 cant('keep event rights after removal', 'cl_d', "update public.events set title = 'Zzsmoke taken' where id = ev_d;\nget diagnostics n = row_count;")
 cant('make an event you don\'t manage hidden', 'cl_d',
      "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
+cant('hide a night of an open series without detaching it, so an edit of the series opens it', 'cl_b',
+     "update public.events set visibility = 'hidden' where series_id = sr_b and id <> ev_n;\nget diagnostics n = row_count;")
 cant('read the counts of an event you don\'t manage', 'cl_d', "n := case when public.event_visibility_counts(ev_b) is null then 0 else 1 end;")
 cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
 cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
