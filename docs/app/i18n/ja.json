@@ -381,6 +381,8 @@
  "series.end": "シリーズを終了",
  "series.end_confirm": "シリーズを終了しますか？ 明日以降でRSVPのない回は削除されます。",
  "series.not_yours": "このシリーズを編集できるのはビジネスの管理者だけです。",
+ "series.open_up_members": "メンバー全員が、このシリーズのイベントと参加者を見られるようになります。誰にも通知されず、回答も変わりません。",
+ "series.open_up_public": "誰でも、このシリーズのイベントと参加者を見られるようになります。誰にも通知されず、回答も変わりません。",
  "series.regulars": "常連 {count} 人",
  "series.regulars_one": "常連 {count} 人",
  "profile.searchable": "ディレクトリに載せる",

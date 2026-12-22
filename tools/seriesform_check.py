@@ -91,7 +91,7 @@ with sync_playwright() as p:
     check('closing: saved, no warning', dlg(pg).count() == 0 and len(w) == 1 and w[0]['r']['visibility'] == 'hidden' and w[0]['r']['email_guests'] is True, w); ctx.close()
 
     # 3. Opening up, with a new poster chosen: nothing is uploaded or saved before the answer
-    for to, words in (('members', 'All members will be able to see this event'), ('public', 'Anyone will be able to see this event')):
+    for to, words in (('members', "All members will be able to see the events in this series"), ('public', "Anyone will be able to see the events in this series")):
         ctx, pg = open_at(mock('hidden', False), FORM)
         fld(pg, 'Title').locator('input').first.fill('New name')
         pg.locator('main form input[type=file]').first.set_input_files({'name': 'p.png', 'mimeType': 'image/png', 'buffer': PNG}); pg.wait_for_timeout(500)

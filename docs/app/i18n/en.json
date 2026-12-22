@@ -381,6 +381,8 @@
   "series.end": "End the series",
   "series.end_confirm": "End the series? Nights from tomorrow on that nobody has RSVP'd to will be removed.",
   "series.not_yours": "Only the business's admins can edit this series.",
+  "series.open_up_members": "All members will be able to see the events in this series and who's going. Nobody is told, and nobody's answer changes.",
+  "series.open_up_public": "Anyone will be able to see the events in this series and who's going. Nobody is told, and nobody's answer changes.",
   "series.regulars": "{count} regulars",
   "series.regulars_one": "{count} regular",
   "profile.searchable": "List me in the directory",

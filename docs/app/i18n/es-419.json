@@ -381,6 +381,8 @@
  "series.end": "Terminar la serie",
  "series.end_confirm": "¿Terminar la serie? Se quitarán las fechas desde mañana sin confirmaciones.",
  "series.not_yours": "Solo los admins de la empresa pueden editar esta serie.",
+ "series.open_up_members": "Todos los miembros podrán ver los eventos de esta serie y quién va. No se le avisa a nadie y ninguna respuesta cambia.",
+ "series.open_up_public": "Cualquiera podrá ver los eventos de esta serie y quién va. No se le avisa a nadie y ninguna respuesta cambia.",
  "series.regulars": "{count} habituales",
  "series.regulars_one": "{count} habitual",
  "profile.searchable": "Aparecer en el directorio",
