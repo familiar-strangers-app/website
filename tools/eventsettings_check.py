@@ -8,6 +8,8 @@
 #  - closing: how many keep seeing it. In the app only: how many email guests keep their link. Counts that can't be read
 #    say so and don't block Save
 #  - "Only people invited" on the event page for those who run it, never for a guest
+#  - an organizer who isn't an admin of the business (hidden events 09): a hidden event's two settings as text, an open
+#    one's choice without "Only people invited", what each saves; a role that can't be read; the stub refuses the rest
 #  - after an invite: who was left out and why, from both invite screens; an answer without the new keys reads as before
 # FS_TEST_PORT=<port> python3 tools/eventsettings_check.py [width]
 from chrome import CHROME, BASE
@@ -183,6 +185,63 @@ with sync_playwright() as p:
         ctx, pg = open_at(mock(vis, manage=manage), '#/event/' + EV)
         x = pg.locator('main').inner_text()
         check(f'event page, {vis}, {"runs it" if manage else "guest"}: ' + ('the label' if shown else 'no label'), 'Supper' in x and ('Only people invited' in x) == shown, x[:300]); ctx.close()
+
+    # 8b. An organizer who isn't an admin (hidden events 09)
+    ONLY = 'Only an admin of the business can change this.'
+    def organizer(vis, email=None, **k):
+        m = mock(vis, email, **k); m['tables']['business_members'][0]['role'] = 'team'; m['tables']['event_organizers'] = [{'event_id': EV, 'profile_id': 'u1'}]; return m
+    plain = lambda pg: [' '.join(x.split()) for x in pg.locator('main form div:has(> .seenotes) > div.f').all_inner_texts()]
+    retitle = lambda pg: (fld(pg, 'Title').locator('input').first.fill('New name'), save(pg))
+    def saved(pg, has, hasnt):   # one update with the title, the fields in `has` as given, and none of `hasnt`; back on the event
+        w = writes(pg); r = w[0]['r'] if len(w) == 1 and w[0]['op'] == 'update' else {}
+        return r.get('title') == 'New name' and all(k in r and r[k] == v for k, v in has.items()) and not any(k in r for k in hasnt) \
+            and pg.locator('dialog[open]').count() == 0 and pg.evaluate('location.hash') == '#/event/' + EV and 'New name' in pg.locator('main').inner_text()
+    def astext(pg, words):
+        x = pg.locator('main form').inner_text()
+        return see(pg).count() == 0 and who(pg).count() == 0 and [s.lower() for s in plain(pg)] == ['who can see it only people invited', 'who can be invited ' + words.lower()] and x.count(ONLY) == 1
+    for email, words in ((None, 'Invited people, including by email link'), (True, 'Invited people, including by email link'), (False, 'In the app only')):
+        ctx, pg = open_at(organizer('hidden', email, rsvps=2, guests=2), EDIT)
+        check(f'organizer, hidden/{email}: both settings as text, and the line', astext(pg, words) and nowide(pg), plain(pg))
+        check(f'organizer, hidden/{email}: no counts asked for, nothing said', counted(pg) == 0 and notes(pg) == '', notes(pg))
+        retitle(pg); check(f'organizer, hidden/{email}: a title edit saves, with neither setting', saved(pg, {}, ['visibility', 'email_guests']), writes(pg)); ctx.close()
+    for vis, to in (('members', 'members'), ('members', 'public'), ('public', 'public')):
+        ctx, pg = open_at(organizer(vis), EDIT)
+        check(f'organizer, {vis}: the choice without Only people invited', see(pg).locator('option').all_inner_texts() == ['Anyone', 'All members'] and see(pg).input_value() == vis
+              and who(pg).is_hidden() and ONLY not in pg.locator('main form').inner_text() and nowide(pg), see(pg).inner_text())
+        see(pg).select_option(to); retitle(pg)
+        check(f'organizer, {vis} to {to}: saves it, and no email_guests', saved(pg, {'visibility': to}, ['email_guests']), writes(pg)); ctx.close()
+    for vis in ('hidden', 'members'):
+        ctx, pg = open_at(mock(vis), EDIT)
+        check(f'admin, {vis}: both choices as before', see(pg).locator('option').count() == 3 and who(pg).locator('select').count() == 1 and plain(pg) == [] and ONLY not in pg.locator('main form').inner_text(), plain(pg)); ctx.close()
+    # an admin whose role can't be read (the call fails, or never answers): the organizer's form, which opens and saves
+    for how, init in (('fails', "window.__readFail = { business_members: true };"), ('never answers', "window.__tableHang = { business_members: true }; window.__dbTiming = { pauseMs: 50, limitMs: 300 };")):
+        ctx, pg = open_at(mock('hidden'), EDIT, init); pg.wait_for_selector('main form', timeout=8000)
+        check(f'the role read {how}: the settings as text', astext(pg, 'Invited people, including by email link'), plain(pg))
+        pg.evaluate('window.__readFail = window.__tableHang = null')   # the event page after it reads the team too
+        retitle(pg); check(f'the role read {how}: the form still saves', saved(pg, {}, ['visibility', 'email_guests']), writes(pg)); ctx.close()
+    # the stub answers as the database does
+    SEND = """async ([id, sets]) => { const c = (await import('/app/vendor/supabase-js-2.49.4.js')).createClient(), out = [];
+      for (const r of sets) { const { error } = await c.from('events').update(r).eq('id', id); out.push(error ? error.code + ' ' + error.message : null); } return out; }"""
+    NO = '42501 only an admin changes who sees a hidden event'
+    ctx, pg = open_at(organizer('hidden'), '#/events')
+    r = pg.evaluate(SEND, [EV, [{'visibility': 'members'}, {'visibility': 'public', 'email_guests': None}, {'email_guests': False}, {'email_guests': True, 'visibility': 'hidden', 'title': 'Same'}]])
+    check('stub, organizer, hidden: opening it and the email link refused, unchanged values pass', r == [NO, NO, NO, None], r); ctx.close()
+    ctx, pg = open_at(organizer('members'), '#/events')
+    r = pg.evaluate(SEND, [EV, [{'visibility': 'hidden'}, {'visibility': 'public'}, {'visibility': 'members'}]])
+    check('stub, organizer, open: hiding it refused, the open choices pass', r == [NO, None, None], r); ctx.close()
+    ctx, pg = open_at(mock('hidden'), '#/events')
+    r = pg.evaluate(SEND, [EV, [{'email_guests': False}, {'visibility': 'members', 'email_guests': None}, {'visibility': 'hidden'}]])
+    check('stub, admin: every change passes', r == [None, None, None], r); ctx.close()
+    # leaving a team, or being removed, in the stub: the ticks on its hidden series go, unless invited to a night
+    for fn, uid, role in (('team_leave', 'u1', 'team'), ('team_remove', 'g1', 'admin')):
+        m = mock(); T = m['tables']; T['business_members'] = [{'business_id': BIZ, 'profile_id': 'u1', 'role': role}, {'business_id': BIZ, 'profile_id': 'g1', 'role': 'team'}]
+        T['event_series'] = [{'id': i, 'business_id': z, 'title': i, 'visibility': v} for i, z, v in (('hid', BIZ, 'hidden'), ('inv', BIZ, 'hidden'), ('open', BIZ, 'members'), ('other', 'b2', 'hidden'))]
+        T['events'].append(dict(T['events'][0], id=U(11), series_id='inv', visibility='hidden')); T['event_invites'] = [{'event_id': U(11), 'profile_id': uid}]
+        T['series_regulars'] = [{'series_id': s, 'profile_id': p_} for s in ('hid', 'inv', 'open', 'other') for p_ in (uid, 'u9')]
+        ctx, pg = open_at(m, '#/events')
+        r = pg.evaluate("""async ([fn, a, uid]) => { const c = (await import('/app/vendor/supabase-js-2.49.4.js')).createClient(); await c.rpc(fn, a);
+          const l = (await c.from('series_regulars').select('*')).data; return [uid, 'u9'].map(u => l.filter(x => x.profile_id === u).map(x => x.series_id)); }""", [fn, {'p_business': BIZ, 'p_profile': uid}, uid])
+        check(f'stub, {fn}: the tick on the hidden series goes, the rest stay', r == [['inv', 'open', 'other'], ['hid', 'inv', 'open', 'other']], r); ctx.close()
 
     # 9. An invite to an event in the app only
     LONG = [f'Person Number{i} with-a-long-address{i}@example.com' for i in range(50)]

@@ -76,7 +76,7 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     _go() { if (hung) return never();
-      if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending)).find(Boolean) || null;
+      if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending, false, x)).find(Boolean) || null;
       if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
@@ -132,7 +132,10 @@ function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
 // profile's joined_signup, signup_doors)
 function ofSeries(id, uid) {
   const T = S.tables, mine = r => r.profile_id === uid;
-  if ((T.series_regulars || []).some(r => r.series_id === id && mine(r))) return true;
+  return (T.series_regulars || []).some(r => r.series_id === id && mine(r)) || invitedToSeries(id, uid);
+}
+function invitedToSeries(id, uid) {
+  const T = S.tables, mine = r => r.profile_id === uid;
   const nights = new Set((T.events || []).filter(n => n.series_id === id).map(n => n.id));
   if ((T.event_invites || []).some(i => nights.has(i.event_id) && mine(i))) return true;
   const signup = ((T.profiles || []).find(p => p.id === uid) || {}).joined_signup;
@@ -148,15 +151,27 @@ function readsSeries(s, uid = S.session && S.session.user && S.session.user.id) 
   if (!uid) return false;
   return ['admin', 'team'].includes(bizRole(s.business_id, uid)) || ofSeries(s.id, uid);
 }
+// Hidden events 09: leaving a team, or being removed, takes that member's "regular" ticks off the business's series that are
+// hidden now, except one they hold an invite to
+function clearTicks(biz, uid) {
+  const T = S.tables, gone = (T.event_series || []).filter(s => s.business_id === biz && s.visibility === 'hidden' && !invitedToSeries(s.id, uid)).map(s => s.id);
+  if (gone.length) T.series_regulars = (T.series_regulars || []).filter(r => !(r.profile_id === uid && gone.includes(r.series_id)));
+}
 const hiddenSeries = id => !!id && (S.tables.event_series || []).some(s => s.id === id && s.visibility === 'hidden');
 // What the database refuses when an event is saved as hidden (20261222031033_hidden_event_settings.sql and
 // 20261221044334_hidden_events_helper.sql), or null. `row`: the row as it would be; `set`: the columns sent. A night of a
 // series that isn't hidden must be detached (trigger events_hidden_night_detached); a hidden event has a business (check
 // events_hidden_has_business); a new one is made by an admin of it (the insert rule; the stub asks it of hidden ones only).
-function eventRefused(row, set, isNew) {
-  if (!row || row.visibility !== 'hidden') return null;
-  if (row.series_id && !row.detached && !hiddenSeries(row.series_id) && (isNew || ['visibility', 'detached', 'series_id'].some(k => k in set)))
+// Hidden events 09: who sees an event that is hidden before or after an update (`old`: the row as it was) is changed only by
+// an admin of its business (trigger events_who_sees_admin_only). A null email_guests means true; an unchanged value passes.
+function eventRefused(row, set, isNew, old) {
+  const hidden = !!row && row.visibility === 'hidden', uid = S.session && S.session.user && S.session.user.id;
+  if (hidden && row.series_id && !row.detached && !hiddenSeries(row.series_id) && (isNew || ['visibility', 'detached', 'series_id'].some(k => k in set)))
     return { code: 'P0001', message: 'a hidden night of a series that is not hidden must be detached' };
+  if (old && uid && (hidden || old.visibility === 'hidden') && bizRole(old.business_id) !== 'admin'
+    && (row.visibility !== old.visibility || (row.email_guests === false) !== (old.email_guests === false)))
+    return { code: '42501', message: 'only an admin changes who sees a hidden event' };
+  if (!hidden) return null;
   if (isNew && row.business_id && bizRole(row.business_id) !== 'admin') return { code: '42501', message: 'new row violates row-level security policy for table "events"' };
   if (!row.business_id) return { code: '23514', message: 'new row for relation "events" violates check constraint "events_hidden_has_business"' };
   return null;
@@ -852,7 +867,8 @@ const derived = {
   team_remove(a) { if (bizRole(a.p_business) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
     const T = S.tables, n = (T.business_members || []).length;
     T.business_members = (T.business_members || []).filter(m => !(m.business_id === a.p_business && m.profile_id === a.p_profile));
-    return { status: T.business_members.length < n ? 'removed' : 'not_on_team' }; },
+    if (T.business_members.length === n) return { status: 'not_on_team' };
+    clearTicks(a.p_business, a.p_profile); return { status: 'removed' }; },
   // Tickets 14 and 15: a business admin hands an event to another admin of the business (event_hand_on)
   event_hand_on(a) { const T = S.tables, ev = (T.events || []).find(e => e.id === a.p_event);
     if (!ev || !ev.business_id || bizRole(ev.business_id) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
@@ -862,7 +878,7 @@ const derived = {
   team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };
-    T.business_members = ms.filter(m => m !== mine); return { status: 'left' }; },
+    T.business_members = ms.filter(m => m !== mine); clearTicks(a.p_business, uid); return { status: 'left' }; },
   my_notifications(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notifications'); return (S.notes || []).filter(n => a.p_all || n.kind !== 'holiday_over').slice(0, a.lim || 40); },
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }

@@ -348,7 +348,7 @@ with sync_playwright() as p:
       out.made = code(await make({ business_id: 'b1' })); out.team = code(await make({ business_id: 'b2' })); out.nobiz = code(await make({}));
       const inv = await c.rpc('invite_people_to_event', { p_event: night, p_list: null, p_ids: [] }); out.inv = [inv.data.skipped.app_only, inv.data.left_out];
       return out; }""", [eid(8), eid(9)])
-    check('stub: refuses what the database refuses, saves what it saves', r == {'night': 'P0001', 'old': '23514', 'kept': ['members', 'members'], 'detached': None, 'back': 'P0001',
+    check('stub: refuses what the database refuses, saves what it saves', r == {'night': 'P0001', 'old': '42501', 'kept': ['members', 'members'], 'detached': None, 'back': 'P0001',
           'made': None, 'team': '42501', 'nobiz': '23514', 'inv': [0, []]}, r); ctx.close()
     b.close()
 print('errors:', errs)   # the last line check.sh reads: errors: [] when clean
