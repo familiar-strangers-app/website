@@ -12,6 +12,8 @@ what the function does and nothing about how to misuse it).
 
 Replays every file in run order and keeps the last form of each: create, drop, rename and set schema of functions and
 views (inside DO blocks too), and policies as policy_uid_check.py does. Comments never count, as a read or as asking.
+An entry in LISTED covers one object: a function with its argument types ('function public.x(uuid,text)', as the message
+prints it), a view with its schema, a policy with its table. The same name with other arguments needs its own.
 LISTED can't go stale: a name that is gone, no longer names an events table, or now asks the helper fails until it is
 taken off.
 
@@ -36,72 +38,72 @@ import sqlscan, sql_endstate, policy_uid_check
 NAMES = re.compile(r'\b(events|rsvps|event_invites|guest_invites|event_organizers|event_series|series_regulars|reminders_sent|'
                    r'event_handovers|event_id|series_id|event_page_json|search_text)\b', re.I)
 ASKS = re.compile(r'\bprivate\s*\.\s*can_see_(event|series)\s*\(', re.I)
-HELPER = {'private.can_see_event', 'private.can_see_series'}
+HELPER = {('private.can_see_event', 'uuid'), ('private.can_see_series', 'uuid')}   # these two only, not another of the same name
 RENAME_LOOP = 'lists_old_names_gone'   # its loop makes every function with "group" in its name again under "list"
 
 LISTED = {
-    'function private.activity_rollup': 'totals of activity by month; "events" is a count column, no event is read',
-    'function private.business_contact_links': "behind functions that answer only the business's own team, who read all its events",
-    'function private.can_manage_event': "a yes or no about the caller's own rights",
-    'function private.can_write_media': "a yes or no about the caller's own rights to upload",
-    'function private.email_mark': "a job's, never a member's: writes only",
-    'function private.email_turn_off': "writes the member's own email choices; event_invites is a column of business_follows, no event is read",
-    'function private.email_turn_on': "writes the member's own email choices; event_invites is a column of business_follows, no event is read",
-    'function private.event_organizer_holds': 'a yes or no the helper itself is built on',
-    'function private.event_page_json': "the event page's answer; its two callers decide who gets it (public_event asks the helper, guest_invite_view needs the guest's own link)",
-    'function private.events_hidden_night_detached': 'a trigger on events: refuses or passes the row, returns nothing',
-    'function private.fill_all_series': "a job's, never a member's: writes only",
-    'function private.fill_series': "makes a series' nights: writes only",
-    'function private.first_link_write': 'a trigger: writes only',
-    'function private.help_did': 'a fixed list of words; no table is read',
-    'function private.holiday_notes_due': "a job's count of events that aren't hidden; nobody is signed in",
-    'function private.invite_check': "a verdict per person, on guests of the caller's own events or, for the team, the business's",
-    'function private.list_pool': "people the caller may put on a list, from their own events or, for the team, the business's; no event is named",
-    'function private.make_former_member': 'deletes an account: writes only',
-    'function private.may_remove_organizer': "a yes or no about the caller's own rights",
-    'function private.profiles_joined': 'a trigger: writes only',
-    'function private.reminders_claim': 'the reminder job: people going, maybe, or a regular of the series, all readers',
-    'function private.rsvp_not_cancelled': 'a trigger on rsvps: refuses or passes the row',
-    'function private.search_text_sync': 'a trigger: writes the search text; what reads it asks',
-    'function private.sender_muted': 'a yes or no for the send check; event_invites is a column of business_follows, no event is read',
-    'function private.series_changed': 'a trigger on event_series: writes only',
-    'function private.signup_door_add': 'records how a sign-up came in: writes only',
-    'function private.signup_doors_connect': 'a trigger: writes only',
-    'function private.signups_source': 'a trigger: records how a sign-up came in, writes only',
-    'function private.sv_businesses': "searches businesses' text only, never an event's",
-    'function public.business_contacts_table': "only for the business's own team, who read all its events",
-    'function public.business_note_add': "only for the business's own team, who read all its events",
-    'function public.check_in': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.connect_by_card': 'an event both people are at, so both are readers; returns only the connection',
-    'function public.directory_table': "searches members' text only, never an event's",
-    'function public.email_stop': "the member's own email choices; event_invites is a column of business_follows, no event is read",
-    'function public.event_hand_on': "only for the business's admins; answers a status",
-    'function public.event_insights': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.event_invite_people': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.event_invite_stats': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.event_visibility_counts': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.events_together': 'only events the caller went to',
-    'function public.find_member': "searches businesses' text only, never an event's",
-    'function public.guest_invite_emails_due': 'the invite email job: writes to the invited guest',
-    'function public.guest_invite_view': "the guest's own link: the event they were invited to",
-    'function public.guest_rsvp': "the guest's own link: their own answer",
-    'function public.invite_clicked': "the invited person's own link",
-    'function public.invite_emails_due': 'the invite email job: writes to the invited member',
-    'function public.invite_opened_in_app': "the caller's own invite",
-    'function public.invite_people_to_event': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.invites_seen': "the caller's own invites",
-    'function public.link_health': 'the link check: makes its own test events and undoes them, answers counts and its own problem lines',
-    'function public.mark_reminder_sent': "a job's, never a member's: writes only",
-    'function public.my_business_links': "counts and the last date of the caller's own RSVPs; no event is named",
-    'function public.my_delete_check': "counts the caller's own events",
-    'function public.my_email_prefs': 'whether the caller has an RSVP with a business; no event is named',
-    'function public.my_invites': "the caller's own invites",
-    'function public.my_lists': 'the last time a list was used; no event is named',
-    'function public.my_signup': 'the caller\'s own sign-up; "events" is a word in it, no event is read',
-    'function public.prepare_account_delete': 'deletes an account: writes only',
-    'function public.public_business': 'only events that are public',
-    'function public.record_email_event': "the email service's answers: writes only",
-    'function public.reminder_emails_due': 'the reminder job: people going, maybe, or a regular of the series, all readers',
+    'function private.activity_rollup()': 'totals of activity by month; "events" is a count column, no event is read',
+    'function private.business_contact_links(uuid)': "behind functions that answer only the business's own team, who read all its events",
+    'function private.can_manage_event(uuid)': "a yes or no about the caller's own rights",
+    'function private.can_write_media(text)': "a yes or no about the caller's own rights to upload",
+    'function private.email_mark(text,jsonb,boolean,text,text)': "a job's, never a member's: writes only",
+    'function private.email_turn_off(uuid,jsonb,text)': "writes the member's own email choices; event_invites is a column of business_follows, no event is read",
+    'function private.email_turn_on(uuid,jsonb,text)': "writes the member's own email choices; event_invites is a column of business_follows, no event is read",
+    'function private.event_organizer_holds(uuid,uuid,uuid)': 'a yes or no the helper itself is built on',
+    'function private.event_page_json(uuid)': "the event page's answer; its two callers decide who gets it (public_event asks the helper, guest_invite_view needs the guest's own link)",
+    'function private.events_hidden_night_detached()': 'a trigger on events: refuses or passes the row, returns nothing',
+    'function private.fill_all_series()': "a job's, never a member's: writes only",
+    'function private.fill_series(uuid)': "makes a series' nights: writes only",
+    'function private.first_link_write()': 'a trigger: writes only',
+    'function private.help_did(text)': 'a fixed list of words; no table is read',
+    'function private.holiday_notes_due()': "a job's count of events that aren't hidden; nobody is signed in",
+    'function private.invite_check(uuid,uuid[])': "a verdict per person, on guests of the caller's own events or, for the team, the business's",
+    'function private.list_pool(uuid)': "people the caller may put on a list, from their own events or, for the team, the business's; no event is named",
+    'function private.make_former_member(uuid)': 'deletes an account: writes only',
+    'function private.may_remove_organizer(uuid,uuid)': "a yes or no about the caller's own rights",
+    'function private.profiles_joined()': 'a trigger: writes only',
+    'function private.reminders_claim(integer)': 'the reminder job: people going, maybe, or a regular of the series, all readers',
+    'function private.rsvp_not_cancelled()': 'a trigger on rsvps: refuses or passes the row',
+    'function private.search_text_sync()': 'a trigger: writes the search text; what reads it asks',
+    'function private.sender_muted(uuid,text,uuid,text,boolean)': 'a yes or no for the send check; event_invites is a column of business_follows, no event is read',
+    'function private.series_changed()': 'a trigger on event_series: writes only',
+    'function private.signup_door_add(uuid,text,integer,jsonb,timestamp with time zone,uuid,uuid)': 'records how a sign-up came in: writes only',
+    'function private.signup_doors_connect()': 'a trigger: writes only',
+    'function private.signups_source()': 'a trigger: records how a sign-up came in, writes only',
+    'function private.sv_businesses(uuid,text[],jsonb,text)': "searches businesses' text only, never an event's",
+    'function public.business_contacts_table(uuid,text,jsonb,text,text,integer,integer)': "only for the business's own team, who read all its events",
+    'function public.business_note_add(uuid,uuid,text,date)': "only for the business's own team, who read all its events",
+    'function public.check_in(uuid,uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.connect_by_card(text,uuid,uuid,text)': 'an event both people are at, so both are readers; returns only the connection',
+    'function public.directory_table(text,jsonb,text,text,integer,integer)': "searches members' text only, never an event's",
+    'function public.email_stop(uuid)': "the member's own email choices; event_invites is a column of business_follows, no event is read",
+    'function public.event_hand_on(uuid,uuid)': "only for the business's admins; answers a status",
+    'function public.event_insights(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.event_invite_people(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.event_invite_stats(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.event_visibility_counts(uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.events_together(uuid)': 'only events the caller went to',
+    'function public.find_member(text)': "searches businesses' text only, never an event's",
+    'function public.guest_invite_emails_due(integer)': 'the invite email job: writes to the invited guest',
+    'function public.guest_invite_view(uuid)': "the guest's own link: the event they were invited to",
+    'function public.guest_rsvp(uuid,text)': "the guest's own link: their own answer",
+    'function public.invite_clicked(uuid)': "the invited person's own link",
+    'function public.invite_emails_due(integer)': 'the invite email job: writes to the invited member',
+    'function public.invite_opened_in_app(uuid)': "the caller's own invite",
+    'function public.invite_people_to_event(uuid,uuid,uuid[],text)': 'only for those who run the event: asks can_manage_event, which is narrower',
+    'function public.invites_seen()': "the caller's own invites",
+    'function public.link_health()': 'the link check: makes its own test events and undoes them, answers counts and its own problem lines',
+    'function public.mark_reminder_sent(uuid,uuid)': "a job's, never a member's: writes only",
+    'function public.my_business_links()': "counts and the last date of the caller's own RSVPs; no event is named",
+    'function public.my_delete_check()': "counts the caller's own events",
+    'function public.my_email_prefs()': 'whether the caller has an RSVP with a business; no event is named',
+    'function public.my_invites()': "the caller's own invites",
+    'function public.my_lists(uuid)': 'the last time a list was used; no event is named',
+    'function public.my_signup()': 'the caller\'s own sign-up; "events" is a word in it, no event is read',
+    'function public.prepare_account_delete(uuid)': 'deletes an account: writes only',
+    'function public.public_business(text)': 'only events that are public',
+    'function public.record_email_event(text,text,text,jsonb)': "the email service's answers: writes only",
+    'function public.reminder_emails_due(integer)': 'the reminder job: people going, maybe, or a regular of the series, all readers',
     'policy public.event_invites.event_invites_read': "the caller's own invites, or those who run the event (can_manage_event)",
     'policy public.event_organizers.organizers add organizers': 'those who run the event (can_manage_event)',
     'policy public.event_organizers.organizers remove organizers': 'a delete: the organizer themselves or those who may take them off',
@@ -173,6 +175,12 @@ def replay(files):
         if m:
             views.pop(sqlscan.qualify(m.group(1)), None)
             return
+        m = re.match(rf'alter (?:materialized view|view|table) (?:if exists )?({QNAME}) (rename to|set schema) ({IDENT})$', flat, re.I)
+        if m and sqlscan.qualify(m.group(1)) in views:
+            old, to = sqlscan.qualify(m.group(1)), sqlscan.unquote(m.group(3))
+            schema, base = old.split('.')
+            views[f'{schema}.{to}' if m.group(2).lower() == 'rename to' else f'{to}.{base}'] = views.pop(old)
+            return
         m = re.match(r'drop function (?:if exists )?(.*?)(?: cascade| restrict)?$', flat, re.I)
         if m:
             for p in sqlscan.top_level_split(m.group(1)):
@@ -198,8 +206,7 @@ def replay(files):
                 continue
             body = no_comments(sql_endstate.first_body(stmt)[1] or '')
             if 'pg_get_functiondef' in body:
-                for m in re.finditer(rf"'({QNAME})\s*\(([^()']*)\)'", body):
-                    key = (sqlscan.qualify(m.group(1)), arg_types(m.group(2)))
+                for key in patch_targets(body):
                     if key in funcs and (strings(body), fn) not in patched.get(key, []):
                         patched.setdefault(key, []).append((strings(body), fn))
                 if RENAME_LOOP in fn:
@@ -210,18 +217,30 @@ def replay(files):
     return funcs, views, patched
 
 
+def what_of(key):
+    """A function's name in LISTED and in the messages: with its argument types, so an entry covers that one only."""
+    return f'function {key[0]}({key[1]})'
+
+
+def patch_targets(body):
+    """The functions a DO block patches, as (name, types): those it gives to pg_get_functiondef. When it gives it a
+    variable, every signature the block names in a string of its own (not one inside a longer string)."""
+    sig = rf"'({QNAME})\s*\(([^()']*)\)'"
+    calls = re.findall(r'pg_get_functiondef\s*\(\s*(.)', body)
+    found = re.finditer((r'pg_get_functiondef\s*\(\s*' if all(c == "'" for c in calls) else r"(?<!')") + sig + r"(?!')", body)
+    return list(dict.fromkeys((sqlscan.qualify(m.group(1)), arg_types(m.group(2))) for m in found))
+
+
 def reads(files):
     """{what: (names an events table, asks the helper, where)} for every function, view and policy that names one."""
     funcs, views, patched = replay(files)
     out = {}
     for key, (text, fn) in funcs.items():
-        if key[0].split('.')[0] not in ('public', 'private') or key[0] in HELPER:
+        if key[0].split('.')[0] not in ('public', 'private') or key in HELPER:
             continue
         extra = ' '.join(s for s, _ in patched.get(key, []))
         if NAMES.search(text + ' ' + extra):
-            asks = bool(ASKS.search(text))
-            what = 'function ' + key[0]
-            out[what] = (asks and out.get(what, (True,))[0], (patched[key][-1][1] + ', in place') if key in patched else fn)
+            out[what_of(key)] = (bool(ASKS.search(text)), (patched[key][-1][1] + ', in place') if key in patched else fn)
     for name, (text, fn) in views.items():
         if NAMES.search(text):
             out['view ' + name] = (bool(ASKS.search(text)), fn)
@@ -258,7 +277,7 @@ CASES = [
     ('a function that reads events and asks nothing fails', [('1_a.sql', f('public.x', 'select 1 from public.events'))], {}, 1),
     ('one that asks the helper passes', [('1_a.sql', f('public.x', 'select 1 from public.events e where private.can_see_event(e.id)'))], {}, 0),
     ('asking about a series passes', [('1_a.sql', f('public.x', 'select 1 from public.event_series s where private.can_see_series(s.id)'))], {}, 0),
-    ('one on the list passes', [('1_a.sql', f('public.x', 'select 1 from public.rsvps'))], {'function public.x': 'counts only'}, 0),
+    ('one on the list passes', [('1_a.sql', f('public.x', 'select 1 from public.rsvps'))], {'function public.x()': 'counts only'}, 0),
     ('the helper only in a comment fails', [('1_a.sql', f('public.x', '-- private.can_see_event(id)\n select 1 from public.events'))], {}, 1),
     ('an events table only in a comment passes', [('1_a.sql', f('public.x', 'select 1 /* public.events */'))], {}, 0),
     ('a later file that forgets the helper fails',
@@ -270,7 +289,7 @@ CASES = [
       ('2_b.sql', f('public.x', 'select 1', 'c integer, d timestamp with time zone'))], {}, 0),
     ('a dropped function passes', [('1_a.sql', f('public.x', 'select 1 from public.events')), ('2_b.sql', 'drop function if exists public.x();')], {}, 0),
     ('a renamed one is found under its new name', [('1_a.sql', f('public.x', 'select 1 from public.events')),
-      ('2_b.sql', 'do $$ begin if true then alter function public.x() rename to y; end if; end $$;')], {'function public.y': 'counts only'}, 0),
+      ('2_b.sql', 'do $$ begin if true then alter function public.x() rename to y; end if; end $$;')], {'function public.y()': 'counts only'}, 0),
     ('a function made inside a DO block is read', [('1_a.sql', 'do $d$ begin ' + f('public.x', 'select 1 from public.events') + ' end $d$;')], {}, 1),
     ('a patch that adds an events read fails', [('1_a.sql', f('public.x', 'select 1')),
       ('2_b.sql', "do $d$ declare d text := pg_get_functiondef('public.x()'::regprocedure); begin execute replace(d, '1', '1 from public.events'); end $d$;")], {}, 1),
@@ -279,9 +298,28 @@ CASES = [
      [('1_a.sql', 'create policy "read" on public.events for select to authenticated using (true);')], {}, 1),
     ('a policy that asks passes', [('1_a.sql', 'create policy "read" on public.rsvps for select using (private.can_see_event(event_id));')], {}, 0),
     ('a policy elsewhere that names event_id fails', [('1_a.sql', 'create policy "read" on public.t for select using (event_id is not null);')], {}, 1),
-    ('a listed name that is gone fails', [('1_a.sql', f('public.x', 'select 1'))], {'function public.z': 'counts only'}, 1),
+    ('a listed name that is gone fails', [('1_a.sql', f('public.x', 'select 1'))], {'function public.z()': 'counts only'}, 1),
     ('a listed name that asks now fails', [('1_a.sql', f('public.x', 'select 1 from public.events e where private.can_see_event(e.id)'))],
-     {'function public.x': 'counts only'}, 1),
+     {'function public.x()': 'counts only'}, 1),
+    ('a listed name with other arguments is not on the list',
+     [('1_a.sql', f('public.find_member', 'select 1 from private.search_text', 'q text')),
+      ('2_b.sql', f('public.find_member', 'select title from public.events', 'q text, p_event uuid'))], {'function public.find_member(text)': 'members only'}, 1),
+    ('a listed name without its arguments covers nothing', [('1_a.sql', f('public.x', 'select 1 from public.events'))], {'function public.x': 'counts only'}, 2),
+    ('a listed name in another schema is not on the list',
+     [('1_a.sql', f('private.x', 'select 1 from public.events') + f('public.x', 'select 1 from public.events'))], {'function private.x()': 'counts only'}, 1),
+    ('the helper\'s name with other arguments is read like any function',
+     [('1_a.sql', f('private.can_see_event', 'select 1 from public.events', 'p text'))], {}, 1),
+    ('a listed view under a new name fails, and its old entry too',
+     [('1_a.sql', 'create view public.v as select * from public.events;'), ('2_b.sql', 'alter view public.v rename to w;')], {'view public.v': 'counts only'}, 2),
+    ('a listed policy\'s name on another table is not on the list',
+     [('1_a.sql', 'create policy "read" on public.rsvps for select using (true); create policy "read" on public.events for select using (true);')],
+     {'policy public.rsvps.read': 'own rows'}, 1),
+    ('a function another one\'s patch only names is not patched', [('1_a.sql', f('public.x', 'select 1 from public.events') + f('public.y', 'select 1')),
+      ('2_b.sql', "do $d$ declare d text := pg_get_functiondef('public.x()'::regprocedure); begin "
+                  "execute replace(d, '1', 'has_function_privilege(''public.y()'') from public.events'); end $d$;")], {'function public.x()': 'counts only'}, 0),
+    ('a patch that names its function in a list is seen', [('1_a.sql', f('public.x', 'select 1')),
+      ('2_b.sql', "do $d$ declare r record; begin for r in select * from (values ('public.x()')) v(fn) loop "
+                  "execute replace(pg_get_functiondef(r.fn::regprocedure), '1', '1 from public.events'); end loop; end $d$;")], {}, 1),
 ]
 
 
@@ -309,8 +347,8 @@ def main(argv):
     found, patched = reads(files)
     out = problems(files, LISTED)
     for key in sorted(patched):
-        if 'function ' + key[0] in found:
-            print(f'patched in place: {key[0]} ({", ".join(fn for _, fn in patched[key])})')
+        if what_of(key) in found:
+            print(f'patched in place: {key[0]}({key[1]}) ({", ".join(fn for _, fn in patched[key])})')
     asking = sum(1 for a, _ in found.values() if a)
     print(f'{len(files)} files read, {len(found)} functions, views and policies name an events table: {asking} ask the helper, {len(LISTED)} listed')
     for e in errs + out:
