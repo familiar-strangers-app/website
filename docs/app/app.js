@@ -2342,6 +2342,8 @@ async function seriesView(id) {
     h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
       const form = e.currentTarget;
       e.preventDefault();
+      // taken once, before any wait: what the warning is about is what's saved, whatever is changed while pictures upload
+      const visibility = see.visibility.value, email_guests = see.isHidden() ? !see.appOnly() : null;
       if (!await see.openUpOk(form)) return;
       let dur = toMin(f.end.value) - toMin(f.start.value); if (dur <= 0) dur += 1440;
       let media; try { media = { poster_path: await poster.commit('s', id), partners: await partners.commit('s', id) }; } catch (x) { return fail(x); }
@@ -2349,7 +2351,7 @@ async function seriesView(id) {
         title: f.title.value.trim(), description: f.description.value.trim() || null, starts_on: f.starts_on.value,
         start_time: f.start.value, duration_minutes: Math.max(15, dur), every_weeks: Number(f.every.value), ends_on: f.until.value || null,
         venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-        visibility: see.visibility.value, email_guests: see.isHidden() ? !see.appOnly() : null, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id);
+        visibility: visibility, email_guests: email_guests, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id);
       if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
     } }, field('events.title', f.title), field('events.description', f.description),
       h('div', { class: 'row' }, field('series.first_night', f.starts_on), field('series.repeats', f.every)),
