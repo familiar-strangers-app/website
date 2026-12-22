@@ -4023,13 +4023,18 @@ async function eventView(id, mode) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
       h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
   }
-  const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }] = await Promise.all([
+  // Who sees a hidden event is its business's admins' to change (hidden events 09), so the edit form asks for your role,
+  // beside the page's other reads. One try and three seconds: the form never waits longer for it. A role that can't be read
+  // is an organizer's: the form opens and saves, without the choice the database might refuse.
+  const roleRead = mode === 'edit' && ev.business_id ? read(s => sb.from('business_members').select('role').eq('business_id', ev.business_id).eq('profile_id', me.id).abortSignal(s), { tries: 1, limitMs: 3000 }) : null;
+  const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }, role] = await Promise.all([
     sb.from('rsvps').select('*').eq('event_id', id),
     sb.from('event_organizers').select('profile_id').eq('event_id', id),
     hostBusiness(ev.business_id).then(data => ({ data })),
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
-    ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
+    ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] },
+    roleRead]);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
   // Share on a hidden event (hidden events 06): only for those who run it or are on its business's team, never a
@@ -4044,14 +4049,8 @@ async function eventView(id, mode) {
   if (mode === 'card' && mayShare) return nav.run(() => eventCardView(ev, biz));
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
-    // Who sees a hidden event is its business's admins' to change (hidden events 09). A role that can't be read is an
-    // organizer's: the form opens and saves, without the choice the database might refuse.
-    let organizer = false;
-    if (ev.business_id) {
-      const r = await read(s => sb.from('business_members').select('role').eq('business_id', ev.business_id).eq('profile_id', me.id).abortSignal(s));
-      if (r.state !== 'answered') console.error(r.error);
-      organizer = !(r.data || []).some(m => m.role === 'admin');
-    }
+    if (role && role.state !== 'answered') console.error(role.error);
+    const organizer = !!role && !(role.data || []).some(m => m.role === 'admin');
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
       ev.series_id ? h('p', { class: 'hint' }, t('series.night_only') + ' ', h('a', { href: '#/series/' + ev.series_id, i18n: 'series.edit' })) : null,
       eventForm(ev, async row => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;

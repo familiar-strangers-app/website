@@ -213,8 +213,24 @@ with sync_playwright() as p:
     for vis in ('hidden', 'members'):
         ctx, pg = open_at(mock(vis), EDIT)
         check(f'admin, {vis}: both choices as before', see(pg).locator('option').count() == 3 and who(pg).locator('select').count() == 1 and plain(pg) == [] and ONLY not in pg.locator('main form').inner_text(), plain(pg)); ctx.close()
+    # the form never waits long for the role: timed from the tap, with the app's real limits, against the same event with no
+    # business (no role to read). The role is asked for while the page's other reads are still out
+    TIMED = """async ([to, fault]) => { Object.assign(window, fault); const t = performance.now(); location.hash = to;
+      while (!document.querySelector('main form[data-guard]') && performance.now() - t < 30000) await new Promise(r => setTimeout(r, 20)); return Math.round(performance.now() - t); }"""
+    def timed(fault, biz=True):
+        m = mock('hidden' if biz else 'members')
+        if not biz: m['tables']['events'][0]['business_id'] = None
+        ctx, pg = open_at(m, '#/events', 'delete window.__dbTiming;'); ms = pg.evaluate(TIMED, [EDIT, fault]); text = see(pg).count() == 0; ctx.close(); return ms, text
+    for how, fault, more in (('answers', {}, 500), ('fails', {'__readFail': {'business_members': True}}, 500), ('never answers', {'__tableHang': {'business_members': True}}, None)):
+        base, (ms, text) = timed(fault, False)[0], timed(fault); most = 4500 if more is None else base + more
+        print(f'     {W}: the role read {how}: the form opens in {ms} ms, {base} ms with no role to read')
+        check(f'the role read {how}: the form opens in time, {"as text" if fault else "with the choice"}', ms <= most and text == bool(fault), (ms, most, text))
+    ctx, pg = open_at(mock('hidden'), '#/events')
+    n = pg.evaluate("""async to => { window.__hold = { can_i_manage_event: true }; window.__fromCalls = []; location.hash = to; await new Promise(r => setTimeout(r, 500));
+      const n = window.__fromCalls.filter(t => t === 'business_members').length; window.__release('can_i_manage_event'); return n; }""", EDIT)
+    check('the role is asked for beside the other reads', n == 1, n); ctx.close()
     # an admin whose role can't be read (the call fails, or never answers): the organizer's form, which opens and saves
-    for how, init in (('fails', "window.__readFail = { business_members: true };"), ('never answers', "window.__tableHang = { business_members: true }; window.__dbTiming = { pauseMs: 50, limitMs: 300 };")):
+    for how, init in (('fails', "window.__readFail = { business_members: true };"), ('never answers', "window.__tableHang = { business_members: true };")):
         ctx, pg = open_at(mock('hidden'), EDIT, init); pg.wait_for_selector('main form', timeout=8000)
         check(f'the role read {how}: the settings as text', astext(pg, 'Invited people, including by email link'), plain(pg))
         pg.evaluate('window.__readFail = window.__tableHang = null')   # the event page after it reads the team too

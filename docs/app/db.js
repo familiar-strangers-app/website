@@ -44,8 +44,9 @@ async function once(ask, limitMs) {
   }
 }
 
-export async function read(ask) {
-  const { tries, limitMs, pauseMs } = timing;
+// `own`: this read's own numbers in place of the ones above, for one that must not hold a screen up ({ tries: 1, limitMs: 3000 }).
+export async function read(ask, own) {
+  const { tries, limitMs, pauseMs } = Object.assign({}, timing, own);
   let error = null;
   for (let i = 0; i < tries; i++) {
     if (i) await wait(pauseMs * i);
