@@ -4,7 +4,8 @@
 #    to any night. Everyone else gets no row, no RSVPs, and the private page from public_event.
 #  - Events list, calendar, map, the business page and its count, the business's events, the public business page's
 #    next event, the dashboard's Events tile (admins and team alike), the event page, and a "met at" line: a reader sees
-#    the hidden event like any other (no label), anyone else sees nothing of it, and no count gives it away.
+#    the hidden event like any other (no label; on the event page, those who run it and its team see "Only people
+#    invited"), anyone else sees nothing of it, and no count gives it away.
 #  - Share on a hidden event: only those who run it and its business's team; a guest gets no button, and the card's
 #    own address shows them the event page. A role that can't be read withholds Share. Other events: as before.
 #  - A "met at" record or a note about a hidden event its owner can no longer see (hidden events 08): Contacts' "How you met"
@@ -150,9 +151,11 @@ with sync_playwright() as p:
         x = text(pg)
         check(f'event page, {role}: the event as any other (title, who is going, RSVP, show me)', SECRET in x and 'Ana Guest' in x
               and pg.locator('.rsvp-seg button').count() == 3 and 'Show my name on the guest list' in x and pg.locator('.evpriv').count() == 0, x[:500])
-        check(f'event page, {role}: no label', no_label(pg), x[:500])
         check(f'event page, {role}: Add to calendar offered', cal(pg) == 1, cal(pg))
         runs = role in ('team', 'admin', 'organizer')
+        # hidden events 04: those who run it and its team are told it's hidden; a guest is not
+        check(f'event page, {role}: ' + ('"Only people invited" shown, once' if runs else 'no label'),
+              (pg.locator('.evhidden').count() == 1 and x.count('Only people invited') == 1) if runs else no_label(pg), x[:500])
         check(f'event page, {role}: Share ' + ('offered' if runs else 'not offered'), share(pg) == (1 if runs else 0), share(pg))
         check(f'event page, {role}: no page errors', not pe, pe); ctx.close()
         ctx, pg, pe = open_at(mock(role), f'/app/#/event/{EH}/card')
