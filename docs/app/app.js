@@ -3841,8 +3841,6 @@ const eventUrl = id => new URL('event.html?id=' + id, location.href).href;
 // second choice, email_guests: true, an email link is enough; false, in the app only. A stored null means an email link is
 // enough, and on any other event the column means nothing, so null is what's saved there. An old event with no business
 // can't be hidden (the database refuses it), so it isn't offered the choice.
-// onSaved(row, saved) saves it, and calls saved() once everything is written and before it moves on, so a slow save (a
-// big poster, say) never ends in "you have changes you haven't saved".
 function eventForm(ev, onSaved, biz) {
   const wasHidden = !!ev && ev.visibility === 'hidden', wasAppOnly = wasHidden && ev.email_guests === false;
   const start = ev && ev.starts_at ? new Date(ev.starts_at) : (() => { const d = new Date(Date.now() + 7 * 864e5); d.setHours(19, 0, 0, 0); return d; })();
@@ -3925,7 +3923,7 @@ function eventForm(ev, onSaved, biz) {
       venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
       capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, email_guests: isHidden() ? !appOnly() : null,
       links: links.value(), ...place.value(), ...look.value(),
-      _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } }, () => form.dispatchEvent(new Event('saved')));
+      _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } });
   } },
     field('events.title', f.title), field('events.description', f.description),
     h('div', { class: 'row' }, field('events.starts', f.starts), h('div', {}, field('events.ends', f.ends), endErr)),
@@ -4023,8 +4021,8 @@ async function eventView(id, mode) {
   if (mode === 'edit' && canManage) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
       ev.series_id ? h('p', { class: 'hint' }, t('series.night_only') + ' ', h('a', { href: '#/series/' + ev.series_id, i18n: 'series.edit' })) : null,
-      eventForm(ev, async (row, saved) => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
-        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); saved(); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz),
+      eventForm(ev, async row => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
+        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
   if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
@@ -4461,7 +4459,7 @@ async function businessView(handle, mode) {
   }
   if (mode === 'new-event' && isAdmin) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.new' }), h('p', { class: 'hint', text: b.name }),
-      eventForm(null, async (row, saved) => {
+      eventForm(null, async row => {
         const rep = row._repeat, until = row._until, m = row._media; delete row._repeat; delete row._until; delete row._media;
         const withMedia = async (prefix, id, table) => {
           try {
@@ -4479,11 +4477,11 @@ async function businessView(handle, mode) {
           if (error) return fail(error);
           await withMedia('s', sr.id, 'event_series');
           const { data: first } = await sb.from('events').select('id').eq('series_id', sr.id).order('starts_at').limit(1);
-          saved(); location.hash = first && first[0] ? '#/event/' + first[0].id : '#/b/' + b.handle; return;
+          location.hash = first && first[0] ? '#/event/' + first[0].id : '#/b/' + b.handle; return;
         }
 
         const { data, error } = await sb.from('events').insert(Object.assign(row, { host_id: me.id, business_id: b.id })).select('id').single();
-        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); saved(); location.hash = '#/event/' + data.id; }, b),
+        if (error) return fail(error); track('event_create', data.id); await withMedia('e', data.id, 'events'); location.hash = '#/event/' + data.id; }, b),
       h('p', {}, h('a', { href: '#/b/' + b.handle + '/manage', i18n: 'common.cancel' }))));
   }
 

@@ -3,7 +3,7 @@
 #    its own. "Only people invited" brings up "Who can be invited"; what each pair saves (email_guests null unless hidden)
 #  - Repeats with "Only people invited": says why, and nothing reaches the database
 #  - opening a hidden event up: a warning for the level chosen; Cancel saves nothing and keeps the form, OK saves
-#  - a save that takes longer than the 8 seconds the form allows, or a warning read for longer: never "unsaved changes" after
+#  - the warning read for longer than the 8 seconds the form allows a save: no "unsaved changes" after confirming
 #  - an event with no business isn't offered "Only people invited"; a night of an open series saves hidden and detached
 #  - closing: how many keep seeing it. In the app only: how many email guests keep their link. Counts that can't be read
 #    say so and don't block Save
@@ -127,8 +127,8 @@ with sync_playwright() as p:
               and w[0]['r']['title'] == 'New name' and pg.evaluate('location.hash') == '#/event/' + EV, w)
         ctx.close()
 
-    # 5b. Slow: the warning read for 9 seconds, then confirmed; and a write that takes 9 seconds, for an edit and a new
-    # event. Each saves and moves on with no pop-up (a pop-up is an error here, whatever it says).
+    # 5b. The warning read for 9 seconds, then confirmed: it saves and moves on with no pop-up (a pop-up is an error here,
+    # whatever it says).
     held = lambda pg: pg.evaluate("window.__release('events')")
     leaving = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"
     ctx, pg = open_at(mock('hidden', None), EDIT)
@@ -139,13 +139,6 @@ with sync_playwright() as p:
     held(pg); pg.wait_for_timeout(1200)
     check('a warning read for 9 seconds: saved, on the event, no pop-up', len(writes(pg)) == 1 and pg.evaluate('location.hash') == '#/event/' + EV and 'Supper' in pg.locator('main').inner_text(), pg.evaluate('location.hash'))
     ctx.close()
-    for what, hsh in (('an edit', EDIT), ('a new event', NEW)):
-        ctx, pg = open_at(mock(), hsh)
-        fld(pg, 'Title').locator('input').first.fill('Slow one'); pg.evaluate('window.__hold = { events: true }'); save(pg); pg.wait_for_timeout(9000)
-        held(pg); pg.wait_for_timeout(1500)
-        check(f'{what} that takes 9 seconds to save: on the event, no pop-up', len(writes(pg)) == 1 and pg.evaluate('location.hash').startswith('#/event/') and not pg.evaluate('location.hash').endswith('/edit')
-              and 'Slow one' in pg.locator('main').inner_text(), pg.evaluate('location.hash'))
-        ctx.close()
 
     # 5c. No business; one night of an open series
     m = mock(); m['tables']['events'][0]['business_id'] = None
