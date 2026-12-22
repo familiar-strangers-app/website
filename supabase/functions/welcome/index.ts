@@ -2,8 +2,8 @@
 // Uses Supabase's own invite email (sent through Resend), so no extra keys are needed.
 // Off production, only the addresses ../_shared/mail/send.ts allows there are sent to (review-fixes 25); the decision
 // is run.ts's, checked by tools/welcome_run_check.mjs.
-import "jsr:@supabase/functions-js/edge-runtime.d.ts";
-import { createClient } from "jsr:@supabase/supabase-js@2";
+import "jsr:@supabase/functions-js@2.121.0/edge-runtime.d.ts";
+import { createClient } from "jsr:@supabase/supabase-js@2.121.0";
 import { isProduction } from "../_shared/mail/send.ts";
 import { welcomeSend } from "./run.ts";
 const cors = {

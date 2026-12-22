@@ -1,4 +1,4 @@
-import { createClient } from 'npm:@supabase/supabase-js@2';
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 // The live check and the weekly usage check call this instead of calling usage_report() and link_health()
 // directly, so neither function has to be open to strangers (security baseline, 6 Dec 2026). It answers only

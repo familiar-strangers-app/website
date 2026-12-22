@@ -2,21 +2,30 @@
 never passes through an agent (ticket 60, 16 Dec 2026).
 
   python3 tools/deploy_functions.py --list --staging|--production
-      each deployed function's name, version, sign-in check (verify_jwt) and last update. Reads only.
+      each deployed function's name, version, sign-in check (verify_jwt) and last update, marking one whose sign-in
+      check differs from supabase/config.toml (HEAD's). Reads only.
   python3 tools/deploy_functions.py <function> --staging|--production --dry-run
-      what a deploy would send: function, target, commit, sign-in check, and each file by name and md5. Sends nothing.
+      what a deploy would send: function, target, commit, sign-in check (the config's), and each file by name and
+      md5. Sends nothing.
   python3 tools/deploy_functions.py --diff <function> --staging|--production
       fetches the deployed source and says, by file name and md5 only, whether it differs from the commit's. Exits 0
       when it compared (same or different), 1 when it couldn't.
   python3 tools/deploy_functions.py <function> --staging|--production [--record <path>]
-      deploys it, then prints one line (function, target, commit, the version deployed, sign-in check) and appends
-      that line to <path> when --record is given. Never the source.
+      deploys it, then prints one line for the status board (when, target, commit, the version deployed, sign-in check,
+      and every function's version on the target, from the same read --list makes) and writes that line into <path>
+      when --record is given: directly under its one `## Backend` line, or at the end when it has none or more than
+      one (a file that doesn't exist is made). Nothing else in the file changes. Never the source. When the line can't
+      be written or the versions can't be read, the deploy has still happened: the line is printed, the record is
+      said not written, and it exits 1.
 
 The files deployed are the commit's (`git archive HEAD supabase/functions`, unpacked in a temporary folder), never the
 working tree's. The deploy runs the Supabase command-line tool at one pinned version through npx, with --use-api (the
-bundle is made by Supabase, no Docker) and --remote=<ref>. The sign-in check setting is never changed by a deploy: the
-script reads the function's current verify_jwt from the target first and deploys with the same value, and refuses
-if it can't read it (a function not yet on the target included; that first deploy is done by hand).
+bundle is made by Supabase, no Docker) and --remote=<ref>. Each function's sign-in check is in supabase/config.toml
+(ticket 41), read from the same commit (`git show <commit>:supabase/config.toml`) by a strict reader of that one shape;
+the file is never put in the folder handed to the tool. A deploy sends the config's value, and the sign-in check is
+never changed by a deploy: the script reads the function's current verify_jwt from the target first and refuses when
+it differs from the config (a difference is settled by hand), or when it can't read it (a function not yet on the
+target included; that first deploy is done by hand), or when the config is missing, unreadable or lacks the function.
 
 It refuses: a function not in FUNCTIONS (`_shared` is never one); both or neither of --staging and --production; a
 tree with changed tracked files, or untracked files under supabase/functions/ (for both targets); and for production,
@@ -142,6 +151,52 @@ def api_get(path, token, timeout=TIMEOUT, sleep=time.sleep):
         except (ConnectionError, OSError) as e:
             last = f'no answer ({e.__class__.__name__})'
     raise Failed(f'the API gave no answer after {TRIES} tries (last: {last})')
+
+
+CONFIG = 'supabase/config.toml'
+TABLE = re.compile(r'\[functions\.([a-z0-9][a-z0-9-]*)\]')
+SETTING = re.compile(r'verify_jwt\s*=\s*(true|false)')
+
+
+def read_config(text):
+    """{function: verify_jwt} from supabase/config.toml's text, or Failed. Exactly this shape: comment lines (`#` first),
+    blank lines, `[functions.<name>]` for a name in FUNCTIONS, each table once, and one `verify_jwt = true|false` line
+    in each. Anything else (another table or key, a quoted or other value, a trailing comment, a key twice) is refused."""
+    out, fn = {}, None
+    for n, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith('#'):
+            continue
+        m = TABLE.fullmatch(line)
+        if m:
+            fn = m.group(1)
+            if fn not in FUNCTIONS:
+                raise Failed(f'refused: {CONFIG} line {n} names {fn!r}, which is not one of the functions')
+            if fn in out:
+                raise Failed(f'refused: {CONFIG} line {n} has [functions.{fn}] twice')
+            out[fn] = None
+            continue
+        m = SETTING.fullmatch(line)
+        if m and fn is not None:
+            if out[fn] is not None:
+                raise Failed(f'refused: {CONFIG} line {n} gives {fn} verify_jwt twice')
+            out[fn] = m.group(1) == 'true'
+            continue
+        raise Failed(f'refused: {CONFIG} line {n} is not [functions.<name>] or verify_jwt = true|false')
+    if not out:
+        raise Failed(f'refused: {CONFIG} names no function')
+    empty = sorted(k for k, v in out.items() if v is None)
+    if empty:
+        raise Failed(f'refused: {CONFIG} has no verify_jwt for {", ".join(empty)}')
+    return out
+
+
+def config_at(rev, git):
+    """The config of a commit (`rev`), read with git show; Failed when it's missing or unreadable."""
+    code, text = git('show', f'{rev}:{CONFIG}')
+    if code != 0:
+        raise Failed(f'refused: {CONFIG} is not in the commit ({rev[:7]})')
+    return read_config(text)
 
 
 def git(*a):
@@ -274,6 +329,60 @@ def current(fn, ref, get):
     return f
 
 
+def board_line(fn, target, sha, after, fs, when=None):
+    """The status board's line for one deploy. `fs` is the target's list (as --list reads it), or None when that read
+    failed."""
+    when = when or time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())
+    head = (f'- **{when}, DEPLOYED to {target} from `{sha[:7]}`: `{fn}` version={after.get("version")}, '
+            f'verify_jwt={str(after["verify_jwt"]).lower()}.**')
+    if fs is None:
+        return head + f' Now on {target}: could not be read.'
+    have = {str(f.get('slug')): f.get('version') for f in fs if isinstance(f, dict)}
+    return head + f' Now on {target}: ' + ', '.join(f'{n}={have.get(n, "none")}' for n in FUNCTIONS) + '.'
+
+
+def write_record(path, line):
+    """Puts the line directly under the file's one `## Backend` line, or at the end when there is none or more than
+    one; a missing file is made. Read, insert and replace in one go, as UTF-8, right before writing: the new text goes
+    to a temporary file in the same folder, which then replaces the board (os.replace), so a crash mid-write can't lose
+    lines. Nothing else in it changes, and it keeps its permissions."""
+    try:
+        with open(path, encoding='utf-8', newline='') as f:
+            text = f.read()
+    except FileNotFoundError:
+        text = ''
+    lines = text.splitlines(keepends=True)
+    at = [i for i, ln in enumerate(lines) if ln.rstrip('\r\n') == '## Backend']
+    if len(at) == 1:
+        nl = lines[at[0]][len('## Backend'):] or '\n'
+        if not lines[at[0]].endswith(('\n', '\r')):
+            lines[at[0]] += nl
+        lines.insert(at[0] + 1, line + nl)
+        text = ''.join(lines)
+    else:
+        if text and not text.endswith('\n'):
+            text += '\n'
+        text += line + '\n'
+    folder = os.path.dirname(os.path.abspath(path))
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=folder)
+    try:
+        with os.fdopen(fd, 'w', encoding='utf-8', newline='') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            shutil.copymode(path, tmp)
+        except FileNotFoundError:
+            os.chmod(tmp, 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def tail(text, token, n=6):
     lines = [ln for ln in scrub(text or '', token).splitlines() if ln.strip()]
     return ' | '.join(lines[-n:])[:600]
@@ -343,13 +452,24 @@ def main(argv, out=None, _token_reader=read_token, _get=None, _cli=None, _git=gi
         cli = _cli or (lambda args, cwd: run_cli(args, token, cwd))
 
         if o['list']:
+            try:
+                cfg, no_cfg = config_at('HEAD', _git), None
+            except Failed as e:
+                cfg, no_cfg = {}, str(e).replace('refused: ', '')
             fs = get(f'/v1/projects/{ref}/functions')
             if not isinstance(fs, list):
                 raise Failed('the API answered the list with something that is not a list')
             for f in sorted(fs, key=lambda f: str(f.get('slug', ''))):
+                mark = ''
+                want = cfg.get(str(f.get('slug')))
+                if want is not None and f.get('verify_jwt') is not want:
+                    mark = f' DIFFERS from {CONFIG} ({str(want).lower()})'
                 print(f'{f.get("slug")} version={f.get("version")} verify_jwt={str(f.get("verify_jwt")).lower()} '
-                      f'status={f.get("status")} updated={stamp(f.get("updated_at"))}', file=out)
+                      f'status={f.get("status")} updated={stamp(f.get("updated_at"))}{mark}', file=out)
             print(f'{len(fs)} functions on {target}', file=out)
+            if no_cfg:
+                print(f'not compared with the config: {no_cfg}', file=out)
+                return 1
             return 0
 
         tmp = tempfile.mkdtemp(prefix='fs-deploy-')
@@ -384,13 +504,19 @@ def main(argv, out=None, _token_reader=read_token, _get=None, _cli=None, _git=gi
                   f'{len(theirs)} deployed files)', file=out)
             return 0                  # a difference is an answer, not an error; a failure to compare exits 1
 
+        cfg = config_at(sha, _git)
+        if fn not in cfg:
+            raise Failed(f'refused: {CONFIG} has no sign-in check for {fn}')
+        vj = cfg[fn]
         before = current(fn, ref, get)
-        vj = before['verify_jwt']
+        if before['verify_jwt'] != vj:
+            raise Failed(f'refused: {fn}\'s sign-in check is verify_jwt={str(before["verify_jwt"]).lower()} on {target} but '
+                         f'{str(vj).lower()} in {CONFIG}; a deploy never changes it, so settle the difference by hand first')
         repo = _export(sha, os.path.join(tmp, 'repo'))
         files = files_of(fn, repo)
         if o['dry']:
-            print(f'dry run: {fn} to {target} ({ref}) from commit {sha[:7]}, verify_jwt={str(vj).lower()} '
-                  f'(deployed version {before.get("version")})', file=out)
+            print(f'dry run: {fn} to {target} ({ref}) from commit {sha[:7]}, verify_jwt={str(vj).lower()} from {CONFIG} '
+                  f'(the same on the target; deployed version {before.get("version")})', file=out)
             for rel in files:
                 print(f'  {rel} {md5_file(os.path.join(repo, "supabase", "functions", rel))}', file=out)
             print(f'would run: npx --yes {CLI} {" ".join(deploy_args(fn, "<ref>", vj, "<commit folder>"))}', file=out)
@@ -400,14 +526,26 @@ def main(argv, out=None, _token_reader=read_token, _get=None, _cli=None, _git=gi
         if r.returncode != 0:
             raise Failed(f'deploy failed: {tail((r.stdout or "") + (r.stderr or ""), token)}')
         after = current(fn, ref, get)
-        line = (f'{fn} {target} {sha[:7]} version={after.get("version")} verify_jwt={str(after["verify_jwt"]).lower()} '
-                f'at={time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}')
+        try:
+            fs = get(f'/v1/projects/{ref}/functions')
+            if not isinstance(fs, list):
+                raise Failed('an answer that is not a list')
+            why_not = None
+        except Failed as e:
+            fs, why_not = None, f'the versions on {target} could not be read ({e})'
+        line = board_line(fn, target, sha, after, fs)
         if after['verify_jwt'] != vj:
             line += f' WARNING: verify_jwt was {str(vj).lower()} before'
         print(line, file=out)
-        if o['record']:
-            with open(o['record'], 'a', encoding='utf-8') as f:
-                f.write(line + '\n')
+        if o['record'] and why_not is None:
+            try:
+                write_record(o['record'], line)
+                print(f'record written to {o["record"]}', file=out)
+            except (OSError, UnicodeError) as e:
+                why_not = f'{o["record"]} could not be written ({e.__class__.__name__})'
+        if why_not:
+            print(f'deployed, but {why_not}' + ('; record not written' if o['record'] else ''), file=out)
+            return 1
         return 0 if after['verify_jwt'] == vj else 1
     except Failed as e:
         print(str(e), file=out); return 1
