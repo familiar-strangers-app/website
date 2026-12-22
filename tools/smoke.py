@@ -881,7 +881,8 @@ cant("call signup_repeat_doors (a member)", 'cl_c', "perform public.signup_repea
 # lines hidden events 02, 04 and 05 wrote are here as they were), then what each kind of reader does read.
 add("  -- (f) hidden events: who must not read or set one, then who reads one")
 # Readers of the dinner: Una (going, no invite: she answered while it was open to all members, and it was closed after),
-# Vic (invited, then answered not going without his name) and Nell (Bea's team). The member running this organizes it.
+# Vic (invited, then answered not going without his name) and Nell (Bea's team). The member running this organizes it,
+# and Bea's open night too, and isn't on her team.
 # Readers of the hidden series: Una (a regular: invited, she ticked the box, and the invite was then taken away), Vic
 # (invited to the last night only) and Nell. Una is going to the first hidden night, Vic maybe to the second. So every
 # "can't" below has a row, or a count above zero, to find.
@@ -895,7 +896,7 @@ if n <> 1 then raise exception 'the open event took no answer'; end if;
 update public.events set visibility = 'hidden' where id = ev_h;
 get diagnostics n = row_count;
 if n <> 1 then raise exception 'the event was not closed'; end if;
-insert into public.event_organizers (event_id, profile_id) values (ev_h, m);
+insert into public.event_organizers (event_id, profile_id) values (ev_h, m), (ev_b, m);
 {as_('cl_v')}
 insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, v, 'not_going', 'anonymous');
 {BACK}
@@ -956,6 +957,12 @@ cant('make an event you don\'t manage hidden', 'cl_d',
      "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
 cant('hide a night of an open series without detaching it, so an edit of the series opens it', 'cl_b',
      "update public.events set visibility = 'hidden' where series_id = sr_b and id <> ev_n;\nget diagnostics n = row_count;")
+# hidden events 09: an organizer who isn't an admin of the business can edit both events, and can't change who sees them
+for what, ev, was, to in (('open a hidden event', 'ev_h', 'hidden', 'members'), ('hide an open event', 'ev_b', 'public', 'hidden')):
+    cant(f'{what}, as an organizer who isn\'t an admin', 'cl_m',
+         f"if not public.can_i_manage_event({ev}) or not exists (select 1 from public.events where id = {ev} and visibility = '{was}') then\n"
+         "  raise exception using errcode = '22000', message = 'not its organizer, or it isn''t as it was made'; end if;\n"
+         f"update public.events set visibility = '{to}' where id = {ev};\nget diagnostics n = row_count;")
 # the hidden value on Bea's business, tried as each of those who don't run it; Dov hiding her event is the line above
 for who, me_, whom in (('anon', 'c', 'a stranger'), ('cl_c', 'c', 'a member'), ('cl_n', 'nn', 'a team member'), ('cl_d', 'd', 'another business\'s admin')):
     if who != 'cl_d':

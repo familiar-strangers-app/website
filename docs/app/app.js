@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261223000648';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261223000648';
-import { read, temporary } from './db.js?v=20261223000648';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261223000648';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261223000648';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261223000648';
-import { placePicker } from './places.js?v=20261223000648';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261223000648';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261223000648';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261223000648';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261223000648';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261223000648';
-import { businessWireSection } from './wire_biz.js?v=20261223000648';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261223000648';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261223000648';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261223000648';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261223000648';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261223000648';
-import { addPeopleButton } from './bizimport.js?v=20261223000648';
-import { noteDoor } from './doors.js?v=20261223000648';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261223091011';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261223091011';
+import { read, temporary } from './db.js?v=20261223091011';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261223091011';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261223091011';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261223091011';
+import { placePicker } from './places.js?v=20261223091011';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261223091011';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261223091011';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261223091011';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261223091011';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261223091011';
+import { businessWireSection } from './wire_biz.js?v=20261223091011';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261223091011';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261223091011';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261223091011';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261223091011';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261223091011';
+import { addPeopleButton } from './bizimport.js?v=20261223091011';
+import { noteDoor } from './doors.js?v=20261223091011';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261223000648';
+const STAMP = '20261223091011';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -3849,11 +3849,15 @@ const eventUrl = id => new URL('event.html?id=' + id, location.href).href;
 // enough, and on any other event the column means nothing, so null is what's saved there. An old event with no business
 // can't be hidden (the database refuses it), so it isn't offered the choice. A series has the same two settings
 // (hidden events 05), with its own words in the warning (`series`). `row`: the event or series being edited, or null for a new one.
-function whoSees(row, series) {
+// `organizer`: they run the event but aren't an admin of its business (hidden events 09). Only an admin changes who sees
+// a hidden event, or hides one, and the database refuses anyone else: so on a hidden event they read the two settings as
+// text and neither is saved, and on any other they aren't offered "Only people invited" and only `visibility` is saved.
+// `fields` is what the form shows, and value() what it saves.
+function whoSees(row, series, organizer) {
   const wasHidden = !!row && row.visibility === 'hidden', wasAppOnly = wasHidden && row.email_guests === false;
   const visibility = h('select', {}, h('option', { value: 'public', i18n: 'events.visibility_public', selected: !!row && row.visibility === 'public' }),
     h('option', { value: 'members', i18n: 'events.visibility_members', selected: !wasHidden && !(row && row.visibility === 'public') }),
-    row && !row.business_id ? null : h('option', { value: 'hidden', i18n: 'events.visibility_hidden', selected: wasHidden }));
+    (row && !row.business_id) || (organizer && !wasHidden) ? null : h('option', { value: 'hidden', i18n: 'events.visibility_hidden', selected: wasHidden }));
   const emailGuests = h('select', {}, h('option', { value: 'yes', i18n: 'events.email_guests_yes', selected: !wasAppOnly }),
     h('option', { value: 'no', i18n: 'events.email_guests_no', selected: wasAppOnly }));
   const isHidden = () => visibility.value === 'hidden', appOnly = () => isHidden() && emailGuests.value === 'no';
@@ -3869,10 +3873,17 @@ function whoSees(row, series) {
     form.dispatchEvent(new Event(ok ? 'saving' : 'notsaved'));
     return ok;
   };
-  return { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk };
+  // An organizer's hidden event: the two selects are never on the page, so they keep what's stored and nothing above warns
+  const plain = (label, value) => h('div', { class: 'f' }, h('span', { i18n: label }), h('p', { i18n: value }));
+  const fields = organizer && wasHidden ? [plain('events.visibility', 'events.visibility_hidden'),
+    plain('events.email_guests', wasAppOnly ? 'events.email_guests_no' : 'events.email_guests_yes'), h('p', { class: 'hint', i18n: 'events.who_sees_admin_only' })]
+    : [field('events.visibility', visibility), emailField];
+  const value = () => !organizer ? { visibility: visibility.value, email_guests: isHidden() ? !appOnly() : null } : wasHidden ? {} : { visibility: visibility.value };
+  return { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk, fields, value };
 }
-function eventForm(ev, onSaved, biz) {
-  const { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk } = whoSees(ev);
+// `organizer`: see whoSees above
+function eventForm(ev, onSaved, biz, organizer) {
+  const { visibility, emailGuests, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk, fields: seeFields, value: seeValue } = whoSees(ev, false, organizer);
   const start = ev && ev.starts_at ? new Date(ev.starts_at) : (() => { const d = new Date(Date.now() + 7 * 864e5); d.setHours(19, 0, 0, 0); return d; })();
   const end = ev && ev.ends_at ? new Date(ev.ends_at) : new Date(start.getTime() + 3 * 3600e3);
   const f = {
@@ -3910,7 +3921,7 @@ function eventForm(ev, onSaved, biz) {
   };
   [f.visibility, f.emailGuests].forEach(el => el.addEventListener('change', showSettings));
   showSettings();
-  if (ev && !wasAppOnly) read(s => sb.rpc('event_visibility_counts', { p_event: ev.id }).abortSignal(s)).then(r => {
+  if (ev && !wasAppOnly && !organizer) read(s => sb.rpc('event_visibility_counts', { p_event: ev.id }).abortSignal(s)).then(r => {
     const d = r.data;
     counts = r.state === 'answered' && d && typeof d.going_maybe === 'number' && typeof d.email_guests === 'number' ? d : null;
     if (!counts) console.error(r.error || 'event_visibility_counts: no counts');
@@ -3935,7 +3946,7 @@ function eventForm(ev, onSaved, biz) {
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-      capacity: f.capacity.value ? Number(f.capacity.value) : null, visibility: f.visibility.value, email_guests: isHidden() ? !appOnly() : null,
+      capacity: f.capacity.value ? Number(f.capacity.value) : null, ...seeValue(),
       links: links.value(), ...place.value(), ...look.value(),
       _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } });
   } },
@@ -3944,7 +3955,7 @@ function eventForm(ev, onSaved, biz) {
     place,
     h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
     field('events.address', f.address), links,
-    h('div', { class: 'row' }, field('events.capacity', f.capacity), h('div', {}, field('events.visibility', f.visibility), emailField, seeNotes)),
+    h('div', { class: 'row' }, field('events.capacity', f.capacity), h('div', {}, seeFields, seeNotes)),
     h('hr', { class: 'rule' }), poster, look, h('hr', { class: 'rule' }), partners,
     repeat ? h('div', { class: 'row' }, field('series.repeats', repeat), untilField) : null,
     err, h('button', { class: 'btn', i18n: ev ? 'common.save' : 'events.create' }));
@@ -4012,13 +4023,18 @@ async function eventView(id, mode) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.gone' }), h('p', { class: 'typed', i18n: 'events.gone_body' }),
       h('p', {}, h('a', { href: '#/events', i18n: 'events.see_all' }))));
   }
-  const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }] = await Promise.all([
+  // Who sees a hidden event is its business's admins' to change (hidden events 09), so the edit form asks for your role,
+  // beside the page's other reads. One try and three seconds: the form never waits longer for it. A role that can't be read
+  // is an organizer's: the form opens and saves, without the choice the database might refuse.
+  const roleRead = mode === 'edit' && ev.business_id ? read(s => sb.from('business_members').select('role').eq('business_id', ev.business_id).eq('profile_id', me.id).abortSignal(s), { tries: 1, limitMs: 3000 }) : null;
+  const [{ data: rsvps }, { data: orgs }, { data: biz }, { data: canManage }, { data: series }, { data: reg }, role] = await Promise.all([
     sb.from('rsvps').select('*').eq('event_id', id),
     sb.from('event_organizers').select('profile_id').eq('event_id', id),
     hostBusiness(ev.business_id).then(data => ({ data })),
     sb.rpc('can_i_manage_event', { p_event: id }),
     ev.series_id ? sb.from('event_series').select('*').eq('id', ev.series_id).single() : { data: null },
-    ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] }]);
+    ev.series_id ? sb.from('series_regulars').select('series_id').eq('series_id', ev.series_id).eq('profile_id', me.id) : { data: [] },
+    roleRead]);
   const people = await profilesById([...(rsvps || []).map(r => r.profile_id), ...(orgs || []).map(o => o.profile_id), ev.host_id], { former: true });
   ev._host = people[ev.host_id];
   // Share on a hidden event (hidden events 06): only for those who run it or are on its business's team, never a
@@ -4033,10 +4049,12 @@ async function eventView(id, mode) {
   if (mode === 'card' && mayShare) return nav.run(() => eventCardView(ev, biz));
   const name = pid => people[pid] ? fullName(people[pid]) : '—';
   if (mode === 'edit' && canManage) {
+    if (role && role.state !== 'answered') console.error(role.error);
+    const organizer = !!role && !(role.data || []).some(m => m.role === 'admin');
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
       ev.series_id ? h('p', { class: 'hint' }, t('series.night_only') + ' ', h('a', { href: '#/series/' + ev.series_id, i18n: 'series.edit' })) : null,
       eventForm(ev, async row => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
-        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz),
+        try { row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id); } catch (x) { return fail(x); } const { error } = await sb.from('events').update(row).eq('id', id); if (error) return fail(error); flash(t('common.saved')); location.hash = '#/event/' + id; }, biz, organizer),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
   if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
@@ -5698,9 +5716,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261223000648'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261223091011'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261223000648'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261223091011'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

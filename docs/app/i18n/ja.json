@@ -114,6 +114,7 @@
  "events.email_guests": "招待できる人",
  "events.email_guests_yes": "招待した人（メールのリンクでもOK）",
  "events.email_guests_no": "アプリ内だけ",
+ "events.who_sees_admin_only": "変更できるのはビジネスの管理者だけです。",
  "events.open_up_members": "メンバー全員が、このイベントと参加者を見られるようになります。誰にも通知されず、回答も変わりません。",
  "events.open_up_public": "誰でも、このイベントと参加者を見られるようになります。誰にも通知されず、回答も変わりません。",
  "events.open_up_ok": "公開範囲を広げる",

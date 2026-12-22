@@ -1,7 +1,8 @@
 -- Checks for 20261222031033_hidden_event_settings.sql (hidden events 04): who can do what with the two settings.
 -- The cast: Zzhs Main with its admin Ada, Oto (an organizer she added, not on the team) and Tess (on the team); Xia, admin
 -- of another business; Una, an ordinary member; Ivo, invited; Gus, going. An admin makes a hidden event and gets its id
--- back; an admin or organizer changes the settings; nobody else can. The form's counts; inviting people not on the app
+-- back; an admin changes the settings; nobody else can (an organizer could until hidden events 09, whose own test,
+-- hidden_admin_only, has every way of trying). The form's counts; inviting people not on the app
 -- to an event that is in the app only; a guest's link after the switch; one hidden night of an open series; the
 -- reminder; opening an event up and closing it. Hidden series came with ticket 05 (hidden_series has their own test): the
 -- ones here are made by the owner, with the series' own check taken off inside the block, as before that ticket.
@@ -86,9 +87,10 @@
   reset role;
   if st = '' then ok := ok + 1; else problems := problems || 'a stranger made a hidden event'::text; end if;
 
-  -- 3. changing it: the admin and the organizer, there and back; nobody else, on an event they can read or can't
-  for r in select * from (values ('admin', a, true), ('organizer', o, true), ('team member', t, false), ('another business''s admin', x, false),
-      ('member', un, false), ('invited member', inv, false)) v(label, pid, may) loop
+  -- 3. changing it: the admin, there and back; an organizer is refused (hidden events 09), and nobody else changes a row,
+  -- on an event they can read or can't
+  for r in select * from (values ('admin', a, '1111'), ('organizer', o, 'refused'), ('team member', t, '0000'), ('another business''s admin', x, '0000'),
+      ('member', un, '0000'), ('invited member', inv, '0000')) v(label, pid, want) loop
     perform set_config('request.jwt.claims', json_build_object('sub', r.pid, 'role', 'authenticated')::text, true);
     set local role authenticated;
     bad := '';
@@ -97,9 +99,9 @@
       update public.events set visibility = 'members', email_guests = null where id = ev_m; get diagnostics cnt = row_count; bad := bad || cnt;
       update public.events set email_guests = false where id = ev_h; get diagnostics cnt = row_count; bad := bad || cnt;
       update public.events set email_guests = null where id = ev_h; get diagnostics cnt = row_count; bad := bad || cnt;
-    exception when others then bad := bad || ' ' || sqlerrm; end;
+    exception when others then bad := case when sqlstate = '42501' and sqlerrm = 'only an admin changes who sees a hidden event' then bad || 'refused' else bad || ' ' || sqlerrm end; end;
     reset role;
-    if bad = (case when r.may then '1111' else '0000' end) then ok := ok + 1; else problems := problems || format('%s changing the settings: rows %s', r.label, bad); end if;
+    if bad = r.want then ok := ok + 1; else problems := problems || format('%s changing the settings: rows %s', r.label, bad); end if;
   end loop;
   perform set_config('request.jwt.claims', '{}', true);
   if (select visibility = 'members' and email_guests is null from public.events where id = ev_m) then ok := ok + 1;

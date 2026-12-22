@@ -68,8 +68,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;
     strangers don't. It means nothing on an event that isn't hidden.
   - Setting them (22 Dec 2026, migration `hidden_event_settings`, ticket 04, which took off the trigger that held
-    `hidden` shut): who may save `hidden` and `email_guests` is who may save the event: insert, an admin of the
-    business; update, whoever `private.can_manage_event` passes. A series has the same two settings (below), and one
+    `hidden` shut): insert, an admin of the business. Update, whoever `private.can_manage_event` passes, but since
+    migration `hidden_admin_only` (ticket 09) only an admin of the business changes `visibility` or `email_guests` on an
+    event that is hidden before the change or after it: the trigger `events_who_sees_admin_only` refuses anyone else
+    (42501, "only an admin changes who sees a hidden event"). The same value sent again passes (null and true are the
+    same `email_guests`), and so does a call with no member behind it. A series has the same two settings (below), and one
     night of a series that isn't hidden can be hidden on its own, if it is `detached`: the trigger `events_hidden_night_detached` refuses (P0001) a
     hidden night that isn't, while its series isn't hidden, since an edit of the series would open it again. `event_visibility_counts(event)`, for those who may manage it: `going_maybe`
     (members and email guests) and `email_guests` (all on the list, answered or not), for the form's warnings.
@@ -128,7 +131,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `event_series.email_guests` means what it means on events. Every night the series makes takes both
     (`private.fill_series`), and so does every future night that isn't detached when the series is edited
     (`private.series_changed`). Past nights and detached nights keep what they have, both when a series is hidden and
-    when it is opened up. No message goes out when a night is made.
+    when it is opened up. No message goes out when a night is made. Only an admin of its business edits a series.
+    Leaving or being taken off a team (`private.team_place_end`, migration `hidden_admin_only`, ticket 09) also deletes
+    that person's `series_regulars` rows on the business's series that are hidden now, except a series they hold an
+    invite to a night of (the invite tests of `can_see_series`). Open series are left alone, and nobody is told.
   - The link to a hidden event (21 Dec 2026, migration `hidden_private_page`, ticket 03): `public_event(id)` answers
     null for no such event, as before; for a hidden event `can_see_event` says no to (a stranger, someone signed in
     with no profile, a member who isn't a reader), only `{"private": true, "host": {name, handle, logo_path,
