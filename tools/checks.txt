@@ -146,6 +146,7 @@ nav_check.py
 baseline_static_check.py
 use_before_create_check.py
 policy_uid_check.py
+event_reads_check.py
 fk_index_check.py
 table_grants_check.py
 rollback_suite_check.py
