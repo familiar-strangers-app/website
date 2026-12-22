@@ -23,6 +23,11 @@
 --      list and named to the host. The answer gains skipped.app_only and left_out, and keeps every key it had.
 --      invite_to_event calls it, so it follows; nothing else makes a guest invite. An email guest already on the list
 --      keeps their place, link and answer.
+--   7. A hidden night of a series that isn't hidden must be detached (the trigger events_hidden_night_detached). Saving
+--      a series rewrites its nights that aren't detached with the series' own visibility, or removes and remakes them,
+--      so such a night would come back open. The app's night form always detaches, so only a direct call is refused.
+--      A hidden series' nights (ticket 05) are hidden and not detached, and pass. A check constraint can't hold this
+--      without refusing those, since it can't look at the series.
 --
 -- With today's front end: every event stays exactly as visible as it was (none is hidden), its form saves members and
 -- public as before, and the two new keys in the invite answer are ones it doesn't read.
@@ -179,3 +184,18 @@ begin
 end $$;
 revoke all on function public.invite_people_to_event(uuid, uuid, uuid[], text) from public, anon;
 grant execute on function public.invite_people_to_event(uuid, uuid, uuid[], text) to authenticated;
+
+-- 7. A hidden night of an open series is detached, so an edit of the series leaves it alone --------------------------------
+-- Security definer, so it sees the series whoever saves the night.
+create or replace function private.events_hidden_night_detached() returns trigger
+language plpgsql security definer set search_path to '' as $$
+begin
+  if new.visibility = 'hidden' and new.series_id is not null and not coalesce(new.detached, false)
+     and not exists (select 1 from public.event_series es where es.id = new.series_id and es.visibility = 'hidden') then
+    raise exception 'a hidden night of a series that is not hidden must be detached' using errcode = 'P0001';
+  end if;
+  return new;
+end $$;
+revoke all on function private.events_hidden_night_detached() from public, anon, authenticated;
+create or replace trigger events_hidden_night_detached before insert or update of visibility, detached, series_id on public.events
+  for each row execute function private.events_hidden_night_detached();

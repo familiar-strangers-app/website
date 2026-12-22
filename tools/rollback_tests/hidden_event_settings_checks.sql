@@ -5,7 +5,7 @@
 -- to an event that is in the app only; a guest's link after the switch; one hidden night of an open series; the
 -- reminder; opening an event up and closing it. Hidden series arrive with ticket 05: the ones here are made by the
 -- owner, with the series' own check taken off inside the block.
--- declare: a uuid; o uuid; t uuid; x uuid; un uuid; inv uuid; g uuid; reg uuid; oth uuid; nin uuid; bz uuid; bx uuid; ev_h uuid; ev_a uuid; ev_m uuid; ev_o uuid; ev_c uuid; ev_r uuid; ev_n uuid; sr uuid; srh uuid; n1 uuid; n2 uuid; n3 uuid; h1 uuid; c_ann uuid; c_blank uuid; c_none uuid; c_kept uuid; ids uuid[]; tok uuid; tok2 uuid; j jsonb; j2 jsonb; r record; cnt int; cnt2 int; txt text; st text; bad text;
+-- declare: a uuid; o uuid; t uuid; x uuid; un uuid; inv uuid; g uuid; reg uuid; oth uuid; nin uuid; bz uuid; bx uuid; ev_h uuid; ev_a uuid; ev_m uuid; ev_o uuid; ev_c uuid; ev_r uuid; ev_n uuid; sr uuid; srh uuid; sre uuid; e1 uuid; e2 uuid; e3 uuid; n1 uuid; n2 uuid; n3 uuid; h1 uuid; c_ann uuid; c_blank uuid; c_none uuid; c_kept uuid; ids uuid[]; tok uuid; tok2 uuid; j jsonb; j2 jsonb; r record; cnt int; cnt2 int; txt text; st text; bad text;
 
   perform set_config('request.jwt.claims', '{}', true);
 
@@ -157,6 +157,13 @@
   j := public.invite_people_to_event(ev_h, null, array[c_kept, c_none]);
   if j ->> 'guests' = '1' and j -> 'skipped' ->> 'app_only' = '0' and j -> 'left_out' = '[]'::jsonb and j ->> 'total' = '1' then ok := ok + 1;
   else problems := problems || ('email_guests null: ' || j::text); end if;
+  -- the same on one saved with no email_guests at all
+  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
+  values (a, bz, 'Zzhs unset dinner', now() + interval '12 days', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_n;
+  j := public.invite_people_to_event(ev_n, null, array[c_ann]);
+  if (select email_guests is null from public.events where id = ev_n) and j ->> 'guests' = '1' and j -> 'skipped' ->> 'app_only' = '0'
+     and j -> 'left_out' = '[]'::jsonb then ok := ok + 1;
+  else problems := problems || ('email_guests never set: ' || j::text); end if;
   j := public.invite_people_to_event(ev_o, null, array[c_ann]);
   if j ->> 'guests' = '1' and j -> 'skipped' ->> 'app_only' = '0' and j -> 'left_out' = '[]'::jsonb then ok := ok + 1;
   else problems := problems || ('email_guests true: ' || j::text); end if;
@@ -247,6 +254,43 @@
     else problems := problems || format('one hidden night, %s: reads %s of 3 nights, %s of the hidden one, its page private: %s', r.label, cnt, cnt2, st); end if;
   end loop;
 
+  -- 7b. such a night must be detached, or the next edit of the series would open it again. Each of these is a direct
+  -- call: the night form always sends both
+  perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
+  values (bz, a, 'Zzhs Saturdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 22, 'Lima', 'members') returning id into sre;
+  select id into e1 from public.events where series_id = sre order by occurs_on limit 1;
+  select id into e2 from public.events where series_id = sre order by occurs_on limit 1 offset 1;
+  select id into e3 from public.events where series_id = sre order by occurs_on limit 1 offset 2;
+  bad := '';
+  begin
+    update public.events set visibility = 'hidden' where id = e3; bad := bad || ' hidden without detached was saved;';
+  exception when raise_exception then if sqlerrm not like '%must be detached%' then bad := bad || ' ' || sqlerrm || ';'; end if; end;
+  begin
+    update public.events set visibility = 'hidden', detached = true where id in (e1, e2); get diagnostics cnt = row_count;
+    if cnt <> 2 then bad := bad || ' hidden with detached changed ' || cnt || ' of 2;'; end if;
+  exception when others then bad := bad || ' hidden with detached: ' || sqlerrm || ';'; end;
+  begin
+    update public.events set detached = false where id = e1; bad := bad || ' detached was cleared on a hidden night;';
+  exception when raise_exception then if sqlerrm not like '%must be detached%' then bad := bad || ' ' || sqlerrm || ';'; end if; end;
+  reset role;
+  if e3 is not null and bad = '' then ok := ok + 1; else problems := problems || ('a hidden night of an open series:' || coalesce(nullif(bad, ''), ' too few nights')); end if;
+  -- the series edited: both hidden nights stay, one with an answer and one with nobody on it; the open one follows
+  insert into public.rsvps (event_id, profile_id, status, visibility) values (e1, g, 'going', 'public');
+  set local role authenticated;
+  update public.event_series set title = 'Zzhs Saturdays, moved', start_time = '20:00', visibility = 'public' where id = sre; get diagnostics cnt = row_count;
+  reset role;
+  select string_agg(concat_ws(' ', case e.id when e1 then 'e1' when e2 then 'e2' else 'open' end, e.visibility, e.title), ', ' order by e.occurs_on) into txt
+  from public.events e where e.series_id = sre;
+  if cnt = 1 and txt = 'e1 hidden Zzhs Saturdays, e2 hidden Zzhs Saturdays, open public Zzhs Saturdays, moved' then ok := ok + 1;
+  else problems := problems || ('after an edit of the series: ' || coalesce(txt, 'no nights')); end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', un, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into cnt from public.events where series_id = sre;
+  reset role;
+  if cnt = 1 then ok := ok + 1; else problems := problems || format('after an edit of the series a member reads %s of its nights, 1 expected', cnt); end if;
+
   -- 8. a hidden series (ticket 05): a regular, and someone invited to one night, read every night
   perform set_config('request.jwt.claims', '{}', true);
   alter table public.event_series drop constraint if exists event_series_visibility_check;
@@ -255,7 +299,9 @@
   select id into h1 from public.events where series_id = srh order by occurs_on limit 1;
   insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (h1, oth, a, bz);
   insert into public.series_regulars (series_id, profile_id) values (srh, reg);
-  select count(*) into cnt2 from public.events where series_id = srh and visibility = 'hidden';
+  update public.event_series set title = 'Zzhs hidden Fridays, moved' where id = srh;   -- its nights: hidden, not detached
+  select count(*) into cnt2 from public.events where series_id = srh and visibility = 'hidden' and not detached;
+  select id into h1 from public.events where series_id = srh order by occurs_on limit 1;
   for r in select * from (values ('regular', reg, true), ('invited to one night', oth, true), ('member', un, false), ('another business''s admin', x, false)) v(label, pid, sees) loop
     perform set_config('request.jwt.claims', json_build_object('sub', r.pid, 'role', 'authenticated')::text, true);
     set local role authenticated;
