@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261222075959';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261222075959';
-import { read, temporary } from './db.js?v=20261222075959';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261222075959';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261222075959';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261222075959';
-import { placePicker } from './places.js?v=20261222075959';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261222075959';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261222075959';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261222075959';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261222075959';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261222075959';
-import { businessWireSection } from './wire_biz.js?v=20261222075959';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261222075959';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261222075959';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261222075959';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222075959';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261222075959';
-import { addPeopleButton } from './bizimport.js?v=20261222075959';
-import { noteDoor } from './doors.js?v=20261222075959';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261222120000';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261222120000';
+import { read, temporary } from './db.js?v=20261222120000';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261222120000';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261222120000';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261222120000';
+import { placePicker } from './places.js?v=20261222120000';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261222120000';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261222120000';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261222120000';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261222120000';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261222120000';
+import { businessWireSection } from './wire_biz.js?v=20261222120000';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261222120000';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261222120000';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261222120000';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222120000';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261222120000';
+import { addPeopleButton } from './bizimport.js?v=20261222120000';
+import { noteDoor } from './doors.js?v=20261222120000';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261222075959';
+const STAMP = '20261222120000';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -2127,7 +2127,8 @@ async function searchView(raw, kindArg, fArg) {
     return (s0 ? '…' : '') + plain.slice(s0, s0 + 200) + (plain.length > s0 + 200 ? '…' : '');
   };
   const order = ['member', 'offline', 'business', 'event', 'log'];
-  const noteHref = c => { const l = (c.links || []).slice().sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
+  // an event link with no name is one you can no longer see (hidden events 08): never linked to
+  const noteHref = c => { const l = (c.links || []).filter(x => x.kind !== 'event' || x.name).sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind))[0]; return l ? refHref(KIND_CODE[l.kind], l.id) : null; };
 
   // One row per kind of thing
   const row = {
@@ -2170,6 +2171,7 @@ async function searchView(raw, kindArg, fArg) {
   const optLabel = (k, v, facets) => {
     const list = (facets || {})[{ city: 'cities', met_at: 'met_at', tag: 'tags', host: 'hosts', board: 'boards', about: 'about' }[k]] || [];
     const hit = list.find(x => (x && typeof x === 'object' ? String(x.id) : x) === String(v));
+    if (k === 'met_at' && !(hit && hit.title)) return t('notes.an_event');   // chosen before you lost sight of the event (hidden events 08)
     if (hit) return typeof hit === 'object' ? (hit.title || hit.name) : hit;
     return t('search.f_' + k + '_' + v);
   };
@@ -2206,7 +2208,7 @@ async function searchView(raw, kindArg, fArg) {
     };
     const fields = SEARCH_FILTERS[st.kind].map(([k, src]) => {
       const opts = Array.isArray(src) ? src.map(v => ({ v, label: t('search.f_' + k + '_' + v) }))
-        : ((facets || {})[src] || []).map(x => typeof x === 'object' ? { v: String(x.id), label: x.title || x.name } : { v: x, label: x });
+        : ((facets || {})[src] || []).filter(x => src !== 'met_at' || x.title).map(x => typeof x === 'object' ? { v: String(x.id), label: x.title || x.name } : { v: x, label: x });
       if (!opts.length) return null;
       const sel = h('select', { onchange: e => { if (e.target.value) draft[k] = e.target.value; else delete draft[k]; count(); } },
         h('option', { value: '', text: t('search.any') }), opts.map(o => h('option', { value: o.v, selected: String(draft[k] || '') === o.v, text: o.label })));
@@ -3282,7 +3284,7 @@ async function contactsView(kindArg) {
     { key: 'email', label: t('ct.col_email'), cell: r => r.email ? h('a', { href: 'mailto:' + r.email, text: r.email }) : r.email_hidden ? h('span', { class: 'hint', i18n: 'ct.email_hidden' }) : '—' },
     // the column's key stays `groups`: members' saved column choices (shown, order, width) name it
     { key: 'groups', label: t('ct.col_lists'), cell: r => listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : '—' },
-    { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) : m.title).join(', ') : '—') },
+    { key: 'how_met', label: t('ct.col_how_met'), hidden: true, cell: r => r.how_met || ((r.met || []).length ? r.met.map(m => m.kind === 'event' ? titleOf(m) || t('notes.an_event') : m.title).join(', ') : '—') },
     { key: 'phone', label: t('ct.col_phone'), hidden: true, cell: r => r.phone || '—' },
     { key: 'added', label: t('ct.col_added'), hidden: true, sort: 'added', dir: 'desc', cell: r => r.added ? dayOf(r.added) : '—' }];
   // The bar's actions. Lists take all three kinds (7c PR 3); invites reach members in the app and your own contacts by
@@ -3311,7 +3313,7 @@ async function contactsView(kindArg) {
       { key: 'list', label: t('ct.f_list'), options: d => listsOf(d.facets || {}).map(g => [g.id, g.name]) },
       // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
-      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
+      { key: 'attended', label: t('ct.f_attended'), options: d => ((d.facets || {}).attended || []).filter(titleOf).map(e => [e.id, titleOf(e) + ' · ' + formatDate(e.starts_at, e.timezone)]) }],
     searchLabel: t('contacts.search_ph'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
@@ -5627,9 +5629,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261222075959'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261222120000'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261222075959'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261222120000'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

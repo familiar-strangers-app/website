@@ -706,6 +706,41 @@ else bad := bad || ' | hidden event page, stranger: ' || case when j is null the
 j := public.public_event(ev_h);
 if j -> 'private' = 'true'::jsonb and j -> 'host' ->> 'name' is not null and not (j ? 'title') then ok := ok + 1;
 else bad := bad || ' | hidden event page, member who isn''t invited: ' || case when j is null then 'null, as if missing' else 'not the private answer' end; end if;""")
+# hidden events 08: Una, going to the hidden event, notes that she met Bea there; then she changes her answer (no invite),
+# so she stops being a reader. Her records stay, with the event's id and without its title or date; as a reader she had both
+UNA_READS = {
+    'my_contact_dates': ("exists (select 1 from public.my_contact_dates() x where x.id = b and x.first_met_where = 'Zzsmoke private dinner' and x.first_met_on is not null)",
+                         "exists (select 1 from public.my_contact_dates() x where x.id = b and x.first_met_where is null and x.first_met_on is null)"),
+    'my_network': ("public.my_network() -> 'events' @> jsonb_build_array(jsonb_build_object('id', ev_h, 'title', 'Zzsmoke private dinner'))",
+                   "public.my_network() -> 'events' @> jsonb_build_array(jsonb_build_object('id', ev_h, 'title', null, 'on', null))"),
+    'my_contacts_table': ("(select x -> 'met' from jsonb_array_elements(public.my_contacts_table() -> 'rows') x where x ->> 'id' = b::text)\n"
+                          "     @> jsonb_build_array(jsonb_build_object('id', ev_h, 'title', 'Zzsmoke private dinner'))",
+                          "(select x -> 'met' from jsonb_array_elements(public.my_contacts_table() -> 'rows') x where x ->> 'id' = b::text)\n"
+                          "     @> jsonb_build_array(jsonb_build_object('kind', 'event', 'id', ev_h, 'title', null, 'translations', null, 'on', null))"),
+    'search_v2': ("(select x -> 'met' from jsonb_array_elements(public.search_v2('bea', 'people') -> 'results' -> 'people') x where x ->> 'id' = b::text) = to_jsonb('Zzsmoke private dinner'::text)\n"
+                  "   and public.search_v2('', 'notes') -> 'results' -> 'notes' @> jsonb_build_array(jsonb_build_object('id', cv, 'links', jsonb_build_array(jsonb_build_object('id', ev_h, 'name', 'Zzsmoke private dinner'))))",
+                  "(select x -> 'met' from jsonb_array_elements(public.search_v2('bea', 'people') -> 'results' -> 'people') x where x ->> 'id' = b::text) = 'null'::jsonb\n"
+                  "   and public.search_v2('', 'notes') -> 'results' -> 'notes' @> jsonb_build_array(jsonb_build_object('id', cv, 'links', jsonb_build_array(jsonb_build_object('id', ev_h, 'name', null))))\n"
+                  "   and public.search_v2('zzsmoke private dinner', 'notes') ->> 'total' = '0' and public.search_v2('', 'people') -> 'facets' -> 'met_at' = '[]'::jsonb"),
+    'search_all': ("(select x -> 'met' from jsonb_array_elements(public.search_all('bea') -> 'people') x where x ->> 'id' = b::text) = to_jsonb('Zzsmoke private dinner'::text)",
+                   "(select x -> 'met' from jsonb_array_elements(public.search_all('bea') -> 'people') x where x ->> 'id' = b::text) = 'null'::jsonb\n"
+                   "   and public.search_all('zzsmoke private dinner') -> 'conversations' = '[]'::jsonb"),
+}
+step('records at a hidden event: writing them', f"""{as_('cl_u')}
+insert into public.met_at (owner, member_id, event_id) values (u, b, ev_h);
+insert into public.conversations (owner, body, happened_on, event_id) values (u, 'Zzsmoke note', current_date, ev_h) returning id into cv;
+insert into public.conversation_links (conversation_id, owner, kind, target) values (cv, u, 'event', ev_h);
+ok := ok + 1;""")
+for i, when in enumerate(('a reader gets no title', 'someone who stopped being a reader: no record, or its title or date')):
+    if i:
+        step('records at a hidden event: changing the answer', f"""{as_('cl_u')}
+update public.rsvps set status = 'not_going' where event_id = ev_h and profile_id = u;
+get diagnostics n = row_count;
+if n = 1 then ok := ok + 1; else bad := bad || ' | records at a hidden event: the answer didn''t change'; end if;""")
+    for fn, tests in UNA_READS.items():
+        step(f'records at a hidden event: {fn}', f"""{as_('cl_u')}
+if {tests[i]}
+then ok := ok + 1; else bad := bad || ' | records at a hidden event, {fn}: {when}'; end if;""")
 step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
