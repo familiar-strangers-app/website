@@ -1,7 +1,7 @@
 -- Hidden events, ticket 07: Tim's admin screens count a hidden event without showing it, and link_health() watches a
 -- hidden event's link. Database only: nothing on screen changes, and no key of any answer changes name or type.
--- Spec: vault App/Tickets/hidden-events/spec.md, user story 14 and "Implementation decisions" (app admins get no special
--- reading: Tim and staff see a hidden event only as its readers do, and in the admin stats' totals).
+-- Spec: vault App/Tickets/hidden-events/spec.md, user story 14. Who may be shown a hidden event is private.can_see_event's
+-- answer alone: these reads ask it and decide nothing themselves, so they follow it if it changes.
 --
 -- What changes
 --   1. public.admin_stats: its list of events leaves out a hidden event unless private.can_see_event says yes for the
