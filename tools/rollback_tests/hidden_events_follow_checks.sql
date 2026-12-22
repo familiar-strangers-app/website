@@ -95,14 +95,15 @@
     (ev_m, g, 'going', 'public'), (ev_m, mb, 'maybe', 'anonymous'), (ev_m, ng, 'not_going', 'public'),
     (ev_oh, g, 'going', 'public');
   insert into public.event_organizers (event_id, profile_id, added_by) values (ev_h, o, a), (ev_h, o2, un), (ev_m, o, a), (ev_m, o2, un);
-  -- a hidden series (two nights, made hidden by the owner) and an ordinary one
-  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city)
-  values (bz, a, 'Zzhf Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima') returning id into sr;
+  -- a hidden series (two nights; the series' own check allows no hidden one until ticket 05, so it comes off in here)
+  -- and an ordinary one
+  alter table public.event_series drop constraint if exists event_series_visibility_check;
+  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
+  values (bz, a, 'Zzhf Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima', 'hidden') returning id into sr;
   insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city)
   values (bz, a, 'Zzhf Fridays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima') returning id into sr2;
   select min(id::text)::uuid into n1 from public.events where series_id = sr and occurs_on = (select min(occurs_on) from public.events where series_id = sr);
   select min(id::text)::uuid into n2 from public.events where series_id = sr and occurs_on = (select max(occurs_on) from public.events where series_id = sr);
-  update public.events set visibility = 'hidden' where series_id = sr;
   insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (n1, sinv, a, bz);
   insert into public.series_regulars (series_id, profile_id) values (sr, sreg);
   if n1 is not null and n2 is not null and n1 <> n2 and exists (select 1 from public.events where series_id = sr2) then ok := ok + 1;

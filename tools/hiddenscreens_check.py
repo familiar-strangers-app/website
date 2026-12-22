@@ -4,7 +4,8 @@
 #    to any night. Everyone else gets no row, no RSVPs, and the private page from public_event.
 #  - Events list, calendar, map, the business page and its count, the business's events, the public business page's
 #    next event, the dashboard's Events tile (admins and team alike), the event page, and a "met at" line: a reader sees
-#    the hidden event like any other (no label), anyone else sees nothing of it, and no count gives it away.
+#    the hidden event like any other (no label; on the event page, those who run it and its team see "Only people
+#    invited"), anyone else sees nothing of it, and no count gives it away.
 #  - Share on a hidden event: only those who run it and its business's team; a guest gets no button, and the card's
 #    own address shows them the event page. A role that can't be read withholds Share. Other events: as before.
 #  - A "met at" record or a note about a hidden event its owner can no longer see (hidden events 08): Contacts' "How you met"
@@ -62,7 +63,7 @@ def mock(role, signed_in=True, rpc=None):
          'events': json.loads(json.dumps(EVENTS)),
          'rsvps': [{'event_id': EH, 'profile_id': 'u5', 'status': 'going', 'visibility': 'public'}] + r.get('rsvps', []),
          'event_organizers': r.get('event_organizers', []), 'event_invites': r.get('event_invites', []), 'series_regulars': r.get('series_regulars', []),
-         'event_series': [{'id': 'ser1', 'business_id': 'b2', 'title': SERIES, 'every_weeks': 1, 'start_time': '10:00:00', 'timezone': 'UTC'}],
+         'event_series': [{'id': 'ser1', 'business_id': 'b2', 'title': SERIES, 'every_weeks': 1, 'start_time': '10:00:00', 'timezone': 'UTC', 'visibility': 'hidden'}],
          'offline_contacts': [{'id': 'oc1', 'owner': 'u1', 'name': 'Kai Friend', 'links': []}],
          'met_at': [{'id': 'm1', 'owner': 'u1', 'offline_id': 'oc1', 'event_id': EH}],
          'my_log_events': [], 'connections': [], 'business_follows': []}
@@ -150,9 +151,11 @@ with sync_playwright() as p:
         x = text(pg)
         check(f'event page, {role}: the event as any other (title, who is going, RSVP, show me)', SECRET in x and 'Ana Guest' in x
               and pg.locator('.rsvp-seg button').count() == 3 and 'Show my name on the guest list' in x and pg.locator('.evpriv').count() == 0, x[:500])
-        check(f'event page, {role}: no label', no_label(pg), x[:500])
         check(f'event page, {role}: Add to calendar offered', cal(pg) == 1, cal(pg))
         runs = role in ('team', 'admin', 'organizer')
+        # hidden events 04: those who run it and its team are told it's hidden; a guest is not
+        check(f'event page, {role}: ' + ('"Only people invited" shown, once' if runs else 'no label'),
+              (pg.locator('.evhidden').count() == 1 and x.count('Only people invited') == 1) if runs else no_label(pg), x[:500])
         check(f'event page, {role}: Share ' + ('offered' if runs else 'not offered'), share(pg) == (1 if runs else 0), share(pg))
         check(f'event page, {role}: no page errors', not pe, pe); ctx.close()
         ctx, pg, pe = open_at(mock(role), f'/app/#/event/{EH}/card')
@@ -192,6 +195,24 @@ with sync_playwright() as p:
         check(f'series night, {role}: ' + ('the night as any event' if sees else 'the private page'),
               ((SERIES in x and pg.locator('.evpriv').count() == 0) if sees else (pg.locator('.evpriv').count() == 1 and SERIES not in x)), x[:300])
         ctx.close()
+
+    # one hidden night of a series that isn't hidden (hidden events 04): only its own readers, not the series' regulars or
+    # someone invited to another night
+    O1, O2 = eid(6), eid(7)
+    for who, sees in (('regular', False), ('invited to another night', False), ('invited to this night', True)):
+        m = mock('other'); T = m['tables']
+        T['event_series'].append({'id': 'ser2', 'business_id': 'b2', 'title': 'Open weekly', 'every_weeks': 1, 'start_time': '10:00:00', 'timezone': 'UTC', 'visibility': 'members'})
+        T['events'] += [ev(O2, 'Quiet night', day + timedelta(days=2), 'hidden', biz='b2', series_id='ser2', detached=True),
+                        ev(O1, 'Open weekly', day + timedelta(days=9), 'members', biz='b2', series_id='ser2', detached=False)]
+        if who == 'regular': T['series_regulars'].append({'series_id': 'ser2', 'profile_id': 'u1'})
+        else: T['event_invites'].append({'event_id': O1 if 'another' in who else O2, 'profile_id': 'u1'})
+        ctx, pg, pe = open_at(m, '/app/#/event/' + O2)
+        x = text(pg)
+        check(f"open series, its hidden night, {who}: " + ('the event' if sees else 'the private page'),
+              ('Quiet night' in x and pg.locator('.evpriv').count() == 0) if sees else (pg.locator('.evpriv').count() == 1 and 'Quiet night' not in x), x[:300])
+        pg.evaluate("location.hash = '#/events'"); pg.wait_for_timeout(1500); x = text(pg)
+        check(f"open series, events list, {who}: its hidden night " + ('shows' if sees else 'stays out'), ('Quiet night' in x) == sees and ('Open weekly' in x) == (not sees), x[-600:])   # the list shows a series' next night only
+        check(f"open series, {who}: no page errors", not pe, pe); ctx.close()
 
     # a team member who wasn't invited answers it
     ctx, pg, pe = open_at(mock('team'), '/app/#/event/' + EH)
@@ -311,6 +332,24 @@ with sync_playwright() as p:
     ctx, pg, pe = open_at(mock('other', signed_in=False), '/app/event.html?id=' + EP)
     r = pg.evaluate(probe)
     check('stub, signed out: no hidden event', r['rows'] == 0 and r['priv'], r); ctx.close()
+
+    # 8. The stub refuses a hidden event the database refuses (hidden events 04), and changes nothing ---------------------
+    m = mock('admin'); T = m['tables']
+    T['business_members'].append({'business_id': 'b2', 'profile_id': 'u1', 'role': 'team'})
+    T['event_series'].append({'id': 'ser3', 'business_id': 'b1', 'title': 'Open', 'visibility': 'members'})
+    T['events'] += [ev(eid(8), 'Night', day, 'members', series_id='ser3', detached=False), ev(eid(9), 'Old one', day, 'members', biz=None)]
+    ctx, pg, pe = open_at(m, '/app/#/events')
+    r = pg.evaluate("""async ([night, old]) => {
+      const m = await import('/app/vendor/supabase-js-2.49.4.js'), c = m.createClient(), hide = (id, more) => c.from('events').update({ visibility: 'hidden', ...more }).eq('id', id);
+      const code = x => x.error && x.error.code, make = r => c.from('events').insert({ title: 'New', visibility: 'hidden', ...r }).select('id').single();
+      const out = { night: code(await hide(night)), old: code(await hide(old)) };
+      out.kept = (await c.from('events').select('*').in('id', [night, old])).data.map(e => e.visibility);
+      out.detached = code(await hide(night, { detached: true })); out.back = code(await hide(night, { detached: false }));
+      out.made = code(await make({ business_id: 'b1' })); out.team = code(await make({ business_id: 'b2' })); out.nobiz = code(await make({}));
+      const inv = await c.rpc('invite_people_to_event', { p_event: night, p_list: null, p_ids: [] }); out.inv = [inv.data.skipped.app_only, inv.data.left_out];
+      return out; }""", [eid(8), eid(9)])
+    check('stub: refuses what the database refuses, saves what it saves', r == {'night': 'P0001', 'old': '23514', 'kept': ['members', 'members'], 'detached': None, 'back': 'P0001',
+          'made': None, 'team': '42501', 'nobiz': '23514', 'inv': [0, []]}, r); ctx.close()
     b.close()
 print('errors:', errs)   # the last line check.sh reads: errors: [] when clean
 raise SystemExit(1 if errs else 0)

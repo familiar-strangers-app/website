@@ -6,7 +6,7 @@
 -- member whose address matches a guest invite but who joined by another door. An office's hidden event is read by
 -- the office's own team, not the main business's. On a hidden series, an invite to one night (in the app, or as an
 -- email guest who joined) and being a regular open every night. Every event that was there before is exactly as
--- visible as before. Members can't set the hidden value by any path; the database owner can (as these tests do).
+-- visible as before. The hidden value is set by those who run the event (ticket 04; hidden_event_settings_checks.sql).
 -- declare: a uuid; a2 uuid; t uuid; o uuid; o2 uuid; inv uuid; g uuid; mb uuid; ng uuid; un uuid; jg uuid; jo uuid; sinv uuid; sreg uuid; oa uuid; ot uuid; adm uuid; bz uuid; bo uuid; ev_p uuid; ev_m uuid; ev_h uuid; ev_oh uuid; ev_x uuid; sr uuid; n1 uuid; n2 uuid; gi uuid; gtok uuid; jsid uuid; em_g text; cl text; cnt int; cnt2 int; txt text; bad text; r record; st text; b_un text; b_an text; b_ad text; a_un text; a_an text; a_ad text;
 
 -- before:
@@ -66,7 +66,7 @@
   perform set_config('request.jwt.claims', '{}', true);
   insert into public.business_members (business_id, profile_id, role) values (bo, oa, 'admin'), (bo, ot, 'team');
 
-  -- the three events, and the office's hidden one (made as the database owner: members can't make a hidden one yet)
+  -- the three events, and the office's hidden one (made as the database owner)
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, address, city, visibility)
   values (a, bz, 'Zzhe open night', now() + interval '5 days', 'Pacific/Auckland', 'Bar', '1 Zzhe Street', 'Lima', 'public') returning id into ev_p;
   insert into public.events (host_id, business_id, title, starts_at, timezone, venue, address, city, visibility)
@@ -83,13 +83,13 @@
   -- an address on the guest list that belongs to a member who joined by another door (no recorded link)
   insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_h, 'Jo Zzmember', 'zzhe.jo@example.test', a, bz);
 
-  -- a hidden series: two nights (made by fill_series as 'members', then made hidden by the owner)
-  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city)
-  values (bz, a, 'Zzhe Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima') returning id into sr;
+  -- a hidden series: two nights. The series' own check allows no hidden one until ticket 05, so it comes off in here
+  alter table public.event_series drop constraint if exists event_series_visibility_check;
+  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
+  values (bz, a, 'Zzhe Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima', 'hidden') returning id into sr;
   select min(id::text)::uuid into n1 from public.events where series_id = sr and occurs_on = (select min(occurs_on) from public.events where series_id = sr);
   select min(id::text)::uuid into n2 from public.events where series_id = sr and occurs_on = (select max(occurs_on) from public.events where series_id = sr);
   if n1 is not null and n2 is not null and n1 <> n2 then ok := ok + 1; else problems := problems || 'the series made fewer than two nights'::text; end if;
-  update public.events set visibility = 'hidden' where series_id = sr;
   insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (n1, sinv, a, bz);
   insert into public.series_regulars (series_id, profile_id) values (sr, sreg);
 
@@ -150,8 +150,8 @@
   if exists (select 1 from pg_attribute where attrelid = 'public.events'::regclass and attname = 'email_guests' and not attisdropped
              and atttypid = 'boolean'::regtype and not attnotnull and not atthasdef)
      and not has_column_privilege('anon', 'public.events', 'email_guests', 'SELECT')
-     and not has_column_privilege('authenticated', 'public.events', 'email_guests', 'INSERT')
-     and not has_column_privilege('authenticated', 'public.events', 'email_guests', 'UPDATE')
+     and has_column_privilege('authenticated', 'public.events', 'email_guests', 'INSERT')
+     and has_column_privilege('authenticated', 'public.events', 'email_guests', 'UPDATE')
      and has_column_privilege('authenticated', 'public.events', 'email_guests', 'SELECT')
   then ok := ok + 1; else problems := problems || 'events.email_guests: missing, not a nullable boolean with no default, or its grants are wrong'::text; end if;
   -- a member reads it; a stranger can't
@@ -234,16 +234,16 @@
   else problems := problems || 'can_see_event asked directly: wrong for a stranger'::text; end if;
   perform set_config('request.jwt.claims', '{}', true);
 
-  -- 6. held shut: nobody signed in (or calling through the API) sets 'hidden', by insert or update; members and public
-  -- writes go on as before. The database owner, with no sign-in, can (as above).
+  -- 6. who sets the hidden value (opened by ticket 04, whose test tries every kind of person): an admin of the
+  -- business; not a member who doesn't run the event. Members and public writes go on as before
   bad := '';
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   set local role authenticated;
   begin
     insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
-    values (a, bz, 'Zzhe sneaky', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'hidden');
-    bad := bad || ' insert hidden;';
-  exception when insufficient_privilege then null; when others then bad := bad || ' insert hidden: ' || sqlerrm || ';'; end;
+    values (a, bz, 'Zzhe by an admin', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_x;
+    if ev_x is null then bad := bad || ' an admin''s insert gave no id;'; end if;
+  exception when others then bad := bad || ' an admin''s insert: ' || sqlerrm || ';'; end;
   begin
     insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
     values (a, bz, 'Zzhe ordinary', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_x;
@@ -254,33 +254,26 @@
     if ev_x is null or cnt <> 1 or cnt2 <> 1 then bad := bad || ' members/public writes changed nothing;'; end if;
   exception when others then bad := bad || ' members/public writes: ' || sqlerrm || ';'; end;
   begin
-    update public.events set visibility = 'hidden' where id = ev_m;
-    bad := bad || ' update to hidden;';
-  exception when insufficient_privilege then null; when others then bad := bad || ' update to hidden: ' || sqlerrm || ';'; end;
-  begin
-    update public.events set title = 'Zzhe private dinner, again', visibility = 'hidden' where id = ev_h;   -- already hidden: an edit is fine
+    update public.events set title = 'Zzhe private dinner, again', visibility = 'hidden' where id = ev_h;
     get diagnostics cnt = row_count;
     if cnt <> 1 then bad := bad || ' an edit of a hidden event changed nothing;'; end if;
   exception when others then bad := bad || ' an edit of a hidden event: ' || sqlerrm || ';'; end;
-  begin
-    insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, visibility)
-    values (bz, a, 'Zzhe hidden weekly', 'Pacific/Auckland', '19:00', current_date + 7, 'hidden');
-    bad := bad || ' a hidden series;';
-  exception when check_violation then null; when others then bad := bad || ' a hidden series: ' || sqlerrm || ';'; end;
   reset role;
-  -- as a security-definer function runs it: the owner's role, a member's sign-in
+  perform set_config('request.jwt.claims', json_build_object('sub', un, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  begin
+    insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
+    values (un, bz, 'Zzhe sneaky', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'hidden');
+    bad := bad || ' a member''s insert;';
+  exception when insufficient_privilege then null; when others then bad := bad || ' a member''s insert: ' || sqlerrm || ';'; end;
   begin
     update public.events set visibility = 'hidden' where id = ev_m;
-    bad := bad || ' update to hidden inside a function;';
-  exception when insufficient_privilege then null; when others then bad := bad || ' update inside a function: ' || sqlerrm || ';'; end;
-  -- the service role (an edge function)
-  perform set_config('request.jwt.claims', '{"role":"service_role"}', true);
-  begin
-    update public.events set visibility = 'hidden' where id = ev_m;
-    bad := bad || ' update to hidden as the service role;';
-  exception when insufficient_privilege then null; when others then bad := bad || ' update as the service role: ' || sqlerrm || ';'; end;
+    get diagnostics cnt = row_count;
+    if cnt <> 0 then bad := bad || ' a member''s update;'; end if;
+  exception when insufficient_privilege then null; when others then bad := bad || ' a member''s update: ' || sqlerrm || ';'; end;
+  reset role;
   perform set_config('request.jwt.claims', '{}', true);
-  if bad = '' then ok := ok + 1; else problems := problems || ('held shut:' || bad); end if;
+  if bad = '' then ok := ok + 1; else problems := problems || ('setting hidden:' || bad); end if;
   select visibility into st from public.events where id = ev_m;
   if st = 'members' then ok := ok + 1; else problems := problems || ('the members event became ' || coalesce(st, 'nothing')); end if;
   -- a hidden event must have a business; the owner can't make one without
