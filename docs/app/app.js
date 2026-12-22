@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261222145249';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261222145249';
-import { read, temporary } from './db.js?v=20261222145249';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261222145249';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261222145249';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261222145249';
-import { placePicker } from './places.js?v=20261222145249';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261222145249';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261222145249';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261222145249';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261222145249';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261222145249';
-import { businessWireSection } from './wire_biz.js?v=20261222145249';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261222145249';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261222145249';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261222145249';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222145249';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261222145249';
-import { addPeopleButton } from './bizimport.js?v=20261222145249';
-import { noteDoor } from './doors.js?v=20261222145249';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261222190819';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261222190819';
+import { read, temporary } from './db.js?v=20261222190819';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261222190819';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261222190819';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261222190819';
+import { placePicker } from './places.js?v=20261222190819';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261222190819';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261222190819';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261222190819';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261222190819';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261222190819';
+import { businessWireSection } from './wire_biz.js?v=20261222190819';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261222190819';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261222190819';
+import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261222190819';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261222190819';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261222190819';
+import { addPeopleButton } from './bizimport.js?v=20261222190819';
+import { noteDoor } from './doors.js?v=20261222190819';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261222145249';
+const STAMP = '20261222190819';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -2302,14 +2302,18 @@ function seriesLine(s, ev) {
 async function seriesView(id) {
   const nav = here(), { page } = nav;
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: s, error } = await sb.from('event_series').select('*').eq('id', id).single();
+  // maybeSingle: no row is an answer (removed, or a hidden series this member doesn't read), said in the same line anyone
+  // who can't edit it sees; a connection that failed is still an error
+  const { data: s, error } = await sb.from('event_series').select('*').eq('id', id).maybeSingle();
   if (error) return fail(error);
+  const notYours = () => page(h('section', { class: 'card pinned' }, h('p', { i18n: 'series.not_yours' })));
+  if (!s) return notYours();
   const [{ data: b }, { data: mem }, { data: count }] = await Promise.all([
     hostBusiness(s.business_id).then(data => ({ data })),
     sb.from('business_members').select('role').eq('business_id', s.business_id).eq('profile_id', me.id),
     sb.rpc('series_regular_count', { p: id })]);
   const canEdit = (mem || []).some(m => m.role === 'admin');   // a series is run by its business's admins (a host who left or was made team can't)
-  if (!canEdit) return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'series.not_yours' })));
+  if (!canEdit) return notYours();
   const st = s.start_time.slice(0, 5);
   const endMin = (Number(st.slice(0, 2)) * 60 + Number(st.slice(3, 5)) + s.duration_minutes) % 1440;
   const pad = n => String(n).padStart(2, '0');
@@ -2323,10 +2327,9 @@ async function seriesView(id) {
     until: h('input', { type: 'date', value: s.ends_on || '' }),
     venue: h('input', { maxlength: 300, value: s.venue || '' }),
     address: h('input', { maxlength: 300, value: s.address || '' }),
-    city: h('input', { maxlength: 120, value: s.city || '' }),
-    visibility: h('select', {}, h('option', { value: 'members', i18n: 'events.visibility_members', selected: s.visibility === 'members' }),
-      h('option', { value: 'public', i18n: 'events.visibility_public', selected: s.visibility === 'public' }))
+    city: h('input', { maxlength: 120, value: s.city || '' })
   };
+  const see = whoSees(s, true);   // the event form's two settings, and its warning when opening up
   const links = linksEditor(s.links);
   const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: { venue_business_id: s.venue_business_id, lat: s.lat, lng: s.lng } });
   const poster = imageField({ label: 'events.poster', path: s.poster_path, mode: 'fit', max: 1800, shape: 'poster', hint: 'events.poster_hint' });
@@ -2337,14 +2340,18 @@ async function seriesView(id) {
     h('p', { class: 'hint' }, h('a', { href: '#/b/' + b.handle, text: b.name }), ' · ', seriesLine(s), ' · ', t('series.regulars', { count: count || 0 })),
     h('p', { class: 'hint', i18n: 'series.edit_note' }),
     h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
+      const form = e.currentTarget;
       e.preventDefault();
+      // taken once, before any wait: what the warning is about is what's saved, whatever is changed while pictures upload
+      const visibility = see.visibility.value, email_guests = see.isHidden() ? !see.appOnly() : null;
+      if (!await see.openUpOk(form)) return;
       let dur = toMin(f.end.value) - toMin(f.start.value); if (dur <= 0) dur += 1440;
       let media; try { media = { poster_path: await poster.commit('s', id), partners: await partners.commit('s', id) }; } catch (x) { return fail(x); }
       const { error } = await sb.from('event_series').update({
         title: f.title.value.trim(), description: f.description.value.trim() || null, starts_on: f.starts_on.value,
         start_time: f.start.value, duration_minutes: Math.max(15, dur), every_weeks: Number(f.every.value), ends_on: f.until.value || null,
         venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-        visibility: f.visibility.value, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id);
+        visibility: visibility, email_guests: email_guests, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id);
       if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle;
     } }, field('events.title', f.title), field('events.description', f.description),
       h('div', { class: 'row' }, field('series.first_night', f.starts_on), field('series.repeats', f.every)),
@@ -2352,7 +2359,7 @@ async function seriesView(id) {
       field('series.until', f.until, 'series.until_hint'),
       place,
       h('div', { class: 'row' }, field('events.venue', f.venue), field('events.city', f.city)),
-      field('events.address', f.address), links, field('events.visibility', f.visibility),
+      field('events.address', f.address), links, field('events.visibility', see.visibility), see.emailField,
       h('hr', { class: 'rule' }), poster, look, h('hr', { class: 'rule' }), partners,
       h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'btn ghost', i18n: 'series.end', onclick: async () => {
@@ -3840,9 +3847,32 @@ const eventUrl = id => new URL('event.html?id=' + id, location.href).href;
 // Who can see it (hidden events 04): Anyone, All members, or Only people invited (stored as 'hidden'). The last one has a
 // second choice, email_guests: true, an email link is enough; false, in the app only. A stored null means an email link is
 // enough, and on any other event the column means nothing, so null is what's saved there. An old event with no business
-// can't be hidden (the database refuses it), so it isn't offered the choice.
+// can't be hidden (the database refuses it), so it isn't offered the choice. A series has the same two settings
+// (hidden events 05), with its own words in the warning (`series`). `row`: the event or series being edited, or null for a new one.
+function whoSees(row, series) {
+  const wasHidden = !!row && row.visibility === 'hidden', wasAppOnly = wasHidden && row.email_guests === false;
+  const visibility = h('select', {}, h('option', { value: 'public', i18n: 'events.visibility_public', selected: !!row && row.visibility === 'public' }),
+    h('option', { value: 'members', i18n: 'events.visibility_members', selected: !wasHidden && !(row && row.visibility === 'public') }),
+    row && !row.business_id ? null : h('option', { value: 'hidden', i18n: 'events.visibility_hidden', selected: wasHidden }));
+  const emailGuests = h('select', {}, h('option', { value: 'yes', i18n: 'events.email_guests_yes', selected: !wasAppOnly }),
+    h('option', { value: 'no', i18n: 'events.email_guests_no', selected: wasAppOnly }));
+  const isHidden = () => visibility.value === 'hidden', appOnly = () => isHidden() && emailGuests.value === 'no';
+  const emailField = field('events.email_guests', emailGuests);   // only while "Only people invited" is chosen
+  const showEmail = () => { emailField.hidden = !isHidden(); };
+  visibility.addEventListener('change', showEmail); showEmail();
+  // Opening up something hidden: say who will see it first, before anything is saved or uploaded. False when cancelled:
+  // the caller saves nothing and leaves the form as it was.
+  const openUpOk = async form => {
+    if (!wasHidden || isHidden()) return true;
+    const ok = await appDialog({ title: t('events.visibility'), ok: t('events.open_up_ok'), cls: 'openupdlg',
+      body: h('p', { i18n: visibility.value === 'public' ? (series ? 'series.open_up_public' : 'events.open_up_public') : (series ? 'series.open_up_members' : 'events.open_up_members') }) });
+    form.dispatchEvent(new Event(ok ? 'saving' : 'notsaved'));
+    return ok;
+  };
+  return { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk };
+}
 function eventForm(ev, onSaved, biz) {
-  const wasHidden = !!ev && ev.visibility === 'hidden', wasAppOnly = wasHidden && ev.email_guests === false;
+  const { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk } = whoSees(ev);
   const start = ev && ev.starts_at ? new Date(ev.starts_at) : (() => { const d = new Date(Date.now() + 7 * 864e5); d.setHours(19, 0, 0, 0); return d; })();
   const end = ev && ev.ends_at ? new Date(ev.ends_at) : new Date(start.getTime() + 3 * 3600e3);
   const f = {
@@ -3854,11 +3884,7 @@ function eventForm(ev, onSaved, biz) {
     address: h('input', { maxlength: 300, value: (ev && ev.address) || '' }),
     city: h('input', { maxlength: 120, value: (ev && ev.city) || me.city || '' }),
     capacity: h('input', { type: 'number', min: 1, value: (ev && ev.capacity) || '' }),
-    visibility: h('select', {}, h('option', { value: 'public', i18n: 'events.visibility_public', selected: !!ev && ev.visibility === 'public' }),
-      h('option', { value: 'members', i18n: 'events.visibility_members', selected: !wasHidden && !(ev && ev.visibility === 'public') }),
-      ev && !ev.business_id ? null : h('option', { value: 'hidden', i18n: 'events.visibility_hidden', selected: wasHidden })),
-    emailGuests: h('select', {}, h('option', { value: 'yes', i18n: 'events.email_guests_yes', selected: !wasAppOnly }),
-      h('option', { value: 'no', i18n: 'events.email_guests_no', selected: wasAppOnly }))
+    visibility, emailGuests
   };
   const links = linksEditor(ev && ev.links);
   const place = placePicker({ venue: f.venue, address: f.address, city: f.city, initial: ev ? { venue_business_id: ev.venue_business_id, lat: ev.lat, lng: ev.lng } : null });
@@ -3873,21 +3899,16 @@ function eventForm(ev, onSaved, biz) {
   if (untilField) { untilField.hidden = true; repeat.addEventListener('change', () => { untilField.hidden = repeat.value === '0'; }); }
   // What the two settings do to this event, said before Save. The counts are read once, as the form opens; one that
   // can't be read says so (never as if it were 0) and Save still works.
-  const isHidden = () => f.visibility.value === 'hidden', appOnly = () => isHidden() && f.emailGuests.value === 'no';
-  const emailField = field('events.email_guests', f.emailGuests), seeNotes = h('div', { class: 'seenotes', role: 'status' });
-  const repeatErr = h('p', { class: 'error', role: 'alert', hidden: true, i18n: 'events.hidden_no_repeat' });
-  const cantRepeat = () => !!repeat && repeat.value !== '0' && isHidden();
+  const seeNotes = h('div', { class: 'seenotes', role: 'status' });
   let counts;   // undefined: still reading; null: couldn't be read
   const showSettings = () => {
-    emailField.hidden = !isHidden();
-    repeatErr.hidden = !cantRepeat();
     const closing = !!ev && !wasHidden && isHidden(), stopping = !!ev && !wasAppOnly && appOnly();
     const line = text => h('p', { class: 'hint', text });
     seeNotes.replaceChildren(!closing && !stopping ? null : counts === undefined ? line(t('common.loading')) : !counts ? line(t('events.counts_failed')) : [
       closing && counts.going_maybe ? line(t('events.closing_keeps', { count: counts.going_maybe })) : null,
       stopping && counts.email_guests ? line(t('events.app_only_keeps', { count: counts.email_guests })) : null]);
   };
-  [f.visibility, f.emailGuests, repeat].filter(Boolean).forEach(el => el.addEventListener('change', showSettings));
+  [f.visibility, f.emailGuests].forEach(el => el.addEventListener('change', showSettings));
   showSettings();
   if (ev && !wasAppOnly) read(s => sb.rpc('event_visibility_counts', { p_event: ev.id }).abortSignal(s)).then(r => {
     const d = r.data;
@@ -3909,14 +3930,7 @@ function eventForm(ev, onSaved, biz) {
     e.preventDefault(); err.textContent = ''; endErr.textContent = '';
     const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
     if (en && en <= s) { endErr.textContent = t('events.end_before_start'); f.ends.focus(); f.ends.scrollIntoView({ block: 'center' }); return; }
-    if (cantRepeat()) { repeat.focus(); repeatErr.scrollIntoView({ block: 'center' }); form.dispatchEvent(new Event('notsaved')); return; }
-    // Opening up a hidden event: say who will see it first. Cancel saves nothing and leaves the form as it was.
-    if (wasHidden && !isHidden()) {
-      const ok = await appDialog({ title: t('events.visibility'), ok: t('events.open_up_ok'), cls: 'openupdlg',
-        body: h('p', { i18n: f.visibility.value === 'public' ? 'events.open_up_public' : 'events.open_up_members' }) });
-      form.dispatchEvent(new Event(ok ? 'saving' : 'notsaved'));
-      if (!ok) return;
-    }
+    if (!await openUpOk(form)) return;
     await onSaved({ title: f.title.value.trim(), description: f.description.value.trim() || null,
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
@@ -3933,7 +3947,7 @@ function eventForm(ev, onSaved, biz) {
     h('div', { class: 'row' }, field('events.capacity', f.capacity), h('div', {}, field('events.visibility', f.visibility), emailField, seeNotes)),
     h('hr', { class: 'rule' }), poster, look, h('hr', { class: 'rule' }), partners,
     repeat ? h('div', { class: 'row' }, field('series.repeats', repeat), untilField) : null,
-    repeatErr, err, h('button', { class: 'btn', i18n: ev ? 'common.save' : 'events.create' }));
+    err, h('button', { class: 'btn', i18n: ev ? 'common.save' : 'events.create' }));
 }
 
 // An event shown full screen with its QR, plus a picture of it for emails and posts.
@@ -4471,7 +4485,7 @@ async function businessView(handle, mode) {
           const st = new Date(row.starts_at), en = row.ends_at ? new Date(row.ends_at) : new Date(st.getTime() + 3 * 3600e3);
           const pad = n => String(n).padStart(2, '0');
           const { data: sr, error } = await sb.from('event_series').insert({ business_id: b.id, host_id: me.id, title: row.title, description: row.description,
-            venue: row.venue, address: row.address, city: row.city, venue_business_id: row.venue_business_id, lat: row.lat, lng: row.lng, links: row.links, visibility: row.visibility, capacity: row.capacity, timezone: row.timezone,
+            venue: row.venue, address: row.address, city: row.city, venue_business_id: row.venue_business_id, lat: row.lat, lng: row.lng, links: row.links, visibility: row.visibility, email_guests: row.email_guests, capacity: row.capacity, timezone: row.timezone,
             start_time: pad(st.getHours()) + ':' + pad(st.getMinutes()), duration_minutes: Math.min(1440, Math.max(15, Math.round((en - st) / 60000))),
             every_weeks: rep, starts_on: isoDay(st), ends_on: until, look: row.look, poster_line: row.poster_line }).select('id').single();
           if (error) return fail(error);
@@ -5684,9 +5698,9 @@ function matchRoute(parts) {
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261222145249'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261222190819'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
     adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261222145249'), init: m => m.initWireAdmin({ here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261222190819'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
