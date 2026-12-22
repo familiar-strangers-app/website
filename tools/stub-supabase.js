@@ -101,7 +101,7 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
 // Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
 // first note), its notes, and a note in the shape business_notes_list() returns
 const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
-// ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222120000_hidden_event_settings.sql) ----
+// ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222031033_hidden_event_settings.sql) ----
 // An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
 // (event_invites), going or maybe (rsvps), one of its organizers (event_organizers; the stub doesn't model an organizer
 // who left the team losing their place), an admin or team member of its own business (business_members), or, on a night
@@ -130,7 +130,7 @@ function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
   return false;
 }
 const hiddenSeries = id => !!id && (S.tables.event_series || []).some(s => s.id === id && s.visibility === 'hidden');
-// What the database refuses when an event is saved as hidden (20261222120000_hidden_event_settings.sql and
+// What the database refuses when an event is saved as hidden (20261222031033_hidden_event_settings.sql and
 // 20261221044334_hidden_events_helper.sql), or null. `row`: the row as it would be; `set`: the columns sent. A night of a
 // series that isn't hidden must be detached (trigger events_hidden_night_detached); a hidden event has a business (check
 // events_hidden_has_business); a new one is made by an admin of it (the insert rule; the stub asks it of hidden ones only).

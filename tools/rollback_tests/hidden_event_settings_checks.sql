@@ -1,4 +1,4 @@
--- Checks for 20261222120000_hidden_event_settings.sql (hidden events 04): who can do what with the two settings.
+-- Checks for 20261222031033_hidden_event_settings.sql (hidden events 04): who can do what with the two settings.
 -- The cast: Zzhs Main with its admin Ada, Oto (an organizer she added, not on the team) and Tess (on the team); Xia, admin
 -- of another business; Una, an ordinary member; Ivo, invited; Gus, going. An admin makes a hidden event and gets its id
 -- back; an admin or organizer changes the settings; nobody else can. The form's counts; inviting people not on the app
