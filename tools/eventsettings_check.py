@@ -1,7 +1,7 @@
 # Hidden events 04: the event form's two settings, the event page's label, and an invite to an event in the app only.
 #  - "Who can see it": Anyone, All members, Only people invited; a new event starts on All members, an existing one shows
 #    its own. "Only people invited" brings up "Who can be invited"; what each pair saves (email_guests null unless hidden)
-#  - Repeats with "Only people invited": says why, and nothing reaches the database
+#  - Repeats: the series saves with the visibility and email_guests chosen, "Only people invited" included (hidden events 05)
 #  - opening a hidden event up: a warning for the level chosen; Cancel saves nothing and keeps the form, OK saves
 #  - the warning read for longer than the 8 seconds the form allows a save: no "unsaved changes" after confirming
 #  - an event with no business isn't offered "Only people invited"; a night of an open series saves hidden and detached
@@ -87,20 +87,16 @@ with sync_playwright() as p:
               and 'email_guests' in w[0]['r'] and w[0]['r']['email_guests'] is want, w)
         ctx.close()
 
-    # 3. Repeats
-    ctx, pg = open_at(mock(), NEW)
-    line = pg.locator('main form p.error', has_text='A repeating event can\'t be "Only people invited" yet.')
-    rep = fld(pg, 'Repeats').locator('select')
-    fld(pg, 'Title').locator('input').first.fill('Weekly'); rep.select_option('1')
-    check('Repeats with All members: no line', line.count() == 0 or line.is_hidden())
-    see(pg).select_option('hidden')
-    check('Repeats with Only people invited: says why', line.is_visible())
-    save(pg)
-    check('and Save sends nothing', writes(pg) == [] and line.is_visible() and pg.evaluate('location.hash') == NEW, writes(pg))
-    see(pg).select_option('members'); check('back to All members: the line goes', line.is_hidden()); save(pg)
-    w = writes(pg, 'insert')
-    check('and the series saves, without email_guests', len(w) == 1 and w[0]['table'] == 'event_series' and w[0]['r']['visibility'] == 'members' and 'email_guests' not in w[0]['r'], w)
-    ctx.close()
+    # 3. Repeats (hidden events 05): any choice repeats, and the series takes both settings
+    for vis, email, want in (('members', None, None), ('public', None, None), ('hidden', 'yes', True), ('hidden', 'no', False)):
+        ctx, pg = open_at(mock(), NEW)
+        fld(pg, 'Title').locator('input').first.fill('Weekly'); fld(pg, 'Repeats').locator('select').select_option('1'); see(pg).select_option(vis)
+        if email: who(pg).locator('select').select_option(email)
+        check(f'Repeats, {vis}/{email}: nothing refused, fits', pg.locator('main form p.error:visible').filter(has_text='repeat').count() == 0 and nowide(pg))
+        save(pg); w = writes(pg)
+        check(f'Repeats, {vis}/{email}: one series saved, email_guests {want}', len(w) == 1 and w[0]['table'] == 'event_series' and w[0]['op'] == 'insert' and w[0]['r']['every_weeks'] == 1
+              and w[0]['r']['visibility'] == vis and w[0]['r'].get('email_guests', 'missing') is want and pg.evaluate('location.hash') != NEW, w)
+        ctx.close()
 
     # 4. An existing event shows its own setting, and keeps it
     for vis, email, second, want in (('public', None, None, None), ('members', None, None, None), ('hidden', None, 'yes', True), ('hidden', True, 'yes', True), ('hidden', False, 'no', False)):

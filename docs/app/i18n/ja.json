@@ -122,7 +122,6 @@
  "events.app_only_keeps": "メールで招待した{count}人のリンクはそのまま使えます。新しいメール招待は送れません。",
  "events.app_only_keeps_one": "メールで招待した1人のリンクはそのまま使えます。新しいメール招待は送れません。",
  "events.counts_failed": "確認できません",
- "events.hidden_no_repeat": "繰り返しのイベントは、まだ「招待した人だけ」にできません。",
  "events.create": "投稿する",
  "events.going_count": "{count} 人が参加",
  "events.hosted_by": "主催：{name}",

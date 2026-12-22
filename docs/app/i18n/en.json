@@ -122,7 +122,6 @@
   "events.app_only_keeps": "{count} people invited by email keep their link. No new email invites can be sent.",
   "events.app_only_keeps_one": "1 person invited by email keeps their link. No new email invites can be sent.",
   "events.counts_failed": "Couldn't check",
-  "events.hidden_no_repeat": "A repeating event can't be \"Only people invited\" yet.",
   "events.create": "Post it",
   "events.going_count": "{count} going",
   "events.hosted_by": "Hosted by {name}",
