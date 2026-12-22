@@ -27,9 +27,12 @@ def su(i, first, last, **kw):
 SIGNUPS = [
     su('s1', 'Ana', 'Ruiz', city='Lisbon'),
     su('s2', 'Ben', 'Okafor', came_via='card', brought_by={'name': 'Sam Rivera', 'handle': 'sam'}, held=True, card_week=23),
-    su('s3', 'Cy', 'Park', approved=True, has_card=True, handle='cypark', decided_by='Tim Bern', decided_at='2026-12-06T09:00:00Z'),
+    # s3 came through a hidden event this admin can't read: the database gives no event, and the row says Private
+    su('s3', 'Cy', 'Park', approved=True, has_card=True, handle='cypark', decided_by='Tim Bern', decided_at='2026-12-06T09:00:00Z',
+       came_via='event_invite', brought_by={'name': 'Sam Rivera', 'handle': 'sam'}, event=None),
     su('s4', 'Di', 'Lund', declined_at='2026-12-06T09:30:00Z', decided_by='Tim Bern', decided_at='2026-12-06T09:30:00Z'),
-    su('s5', 'Eve', 'Moss', approved=True, has_card=False, decided_by='Tim Bern', decided_at='2026-12-06T08:00:00Z', welcome_sent_at='2026-12-06T08:00:01Z'),
+    su('s5', 'Eve', 'Moss', approved=True, has_card=False, decided_by='Tim Bern', decided_at='2026-12-06T08:00:00Z', welcome_sent_at='2026-12-06T08:00:01Z',
+       came_via='event', event={'id': 'e9', 'title': 'Launch night'}),
 ]
 def mock(**adm):
     m = copy.deepcopy(base); m['rpc']['am_i_admin'] = True; m['rpc']['admin_signups'] = copy.deepcopy(SIGNUPS)
@@ -171,6 +174,9 @@ with sync_playwright() as p:
     # 9. Approved: the old route opens on its chip; who decided; Undo only until they've joined
     ctx, pg, pe = open_page(b, mock(), '#/admin/approved')
     check('old route #/admin/approved opens Approved', chip(pg, 'approved').get_attribute('aria-pressed') == 'true' and sorted(ids(pg)) == ['s3', 's5'], ids(pg))
+    cy = pg.locator('.dt [data-id="s3"]').inner_text(); eve = pg.locator('.dt [data-id="s5"]').inner_text()
+    check('a hidden event the admin can\'t read shows as Private, with who invited them', 'Sam Rivera invited them to Private' in cy and '?' not in cy, cy)
+    check('an event the admin can read is named', 'Event: Launch night' in eve, eve)
     cy = pg.locator('.dt [data-id="s3"]').inner_text()
     check('joined: says so, no Undo', 'Joined as @cypark' in cy and pg.locator('.dt [data-id="s3"] .dt-actions button').count() == 0, cy)
     check('done rows show who decided', 'by Tim Bern' in pg.locator('.dt [data-id="s5"]').inner_text())

@@ -2275,6 +2275,7 @@
  "admin.via_event_invite": "{name}さんが{event}に招待",
  "admin.via_invite_link": "招待：{name}",
  "admin.via_news_wire": "ニュースワイヤー",
+ "admin.via_private": "非公開",
  "admin.via_short_website": "ウェブサイト",
  "admin.via_short_card": "カードのリンク",
  "admin.via_short_share": "シェアされたカード",
