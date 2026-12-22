@@ -69,8 +69,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     strangers don't. It means nothing on an event that isn't hidden.
   - Setting them (22 Dec 2026, migration `hidden_event_settings`, ticket 04, which took off the trigger that held
     `hidden` shut): who may save `hidden` and `email_guests` is who may save the event: insert, an admin of the
-    business; update, whoever `private.can_manage_event` passes. A series can't be hidden until ticket 05 (its own
-    check), but one night of it can, if it is `detached`: the trigger `events_hidden_night_detached` refuses (P0001) a
+    business; update, whoever `private.can_manage_event` passes. A series has the same two settings (below), and one
+    night of a series that isn't hidden can be hidden on its own, if it is `detached`: the trigger `events_hidden_night_detached` refuses (P0001) a
     hidden night that isn't, while its series isn't hidden, since an edit of the series would open it again. `event_visibility_counts(event)`, for those who may manage it: `going_maybe`
     (members and email guests) and `email_guests` (all on the list, answered or not), for the form's warnings.
     `invite_people_to_event` on a hidden event with `email_guests` false puts nobody new on the guest list: its answer
@@ -93,9 +93,12 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     Strangers' rule unchanged (public only).
   - What else asks the helper (21 Dec 2026, migration `hidden_events_follow`): the read rules on `rsvps` ("see own
     and public rsvps": the helper first, then own, public or those who run it, as before) and `event_organizers`.
-    `private.can_see_series(s)`: a series counts as hidden while one of its nights is hidden (until ticket 05 gives
-    series their own setting); yes when none is, or when the member can see at least one night. The series read rule,
-    `series_regular_count` and "become a regular" ask it. Write rules ask the helper for the new row's event, so
+    `private.can_see_series(s)`, decided from the series' own `visibility` (22 Dec 2026, migration `hidden_series`,
+    ticket 05), never from its nights: a series that isn't hidden, any member; a hidden one, an admin or team member of
+    its business, a regular, or anyone invited to any night of it (in the app, or as an email guest who joined through
+    their invite). Going to one night, or organizing one, gives that night only. The series read rule (which also
+    passes a business admin from the row itself, for `insert … returning id`), `series_regular_count` and "become a
+    regular" ask it. Write rules ask the helper for the new row's event, so
     nobody holding an id makes themselves a reader or puts a hidden event on their own record: "rsvp yourself",
     "change own rsvp" (an uninvited "not going" can't become "going"), "become a regular". A member's own `met_at`
     (event_id), `conversations` (event_id) and `conversation_links` (an 'event' target) are checked by the trigger
@@ -115,6 +118,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     service-role jobs (reminders go to going, maybe and a series' regulars through `private.may_send`; since
     `hidden_event_settings`, to the regulars for a hidden night only when the series itself is hidden).
     `admin_stats`, `link_health`, `admin_signups_page` are ticket 07.
+  - A hidden series (22 Dec 2026, migration `hidden_series`, ticket 05): `event_series.visibility` allows `hidden`, and
+    `event_series.email_guests` means what it means on events. Every night the series makes takes both
+    (`private.fill_series`), and so does every future night that isn't detached when the series is edited
+    (`private.series_changed`). Past nights and detached nights keep what they have, both when a series is hidden and
+    when it is opened up. No message goes out when a night is made.
   - The link to a hidden event (21 Dec 2026, migration `hidden_private_page`, ticket 03): `public_event(id)` answers
     null for no such event, as before; for a hidden event `can_see_event` says no to (a stranger, someone signed in
     with no profile, a member who isn't a reader), only `{"private": true, "host": {name, handle, logo_path,

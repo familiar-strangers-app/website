@@ -95,7 +95,7 @@
     (ev_m, g, 'going', 'public'), (ev_m, mb, 'maybe', 'anonymous'), (ev_m, ng, 'not_going', 'public'),
     (ev_oh, g, 'going', 'public');
   insert into public.event_organizers (event_id, profile_id, added_by) values (ev_h, o, a), (ev_h, o2, un), (ev_m, o, a), (ev_m, o2, un);
-  -- a hidden series (two nights; the series' own check allows no hidden one until ticket 05, so it comes off in here)
+  -- a hidden series (two nights; before ticket 05 the series' own check allowed no hidden one, so it comes off in here)
   -- and an ordinary one
   alter table public.event_series drop constraint if exists event_series_visibility_check;
   insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
@@ -114,8 +114,8 @@
              and prorettype = 'boolean'::regtype and array_to_string(proconfig, ',') like 'search_path=%')
      and not has_function_privilege('anon', to_regprocedure('private.can_see_series(uuid)'), 'execute')
      and has_function_privilege('authenticated', to_regprocedure('private.can_see_series(uuid)'), 'execute')
-     and pg_get_functiondef(to_regprocedure('private.can_see_series(uuid)')) like '%private.can_see_event(%'
-  then ok := ok + 1; else problems := problems || 'private.can_see_series(uuid) missing, not a stable security definer asking can_see_event, or callable by strangers'::text; end if;
+     and pg_get_functiondef(to_regprocedure('private.can_see_series(uuid)')) like '%public.event_series%'
+  then ok := ok + 1; else problems := problems || 'private.can_see_series(uuid) missing, not a stable security definer reading the series itself (ticket 05), or callable by strangers'::text; end if;
   bad := '';
   for r in select * from (values
       ('rsvps', 'see own and public rsvps', 'q', 'can_see_event(event_id)'), ('event_organizers', 'members read organizers', 'q', 'can_see_event(event_id)'),
