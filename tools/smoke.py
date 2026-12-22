@@ -22,7 +22,8 @@ What it does, in one rolled-back block (it always ends by raising, so nothing is
      A write the app makes that has no try here fails the test too, so a new screen can't slip past.
   6. The stranger pages as a stranger: the join form's insert, the card, business and event pages, the guest invite
      page and the email link pages.
-  7. The "can't" block, as a stranger, a sign-in with no profile, an ordinary member and another business's admin.
+  7. The "can't" block, as a stranger, a sign-in with no profile, an ordinary member and another business's admin. Its
+     part (f) holds everything about hidden events, and what each kind of reader of one does read.
      A hole still open that the lead has decided to live with for now is listed under known=, not problems=.
   8. The older checks of the member's own lists, and link_health().
 It prints counts and the names of checks only: error messages pass through pg_temp.smoke_err, which blanks emails,
@@ -465,8 +466,8 @@ def cant(name, actor, sql, known=False):
 add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
-    "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; cl_v text; sid uuid; nemail text;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -531,6 +532,7 @@ add("do $smoke$",
     "  select handle into bbh from public.businesses where id = bb;",
     "  cl_b := json_build_object('sub', b, 'role', 'authenticated')::text; cl_c := json_build_object('sub', c, 'role', 'authenticated')::text;",
     "  cl_d := json_build_object('sub', d, 'role', 'authenticated')::text; cl_u := json_build_object('sub', u, 'role', 'authenticated')::text;",
+    "  cl_v := json_build_object('sub', v, 'role', 'authenticated')::text;",
     "  select a.user_id into adm from private.admins a join public.profiles p on p.id = a.user_id",
     "    join private.admin_kind_can k on k.kind = a.kind and k.can in ('signups', '*') order by a.user_id limit 1;",
     "  cl_adm := json_build_object('sub', adm, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp',",
@@ -818,25 +820,6 @@ cant('change or delete a first link', 'cl_c',
 cant('accept with a time of your choosing', 'cl_u',
      "update public.connections set accepted_at = '2015-01-01' where requester = b and addressee = u;\n"
      "select count(*) into n from public.connections where requester = b and addressee = u and accepted_at < now() - interval '1 day';")
-cant('read a hidden event without being one of its readers', 'cl_c', "select count(*) into n from public.events where id = ev_h;")
-cant('read a hidden event\'s RSVPs without being one of its readers', 'cl_c', "select count(*) into n from public.rsvps where event_id = ev_h;")
-cant('read a hidden event\'s invites without being one of its readers', 'cl_c', "select count(*) into n from public.event_invites where event_id = ev_h;")
-cant('find a hidden event by its words without being one of its readers', 'cl_c',
-     "select (select count(*) from jsonb_array_elements(public.find_events('Zzsmoke private dinner')) x where x->>'id' = ev_h::text)\n"
-     "     + (select count(*) from jsonb_array_elements(public.search_v2('Zzsmoke private dinner', 'events')->'results'->'events') x where x->>'id' = ev_h::text)\n"
-     "     + (select count(*) from jsonb_array_elements(public.search_all('Zzsmoke private dinner')->'events') x where x->>'id' = ev_h::text)\n"
-     "  into n;")
-cant('read a hidden night as a regular of a series that isn\'t hidden', 'cl_c',
-     "if not exists (select 1 from public.series_regulars where series_id = sr_b and profile_id = c)\n"
-     "   or not exists (select 1 from public.events where series_id = sr_b and id <> ev_n) then raise exception using errcode = '22000', message = 'not a regular, or no open night to read'; end if;\n"
-     "select count(*) into n from public.events where id = ev_n;")
-# hidden events 05: one night of a hidden series is open to every member; it gives that night and nothing of the series
-cant('read a hidden series, or its regulars\' count, through its one open night', 'cl_c',
-     "if not exists (select 1 from public.events where id = ev_ho) then raise exception using errcode = '22000', message = 'the open night isn''t read'; end if;\n"
-     "select (select count(*) from public.event_series where id = sr_h) + public.series_regular_count(sr_h) into n;")
-cant('read a hidden night of a hidden series', 'cl_c', "select count(*) into n from public.events where series_id = sr_h and id <> ev_ho;")
-cant('become a regular of a hidden series you can\'t see', 'cl_c',
-     "insert into public.series_regulars (series_id, profile_id) values (sr_h, c);\nget diagnostics n = row_count;")
 cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
 cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
 cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")
@@ -850,10 +833,6 @@ cant('add a night to another business\'s series', 'cl_d',
 cant('put someone on your team without their yes', 'cl_d',
      "insert into public.business_members (business_id, profile_id, role) values (bd, c, 'team');\nget diagnostics n = row_count;")
 cant('keep event rights after removal', 'cl_d', "update public.events set title = 'Zzsmoke taken' where id = ev_d;\nget diagnostics n = row_count;")
-cant('make an event you don\'t manage hidden', 'cl_d',
-     "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
-cant('hide a night of an open series without detaching it, so an edit of the series opens it', 'cl_b',
-     "update public.events set visibility = 'hidden' where series_id = sr_b and id <> ev_n;\nget diagnostics n = row_count;")
 cant('read the counts of an event you don\'t manage', 'cl_d', "n := case when public.event_visibility_counts(ev_b) is null then 0 else 1 end;")
 cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
 cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
@@ -897,6 +876,120 @@ for who in ('anon', 'cl_c'):
     cant(f"remove a sign-up door ({whom})", who, "delete from public.signup_doors;\nget diagnostics n = row_count;")
 # the join form's second call (ticket 45) is the join form's: a stranger's, never a member's
 cant("call signup_repeat_doors (a member)", 'cl_c', "perform public.signup_repeat_doors(nemail, '[]'::jsonb);\nn := 1;")
+
+# Hidden events, together: everything a member who isn't a reader, and a stranger, must not be able to do with one (the
+# lines hidden events 02, 04 and 05 wrote are here as they were), then what each kind of reader does read.
+add("  -- (f) hidden events: who must not read or set one, then who reads one")
+# Readers of the dinner: Una (going, no invite: she answered while it was open to all members, and it was closed after),
+# Vic (invited, then answered not going without his name) and Nell (Bea's team). The member running this organizes it.
+# Readers of the hidden series: Una (a regular: invited, she ticked the box, and the invite was then taken away), Vic
+# (invited to the last night only) and Nell. Una is going to the first hidden night, Vic maybe to the second. So every
+# "can't" below has a row, or a count above zero, to find.
+step('hidden events: their guests and readers', f"""{as_('cl_b')}
+update public.events set visibility = 'members' where id = ev_h;
+{as_('cl_u')}
+update public.rsvps set status = 'going', visibility = 'public' where event_id = ev_h and profile_id = u;
+get diagnostics n = row_count;
+if n <> 1 then raise exception 'the open event took no answer'; end if;
+{as_('cl_b')}
+update public.events set visibility = 'hidden' where id = ev_h;
+get diagnostics n = row_count;
+if n <> 1 then raise exception 'the event was not closed'; end if;
+insert into public.event_organizers (event_id, profile_id) values (ev_h, m);
+{as_('cl_v')}
+insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, v, 'not_going', 'anonymous');
+{BACK}
+select x.a[1], x.a[2], x.a[3] into hn1, hn2, hn3 from (select array_agg(id order by occurs_on) as a from public.events where series_id = sr_h and visibility = 'hidden') x;
+if hn3 is null then raise exception 'the hidden series has fewer than three hidden nights'; end if;
+insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (hn1, u, b, bb), (hn3, v, b, bb);
+{as_('cl_u')}
+insert into public.series_regulars (series_id, profile_id) values (sr_h, u);
+{BACK}
+delete from public.event_invites where event_id = hn1 and profile_id = u;
+{as_('cl_u')}
+insert into public.rsvps (event_id, profile_id, status, visibility) values (hn1, u, 'going', 'public');
+{as_('cl_v')}
+insert into public.rsvps (event_id, profile_id, status, visibility) values (hn2, v, 'maybe', 'public');
+{BACK}
+insert into public.business_members (business_id, profile_id, role) values (bb, nn, 'team');   -- as after an accepted invite
+ok := ok + 1;""")
+cant('read a hidden event without being one of its readers', 'cl_c', "select count(*) into n from public.events where id = ev_h;")
+cant('read a hidden event\'s RSVPs without being one of its readers', 'cl_c', "select count(*) into n from public.rsvps where event_id = ev_h;")
+cant('read a hidden event\'s invites without being one of its readers', 'cl_c', "select count(*) into n from public.event_invites where event_id = ev_h;")
+cant('find a hidden event by its words without being one of its readers', 'cl_c',
+     "select (select count(*) from jsonb_array_elements(public.find_events('Zzsmoke private dinner')) x where x->>'id' = ev_h::text)\n"
+     "     + (select count(*) from jsonb_array_elements(public.search_v2('Zzsmoke private dinner', 'events')->'results'->'events') x where x->>'id' = ev_h::text)\n"
+     "     + (select count(*) from jsonb_array_elements(public.search_all('Zzsmoke private dinner')->'events') x where x->>'id' = ev_h::text)\n"
+     "  into n;")
+cant('read a hidden night as a regular of a series that isn\'t hidden', 'cl_c',
+     "if not exists (select 1 from public.series_regulars where series_id = sr_b and profile_id = c)\n"
+     "   or not exists (select 1 from public.events where series_id = sr_b and id <> ev_n) then raise exception using errcode = '22000', message = 'not a regular, or no open night to read'; end if;\n"
+     "select count(*) into n from public.events where id = ev_n;")
+# hidden events 05: one night of a hidden series is open to every member; it gives that night and nothing of the series
+cant('read a hidden series, or its regulars\' count, through its one open night', 'cl_c',
+     "if not exists (select 1 from public.events where id = ev_ho) then raise exception using errcode = '22000', message = 'the open night isn''t read'; end if;\n"
+     "select (select count(*) from public.event_series where id = sr_h) + public.series_regular_count(sr_h) into n;")
+cant('read a hidden night of a hidden series', 'cl_c', "select count(*) into n from public.events where series_id = sr_h and id <> ev_ho;")
+cant('become a regular of a hidden series you can\'t see', 'cl_c',
+     "insert into public.series_regulars (series_id, profile_id) values (sr_h, c);\nget diagnostics n = row_count;")
+cant('read who organizes a hidden event without being one of its readers', 'cl_c', "select count(*) into n from public.event_organizers where event_id = ev_h;")
+cant('read a hidden series\' regulars', 'cl_c', "select count(*) into n from public.series_regulars where series_id = sr_h;")
+SEARCHES = (('find_events', "jsonb_array_elements(public.find_events({q}, 100))"),
+            ('search_v2', "jsonb_array_elements(public.search_v2({q}, 'events', '{{}}', null, 0, 50) -> 'results' -> 'events')"),
+            ('search_all', "jsonb_array_elements(public.search_all({q}) -> 'events')"))
+for fn, rows in SEARCHES:   # these also match every event of a business whose name matches
+    cant(f'find a hidden event by its business\'s name ({fn})', 'cl_c',
+         f"select count(*) into n from {rows.format(q=q('Zzsmoke Bea Records'))} x where x ->> 'id' in (ev_h::text, hn1::text, hn2::text, hn3::text);")
+cant('learn from a search\'s counts that a hidden event matches', 'cl_c',
+     "j := public.search_v2('Zzsmoke private dinner', 'all');\nn := (j -> 'counts' ->> 'events')::int + jsonb_array_length(j -> 'results' -> 'events');")
+# a stranger: the rows and the calls (most are refused outright: no grant)
+for what, sql in (('events', "public.events where id in (ev_h, hn1, hn2, hn3)"), ('RSVPs', "public.rsvps where event_id in (ev_h, hn1, hn2)"),
+                  ('invites', "public.event_invites where event_id in (ev_h, hn3)"), ('organizers', "public.event_organizers where event_id = ev_h"),
+                  ('series', "public.event_series where id = sr_h"), ('regulars', "public.series_regulars where series_id = sr_h")):
+    cant(f'a stranger reads hidden {what}', 'anon', f"select count(*) into n from {sql};")
+cant('a stranger reads the count of a hidden series\' regulars', 'anon', "n := public.series_regular_count(sr_h);")
+for fn, rows in SEARCHES:
+    cant(f'a stranger finds a hidden event by its words ({fn})', 'anon', f"select count(*) into n from {rows.format(q=q('Zzsmoke private dinner'))} x where x ->> 'id' = ev_h::text;")
+cant('a stranger becomes a regular of a hidden series', 'anon',
+     "insert into public.series_regulars (series_id, profile_id) values (sr_h, c);\nget diagnostics n = row_count;")
+cant('make an event you don\'t manage hidden', 'cl_d',
+     "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
+cant('hide a night of an open series without detaching it, so an edit of the series opens it', 'cl_b',
+     "update public.events set visibility = 'hidden' where series_id = sr_b and id <> ev_n;\nget diagnostics n = row_count;")
+# the hidden value on Bea's business, tried as each of those who don't run it; Dov hiding her event is the line above
+for who, me_, whom in (('anon', 'c', 'a stranger'), ('cl_c', 'c', 'a member'), ('cl_n', 'nn', 'a team member'), ('cl_d', 'd', 'another business\'s admin')):
+    if who != 'cl_d':
+        cant(f'make an event hidden ({whom})', who, "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
+    cant(f'add a hidden event to a business they don\'t run ({whom})', who,
+         "insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility, email_guests)\n"
+         f"values ({me_}, bb, 'Zzsmoke planted', now() + interval '24 days', 'Pacific/Auckland', 'Lima', 'hidden', true);\nget diagnostics n = row_count;")
+    cant(f'make a series hidden ({whom})', who, "update public.event_series set visibility = 'hidden', email_guests = false where id = sr_b;\nget diagnostics n = row_count;")
+    cant(f'add a hidden series to a business they don\'t run ({whom})', who,
+         "insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility, email_guests)\n"
+         f"values (bb, {me_}, 'Zzsmoke planted', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 30, 'Lima', 'hidden', false);\nget diagnostics n = row_count;")
+
+# the other side: what each kind of reader reads, as them, the way the event page, the public page, the series page and search ask
+def reads(name, actor, cond):
+    step(f'a hidden event\'s reader: {name}'.replace("'", "''"), f"""{as_(actor)}
+if {cond}
+then ok := ok + 1; else bad := bad || ' | can''t, and should: ' || {q(name)}; end if;""")
+# RSVPs as on any event: your own, and those shown by name. On the dinner that is Una's; Vic's is his alone to see
+for who, label, seen in (('cl_v', 'someone invited', 2), ('cl_u', 'someone going without an invite', 1), ('cl_n', 'a team member', 1)):
+    reads(f'{label} reads the event', who, "exists (select 1 from public.events where id = ev_h and title = 'Zzsmoke private dinner')\n"
+          "   and public.public_event(ev_h) ->> 'title' = 'Zzsmoke private dinner'")
+    reads(f'{label} reads its RSVPs and organizers', who, f"(select count(*) from public.rsvps where event_id = ev_h) = {seen}\n"
+          "   and exists (select 1 from public.rsvps where event_id = ev_h and profile_id = u and status = 'going')\n"
+          "   and exists (select 1 from public.event_organizers where event_id = ev_h and profile_id = m)")
+for fn, rows in SEARCHES:
+    reads(f'someone invited finds the event by its words ({fn})', 'cl_v', f"exists (select 1 from {rows.format(q=q('Zzsmoke private dinner'))} x where x ->> 'id' = ev_h::text)")
+reads('someone invited reads their own invite', 'cl_v', "(select count(*) from public.event_invites where event_id = ev_h) = 1")
+for who, label in (('cl_u', 'a regular'), ('cl_v', 'someone invited to another night'), ('cl_n', 'a team member')):
+    reads(f'{label} reads the series and its regulars\' count', who, "exists (select 1 from public.event_series where id = sr_h and title = 'Zzsmoke private Fridays')\n"
+          "   and public.series_regular_count(sr_h) = 1")
+    reads(f'{label} reads every night of the series', who, "(select count(*) from public.events where id in (ev_ho, hn1, hn2, hn3) and series_id = sr_h) = 4\n"
+          "   and public.public_event(hn1) ->> 'title' = 'Zzsmoke private Fridays' and public.public_event(hn2) ->> 'title' = 'Zzsmoke private Fridays'")
+    reads(f'{label} reads the nights\' RSVPs', who, "exists (select 1 from public.rsvps where event_id = hn1 and profile_id = u and status = 'going')\n"
+          "   and exists (select 1 from public.rsvps where event_id = hn2 and profile_id = v and status = 'maybe')")
 
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
