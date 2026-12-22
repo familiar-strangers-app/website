@@ -3,8 +3,8 @@
 -- of another business; Una, an ordinary member; Ivo, invited; Gus, going. An admin makes a hidden event and gets its id
 -- back; an admin or organizer changes the settings; nobody else can. The form's counts; inviting people not on the app
 -- to an event that is in the app only; a guest's link after the switch; one hidden night of an open series; the
--- reminder; opening an event up and closing it. Hidden series arrive with ticket 05: the ones here are made by the
--- owner, with the series' own check taken off inside the block.
+-- reminder; opening an event up and closing it. Hidden series came with ticket 05 (hidden_series has their own test): the
+-- ones here are made by the owner, with the series' own check taken off inside the block, as before that ticket.
 -- declare: a uuid; o uuid; t uuid; x uuid; un uuid; inv uuid; g uuid; reg uuid; oth uuid; nin uuid; bz uuid; bx uuid; ev_h uuid; ev_a uuid; ev_m uuid; ev_o uuid; ev_c uuid; ev_r uuid; ev_n uuid; sr uuid; srh uuid; sre uuid; e1 uuid; e2 uuid; e3 uuid; n1 uuid; n2 uuid; n3 uuid; h1 uuid; c_ann uuid; c_blank uuid; c_none uuid; c_kept uuid; ids uuid[]; tok uuid; tok2 uuid; j jsonb; j2 jsonb; r record; cnt int; cnt2 int; txt text; st text; bad text;
 
   perform set_config('request.jwt.claims', '{}', true);

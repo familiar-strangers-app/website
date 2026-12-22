@@ -81,7 +81,7 @@
   values (a, bz, 'Zzlantern supper', tr, t0, 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_h;
   insert into public.events (host_id, business_id, title, translations, starts_at, timezone, city, visibility)
   values (a, bz, 'Zzlantern supper', tr, t0, 'Pacific/Auckland', 'Lima', 'members') returning id into ev_c;
-  -- (the series' own check allows no hidden one until hidden events 05, so it comes off in here)
+  -- (before hidden events 05 the series' own check allowed no hidden one, so it comes off in here)
   alter table public.event_series drop constraint if exists event_series_visibility_check;
   insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
   values (bz, a, 'Zzhm Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 8, 'Lima', 'hidden') returning id into sr;

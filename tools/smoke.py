@@ -466,7 +466,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -570,7 +570,14 @@ add("do $smoke$",
     "  update public.events set visibility = 'hidden', detached = true where id = ev_n;",
     f"  {BACK}",
     "  insert into public.series_regulars (series_id, profile_id) values (sr_b, c);",
-    "  -- one guest going (so a reader) and one invite on it, for the must-nots below (hidden events 02)",
+    "  -- a hidden series of Bea's, made as the form makes it, one night of it opened to all members (hidden events 05)",
+    f"  {as_('cl_b')}",
+    "  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility, email_guests)",
+    "  values (bb, b, 'Zzsmoke private Fridays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 30, 'Lima', 'hidden', false) returning id into sr_h;",
+    "  select id into ev_ho from public.events where series_id = sr_h order by occurs_on limit 1;",
+    "  update public.events set visibility = 'members', detached = true where id = ev_ho;",
+    f"  {BACK}",
+    "  -- one guest going (so a reader) and one invite on ev_h, for the must-nots below (hidden events 02)",
     "  insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, u, 'going', 'public');",
     "  insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, v, b, bb);",
     "  ok := ok + 1;",
@@ -635,7 +642,7 @@ w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
 w_delete('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
 w_insert('event_series', 'cl_m', into='sm', vals={
     'business_id': 'bm', 'host_id': 'm', 'title': "'Zzsmoke weekly'", 'description': 'null', 'venue': 'null', 'address': 'null', 'city': "'Lima'",
-    'venue_business_id': 'null', 'lat': 'null', 'lng': 'null', 'links': "'[]'", 'visibility': "'members'", 'capacity': 'null',
+    'venue_business_id': 'null', 'lat': 'null', 'lng': 'null', 'links': "'[]'", 'visibility': "'members'", 'email_guests': 'null', 'capacity': 'null',
     'timezone': "'Pacific/Auckland'", 'start_time': "'19:00'", 'duration_minutes': '180', 'every_weeks': '1', 'starts_on': f'{TODAY} + 7',
     'ends_on': f'{TODAY} + 35', 'look': "'{}'", 'poster_line': 'null'})
 w_update('event_series', 'cl_m', 'id = sm')
@@ -823,6 +830,13 @@ cant('read a hidden night as a regular of a series that isn\'t hidden', 'cl_c',
      "if not exists (select 1 from public.series_regulars where series_id = sr_b and profile_id = c)\n"
      "   or not exists (select 1 from public.events where series_id = sr_b and id <> ev_n) then raise exception using errcode = '22000', message = 'not a regular, or no open night to read'; end if;\n"
      "select count(*) into n from public.events where id = ev_n;")
+# hidden events 05: one night of a hidden series is open to every member; it gives that night and nothing of the series
+cant('read a hidden series, or its regulars\' count, through its one open night', 'cl_c',
+     "if not exists (select 1 from public.events where id = ev_ho) then raise exception using errcode = '22000', message = 'the open night isn''t read'; end if;\n"
+     "select (select count(*) from public.event_series where id = sr_h) + public.series_regular_count(sr_h) into n;")
+cant('read a hidden night of a hidden series', 'cl_c', "select count(*) into n from public.events where series_id = sr_h and id <> ev_ho;")
+cant('become a regular of a hidden series you can\'t see', 'cl_c',
+     "insert into public.series_regulars (series_id, profile_id) values (sr_h, c);\nget diagnostics n = row_count;")
 cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
 cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
 cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")

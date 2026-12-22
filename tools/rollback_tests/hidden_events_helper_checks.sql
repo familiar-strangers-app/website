@@ -83,7 +83,7 @@
   -- an address on the guest list that belongs to a member who joined by another door (no recorded link)
   insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_h, 'Jo Zzmember', 'zzhe.jo@example.test', a, bz);
 
-  -- a hidden series: two nights. The series' own check allows no hidden one until ticket 05, so it comes off in here
+  -- a hidden series: two nights. Before ticket 05 the series' own check allowed no hidden one, so it comes off in here
   alter table public.event_series drop constraint if exists event_series_visibility_check;
   insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
   values (bz, a, 'Zzhe Thursdays', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 15, 'Lima', 'hidden') returning id into sr;
