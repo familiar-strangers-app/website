@@ -3,6 +3,8 @@
 #    its own. "Only people invited" brings up "Who can be invited"; what each pair saves (email_guests null unless hidden)
 #  - Repeats with "Only people invited": says why, and nothing reaches the database
 #  - opening a hidden event up: a warning for the level chosen; Cancel saves nothing and keeps the form, OK saves
+#  - a save that takes longer than the 8 seconds the form allows, or a warning read for longer: never "unsaved changes" after
+#  - an event with no business isn't offered "Only people invited"; a night of an open series saves hidden and detached
 #  - closing: how many keep seeing it. In the app only: how many email guests keep their link. Counts that can't be read
 #    say so and don't block Save
 #  - "Only people invited" on the event page for those who run it, never for a guest
@@ -124,6 +126,37 @@ with sync_playwright() as p:
         check(f'opening up to {to}: OK saves once, no answer touched', len(w) == 1 and w[0]['table'] == 'events' and w[0]['r']['visibility'] == to and w[0]['r']['email_guests'] is None
               and w[0]['r']['title'] == 'New name' and pg.evaluate('location.hash') == '#/event/' + EV, w)
         ctx.close()
+
+    # 5b. Slow: the warning read for 9 seconds, then confirmed; and a write that takes 9 seconds, for an edit and a new
+    # event. Each saves and moves on with no pop-up (a pop-up is an error here, whatever it says).
+    held = lambda pg: pg.evaluate("window.__release('events')")
+    leaving = "(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"
+    ctx, pg = open_at(mock('hidden', None), EDIT)
+    see(pg).select_option('members'); save(pg); pg.wait_for_timeout(9000)
+    pg.evaluate('window.__hold = { events: true }')
+    dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+    check('a warning read for 9 seconds: confirming counts as saving from then', not pg.evaluate(leaving))
+    held(pg); pg.wait_for_timeout(1200)
+    check('a warning read for 9 seconds: saved, on the event, no pop-up', len(writes(pg)) == 1 and pg.evaluate('location.hash') == '#/event/' + EV and 'Supper' in pg.locator('main').inner_text(), pg.evaluate('location.hash'))
+    ctx.close()
+    for what, hsh in (('an edit', EDIT), ('a new event', NEW)):
+        ctx, pg = open_at(mock(), hsh)
+        fld(pg, 'Title').locator('input').first.fill('Slow one'); pg.evaluate('window.__hold = { events: true }'); save(pg); pg.wait_for_timeout(9000)
+        held(pg); pg.wait_for_timeout(1500)
+        check(f'{what} that takes 9 seconds to save: on the event, no pop-up', len(writes(pg)) == 1 and pg.evaluate('location.hash').startswith('#/event/') and not pg.evaluate('location.hash').endswith('/edit')
+              and 'Slow one' in pg.locator('main').inner_text(), pg.evaluate('location.hash'))
+        ctx.close()
+
+    # 5c. No business; one night of an open series
+    m = mock(); m['tables']['events'][0]['business_id'] = None
+    ctx, pg = open_at(m, EDIT)
+    check('no business: Only people invited is not offered', see(pg).locator('option').all_inner_texts() == ['Anyone', 'All members'] and see(pg).input_value() == 'members'); ctx.close()
+    m = mock(); m['tables']['events'][0].update(series_id='ser1', detached=False)
+    m['tables']['event_series'] = [{'id': 'ser1', 'business_id': BIZ, 'title': 'Supper', 'every_weeks': 1, 'start_time': '08:00:00', 'timezone': 'UTC', 'visibility': 'members'}]
+    ctx, pg = open_at(m, EDIT)
+    see(pg).select_option('hidden'); save(pg); pg.wait_for_timeout(600); w = writes(pg)
+    check('a night of an open series: saved hidden and detached', len(w) == 1 and w[0]['r']['visibility'] == 'hidden' and w[0]['r'].get('detached') is True
+          and pg.evaluate('location.hash') == '#/event/' + EV and 'Only people invited' in pg.locator('main').inner_text(), w); ctx.close()
 
     # 6. Closing, and in the app only
     for n, words in ((3, '3 people going or maybe will keep seeing it.'), (1, '1 person going or maybe will keep seeing it.'), (0, '')):

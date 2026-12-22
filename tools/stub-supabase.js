@@ -54,12 +54,13 @@ function q(table) {
     limit() { return api; }, range(a, b) { rows = rows.slice(a, b + 1); return api; },
     maybeSingle() { if (hung) return answer(never()); if (err) return answer(Promise.resolve({ data: null, error: err }), table); return answer(Promise.resolve({ data: rows[0] ? JSON.parse(JSON.stringify(rows[0])) : null, error: null }), table); },   // a copy, as the real client gives
     // window.__slow = { table: ms } holds that table's single() reply back, like a slow connection
-    single() { const res = err === GONE ? { data: null, error: GONE } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res), table); },
+    single() { const res = err && err.code ? { data: null, error: err } : { data: rows[0] || null, error: null }, ms = (window.__slow || {})[table]; return answer(ms ? new Promise(r => setTimeout(() => r(res), ms)) : Promise.resolve(res), table); },
     insert(r) { (window.__writes = window.__writes || []).push({ table, op: 'insert', r });
       if (window.__failNext > 0) { window.__failNext--; err = { message: 'network' }; return api; }
       // the daily request limit's trigger (tickets 15 and 16): a request inserted straight into connections counts too
       // "rsvp yourself" (20261221045728_hidden_events_follow.sql): never on a hidden event the caller can't read
       if (table === 'rsvps' && r && hiddenFrom(r.event_id)) { err = { code: '42501', message: 'new row violates row-level security policy for table "rsvps"' }; return api; }
+      if (table === 'events' && (err = eventRefused(r, r, true))) return api;
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
@@ -72,6 +73,7 @@ function q(table) {
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     _go() { if (hung) return never();
+      if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending)).find(Boolean) || null;
       if (pending && !err) rows.forEach(x => Object.assign(x, pending));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
@@ -99,11 +101,12 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
 // Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
 // first note), its notes, and a note in the shape business_notes_list() returns
 const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
-// ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261221044334_hidden_events_helper.sql) ----
+// ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222120000_hidden_event_settings.sql) ----
 // An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
 // (event_invites), going or maybe (rsvps), one of its organizers (event_organizers; the stub doesn't model an organizer
 // who left the team losing their place), an admin or team member of its own business (business_members), or, on a night
-// of a series, a regular (series_regulars) or someone invited to any night of it. Signed out: no hidden event. Every
+// of a series that is itself hidden (event_series.visibility), a regular (series_regulars) or someone invited to any
+// night of it; a hidden night of any other series has only its own readers. Signed out: no hidden event. Every
 // other event reads as before. Table reads of events drop the rest, and reads of rsvps, event_organizers and
 // event_invites drop their rows; an rsvp inserted on one is refused with 42501, as "rsvp yourself" refuses it (an update
 // finds no row, as the database's does). public_event and public_business, when a test doesn't give them, answer from
@@ -119,12 +122,32 @@ function readsEvent(e, uid = S.session && S.session.user && S.session.user.id) {
   if ((T.rsvps || []).some(r => r.event_id === e.id && mine(r) && ['going', 'maybe'].includes(r.status))) return true;
   if ((T.event_organizers || []).some(o => o.event_id === e.id && mine(o))) return true;
   if (e.business_id && ['admin', 'team'].includes(bizRole(e.business_id, uid))) return true;
-  if (e.series_id) {
+  if (hiddenSeries(e.series_id)) {
     if ((T.series_regulars || []).some(r => r.series_id === e.series_id && mine(r))) return true;
     const nights = new Set((T.events || []).filter(n => n.series_id === e.series_id).map(n => n.id));
     if ((T.event_invites || []).some(i => nights.has(i.event_id) && mine(i))) return true;
   }
   return false;
+}
+const hiddenSeries = id => !!id && (S.tables.event_series || []).some(s => s.id === id && s.visibility === 'hidden');
+// What the database refuses when an event is saved as hidden (20261222120000_hidden_event_settings.sql and
+// 20261221044334_hidden_events_helper.sql), or null. `row`: the row as it would be; `set`: the columns sent. A night of a
+// series that isn't hidden must be detached (trigger events_hidden_night_detached); a hidden event has a business (check
+// events_hidden_has_business); a new one is made by an admin of it (the insert rule; the stub asks it of hidden ones only).
+function eventRefused(row, set, isNew) {
+  if (!row || row.visibility !== 'hidden') return null;
+  if (row.series_id && !row.detached && !hiddenSeries(row.series_id) && (isNew || ['visibility', 'detached', 'series_id'].some(k => k in set)))
+    return { code: 'P0001', message: 'a hidden night of a series that is not hidden must be detached' };
+  if (isNew && row.business_id && bizRole(row.business_id) !== 'admin') return { code: '42501', message: 'new row violates row-level security policy for table "events"' };
+  if (!row.business_id) return { code: '23514', message: 'new row for relation "events" violates check constraint "events_hidden_has_business"' };
+  return null;
+}
+// private.can_manage_event: S.rpc.can_i_manage_event when a test gives it, else an admin of the event's business or its organizer
+function managesEvent(id) {
+  const uid = S.session && S.session.user && S.session.user.id, e = (S.tables.events || []).find(x => x.id === id);
+  if (!uid || !id) return false;
+  if ('can_i_manage_event' in S.rpc) return !!S.rpc.can_i_manage_event;
+  return !!e && ((e.business_id ? bizRole(e.business_id) === 'admin' : e.host_id === uid) || (S.tables.event_organizers || []).some(o => o.event_id === id && o.profile_id === uid));
 }
 // an event held in the tables that the caller can't read (an id not in the tables is never hidden here)
 const hiddenFrom = id => { const e = id && (S.tables.events || []).find(x => x.id === id); return !!e && !readsEvent(e); };
@@ -526,14 +549,19 @@ const derived = {
   // Invites that say who was skipped (tickets 17 and 19; contract: the header of 20261209153442_directory_no_spam.sql). A test gives
   // the answer as S.rpc.invite_people_to_event / board_invite_people; otherwise the old functions' number (S.rpc.
   // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
-  // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys.
+  // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys. On a hidden event in the app only,
+  // your own contacts with an email, not on its guest list yet, are counted in skipped.app_only and named in left_out.
   invite_people_to_event(a) {
-    const n = S.rpc.invite_to_event ?? 0;
-    return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0 } };
+    const n = S.rpc.invite_to_event ?? 0, T = S.tables, e = (T.events || []).find(x => x.id === a.p_event), low = s => (s || '').trim().toLowerCase();
+    const ids = a.p_list ? (T.list_members || []).filter(m => m.list_id === a.p_list).map(m => m.offline_id) : a.p_ids || [];
+    const out = !e || e.visibility !== 'hidden' || e.email_guests !== false ? [] : (T.offline_contacts || []).filter(o => o.owner === S.session.user.id && low(o.email) && ids.includes(o.id)
+      && !(T.guest_invites || []).some(g => g.event_id === e.id && (g.offline_id === o.id || low(g.guest_email) === low(o.email))));
+    return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0, app_only: out.length },
+      left_out: out.map(o => (o.name || '').trim() || low(o.email)).sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).slice(0, 50) };
   },
   // Hidden events 04: how many people a change of setting touches, from the tables. Refused for anyone who can't run it.
   event_visibility_counts(a) {
-    if (!S.rpc.can_i_manage_event) return { __error: { code: '42501', message: 'not allowed' } };
+    if (!managesEvent(a.p_event)) return { __error: { code: '42501', message: 'not allowed' } };
     const T = S.tables, on = r => r.event_id === a.p_event, coming = s => ['going', 'maybe'].includes(s);
     const guests = (T.guest_invites || []).filter(on);
     return { going_maybe: (T.rsvps || []).filter(r => on(r) && coming(r.status)).length + guests.filter(g => coming(g.rsvp)).length, email_guests: guests.length };
