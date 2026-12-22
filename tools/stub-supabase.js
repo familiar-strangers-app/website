@@ -531,6 +531,13 @@ const derived = {
     const n = S.rpc.invite_to_event ?? 0;
     return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0 } };
   },
+  // Hidden events 04: how many people a change of setting touches, from the tables. Refused for anyone who can't run it.
+  event_visibility_counts(a) {
+    if (!S.rpc.can_i_manage_event) return { __error: { code: '42501', message: 'not allowed' } };
+    const T = S.tables, on = r => r.event_id === a.p_event, coming = s => ['going', 'maybe'].includes(s);
+    const guests = (T.guest_invites || []).filter(on);
+    return { going_maybe: (T.rsvps || []).filter(r => on(r) && coming(r.status)).length + guests.filter(g => coming(g.rsvp)).length, email_guests: guests.length };
+  },
   board_invite_people(a) {
     return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
   },
