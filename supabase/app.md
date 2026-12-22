@@ -63,12 +63,19 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
-  - Hidden events (21 Dec 2026, migration `hidden_events_helper`, database only so far): a third visibility, `hidden`
+  - Hidden events (21 Dec 2026, migration `hidden_events_helper`): a third visibility, `hidden`
     (only people invited), which needs a business (`events_hidden_has_business`). `email_guests` (nullable boolean):
     null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;
-    strangers don't, and nobody may insert or update it yet. Until ticket 04 the trigger `events_hidden_shut` refuses
-    any change into `hidden` from anyone signed in or through the API (members, functions they call, the service role);
-    only the database owner with no sign-in can, as the rolled-back tests do. Ticket 04 drops it.
+    strangers don't. It means nothing on an event that isn't hidden.
+  - Setting them (22 Dec 2026, migration `hidden_event_settings`, ticket 04, which took off the trigger that held
+    `hidden` shut): who may save `hidden` and `email_guests` is who may save the event: insert, an admin of the
+    business; update, whoever `private.can_manage_event` passes. A series can't be hidden until ticket 05 (its own
+    check), but one night of it can. `event_visibility_counts(event)`, for those who may manage it: `going_maybe`
+    (members and email guests) and `email_guests` (all on the list, answered or not), for the form's warnings.
+    `invite_people_to_event` on a hidden event with `email_guests` false puts nobody new on the guest list: its answer
+    has `skipped.app_only` (how many of the caller's contacts were left out) and `left_out` (up to 50 names, or the
+    email where there's no name); on any other event 0 and `[]`. A guest already on the list keeps their link and
+    answer. Nothing is sent, and no answer changes, when a setting changes.
   - `private.can_see_event(e)`: the one "can the signed-in person see this event" check, for read rules and
     security-definer functions (no viewer argument: it answers for `(select auth.uid())`). Public: yes. Members: any
     member. Hidden: a member invited to it (`event_invites`); going or maybe; an organizer who holds their place
@@ -76,10 +83,12 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `is_business_staff`; an office's event is its own team's, never the main business's); an email guest who joined
     through their invite link (the profile's `joined_signup` whose `signups.guest_invite_id` is the invite, or a
     `signup_doors` row with their `member_id` and that `guest_invite_id`; never a match on the address); and, on a
-    series night, anyone invited to any night of the series (in the app or as a joined email guest) or a regular of
-    it (`series_regulars`). App admins get nothing extra. Each reader is its own arm, so members an event is shared
+    night of a series that is itself hidden, anyone invited to any night of it (in the app or as a joined email guest)
+    or a regular of it (`series_regulars`); a hidden night of an open series has only its own readers. App admins get nothing extra. Each reader is its own arm, so members an event is shared
     with later are one more arm, with no change to callers.
-  - Members' read rule on events: everything not hidden, as before; a hidden event when `can_see_event` says yes.
+  - Members' read rule on events: everything not hidden, as before; a hidden event when `can_see_event` says yes, or
+    to an admin of its business from the row itself (the same people; the app's `insert … returning id` needs it,
+    since the helper can't find a row still being inserted).
     Strangers' rule unchanged (public only).
   - What else asks the helper (21 Dec 2026, migration `hidden_events_follow`): the read rules on `rsvps` ("see own
     and public rsvps": the helper first, then own, public or those who run it, as before) and `event_organizers`.
@@ -102,7 +111,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     No change either: `event_invites_read` and "see own regular status" (your own rows, or those who run it); the
     runners' and business team's reads (`event_insights`, `event_invite_people`, `event_invite_stats`,
     `business_contacts_table`, `private.business_contact_links`: a hidden event's guests count as guests); the
-    service-role jobs (reminders go to going, maybe and a series' regulars through `private.may_send`, as before).
+    service-role jobs (reminders go to going, maybe and a series' regulars through `private.may_send`; since
+    `hidden_event_settings`, to the regulars for a hidden night only when the series itself is hidden).
     `admin_stats`, `link_health`, `admin_signups_page` are ticket 07.
   - The link to a hidden event (21 Dec 2026, migration `hidden_private_page`, ticket 03): `public_event(id)` answers
     null for no such event, as before; for a hidden event `can_see_event` says no to (a stranger, someone signed in

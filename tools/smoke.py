@@ -246,8 +246,8 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
          ('conversation_links', 'upsert'): 'conversation_id owner kind target',
          ('contact_notes', 'upsert'): 'owner contact how_met note',
-         ('events', 'insert'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility links cover_path poster_path partners look poster_line venue_business_id lat lng',
-         ('events', 'update'): 'title description starts_at ends_at timezone venue address city capacity visibility links detached cancelled cover_path poster_path partners look poster_line venue_business_id lat lng',
+         ('events', 'insert'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility email_guests links cover_path poster_path partners look poster_line venue_business_id lat lng',
+         ('events', 'update'): 'title description starts_at ends_at timezone venue address city capacity visibility email_guests links detached cancelled cover_path poster_path partners look poster_line venue_business_id lat lng',
          ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng', ('businesses', 'update'): 'logo_path',
          ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
@@ -466,7 +466,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -561,9 +561,15 @@ add("do $smoke$",
     f"  {as_('cl_b')}",
     "  perform public.team_remove(bb, d);   -- Bea takes Dov off her team",
     f"  {BACK}",
-    "  -- a hidden event of Bea's business, made as the database owner (members can't make one until hidden events 04)",
-    "  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)",
-    "  values (b, bb, 'Zzsmoke private dinner', now() + interval '23 days', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_h;",
+    "  -- a hidden event of Bea's business, made by her as the form makes it (hidden events 04), and one hidden night of her",
+    "  -- weekly series, which isn't hidden itself; Cal is a regular of that series",
+    f"  {as_('cl_b')}",
+    "  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility, email_guests)",
+    "  values (b, bb, 'Zzsmoke private dinner', now() + interval '23 days', 'Pacific/Auckland', 'Lima', 'hidden', true) returning id into ev_h;",
+    "  select id into ev_n from public.events where series_id = sr_b order by occurs_on limit 1;",
+    "  update public.events set visibility = 'hidden', detached = true where id = ev_n;",
+    f"  {BACK}",
+    "  insert into public.series_regulars (series_id, profile_id) values (sr_b, c);",
     "  -- one guest going (so a reader) and one invite on it, for the must-nots below (hidden events 02)",
     "  insert into public.rsvps (event_id, profile_id, status, visibility) values (ev_h, u, 'going', 'public');",
     "  insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (ev_h, v, b, bb);",
@@ -638,7 +644,7 @@ w_delete('series_regulars', 'cl_m', 'series_id = sm and profile_id = m')
 w_insert('events', 'cl_m', into='em', vals={
     'host_id': 'm', 'business_id': 'bm', 'title': "'Zzsmoke members night'", 'description': 'null', 'starts_at': "now() + interval '10 days'",
     'ends_at': 'null', 'timezone': "'Pacific/Auckland'", 'venue': 'null', 'address': 'null', 'city': "'Lima'", 'capacity': 'null',
-    'visibility': "'members'", 'links': "'[]'", 'cover_path': 'null', 'poster_path': 'null', 'partners': "'[]'", 'look': "'{}'",
+    'visibility': "'members'", 'email_guests': 'null', 'links': "'[]'", 'cover_path': 'null', 'poster_path': 'null', 'partners': "'[]'", 'look': "'{}'",
     'poster_line': 'null', 'venue_business_id': 'null', 'lat': 'null', 'lng': 'null'})
 w_update('events', 'cl_m', 'id = em')
 w_insert('event_organizers', 'cl_m', vals={'event_id': 'em', 'profile_id': 'c'})
@@ -813,6 +819,10 @@ cant('find a hidden event by its words without being one of its readers', 'cl_c'
      "     + (select count(*) from jsonb_array_elements(public.search_v2('Zzsmoke private dinner', 'events')->'results'->'events') x where x->>'id' = ev_h::text)\n"
      "     + (select count(*) from jsonb_array_elements(public.search_all('Zzsmoke private dinner')->'events') x where x->>'id' = ev_h::text)\n"
      "  into n;")
+cant('read a hidden night as a regular of a series that isn\'t hidden', 'cl_c',
+     "if not exists (select 1 from public.series_regulars where series_id = sr_b and profile_id = c)\n"
+     "   or not exists (select 1 from public.events where series_id = sr_b and id <> ev_n) then raise exception using errcode = '22000', message = 'not a regular, or no open night to read'; end if;\n"
+     "select count(*) into n from public.events where id = ev_n;")
 cant('put someone on a team', 'cl_c', "insert into public.business_members (business_id, profile_id, role) values (bb, c, 'admin');\nget diagnostics n = row_count;")
 cant('delete your own profile row', 'cl_c', "delete from public.profiles where id = c;\nget diagnostics n = row_count;")
 cant('read another member\'s introductions', 'cl_c', "select count(*) into n from public.introductions where introducer = b;")
@@ -826,6 +836,9 @@ cant('add a night to another business\'s series', 'cl_d',
 cant('put someone on your team without their yes', 'cl_d',
      "insert into public.business_members (business_id, profile_id, role) values (bd, c, 'team');\nget diagnostics n = row_count;")
 cant('keep event rights after removal', 'cl_d', "update public.events set title = 'Zzsmoke taken' where id = ev_d;\nget diagnostics n = row_count;")
+cant('make an event you don\'t manage hidden', 'cl_d',
+     "update public.events set visibility = 'hidden', email_guests = false where id = ev_b;\nget diagnostics n = row_count;")
+cant('read the counts of an event you don\'t manage', 'cl_d', "n := case when public.event_visibility_counts(ev_b) is null then 0 else 1 end;")
 cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
 cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
 cant('delete a business', 'cl_d', "delete from public.businesses where id = bd;\nget diagnostics n = row_count;")
