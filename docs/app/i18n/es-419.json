@@ -114,6 +114,7 @@
  "events.email_guests": "A quién se puede invitar",
  "events.email_guests_yes": "Personas invitadas, también con un enlace por correo",
  "events.email_guests_no": "Solo en la app",
+ "events.who_sees_admin_only": "Solo un admin del negocio puede cambiar esto.",
  "events.open_up_members": "Todos los miembros podrán ver este evento y quién va. No se le avisa a nadie y ninguna respuesta cambia.",
  "events.open_up_public": "Cualquiera podrá ver este evento y quién va. No se le avisa a nadie y ninguna respuesta cambia.",
  "events.open_up_ok": "Abrirlo",
