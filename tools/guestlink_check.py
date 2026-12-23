@@ -4,6 +4,8 @@
 #  - as before for everyone else: their own invite (sign-in address, a confirmed work address), a reader, someone signed
 #    in with no profile, signed out, and the same link to an event that isn't hidden
 #  - a failed read is "couldn't load", never this line; Try again asks afresh
+#  - "Connect with {name}" (connect_to): only for a member's own invite with no connection or request between them and the
+#    member who sent it; what a press sends, "Request sent" after it, and a failed request or the daily limit keeping the button
 #  - the browser changes hands: each load shows what that person gets, both ways
 # Usage: python3 tools/guestlink_check.py 390   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE
@@ -85,7 +87,41 @@ with sync_playwright() as p:
         pg.evaluate('window.__rpcFailIf = null'); pg.locator('main button', has_text='Try again').click(); pg.wait_for_timeout(800)
         (not_yours if m['guestEmail'] == DANA else as_guest)(pg, f'try again, {who}'); ctx.close()
 
-    # 4. the same tab changes hands: Lee, then signed out, then Dana (a member by now), then Lee again
+    # 4. Connect with the member who sent the invite
+    MARA = {'id': 'mara', 'handle': 'mara', 'first_name': 'Mara', 'last_name': 'Host'}
+    def own(conn=None, **more):
+        m = mock(**dict({'guestEmail': LEE, 'guestFrom': 'mara'}, **more)); m['tables']['profiles'].append(MARA)
+        m['tables']['connections'] = [dict(conn, id='c1')] if conn else []; return m
+    block = lambda pg: pg.locator('.guestconnect')
+    btn = lambda pg: block(pg).locator('button', has_text='Connect')
+    sent = lambda pg: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'connect_request']
+    HINT = 'Connect with Mara to get their invites in the app.'
+    for tag, m, there in (('own invite', own(), True), ('own invite, not hidden', own(vis='public'), True), ('signed out', own(session=None), False), ('no profile', own(profile=False), False),
+                          ("someone else's link", own(guestEmail=DANA), False), ("someone else's link, not hidden", own(guestEmail=DANA, vis='members'), False),
+                          ('connected', own({'requester': 'mara', 'addressee': 'lee', 'status': 'accepted'}), False), ('already asked', own({'requester': 'lee', 'addressee': 'mara', 'status': 'pending'}), False),
+                          ('asked by them', own({'requester': 'mara', 'addressee': 'lee', 'status': 'pending'}), False)):
+        ctx, pg = open_at(m)
+        check(f'connect, {tag}: ' + ('the line and the button' if there else 'neither'), (block(pg).count() == 1 and HINT in block(pg).inner_text() and btn(pg).count() == 1) if there
+              else (block(pg).count() == 0 and 'Connect' not in text(pg)), text(pg))
+        if tag == 'own invite':
+            check('connect: under the event, on the screen', block(pg).bounding_box()['y'] > pg.locator('.evbtns').bounding_box()['y'] and pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
+            pg.screenshot(path=f'/tmp/k/guestlink_connect_{W}.png', full_page=True)
+            btn(pg).click(); pg.wait_for_timeout(500)
+            check('connect: one request, with its source', sent(pg) == [{'p_member': 'mara', 'p_message': None, 'p_source': 'event_invite'}], sent(pg))
+            check('connect: "Request sent" in place of the button', btn(pg).count() == 0 and 'Request sent' in block(pg).inner_text(), text(pg))
+            pg.locator('.guestrsvp button[data-rsvp="going"]').click(); pg.wait_for_timeout(500)
+            check('connect: still sent after an answer', '1 Queen St' in text(pg) and 'Request sent' in block(pg).inner_text(), text(pg))
+        ctx.close()
+    for tag, init, more, says in (('a failed request', "window.__rpcFailIf = n => n === 'connect_request';", {}, 'Something went wrong. Try again in a moment.'),
+                                  ('the daily limit', '', {'requests': {'used': 20, 'resets_at': None}}, 'You can send 20 connection requests a day')):
+        ctx, pg = open_at(own(**more), init=init); btn(pg).click(); pg.wait_for_timeout(500)
+        said = pg.locator('.flash.bad, dialog.reqlimitdlg').all_inner_texts()
+        check(f'connect, {tag}: says so, and the button stays', len(said) == 1 and says in said[0] and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
+        if init:
+            pg.evaluate('window.__rpcFailIf = null'); btn(pg).click(); pg.wait_for_timeout(500); check('connect: pressed again, it goes', 'Request sent' in block(pg).inner_text(), text(pg))
+        ctx.close()
+
+    # 5. the same tab changes hands: Lee, then signed out, then Dana (a member by now), then Lee again
     ctx, pg = open_at(mock(), init="""{ const who = sessionStorage.getItem('who');
       if (who === 'out') window.__MOCK.session = null;
       if (who === 'dana') { window.__MOCK.session = { user: { id: 'dana', email: 'dana@example.com' } }; window.__MOCK.tables.profiles.push({ id: 'dana', handle: 'dana', first_name: 'Dana' }); } }""")

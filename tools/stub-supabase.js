@@ -818,7 +818,7 @@ const derived = {
     if (r.used >= 20) return { __error: { code: 'FS429', message: 'daily request limit', details: r.resets_at || new Date(Date.now() + 3600e3).toISOString() } };
     r.used++;
     const row = { id: 'conn-' + Math.random().toString(36).slice(2), requester: uid, addressee: p.id, status: p.auto_accept ? 'accepted' : 'pending',
-      source: a.p_source === 'directory' && p.searchable ? 'directory' : 'app', message: msg, created_at: new Date().toISOString() };
+      source: a.p_source === 'event_invite' || (a.p_source === 'directory' && p.searchable) ? a.p_source : 'app', message: msg, created_at: new Date().toISOString() };
     cs.push(row);
     return { state: p.auto_accept ? 'connected' : 'request_sent', connection_id: row.id, new: true, requests: requestsNow() };
   },
@@ -1000,7 +1000,14 @@ function wrongListArgs(name, a) {
 // reads an event held in the tables is readsEvent() above (ticket 06), used when a test gives no S.rpc.public_event.
 // Hidden events 11: S.guestEmail is the address the guest invite went to. A signed-in member (a profile in the tables)
 // who isn't a reader and whose address it isn't gets the private answer with not_yours from guest_invite_view, and
-// guest_rsvp answers not_found, as for a link it doesn't know.
+// guest_rsvp answers not_found, as for a link it doesn't know. S.guestFrom is the id of the member who made the invite:
+// on any event, a member whose own invite it is, with no connection or request between the two, gets connect_to.
+function connectTo(name, data) {
+  const uid = S.session && S.session.user.id, T = S.tables, by = (T.profiles || []).find(p => p.id === S.guestFrom);
+  if (!data || !data.event_id || !['guest_invite_view', 'guest_rsvp'].includes(name) || !uid || !by || by.id === uid || !(T.profiles || []).some(p => p.id === uid)
+    || addressMember(S.guestEmail) !== uid || (T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(by.id))) return data;
+  return Object.assign({}, data, { connect_to: { id: by.id, first_name: by.first_name } });
+}
 function hiddenEvent(name, data) {
   const e = S.rpc.public_event;
   if (!e || e.visibility !== 'hidden' || !data || data.__error) return data;
@@ -1025,7 +1032,7 @@ function rpcAnswer(name, args) {
       if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
-      const data = hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null));
+      const data = connectTo(name, hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null)));
       if (data && data.__error) return Promise.resolve({ data: null, error: data.__error });   // a derived function refusing, with its SQLSTATE
       // window.__rpcSlow = { fn: ms } holds that function's answer back, like a slow connection
       const res = { data: JSON.parse(JSON.stringify(data)), error: null }, ms = (window.__rpcSlow || {})[name];

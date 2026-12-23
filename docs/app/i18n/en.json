@@ -857,6 +857,7 @@
   "guest.no_account": "You don’t need an account to answer.",
   "guest.closed": "Answers are closed for this event.",
   "guest.not_yours": "This invite was sent to someone else. To come, ask the host to invite you.",
+  "guest.connect_hint": "Connect with {name} to get their invites in the app.",
   "guest.save_failed": "That didn’t save. Check your connection and try again.",
   "guest.stopped_one": "You won’t get any more invites from {sender}.",
   "guest.stopped_all": "You won’t get any more emails from Familiar Strangers.",
