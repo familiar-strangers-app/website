@@ -228,43 +228,26 @@ function editBar(form, cancel) {
 // (null when it had none) and asks for the row back. The database refuses it (FS409) when the row has changed since, and
 // answers with no row when the row is gone (a series edit removes nights nobody has answered). The form then says so in
 // `line`, keeps everything typed, and offers Reload, which opens it again without asking.
-// One form's saves go one after another, each naming the rev the last one came back with, so a form's own save never
-// refuses its next. Save pressed while one is out waits for it, then sends the form as it is by then (one waiting save is
-// enough: it reads the form when it's sent). Only once nothing waits is anything said: turn() is true when all of it went
-// through, for the caller to say Saved and leave, and false otherwise, with the form as it was.
-// send(rev) makes one save and gives its answer, or null when it stopped and said why itself. `end`: a write that names
-// no rev (End the series). It waits its turn too, and its rev is taken only when nobody else's change is counted in it.
-function savesInTurn(key, opened, reload) {
-  let rev = opened ?? null, busy = false;
-  const waiting = [];
-  return async function turn(form, line, send, end = false) {
-    if (!end && waiting.length && !waiting[waiting.length - 1].end) waiting.pop();
-    waiting.push({ send, end });
-    if (busy) return false;
-    busy = true;
-    const bad = { save: null, end: null };   // how the last of each went, when it didn't go through
-    let saved = false;
-    while (waiting.length) {
-      const job = waiting.shift();
-      let res = null;
-      if (!job.end) form.dispatchEvent(new Event('saving'));
-      try { if (job.end || form.reportValidity()) res = await job.send(rev); } catch (error) { res = { error }; }
-      const error = res && res.error, row = res && !error && res.data && res.data[0];
-      if (row) { const now = row.rev ?? null; if (!job.end || now === rev || now === (rev ?? 0) + 1) rev = now; }
-      bad[job.end ? 'end' : 'save'] = row ? null : { error, stale: !!res && (!error || error.code === 'FS409') };
-      if (!job.end) saved = !!row;
-      if (error && waiting.length) console.error(error);
-    }
-    busy = false;
-    const why = bad.save || bad.end;
-    if (!why) { if (saved) form.dispatchEvent(new Event('saved')); return true; }
-    form.dispatchEvent(new Event('notsaved'));
-    if (why.stale) {
-      line.replaceChildren(h('span', { i18n: key }), ' ', h('button', { type: 'button', class: 'btn small', i18n: 'common.reload', onclick: reload }));
-      line.scrollIntoView({ block: 'center' });   // Save is also in the bar at the top, far from this line
-    } else if (why.error) fail(why.error);
-    return false;
-  };
+// whileLocked: from the press until its answer nothing in the form can be changed or pressed, so there is never a second
+// save, or a change made after the save was read (Tim, 23 Dec: "Lock the form"). Every control is disabled, and inert
+// covers what arrives meanwhile (place results still being looked up).
+async function whileLocked(form, write) {
+  const at = document.activeElement, off = [...form.elements].filter(el => !el.disabled);
+  off.forEach(el => { el.disabled = true; }); form.inert = true;
+  try { return await write(); } finally {
+    off.forEach(el => { el.disabled = false; }); form.inert = false;
+    if (form.contains(at)) at.focus({ preventScroll: true });   // a disabled control loses the focus
+  }
+}
+// What a save's answer means: true when it went through; otherwise it has said why
+function savedOrSaid(form, line, { data, error }, key, reload) {
+  const stale = error ? error.code === 'FS409' : !(data && data.length);
+  if (error && !stale) { fail(error); return false; }
+  if (!stale) { form.dispatchEvent(new Event('saved')); return true; }
+  line.replaceChildren(h('span', { i18n: key }), ' ', h('button', { type: 'button', class: 'btn small', i18n: 'common.reload', onclick: reload }));
+  form.dispatchEvent(new Event('notsaved'));
+  line.scrollIntoView({ block: 'center' });   // Save is also in the bar at the top, far from this line
+  return false;
 }
 
 // ---------- navigations (review-fixes 39) ----------
@@ -2380,7 +2363,6 @@ async function seriesView(id) {
   const look = lookEditor(s.look, s.poster_line, poster, b, () => ({ title: f.title.value.trim() || '…', starts_at: new Date(f.starts_on.value + 'T' + (f.start.value || '19:00')).toISOString(), timezone: null, venue: f.venue.value.trim(), city: f.city.value.trim() }));
   const toMin = v => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
   const err = h('p', { class: 'error', role: 'alert' });
-  const turn = savesInTurn('series.stale', s.rev, () => nav.run(() => seriesView(id)));
   page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' }, h('h1', { i18n: 'series.edit' }),
     h('p', { class: 'hint' }, h('a', { href: '#/b/' + b.handle, text: b.name }), ' · ', seriesLine(s), ' · ', t('series.regulars', { count: count || 0 })),
     h('p', { class: 'hint', i18n: 'series.edit_note' }),
@@ -2390,16 +2372,16 @@ async function seriesView(id) {
       // taken once, before any wait: what the warning is about is what's saved, whatever is changed while pictures upload
       const visibility = see.visibility.value, email_guests = see.isHidden() ? !see.appOnly() : null;
       if (!await see.openUpOk(form)) return;
-      const ok = await turn(form, err, async rev => {
-        let dur = toMin(f.end.value) - toMin(f.start.value); if (dur <= 0) dur += 1440;
+      let dur = toMin(f.end.value) - toMin(f.start.value); if (dur <= 0) dur += 1440;
+      let res; try { res = await whileLocked(form, async () => {
         const media = { poster_path: await poster.commit('s', id), partners: await partners.commit('s', id) };
-        return sb.from('event_series').update({ rev,
+        return sb.from('event_series').update({ rev: s.rev ?? null,
         title: f.title.value.trim(), description: f.description.value.trim() || null, starts_on: f.starts_on.value,
         start_time: f.start.value, duration_minutes: Math.max(15, dur), every_weeks: Number(f.every.value), ends_on: f.until.value || null,
         venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-        visibility: visibility, email_guests: email_guests, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id).select('id,rev');
-      });
-      if (!ok) return; flash(t('common.saved')); location.hash = '#/b/' + b.handle;
+        visibility: visibility, email_guests: email_guests, links: links.value(), ...place.value(), ...look.value(), ...media }).eq('id', id).select('id');
+      }); } catch (x) { return fail(x); }
+      if (!savedOrSaid(form, err, res, 'series.stale', () => nav.run(() => seriesView(id)))) return; flash(t('common.saved')); location.hash = '#/b/' + b.handle;
     } }, field('events.title', f.title), field('events.description', f.description),
       h('div', { class: 'row' }, field('series.first_night', f.starts_on), field('series.repeats', f.every)),
       h('div', { class: 'row' }, field('series.start_time', f.start), field('series.end_time', f.end)),
@@ -2412,12 +2394,8 @@ async function seriesView(id) {
         h('button', { type: 'button', class: 'btn ghost', i18n: 'series.end', onclick: async e => {
           const form = e.currentTarget.form;
           if (!confirm(t('series.end_confirm'))) return;
-          const ok = await turn(form, err, async () => {
-            const day = isoDay(new Date()), res = await sb.from('event_series').update({ ends_on: day }).eq('id', id).select('id,rev');
-            if (!res.error) f.until.value = day;   // so a Save waiting behind it doesn't start the series again
-            return res;
-          }, true);
-          if (!ok) return; flash(t('common.saved')); location.hash = '#/b/' + b.handle; } }))),
+          const { error } = await whileLocked(form, () => sb.from('event_series').update({ ends_on: isoDay(new Date()) }).eq('id', id));
+          if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle; } }))),
     null));
 }
 
@@ -3933,8 +3911,7 @@ function whoSees(row, series, organizer) {
   const value = () => !organizer ? { visibility: visibility.value, email_guests: isHidden() ? !appOnly() : null } : wasHidden ? {} : { visibility: visibility.value };
   return { visibility, emailGuests, emailField, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk, fields, value };
 }
-// `organizer`: see whoSees above. onSaved(read, form, err): read() gives what the form holds at that moment, or null when its times are
-// wrong (said by the field); who can see it stays as it was when Save was pressed. err is the line above the Save button
+// `organizer`: see whoSees above. onSaved(row, form, err): err is the line above the Save button
 function eventForm(ev, onSaved, biz, organizer) {
   const { visibility, emailGuests, wasHidden, wasAppOnly, isHidden, appOnly, openUpOk, fields: seeFields, value: seeValue } = whoSees(ev, false, organizer);
   const start = ev && ev.starts_at ? new Date(ev.starts_at) : (() => { const d = new Date(Date.now() + 7 * 864e5); d.setHours(19, 0, 0, 0); return d; })();
@@ -3992,21 +3969,16 @@ function eventForm(ev, onSaved, biz, organizer) {
   return h('form', { 'data-guard': ev ? '#/event/' + ev.id : 'back', onsubmit: async e => {
     const form = e.currentTarget;
     e.preventDefault(); endErr.textContent = '';
-    const times = () => {
-      const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
-      if (en && en <= s) { endErr.textContent = t('events.end_before_start'); f.ends.focus(); f.ends.scrollIntoView({ block: 'center' }); return null; }
-      return { starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null };
-    };
-    if (!times()) return;
+    const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
+    if (en && en <= s) { endErr.textContent = t('events.end_before_start'); f.ends.focus(); f.ends.scrollIntoView({ block: 'center' }); return; }
     if (!await openUpOk(form)) return;
-    const see = seeValue();   // what the warning was about is what's saved
-    await onSaved(() => { const when = times(); return when && { title: f.title.value.trim(), description: f.description.value.trim() || null,
-      ...when,
+    await onSaved({ title: f.title.value.trim(), description: f.description.value.trim() || null,
+      starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,
       timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       venue: f.venue.value.trim() || null, address: f.address.value.trim() || null, city: f.city.value.trim() || null,
-      capacity: f.capacity.value ? Number(f.capacity.value) : null, ...see,
+      capacity: f.capacity.value ? Number(f.capacity.value) : null, ...seeValue(),
       links: links.value(), ...place.value(), ...look.value(),
-      _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } }; }, form, err);
+      _repeat: repeat ? Number(repeat.value) : 0, _until: until ? until.value || null : null, _media: { poster, partners } }, form, err);
   } },
     field('events.title', f.title), field('events.description', f.description),
     h('div', { class: 'row' }, field('events.starts', f.starts), h('div', {}, field('events.ends', f.ends), endErr)),
@@ -4109,15 +4081,13 @@ async function eventView(id, mode) {
   if (mode === 'edit' && canManage) {
     if (role && role.state !== 'answered') console.error(role.error);
     const organizer = !!role && !(role.data || []).some(m => m.role === 'admin');
-    const turn = savesInTurn('events.stale', ev.rev, () => nav.run(() => eventView(id, mode)));
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.edit' }),
       ev.series_id ? h('p', { class: 'hint' }, t('series.night_only') + ' ', h('a', { href: '#/series/' + ev.series_id, i18n: 'series.edit' })) : null,
-      eventForm(ev, async (read, form, err) => { const ok = await turn(form, err, async rev => {
-        const row = read(); if (!row) return null;
-        const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
-        row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id);
-        return sb.from('events').update({ ...row, rev }).eq('id', id).select('id,rev'); });
-        if (!ok) return; flash(t('common.saved')); location.hash = '#/event/' + id; }, biz, organizer),
+      eventForm(ev, async (row, form, err) => { const m = row._media; delete row._repeat; delete row._until; delete row._media; if (ev.series_id) row.detached = true;
+        let res; try { res = await whileLocked(form, async () => {
+          row.poster_path = await m.poster.commit('e', id); row.partners = await m.partners.commit('e', id);
+          return sb.from('events').update({ ...row, rev: ev.rev ?? null }).eq('id', id).select('id'); }); } catch (x) { return fail(x); }
+        if (!savedOrSaid(form, err, res, 'events.stale', () => nav.run(() => eventView(id, mode)))) return; flash(t('common.saved')); location.hash = '#/event/' + id; }, biz, organizer),
       h('p', {}, h('a', { href: '#/event/' + id, i18n: 'common.cancel' }))));
   }
   if (!canManage) sb.rpc('invite_opened_in_app', { p_event: id });   // marks your invite opened, if you have one
@@ -4554,8 +4524,7 @@ async function businessView(handle, mode) {
   }
   if (mode === 'new-event' && isAdmin) {
     return page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'events.new' }), h('p', { class: 'hint', text: b.name }),
-      eventForm(null, async read => {
-        const row = read(); if (!row) return;
+      eventForm(null, async row => {
         const rep = row._repeat, until = row._until, m = row._media; delete row._repeat; delete row._until; delete row._media;
         const withMedia = async (prefix, id, table) => {
           try {

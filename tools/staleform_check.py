@@ -3,10 +3,10 @@
 #    other person's change, leaving still asks; Save again: still refused, still one line; Reload: no question, the other
 #    person's value, and the next save goes through
 #  - an ordinary save, on a row with no rev yet and on one that has it: saved once, naming the rev the form opened with
-#  - Save pressed twice: moved on, nothing said, no pop-up
-#  - Save, a correction, Save again while the first is still out: one after the other, the correction kept, "Saved" said
-#    once; with someone else's change in between, the line, nothing written over theirs, and the page stays. A second save
-#    that fails: the error, never "Saved". End the series and Save, in either order: both kept
+#  - while a save is out, pictures included, nothing in the form can be changed or pressed: every control disabled, place
+#    results that arrive meanwhile included. After a refusal or a failure all of it is back, the typing kept; one press is
+#    one write. End the series and Save lock each other. A press stopped by a check in the form locks nothing
+#  - End, then Save, on a form that's behind: still refused
 #  - a night that's gone (a series edit removes nights nobody answered): the line, and after Reload the page for an event
 #    that isn't there; a Reload that can't load: what the screen shows for that, never the old form
 #  - a save that fails for another reason isn't called someone else's change, and can be pressed again
@@ -15,12 +15,13 @@
 # FS_TEST_PORT=<port> python3 tools/staleform_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import json, os, sys
+import base64, json, os, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 SHOTS = os.environ.get('SHOTS')   # a folder for pictures of the line, or none
 U = lambda n: '00000000-0000-4000-8000-0000000000%02d' % n
 BIZ, EV, SER = U(90), U(10), U(30)
 stub = open('tools/stub-supabase.js').read()
+PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==')
 errs = []
 def check(name, ok, info=''):
     print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:400]))
@@ -106,37 +107,54 @@ with sync_playwright() as p:
             check(n + 'after Reload the save goes through, over nothing', at(pg) == done and r['title'] == 'Theirs' and r['visibility'] == 'hidden' and r['address'] == '12 Side St' and r['rev'] == (rev or 0) + 2, r)
             ctx.close()
 
-        # Save pressed twice
+        # The lock: Save goes out, and its answer is held back
+        LIVE = "() => [...(document.querySelector('main form[data-guard]') || { elements: [] }).elements].filter(e => !e.disabled).map(e => e.outerHTML.slice(0, 80))"
+        live = lambda pg: pg.evaluate(LIVE)
+        inert = lambda pg: pg.evaluate("(document.querySelector('main form[data-guard]') || {}).inert === true")
+        hold = lambda pg: pg.evaluate('t => { window.__hold = { [t]: 1 }; }', table)
+        release = lambda pg: (pg.evaluate('t => window.__release(t)', table), pg.wait_for_timeout(600))
+        ups = lambda pg: len([w for w in pg.evaluate('window.__writes || []') if w['table'] == table and w['op'] == 'update'])
+        for how in ('saved', 'refused', 'failed'):
+            ctx, pg = open_at(mock(2), form)
+            fld(pg, 'Title').fill('Mine'); before = live(pg)
+            if how == 'refused': elsewhere(pg, table, ID, {'title': 'Theirs'})
+            if how == 'failed': pg.evaluate('t => { window.__tableFail = { [t]: 1 }; }', table)
+            n = ups(pg); hold(pg); save(pg)
+            check(f'{what}, {how}: locked while the save is out: the fields, Save in both places' + (', End' if what == 'series' else ''), len(before) > 20 and live(pg) == [] and inert(pg) and fld(pg, 'Title').is_disabled()
+                  and pg.locator(SAVE).is_disabled() and pg.locator('main .savebar button:enabled').count() == 0 and (what == 'event' or pg.locator('main form button', has_text='End the series').is_disabled()), live(pg)[:3])
+            pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+            check(f'{what}, {how}: one press, one write, nothing said yet', ups(pg) == n + 1 and at(pg) == form and pg.locator('p.flash').count() == 0, (ups(pg), n))
+            release(pg)
+            if how == 'saved':
+                check(f'{what}, saved: Saved said once, moved on', pg.locator('p.flash').all_inner_texts() == ['Saved'] and at(pg) == done and row(pg, table, ID)['title'] == 'Mine', at(pg))
+            else:
+                check(f'{what}, {how}: unlocked, all that was typed still there', [x for x in live(pg) if 'Reload' not in x] == before and not inert(pg) and fld(pg, 'Title').input_value() == 'Mine' and at(pg) == form
+                      and (said(pg, what) if how == 'refused' else pg.locator('p.flash.bad').count() == 1 and line(pg).count() == 0), (len(live(pg)), len(before)))
+                if at(pg) == form: save(pg)
+                if how == 'refused': check(f'{what}, refused: a second Save is refused again', said(pg, what) and row(pg, table, ID)['title'] == 'Theirs' and [x['rev'] for x in sent(pg, table)] == [2, 2] and at(pg) == form, sent(pg, table))
+                else: check(f'{what}, failed: a second Save goes through', row(pg, table, ID)['title'] == 'Mine' and at(pg) == done, at(pg))
+            ctx.close()
+        # a place looked up before Save, answered while it's out: its result can't be picked until the form is back
         ctx, pg = open_at(mock(2), form)
-        fld(pg, 'Title').fill('Mine')
-        pg.evaluate("s => { const f = document.querySelector(s).form; f.requestSubmit(); f.requestSubmit(); }", SAVE); pg.wait_for_timeout(1200)
-        r = row(pg, table, ID)
-        check(f'{what}: Save pressed twice: saved once, moved on, nothing said', r['title'] == 'Mine' and r['rev'] == 3 and at(pg) == done and line(pg).count() == 0 and pg.locator('main form[data-guard]').count() == 0, (at(pg), main(pg)[:200], r))
+        pg.route('https://photon.komoot.io/**', lambda r: r.fulfill(status=200, content_type='application/json', headers={'access-control-allow-origin': '*'}, body=json.dumps({'features': [{'properties': {'name': 'The Shed', 'osm_key': 'amenity', 'street': 'Dock Rd', 'housenumber': '1', 'city': 'Auckland'}, 'geometry': {'coordinates': [174.7, -36.8]}}]})))
+        fld(pg, 'Title').fill('Mine'); hold(pg); pg.evaluate("window.__hold.businesses = 1")
+        pg.locator('main form .place input[type=search]').fill('The Shed'); pg.wait_for_timeout(500); save(pg)
+        pg.evaluate("window.__release('businesses')"); pg.wait_for_timeout(400); opt = pg.locator('main form .place .mention-opt'); n = opt.count()
+        if n and opt.first.is_visible(): bx = opt.first.bounding_box(); opt.first.scroll_into_view_if_needed(); bx = opt.first.bounding_box(); pg.mouse.click(bx['x'] + 5, bx['y'] + 5)
+        check(f"{what}: a place result that arrives while it's out can't be picked", n == 1 and inert(pg) and fld(pg, 'Address').input_value() == '', n); ctx.close()
+        # an upload that fails unlocks too
+        ctx, pg = open_at(mock(2), form)
+        fld(pg, 'Title').fill('Mine'); n = len(live(pg)); pg.evaluate("() => { crypto.randomUUID = () => { throw new Error('no upload'); }; }")
+        pg.locator('main form .imgfield input[type=file]').first.set_input_files({'name': 'p.png', 'mimeType': 'image/png', 'buffer': PNG}); pg.wait_for_timeout(700); n = len(live(pg)); save(pg)
+        check(f'{what}: an upload that throws leaves the form open, nothing written', len(live(pg)) == n and not inert(pg) and ups(pg) == 0 and pg.locator('p.flash.bad').count() == 1 and fld(pg, 'Title').input_value() == 'Mine', (len(live(pg)), n, ups(pg))); ctx.close()
+        # stopped by a check in the form: nothing sent, nothing locked
+        ctx, pg = open_at(mock(2), form)
+        n = len(live(pg)); fld(pg, 'Title').fill(''); save(pg)
+        check(f'{what}: an empty title stops Save and locks nothing', len(live(pg)) == n and not inert(pg) and ups(pg) == 0, (len(live(pg)), n))
+        if what == 'event':
+            fld(pg, 'Title').fill('Mine'); pg.locator('main form input[type=datetime-local]').nth(1).fill('2027-01-19T08:00'); save(pg)
+            check('event: an end before the start stops Save and locks nothing', len(live(pg)) == n and not inert(pg) and ups(pg) == 0 and pg.locator('main form p.error:visible').filter(has_text='start').count() == 1, (len(live(pg)), n))
         ctx.close()
-
-        # Save, a correction, Save again before the first has answered
-        flashes = lambda pg: pg.locator('p.flash').all_inner_texts()
-        def twice(rev, hold=2):   # the first save's answer held back, the second pressed behind it
-            ctx, pg = open_at(mock(rev), form)
-            pg.evaluate('([t, n]) => { window.__hold = { [t]: n }; }', [table, hold])
-            fld(pg, 'Title').fill('First'); save(pg); fld(pg, 'Title').fill('Corrected'); save(pg); return ctx, pg
-        release = lambda pg: (pg.evaluate('t => window.__release(t)', table), pg.wait_for_timeout(500))
-        for rev in (None, 4):
-            ctx, pg = twice(rev)
-            check(f'{what}, rev {rev}: a correction behind a slow save: nothing said or left yet', at(pg) == form and flashes(pg) == [] and line(pg).count() == 0, (at(pg), flashes(pg)))
-            release(pg); r = row(pg, table, ID); f1 = flashes(pg)
-            check(f'{what}, rev {rev}: the correction is what the row holds, Saved said once, moved on', r['title'] == 'Corrected' and r['rev'] == (rev or 0) + 2 and f1 == ['Saved'] and at(pg) == done, (r['title'], r['rev'], f1, at(pg)))
-            ctx.close()
-            ctx, pg = twice(rev, 1)
-            elsewhere(pg, table, ID, {'title': 'Theirs'}); release(pg); r = row(pg, table, ID)
-            check(f"{what}, rev {rev}: someone else's change between the two: the line, theirs kept, the page stays", said(pg, what) and r['title'] == 'Theirs' and r['rev'] == (rev or 0) + 2 and at(pg) == form
-                  and flashes(pg) == [] and fld(pg, 'Title').input_value() == 'Corrected' and asks(pg), (r['title'], r['rev'], flashes(pg), at(pg)))
-            ctx.close()
-        ctx, pg = twice(2, 1)
-        pg.evaluate('t => { window.__tableFail = { [t]: 1 }; }', table); release(pg)
-        check(f'{what}: the second save fails: the error, not Saved, the page stays', pg.locator('p.flash.bad').count() == 1 and len(flashes(pg)) == 1 and at(pg) == form and row(pg, table, ID)['title'] == 'First' and asks(pg), (flashes(pg), at(pg)))
-        if at(pg) == form: save(pg)
-        check(f'{what}: and Save again lands it', row(pg, table, ID)['title'] == 'Corrected' and at(pg) == done, at(pg)); ctx.close()
 
         # a save that fails for another reason
         ctx, pg = open_at(mock(2), form)
@@ -153,20 +171,22 @@ with sync_playwright() as p:
         check(f'{what}: a Reload that fails shows what the screen shows for that, never the old form', ok and pg.locator('main form').count() == 0, main(pg)[:300])
         ctx.close()
 
-    # End the series beside a Save, in either order, the first one's answer held back
-    for first in ('Save', 'End'):
-        ctx, pg = open_at(mock(2), FORMS[1][3], 'window.confirm = () => true;')
-        fld(pg, 'Title').fill('Mine'); pg.evaluate('window.__hold = { event_series: 1 }')
-        end = lambda: (pg.locator('main form button', has_text='End the series').click(), pg.wait_for_timeout(300))
-        if first == 'Save': save(pg); end()
-        else: end(); save(pg)
-        pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER); fl = pg.locator('p.flash').all_inner_texts()
-        check(f'{first} first, the other behind it: both kept, Saved said once', r['title'] == 'Mine' and r['ends_on'] and fl == ['Saved'] and at(pg) == FORMS[1][4], (r['title'], r['ends_on'], fl, at(pg))); ctx.close()
-    # End the series on a form that's behind doesn't make it current
-    ctx, pg = open_at(mock(2), FORMS[1][3], 'window.confirm = () => true;')
-    fld(pg, 'Title').fill('Mine'); elsewhere(pg, 'event_series', SER, {'title': 'Theirs'}); pg.evaluate('window.__hold = { event_series: 1 }')
-    pg.locator('main form button', has_text='End the series').click(); pg.wait_for_timeout(300); save(pg); pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER)
-    check("End, then Save, after someone else's change: ended, theirs kept, the line", r['title'] == 'Theirs' and r['ends_on'] and said(pg, 'series') and at(pg) == FORMS[1][3], (r['title'], r['ends_on'], at(pg))); ctx.close()
+    # End the series locks the form too, sends no rev, and lands as before
+    STAY = "window.confirm = m => !/Leave without/.test(m);"
+    end = lambda pg: (pg.locator('main form button', has_text='End the series').click(), pg.wait_for_timeout(500))
+    ctx, pg = open_at(mock(2), FORMS[1][3], STAY)
+    pg.evaluate('window.__hold = { event_series: 1 }'); end(pg)
+    check('End: locked while it is out, Save and the fields', pg.locator(SAVE).is_disabled() and fld(pg, 'Title').is_disabled() and pg.evaluate("document.querySelector('main form[data-guard]').inert"))
+    pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER)
+    check('End: ended, no rev sent, moved on', r['ends_on'] and sent(pg, 'event_series') == [] and at(pg) == FORMS[1][4], (r['ends_on'], at(pg))); ctx.close()
+    # Another admin ended the series and renamed it; End here changes nothing more. A Save after it is still behind theirs
+    ctx, pg = open_at(mock(2), FORMS[1][3], STAY)
+    fld(pg, 'Title').fill('Mine'); day = pg.evaluate("new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)")
+    elsewhere(pg, 'event_series', SER, {'title': 'Theirs', 'ends_on': day}); end(pg)
+    check('End on a form with changes: still there after choosing to stay', pg.locator('main form[data-guard]').count() == 1 and fld(pg, 'Title').is_enabled(), at(pg))
+    if pg.locator('main form[data-guard]').count(): save(pg)
+    r = row(pg, 'event_series', SER)
+    check("End, then Save, after another admin's change: refused, theirs kept", r['title'] == 'Theirs' and r['ends_on'] == day and said(pg, 'series'), (r['title'], r['ends_on'], at(pg))); ctx.close()
 
     # A night a series edit removed while its form was open: the save finds no row, with no error
     ctx, pg = open_at(mock(None, series_id=SER), FORMS[0][3])

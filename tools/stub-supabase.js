@@ -85,7 +85,7 @@ function q(table) {
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err });
-      return Promise.resolve({ data: err ? null : pending ? rows.map(x => ({ ...x })) : rows, error: err }); }   // an update answers with the row as it was then
+      return Promise.resolve({ data: err ? null : rows, error: err }); }
   });
   return api;
 }
