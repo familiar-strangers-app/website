@@ -70,7 +70,8 @@ function q(table) {
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
-    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
+    update(r) { r = r && Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));   // as JSON sends it: an undefined value isn't sent
+      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
       a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
@@ -84,7 +85,7 @@ function q(table) {
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err });
-      return Promise.resolve({ data: err ? null : rows, error: err }); }
+      return Promise.resolve({ data: err ? null : pending ? rows.map(x => ({ ...x })) : rows, error: err }); }   // an update answers with the row as it was then
   });
   return api;
 }

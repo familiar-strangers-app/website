@@ -3,7 +3,10 @@
 #    other person's change, leaving still asks; Save again: still refused, still one line; Reload: no question, the other
 #    person's value, and the next save goes through
 #  - an ordinary save, on a row with no rev yet and on one that has it: saved once, naming the rev the form opened with
-#  - Save pressed twice: saved once, nothing said, no pop-up
+#  - Save pressed twice: moved on, nothing said, no pop-up
+#  - Save, a correction, Save again while the first is still out: one after the other, the correction kept, "Saved" said
+#    once; with someone else's change in between, the line, nothing written over theirs, and the page stays. A second save
+#    that fails: the error, never "Saved". End the series and Save, in either order: both kept
 #  - a night that's gone (a series edit removes nights nobody answered): the line, and after Reload the page for an event
 #    that isn't there; a Reload that can't load: what the screen shows for that, never the old form
 #  - a save that fails for another reason isn't called someone else's change, and can be pressed again
@@ -111,6 +114,30 @@ with sync_playwright() as p:
         check(f'{what}: Save pressed twice: saved once, moved on, nothing said', r['title'] == 'Mine' and r['rev'] == 3 and at(pg) == done and line(pg).count() == 0 and pg.locator('main form[data-guard]').count() == 0, (at(pg), main(pg)[:200], r))
         ctx.close()
 
+        # Save, a correction, Save again before the first has answered
+        flashes = lambda pg: pg.locator('p.flash').all_inner_texts()
+        def twice(rev, hold=2):   # the first save's answer held back, the second pressed behind it
+            ctx, pg = open_at(mock(rev), form)
+            pg.evaluate('([t, n]) => { window.__hold = { [t]: n }; }', [table, hold])
+            fld(pg, 'Title').fill('First'); save(pg); fld(pg, 'Title').fill('Corrected'); save(pg); return ctx, pg
+        release = lambda pg: (pg.evaluate('t => window.__release(t)', table), pg.wait_for_timeout(500))
+        for rev in (None, 4):
+            ctx, pg = twice(rev)
+            check(f'{what}, rev {rev}: a correction behind a slow save: nothing said or left yet', at(pg) == form and flashes(pg) == [] and line(pg).count() == 0, (at(pg), flashes(pg)))
+            release(pg); r = row(pg, table, ID); f1 = flashes(pg)
+            check(f'{what}, rev {rev}: the correction is what the row holds, Saved said once, moved on', r['title'] == 'Corrected' and r['rev'] == (rev or 0) + 2 and f1 == ['Saved'] and at(pg) == done, (r['title'], r['rev'], f1, at(pg)))
+            ctx.close()
+            ctx, pg = twice(rev, 1)
+            elsewhere(pg, table, ID, {'title': 'Theirs'}); release(pg); r = row(pg, table, ID)
+            check(f"{what}, rev {rev}: someone else's change between the two: the line, theirs kept, the page stays", said(pg, what) and r['title'] == 'Theirs' and r['rev'] == (rev or 0) + 2 and at(pg) == form
+                  and flashes(pg) == [] and fld(pg, 'Title').input_value() == 'Corrected' and asks(pg), (r['title'], r['rev'], flashes(pg), at(pg)))
+            ctx.close()
+        ctx, pg = twice(2, 1)
+        pg.evaluate('t => { window.__tableFail = { [t]: 1 }; }', table); release(pg)
+        check(f'{what}: the second save fails: the error, not Saved, the page stays', pg.locator('p.flash.bad').count() == 1 and len(flashes(pg)) == 1 and at(pg) == form and row(pg, table, ID)['title'] == 'First' and asks(pg), (flashes(pg), at(pg)))
+        if at(pg) == form: save(pg)
+        check(f'{what}: and Save again lands it', row(pg, table, ID)['title'] == 'Corrected' and at(pg) == done, at(pg)); ctx.close()
+
         # a save that fails for another reason
         ctx, pg = open_at(mock(2), form)
         fld(pg, 'Title').fill('Mine'); pg.evaluate('t => { window.__tableFail = { [t]: 1 }; }', table); save(pg)
@@ -125,6 +152,21 @@ with sync_playwright() as p:
         ok = "The link is fine. It's probably your connection." in main(pg) if what == 'event' else pg.locator('p.flash.bad').count() == 1
         check(f'{what}: a Reload that fails shows what the screen shows for that, never the old form', ok and pg.locator('main form').count() == 0, main(pg)[:300])
         ctx.close()
+
+    # End the series beside a Save, in either order, the first one's answer held back
+    for first in ('Save', 'End'):
+        ctx, pg = open_at(mock(2), FORMS[1][3], 'window.confirm = () => true;')
+        fld(pg, 'Title').fill('Mine'); pg.evaluate('window.__hold = { event_series: 1 }')
+        end = lambda: (pg.locator('main form button', has_text='End the series').click(), pg.wait_for_timeout(300))
+        if first == 'Save': save(pg); end()
+        else: end(); save(pg)
+        pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER); fl = pg.locator('p.flash').all_inner_texts()
+        check(f'{first} first, the other behind it: both kept, Saved said once', r['title'] == 'Mine' and r['ends_on'] and fl == ['Saved'] and at(pg) == FORMS[1][4], (r['title'], r['ends_on'], fl, at(pg))); ctx.close()
+    # End the series on a form that's behind doesn't make it current
+    ctx, pg = open_at(mock(2), FORMS[1][3], 'window.confirm = () => true;')
+    fld(pg, 'Title').fill('Mine'); elsewhere(pg, 'event_series', SER, {'title': 'Theirs'}); pg.evaluate('window.__hold = { event_series: 1 }')
+    pg.locator('main form button', has_text='End the series').click(); pg.wait_for_timeout(300); save(pg); pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER)
+    check("End, then Save, after someone else's change: ended, theirs kept, the line", r['title'] == 'Theirs' and r['ends_on'] and said(pg, 'series') and at(pg) == FORMS[1][3], (r['title'], r['ends_on'], at(pg))); ctx.close()
 
     # A night a series edit removed while its form was open: the save finds no row, with no error
     ctx, pg = open_at(mock(None, series_id=SER), FORMS[0][3])
