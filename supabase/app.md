@@ -135,6 +135,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     Leaving or being taken off a team (`private.team_place_end`, migration `hidden_admin_only`, ticket 09) also deletes
     that person's `series_regulars` rows on the business's series that are hidden now, except a series they hold an
     invite to a night of (the invite tests of `can_see_series`). Open series are left alone, and nobody is told.
+  - A form opened before someone else's change (23 Dec 2026, migration `stale_form_save`, hidden events 10): `events.rev`
+    counts the row's changes, whoever or whatever makes them; empty until the first. The database keeps it (trigger
+    `events_stale_save`, `private.refuse_stale_save`). An update that names a `rev` other than the row's is refused with
+    `FS409` and writes nothing; one that doesn't name it always passes. A change of host alone isn't counted.
   - The link to a hidden event (21 Dec 2026, migration `hidden_private_page`, ticket 03): `public_event(id)` answers
     null for no such event, as before; for a hidden event `can_see_event` says no to (a stranger, someone signed in
     with no profile, a member who isn't a reader), only `{"private": true, "host": {name, handle, logo_path,
@@ -170,6 +174,7 @@ docs/app/i18n.js.
 - conversations + conversation_links: private dated notes (one word for them in the app: "notes"). `conversation_links.pinned_at` marks the main note for that person, business or event; at most one per thing, set only through `note_pin(conversation, kind, target, on)` (batch B, 6 Dec 2026). The old single boxes (`contact_notes.note`, `offline_contacts.notes`) were folded into pinned notes and the app no longer writes them. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
 - search_all(q): every word must match (substring, so Japanese works). Searches people (incl. your notes, conversations, where you met, where they work), your non-members, your conversations, events, your log, businesses.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights with no RSVP, no invite and no reminder sent (`reminders_sent`, ticket 59); the others are updated in place and keep their id; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
+- event_series.rev (migration `stale_form_save`) counts a series' changes as `events.rev` does (trigger `series_stale_save`), and an update from an older one is refused the same way, before any night is touched. A night rewritten by a series edit counts it as its own change. A change of host alone must never move it: `private.series_changed` would then remake the future nights under new ids.
 - series_regulars + edge function `reminders` (cron hourly, guarded by vault secret cron_secret) emails going/maybe RSVPs and regulars the day before. Needs the RESEND_API_KEY edge function secret.
 - Organizers can no longer change an event's host or business.
 - Who can find you (ticket 32): profiles.find_level is 'anyone' (directory and search), 'exact' (not listed; an exact @handle finds you if find_by_handle is on; find_by_email is stored for ticket 33's invitation) or 'nobody'. New members start on 'exact' with the handle tick on. The first-time profile form sends the choice; after that it's changed in Settings. profiles.searchable is kept equal to find_level = 'anyone' by a trigger until the old app stops writing it; search still also shows people you're connected to, have met, or have notes on.
