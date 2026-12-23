@@ -213,13 +213,13 @@
   -- 4. the column and who may touch it: members read event_invites by its column list as before, and nothing more
   select string_agg(v.c, ' ') into bad from unnest(array['event_id', 'profile_id', 'invited_by', 'business_id', 'created_at', 'seen_at', 'message']) v(c)
   where not has_column_privilege('authenticated', 'public.event_invites', v.c, 'SELECT');
-  if bad is null and pg_temp.zzgl_n(ma, 'select event_id, profile_id, invited_by, business_id, created_at, seen_at, message from public.event_invites') !~ '^\d{5}$'
+  if bad is null and pg_temp.zzgl(ma, 'select count(*) from (select event_id, profile_id, invited_by, business_id, created_at, seen_at, message from public.event_invites) x') ~ '^\d+$'
      and pg_temp.zzgl(ivy, 'select count(event_id) from public.event_invites') = '1'
   then ok := ok + 1; else problems := problems || ('members can no longer read event_invites: ' || coalesce(bad, 'the select failed')); end if;
   select string_agg(v.rl || ' ' || v.c || ' ' || v.op, ', ') into bad
-  from (select rl, c, op from unnest(array['anon', 'authenticated']) rl, unnest(array['offline_id', 'list_id']) c, unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) op) v
+  from (select rl, c, op from unnest(array['anon', 'authenticated']) rl, unnest(array['offline_id', 'by_address', 'list_id']) c, unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) op) v
   where has_column_privilege(v.rl, 'public.event_invites', v.c, v.op);
-  if bad is null and pg_temp.zzgl_n(ivy, 'select offline_id from public.event_invites') = '42501' and pg_temp.zzgl_n(ma, 'update public.event_invites set offline_id = null') = '42501'
+  if bad is null and pg_temp.zzgl_n(ivy, 'select offline_id from public.event_invites') = '42501' and pg_temp.zzgl_n(ma, 'select by_address from public.event_invites') = '42501' and pg_temp.zzgl_n(ma, 'update public.event_invites set offline_id = null') = '42501'
      and not exists (select 1 from unnest(array['anon', 'authenticated']) rl, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) op
        where has_table_privilege(rl, 'public.event_invites', op) or (op in ('INSERT', 'UPDATE') and has_any_column_privilege(rl, 'public.event_invites', op)))
   then ok := ok + 1; else problems := problems || ('grants on event_invites: ' || coalesce(bad, 'a write')); end if;
@@ -262,7 +262,7 @@
   j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L]::uuid[], ''Come along'')', ev, c_wes))::jsonb;
   select * into r from public.event_invites where event_id = ev and profile_id = wes;
   if j = '{"total": 1, "guests": 0, "already": 0, "invited": 1, "skipped": {"stopped": 0, "app_only": 0, "not_linked": 0, "daily_limit": 0, "unavailable": 0}, "left_out": []}'::jsonb
-     and r.invited_by = ma and r.offline_id = c_wes and r.message = 'Come along'
+     and r.invited_by = ma and r.offline_id = c_wes and r.by_address and r.message = 'Come along'
      and pg_temp.zzgl(wes, format('select title from public.events where id = %L', ev)) = 'Zzgl dinner'
      and pg_temp.zzgl(wes, 'select public.my_invites()')::jsonb @> jsonb_build_array(jsonb_build_object('event_id', ev))
   then ok := ok + 1; else problems := problems || ('a confirmed work address: ' || coalesce(j::text, 'nothing')); end if;
@@ -327,11 +327,11 @@
   then ok := ok + 1; else problems := problems || ('from a list: ' || coalesce(j::text, 'nothing')); end if;
   insert into public.offline_contacts (owner, name, email) values (ma, 'Tess', 'zzgl.te@example.test') returning id into c_te;
   j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_m, te, c_te))::jsonb;
-  if j ->> 'total' = '1' and j ->> 'invited' = '1' and exists (select 1 from public.event_invites where event_id = ev_m and profile_id = te and offline_id is null)
+  if j ->> 'total' = '1' and j ->> 'invited' = '1' and exists (select 1 from public.event_invites where event_id = ev_m and profile_id = te and offline_id is null and by_address is null)
   then ok := ok + 1; else problems := problems || ('picked both ways: ' || coalesce(j::text, 'nothing')); end if;
   -- Mara deletes the contact: Wes stays invited
   st := pg_temp.zzgl_n(ma, format('delete from public.offline_contacts where id = %L', c_wes));
-  if st = '1' and exists (select 1 from public.event_invites where event_id = ev and profile_id = wes and offline_id is null) then ok := ok + 1;
+  if st = '1' and exists (select 1 from public.event_invites where event_id = ev and profile_id = wes and offline_id is null and by_address) then ok := ok + 1;
   else problems := problems || ('the contact deleted: ' || st); end if;
   -- 6. 200 addresses a day, a member's counted like a guest's. Hana has asked 198 guests and one member by a contact today
   insert into public.events (host_id, title, starts_at, timezone, city, visibility) values (ha, 'Zzgl full', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_h;
@@ -340,7 +340,7 @@
   insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Wes', 'zzgl.wes@work.example.test', now() - interval '8 hours') returning id into c_wes;
   insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Sig', 'zzgl.sig@example.test', now() - interval '7 hours') returning id into c_sig;
   insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Ann', 'zzgl.ann@example.test', now() - interval '10 hours') returning id into c_ann;
-  insert into public.event_invites (event_id, profile_id, invited_by, offline_id) values (ev_h, lou, ha, c_lou);
+  insert into public.event_invites (event_id, profile_id, invited_by, offline_id, by_address) values (ev_h, lou, ha, c_lou, true);
   -- one place left: the first member has it; the second and the guest are over, both told as over the day's limit
   j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L, %L, %L]::uuid[])', ev_h, c_sig, c_wes, c_ann, c_lou))::jsonb;
   if j ->> 'invited' = '1' and j ->> 'guests' = '0' and j ->> 'already' = '1' and j -> 'skipped' ->> 'daily_limit' = '2'
@@ -349,8 +349,31 @@
   then ok := ok + 1; else problems := problems || ('one place left today: ' || coalesce(j::text, 'nothing')); end if;
   j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_ann, c_sig))::jsonb;
   if j ->> 'total' = '0' and j -> 'skipped' ->> 'daily_limit' = '2' then ok := ok + 1; else problems := problems || ('none left today: ' || coalesce(j::text, 'nothing')); end if;
+  -- Hana deletes the contact Wes's invite came from: his place is still used
+  st := pg_temp.zzgl_n(ha, format('delete from public.offline_contacts where id = %L', c_wes));
+  j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_ann, c_sig))::jsonb;
+  if st = '1' and j ->> 'total' = '0' and j -> 'skipped' ->> 'daily_limit' = '2' then ok := ok + 1; else problems := problems || format('the day''s limit, a contact deleted: %s, %s', st, j); end if;
+  delete from public.event_invites where event_id = ev_h and profile_id = sig;   -- so the next check stands on its own
+  delete from public.guest_invites where event_id = ev_h and guest_email = 'zzgl.ann@example.test';
   -- Lou's was the day before yesterday: one place again, and a guest doesn't get a second
   update public.event_invites set created_at = now() - interval '2 days' where event_id = ev_h and profile_id = lou;
   j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_ann, c_sig))::jsonb;
   if j ->> 'invited' = '1' and j ->> 'guests' = '0' and j -> 'skipped' ->> 'daily_limit' = '1' then ok := ok + 1; else problems := problems || ('one place again: ' || coalesce(j::text, 'nothing')); end if;
+  -- the contact and the same member picked in one call: the address is what lets Sig through, so she takes Rae's last place
+  insert into public.events (host_id, title, starts_at, timezone, city, visibility) values (rae, 'Zzgl nearly full', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_h;
+  insert into public.guest_invites (event_id, guest_email, invited_by) select ev_h, 'zzgl.near' || i || '@example.test', rae from generate_series(1, 199) i;
+  insert into public.offline_contacts (owner, name, email) values (rae, 'Sig', 'zzgl.sig@example.test') returning id into c_sig;
+  insert into public.offline_contacts (owner, name, email) values (rae, 'Wes', 'zzgl.wes@example.test') returning id into c_wes;
+  insert into public.offline_contacts (owner, name, email) values (rae, 'Lou', 'zzgl.lou@example.test') returning id into c_lou;
+  insert into public.offline_contacts (owner, name, email) values (rae, 'Ann', 'zzgl.ann@example.test') returning id into c_ann;
+  j := pg_temp.zzgl(rae, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_sig, sig))::jsonb;
+  j2 := pg_temp.zzgl(rae, format('select public.invite_people_to_event(%L, null, array[%L, %L, %L]::uuid[])', ev_h, c_ann, c_wes, wes))::jsonb;
+  if j ->> 'total' = '1' and j ->> 'invited' = '1' and j2 ->> 'total' = '0' and j2 -> 'skipped' ->> 'daily_limit' = '2' and j2 -> 'skipped' ->> 'not_linked' = '0'
+     and (select offline_id from public.event_invites where event_id = ev_h and profile_id = sig) = c_sig
+  then ok := ok + 1; else problems := problems || format('the day''s limit, contact and member picked together: %s, then %s', j, j2); end if;
+  -- someone linked needs no address to be let through: no place taken, none needed
+  insert into public.connections (requester, addressee, status, source, accepted_at) values (rae, lou, 'accepted', 'app', now());
+  j := pg_temp.zzgl(rae, format('select public.invite_people_to_event(%L, null, array[%L]::uuid[])', ev_h, c_lou))::jsonb;
+  if j ->> 'invited' = '1' and j -> 'skipped' ->> 'daily_limit' = '0' and exists (select 1 from public.event_invites where event_id = ev_h and profile_id = lou and offline_id = c_lou and by_address is null)
+  then ok := ok + 1; else problems := problems || ('the day''s limit, someone linked: ' || coalesce(j::text, 'nothing')); end if;
   perform set_config('request.jwt.claims', '{}', true);

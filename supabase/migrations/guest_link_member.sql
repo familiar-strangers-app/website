@@ -20,6 +20,8 @@
 --      as before.
 --   5. event_invites.offline_id (nullable): the inviter's contact such an invite was made from, as
 --      guest_invites.offline_id. No grant to anyone (as list_id), indexed, and ON DELETE SET NULL: the invite outlives it.
+--      event_invites.by_address (nullable, no grant): true when the address is what let the member through. The day's
+--      limit counts this, not offline_id, which empties when the host deletes the contact.
 --   6. guest_invite_view adds connect_to {id, first_name}, on any event, for a member whose own invite it is and who has no
 --      connection or request with the member who made it. connect_request stores the source 'event_invite' when sent it
 --      (connections_source_check gains it); its arguments and answer are as before. Whatever reads the source: admin_stats
@@ -32,6 +34,8 @@
 -- 1. Whose invite, and who an email finds ----------------------------------------------------------------------------------
 alter table public.event_invites add column if not exists offline_id uuid references public.offline_contacts(id) on delete set null;
 create index if not exists event_invites_offline_idx on public.event_invites (offline_id) where offline_id is not null;
+alter table public.event_invites add column if not exists by_address boolean;
+comment on column public.event_invites.by_address is 'True: the inviter wasn''t linked to this member, and only knowing their address let the invite through. Counts toward the inviter''s 200 a day; outlives the contact (offline_id). Null: any other invite.';
 
 create or replace function private.guest_invite_own(p_invite uuid, p_profile uuid) returns boolean
 language sql stable security definer set search_path to '' as $$
@@ -301,7 +305,7 @@ returns jsonb language plpgsql security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); eb uuid; cand uuid[]; msg text := nullif(left(trim(p_message), 1000), '');
   n int; v_already int; v_nl int; v_st int; v_un int;
   m int; g_already int; g_lim int; app_only boolean; g_app int; g_left jsonb;
-  room int; c_ids uuid[]; c_from uuid[]; c_members uuid[]; c_new int; c_over int;
+  room int; c_ids uuid[]; c_from uuid[]; c_members uuid[]; c_by uuid[]; c_late uuid[]; c_new int; c_over int;
 begin
   if uid is null or p_event is null or not private.can_manage_event(p_event) then raise exception 'not allowed'; end if;
   if p_list is not null and not private.can_edit_list(p_list) then raise exception 'not allowed'; end if;
@@ -310,16 +314,16 @@ begin
   cand := case when p_list is not null
                then array(select gm.profile_id from public.list_members gm where gm.list_id = p_list and gm.profile_id is not null)
                else coalesce(p_ids, '{}') end;
-  -- 200 addresses a day: today's guest invites, and today's member invites that came from a contact's address
+  -- 200 addresses a day: today's guest invites, and today's member invites that only an address let through
   room := greatest(200 - (select count(*) from public.guest_invites where invited_by = uid and created_at > now() - interval '1 day')
-                       - (select count(*) from public.event_invites where invited_by = uid and offline_id is not null and created_at > now() - interval '1 day'), 0);
+                       - (select count(*) from public.event_invites where invited_by = uid and by_address and created_at > now() - interval '1 day'), 0);
   -- your contacts whose address is a member's (their sign-in address, or a work address they have confirmed), when that
   -- member can be found by email, are invited as that member: knowing the address counts as being linked, and every other
   -- rule of a member invite holds. Any other address is a guest's, below, and the host is told nothing about it. An
   -- address already on this event's guest list stays a guest. c_ids: every such contact, so none of them is a guest
-  -- below. c_from and c_members go in step, one contact per member. Past the day's limit they are left out and counted
-  -- in daily_limit, as a guest is; you yourself, anyone also picked as a member, and anyone
-  -- invited or answered already are outside it.
+  -- below. c_from and c_members go in step, one contact per member. One who isn't linked to you takes a place in the
+  -- day's limit (c_by), also when picked as a member in the same call; past it they are left out (c_late) and counted in
+  -- daily_limit, as a guest is. You yourself, anyone linked to you, and anyone invited or answered already are outside it.
   with k as (
     select o.id, o.created_at, private.address_member(o.email) as pid
     from public.offline_contacts o
@@ -329,17 +333,20 @@ begin
       and not exists (select 1 from public.guest_invites gi where gi.event_id = p_event
                       and (gi.offline_id = o.id or lower(gi.guest_email) = left(lower(trim(o.email)), 200)))),
   mine as (select k.* from k where k.pid = uid or private.found_by_email(k.pid)),
+  plain as (select v.profile_id from private.invite_check(eb, array(select mine.pid from mine)) v where v.verdict = 'not_linked'),
   one as (
     select distinct on (mine.pid) mine.pid, mine.id, mine.created_at,
-      mine.pid <> uid and not coalesce(mine.pid = any(cand), false)
+      exists (select 1 from plain where plain.profile_id = mine.pid)
       and not exists (select 1 from public.rsvps r where r.event_id = p_event and r.profile_id = mine.pid)
       and not exists (select 1 from public.event_invites i where i.event_id = p_event and i.profile_id = mine.pid) as fresh
     from mine order by mine.pid, mine.created_at, mine.id),
   put as (select one.*, not one.fresh or row_number() over (partition by one.fresh order by one.created_at, one.id) <= room as fits from one)
   select coalesce((select array_agg(mine.id) from mine), '{}'), coalesce(array_agg(put.id order by put.id) filter (where put.fits), '{}'),
          coalesce(array_agg(put.pid order by put.id) filter (where put.fits), '{}'),
-         count(*) filter (where put.fits and put.fresh), count(*) filter (where not put.fits)
-  into c_ids, c_from, c_members, c_new, c_over from put;
+         coalesce(array_agg(put.pid) filter (where put.fits and put.fresh), '{}'), coalesce(array_agg(put.pid) filter (where not put.fits), '{}')
+  into c_ids, c_from, c_members, c_by, c_late from put;
+  c_new := cardinality(c_by); c_over := cardinality(c_late);
+  cand := array(select x from unnest(cand) x where x <> all(c_late));   -- counted once, in daily_limit
   with chk as (select * from private.invite_check_known(eb, cand || c_members, c_members)),
   fresh as (
     select c.profile_id from chk c
@@ -347,9 +354,10 @@ begin
       and not exists (select 1 from public.rsvps r where r.event_id = p_event and r.profile_id = c.profile_id)
       and not exists (select 1 from public.event_invites i where i.event_id = p_event and i.profile_id = c.profile_id)),
   ins as (
-    insert into public.event_invites (event_id, profile_id, invited_by, business_id, list_id, message, offline_id)
+    insert into public.event_invites (event_id, profile_id, invited_by, business_id, list_id, message, offline_id, by_address)
     select p_event, f.profile_id, uid, eb, p_list, msg,
-      case when f.profile_id = any(cand) then null else c_from[array_position(c_members, f.profile_id)] end from fresh f
+      case when f.profile_id = any(cand) and f.profile_id <> all(c_by) then null else c_from[array_position(c_members, f.profile_id)] end,
+      case when f.profile_id = any(c_by) then true end from fresh f
     on conflict do nothing returning 1)
   select (select count(*) from ins), (select count(*) from chk where verdict = 'ok') - (select count(*) from ins),
          (select count(*) from chk where verdict = 'not_linked'), (select count(*) from chk where verdict = 'stopped'),

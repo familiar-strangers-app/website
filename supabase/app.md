@@ -160,8 +160,9 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `private.address_member` finds as that member, when that member can be found by email (`private.found_by_email`:
     'anyone', or 'exact' with the email tick on), also on an event in the app only. The address counts as being linked
     (`private.invite_check_known`), every other verdict stands, and `event_invites.offline_id` (no grant; set null if the
-    contact goes) keeps the contact it came from. These and guest invites share 200 a day; what is over is left out and
-    counted in `daily_limit`. Any other address, one waiting to be confirmed, or one already on the event's guest list,
+    contact goes) keeps the contact it came from. `event_invites.by_address` (no grant) is true when only the address let the invite
+    through (the inviter wasn't linked to them); those and guest invites share 200 a day, counted on that mark because
+    `offline_id` empties when the contact is deleted. What is over is left out and counted in `daily_limit`. Any other address, one waiting to be confirmed, or one already on the event's guest list,
     is a guest's.
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
