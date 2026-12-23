@@ -106,6 +106,18 @@ function pageOf(all, a, statusOf, statuses, def, text, sorts, filter, extra, def
 // Business contacts and notes: your role on a business's team, a row on its list (by id, or the id it had before its
 // first note), its notes, and a note in the shape business_notes_list() returns
 const bizRole = (biz, uid = S.session && S.session.user.id) => ((S.tables.business_members || []).find(m => m.business_id === biz && m.profile_id === uid) || {}).role || null;
+// Hidden events 11: private.address_member, whose address this is: the signed-in member's sign-in address
+// (S.session.user.email; the stub holds no one else's), then a confirmed work email (work_emails), else null.
+function addressMember(email) {
+  const low = s => (s || '').trim().toLowerCase(), e = low(email), u = S.session && S.session.user;
+  if (!e) return null;
+  return u && low(u.email) === e ? u.id : ((S.tables.work_emails || []).find(w => low(w.email) === e) || {}).profile_id || null;
+}
+// ...and found by email: "Anyone on the app", or the middle level (null reads as it) with the email tick on
+function foundByEmail(email) {
+  const id = addressMember(email), p = id && (S.tables.profiles || []).find(x => x.id === id);
+  return p && (p.find_level === 'anyone' || ((p.find_level ?? 'exact') === 'exact' && p.find_by_email === true)) ? id : null;
+}
 // ---- Hidden events 06: who reads a hidden event, as private.can_see_event answers (20261222031033_hidden_event_settings.sql) ----
 // An event in S.tables.events with visibility 'hidden' is read only by a signed-in member who is invited to it
 // (event_invites), going or maybe (rsvps), one of its organizers (event_organizers; the stub doesn't model an organizer
@@ -597,12 +609,20 @@ const derived = {
   // invite_to_event / board_invite) comes back in the new shape, with nobody skipped. window.__oldInvites makes the new
   // functions missing (PGRST202), as S.oldDb does, as in the moment between deploys. On a hidden event in the app only,
   // your own contacts with an email, not on its guest list yet, are counted in skipped.app_only and named in left_out.
+  // Hidden events 11: on any event in the tables, a contact whose address is a member's who can be found by email is
+  // invited as that member (an event_invites row with the contact's id), so never left out; one already invited or
+  // who has answered counts as already. Not modelled: the daily limit and the send check's verdicts for them.
   invite_people_to_event(a) {
     const n = S.rpc.invite_to_event ?? 0, T = S.tables, e = (T.events || []).find(x => x.id === a.p_event), low = s => (s || '').trim().toLowerCase();
     const ids = a.p_list ? (T.list_members || []).filter(m => m.list_id === a.p_list).map(m => m.offline_id) : a.p_ids || [];
-    const out = !e || e.visibility !== 'hidden' || e.email_guests !== false ? [] : (T.offline_contacts || []).filter(o => o.owner === S.session.user.id && low(o.email) && ids.includes(o.id)
+    const fresh = !e ? [] : (T.offline_contacts || []).filter(o => o.owner === S.session.user.id && low(o.email) && ids.includes(o.id)
       && !(T.guest_invites || []).some(g => g.event_id === e.id && (g.offline_id === o.id || low(g.guest_email) === low(o.email))));
-    return { invited: n, guests: 0, total: n, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0, app_only: out.length },
+    let m = 0, already = 0;
+    fresh.forEach(o => { const id = foundByEmail(o.email); if (!id) return;
+      if ([...(T.event_invites || []), ...(T.rsvps || [])].some(r => r.event_id === e.id && r.profile_id === id)) { already++; return; }
+      (T.event_invites = T.event_invites || []).push({ event_id: e.id, profile_id: id, invited_by: S.session.user.id, business_id: e.business_id, offline_id: o.id }); m++; });
+    const out = e && e.visibility === 'hidden' && e.email_guests === false ? fresh.filter(o => !foundByEmail(o.email)) : [];
+    return { invited: n + m, guests: 0, total: n + m, already, skipped: { not_linked: 0, stopped: 0, unavailable: 0, daily_limit: 0, app_only: out.length },
       left_out: out.map(o => (o.name || '').trim() || low(o.email)).sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase())).slice(0, 50) };
   },
   // Hidden events 04: how many people a change of setting touches, from the tables. Refused for anyone who can't run it.
@@ -976,17 +996,21 @@ function wrongListArgs(name, a) {
 // A test gives S.rpc.public_event a full event with visibility: 'hidden'. public_event then answers as the database
 // does for someone who isn't a reader: only { private, host, signed_in }. S.reader = true makes the caller a reader
 // (the full event). guest_invite_view and guest_rsvp, for an invite to that event, gain `event`: the event as a reader
-// gets it, address null. The key visibility itself is never in an answer. This switch asks nothing of the tables; who
+// gets it, address null. The key visibility itself is never in an answer. This switch never asks the tables who can see it; who
 // reads an event held in the tables is readsEvent() above (ticket 06), used when a test gives no S.rpc.public_event.
+// Hidden events 11: S.guestEmail is the address the guest invite went to. A signed-in member (a profile in the tables)
+// who isn't a reader and whose address it isn't gets the private answer with not_yours from guest_invite_view, and
+// guest_rsvp answers not_found, as for a link it doesn't know.
 function hiddenEvent(name, data) {
   const e = S.rpc.public_event;
   if (!e || e.visibility !== 'hidden' || !data || data.__error) return data;
   const full = Object.assign({}, e); delete full.visibility;
-  if (name === 'public_event') {
-    if (S.reader) return full;
-    const host = e.host || {};
-    return { private: true, host: { name: host.name, handle: host.handle, logo_path: host.logo_path ?? null, business: true }, signed_in: !!S.session };
-  }
+  const uid = S.session && S.session.user.id, host = e.host || {};
+  const shut = { private: true, host: { name: host.name, handle: host.handle, logo_path: host.logo_path ?? null, business: true }, signed_in: !!uid };
+  if (name === 'public_event') return S.reader ? full : shut;
+  const notYours = !!uid && !S.reader && (S.tables.profiles || []).some(p => p.id === uid) && addressMember(S.guestEmail) !== uid;
+  if (notYours && data.event_id === e.id && name === 'guest_invite_view') return Object.assign(shut, { not_yours: true });
+  if (notYours && data.event_id === e.id && name === 'guest_rsvp') return { ok: false, why: 'not_found' };
   if ((name === 'guest_invite_view' || name === 'guest_rsvp') && data.event_id === e.id) return Object.assign({}, data, { event: Object.assign(full, { address: null }) });
   return data;
 }

@@ -856,6 +856,7 @@
  "guest.saved_not_going": "返しました。不参加が{from}さんに伝わります。",
  "guest.no_account": "アカウントなしで返せます。",
  "guest.closed": "このイベントの出欠受付は終わりました。",
+ "guest.not_yours": "この招待は別の方に送られたものです。参加するには、主催者に招待を頼んでください。",
  "guest.save_failed": "保存できませんでした。接続を確認して、もう一度お試しください。",
  "guest.stopped_one": "{sender}からの招待はもう届きません。",
  "guest.stopped_all": "Familiar Strangersからのメールはもう届きません。",

@@ -4,7 +4,8 @@
 // A hidden event (hidden events 03) answers anyone who isn't one of its readers with only { private, host, signed_in }:
 // the private page, the business's name and Sign in, nothing of the event. It's its own state (priv), never read as an
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
-// the event from guest_invite_view's own `event` key instead.
+// the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
+// signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
 import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261223181517';
 import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261223181517';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261223181517';
@@ -166,7 +167,7 @@ function show() {
 }
 
 // A hidden event, for someone who isn't one of its readers: the heading, who hosts it, and Sign in when signed out.
-// Nothing else of the event: no title, date, place, poster, calendar or join line.
+// Nothing else of the event: no title, date, place, poster, calendar or join line. Someone else's guest link adds its line.
 function privatePage(top) {
   const host = priv.host || {};
   const hostNode = host.handle ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name || '' }))
@@ -175,6 +176,7 @@ function privatePage(top) {
   root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg evpriv' },
     h('h1', { i18n: 'evpage.private' }),
     host.name ? h('p', { class: 'evhost' }, withName('events.hosted_by', hostNode)) : null,
+    priv.not_yours ? h('p', { class: 'hint notyours', i18n: 'guest.not_yours' }) : null,
     priv.signed_in === true ? null : h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', i18n: 'signin.heading', onclick: signIn })))));
 }
 
@@ -196,11 +198,13 @@ async function load() {
   }
   // a guest link on a hidden event: the guest's own invite carries the event (`event`). A token for another event, or
   // none, leaves the private page; a read that fails is "couldn't load", never private (that would tell an invited
-  // guest the event isn't for them).
+  // guest the event isn't for them). `not_yours` comes from this answer on every load, never from anything kept: the
+  // browser can change hands.
   if (priv && validG) {
     const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state !== 'answered') { priv = null; loadFailed = true; }
     else if (r.data && r.data.event_id === id && r.data.event) { guest = r.data; ev = r.data.event; priv = null; applyGuest(); }
+    else if (r.data && r.data.not_yours === true) priv = Object.assign({}, priv, { not_yours: true });
   }
   // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
   if (ev && validG && !guest) {
