@@ -43,6 +43,8 @@ eventcard_check.py
 eventpage_check.py
 hiddenscreens_check.py 390
 hiddenscreens_check.py 1280
+guestlink_check.py 390
+guestlink_check.py 1280
 checkin_check.py 390
 checkin_check.py 1280
 ownsite_check.py
