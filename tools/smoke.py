@@ -248,8 +248,8 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('conversation_links', 'upsert'): 'conversation_id owner kind target',
          ('contact_notes', 'upsert'): 'owner contact how_met note',
          ('events', 'insert'): 'host_id business_id title description starts_at ends_at timezone venue address city capacity visibility email_guests links cover_path poster_path partners look poster_line venue_business_id lat lng',
-         ('events', 'update'): 'title description starts_at ends_at timezone venue address city capacity visibility email_guests links detached cancelled cover_path poster_path partners look poster_line venue_business_id lat lng',
-         ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng', ('businesses', 'update'): 'logo_path',
+         ('events', 'update'): 'title description starts_at ends_at timezone venue address city capacity visibility email_guests links detached cancelled cover_path poster_path partners look poster_line venue_business_id lat lng rev',
+         ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng rev', ('businesses', 'update'): 'logo_path',
          ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
          ('work_emails', 'update'): 'title business_id position',
@@ -656,6 +656,20 @@ w_insert('events', 'cl_m', into='em', vals={
     'visibility': "'members'", 'email_guests': 'null', 'links': "'[]'", 'cover_path': 'null', 'poster_path': 'null', 'partners': "'[]'", 'look': "'{}'",
     'poster_line': 'null', 'venue_business_id': 'null', 'lat': 'null', 'lng': 'null'})
 w_update('events', 'cl_m', 'id = em')
+# hidden events 10: an edit form's save names the version it was opened from (rev). It passes once, and a second save from
+# the same version, as a form opened before the first one sends it, is refused with FS409 and writes nothing
+for t, rid in (('events', 'em'), ('event_series', 'sm')):
+    step(f'{t}: a second save from a version already used', f"""{as_('cl_m')}
+select rev into n from public.{t} where id = {rid};
+update public.{t} set description = 'Zzsmoke first', rev = n where id = {rid};
+if not found then raise exception using errcode = '22000', message = 'the first save changed no row'; end if;
+begin
+  update public.{t} set description = 'Zzsmoke over it', rev = n where id = {rid};
+  bad := bad || ' | {t}: a second save from a version already used went through';
+exception when sqlstate 'FS409' then
+  if (select description from public.{t} where id = {rid}) = 'Zzsmoke first' then ok := ok + 1;
+  else bad := bad || ' | {t}: the first save was not kept'; end if;
+end;""")
 w_insert('event_organizers', 'cl_m', vals={'event_id': 'em', 'profile_id': 'c'})
 w_insert('rsvps', 'cl_m', vals={'event_id': 'ev_b', 'profile_id': 'm', 'status': "'going'", 'visibility': "'public'"})
 w_update('rsvps', 'cl_m', 'event_id = ev_b and profile_id = m', {'status': "'maybe'", 'visibility': "'anonymous'"})
