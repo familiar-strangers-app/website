@@ -155,7 +155,7 @@
   -- enough they are invited; once they join through that invite they read the whole series
   perform set_config('request.jwt.claims', json_build_object('sub', a, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  insert into public.offline_contacts (name, email) values ('Ann Zzhv', 'zzhv.ann@example.test') returning id into c_ann;
+  insert into public.offline_contacts (name, email) values ('Ann Zzhv', 'zzhv.jg@example.test') returning id into c_ann;   -- Jill's own address: joining counts only by an invite sent to one of hers (hidden events 11)
   j := public.invite_people_to_event(n3, null, array[c_ann]);
   if j ->> 'guests' = '0' and j -> 'skipped' ->> 'app_only' = '1' and j -> 'left_out' = '["Ann Zzhv"]'::jsonb then ok := ok + 1;
   else problems := problems || ('a night in the app only: ' || j::text); end if;

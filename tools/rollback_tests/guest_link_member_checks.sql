@@ -1,13 +1,16 @@
--- Checks for the guest_link_member migration (hidden events 11): who can see what once a member adds a guest link's event
--- to their app, and what an invite to a member's address gives.
--- The cast: Zzgl Main with its admin Mara and Tess (on the team); Dana, an email guest, not on the app; Lee and Lou, members
--- Dana passes her link to; Una, a member with nothing to do with it. For part 2, members Mara isn't linked to: Wes (his
--- confirmed work address), Sig (her sign-in address), Pat (a work address still waiting), Stu (stopped the business),
--- Opa (left its lists), Bix (her address is blocked for email), Kit (already an email guest), Rae (joins by the
--- signed-out route). Ann is nobody's address.
+-- Checks for the guest_link_member migration (hidden events 11): who can see what through someone else's email link to a
+-- hidden event, who joining through a link lets in, who is offered the person who invited them to connect with, and what an
+-- invite to a member's address gives.
+-- The cast: Zzgl Main with its admin Mara and Tess (on the team); Dana, whose confirmed work address Mara's email invite
+-- was sent to; Lee, a member she passes the link to; Ivy, invited in the app. Joining: Jo joined through an invite sent
+-- to her own address, Max through Dana's, and Rae, already a member, came by Dana's link again. For part 2, members Mara
+-- isn't linked to: Wes (his confirmed work address, on 'anyone'); with the email tick on, Sig (her sign-in address),
+-- Pat (a work address still waiting), Stu (stopped the business), Opa (left its lists), Bix (her address is blocked for
+-- email), Kit (already an email guest), Lou (keeps businesses' lists out); not found by email, Tod (tick off), Nul (level
+-- and tick null) and Nob (on 'nobody'). Ann is nobody's address. Hana hosts the day-limit checks.
 -- pg_temp.zzgl(member, sql) runs one statement as that member (null: signed out) and answers its first value or the
 -- refusal; pg_temp.zzgl_n answers how many rows it changed.
--- declare: ma uuid; te uuid; lee uuid; lou uuid; un uuid; wes uuid; sig uuid; pat uuid; stu uuid; opa uuid; bix uuid; kit uuid; rae uuid; off_ uuid; nop uuid := gen_random_uuid(); bz uuid; ev uuid; ev_a uuid; ev_x uuid; ev_o uuid; ev_m uuid; ev_p uuid; gd uuid; tok uuid; tok_x uuid; tok_o uuid; tok_m uuid; c_wes uuid; c_wes2 uuid; c_sig uuid; c_pat uuid; c_stu uuid; c_opa uuid; c_bix uuid; c_kit uuid; c_ann uuid; c_me uuid; c_lou uuid; ev_h uuid; li uuid; j jsonb; j2 jsonb; r record; cnt int; before_ jsonb; st text; bad text; due text;
+-- declare: ma uuid; te uuid; lee uuid; dana uuid; ivy uuid; jo uuid; mx uuid; rae uuid; lou uuid; wes uuid; sig uuid; pat uuid; stu uuid; opa uuid; bix uuid; kit uuid; tod uuid; nul uuid; nob uuid; ha uuid; gus uuid; ola uuid; nop uuid := gen_random_uuid(); bz uuid; ev uuid; ev_a uuid; ev_m uuid; ev_h uuid; sr uuid; n1 uuid; n2 uuid; gd uuid; gj uuid; gx uuid; gsd uuid; gsj uuid; tok uuid; tok_m uuid; tok_s uuid; tok_j uuid; tok_x uuid; c_wes uuid; c_wes2 uuid; c_sig uuid; c_pat uuid; c_stu uuid; c_opa uuid; c_bix uuid; c_kit uuid; c_ann uuid; c_me uuid; c_lou uuid; c_te uuid; c_x uuid; li uuid; j jsonb; j2 jsonb; anon_ jsonb; r record; cnt int; before_ jsonb; st text; bad text; due text;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -46,11 +49,17 @@
 
   ma := pg_temp.test_member('zzgl.ma', 'Mara', p_business => 'Zzgl Main');
   select business_id into bz from public.business_members where profile_id = ma;
-  te := pg_temp.test_member('zzgl.te', 'Tess'); lee := pg_temp.test_member('zzgl.lee', 'Lee'); lou := pg_temp.test_member('zzgl.lou', 'Lou');
-  un := pg_temp.test_member('zzgl.un', 'Una'); wes := pg_temp.test_member('zzgl.wes', 'Wes', p_work_email => true);
+  te := pg_temp.test_member('zzgl.te', 'Tess'); lee := pg_temp.test_member('zzgl.lee', 'Lee'); dana := pg_temp.test_member('zzgl.dana', 'Dana', p_work_email => true);
+  ivy := pg_temp.test_member('zzgl.ivy', 'Ivy'); jo := pg_temp.test_member('zzgl.jo', 'Jo'); mx := pg_temp.test_member('zzgl.mx', 'Max'); rae := pg_temp.test_member('zzgl.rae', 'Rae');
+  lou := pg_temp.test_member('zzgl.lou', 'Lou'); wes := pg_temp.test_member('zzgl.wes', 'Wes', p_work_email => true);
   sig := pg_temp.test_member('zzgl.sig', 'Sig'); pat := pg_temp.test_member('zzgl.pat', 'Pat'); stu := pg_temp.test_member('zzgl.stu', 'Stu');
   opa := pg_temp.test_member('zzgl.opa', 'Opa'); bix := pg_temp.test_member('zzgl.bix', 'Bix'); kit := pg_temp.test_member('zzgl.kit', 'Kit');
-  rae := pg_temp.test_member('zzgl.rae', 'Rae');
+  tod := pg_temp.test_member('zzgl.tod', 'Tod'); nul := pg_temp.test_member('zzgl.nul', 'Nul'); nob := pg_temp.test_member('zzgl.nob', 'Nob');
+  ha := pg_temp.test_member('zzgl.ha', 'Hana'); gus := pg_temp.test_member('zzgl.gus', 'Gus');
+  update public.profiles set find_level = 'anyone' where id = wes;
+  update public.profiles set find_level = 'exact', find_by_email = true where id in (sig, pat, stu, opa, bix, kit, lou, te);
+  update public.profiles set find_level = 'exact', find_by_email = false where id = tod;
+  update public.profiles set find_level = 'nobody', find_by_email = true where id = nob;
   insert into public.business_members (business_id, profile_id, role) values (bz, te, 'team');   -- as after an accepted invite
   -- a sign-in with no profile
   insert into auth.users (instance_id, id, aud, role, email, created_at, updated_at)
@@ -60,138 +69,174 @@
   values (ma, bz, 'Zzgl dinner', now() + interval '7 days', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev;
   insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility, email_guests)
   values (ma, bz, 'Zzgl app dinner', now() + interval '8 days', 'Pacific/Auckland', 'Lima', 'hidden', false) returning id into ev_a;
-  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility, cancelled)
-  values (ma, bz, 'Zzgl cancelled', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'hidden', true) returning id into ev_x;
-  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
-  values (ma, bz, 'Zzgl over', now() - interval '4 hours', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_o;
   insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
   values (ma, bz, 'Zzgl members', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_m;
-  insert into public.events (host_id, business_id, title, starts_at, timezone, city, visibility)
-  values (ma, bz, 'Zzgl started', now() - interval '2 hours', 'Pacific/Auckland', 'Lima', 'hidden') returning id into ev_p;
+  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
+  values (bz, ma, 'Zzgl nights', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 21, 'Lima', 'hidden') returning id into sr;
+  select id into n1 from public.events where series_id = sr order by occurs_on limit 1;
+  select id into n2 from public.events where series_id = sr order by occurs_on offset 1 limit 1;
+  insert into public.event_invites (event_id, profile_id, invited_by, business_id, emailed_at) values (ev, ivy, ma, bz, now());
   insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message, rsvp, rsvp_at)
-  values (ev, 'Dana Zzgl', 'zzgl.dana@example.test', ma, bz, 'For Dana only', 'going', now()) returning id, link_token into gd, tok;
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_x, 'Dana Zzgl', 'zzgl.dana@example.test', ma, bz) returning link_token into tok_x;
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_o, 'Dana Zzgl', 'zzgl.dana@example.test', ma, bz) returning link_token into tok_o;
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_m, 'Dana Zzgl', 'zzgl.dana@example.test', ma, bz) returning link_token into tok_m;
-  select jsonb_agg(to_jsonb(g) order by g.id) into before_ from public.guest_invites g where g.event_id in (ev, ev_x, ev_o, ev_m);
+  values (ev, 'Dana Zzgl', 'zzgl.dana@work.example.test', ma, bz, 'For Dana only', 'going', now()) returning id, link_token into gd, tok;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_m, 'Dana Zzgl', 'zzgl.dana@work.example.test', ma, bz) returning link_token into tok_m;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev, 'Jo Zzgl', 'zzgl.jo@example.test', ma, bz) returning id, link_token into gj, tok_j;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Dana Zzgl', 'zzgl.dana@work.example.test', ma, bz) returning id, link_token into gsd, tok_s;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Jo Zzgl', 'ZZGL.jo@example.test', ma, bz) returning id into gsj;
 
-  -- 1. the columns and who may touch them: members read event_invites by its column list as before, and nothing more
+  -- 1. Dana's link to the hidden dinner
+  anon_ := pg_temp.zzgl(null, format('select public.guest_invite_view(%L)', tok))::jsonb;
+  if anon_ ->> 'event_id' = ev::text and anon_ ->> 'first_name' = 'Dana' and anon_ ->> 'message' = 'For Dana only' and anon_ ->> 'rsvp' = 'going'
+     and anon_ -> 'event' ->> 'title' = 'Zzgl dinner' and not anon_ ? 'not_yours' and not anon_ ? 'private'
+  then ok := ok + 1; else problems := problems || ('signed out, her link: ' || coalesce(anon_::text, 'nothing')); end if;
+  -- Lee: the private answer, word for word, and that it isn't his. Nothing of Dana's or of the event
+  select to_jsonb(g) into before_ from public.guest_invites g where g.id = gd;
+  j := pg_temp.zzgl(lee, format('select public.guest_invite_view(%L)', tok))::jsonb;
+  if j = pg_temp.zzgl(lee, format('select public.public_event(%L)', ev))::jsonb || '{"not_yours": true}'::jsonb and j -> 'private' = 'true'::jsonb
+     and j -> 'host' ->> 'name' = 'Zzgl Main' and (select array_agg(k order by k) from jsonb_object_keys(j) k) = array['host', 'not_yours', 'private', 'signed_in']
+  then ok := ok + 1; else problems := problems || ('Lee, her link: ' || coalesce(j::text, 'nothing')); end if;
+  j := pg_temp.zzgl(lee, format('select public.guest_rsvp(%L, ''not_going'')', tok))::jsonb;
+  j2 := pg_temp.zzgl(lee, format('select public.guest_rsvp(%L, ''going'')', gen_random_uuid()))::jsonb;
+  if j = '{"ok": false, "why": "not_found"}'::jsonb and j = j2 and (select to_jsonb(g) from public.guest_invites g where g.id = gd) = before_
+     and not exists (select 1 from public.rsvps where event_id = ev) and pg_temp.zzgl(lee, format('select private.can_see_event(%L)', ev)) = 'false'
+  then ok := ok + 1; else problems := problems || format('Lee answers on her link: %s, a link that isn''t there: %s', j, j2); end if;
+  update public.guest_invites set rsvp = 'going' where id = gd;
+  -- readers, someone signed in with no profile, and Dana herself signed in: the guest's page, as signed out (connect_to is 3's)
+  for r in select * from (values ('the host', ma), ('the team', te), ('invited in the app', ivy), ('signed in, no profile', nop), ('Dana, by her work address', dana)) v(label, pid) loop
+    j := pg_temp.zzgl(r.pid, format('select public.guest_invite_view(%L)', tok))::jsonb;
+    j2 := pg_temp.zzgl(r.pid, format('select public.guest_rsvp(%L, ''maybe'')', tok))::jsonb;
+    if j - 'event' - 'connect_to' = anon_ - 'event' and j -> 'event' ->> 'title' = 'Zzgl dinner' and j2 ->> 'ok' = 'true' and j2 ->> 'rsvp' = 'maybe' and j2 -> 'event' ->> 'title' = 'Zzgl dinner'
+       and (select rsvp from public.guest_invites where id = gd) = 'maybe' then ok := ok + 1;
+    else problems := problems || format('%s, her link: %s, answering %s', r.label, j, j2); end if;
+    update public.guest_invites set rsvp = 'going' where id = gd;
+  end loop;
+  j := pg_temp.zzgl(null, format('select public.guest_rsvp(%L, ''not_going'')', tok))::jsonb;
+  if j ->> 'ok' = 'true' and j ->> 'rsvp' = 'not_going' and (select rsvp from public.guest_invites where id = gd) = 'not_going' then ok := ok + 1;
+  else problems := problems || ('signed out, answering: ' || coalesce(j::text, 'nothing')); end if;
+  -- a hidden night of a series is a hidden event like any other
+  j := pg_temp.zzgl(lee, format('select public.guest_invite_view(%L)', tok_s))::jsonb;
+  if j -> 'not_yours' = 'true'::jsonb and not j ? 'event' then ok := ok + 1; else problems := problems || ('Lee, a link to a hidden night: ' || coalesce(j::text, 'nothing')); end if;
+  -- the same link to an event that isn't hidden: everyone, as before
+  anon_ := pg_temp.zzgl(null, format('select public.guest_invite_view(%L)', tok_m))::jsonb;
+  for r in select * from (values ('signed out', null::uuid), ('Lee', lee), ('the team', te), ('Dana', dana)) v(label, pid) loop
+    j := pg_temp.zzgl(r.pid, format('select public.guest_invite_view(%L)', tok_m))::jsonb;
+    j2 := pg_temp.zzgl(r.pid, format('select public.guest_rsvp(%L, ''going'')', tok_m))::jsonb;
+    if j - 'connect_to' = anon_ and j ->> 'event_id' = ev_m::text and j ->> 'first_name' = 'Dana' and not j ? 'event' and not j ? 'not_yours' and j2 ->> 'ok' = 'true' and j2 ->> 'rsvp' = 'going' then ok := ok + 1;
+    else problems := problems || format('%s, a link to an event that isn''t hidden: %s, answering %s', r.label, j, j2); end if;
+    update public.guest_invites set rsvp = null where link_token = tok_m;
+  end loop;
+
+  -- 2. joining through a link (the recorded link, as the join form writes it from the invite's token; hidden_events_helper
+  -- walks that whole door). Rae's is written by the join form's own call
+  st := concat_ws(' ', pg_temp.zzgl(jo, format('select private.can_see_event(%L)', ev)), pg_temp.zzgl(mx, format('select private.can_see_event(%L)', ev)), pg_temp.zzgl(jo, format('select private.can_see_series(%L)', sr)));
+  if st = 'false false false' then ok := ok + 1; else problems := problems || ('before joining through a link: ' || st); end if;
+  update public.signups set guest_invite_id = gj where id = (select joined_signup from public.profiles where id = jo);
+  update public.signups set guest_invite_id = gd where id = (select joined_signup from public.profiles where id = mx);
+  perform pg_temp.zzgl(null, format('select public.signup_repeat_doors(%L, %L::jsonb)::text', 'zzgl.rae@example.test',
+    jsonb_build_array(jsonb_build_object('g', tok, 'e', ev), jsonb_build_object('g', tok_s, 'e', n1))));
+  if (select count(*) from public.signup_doors d where d.member_id = rae and d.guest_invite_id in (gd, gsd) and d.repeat_of is not null) = 2 then ok := ok + 1;
+  else problems := problems || 'coming again by someone else''s link: the doors weren''t written'::text; end if;
+  for r in select * from (values ('joined, sent to her own address', jo, 'true 1'), ('joined through someone else''s', mx, 'false 0'), ('a member, by someone else''s', rae, 'false 0')) v(label, pid, want) loop
+    st := concat_ws(' ', pg_temp.zzgl(r.pid, format('select private.can_see_event(%L)', ev)), pg_temp.zzgl(r.pid, format('select count(*) from public.events where id = %L', ev)));
+    if st = r.want then ok := ok + 1; else problems := problems || format('%s, the event: %s', r.label, st); end if;
+  end loop;
+  -- the same for a hidden series, by an invite to one of its nights. Jo's by a kept door
+  update public.signups set guest_invite_id = gsd where id = (select joined_signup from public.profiles where id = mx);
+  insert into public.signup_doors (signup_id, member_id, position, kind, guest_invite_id, proof)
+  select p.joined_signup, jo, 20, 'event_invite', gsj, 'proven' from public.profiles p where p.id = jo;
+  for r in select * from (values ('joined, sent to her own address', jo, 'true true true 1'), ('joined through someone else''s', mx, 'false false false 0'), ('a member, by someone else''s', rae, 'false false false 0')) v(label, pid, want) loop
+    st := concat_ws(' ', pg_temp.zzgl(r.pid, format('select private.can_see_series(%L)', sr)), pg_temp.zzgl(r.pid, format('select private.can_see_event(%L)', n1)),
+      pg_temp.zzgl(r.pid, format('select private.can_see_event(%L)', n2)), pg_temp.zzgl(r.pid, format('select count(*) from public.event_series where id = %L', sr)));
+    if st = r.want then ok := ok + 1; else problems := problems || format('%s, the series: %s', r.label, st); end if;
+  end loop;
+  -- and for the "regular" tick when a place on the team ends
+  insert into public.business_members (business_id, profile_id, role) values (bz, jo, 'team'), (bz, mx, 'team'), (bz, rae, 'team');
+  insert into public.series_regulars (series_id, profile_id) values (sr, jo), (sr, mx), (sr, rae);
+  for r in select * from (values ('joined, sent to her own address', jo, 1), ('joined through someone else''s', mx, 0), ('a member, by someone else''s', rae, 0)) v(label, pid, want) loop
+    st := pg_temp.zzgl(ma, format('select public.team_remove(%L, %L)', bz, r.pid));
+    if st like '%"removed"%' and (select count(*) from public.series_regulars where series_id = sr and profile_id = r.pid) = r.want
+       and pg_temp.zzgl(r.pid, format('select private.can_see_series(%L)', sr)) = (r.want = 1)::text then ok := ok + 1;
+    else problems := problems || format('off the team, %s: %s', r.label, st); end if;
+  end loop;
+
+  -- 3. who the page offers to connect with: only the member whose own invite it is, on any event
+  j := pg_temp.zzgl(dana, format('select public.guest_invite_view(%L) -> ''connect_to''', tok))::jsonb;
+  j2 := pg_temp.zzgl(dana, format('select public.guest_invite_view(%L) -> ''connect_to''', tok_m))::jsonb;
+  if j = jsonb_build_object('id', ma, 'first_name', 'Mara') and j2 = j
+     and pg_temp.zzgl(dana, format('select public.guest_rsvp(%L, ''going'') -> ''connect_to''', tok_m))::jsonb = j then ok := ok + 1;
+  else problems := problems || format('Dana, who to connect with: %s; not hidden: %s', j, j2); end if;
+  bad := '';
+  for r in select v.label, v.pid, t.tk from (values ('signed out', null::uuid), ('no profile', nop), ('Lee', lee), ('the host', ma), ('the team', te), ('invited in the app', ivy)) v(label, pid),
+      (values (tok), (tok_m)) t(tk) loop
+    j := pg_temp.zzgl(r.pid, format('select public.guest_invite_view(%L)', r.tk))::jsonb;
+    if j is null or j ? 'connect_to' then bad := bad || format(' %s: %s;', r.label, j); end if;
+  end loop;
+  if bad = '' then ok := ok + 1; else problems := problems || ('offered someone to connect with:' || bad); end if;
+  -- whoever made it: Gus, then nobody recorded, the office account, Dana herself, and Gus going
+  select p.id into ola from public.profiles p where p.backoffice limit 1;
+  if ola is null then   -- none here: one made for the test
+    ola := pg_temp.test_member('zzgl.off', 'Ola');
+    update public.profiles set backoffice = true where id = ola;
+  end if;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by) values (ev_m, 'Dana again', 'zzgl.dana@example.test', gus) returning id, link_token into gx, tok_x;
+  st := pg_temp.zzgl(dana, format('select public.guest_invite_view(%L) -> ''connect_to'' ->> ''first_name''', tok_x));
+  bad := case when st = 'Gus' then '' else format(' Gus: %s;', coalesce(st, 'nobody')) end;
+  for r in select * from (values ('nobody recorded', null::uuid), ('the office account', ola), ('Dana herself', dana)) v(label, pid) loop
+    update public.guest_invites set invited_by = r.pid where id = gx;
+    j := pg_temp.zzgl(dana, format('select public.guest_invite_view(%L)', tok_x))::jsonb;
+    if j ->> 'event_id' is distinct from ev_m::text or j ? 'connect_to' then bad := bad || format(' %s: %s;', r.label, j); end if;
+  end loop;
+  update public.guest_invites set invited_by = gus where id = gx;
+  update public.profiles set deleting_at = now() where id = gus;
+  j := pg_temp.zzgl(dana, format('select public.guest_invite_view(%L)', tok_x))::jsonb;
+  if j ->> 'event_id' is distinct from ev_m::text or j ? 'connect_to' then bad := bad || format(' going: %s;', j); end if;
+  if bad = '' then ok := ok + 1; else problems := problems || ('who made the invite:' || bad); end if;
+  delete from public.guest_invites where id = gx;
+  -- Dana presses Connect: an ordinary request, recorded as made from an event invite, and nothing is offered again,
+  -- waiting or accepted. Jo is asked by Mara: the other direction counts too
+  j := pg_temp.zzgl(dana, format('select public.connect_request(%L, null, ''event_invite'')', ma))::jsonb;
+  if (select array_agg(k order by k) from jsonb_object_keys(j) k) = array['connection_id', 'new', 'requests', 'state'] and j ->> 'state' = 'request_sent' and j ->> 'new' = 'true'
+     and (select source || ' ' || status from public.connections where requester = dana and addressee = ma) = 'event_invite pending'
+     and (select source from public.connection_requests where requester = dana and addressee = ma) = 'event_invite'
+     and pg_temp.zzgl(ma, 'select public.my_requests() -> ''received'' -> 0 ->> ''source''') = 'event_invite'
+     and not pg_temp.zzgl(dana, format('select public.guest_invite_view(%L)', tok))::jsonb ? 'connect_to' then ok := ok + 1;
+  else problems := problems || ('Dana asks to connect: ' || coalesce(j::text, 'nothing')); end if;
+  st := pg_temp.zzgl(ma, format('select public.connection_accept(%L) ->> ''state''', j ->> 'connection_id'));
+  if st = 'connected' and not pg_temp.zzgl(dana, format('select public.guest_invite_view(%L)', tok))::jsonb ? 'connect_to'
+     and (select f.source from public.first_links f where f.member_a = least(ma, dana) and f.member_b = greatest(ma, dana)) = 'event_invite' then ok := ok + 1;
+  else problems := problems || ('Mara accepts: ' || coalesce(st, 'nothing')); end if;
+  st := pg_temp.zzgl(jo, format('select public.guest_invite_view(%L) -> ''connect_to'' ->> ''first_name''', tok_j));
+  perform pg_temp.zzgl(ma, format('select public.connect_request(%L, null, ''zzgl_no_such'')', jo));
+  if st = 'Mara' and (select source from public.connections where requester = ma and addressee = jo) = 'app'
+     and not pg_temp.zzgl(jo, format('select public.guest_invite_view(%L)', tok_j))::jsonb ? 'connect_to' then ok := ok + 1;
+  else problems := problems || ('asked the other way, or a source nobody knows: ' || coalesce(st, 'nothing')); end if;
+
+  -- 4. the column and who may touch it: members read event_invites by its column list as before, and nothing more
   select string_agg(v.c, ' ') into bad from unnest(array['event_id', 'profile_id', 'invited_by', 'business_id', 'created_at', 'seen_at', 'message']) v(c)
   where not has_column_privilege('authenticated', 'public.event_invites', v.c, 'SELECT');
   if bad is null and pg_temp.zzgl_n(ma, 'select event_id, profile_id, invited_by, business_id, created_at, seen_at, message from public.event_invites') !~ '^\d{5}$'
+     and pg_temp.zzgl(ivy, 'select count(event_id) from public.event_invites') = '1'
   then ok := ok + 1; else problems := problems || ('members can no longer read event_invites: ' || coalesce(bad, 'the select failed')); end if;
   select string_agg(v.rl || ' ' || v.c || ' ' || v.op, ', ') into bad
-  from (select rl, c, op from unnest(array['anon', 'authenticated']) rl, unnest(array['via_guest_invite', 'offline_id', 'list_id']) c, unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) op) v
+  from (select rl, c, op from unnest(array['anon', 'authenticated']) rl, unnest(array['offline_id', 'list_id']) c, unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) op) v
   where has_column_privilege(v.rl, 'public.event_invites', v.c, v.op);
-  if bad is null and not exists (select 1 from unnest(array['anon', 'authenticated']) rl, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) op
+  if bad is null and pg_temp.zzgl_n(ivy, 'select offline_id from public.event_invites') = '42501' and pg_temp.zzgl_n(ma, 'update public.event_invites set offline_id = null') = '42501'
+     and not exists (select 1 from unnest(array['anon', 'authenticated']) rl, unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) op
        where has_table_privilege(rl, 'public.event_invites', op) or (op in ('INSERT', 'UPDATE') and has_any_column_privilege(rl, 'public.event_invites', op)))
   then ok := ok + 1; else problems := problems || ('grants on event_invites: ' || coalesce(bad, 'a write')); end if;
   select count(*) into cnt from pg_constraint k join pg_attribute a on a.attrelid = k.conrelid and a.attnum = k.conkey[1]
-  where k.conrelid = 'public.event_invites'::regclass and k.contype = 'f' and k.confdeltype = 'n'
-    and ((a.attname = 'via_guest_invite' and k.confrelid = 'public.guest_invites'::regclass) or (a.attname = 'offline_id' and k.confrelid = 'public.offline_contacts'::regclass));
-  if cnt = 2 then ok := ok + 1; else problems := problems || format('%s of the 2 foreign keys, set null', cnt); end if;
-  if has_function_privilege('authenticated', 'public.event_add_from_guest_link(text)', 'execute')
-     and not has_function_privilege('anon', 'public.event_add_from_guest_link(text)', 'execute')
-     and not has_function_privilege('authenticated', 'private.invite_check_known(uuid, uuid[], uuid[])', 'execute')
-     and not has_function_privilege('anon', 'private.invite_check_known(uuid, uuid[], uuid[])', 'execute')
-  then ok := ok + 1; else problems := problems || 'who may call the new functions is wrong'::text; end if;
+  where k.conrelid = 'public.event_invites'::regclass and k.contype = 'f' and k.confdeltype = 'n' and a.attname = 'offline_id' and k.confrelid = 'public.offline_contacts'::regclass;
+  if cnt = 1 then ok := ok + 1; else problems := problems || 'offline_id: no foreign key, or not set null'::text; end if;
+  select string_agg(v.rl || ' ' || v.f, ', ') into bad
+  from (select rl, f from unnest(array['anon', 'authenticated']) rl, unnest(array['private.invite_check_known(uuid, uuid[], uuid[])', 'private.guest_invite_own(uuid, uuid)',
+    'private.found_by_email(uuid)', 'private.guest_link_not_yours(uuid)', 'private.guest_connect_to(uuid, uuid)']) f) v where has_function_privilege(v.rl, v.f, 'execute');
+  if bad is null and has_function_privilege('anon', 'public.guest_invite_view(uuid)', 'execute') and has_function_privilege('authenticated', 'public.guest_invite_view(uuid)', 'execute')
+     and has_function_privilege('anon', 'public.guest_rsvp(uuid, text)', 'execute') and has_function_privilege('authenticated', 'public.guest_rsvp(uuid, text)', 'execute')
+     and has_function_privilege('authenticated', 'public.connect_request(uuid, text, text)', 'execute') and not has_function_privilege('anon', 'public.connect_request(uuid, text, text)', 'execute')
+     and has_function_privilege('authenticated', 'private.can_see_event(uuid)', 'execute') and has_function_privilege('authenticated', 'private.can_see_series(uuid)', 'execute')
+     and not has_function_privilege('anon', 'private.can_see_event(uuid)', 'execute') and not has_function_privilege('authenticated', 'private.team_place_end(uuid, uuid, text)', 'execute')
+  then ok := ok + 1; else problems := problems || ('who may call the functions is wrong: ' || coalesce(bad, 'an older one')); end if;
 
-  -- 2. who the call does nothing for
-  j := pg_temp.zzgl(nop, format('select public.event_add_from_guest_link(%L)', tok))::jsonb;
-  if j = '{"ok": false, "reason": "not_member"}'::jsonb then ok := ok + 1; else problems := problems || ('a sign-in with no profile: ' || coalesce(j::text, 'nothing')); end if;
-  st := pg_temp.zzgl(null, format('select public.event_add_from_guest_link(%L)', tok));
-  if st like '42501%' then ok := ok + 1; else problems := problems || ('signed out: ' || coalesce(st, 'nothing')); end if;
-  bad := '';
-  for r in select * from (values ('an unknown token', gen_random_uuid()::text, 'not_found'), ('not a token', 'nonsense', 'not_found'), ('an empty token', '', 'not_found'),
-      ('no token', null, 'not_found'), ('a cancelled event', tok_x::text, 'closed'), ('an event that is over', tok_o::text, 'closed')) v(label, t, want) loop
-    st := pg_temp.zzgl(lee, format('select public.event_add_from_guest_link(%L)', r.t));
-    if st is distinct from jsonb_build_object('ok', false, 'reason', r.want)::text then bad := bad || format(' %s: %s;', r.label, coalesce(st, 'nothing')); end if;
-  end loop;
-  if bad = '' then ok := ok + 1; else problems := problems || ('refusals:' || bad); end if;
-  select p.id into off_ from public.profiles p where p.backoffice limit 1;
-  if off_ is null then   -- none here: one made for the test
-    off_ := pg_temp.test_member('zzgl.off', 'Ola');
-    update public.profiles set backoffice = true where id = off_;
-  end if;
-  st := pg_temp.zzgl(off_, format('select public.event_add_from_guest_link(%L)', tok));
-  if private.is_backoffice(off_) and st = '{"ok": false, "reason": "not_member"}' then ok := ok + 1; else problems := problems || ('the office account: ' || coalesce(st, 'nothing')); end if;
-  if not exists (select 1 from public.event_invites where event_id in (ev, ev_x, ev_o)) then ok := ok + 1; else problems := problems || 'a refusal wrote an invite'::text; end if;
-
-  -- 3. Lee opens Dana's link: before, he can't see the dinner; after, he can, it's in his invites, he can answer
-  st := concat_ws(' ', pg_temp.zzgl(lee, format('select private.can_see_event(%L)', ev)), pg_temp.zzgl(lee, format('select count(*) from public.events where id = %L', ev)),
-    pg_temp.zzgl_n(lee, format('insert into public.rsvps (event_id, profile_id, status, visibility) values (%L, %L, ''going'', ''public'')', ev, lee)));
-  if st = 'false 0 42501' then ok := ok + 1; else problems := problems || ('Lee before: ' || st); end if;
-  j := pg_temp.zzgl(lee, format('select public.event_add_from_guest_link(p_token => %L)', tok))::jsonb;
-  if j = jsonb_build_object('ok', true, 'event_id', ev, 'already', false) then ok := ok + 1; else problems := problems || ('Lee adds it: ' || coalesce(j::text, 'nothing')); end if;
-  j := pg_temp.zzgl(lee, 'select public.my_invites()')::jsonb;
-  st := concat_ws(' ', pg_temp.zzgl(lee, format('select private.can_see_event(%L)', ev)), pg_temp.zzgl(lee, format('select title from public.events where id = %L', ev)));
-  if st = 'true Zzgl dinner' and (select count(*) = 1 and bool_and(x ->> 'from_id' = ma::text and x ->> 'business_id' = bz::text and x ->> 'message' is null)
-      from jsonb_array_elements(j) x where x ->> 'event_id' = ev::text)
-  then ok := ok + 1; else problems := problems || format('Lee after: %s, his invites %s', st, j); end if;
-  select * into r from public.event_invites where event_id = ev and profile_id = lee;
-  if r.via_guest_invite = gd and r.invited_by = ma and r.business_id = bz and r.created_at is not null and r.offline_id is null and r.list_id is null
-  then ok := ok + 1; else problems := problems || 'the row doesn''t say how Lee came in'::text; end if;
-  -- no email is due, by the job's condition and by the job
-  select string_agg(x ->> 'profile_id', ' ') into due from jsonb_array_elements(public.invite_emails_due(100)) x where x ->> 'event_id' = ev::text;
-  if not pg_temp.zzgl_due(ev, lee) and due is null then ok := ok + 1; else problems := problems || 'an invite email is due for Lee'::text; end if;
-
-  -- 4. again, and a second member
-  j := pg_temp.zzgl(lee, format('select public.event_add_from_guest_link(%L)', tok))::jsonb;
-  j2 := pg_temp.zzgl(lou, format('select public.event_add_from_guest_link(%L)', ' ' || upper(tok::text) || ' '))::jsonb;
-  if j = jsonb_build_object('ok', true, 'event_id', ev, 'already', true) and j2 = jsonb_build_object('ok', true, 'event_id', ev, 'already', false)
-     and (select count(*) from public.event_invites where event_id = ev and via_guest_invite = gd and profile_id in (lee, lou)) = 2
-     and (select count(*) from public.event_invites where event_id = ev) = 2
-  then ok := ok + 1; else problems := problems || format('twice, and a second member: %s, %s', j, j2); end if;
-  st := pg_temp.zzgl_n(lee, format('insert into public.rsvps (event_id, profile_id, status, visibility) values (%L, %L, ''maybe'', ''public'')', ev, lee));
-  if st = '1' then ok := ok + 1; else problems := problems || ('Lee can''t answer: ' || st); end if;
-  if pg_temp.zzgl(un, format('select private.can_see_event(%L)', ev)) = 'false' then ok := ok + 1; else problems := problems || 'Una sees the dinner'::text; end if;
-
-  -- 5. those who see the event already: the answer is already, and no row (an open event is every member's)
-  bad := '';
-  for r in select * from (values ('the host', ma, tok, ev), ('the team', te, tok, ev), ('the team, cancelled', te, tok_x, ev_x), ('a member, open event', un, tok_m, ev_m)) v(label, pid, t, e) loop
-    j := pg_temp.zzgl(r.pid, format('select public.event_add_from_guest_link(%L)', r.t))::jsonb;
-    if j is distinct from jsonb_build_object('ok', true, 'event_id', r.e, 'already', true) or exists (select 1 from public.event_invites where event_id = r.e and profile_id = r.pid)
-    then bad := bad || format(' %s: %s;', r.label, coalesce(j::text, 'nothing')); end if;
-  end loop;
-  if bad = '' then ok := ok + 1; else problems := problems || ('already a reader:' || bad); end if;
-  -- begun two hours ago with no end: still open, as the guest's page has it
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_p, 'Dana Zzgl', 'zzgl.dana@example.test', ma, bz) returning link_token into tok_o;
-  if (pg_temp.zzgl(lee, format('select public.event_add_from_guest_link(%L)', tok_o))::jsonb ->> 'already') = 'false' then ok := ok + 1; else problems := problems || 'begun but not over: refused'::text; end if;
-
-  -- 6. nobody changes the record, or reads which link it was: the member, the host, a stranger to it
-  bad := '';
-  for r in select * from (values ('Lee', lee), ('Mara', ma), ('Una', un)) v(label, pid) loop
-    foreach st in array array[format('insert into public.event_invites (event_id, profile_id, via_guest_invite) values (%L, %L, %L)', ev_a, r.pid, gd),
-        format('update public.event_invites set via_guest_invite = null where event_id = %L', ev), format('update public.event_invites set invited_by = null where event_id = %L', ev),
-        format('delete from public.event_invites where event_id = %L', ev), 'select via_guest_invite from public.event_invites', 'select offline_id from public.event_invites'] loop
-      if pg_temp.zzgl_n(r.pid, st) <> '42501' then bad := bad || format(' %s: %s;', r.label, left(st, 40)); end if;
-    end loop;
-  end loop;
-  if bad = '' then ok := ok + 1; else problems := problems || ('not refused:' || bad); end if;
-
-  -- 7. Dana's invite and answer, and the others, are byte for byte as they were
-  select jsonb_agg(to_jsonb(g) order by g.id) into j from public.guest_invites g where g.event_id in (ev, ev_x, ev_o, ev_m);
-  if j = before_ then ok := ok + 1; else problems := problems || 'a guest invite changed'::text; end if;
-
-  -- 8. the host's list and numbers
-  j := pg_temp.zzgl(ma, format('select public.event_invite_people(%L)', ev))::jsonb;
-  if (select count(*) from jsonb_array_elements(j) x where x ->> 'profile_id' in (lee::text, lou::text) and x -> 'via_guest' = 'true' and x ->> 'via_guest_name' = 'Dana Zzgl') = 2
-     and (select count(*) = 1 and bool_and(not x ? 'via_guest' and x ->> 'name' = 'Dana Zzgl' and x ->> 'rsvp' = 'going') from jsonb_array_elements(j) x where x -> 'guest' = 'true')
-     and position('@' in j::text) = 0 and pg_temp.zzgl(lee, format('select public.event_invite_people(%L)', ev)) is null
-  then ok := ok + 1; else problems := problems || ('the host''s list: ' || coalesce(j::text, 'nothing')); end if;
-  j := pg_temp.zzgl(ma, format('select public.event_invite_stats(%L)', ev))::jsonb;
-  if j ->> 'invited' = '3' and j ->> 'maybe' = '1' and j ->> 'going' = '1' and j ->> 'emailed' = '0' then ok := ok + 1; else problems := problems || ('the host''s numbers: ' || coalesce(j::text, 'nothing')); end if;
-
-  -- 9. the signed-out route, as before: Rae joins again from Dana's link, and her door lets her in with no invite row
-  st := pg_temp.zzgl(rae, format('select private.can_see_event(%L)', ev));
-  perform pg_temp.zzgl(null, format('select public.signup_repeat_doors(%L, %L::jsonb)::text', 'zzgl.rae@example.test', jsonb_build_array(jsonb_build_object('g', tok, 'e', ev))));
-  if st = 'false' and pg_temp.zzgl(rae, format('select private.can_see_event(%L)', ev)) = 'true'
-     and (select count(*) from public.signup_doors d where d.member_id = rae and d.guest_invite_id = gd and d.repeat_of is not null) = 1
-     and not exists (select 1 from public.event_invites where event_id = ev and profile_id = rae)
-     and (select to_jsonb(g) from public.guest_invites g where g.id = gd) = (select x from jsonb_array_elements(before_) x where x ->> 'id' = gd::text)
-  then ok := ok + 1; else problems := problems || 'the signed-out route changed'::text; end if;
-
-  -- 10. part 2: Mara's contacts, none of them linked to her
+  -- 5. part 2: Mara's contacts, none of them linked to her
   st := pg_temp.zzgl(pat, 'select public.work_email_add(''zzgl.pat@work.example.test'')');
   if private.address_member('zzgl.pat@work.example.test') is not null or not exists (select 1 from public.work_email_requests where profile_id = pat) then
     problems := problems || ('Pat''s work address isn''t waiting: ' || coalesce(st, 'nothing')); end if;
@@ -217,7 +262,7 @@
   j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L]::uuid[], ''Come along'')', ev, c_wes))::jsonb;
   select * into r from public.event_invites where event_id = ev and profile_id = wes;
   if j = '{"total": 1, "guests": 0, "already": 0, "invited": 1, "skipped": {"stopped": 0, "app_only": 0, "not_linked": 0, "daily_limit": 0, "unavailable": 0}, "left_out": []}'::jsonb
-     and r.invited_by = ma and r.offline_id = c_wes and r.via_guest_invite is null and r.message = 'Come along'
+     and r.invited_by = ma and r.offline_id = c_wes and r.message = 'Come along'
      and pg_temp.zzgl(wes, format('select title from public.events where id = %L', ev)) = 'Zzgl dinner'
      and pg_temp.zzgl(wes, 'select public.my_invites()')::jsonb @> jsonb_build_array(jsonb_build_object('event_id', ev))
   then ok := ok + 1; else problems := problems || ('a confirmed work address: ' || coalesce(j::text, 'nothing')); end if;
@@ -230,9 +275,24 @@
      and not exists (select 1 from public.event_invites where event_id = ev and profile_id in (pat, stu, opa, kit, ma)) then ok := ok + 1;
   else problems := problems || 'the wrong members were invited'::text; end if;
   select string_agg(split_part(g.guest_email, '@', 1), ' ' order by g.guest_email) into st from public.guest_invites g where g.event_id = ev;
-  if st = 'zzgl.ann zzgl.dana zzgl.kit zzgl.pat' then ok := ok + 1; else problems := problems || ('the guest list: ' || coalesce(st, 'nobody')); end if;
+  if st = 'zzgl.ann zzgl.dana zzgl.jo zzgl.kit zzgl.pat' then ok := ok + 1; else problems := problems || ('the guest list: ' || coalesce(st, 'nobody')); end if;
+  -- a member an email can't find is a guest, and the answer is the one anybody's address gets. The null level is written
+  -- past the trigger that fills it
+  alter table public.profiles disable trigger profiles_find_level;
+  update public.profiles set find_level = null, find_by_email = null where id = nul;
+  alter table public.profiles enable trigger profiles_find_level;
+  if (select find_level is null and find_by_email is null from public.profiles where id = nul) then ok := ok + 1; else problems := problems || 'no null level to try'::text; end if;
+  insert into public.offline_contacts (owner, name, email) values (ma, 'Zed', 'zzgl.zed@example.test') returning id into c_x;
+  j2 := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L]::uuid[])', ev, c_x))::jsonb;
+  for r in select * from (values ('tick off', tod, 'zzgl.tod@example.test'), ('null level and tick', nul, 'zzgl.nul@example.test'), ('nobody, tick on', nob, 'zzgl.nob@example.test')) v(label, pid, em) loop
+    insert into public.offline_contacts (owner, name, email) values (ma, 'Zzgl ' || r.label, r.em) returning id into c_x;
+    j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L]::uuid[])', ev, c_x))::jsonb;
+    if private.address_member(r.em) = r.pid and j = j2 and j ->> 'guests' = '1' and j ->> 'invited' = '0' and not exists (select 1 from public.event_invites where event_id = ev and profile_id = r.pid)
+       and exists (select 1 from public.guest_invites where event_id = ev and guest_email = r.em and offline_id = c_x) then ok := ok + 1;
+    else problems := problems || format('%s: %s, anyone %s', r.label, j, j2); end if;
+  end loop;
   -- the mail: the job takes a matched member's row as any invite's; the check decides, and a blocked address gets none
-  if pg_temp.zzgl_due(ev, wes) and pg_temp.zzgl_due(ev, sig) and not pg_temp.zzgl_due(ev, lee) and not private.can_email(bix, 'invites', 'business', bz)
+  if pg_temp.zzgl_due(ev, wes) and pg_temp.zzgl_due(ev, sig) and not pg_temp.zzgl_due(ev, ivy) and not private.can_email(bix, 'invites', 'business', bz)
   then ok := ok + 1; else problems := problems || 'the invite email job: wrong rows are due'::text; end if;
   select string_agg(split_part(x ->> 'email', '@', 1), ' ' order by x ->> 'email') into due from jsonb_array_elements(public.invite_emails_due(100)) x where x ->> 'event_id' = ev::text;
   if due = 'zzgl.sig zzgl.wes' and not exists (select 1 from jsonb_array_elements(public.invite_emails_due(100)) x where x ->> 'event_id' = ev::text) then ok := ok + 1;
@@ -241,7 +301,7 @@
   else problems := problems || ('the invite email job sends to: ' || coalesce(due, 'nobody')); end if;
   -- the host sees a matched member as any invited member, with no word of the address
   j := pg_temp.zzgl(ma, format('select public.event_invite_people(%L)', ev))::jsonb;
-  if (select count(*) = 1 and bool_and(x ->> 'name' = 'Wes Zzmember' and not x ? 'guest' and not x ? 'via_guest') from jsonb_array_elements(j) x where x ->> 'profile_id' = wes::text)
+  if (select count(*) = 1 and bool_and(x ->> 'name' = 'Wes Zzmember' and not x ? 'guest') from jsonb_array_elements(j) x where x ->> 'profile_id' = wes::text)
      and position('@' in j::text) = 0 then ok := ok + 1; else problems := problems || 'the host''s list shows a matched member otherwise'::text; end if;
   -- in the app only: the member is invited, the one who isn't on the app is left out
   j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L, %L, %L]::uuid[])', ev_a, c_wes2, c_ann, c_pat))::jsonb;
@@ -259,16 +319,38 @@
   if j ->> 'total' = '0' and j -> 'skipped' ->> 'unavailable' = '1' and j -> 'skipped' ->> 'app_only' = '0'
      and j2 ->> 'invited' = '1' and j2 ->> 'guests' = '0' and j2 -> 'skipped' ->> 'unavailable' = '1'
   then ok := ok + 1; else problems := problems || format('the switch, and a stop of a person: %s, %s', j, j2); end if;
-  -- from a list that holds the contact; and with the day's 200 email guests used up, a member's address still goes
+  -- from a list that holds the contact; and someone linked who is picked both ways is invited as picked, not by the contact
   insert into public.lists (owner, name, created_by) values (ma, 'Zzgl list', ma) returning id into li;
   insert into public.list_members (list_id, offline_id, added_by) values (li, c_sig, ma), (li, c_ann, ma);
-  insert into public.guest_invites (event_id, guest_email, invited_by, business_id) select ev_x, 'zzgl.full' || i || '@example.test', ma, bz from generate_series(1, 200) i;
   j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, %L)', ev_m, li))::jsonb;
-  if j ->> 'invited' = '1' and j ->> 'guests' = '0' and j -> 'skipped' ->> 'daily_limit' = '1'
-     and exists (select 1 from public.event_invites where event_id = ev_m and profile_id = sig and list_id = li and offline_id = c_sig)
-  then ok := ok + 1; else problems := problems || ('from a list, the day''s guests used up: ' || coalesce(j::text, 'nothing')); end if;
+  if j ->> 'invited' = '1' and j ->> 'guests' = '1' and exists (select 1 from public.event_invites where event_id = ev_m and profile_id = sig and list_id = li and offline_id = c_sig)
+  then ok := ok + 1; else problems := problems || ('from a list: ' || coalesce(j::text, 'nothing')); end if;
+  insert into public.offline_contacts (owner, name, email) values (ma, 'Tess', 'zzgl.te@example.test') returning id into c_te;
+  j := pg_temp.zzgl(ma, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_m, te, c_te))::jsonb;
+  if j ->> 'total' = '1' and j ->> 'invited' = '1' and exists (select 1 from public.event_invites where event_id = ev_m and profile_id = te and offline_id is null)
+  then ok := ok + 1; else problems := problems || ('picked both ways: ' || coalesce(j::text, 'nothing')); end if;
   -- Mara deletes the contact: Wes stays invited
   st := pg_temp.zzgl_n(ma, format('delete from public.offline_contacts where id = %L', c_wes));
   if st = '1' and exists (select 1 from public.event_invites where event_id = ev and profile_id = wes and offline_id is null) then ok := ok + 1;
   else problems := problems || ('the contact deleted: ' || st); end if;
+  -- 6. 200 addresses a day, a member's counted like a guest's. Hana has asked 198 guests and one member by a contact today
+  insert into public.events (host_id, title, starts_at, timezone, city, visibility) values (ha, 'Zzgl full', now() + interval '9 days', 'Pacific/Auckland', 'Lima', 'members') returning id into ev_h;
+  insert into public.guest_invites (event_id, guest_email, invited_by) select ev_h, 'zzgl.full' || i || '@example.test', ha from generate_series(1, 198) i;
+  insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Lou', 'zzgl.lou@example.test', now() - interval '9 hours') returning id into c_lou;
+  insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Wes', 'zzgl.wes@work.example.test', now() - interval '8 hours') returning id into c_wes;
+  insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Sig', 'zzgl.sig@example.test', now() - interval '7 hours') returning id into c_sig;
+  insert into public.offline_contacts (owner, name, email, created_at) values (ha, 'Ann', 'zzgl.ann@example.test', now() - interval '10 hours') returning id into c_ann;
+  insert into public.event_invites (event_id, profile_id, invited_by, offline_id) values (ev_h, lou, ha, c_lou);
+  -- one place left: the first member has it; the second and the guest are over, both told as over the day's limit
+  j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L, %L, %L]::uuid[])', ev_h, c_sig, c_wes, c_ann, c_lou))::jsonb;
+  if j ->> 'invited' = '1' and j ->> 'guests' = '0' and j ->> 'already' = '1' and j -> 'skipped' ->> 'daily_limit' = '2'
+     and exists (select 1 from public.event_invites where event_id = ev_h and profile_id = wes and offline_id = c_wes)
+     and not exists (select 1 from public.event_invites where event_id = ev_h and profile_id = sig) and not exists (select 1 from public.guest_invites where event_id = ev_h and guest_email ~ 'sig|ann')
+  then ok := ok + 1; else problems := problems || ('one place left today: ' || coalesce(j::text, 'nothing')); end if;
+  j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_ann, c_sig))::jsonb;
+  if j ->> 'total' = '0' and j -> 'skipped' ->> 'daily_limit' = '2' then ok := ok + 1; else problems := problems || ('none left today: ' || coalesce(j::text, 'nothing')); end if;
+  -- Lou's was the day before yesterday: one place again, and a guest doesn't get a second
+  update public.event_invites set created_at = now() - interval '2 days' where event_id = ev_h and profile_id = lou;
+  j := pg_temp.zzgl(ha, format('select public.invite_people_to_event(%L, null, array[%L, %L]::uuid[])', ev_h, c_ann, c_sig))::jsonb;
+  if j ->> 'invited' = '1' and j ->> 'guests' = '0' and j -> 'skipped' ->> 'daily_limit' = '1' then ok := ok + 1; else problems := problems || ('one place again: ' || coalesce(j::text, 'nothing')); end if;
   perform set_config('request.jwt.claims', '{}', true);

@@ -86,7 +86,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     (`private.event_organizer_holds`); an admin or team member of its own business (`is_business_admin`,
     `is_business_staff`; an office's event is its own team's, never the main business's); an email guest who joined
     through their invite link (the profile's `joined_signup` whose `signups.guest_invite_id` is the invite, or a
-    `signup_doors` row with their `member_id` and that `guest_invite_id`; never a match on the address); and, on a
+    `signup_doors` row with their `member_id` and that `guest_invite_id`), when the invite was sent to an address of theirs; and, on a
     night of a series that is itself hidden, anyone invited to any night of it (in the app or as a joined email guest)
     or a regular of it (`series_regulars`); a hidden night of an open series has only its own readers. App admins get nothing extra. Each reader is its own arm, so members an event is shared
     with later are one more arm, with no change to callers.
@@ -99,7 +99,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `private.can_see_series(s)`, decided from the series' own `visibility` (22 Dec 2026, migration `hidden_series`,
     ticket 05), never from its nights: a series that isn't hidden, any member; a hidden one, an admin or team member of
     its business, a regular, or anyone invited to any night of it (in the app, or as an email guest who joined through
-    their invite). Going to one night, or organizing one, gives that night only. The series read rule (which also
+    their own invite). Going to one night, or organizing one, gives that night only. The series read rule (which also
     passes a business admin from the row itself, for `insert … returning id`), `series_regular_count` and "become a
     regular" ask it. Write rules ask the helper for the new row's event, so
     nobody holding an id makes themselves a reader or puts a hidden event on their own record: "rsvp yourself",
@@ -146,19 +146,23 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     look; for anything else (an event that isn't hidden, a hidden one for a reader) the event, key for key as before.
     The event's answer itself is `private.event_page_json(id)` (no grants), shared with `guest_invite_view(token)`,
     which for a hidden event only adds `event`: that answer with `address` null (the guest's own `address` stays at
-    the top level, by their answer). The token alone lets the guest through, whatever `email_guests` says.
+    the top level, by their answer). The token alone lets a signed-out guest through, whatever `email_guests` says.
     `guest_rsvp` returns `guest_invite_view` and so carries `event` too. For an event that isn't hidden neither
     function's answer changed.
-  - A guest link in a member's app, and an invite to a member's address (hidden events 11, migration
-    `guest_link_member`): `event_add_from_guest_link(token)`, members only, writes the caller's own `event_invites` row
-    from an email guest's link (inviter and business copied, `via_guest_invite` naming the guest invite, never emailed) and
-    changes nothing of the guest's. Answers `{ok, event_id, already}` (`already`: they could see the event before, nothing
-    written) or `{ok: false, reason}`: `not_member`, `not_found`, `closed`. `event_invite_people` marks that member
-    `via_guest` with `via_guest_name`. `invite_people_to_event` invites a contact whose address
-    `private.address_member` finds as that member, also on an event in the app only: the address counts as being linked
-    (`private.invite_check_known`), every other verdict stands, and `event_invites.offline_id` keeps the contact it came
-    from. An address waiting to be confirmed, or already on the event's guest list, stays a guest. Neither column has a
-    grant; both are set null if what they point at goes.
+  - Whose invite a guest link is (hidden events 11, migration `guest_link_member`): a guest invite is a member's own when
+    `private.address_member` finds that member by the address it was sent to (`private.guest_invite_own`). On a hidden
+    event a signed-in member who isn't a reader and whose own it isn't gets `public_event`'s private answer plus
+    `not_yours: true` from `guest_invite_view`, and `{ok: false, why: 'not_found'}` with nothing written from
+    `guest_rsvp`. Signed out, signed in with no profile, a reader, the member it was sent to, and any event that isn't
+    hidden: as before. On any event, a member whose own it is and who has no connection or request, either way, with the
+    member who made it also gets `connect_to: {id, first_name}`; `connect_request` takes the source `event_invite`.
+  - An invite to a member's address (same migration): `invite_people_to_event` invites a contact whose address
+    `private.address_member` finds as that member, when that member can be found by email (`private.found_by_email`:
+    'anyone', or 'exact' with the email tick on), also on an event in the app only. The address counts as being linked
+    (`private.invite_check_known`), every other verdict stands, and `event_invites.offline_id` (no grant; set null if the
+    contact goes) keeps the contact it came from. These and guest invites share 200 a day; what is over is left out and
+    counted in `daily_limit`. Any other address, one waiting to be confirmed, or one already on the event's guest list,
+    is a guest's.
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 
@@ -240,7 +244,7 @@ Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.
 - The directory, no spam and import (batch 3 of "Contacts, lists, businesses", tickets 15-21, migration `directory_no_spam`). The contract for the screens (arguments, exact JSON, every error) is the comment at the top of the migration. New tables have RLS on, no policies and no grants; everything goes through functions.
   - `connection_requests`: one row per connection request a member makes (`requester`, `addressee`, `source`, optional `message` up to 200, `created_at`, `outcome` accepted / declined / withdrawn with `outcome_at`; none = waiting, "ignored" after 7 days). `connection_id` points at the `connections` row without a foreign key, because that row is deleted on withdraw or decline. Written by triggers on `connections` (`aa_connection_request_limit` before insert, `connection_requests_log` after) and `connect_request`. Card scans (source 'scan', connected at once) and rows written without a signed-in member are never requests; a waiting request's source 'scan' becomes 'app'. Either person's account going deletes the rows.
   - The daily limit: 20 requests in any 24 hours, through `connect_request` or a direct insert alike: SQLSTATE `FS429`, 'daily request limit', detail = when the next frees up. `private.request_quota(member)` gives `{limit, used, left, resets_at}`.
-  - `connections.source` and `saved_contacts.source` gain 'directory'; accepting keeps the source.
+  - `connections.source` and `saved_contacts.source` gain 'directory'; accepting keeps the source. `connections.source` also takes 'event_invite' (hidden events 11).
   - Functions: `directory_table(q, filters, sort, dir, limit, offset)` (findable members only; the public card's details; `state` none / saved / request_sent / request_received / connected), `connect_request(member, message, source)`, `my_requests()`.
   - Invites need a real link: `private.invite_check(business, ids)` gives each person `ok`, `not_linked`, `stopped` or `unavailable`. A business's followers, guests and stored contacts count as links only when the inviter is its staff; anyone else (a host or board moderator who isn't staff) goes by personal links (connected, or a guest at their own personal events). The business's own team always counts as linked for its events and boards. `invite_people_to_event` and `board_invite_people` return the counts; `invite_to_event` and `board_invite` wrap them and still return a number. Someone only saved, or with a request waiting, is `not_linked`.
   - Stopped and holiday: `private.biz_stopped(member, business)` (hear_from muted for all or invites, or following with event invites off), `private.biz_holiday` (a snooze on all or invites not ended yet), `private.guest_stopped(email, business)` (that business's stop link, or every Familiar Strangers email). Invites and board invites skip both. Nothing pushes promos to anyone yet, and `private.wire_route` (who may open a promo) is unchanged, so someone who stopped a business can still open a promo sent to their list; a future push must skip `private.biz_quiet`. `business_list_reach(list)` counts who a promo would reach. A business sees "stopped" (row field, count, filter on `business_contacts_table`), never a holiday.

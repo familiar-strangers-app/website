@@ -203,8 +203,8 @@
   -- link, as the join form writes it from the invite's token; hidden_events_helper walks that whole door)
   select id into n1 from public.events where series_id = sh order by occurs_on offset 1 limit 1;
   insert into public.event_invites (event_id, profile_id, invited_by, business_id) values (n1, ivo, a, bz);
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Gia Zzmember', 'zzha.gia.guest@example.test', a, bz) returning id into gi;
-  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Dee Zzmember', 'zzha.dee.guest@example.test', a, bz) returning id into gi2;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Gia Zzmember', 'zzha.gia@example.test', a, bz) returning id into gi;
+  insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (n1, 'Dee Zzmember', 'zzha.dee@example.test', a, bz) returning id into gi2;
   update public.signups set guest_invite_id = gi where id = (select joined_signup from public.profiles where id = gia);
   insert into public.signup_doors (signup_id, member_id, position, kind, guest_invite_id, proof)
   select p.joined_signup, dee, 20, 'event_invite', gi2, 'proven' from public.profiles p where p.id = dee;

@@ -634,7 +634,8 @@ j := public.connection_remove(cn);
 if j ->> 'state' = 'removed' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_remove: not removed, or the first link went'; end if;""")
 step('connection_decline', f"""{as_('cl_m')}
-cn := (public.connect_request(d, null, 'app') ->> 'connection_id')::uuid;
+cn := (public.connect_request(d, null, 'event_invite') ->> 'connection_id')::uuid;
+if (select source from public.connections where id = cn) = 'event_invite' then ok := ok + 1; else bad := bad || ' | connect_request: the source event_invite was not kept'; end if;
 {as_('cl_d')}
 j := public.connection_decline(cn);
 if j ->> 'state' = 'declined' then ok := ok + 1; else bad := bad || ' | connection_decline: not declined'; end if;""")
@@ -774,24 +775,24 @@ step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
 if (public.guest_rsvp(gtok, 'going') ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | guest RSVP refused'; end if;""")
-# hidden events 11: Bea's email guest at the hidden dinner passes the link to Cal, who adds the event to her app and reads
-# it; a wrong token is refused. Then Bea invites a contact whose address is Dov's sign-in: his own invite, not a guest's.
-# Cal's and Dov's rows go again, so the must-nots below find them as they were
-step('add a guest link\'s event to the app'.replace("'", "''"), f"""{BACK}
+# hidden events 11: Bea's email guest at the hidden dinner passes the link to Cal, who reads and answers nothing with it. Then
+# Bea invites a contact whose address is Dov's sign-in, and he can be found by it: his own invite, not a guest's. Dov's
+# row goes again, so the must-nots below find him as he was
+step('someone else\'s link to a hidden event'.replace("'", "''"), f"""{BACK}
 insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_h, 'Zzsmoke Dana', 'zzsmoke.dana@example.test', b, bb) returning link_token into tk;
 {as_('cl_c')}
-j := public.event_add_from_guest_link(p_token => tk::text);
-if j = jsonb_build_object('ok', true, 'event_id', ev_h, 'already', false) and exists (select 1 from public.events where id = ev_h)
-then ok := ok + 1; else bad := bad || ' | add a guest link''s event to the app: not added, or not read'; end if;
-if public.event_add_from_guest_link(p_token => gen_random_uuid()::text) ->> 'reason' = 'not_found'
-then ok := ok + 1; else bad := bad || ' | add a guest link''s event to the app: a wrong link was not refused'; end if;""")
-step('invite a contact whose address is a member\'s'.replace("'", "''"), f"""{as_('cl_b')}
+j := public.guest_invite_view(tk);
+if (j ->> 'not_yours')::boolean and (j ->> 'private')::boolean and not j ? 'event' and public.guest_rsvp(tk, 'going') ->> 'why' = 'not_found'
+then ok := ok + 1; else bad := bad || ' | someone else''s link to a hidden event: shown, or answered'; end if;""")
+step('invite a contact whose address is a member\'s'.replace("'", "''"), f"""{BACK}
+update public.profiles set find_by_email = true where id = d;
+{as_('cl_b')}
 insert into public.offline_contacts (name, email) values ('Zzsmoke Dov', 'zzsmoke.dov@example.test') returning id into tk;
 j := public.invite_people_to_event(p_event => ev_h, p_list => null, p_ids => array[tk], p_message => null);
 {BACK}
 if j ->> 'invited' = '1' and j ->> 'guests' = '0' and exists (select 1 from public.event_invites where event_id = ev_h and profile_id = d)
 then ok := ok + 1; else bad := bad || ' | invite a contact whose address is a member''s: not that member''s invite'; end if;""")
-add("  delete from public.event_invites where event_id = ev_h and profile_id in (c, d);")
+add("  delete from public.event_invites where event_id = ev_h and profile_id = d;", "  update public.profiles set find_by_email = false where id = d;")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}
 delete from public.offline_contacts where id = oc_b;

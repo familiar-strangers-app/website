@@ -4,8 +4,8 @@
 -- Eve (says yes to everything: the control), Kim (muted Ana as a person), Joy (stopped the business as a guest, then
 -- joined). Addresses not on the app: Gus (the control), Gina (complained), Gil (stopped the business by its link), Fio
 -- (a former member whose "all off" row is kept by address).
--- Covered: Ana invites all of them from her own contacts, and (hidden events 11) the members among them become member
--- invites; with all of them as guests, the host's list and numbers are the same for every address; only Eve's and Gus's addresses are handed to the email job; the member rules apply to a member's
+-- Covered: Ana invites all of them as guests from her own contacts; the host's answer, list and numbers are the same
+-- for every address; only Eve's and Gus's addresses are handed to the email job; the member rules apply to a member's
 -- sign-in address (any case), while a work email, which nobody proves, is a plain address; all off and snooze are email only, sender stops apply in the app too (a person
 -- stop now covers a personal invite); a guest's stop follows them into the account; blocks and deletion hold for the
 -- transactional kinds (wire approval and claim, confirm, thank-you) but not for sign-in links; can_email and
@@ -99,23 +99,15 @@
     then ok := ok + 1; else problems := problems || 'a new column, a block or a stop can be read by members or strangers'::text; end if;
   exception when others then problems := problems || ('kinds: ' || sqlerrm); end;
 
-  -- 2. Ana invites all twelve. Since hidden events 11 (guest_link_member) a member's sign-in address is that member's
-  --    invite: Bea, Eve and Hal are invited, Dee, Fay and Joy have stopped the business, Cal is going. The five that are
-  --    no member's go on as guests, and the answer says nothing about which of those is blocked or stopped
+  -- 2. Ana invites all twelve as guests: the answer counts every address, says nothing about any
   begin
     perform set_config('request.jwt.claims', cl_a, true); set local role authenticated;
     j := public.invite_people_to_event(ev, null, o_ids);
     reset role;
-    if (j ->> 'guests')::int = 5 and (j ->> 'invited')::int = 3 and (j ->> 'total')::int = 8 and (j -> 'skipped' ->> 'stopped')::int = 3
-       and (j -> 'skipped' ->> 'unavailable')::int = 1 and (j -> 'skipped' ->> 'daily_limit')::int = 0 and (j -> 'skipped' ->> 'not_linked')::int = 0
-       and (select count(*) from public.guest_invites where event_id = ev) = 5
-       and (select count(*) from public.event_invites where event_id = ev and profile_id in (bea, eve, hal)) = 3
-    then ok := ok + 1; else problems := problems || ('the host''s answer: ' || coalesce(j::text, 'null')); end if;
-    -- a guest invite made to a member's address before that isn't converted, so the checks on held ones go on with all
-    -- twelve as guests: the seven members' put straight in, and the three member invites taken away
-    delete from public.event_invites where event_id = ev;
-    insert into public.guest_invites (event_id, offline_id, invited_by, business_id)
-    select ev, o, ana, ab from unnest(o_ids) o where not exists (select 1 from public.guest_invites g where g.event_id = ev and g.offline_id = o);
+    if (j ->> 'guests')::int = 12 and (j ->> 'total')::int = 12 and (j -> 'skipped' ->> 'stopped')::int = 0
+       and (j -> 'skipped' ->> 'unavailable')::int = 0 and (j -> 'skipped' ->> 'daily_limit')::int = 0
+       and (select count(*) from public.guest_invites where event_id = ev) = 12
+    then ok := ok + 1; else problems := problems || ('the host''s answer differs by address: ' || coalesce(j::text, 'null')); end if;
   exception when others then problems := problems || ('inviting: ' || sqlerrm); end;
   reset role;
 
