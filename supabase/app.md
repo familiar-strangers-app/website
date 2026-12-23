@@ -149,6 +149,16 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     the top level, by their answer). The token alone lets the guest through, whatever `email_guests` says.
     `guest_rsvp` returns `guest_invite_view` and so carries `event` too. For an event that isn't hidden neither
     function's answer changed.
+  - A guest link in a member's app, and an invite to a member's address (hidden events 11, migration
+    `guest_link_member`): `event_add_from_guest_link(token)`, members only, writes the caller's own `event_invites` row
+    from an email guest's link (inviter and business copied, `via_guest_invite` naming the guest invite, never emailed) and
+    changes nothing of the guest's. Answers `{ok, event_id, already}` (`already`: they could see the event before, nothing
+    written) or `{ok: false, reason}`: `not_member`, `not_found`, `closed`. `event_invite_people` marks that member
+    `via_guest` with `via_guest_name`. `invite_people_to_event` invites a contact whose address
+    `private.address_member` finds as that member, also on an event in the app only: the address counts as being linked
+    (`private.invite_check_known`), every other verdict stands, and `event_invites.offline_id` keeps the contact it came
+    from. An address waiting to be confirmed, or already on the event's guest list, stays a guest. Neither column has a
+    grant; both are set null if what they point at goes.
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 

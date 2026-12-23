@@ -467,7 +467,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; cl_v text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -774,6 +774,24 @@ step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
 if (public.guest_rsvp(gtok, 'going') ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | guest RSVP refused'; end if;""")
+# hidden events 11: Bea's email guest at the hidden dinner passes the link to Cal, who adds the event to her app and reads
+# it; a wrong token is refused. Then Bea invites a contact whose address is Dov's sign-in: his own invite, not a guest's.
+# Cal's and Dov's rows go again, so the must-nots below find them as they were
+step('add a guest link\'s event to the app'.replace("'", "''"), f"""{BACK}
+insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id) values (ev_h, 'Zzsmoke Dana', 'zzsmoke.dana@example.test', b, bb) returning link_token into tk;
+{as_('cl_c')}
+j := public.event_add_from_guest_link(p_token => tk::text);
+if j = jsonb_build_object('ok', true, 'event_id', ev_h, 'already', false) and exists (select 1 from public.events where id = ev_h)
+then ok := ok + 1; else bad := bad || ' | add a guest link''s event to the app: not added, or not read'; end if;
+if public.event_add_from_guest_link(p_token => gen_random_uuid()::text) ->> 'reason' = 'not_found'
+then ok := ok + 1; else bad := bad || ' | add a guest link''s event to the app: a wrong link was not refused'; end if;""")
+step('invite a contact whose address is a member\'s'.replace("'", "''"), f"""{as_('cl_b')}
+insert into public.offline_contacts (name, email) values ('Zzsmoke Dov', 'zzsmoke.dov@example.test') returning id into tk;
+j := public.invite_people_to_event(p_event => ev_h, p_list => null, p_ids => array[tk], p_message => null);
+{BACK}
+if j ->> 'invited' = '1' and j ->> 'guests' = '0' and exists (select 1 from public.event_invites where event_id = ev_h and profile_id = d)
+then ok := ok + 1; else bad := bad || ' | invite a contact whose address is a member''s: not that member''s invite'; end if;""")
+add("  delete from public.event_invites where event_id = ev_h and profile_id in (c, d);")
 # ticket 46: the guest list belongs to the event, so Bea can delete her contact who is a guest, and the guest stays
 step('delete a contact on a guest list', f"""{as_('cl_b')}
 delete from public.offline_contacts where id = oc_b;
