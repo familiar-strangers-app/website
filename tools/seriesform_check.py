@@ -4,7 +4,7 @@
 #  - opening a hidden series up: the event form's warning, before any picture is uploaded or anything saved. Cancel does
 #    neither, keeps the form and still asks before leaving; OK saves once
 #  - the warning read for longer than the 8 seconds the form allows a save: no "unsaved changes" after confirming
-#  - the setting changed while the save's picture uploads: what was chosen when Save was pressed is what's saved
+#  - while the save's picture uploads the setting can't be changed (hidden events 10): what Save was pressed on is saved
 #  - #/series/<id> for someone who can't read it, or can't edit it: one line, never its title; a failed read is an error
 #  - an uninvited member on one opened night of a hidden series: the page, with no series box; a box still on screen when
 #    the series becomes hidden: the tick is refused and goes back
@@ -118,10 +118,10 @@ with sync_playwright() as p:
     pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(1200)
     check('a warning read for 9 seconds: saved, no pop-up', len(writes(pg)) == 1 and pg.evaluate('location.hash') == DONE, pg.evaluate('location.hash')); ctx.close()
 
-    # 3c. The setting changed while the save's picture is still uploading: what's saved is what Save was pressed on, the
-    # setting the warning was decided on
-    for frm, to, then in (('hidden', None, 'members'), ('hidden', 'members', 'public')):
-        label = f'changed to {then} during the upload, Save pressed on {to or frm}'
+    # 3c. While the save's picture is still uploading the setting is locked (hidden events 10): what's saved is what Save
+    # was pressed on, the setting the warning was decided on
+    for frm, to in (('hidden', None), ('hidden', 'members')):
+        label = f'during the upload, Save pressed on {to or frm}'
         ctx, pg = open_at(mock(frm, None), FORM)
         pg.locator('main form input[type=file]').first.set_input_files({'name': 'p.png', 'mimeType': 'image/png', 'buffer': PNG}); pg.wait_for_timeout(500)
         pg.evaluate('window.__hold = { storage: true }')
@@ -129,7 +129,8 @@ with sync_playwright() as p:
         save(pg)
         if to: dlg(pg).locator('button[type=submit]').click(); pg.wait_for_timeout(500)
         check(f'{label}: the upload is under way, nothing saved', dlg(pg).count() == 0 and uploads(pg) == 1 and writes(pg) == [], (uploads(pg), writes(pg)))
-        see(pg).select_option(then); pg.evaluate("window.__release('storage')"); pg.wait_for_timeout(1200); w = writes(pg)
+        check(f"{label}: the setting can't be changed", see(pg).is_disabled() and see(pg).input_value() == (to or frm))
+        pg.evaluate("window.__release('storage')"); pg.wait_for_timeout(1200); w = writes(pg)
         check(f'{label}: saves {to or frm}', len(w) == 1 and w[0]['r']['visibility'] == (to or frm) and w[0]['r'].get('email_guests', 'missing') is (None if to else True), w)
         ctx.close()
 

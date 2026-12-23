@@ -70,14 +70,16 @@ function q(table) {
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
-    update(r) { (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
+    update(r) { r = r && Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));   // as JSON sends it: an undefined value isn't sent
+      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
       a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once
       return api; },
     _go() { if (hung) return never();
+      if (pending && !err && VERSIONED.includes(table) && rows.some(x => staleSave(x, pending))) err = { code: 'FS409', message: 'changed since it was opened' };
       if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending, false, x)).find(Boolean) || null;
-      if (pending && !err) rows.forEach(x => Object.assign(x, pending));
+      if (pending && !err) rows.forEach(x => Object.assign(x, pending, VERSIONED.includes(table) ? { rev: nextRev(x, pending) } : null));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
       if (del && !err && table === 'offline_contacts')
@@ -157,6 +159,16 @@ function clearTicks(biz, uid) {
   const T = S.tables, gone = (T.event_series || []).filter(s => s.business_id === biz && s.visibility === 'hidden' && !invitedToSeries(s.id, uid)).map(s => s.id);
   if (gone.length) T.series_regulars = (T.series_regulars || []).filter(r => !(r.profile_id === uid && gone.includes(r.series_id)));
 }
+// Hidden events 10: `rev` on events and event_series counts a row's changes, kept by the database (null until the first).
+// A save that names a rev the row doesn't have is refused; one that doesn't send rev never is. A save that changes nothing,
+// or only the host, doesn't count. To change a row as someone else while a form is open, a test updates it through a
+// client of its own, with no rev.
+const VERSIONED = ['events', 'event_series'];
+const staleSave = (x, set) => 'rev' in set && (set.rev ?? null) !== (x.rev ?? null);
+// a value as the database would hold it: the same moment, time of day or json written another way is no change
+const stored = (k, v) => v == null ? null : /_at$/.test(k) ? +new Date(v) : /_time$/.test(k) ? String(v).slice(0, 5)
+  : typeof v === 'object' ? JSON.stringify(v, (_, o) => o && typeof o === 'object' && !Array.isArray(o) ? Object.fromEntries(Object.entries(o).sort()) : o) : v;
+const nextRev = (x, set) => Object.keys(set).some(k => !['rev', 'host_id', 'search_text'].includes(k) && stored(k, set[k]) !== stored(k, x[k])) ? (x.rev ?? 0) + 1 : x.rev ?? null;
 const hiddenSeries = id => !!id && (S.tables.event_series || []).some(s => s.id === id && s.visibility === 'hidden');
 // What the database refuses when an event is saved as hidden (20261222031033_hidden_event_settings.sql and
 // 20261221044334_hidden_events_helper.sql), or null. `row`: the row as it would be; `set`: the columns sent. A night of a
