@@ -244,6 +244,7 @@ function savedOrSaid(form, line, { data, error }, key, reload) {
   const stale = error ? error.code === 'FS409' : !(data && data.length);
   if (error && !stale) { fail(error); return false; }
   if (!stale) { form.dispatchEvent(new Event('saved')); return true; }
+  if (!form.isConnected) { flash(t(key), 'bad', 8000); return false; }   // they left before the answer: the form's own line is gone with it
   line.replaceChildren(h('span', { i18n: key }), ' ', h('button', { type: 'button', class: 'btn small', i18n: 'common.reload', onclick: reload }));
   form.dispatchEvent(new Event('notsaved'));
   line.scrollIntoView({ block: 'center' });   // Save is also in the bar at the top, far from this line
