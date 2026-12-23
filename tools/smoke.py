@@ -152,6 +152,8 @@ def strip_comments(s):
 
 STRANGER_FILES = ('docs/app/business.js', 'docs/app/claim.js', 'docs/app/email.js', 'docs/app/event.js')
 ANON_RPCS = {'open_card', 'public_card', 'help_anon_read', 'help_missed'}   # card.js and signed-out help (app.js)
+# calls on a stranger page that only a signed-in member is offered: anon has no execute on them, rightly
+MEMBER_CALLS = {('docs/app/event.js', 'connect_request')}   # Connect, on a member's own guest invite (hidden events 11)
 # app helpers that pass the arguments their callers build on to these functions: the callers are read instead
 WRAPPERS = {'inviteToEvent': ('invite_people_to_event', 'invite_to_event'), 'inviteToBoard': ('board_invite_people', 'board_invite'),
             'bizcRead': ('business_contacts_table',)}
@@ -214,7 +216,7 @@ def read_app(root):
                 elif text[i] == 'n' and text.startswith('null', i): keys = ()
                 else: keys = None
             if keys is None: unread.append(('call', f, line(text, m.start()), m.group(1)))
-            calls.add((m.group(1), keys, f in STRANGER_FILES or m.group(1) in ANON_RPCS))
+            calls.add((m.group(1), keys, (f in STRANGER_FILES and (f, m.group(1)) not in MEMBER_CALLS) or m.group(1) in ANON_RPCS))
         # the WRAPPERS (skipped.js's inviteToEvent / inviteToBoard, app.js's bizcRead) pass on what their callers build
         for m in re.finditer(r"(?<!function )\b(" + '|'.join(WRAPPERS) + r")\(", text):
             i = skip_ws(text, m.end())
