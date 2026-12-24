@@ -32,7 +32,7 @@ def mock(rev=None, role='admin', **ev):
               'email_guests': None, 'poster_path': None, 'lat': None, 'lng': None, 'links': [], 'partners': [], 'look': {}, 'poster_line': None, 'rev': rev}
     e = dict(shared, id=EV, series_id=None, detached=False, translations={}, starts_at='2027-01-20T08:00:00+00:00', ends_at='2027-01-20T10:00:00+00:00', cancelled=False, capacity=None)
     e.update(ev)
-    s = dict(shared, id=SER, starts_on='2027-01-14', start_time='08:00:00', duration_minutes=120, every_weeks=1, ends_on=None)
+    s = dict(shared, id=SER, starts_on='2026-12-03', start_time='08:00:00', duration_minutes=120, every_weeks=1, ends_on=None)
     T = {'profiles': [person('u1', 'tim', 'Tim'), person('u9', 'hana', 'Hana')], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
          'businesses': [{'id': BIZ, 'name': 'Northside Records', 'handle': 'northside', 'city': 'Auckland', 'parent_id': None, 'logo_path': None}],
          'business_members': [{'business_id': BIZ, 'profile_id': 'u1', 'role': role}], 'events': [e], 'event_series': [s],
@@ -175,10 +175,12 @@ with sync_playwright() as p:
     STAY = "window.confirm = m => !/Leave without/.test(m);"
     end = lambda pg: (pg.locator('main form button', has_text='End the series').click(), pg.wait_for_timeout(500))
     ctx, pg = open_at(mock(2), FORMS[1][3], STAY)
-    pg.evaluate('window.__hold = { event_series: 1 }'); end(pg)
+    pg.evaluate('window.__hold = { series_end: 1 }'); end(pg)
     check('End: locked while it is out, Save and the fields', pg.locator(SAVE).is_disabled() and fld(pg, 'Title').is_disabled() and pg.evaluate("document.querySelector('main form[data-guard]').inert"))
-    pg.evaluate("window.__release('event_series')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER)
-    check('End: ended, no rev sent, moved on', r['ends_on'] and sent(pg, 'event_series') == [] and at(pg) == FORMS[1][4], (r['ends_on'], at(pg))); ctx.close()
+    pg.evaluate("window.__release('series_end')"); pg.wait_for_timeout(500); r = row(pg, 'event_series', SER)
+    calls = [x['args'] for x in pg.evaluate('window.__rpcs || []') if x['fn'] == 'series_end']
+    check('End: series_end called once with the series alone, no save of the row, ended, moved on', calls == [{'p': SER}] and [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'event_series'] == []
+          and r['ended_at'] and r['ends_on'] and at(pg) == FORMS[1][4], (calls, r.get('ended_at'), r['ends_on'], at(pg))); ctx.close()
     # Another admin ended the series and renamed it; End here changes nothing more. A Save after it is still behind theirs
     ctx, pg = open_at(mock(2), FORMS[1][3], STAY)
     fld(pg, 'Title').fill('Mine'); day = pg.evaluate("new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10)")

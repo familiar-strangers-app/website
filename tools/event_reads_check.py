@@ -108,6 +108,7 @@ LISTED = {
     'function public.public_business(text)': 'only events that are public',
     'function public.record_email_event(text,text,text,jsonb)': "the email service's answers: writes only",
     'function public.reminder_emails_due(integer)': 'the reminder job: people going, maybe, or a regular of the series, all readers',
+    'function public.series_end(uuid)': "only for the business's admins; answers a status",
     'policy public.event_invites.event_invites_read': "the caller's own invites, or those who run the event (can_manage_event)",
     'policy public.event_organizers.organizers add organizers': 'those who run the event (can_manage_event)',
     'policy public.event_organizers.organizers remove organizers': 'a delete: the organizer themselves or those who may take them off',
