@@ -2344,7 +2344,7 @@
  "admin.private_open": "Abrir",
  "admin.private_none": "No hay eventos privados.",
  "admin.private_opened": "Abierto el {time}. Quedó en el registro de administración.",
- "admin.private_readonly": "Solo lectura. Para cambiar algo, pídeselo al anfitrión.",
+ "admin.private_readonly": "Solo lectura. Para cambiar algo, pídeselo a quien organiza.",
  "admin.private_gone": "Ese evento ya no está.",
  "admin.private_not_private": "Ese evento no es privado. Ábrelo como siempre.",
  "admin.private_guests": "Invitados por correo",
