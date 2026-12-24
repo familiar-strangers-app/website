@@ -146,6 +146,7 @@ SIGNED_OUT = {
 OFFICE = {
     '#/admin': ['#/admin', ['adminView', None]],
     '#/admin/stats': ['#/admin/stats', ['statsView']],
+    '#/admin/private': ['#/admin/private', ['adminPrivateView']],
     '#/admin/wire': ['#/admin/wire', ['wirePenView', None, None]],
     '#/help': ['#/help', ['helpHomeView']],
     '#/profile': ['#/admin', ['adminView', None]],
