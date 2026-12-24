@@ -569,6 +569,7 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 .evpub-msg .joinline{margin-top:14px}
 /* 7c PR 3: a guest (not on the app) answering from their email invite */
 .evpub .guesthi .guestmsg{border-left:4px solid var(--pink);padding:2px 0 2px 12px;margin:6px 0 12px}
+.evpub .guestconnect{margin:18px 0 4px}.evpub .guestconnect .hint{margin:0 0 8px}
 .evpub .guestrsvp{margin:14px 0 4px}.evpub .guestrsvp .evq{font-weight:700;margin:0 0 8px}
 .evlook{display:flex;justify-content:center;border-bottom:2px solid var(--ink)}
 .evlook.withposter{background:var(--ink);padding:16px}

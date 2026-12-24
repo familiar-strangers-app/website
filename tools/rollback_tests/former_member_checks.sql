@@ -94,6 +94,7 @@
   insert into public.list_members (list_id, profile_id, added_by) values (lst_x, y, x), (lst_y, x, y);
   -- rows that are only Xan's
   insert into public.offline_contacts (owner, name, notes) values (x, 'Zqxoffline', 'zqxofflinenote') returning id into oc_x;
+  update public.event_invites set offline_id = oc_x where event_id = ev_x and profile_id = y;   -- and from his contact (hidden events 11)
   insert into public.my_log_events (owner, name, happened_on, notes) values (x, 'Zqxlog', current_date, 'zqxlognote') returning id into lg_x;
   insert into public.conversations (owner, body, log_event_id) values (x, 'zqxconversation', lg_x) returning id into conv_x;
   insert into public.feedback (profile_id, source, body) values (x, 'app', 'zqxfeedback') returning id into fb_x;
@@ -392,7 +393,9 @@
       when 'public.signups' then '(id in (select p.joined_signup from public.profiles p where p.id = $1) or lower(email) in (select lower(u.email) from auth.users u where u.id = $1))'
       end);
     mask := case r.tbl when 'public.board_posts' then '{body}' when 'public.board_replies' then '{body}'
-      when 'public.business_inbox' then '{excerpt}' else '{}' end;
+      when 'public.business_inbox' then '{excerpt}'
+      when 'public.event_invites' then '{offline_id}'   -- his contact an invite came from goes, so this empties; the invite stays (hidden events 11)
+      else '{}' end;
     insert into fm_scope values (r.tbl, coalesce(nullif(pred, ''), 'false'), mask, case r.tbl
       when 'public.wire_inbound' then 'case when t.id in (select fr2.id from fm_rows fr2 where fr2.own) then ''{from_address,from_name,forward}''::text[] when t.id in (select fr2.id from fm_rows fr2) then ''{from_address,from_name}''::text[] else ''{}''::text[] end'
       else '''{}''::text[]' end);

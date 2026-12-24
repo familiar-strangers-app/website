@@ -4,12 +4,13 @@
 // A hidden event (hidden events 03) answers anyone who isn't one of its readers with only { private, host, signed_in }:
 // the private page, the business's name and Sign in, nothing of the event. It's its own state (priv), never read as an
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
-// the event from guest_invite_view's own `event` key instead.
-import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261223181517';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261223181517';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261223181517';
-import { read } from './db.js?v=20261223181517';
-import { noteJoinLink } from './doors.js?v=20261223181517';
+// the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
+// signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
+import { sb, h, isGone, forgetGoneSession, untilLoaded, appDialog } from './lib.js?v=20261224093040';
+import { t, loadLocale, pickLocale, LOCALES, locale, formatDate } from './i18n.js?v=20261224093040';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261224093040';
+import { read } from './db.js?v=20261224093040';
+import { noteJoinLink } from './doors.js?v=20261224093040';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -21,6 +22,8 @@ const g = (params.get('g') || '').trim().toLowerCase();
 const validG = validId && UUID.test(g);
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
 let ev = null, priv = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
+// connecting with whoever invited you (hidden events 11): `connectTo` is this load's answer, and what became of the request
+let connectTo = null, connecting = false, requested = false;
 
 // The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
 // (never a page of raw keys, never a dead link), until it can.
@@ -121,6 +124,36 @@ async function answer(v) {
   show();
 }
 
+// A member on their own guest invite, not connected with the member who sent it (guest_invite_view's `connect_to`): one
+// line and the app's ordinary connection request. Failures read as every Connect button's do in the app (connectFailed
+// in app.js), and the button stays.
+function connectBlock() {
+  return h('div', { class: 'guestconnect' }, h('p', { class: 'hint', text: t('guest.connect_hint', { name: connectTo.first_name || '' }) }),
+    requested ? h('span', { class: 'chip', role: 'status', i18n: 'contacts.requested' })
+      : h('button', { type: 'button', class: 'btn small', disabled: connecting, i18n: 'contacts.connect', onclick: connect }));
+}
+async function connect() {
+  if (connecting) return;
+  const to = connectTo;
+  connecting = true; show();
+  let error;
+  try { ({ error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
+  connecting = false; requested = !error; show();
+  if (error) connectFailed(error);
+}
+function connectFailed(error) {
+  if (isGone(error)) { forgetGoneSession().then(() => location.reload()); return; }
+  if (error.code === 'FS429') {
+    const until = error.details && !isNaN(Date.parse(error.details)) ? error.details : null;
+    appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: 20, when: until ? formatDate(until) : '' }) }),
+      ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+    return;
+  }
+  console.error(error);
+  const el = h('p', { class: 'flash bad', role: 'status', text: t('common.error') });
+  document.body.append(el); setTimeout(() => el.remove(), 3500);
+}
+
 const joinHref = () => '../join.html' + (validId ? '?e=' + id + (guest ? '&g=' + g : '') : '');
 
 function show() {
@@ -159,6 +192,7 @@ function show() {
     ended ? null : h('div', { class: 'evbtns' },
       guest ? null : h('button', { class: 'btn', type: 'button', i18n: 'evpage.signin_rsvp', onclick: signIn }),
       short ? null : h('button', { class: 'btn ghost', type: 'button', onclick: addToCalendar }, calIcon(), h('span', { i18n: 'evpage.add_calendar' }))),
+    connectTo ? connectBlock() : null,
     joinLine());
   section.replaceChildren(posterEl, details);
   document.title = titleOf(ev) + ' · Familiar Strangers';
@@ -166,7 +200,7 @@ function show() {
 }
 
 // A hidden event, for someone who isn't one of its readers: the heading, who hosts it, and Sign in when signed out.
-// Nothing else of the event: no title, date, place, poster, calendar or join line.
+// Nothing else of the event: no title, date, place, poster, calendar or join line. Someone else's guest link adds its line.
 function privatePage(top) {
   const host = priv.host || {};
   const hostNode = host.handle ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name || '' }))
@@ -175,11 +209,12 @@ function privatePage(top) {
   root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned evpub-msg evpriv' },
     h('h1', { i18n: 'evpage.private' }),
     host.name ? h('p', { class: 'evhost' }, withName('events.hosted_by', hostNode)) : null,
+    priv.not_yours ? h('p', { class: 'hint notyours', i18n: 'guest.not_yours' }) : null,
     priv.signed_in === true ? null : h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', i18n: 'signin.heading', onclick: signIn })))));
 }
 
 async function load() {
-  ev = null; priv = null; guest = null; loadFailed = false;
+  ev = null; priv = null; guest = null; loadFailed = false; connectTo = null; connecting = requested = false;
   // Through db.js: tried again, with a time limit, so a slow connection never looks like a removed event. Only an
   // answer with no event says removed. A sign-in left from a deleted account is forgotten here and the read asked
   // again as a stranger.
@@ -196,11 +231,13 @@ async function load() {
   }
   // a guest link on a hidden event: the guest's own invite carries the event (`event`). A token for another event, or
   // none, leaves the private page; a read that fails is "couldn't load", never private (that would tell an invited
-  // guest the event isn't for them).
+  // guest the event isn't for them). `not_yours` comes from this answer on every load, never from anything kept: the
+  // browser can change hands.
   if (priv && validG) {
     const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state !== 'answered') { priv = null; loadFailed = true; }
     else if (r.data && r.data.event_id === id && r.data.event) { guest = r.data; ev = r.data.event; priv = null; applyGuest(); }
+    else if (r.data && r.data.not_yours === true) priv = Object.assign({}, priv, { not_yours: true });
   }
   // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
   if (ev && validG && !guest) {
@@ -208,6 +245,7 @@ async function load() {
     if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();
   }
+  connectTo = guest && guest.connect_to && guest.connect_to.id ? guest.connect_to : null;
   // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without
   // an account). Only when the database says member: true. Someone signed in who hasn't saved a profile yet stays here
   // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
