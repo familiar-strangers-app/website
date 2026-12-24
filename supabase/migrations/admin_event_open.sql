@@ -4,7 +4,7 @@
 --
 --   1. public.admin_hidden_events(): the hidden events, nameless: id, date, cancelled and the business. Not logged.
 --   2. public.admin_event_open(event): one hidden event, read only, as its own team sees it, with no address and no link.
---      An answer given without a name comes without the name. It writes its own row in private.admin_audit first
+--      An answer given without a name comes without the name. It writes its own row in private.admin_audit before it returns
 --      (private.admin_audit_add writes nothing, and says nothing, when is_admin is false), so no row, no event.
 --      A missing event, and one that isn't hidden, get their own answer and no row.
 --

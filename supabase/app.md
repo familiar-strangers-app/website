@@ -132,7 +132,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     not logged. `admin_event_open(event)`: `status` is `not_found`, `not_hidden`, or `ok` with the event, its organizers,
     `people` (members invited or who answered; `invited` when there's no answer; an anonymous answer has no name and
     `anonymous: true`) and `guests` (the name the host typed, and the answer). No email address, link token or handle.
-    Each `ok` writes one row in `private.admin_audit` first (`event_open`, `{"event": id}`), read with `admin_audit()`.
+    Each `ok` writes one row in `private.admin_audit` before it returns (`event_open`, `{"event": id}`), read with `admin_audit()`.
     `tools/event_reads_check.py` (in the quick check) fails when a function, view or policy names an events table
     without asking the helper, unless its list says in one line why it needn't; its header says what it can't check.
   - A hidden series (22 Dec 2026, migration `hidden_series`, ticket 05): `event_series.visibility` allows `hidden`, and
