@@ -62,6 +62,7 @@ function q(table) {
       // "rsvp yourself" (20261221045728_hidden_events_follow.sql): never on a hidden event the caller can't read
       if (table === 'rsvps' && r && hiddenFrom(r.event_id)) { err = { code: '42501', message: 'new row violates row-level security policy for table "rsvps"' }; return api; }
       if (table === 'events' && (err = eventRefused(r, r, true))) return api;
+      if (table === 'event_series' && (err = seriesRefused(r))) return api;
       // "become a regular": only of a series the caller can read (hidden events 05)
       if (table === 'series_regulars' && r && !readsSeries((S.tables.event_series || []).find(s => s.id === r.series_id))) { err = { code: '42501', message: 'new row violates row-level security policy for table "series_regulars"' }; return api; }
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
@@ -79,6 +80,11 @@ function q(table) {
     _go() { if (hung) return never();
       if (pending && !err && VERSIONED.includes(table) && rows.some(x => staleSave(x, pending))) err = { code: 'FS409', message: 'changed since it was opened' };
       if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending, false, x)).find(Boolean) || null;
+      if (pending && !err && table === 'event_series') {
+        err = rows.map(x => seriesRefused(Object.assign({}, x, pending))).find(Boolean) || null;
+        // a save that moves or clears the end date brings an ended series back (trigger series_end_undone)
+        if (!err) rows.forEach(x => { if (x.ended_at && 'ends_on' in pending && (pending.ends_on ?? null) !== (x.ends_on ?? null)) x.ended_at = null; });
+      }
       if (pending && !err) rows.forEach(x => Object.assign(x, pending, VERSIONED.includes(table) ? { rev: nextRev(x, pending) } : null));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
@@ -200,6 +206,9 @@ function eventRefused(row, set, isNew, old) {
   if (!row.business_id) return { code: '23514', message: 'new row for relation "events" violates check constraint "events_hidden_has_business"' };
   return null;
 }
+// Review-fixes 65: no series ends before its first night (check event_series_check)
+const seriesRefused = row => row && row.ends_on && row.starts_on && row.ends_on < row.starts_on
+  ? { code: '23514', message: 'new row for relation "event_series" violates check constraint "event_series_check"' } : null;
 // private.can_manage_event: S.rpc.can_i_manage_event when a test gives it, else an admin of the event's business or its organizer
 function managesEvent(id) {
   const uid = S.session && S.session.user && S.session.user.id, e = (S.tables.events || []).find(x => x.id === id);
@@ -929,6 +938,15 @@ const derived = {
     if (bizRole(ev.business_id, a.p_to) !== 'admin') return { status: 'not_admin' };
     if (ev.host_id === a.p_to) return { status: 'unchanged' };
     ev.host_id = a.p_to; return { status: 'handed' }; },
+  // Review-fixes 65: a business admin ends a series, started or not (series_end). The series' row only: its nights are the
+  // database's to remove or cancel, and no screen test reads them after it
+  series_end(a) { const s = (S.tables.event_series || []).find(x => x.id === a.p);
+    if (!s || bizRole(s.business_id) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    if (!s.ended_at && (!s.ends_on || s.ends_on >= today)) {
+      const set = { ended_at: new Date().toISOString(), ends_on: s.starts_on > today ? s.starts_on : today };
+      Object.assign(s, set, { rev: nextRev(s, set) }); }
+    return { status: 'ended' }; },
   team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };
     if (mine.role === 'admin' && !ms.some(m => m.business_id === a.p_business && m.role === 'admin' && m.profile_id !== uid)) return { status: 'last_admin' };

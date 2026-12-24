@@ -9,10 +9,14 @@
 #  - an uninvited member on one opened night of a hidden series: the page, with no series box; a box still on screen when
 #    the series becomes hidden: the tick is refused and goes back
 #  - the stub answers who reads a series' row, and who can become a regular, as the database does
+#  - "End the series" (review-fixes 65), before the first night and after it: the question fits, one call to series_end and
+#    no save of the row, ended, moved on; someone who is no longer an admin is told so in the form
+#  - "Until" before the first night, in this form and in the new event form when it repeats: one line, nothing sent or
+#    uploaded, the form still usable
 # FS_TEST_PORT=<port> python3 tools/seriesform_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import base64, json, sys
+import base64, datetime, json, sys
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 U = lambda n: '00000000-0000-4000-8000-0000000000%02d' % n
 BIZ, SER, N1, N2, FORM = U(90), U(30), U(31), U(32), '#/series/' + U(30)
@@ -182,5 +186,81 @@ with sync_playwright() as p:
       const r = await c.from('event_series').insert({ business_id: '%s', title: 'New', visibility: 'hidden', email_guests: false }).select('id').single();
       const s = await c.from('event_series').select('*').eq('id', r.data.id).single(); return [!!r.data.id, r.error, s.data.visibility, s.data.email_guests]; }""" % BIZ)
     check("stub, an admin's new hidden series: its id comes back, both settings kept", got == [True, None, 'hidden', False], got); ctx.close()
+
+    # 7. End the series
+    DAY = lambda n: (datetime.datetime.now(datetime.timezone.utc).date() + datetime.timedelta(days=n)).isoformat()   # the pages run in UTC
+    def dated(first, **kw): m = mock('members'); m['tables']['event_series'][0].update(dict({'starts_on': first}, **kw)); return m
+    YES = "window.__asked = []; window.confirm = m => { window.__asked.push(m); return true; };"
+    ser = lambda pg: pg.evaluate('window.__MOCK.tables.event_series[0]')
+    ends = lambda pg: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'series_end']
+    end = lambda pg: (pg.locator('main form button', has_text='End the series').click(), pg.wait_for_timeout(700))
+    err = lambda pg: pg.locator('main form > p.error[role=alert]')
+    usable = lambda pg: pg.evaluate("(() => { const f = document.querySelector('main form[data-guard]'); return !!f && !f.inert && [...f.elements].every(e => !e.disabled); })()")
+    BEFORE = 'End the series before it starts? Nights nobody has answered or been invited to will be removed. The rest stay, marked as cancelled.'
+    AFTER = "End the series? Nights from tomorrow on that nobody has RSVP'd to will be removed."
+    for label, first, words, last in (("hasn't started", DAY(30), BEFORE, DAY(30)), ('has started', DAY(-30), AFTER, DAY(0)), ('starts today', DAY(0), AFTER, DAY(0))):
+        ctx, pg = open_at(dated(first), FORM, YES); end(pg); r = ser(pg)
+        check(f'End, a series that {label}: the question fits', pg.evaluate('window.__asked') == [words], pg.evaluate('window.__asked'))
+        check(f'End, a series that {label}: one call, no save of the row', ends(pg) == [{'p': SER}] and writes(pg) == [], (ends(pg), writes(pg)))
+        check(f'End, a series that {label}: ended, Saved, moved on', bool(r.get('ended_at')) and r['ends_on'] == last and pg.locator('p.flash').all_inner_texts() == ['Saved']
+              and pg.evaluate('location.hash') == DONE, (r.get('ended_at'), r['ends_on'], pg.locator('p.flash').all_inner_texts(), pg.evaluate('location.hash'))); ctx.close()
+    ctx, pg = open_at(dated(DAY(30)), FORM, 'window.confirm = () => false;'); end(pg)
+    check('End, answered no: nothing sent', ends(pg) == [] and writes(pg) == [] and ser(pg)['ends_on'] is None and usable(pg)); ctx.close()
+    ctx, pg = open_at(dated(DAY(30)), FORM, YES)
+    pg.evaluate("window.__MOCK.tables.business_members[0].role = 'team'"); end(pg)
+    check("End, no longer an admin: the form says so, no general error", err(pg).inner_text() == LINE and pg.locator('p.flash').count() == 0 and usable(pg) and pg.evaluate('location.hash') == FORM
+          and ser(pg)['ends_on'] is None and nowide(pg), text(pg)[-300:]); ctx.close()
+    ctx, pg = open_at(dated(DAY(30)), FORM, YES)
+    pg.evaluate("window.__rpcFailIf = n => n === 'series_end' && !window.__once && (window.__once = true)"); end(pg)
+    check('End, the connection failed: the general error, the form usable', pg.locator('p.flash.bad').count() == 1 and err(pg).inner_text() == '' and usable(pg) and pg.evaluate('location.hash') == FORM)
+    end(pg); check('End pressed again after that: ended', bool(ser(pg).get('ended_at')) and pg.evaluate('location.hash') == DONE); ctx.close()
+
+    # 8. "Until" before the first night. With and without the field's own min: a browser that checks it never sends the
+    # form's submit, one that doesn't leaves it to the form
+    inview = lambda pg: (lambda x: bool(x) and x['y'] >= 0 and x['y'] + x['height'] <= 900)(err(pg).bounding_box())
+    EARLY = "Until can't be before the first night."
+    until = lambda pg: fld(pg, 'Until').locator('input')
+    first = lambda pg: fld(pg, 'First night').locator('input')
+    focused = lambda loc: loc.evaluate('e => e === document.activeElement')
+    for how in ('min', 'no min'):
+        n = f'Until before the first night, {how}: '
+        ctx, pg = open_at(dated(DAY(30)), FORM)
+        check(n + "Until's min is the first night", until(pg).get_attribute('min') == DAY(30), until(pg).get_attribute('min'))
+        first(pg).fill(DAY(40)); check(n + 'and follows it', until(pg).get_attribute('min') == DAY(40), until(pg).get_attribute('min'))
+        pg.locator('main form input[type=file]').first.set_input_files({'name': 'p.png', 'mimeType': 'image/png', 'buffer': PNG}); pg.wait_for_timeout(500)
+        until(pg).fill(DAY(39))
+        if how == 'no min': pg.evaluate("document.querySelectorAll('main form input[type=date]').forEach(e => e.removeAttribute('min'))")
+        save(pg)
+        check(n + 'the line, on the screen, and the focus on Until', err(pg).inner_text() == EARLY and inview(pg) and focused(until(pg)) and nowide(pg), (err(pg).inner_text(), text(pg)[-200:]))
+        check(n + 'nothing uploaded or sent, no other error', writes(pg) == [] and uploads(pg) == 0 and pg.locator('p.flash').count() == 0, (writes(pg), uploads(pg)))
+        check(n + 'the form is usable and leaving asks at once', usable(pg) and pg.evaluate(ASKS))
+        pg.evaluate('window.scrollTo(0, 0)'); pg.locator('main .savebar button', has_text='Save').click(); pg.wait_for_timeout(500)
+        check(n + 'Save in the bar at the top: the line again, on the screen', err(pg).inner_text() == EARLY and inview(pg) and writes(pg) == [] and usable(pg))
+        until(pg).fill(DAY(40)); check(n + 'the line goes once Until is put right', err(pg).inner_text() == '')
+        save(pg); w = writes(pg)
+        check(n + 'then Save goes through', len(w) == 1 and w[0]['r']['ends_on'] == DAY(40) and w[0]['r']['starts_on'] == DAY(40) and pg.evaluate('location.hash') == DONE, w); ctx.close()
+    ctx, pg = open_at(dated(DAY(30), ends_on=DAY(60)), FORM)
+    first(pg).fill(DAY(61)); save(pg); check('the first night moved past Until: the line', err(pg).inner_text() == EARLY and writes(pg) == [], writes(pg))
+    until(pg).fill(''); save(pg); check('Until cleared: saved with no end', len(writes(pg)) == 1 and writes(pg)[0]['r']['ends_on'] is None, writes(pg)); ctx.close()
+    # the new event form, when it repeats
+    NEW = '#/b/northside/new-event'
+    def new_form():
+        ctx, pg = open_at(mock('members', event_series=[], events=[]), NEW)
+        fld(pg, 'Title').locator('input').first.fill('New nights'); fld(pg, 'Repeats').locator('select').select_option('1')
+        pg.locator('main form input[type=datetime-local]').first.fill(DAY(30) + 'T19:00'); until(pg).fill(DAY(29)); return ctx, pg
+    create = lambda pg: (pg.locator('main form > button.btn').click(), pg.wait_for_timeout(900))
+    ctx, pg = new_form(); create(pg)
+    check('a new series, Until before its first night: the line, nothing sent, usable', err(pg).inner_text() == EARLY and focused(until(pg)) and writes(pg) == [] and usable(pg) and pg.evaluate(ASKS), (text(pg)[-200:], writes(pg)))
+    until(pg).fill(DAY(30)); create(pg); w = writes(pg)
+    check('a new series, Until on its first night: made', len(w) == 1 and w[0]['table'] == 'event_series' and w[0]['r']['starts_on'] == w[0]['r']['ends_on'] == DAY(30), w); ctx.close()
+    ctx, pg = new_form(); fld(pg, 'Repeats').locator('select').select_option('0'); create(pg); w = writes(pg)
+    check("an event that doesn't repeat: a date left in Until doesn't stop it", len(w) == 1 and w[0]['table'] == 'events' and w[0]['op'] == 'insert', (w, text(pg)[-200:])); ctx.close()
+
+    # 9. The stub refuses an end date before the first night, as the database does
+    ctx, pg = open_at(dated(DAY(30)), '#/settings')
+    got = pg.evaluate("""async ([id, biz, early]) => { const c = (await import('/app/vendor/supabase-js-2.49.4.js')).createClient(), code = r => r.error && r.error.code;
+      const u = await c.from('event_series').update({ ends_on: early }).eq('id', id), i = await c.from('event_series').insert({ business_id: biz, title: 'X', starts_on: '2027-02-02', ends_on: '2027-02-01' }).select('id').single();
+      return [code(u), window.__MOCK.tables.event_series[0].ends_on, code(i), window.__MOCK.tables.event_series.length]; }""", [SER, BIZ, DAY(29)])
+    check('stub: an end date before the first night is refused, on a save and on a new series', got == ['23514', None, '23514', 1], got); ctx.close()
     b.close()
 print('errors:', errs)

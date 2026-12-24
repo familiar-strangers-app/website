@@ -251,6 +251,22 @@ function savedOrSaid(form, line, { data, error }, key, reload) {
   return false;
 }
 
+// "Until" can't be before the first night (review-fixes 65; the database refuses it). `first` is the field that sets the
+// first night, and firstDay() its date as YYYY-MM-DD ('' when nothing repeats). Until's min follows it, and the line in
+// `err` goes once the dates are right. Answers a check to run on submit, before anything is sent: false when it said so.
+// A browser that holds the field to its min never sends the submit, so its own bubble is replaced by the same line.
+function untilAfter(until, first, firstDay, err) {
+  let said = false;
+  const early = () => !!until.value && !!firstDay() && until.value < firstDay();
+  const say = () => { said = true; err.replaceChildren(h('span', { i18n: 'series.until_before_first' }));
+    until.focus({ preventScroll: true }); err.scrollIntoView({ block: 'center' }); };   // Until is far above the line, and Save is also in the bar at the top
+  const follow = () => { until.min = firstDay(); if (said && !early()) { said = false; err.replaceChildren(); } };
+  [first, until].forEach(el => ['input', 'change'].forEach(on => el.addEventListener(on, follow)));
+  until.addEventListener('invalid', e => { if (early()) { e.preventDefault(); say(); } });
+  follow();
+  return { follow, ok: form => { if (!early()) return true; say(); form.dispatchEvent(new Event('notsaved')); return false; } };
+}
+
 // ---------- navigations (review-fixes 39) ----------
 // Each render() starts a navigation, and starting one makes every earlier one stale. The screen is drawn only through a
 // navigation (nav.page, nav.show, nav.whole), and a stale one's draw does nothing: the screen, the menu, the leave guard,
@@ -2364,12 +2380,14 @@ async function seriesView(id) {
   const look = lookEditor(s.look, s.poster_line, poster, b, () => ({ title: f.title.value.trim() || '…', starts_at: new Date(f.starts_on.value + 'T' + (f.start.value || '19:00')).toISOString(), timezone: null, venue: f.venue.value.trim(), city: f.city.value.trim() }));
   const toMin = v => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
   const err = h('p', { class: 'error', role: 'alert' });
+  const dates = untilAfter(f.until, f.starts_on, () => f.starts_on.value, err);
   page(backLink('#/b/' + b.handle, b.name), h('section', { class: 'card pinned' }, h('h1', { i18n: 'series.edit' }),
     h('p', { class: 'hint' }, h('a', { href: '#/b/' + b.handle, text: b.name }), ' · ', seriesLine(s), ' · ', t('series.regulars', { count: count || 0 })),
     h('p', { class: 'hint', i18n: 'series.edit_note' }),
     h('form', { 'data-guard': '#/b/' + b.handle, onsubmit: async e => {
       const form = e.currentTarget;
       e.preventDefault();
+      if (!dates.ok(form)) return;
       // taken once, before any wait: what the warning is about is what's saved, whatever is changed while pictures upload
       const visibility = see.visibility.value, email_guests = see.isHidden() ? !see.appOnly() : null;
       if (!await see.openUpOk(form)) return;
@@ -2394,8 +2412,10 @@ async function seriesView(id) {
       h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.save' }),
         h('button', { type: 'button', class: 'btn ghost', i18n: 'series.end', onclick: async e => {
           const form = e.currentTarget.form;
-          if (!confirm(t('series.end_confirm'))) return;
-          const { error } = await whileLocked(form, () => sb.from('event_series').update({ ends_on: isoDay(new Date()) }).eq('id', id));
+          // this device's day only chooses the words: the database decides the day the series ends (series_end)
+          if (!confirm(t(s.starts_on > isoDay(new Date()) ? 'series.end_confirm_unstarted' : 'series.end_confirm'))) return;
+          const { error } = await whileLocked(form, () => sb.rpc('series_end', { p: id }));
+          if (error && error.code === '42501') { err.replaceChildren(h('span', { i18n: 'series.not_yours' })); err.scrollIntoView({ block: 'center' }); return; }
           if (error) return fail(error); flash(t('common.saved')); location.hash = '#/b/' + b.handle; } }))),
     null));
 }
@@ -3938,7 +3958,8 @@ function eventForm(ev, onSaved, biz, organizer) {
   const repeat = ev ? null : h('select', {}, h('option', { value: '0', i18n: 'series.once' }), h('option', { value: '1', i18n: 'series.weekly' }), h('option', { value: '2', i18n: 'series.fortnightly' }));
   const until = ev ? null : h('input', { type: 'date' });
   const untilField = until ? field('series.until', until, 'series.until_hint') : null;
-  if (untilField) { untilField.hidden = true; repeat.addEventListener('change', () => { untilField.hidden = repeat.value === '0'; }); }
+  const dates = until ? untilAfter(until, f.starts, () => repeat.value === '0' ? '' : f.starts.value.slice(0, 10), err) : null;
+  if (untilField) { untilField.hidden = true; repeat.addEventListener('change', () => { untilField.hidden = repeat.value === '0'; dates.follow(); }); }
   // What the two settings do to this event, said before Save. The counts are read once, as the form opens; one that
   // can't be read says so (never as if it were 0) and Save still works.
   const seeNotes = h('div', { class: 'seenotes', role: 'status' });
@@ -3972,6 +3993,7 @@ function eventForm(ev, onSaved, biz, organizer) {
     e.preventDefault(); endErr.textContent = '';
     const s = new Date(f.starts.value), en = f.ends.value ? new Date(f.ends.value) : null;
     if (en && en <= s) { endErr.textContent = t('events.end_before_start'); f.ends.focus(); f.ends.scrollIntoView({ block: 'center' }); return; }
+    if (dates && !dates.ok(form)) return;
     if (!await openUpOk(form)) return;
     await onSaved({ title: f.title.value.trim(), description: f.description.value.trim() || null,
       starts_at: s.toISOString(), ends_at: en ? en.toISOString() : null,

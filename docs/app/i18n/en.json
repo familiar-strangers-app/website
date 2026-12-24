@@ -382,6 +382,8 @@
   "series.end_time": "Ends",
   "series.end": "End the series",
   "series.end_confirm": "End the series? Nights from tomorrow on that nobody has RSVP'd to will be removed.",
+  "series.end_confirm_unstarted": "End the series before it starts? Nights nobody has answered or been invited to will be removed. The rest stay, marked as cancelled.",
+  "series.until_before_first": "Until can't be before the first night.",
   "series.not_yours": "Only the business's admins can edit this series.",
   "series.stale": "Someone changed this series while you had it open, so your changes weren't saved. Copy anything you want to keep, then reload to see the latest.",
   "series.open_up_members": "All members will be able to see the events in this series and who's going. Nobody is told, and nobody's answer changes.",

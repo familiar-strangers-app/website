@@ -673,6 +673,16 @@ exception when sqlstate 'FS409' then
   if (select description from public.{t} where id = {rid}) = 'Zzsmoke first' then ok := ok + 1;
   else bad := bad || ' | {t}: the first save was not kept'; end if;
 end;""")
+# review-fixes 65: the member ends their series before its first night, by the argument name the app sends. The one night
+# someone answered stays, cancelled; the others go; the daily job makes none
+add("  insert into public.rsvps (event_id, profile_id, status, visibility) select e.id, c, 'going', 'public' from public.events e where e.series_id = sm order by e.occurs_on limit 1;")
+step('series_end', f"""{as_('cl_m')}
+j := public.series_end(p => sm);
+{BACK}
+perform private.fill_series(sm);
+if j ->> 'status' = 'ended' and (select ended_at is not null and ends_on = starts_on from public.event_series where id = sm)
+   and (select count(*) = 1 and bool_and(cancelled) from public.events where series_id = sm)
+then ok := ok + 1; else bad := bad || ' | series_end: not ended, or a night of it is still on'; end if;""")
 w_insert('event_organizers', 'cl_m', vals={'event_id': 'em', 'profile_id': 'c'})
 w_insert('rsvps', 'cl_m', vals={'event_id': 'ev_b', 'profile_id': 'm', 'status': "'going'", 'visibility': "'public'"})
 w_update('rsvps', 'cl_m', 'event_id = ev_b and profile_id = m', {'status': "'maybe'", 'visibility': "'anonymous'"})
@@ -870,6 +880,7 @@ cant('put someone on your team without their yes', 'cl_d',
 cant('keep event rights after removal', 'cl_d', "update public.events set title = 'Zzsmoke taken' where id = ev_d;\nget diagnostics n = row_count;")
 cant('read the counts of an event you don\'t manage', 'cl_d', "n := case when public.event_visibility_counts(ev_b) is null then 0 else 1 end;")
 cant('delete an event', 'cl_d', "delete from public.events where id = ev_dd;\nget diagnostics n = row_count;")
+cant('end another business\'s series', 'cl_d', "perform public.series_end(sr_b);\nn := 1;")
 cant('delete a series', 'cl_d', "delete from public.event_series where id = sr_d;\nget diagnostics n = row_count;")
 cant('delete a business', 'cl_d', "delete from public.businesses where id = bd;\nget diagnostics n = row_count;")
 cant('change a business handle', 'cl_d', "update public.businesses set handle = handle || 'x' where id = bd;\nget diagnostics n = row_count;")

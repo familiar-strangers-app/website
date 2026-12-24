@@ -382,6 +382,8 @@
  "series.end_time": "Termina",
  "series.end": "Terminar la serie",
  "series.end_confirm": "¿Terminar la serie? Se quitarán las fechas desde mañana sin confirmaciones.",
+ "series.end_confirm_unstarted": "¿Terminar la serie antes de que empiece? Se quitarán las fechas que nadie respondió y a las que no se invitó a nadie. Las demás se quedan, marcadas como canceladas.",
+ "series.until_before_first": "«Hasta» no puede ser antes de la primera fecha.",
  "series.not_yours": "Solo los admins de la empresa pueden editar esta serie.",
  "series.stale": "Alguien cambió esta serie mientras la tenías abierta, así que tus cambios no se guardaron. Copia lo que quieras conservar y luego recarga para ver lo más reciente.",
  "series.open_up_members": "Todos los miembros podrán ver los eventos de esta serie y quién va. No se le avisa a nadie y ninguna respuesta cambia.",
