@@ -206,6 +206,7 @@ export async function adminPrivateView() {
     const open = async () => {
       if (opening) return;
       opening = true; say(null);
+      if (!await ctx.adminAwake()) { opening = false; return; }   // idle for 30 minutes: the code is asked again, and nothing is opened
       const { data: d, error } = await sb.rpc('admin_event_open', { p_event: e.id });
       opening = false;
       if (error) { console.error(error); return say(refusedCall(error) ? 'aflags.not_allowed' : 'common.error'); }
@@ -229,7 +230,7 @@ function privateEventCard(d, toList) {
     rows.length ? h('ul', { class: 'plain ajobs-list' }, rows.map(([name, status]) => h('li', { class: 'ajobs-head' }, h('span', { text: name }),
       h('span', { class: 'pill' + (status === 'going' ? ' on' : ''), text: answerOf(status) })))) : h('p', { class: 'hint', i18n: 'invites.none_here' }));
   const up = back('#/admin/private', 'admin.private_heading');
-  up.addEventListener('click', ev => { ev.preventDefault(); toList(); });   // the address is already the list's
+  up.addEventListener('click', async ev => { ev.preventDefault(); if (await ctx.adminAwake()) toList(); });   // the address is already the list's
   return h('section', { class: 'card pinned wide aprivate-event' }, up,
     h('p', { class: 'hint', role: 'status', text: t('admin.private_opened', { time: dayTime(d.opened_at) }) }),
     h('h1', { text: e.title || '—' }),
@@ -243,7 +244,7 @@ function privateEventCard(d, toList) {
     tkv(t('events.visibility'), t('events.visibility_' + e.visibility)),
     tkv(t('events.email_guests'), t(e.email_guests === false ? 'events.email_guests_no' : 'events.email_guests_yes')),   // null means yes
     e.description ? tkv(t('events.description'), h('p', { class: 'typed pre', text: e.description })) : null,
-    people('people', 'invites.host_heading', arr('people').map(p => [nameOf(p), p.status])),
+    people('people', 'admin.private_people', arr('people').map(p => [nameOf(p), p.status])),
     people('guests', 'admin.private_guests', arr('guests').map(g => [g.name || '—', g.status])));
 }
 

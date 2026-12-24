@@ -5753,7 +5753,8 @@ function matchRoute(parts) {
 // for as long as the page is open, so asking again in place would fail again without trying.
 const LATER = {
   admin: { load: () => import('./admin.js?v=20261224181247'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
-    isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
+    isOffice: () => !!adm.backoffice, adminAwake: async () => { if (await adminIdle()) { render(); return false; } adminTouched(); return true; },   // 30 minutes idle: the lock, as a page change gives
+    adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
   wire_admin: { load: () => import('./wire_admin.js?v=20261224181247'), init: m => m.initWireAdmin({ here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };

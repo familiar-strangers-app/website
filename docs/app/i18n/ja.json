@@ -2348,6 +2348,7 @@
  "admin.private_gone": "そのイベントはもうありません。",
  "admin.private_not_private": "そのイベントは非公開ではありません。いつもの方法で開いてください。",
  "admin.private_guests": "メールで招待したゲスト",
+ "admin.private_people": "人",
  "blocked.st_blocked": "ブロック中",
  "blocked.st_cleared": "解除済み",
  "blocked.search": "アドレスで検索",

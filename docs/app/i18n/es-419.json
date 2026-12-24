@@ -2348,6 +2348,7 @@
  "admin.private_gone": "Ese evento ya no está.",
  "admin.private_not_private": "Ese evento no es privado. Ábrelo como siempre.",
  "admin.private_guests": "Invitados por correo",
+ "admin.private_people": "Personas",
  "blocked.st_blocked": "Bloqueadas",
  "blocked.st_cleared": "Liberadas",
  "blocked.search": "Buscar una dirección",

@@ -168,6 +168,14 @@ with sync_playwright() as p:
     check('private: none of those is in the log', len(audit(pg)) == 2)
     pg.evaluate('window.__MOCK.adm.unlocked = true'); openb(pg, 'h1').click(); pg.wait_for_selector(VIEW)
     check('private: the list still works after them', len(audit(pg)) == 3)
+    check('private: the people heading', pg.locator(VIEW + ' [data-part="people"] h2').text_content() == 'People')
+    # 30 minutes idle with the list or an event on screen: Open and the way back ask for the code, and nothing is opened
+    idle = "window.__MOCK.mfa = {ageSec: 31 * 60}; sessionStorage.removeItem('%s')" % 'fs_admin_seen'
+    pg.evaluate(idle); pg.click(VIEW + ' .backlink'); pg.wait_for_selector('#lock-code')
+    check('private: idle, the way back asks for the code', pg.locator(VIEW).count() == 0 and pg.locator(LIST).count() == 0)
+    pg.evaluate("window.__MOCK.mfa = {ageSec: 0}"); pg.reload(); pg.wait_for_selector(LIST + ' li'); n = len(calls(pg))
+    pg.evaluate(idle); openb(pg, 'h1').click(); pg.wait_for_selector('#lock-code')
+    check('private: idle, Open asks for the code and opens nothing', len(calls(pg)) == n and pg.locator(VIEW).count() == 0)
     check('private: no page errors', not pe, pe)
     ctx.close()
     ctx, pg, pe = open_page(b, m7, '#/admin/private', "window.__rpcFailIf = f => f === 'admin_hidden_events';")
