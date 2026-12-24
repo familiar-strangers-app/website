@@ -103,6 +103,7 @@ LATER = {
     'every_door_kept': '20261219015720',
     'three_fk_indexes': '20261219111539',
     'admin_stats_help_once': '20261219111546',
+    'guest_link_member': '20261224034358',
 }
 
 MIG = 'supabase/migrations'
