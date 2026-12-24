@@ -125,6 +125,14 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     yes for the admin asking; `admin_signups_page` gives a join request's `event` as null in the same case (the stored
     row keeps its event). `link_health()` opens a hidden test event's link as a stranger: the private answer is healthy;
     no answer, the event itself, an error, or strangers not allowed to ask is a problem each.
+    The office account's open step (24 Dec 2026, migration `admin_event_open`, ticket 12): two functions for the office
+    account (`profiles.backoffice`) with admin unlocked, refused for every other admin, a super included. They don't ask
+    the helper, which still says no for that account. `admin_hidden_events()`: every hidden event, past, coming and
+    cancelled, newest date first, at most 200, as `id`, `starts_at`, `timezone`, `cancelled` and `business`; no title,
+    not logged. `admin_event_open(event)`: `status` is `not_found`, `not_hidden`, or `ok` with the event, its organizers,
+    `people` (members invited or who answered; `invited` when there's no answer; an anonymous answer has no name and
+    `anonymous: true`) and `guests` (the name the host typed, and the answer). No email address, link token or handle.
+    Each `ok` writes one row in `private.admin_audit` before it returns (`event_open`, `{"event": id}`), read with `admin_audit()`.
     `tools/event_reads_check.py` (in the quick check) fails when a function, view or policy names an events table
     without asking the helper, unless its list says in one line why it needn't; its header says what it can't check.
   - A hidden series (22 Dec 2026, migration `hidden_series`, ticket 05): `event_series.visibility` allows `hidden`, and

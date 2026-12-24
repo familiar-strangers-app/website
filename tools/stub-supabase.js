@@ -722,6 +722,28 @@ const derived = {
   admin_signup_decide(a) { return a.p_ids || []; },
   // Admin (7b): tests that set am_i_admin get an admin who has entered the code; S.adm overrides it.
   admin_status() { const a = !!S.rpc.am_i_admin; return Object.assign({ listed: a, unlocked: a, staff: a, backoffice: false }, S.adm || {}); },
+  // Hidden events 12: Admin → Private events, the office account's only, with the code entered (admin_status(), so S.adm).
+  // The refusal is a plain `raise exception`, so its code is P0001. Both answer from the tables, past who can read the
+  // event. The list has no title. Each `ok` open adds a row to window.__adminAudit, as the database writes private.admin_audit.
+  admin_hidden_events() {
+    const s = derived.admin_status(), T = S.tables; if (!s.unlocked || !s.backoffice) return { __error: { code: 'P0001', message: 'not allowed' } };
+    return (T.events || []).filter(e => e.visibility === 'hidden').sort((x, y) => new Date(y.starts_at) - new Date(x.starts_at)).slice(0, 200)
+      .map(e => ({ id: e.id, starts_at: e.starts_at, timezone: e.timezone, cancelled: !!e.cancelled, business: ((T.businesses || []).find(b => b.id === e.business_id) || {}).name || null }));
+  },
+  admin_event_open(a) {
+    const s = derived.admin_status(), T = S.tables; if (!s.unlocked || !s.backoffice) return { __error: { code: 'P0001', message: 'not allowed' } };
+    const e = (T.events || []).find(x => x.id === a.p_event); if (!e) return { status: 'not_found' };
+    if (e.visibility !== 'hidden') return { status: 'not_hidden' };
+    const on = r => r.event_id === e.id, who = id => { const p = (T.profiles || []).find(x => x.id === id) || {}; return { first_name: p.first_name ?? null, last_name: p.last_name ?? null }; };
+    const said = (T.rsvps || []).filter(on), ids = [...new Set([...(T.event_invites || []).filter(on), ...said].map(r => r.profile_id))], biz = (T.businesses || []).find(b => b.id === e.business_id);
+    const at = new Date().toISOString(); (window.__adminAudit = window.__adminAudit || []).push({ actor: S.session.user.id, action: 'event_open', args: { event: e.id }, at });
+    const event = {}; ['id', 'title', 'description', 'starts_at', 'ends_at', 'timezone', 'city', 'venue', 'address', 'visibility', 'email_guests', 'series_id'].forEach(k => { event[k] = e[k] ?? null; });
+    return { status: 'ok', opened_at: at, event: Object.assign(event, { cancelled: !!e.cancelled, business: biz ? { id: biz.id, name: biz.name } : null }),
+      organizers: [...new Set([e.host_id, ...(T.event_organizers || []).filter(on).map(o => o.profile_id)].filter(Boolean))].map(who),
+      people: ids.map(id => { const r = said.find(x => x.profile_id === id), status = r ? r.status : 'invited';
+        return r && r.visibility === 'anonymous' ? { first_name: null, last_name: null, anonymous: true, status } : Object.assign(who(id), { status }); }).sort((x, y) => (x.anonymous ? 1 : 0) - (y.anonymous ? 1 : 0)),   // anonymous ones last
+      guests: (T.guest_invites || []).filter(on).map(g => ({ name: (g.guest_name && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(g.guest_name)) ? g.guest_name : null, status: g.rsvp || 'invited' })) };
+  },
   // Cards: personal plus one per work email, each with its own code
   my_cards() {
     if (!S.cards) {

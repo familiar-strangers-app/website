@@ -4,6 +4,9 @@
 #  - 30 minutes idle: it asks again
 #  - a member who isn't admin: no Admin in the menu, and #/admin goes to their profile
 #  - the office account: only Admin in the menu, other pages go to Admin, and it can switch to a member profile
+#  - Admin -> Private events (hidden events 12), the office account only: a list with no titles; Open shows one event to
+#    read, one call per press, with no address, link token or anonymous name; its own lines for an event that is gone or
+#    isn't private; a refusal, a failed call. A staff admin sees none of it and neither function is called
 # python3 tools/adminlock_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -103,5 +106,94 @@ with sync_playwright() as p:
         "localStorage.setItem('fs_other_session', JSON.stringify({kind: 'office', access_token: 'a', refresh_token: 'r'}));")
     check('after the office signed in here: switch to the office account', pg.locator('#switch-account').count() == 1 and 'office' in pg.locator('#switch-account').inner_text().lower())
     ctx.close()
+
+    # 7. Admin -> Private events (hidden events 12)
+    m7 = copy.deepcopy(m5); T = m7['tables']
+    T['businesses'] = T.get('businesses', []) + [{'id': 'bp', 'handle': 'sakura', 'name': 'Sakura Records'}]
+    T['profiles'] = T.get('profiles', []) + [{'id': 'p' + str(i), 'handle': 'p' + str(i), 'first_name': f, 'last_name': l, 'email': 'member%d@secret.example' % i}
+        for i, (f, l) in enumerate([('Aiko', 'Mori'), ('Kenji', 'Abe'), ('Nadia', 'Quiet'), ('Rosa', 'Vega')])]
+    ev = {'timezone': 'Asia/Tokyo', 'city': 'Tokyo', 'venue': 'Bar Nine', 'address': '9 Side Street', 'business_id': 'bp', 'host_id': 'p0', 'translations': None}
+    T['events'] = [
+        dict(ev, id='h1', title='Label dinner', description='Bring a record.', starts_at='2027-01-15T10:00:00Z', ends_at='2027-01-15T13:00:00Z', visibility='hidden', email_guests=True, series_id='s1', cancelled=False),
+        dict(ev, id='h2', title='Old secret night', description=None, starts_at='2026-11-02T10:00:00Z', ends_at=None, visibility='hidden', email_guests=False, series_id=None, cancelled=True),
+        dict(ev, id='o1', title='Open night', description=None, starts_at='2027-02-01T10:00:00Z', ends_at=None, visibility='members', email_guests=None, series_id=None, cancelled=False)]
+    T['event_organizers'] = [{'event_id': 'h1', 'profile_id': 'p3'}]
+    T['event_invites'] = [{'event_id': 'h1', 'profile_id': 'p1'}, {'event_id': 'h1', 'profile_id': 'p3'}]
+    T['rsvps'] = [{'event_id': 'h1', 'profile_id': 'p1', 'status': 'going', 'visibility': 'public'}, {'event_id': 'h1', 'profile_id': 'p2', 'status': 'maybe', 'visibility': 'anonymous'}]
+    T['guest_invites'] = [{'id': 'g1', 'event_id': 'h1', 'guest_name': 'Ben Guest', 'guest_email': 'ben@secret.example', 'token': 'tok-secret-1', 'rsvp': 'not_going'},
+                          # a name that is itself an address is never shown (the function nulls it)
+                          {'id': 'g2', 'event_id': 'h1', 'guest_name': 'cara@typed.example', 'guest_email': 'cara@typed.example', 'token': 'tok-secret-2', 'rsvp': None}]
+    calls = lambda pg: [a.get('p_event') for a in rpcs(pg, 'admin_event_open')]
+    audit = lambda pg: [(x['action'], x['args']) for x in pg.evaluate('window.__adminAudit || []')]
+    LIST, VIEW = 'main .aprivate', 'main .aprivate-event'
+    openb = lambda pg, i: pg.locator(LIST + ' li[data-id="' + i + '"] button')
+    alert = lambda pg, i: pg.locator(LIST + ' li[data-id="' + i + '"] [role=alert]')
+    ctx, pg, pe = open_page(b, m7, '#/admin')
+    check('private: no call before the screen is opened', rpcs(pg, 'admin_hidden_events') == [])
+    pg.click('main .adminnav a[href="#/admin/private"]'); pg.wait_for_selector(LIST + ' li'); txt = pg.inner_text(LIST)
+    check('private: the list, newest date first', pg.locator(LIST + ' li').evaluate_all('l => l.map(x => x.dataset.id)') == ['h1', 'h2'], txt)
+    check('private: business, date and Open, and the line that opening is recorded', all(x in txt for x in ('Sakura Records', '15 Jan', 'Cancelled', 'Opening one is recorded in the admin log.')) or all(x in txt for x in ('Sakura Records', 'Jan 15', 'Cancelled', 'Opening one is recorded in the admin log.')), txt)
+    check('private: no title or place in the list', not any(x in txt for x in ('Label dinner', 'Old secret night', 'Open night', 'Bar Nine', 'Tokyo')), txt)
+    check('private: the list opens nothing', calls(pg) == [] and audit(pg) == [])
+    check('private: the list fits the screen', nowide(pg))
+    openb(pg, 'h1').evaluate('x => { x.click(); x.click(); }'); pg.wait_for_selector(VIEW); txt = pg.inner_text(VIEW)
+    check('private: one call and one log row for a press, a double tap too', calls(pg) == ['h1'] and audit(pg) == [('event_open', {'event': 'h1'})], (calls(pg), audit(pg)))
+    check('private: the event', all(x in txt for x in ('Label dinner', 'Bring a record.', 'Bar Nine', '9 Side Street', 'Tokyo', 'Sakura Records', 'Repeats', 'Only people invited', 'Invited people, including by email link')), txt)
+    check('private: its date in its own timezone', '7:00' in txt and '10:00' in txt, txt)
+    check('private: who runs it', 'Aiko Mori, Rosa Vega' in txt, txt)
+    check('private: when it was opened, and read only', "It's in the admin log." in txt and 'Read only.' in txt, txt)
+    rows = lambda k: [' '.join(x.split()) for x in pg.locator(VIEW + ' [data-part="' + k + '"] li').all_inner_texts()]
+    check('private: people and their answers, an anonymous one unnamed', rows('people') == ['Kenji Abe Going', 'Rosa Vega No reply', '— Maybe'], rows('people'))
+    check('private: email guests and their answers', rows('guests') == ["Ben Guest Can't make it", '— No reply'], rows('guests'))
+    html = pg.inner_html('main')
+    check('private: no address, link token or anonymous name on the page', not any(x in html for x in ('secret.example', 'typed.example', 'tok-secret', 'Nadia', 'Quiet')) and '@' not in txt, txt)
+    check('private: nothing to press but the way back', pg.locator('main button, main input, main select, main textarea, main form').count() == 0
+          and pg.locator('main a').evaluate_all("l => l.map(a => a.getAttribute('href'))") == ['#/admin/private'], html)
+    check('private: "hidden" is never said', 'hidden' not in txt.lower(), txt)
+    check('private: not kept in the address or the browser', pg.evaluate('location.hash') == '#/admin/private' and 'Label dinner' not in pg.evaluate('JSON.stringify([{...localStorage}, {...sessionStorage}])'))
+    check('private: the event fits the screen', nowide(pg))
+    pg.click(VIEW + ' .backlink'); pg.wait_for_selector(LIST + ' li')
+    check('private: back to the list', pg.locator(VIEW).count() == 0 and calls(pg) == ['h1'])
+    openb(pg, 'h1').click(); pg.wait_for_selector(VIEW)
+    check('private: another look is another call and another log row', calls(pg) == ['h1', 'h1'] and len(audit(pg)) == 2)
+    pg.click(VIEW + ' .backlink'); pg.wait_for_selector(LIST + ' li')
+    pg.evaluate("window.__MOCK.tables.events.find(e => e.id === 'h2').visibility = 'members'"); openb(pg, 'h2').click(); pg.wait_for_timeout(300)
+    check('private: an event that is no longer private', alert(pg, 'h2').inner_text() == "That event isn't private. Open it the ordinary way.")
+    pg.evaluate("window.__MOCK.tables.events = window.__MOCK.tables.events.filter(e => e.id !== 'h2')"); openb(pg, 'h2').click(); pg.wait_for_timeout(300)
+    check('private: an event that is gone', alert(pg, 'h2').inner_text() == 'That event is gone.')
+    n = len(calls(pg)); pg.evaluate("window.__rpcFailIf = f => f === 'admin_event_open'"); openb(pg, 'h1').click(); pg.wait_for_timeout(1600)
+    check('private: a failed open says so and is not tried again by itself', 'Something went wrong' in alert(pg, 'h1').inner_text() and len(calls(pg)) == n + 1)
+    pg.evaluate('window.__rpcFailIf = null'); pg.evaluate('window.__MOCK.adm.unlocked = false'); openb(pg, 'h1').click(); pg.wait_for_timeout(300)
+    check('private: a refused open says so', alert(pg, 'h1').inner_text() == 'Only admins can see this.')
+    check('private: none of those is in the log', len(audit(pg)) == 2)
+    pg.evaluate('window.__MOCK.adm.unlocked = true'); openb(pg, 'h1').click(); pg.wait_for_selector(VIEW)
+    check('private: the list still works after them', len(audit(pg)) == 3)
+    check('private: the people heading', pg.locator(VIEW + ' [data-part="people"] h2').text_content() == 'People')
+    # 30 minutes idle with the list or an event on screen: Open and the way back ask for the code, and nothing is opened
+    idle = "window.__MOCK.mfa = {ageSec: 31 * 60}; sessionStorage.removeItem('%s')" % 'fs_admin_seen'
+    pg.evaluate(idle); pg.click(VIEW + ' .backlink'); pg.wait_for_selector('#lock-code')
+    check('private: idle, the way back asks for the code', pg.locator(VIEW).count() == 0 and pg.locator(LIST).count() == 0)
+    pg.evaluate("window.__MOCK.mfa = {ageSec: 0}"); pg.reload(); pg.wait_for_selector(LIST + ' li'); n = len(calls(pg))
+    pg.evaluate(idle); openb(pg, 'h1').click(); pg.wait_for_selector('#lock-code')
+    check('private: idle, Open asks for the code and opens nothing', len(calls(pg)) == n and pg.locator(VIEW).count() == 0)
+    check('private: no page errors', not pe, pe)
+    ctx.close()
+    ctx, pg, pe = open_page(b, m7, '#/admin/private', "window.__rpcFailIf = f => f === 'admin_hidden_events';")
+    pg.wait_for_selector(LIST + ' [role=alert]')
+    check('private: a list that will not load says so', 'Something went wrong' in pg.inner_text(LIST))
+    pg.evaluate('window.__rpcFailIf = null'); pg.click(LIST + ' [role=alert] button'); pg.wait_for_selector(LIST + ' li')
+    check('private: Try again loads it', pg.locator(LIST + ' li').count() == 2)
+    ctx.close()
+    m7n = copy.deepcopy(m7); m7n['tables']['events'] = []
+    ctx, pg, pe = open_page(b, m7n, '#/admin/private')
+    check('private: none', 'No private events.' in pg.inner_text(LIST)); ctx.close()
+    for who, adm in (('a staff admin', {'listed': True, 'kind': 'staff'}), ('a super admin who is not the office', {'listed': True, 'kind': 'super'})):
+        m8 = copy.deepcopy(m7); m8['adm'] = adm
+        ctx, pg, pe = open_page(b, m8, '#/admin')
+        check('private: not shown to ' + who, admin_page(pg) and pg.locator('a[href="#/admin/private"]').count() == 0)
+        pg.evaluate("location.hash = '#/admin/private'"); pg.wait_for_timeout(700)
+        check('private: its address takes them to Admin: ' + who, pg.evaluate('location.hash') == '#/admin' and pg.locator(LIST).count() == 0)
+        check('private: neither function called for ' + who, rpcs(pg, 'admin_hidden_events') == [] and calls(pg) == [])
+        ctx.close()
     b.close()
 print('errors:', errs)

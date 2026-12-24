@@ -1,15 +1,15 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261224093040';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261224093040';
-import { track } from './activity.js?v=20261224093040';
-import { t, locale, formatDate } from './i18n.js?v=20261224093040';
-import { avatar } from './media.js?v=20261224093040';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261224093040';
-import { ROLES, rpc } from './boards.js?v=20261224093040';
+import './release.js?v=20261224183011';   // first: stops here if this file is from a newer release than the app that asked
+import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261224183011';
+import { track } from './activity.js?v=20261224183011';
+import { t, locale, formatDate } from './i18n.js?v=20261224183011';
+import { avatar } from './media.js?v=20261224183011';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261224183011';
+import { ROLES, rpc } from './boards.js?v=20261224183011';
 
-// From app.js: { here, fail, flash, isAdmin, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
+// From app.js: { here, fail, flash, isAdmin, isOffice, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
 // Each screen takes its navigation with ctx.here() and draws with its page, so a screen that loads after the member has
 // moved on draws nothing (review-fixes 39).
@@ -172,6 +172,80 @@ export async function adminJobsView() {
     h('p', { class: 'hint small', text: when(x.failed_at) }),
     x.error ? h('p', { class: 'ajobs-why', text: x.error }) : null));
   body.replaceChildren(jobs, stuck, deletions);
+}
+
+// Admin → Private events (hidden events 12): the office account only. A list with no titles (admin_hidden_events()), and
+// "Open", which reads one event (admin_event_open()) and which the database writes in the admin log. So Open is asked
+// once per press and never tried again by itself, and what comes back is kept nowhere but on the screen: it isn't in the
+// address, so a reload, a new language or the way back shows the list, and another look is another press.
+// Read only, and no link to #/event/<id>: the office account isn't one of the event's readers.
+const refusedCall = e => e.code === '42501' || /not allowed/i.test(e.message || '');
+const answerOf = s => !s || s === 'invited' ? t('invites.no_reply') : ['going', 'maybe', 'not_going'].includes(s) ? t('rsvp.' + s) : String(s);
+export async function adminPrivateView() {
+  const nav = ctx.here(), { page } = nav;
+  if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
+  if (!ctx.isOffice()) { location.hash = '#/admin'; return; }
+  const body = h('div', {}, h('p', { class: 'hint', i18n: 'common.loading' }));
+  page(h('section', { class: 'card pinned wide aprivate' }, adminNav('admin.private_heading'),
+    h('h1', { i18n: 'admin.private_heading' }), h('p', { class: 'hint', i18n: 'admin.private_sub' }), body));
+  let r = await sb.rpc('admin_hidden_events');
+  if (r.error && !refusedCall(r.error) && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_hidden_events'); }
+  if (!body.isConnected) return;   // they went elsewhere while it loaded
+  if (r.error) {
+    console.error(r.error);
+    const refused = refusedCall(r.error);
+    return body.replaceChildren(h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'common.error' }),
+      refused ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(adminPrivateView) }))));
+  }
+  const list = Array.isArray(r.data) ? r.data : [];
+  if (!list.length) return body.replaceChildren(h('p', { class: 'hint', i18n: 'admin.private_none' }));
+  let opening = false;
+  const row = e => {
+    const said = h('p', { class: 'typed', role: 'alert', hidden: true });
+    const say = key => { said.textContent = key ? t(key) : ''; said.hidden = !key; };
+    const open = async () => {
+      if (opening) return;
+      opening = true; say(null);
+      if (!await ctx.adminAwake()) { opening = false; return; }   // idle for 30 minutes: the code is asked again, and nothing is opened
+      const { data: d, error } = await sb.rpc('admin_event_open', { p_event: e.id });
+      opening = false;
+      if (error) { console.error(error); return say(refusedCall(error) ? 'aflags.not_allowed' : 'common.error'); }
+      if (d && d.status === 'ok' && d.event) { if (page(privateEventCard(d, () => nav.run(adminPrivateView)))) window.scrollTo(0, 0); return; }
+      say(d && d.status === 'not_found' ? 'admin.private_gone' : d && d.status === 'not_hidden' ? 'admin.private_not_private' : 'common.error');
+    };
+    return h('li', { 'data-id': e.id }, h('div', { class: 'ajobs-head' }, h('strong', { text: e.business || '—' }), h('span', { class: 'hint', text: formatDate(e.starts_at, e.timezone) }),
+      e.cancelled ? h('span', { class: 'pill', i18n: 'series.cancelled' }) : null,
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'admin.private_open', onclick: open })), said);
+  };
+  body.replaceChildren(h('ul', { class: 'plain ajobs-list' }, list.map(row)));
+}
+// What admin_event_open() answered, to read. An anonymous answer has no name: "—", as the app shows a person it can't name.
+function privateEventCard(d, toList) {
+  const e = d.event, arr = k => Array.isArray(d[k]) ? d[k] : [];
+  const nameOf = p => p.anonymous || (p.first_name == null && p.last_name == null) ? '—' : fullName(p);
+  const dayKey = x => new Intl.DateTimeFormat('en-CA', { timeZone: e.timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(x));
+  const end = !e.ends_at ? '' : dayKey(e.ends_at) === dayKey(e.starts_at)   // as the event page: just the time on the same day
+    ? new Intl.DateTimeFormat(locale(), { timeZone: e.timezone || undefined, hour: 'numeric', minute: '2-digit' }).format(new Date(e.ends_at)) : formatDate(e.ends_at, e.timezone);
+  const people = (part, key, rows) => h('section', { class: 'ajobs-part', 'data-part': part }, h('h2', { class: 'h2', i18n: key }),
+    rows.length ? h('ul', { class: 'plain ajobs-list' }, rows.map(([name, status]) => h('li', { class: 'ajobs-head' }, h('span', { text: name }),
+      h('span', { class: 'pill' + (status === 'going' ? ' on' : ''), text: answerOf(status) })))) : h('p', { class: 'hint', i18n: 'invites.none_here' }));
+  const up = back('#/admin/private', 'admin.private_heading');
+  up.addEventListener('click', async ev => { ev.preventDefault(); if (await ctx.adminAwake()) toList(); });   // the address is already the list's
+  return h('section', { class: 'card pinned wide aprivate-event' }, up,
+    h('p', { class: 'hint', role: 'status', text: t('admin.private_opened', { time: dayTime(d.opened_at) }) }),
+    h('h1', { text: e.title || '—' }),
+    h('p', { class: 'when strong', text: formatDate(e.starts_at, e.timezone) + (end ? ' – ' + end : '') }),
+    e.series_id ? h('p', {}, h('span', { class: 'pill', i18n: 'series.repeats_chip' })) : null,
+    e.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : null,
+    h('p', { class: 'hint', i18n: 'admin.private_readonly' }),
+    tkv(t('stats.business'), e.business && e.business.name),
+    tkv(t('events.organizers'), arr('organizers').map(nameOf).join(', ')),
+    tkv(t('events.venue'), e.venue), tkv(t('events.address'), e.address), tkv(t('events.city'), e.city),
+    tkv(t('events.visibility'), t('events.visibility_' + e.visibility)),
+    tkv(t('events.email_guests'), t(e.email_guests === false ? 'events.email_guests_no' : 'events.email_guests_yes')),   // null means yes
+    e.description ? tkv(t('events.description'), h('p', { class: 'typed pre', text: e.description })) : null,
+    people('people', 'admin.private_people', arr('people').map(p => [nameOf(p), p.status])),
+    people('guests', 'admin.private_guests', arr('guests').map(g => [g.name || '—', g.status])));
 }
 
 // Admin → Join requests (canvas "Admin → Join requests as a table"). Waiting first; approved and declined rows stay

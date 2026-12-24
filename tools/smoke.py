@@ -467,7 +467,7 @@ def cant(name, actor, sql, known=False):
 
 add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
-    "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text;",
+    "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text; cl_s text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; cl_v text; sid uuid; nemail text;",
     "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
@@ -1009,6 +1009,23 @@ for who, me_, whom in (('anon', 'c', 'a stranger'), ('cl_c', 'c', 'a member'), (
     cant(f'add a hidden series to a business they don\'t run ({whom})', who,
          "insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility, email_guests)\n"
          f"values (bb, {me_}, 'Zzsmoke planted', 'Pacific/Auckland', '19:00', current_date + 7, current_date + 30, 'Lima', 'hidden', false);\nget diagnostics n = row_count;")
+
+# hidden events 12: opening one from Admin is the office account's alone. Cal, for these lines only, is a staff admin with a
+# fresh code. (The office account's own open is in tools/rollback_tests/admin_event_open_checks.sql: whether the admin found
+# here is that account differs between databases.)
+OFFICE = (('open a hidden event from Admin', "perform public.admin_event_open(ev_h);\nn := 1;"), ('list the hidden events from Admin', "perform public.admin_hidden_events();\nn := 1;"))
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+    for what, sql in OFFICE:
+        cant(f'{what} ({whom})', who, sql)
+step('a staff admin for the next two', f"""{BACK}
+insert into private.admins (user_id, kind) values (c, 'staff');
+cl_s := (cl_adm::jsonb || jsonb_build_object('sub', c))::text;
+{as_('cl_s')}
+j := public.admin_status();
+if j ->> 'kind' = 'staff' and (j ->> 'unlocked')::boolean and not (j ->> 'backoffice')::boolean then ok := ok + 1; else bad := bad || ' | a staff admin for the next two: not one'; end if;""")
+for what, sql in OFFICE:
+    cant(f'{what} (a staff admin)', 'cl_s', sql)
+add("  delete from private.admins where user_id = c;")
 
 # the other side: what each kind of reader reads, as them, the way the event page, the public page, the series page and search ask
 def reads(name, actor, cond):

@@ -73,6 +73,8 @@ LISTED = {
     'function private.signups_source()': 'a trigger: records how a sign-up came in, writes only',
     'function private.sv_businesses(uuid,text[],jsonb,text)': "searches businesses' text only, never an event's",
     'function private.team_place_end(uuid,uuid,text)': "ends a team place: deletes the person's own places on the business's hidden series, answers whether there was a place to end",
+    'function public.admin_event_open(uuid)': "the office account's logged open: one hidden event, for that account only, each written in the admin log",
+    'function public.admin_hidden_events()': "the office account's nameless list: dates and businesses, for that account only",
     'function public.business_contacts_table(uuid,text,jsonb,text,text,integer,integer)': "only for the business's own team, who read all its events",
     'function public.business_note_add(uuid,uuid,text,date)': "only for the business's own team, who read all its events",
     'function public.check_in(uuid,uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
