@@ -120,7 +120,9 @@ with sync_playwright() as p:
     T['event_organizers'] = [{'event_id': 'h1', 'profile_id': 'p3'}]
     T['event_invites'] = [{'event_id': 'h1', 'profile_id': 'p1'}, {'event_id': 'h1', 'profile_id': 'p3'}]
     T['rsvps'] = [{'event_id': 'h1', 'profile_id': 'p1', 'status': 'going', 'visibility': 'public'}, {'event_id': 'h1', 'profile_id': 'p2', 'status': 'maybe', 'visibility': 'anonymous'}]
-    T['guest_invites'] = [{'id': 'g1', 'event_id': 'h1', 'guest_name': 'Ben Guest', 'guest_email': 'ben@secret.example', 'token': 'tok-secret-1', 'rsvp': 'not_going'}]
+    T['guest_invites'] = [{'id': 'g1', 'event_id': 'h1', 'guest_name': 'Ben Guest', 'guest_email': 'ben@secret.example', 'token': 'tok-secret-1', 'rsvp': 'not_going'},
+                          # a name that is itself an address is never shown (the function nulls it)
+                          {'id': 'g2', 'event_id': 'h1', 'guest_name': 'cara@typed.example', 'guest_email': 'cara@typed.example', 'token': 'tok-secret-2', 'rsvp': None}]
     calls = lambda pg: [a.get('p_event') for a in rpcs(pg, 'admin_event_open')]
     audit = lambda pg: [(x['action'], x['args']) for x in pg.evaluate('window.__adminAudit || []')]
     LIST, VIEW = 'main .aprivate', 'main .aprivate-event'
@@ -142,9 +144,9 @@ with sync_playwright() as p:
     check('private: when it was opened, and read only', "It's in the admin log." in txt and 'Read only.' in txt, txt)
     rows = lambda k: [' '.join(x.split()) for x in pg.locator(VIEW + ' [data-part="' + k + '"] li').all_inner_texts()]
     check('private: people and their answers, an anonymous one unnamed', rows('people') == ['Kenji Abe Going', 'Rosa Vega No reply', '— Maybe'], rows('people'))
-    check('private: email guests and their answers', rows('guests') == ["Ben Guest Can't make it"], rows('guests'))
+    check('private: email guests and their answers', rows('guests') == ["Ben Guest Can't make it", '— No reply'], rows('guests'))
     html = pg.inner_html('main')
-    check('private: no address, link token or anonymous name on the page', not any(x in html for x in ('secret.example', 'tok-secret', 'Nadia', 'Quiet')) and '@' not in txt, txt)
+    check('private: no address, link token or anonymous name on the page', not any(x in html for x in ('secret.example', 'typed.example', 'tok-secret', 'Nadia', 'Quiet')) and '@' not in txt, txt)
     check('private: nothing to press but the way back', pg.locator('main button, main input, main select, main textarea, main form').count() == 0
           and pg.locator('main a').evaluate_all("l => l.map(a => a.getAttribute('href'))") == ['#/admin/private'], html)
     check('private: "hidden" is never said', 'hidden' not in txt.lower(), txt)

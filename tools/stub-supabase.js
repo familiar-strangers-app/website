@@ -742,7 +742,7 @@ const derived = {
       organizers: [...new Set([e.host_id, ...(T.event_organizers || []).filter(on).map(o => o.profile_id)].filter(Boolean))].map(who),
       people: ids.map(id => { const r = said.find(x => x.profile_id === id), status = r ? r.status : 'invited';
         return r && r.visibility === 'anonymous' ? { first_name: null, last_name: null, anonymous: true, status } : Object.assign(who(id), { status }); }).sort((x, y) => (x.anonymous ? 1 : 0) - (y.anonymous ? 1 : 0)),   // anonymous ones last
-      guests: (T.guest_invites || []).filter(on).map(g => ({ name: g.guest_name || null, status: g.rsvp || 'invited' })) };
+      guests: (T.guest_invites || []).filter(on).map(g => ({ name: (g.guest_name && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(g.guest_name)) ? g.guest_name : null, status: g.rsvp || 'invited' })) };
   },
   // Cards: personal plus one per work email, each with its own code
   my_cards() {
