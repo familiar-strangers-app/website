@@ -7,7 +7,7 @@
 -- and a sent reminder that set the scene, the daily job's calls, and reading results.
 -- The zones: Kiritimati (UTC+14) and Pago Pago (UTC-11) are never on the same date, so one of them always differs from the
 -- server's: "today" must be the series' own.
--- declare: a uuid; t uuid; x uuid; g uuid; un uuid; bz uuid; s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; s6 uuid; s7 uuid; n uuid[]; k uuid[]; c_ann uuid; r record; st text; fp text; fp2 text; was integer; d0 date; j jsonb;
+-- declare: a uuid; t uuid; x uuid; g uuid; un uuid; bz uuid; s1 uuid; s2 uuid; s3 uuid; s4 uuid; s5 uuid; s6 uuid; s7 uuid; s8 uuid; s9 uuid; n uuid[]; k uuid[]; c_ann uuid; r record; st text; fp text; fp2 text; was integer; d0 date; j jsonb;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -178,6 +178,36 @@
   delete from public.events where series_id = s6;
   st := st || ' ' || pg_temp.zzse(a, format('select public.series_end(%L)', s6));
   if st = '1 1' and pg_temp.zzse_row(s6) = 'runs -3' and pg_temp.zzse_nights(s6) = 'none' then ok := ok + 1; else problems := problems || format('a series already over: %s, %s, %s', st, pg_temp.zzse_row(s6), pg_temp.zzse_nights(s6)); end if;
+
+  -- 6b. a series already over, with a kept night brought back since ("Bring this night back"): the button cancels that night
+  -- again, writes nothing on the series' row and makes no night. First two series ended two days ago (the owner moves the
+  -- day back, since now() stands still in here): one that has started, with a night due today, and one that hasn't
+  for r in select * from (values ('started', -14, 2, '7 on', '7 off', 'ended -2'), ('not started', 10, 1, '10 on', '10 off', 'ended 10')) v(label, first, nth, back, want, wrow) loop
+    s8 := pg_temp.zzse_new(a, bz, 'Zzse back, ' || r.label, r.first, 'Pacific/Auckland', 'members', '23:59');
+    select array_agg(id order by occurs_on) into n from public.events where series_id = s8;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (n[r.nth], g, 'going', 'public');
+    st := pg_temp.zzse(a, format('select public.series_end(%L)', s8));
+    update public.event_series set ended_at = ended_at - interval '2 days', ends_on = greatest(ends_on - 2, starts_on) where id = s8;
+    st := st || ' ' || pg_temp.zzse(a, format('update public.events set cancelled = false where id = %L', n[r.nth]));
+    if st <> '1 1' or pg_temp.zzse_nights(s8) <> r.back or pg_temp.zzse_row(s8) <> r.wrow then raise exception 'setup: a night brought back (%): %, %, %', r.label, st, pg_temp.zzse_row(s8), pg_temp.zzse_nights(s8); end if;
+    select to_jsonb(es)::text into fp from public.event_series es where es.id = s8;
+    st := pg_temp.zzse(a, format('select public.series_end(%L)', s8));
+    select to_jsonb(es)::text into fp2 from public.event_series es where es.id = s8;
+    if st = '1' and pg_temp.zzse_nights(s8) = r.want and fp = fp2 and exists (select 1 from public.events where id = n[r.nth]) then ok := ok + 1;
+    else problems := problems || format('ended (%s), a night brought back, ended again: %s, %s, row unchanged %s', r.label, st, pg_temp.zzse_nights(s8), fp = fp2); end if;
+  end loop;
+  -- then one never ended with the button, whose end date passed three days ago; today is one of its days
+  s9 := pg_temp.zzse_new(a, bz, 'Zzse back, over', -14, 'Pacific/Auckland', 'members', '23:59');
+  select array_agg(id order by occurs_on) into n from public.events where series_id = s9;
+  insert into public.rsvps (event_id, profile_id, status, visibility) values (n[2], g, 'going', 'public');
+  st := concat_ws(' ', pg_temp.zzse(a, format('update public.event_series set ends_on = %L where id = %L', (now() at time zone 'Pacific/Auckland')::date - 3, s9)),
+    pg_temp.zzse(a, format('update public.events set cancelled = false where id = %L', n[2])));
+  if st <> '1 1' or pg_temp.zzse_nights(s9) <> '7 on' then raise exception 'setup: a night brought back after the end date: %, %', st, pg_temp.zzse_nights(s9); end if;
+  select to_jsonb(es)::text into fp from public.event_series es where es.id = s9;
+  st := pg_temp.zzse(a, format('select public.series_end(%L)', s9));
+  select to_jsonb(es)::text into fp2 from public.event_series es where es.id = s9;
+  if st = '1' and pg_temp.zzse_nights(s9) = '7 off' and pg_temp.zzse_row(s9) = 'runs -3' and fp = fp2 then ok := ok + 1;
+  else problems := problems || format('end date gone by, a night brought back, then ended: %s, %s, row unchanged %s', st, pg_temp.zzse_nights(s9), fp = fp2); end if;
 
   -- 7. a change of host alone leaves an ended series ended and its nights as they are
   s7 := pg_temp.zzse_new(a, bz, 'Zzse handed', 10, 'Pacific/Auckland', 'members', '19:00');

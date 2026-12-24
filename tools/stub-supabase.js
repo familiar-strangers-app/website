@@ -938,14 +938,19 @@ const derived = {
     if (bizRole(ev.business_id, a.p_to) !== 'admin') return { status: 'not_admin' };
     if (ev.host_id === a.p_to) return { status: 'unchanged' };
     ev.host_id = a.p_to; return { status: 'handed' }; },
-  // Review-fixes 65: a business admin ends a series, started or not (series_end). The series' row only: its nights are the
-  // database's to remove or cancel, and no screen test reads them after it
+  // Review-fixes 65: a business admin ends a series, started or not (series_end). The series' row, and on one
+  // already over the nights brought back since, cancelled again; the nights a first end removes or cancels aren't modelled
   series_end(a) { const s = (S.tables.event_series || []).find(x => x.id === a.p);
     if (!s || bizRole(s.business_id) !== 'admin') return { __error: { code: '42501', message: 'not allowed' } };
     const today = new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
     if (!s.ended_at && (!s.ends_on || s.ends_on >= today)) {
       const set = { ended_at: new Date().toISOString(), ends_on: s.starts_on > today ? s.starts_on : today };
-      Object.assign(s, set, { rev: nextRev(s, set) }); }
+      Object.assign(s, set, { rev: nextRev(s, set) });
+    } else {
+      const day = at => new Intl.DateTimeFormat('en-CA', { timeZone: s.timezone || 'UTC', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at)), last = s.ended_at ? day(s.ended_at) : s.ends_on;
+      (S.tables.events || []).filter(e => e.series_id === s.id && !e.cancelled && new Date(e.starts_at) > new Date() && (e.occurs_on || day(e.starts_at)) > last)
+        .forEach(e => Object.assign(e, { cancelled: true, rev: nextRev(e, { cancelled: true }) }));
+    }
     return { status: 'ended' }; },
   team_leave(a) { const uid = S.session && S.session.user.id, T = S.tables, ms = T.business_members || [];
     const mine = ms.find(m => m.business_id === a.p_business && m.profile_id === uid); if (!mine) return { status: 'not_on_team' };

@@ -9,8 +9,8 @@
 --      only here, never by a member (no insert or update grant).
 --   2. public.series_end(p): an admin of the series' business ends it. It writes ended_at, and ends_on: today, or the
 --      first night's date while that is still to come. Today is the day in the series' own time zone, not the device's. A
---      series already over (ended here, or its end date gone by) gets the same answer and nothing is written, so its
---      nights keep their ids.
+--      series already over (ended here, or its end date gone by) gets the same answer and its row is left alone, so no
+--      night is made today; a night to come that was brought back since is cancelled again.
 --   3. One rule, for a series that has started and one that hasn't: no night later than the day it was ended.
 --      private.fill_series makes none, and private.series_changed cancels the ones that are kept (an RSVP, an invite, a
 --      reminder sent, or edited on its own); the rest it removes, as it already did. Tonight's night stays when the
@@ -80,6 +80,11 @@ begin
   today := (now() at time zone s.timezone)::date;
   if s.ended_at is null and (s.ends_on is null or s.ends_on >= today) then
     update public.event_series set ended_at = now(), ends_on = greatest(today, s.starts_on) where id = p;
+  else
+    -- already over: the row stays as it is, and a night brought back since is cancelled, by series_changed's own rule
+    update public.events e set cancelled = true
+    where e.series_id = p and e.starts_at > now()
+      and (e.occurs_on > s.ends_on or e.occurs_on > (s.ended_at at time zone s.timezone)::date);
   end if;
   return jsonb_build_object('status', 'ended');
 end $$;
