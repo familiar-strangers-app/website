@@ -162,6 +162,7 @@ sql_send_check.py
 staging_send_check.py
 auth_probe_check.py
 deploy_functions_check.py
+board_tool_check.py
 check_quick_check.py
 stub_known_check.py
 ownsite_static_check.py
