@@ -96,7 +96,6 @@ with sync_playwright() as p:
     if PHONE:
         check('member: the header says Familiar Strangers and opens the profile', middle(pg)[:2] == ['Familiar Strangers', '#/profile'], middle(pg))
         check('member: a search button in the header', searchbtn(pg) == 1)
-        check('member: the dot on the menu button', pg.locator('.mbar .menu .navdot').count() == 1 or pg.locator('#side a[href="#/notes"] .navcount').count() == 1)
     menu(pg, 'member')
     check('member, no business: the menu, in order', is_menu(pg, FIND + YOU + ['Add a business'] + REST + END), read(pg))
     check('member: the count beside Updates', pg.locator('#side a[href="#/notes"] .navcount').all_inner_texts() == ['3'])
@@ -112,6 +111,7 @@ with sync_playwright() as p:
                      ('#/b/radiosur', '#/contacts/businesses'), ('#/events', '#/events'), ('#/boards', '#/boards'), ('#/wire', '#/wire'), ('#/notes', '#/notes'), ('#/help', '#/help'),
                      ('#/feedback', '#/feedback'), ('#/settings', '#/settings')):
         go(pg, at); check(f'member: {at} lights {want}, and nothing else', lit(pg, want), black(pg))
+    if PHONE: go(pg, '#/events'); check('member: the dot on the menu button, with updates waiting', pg.locator('.mbar .menu .navdot').count() == 1)
     go(pg, '#/feedback'); check('Send us a message is also its page’s heading', pg.locator('main h1').inner_text() == 'Send us a message')
     ctx.close()
 
