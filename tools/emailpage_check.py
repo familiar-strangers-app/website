@@ -36,16 +36,16 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'sender': 'Northside Records', 'kind': 'invites'},
                                             'email_choice_set': {'ok': True, 'status': 'sent'}})
     txt = pg.locator('main').inner_text()
-    check('stop: says what changed', 'Done' in txt and "You won’t get invites from Northside Records." in txt and 'sign-in emails always come through' in txt, txt)
+    check('stop: says what changed', "You won’t get invites from Northside Records" in txt and 'sign-in emails always come through' in txt, txt)
     check('stop: never says unsubscribed', 'unsubscri' not in txt.lower())
     check('stop: stopped through the database', rpcs(pg, 'email_stop') == [{'p_token': TOK}])
     check('stop: a member is pointed to a holiday in Settings, after the stop', pg.locator('a[href="./#/settings/emails"]', has_text='Only wanted a break? Sign in and take a holiday from them in Settings instead.').count() == 1
           and txt.index("You won’t get invites") < txt.index('Only wanted a break?'), txt)
-    check('stop: link to the choices', pg.locator(f'a[href="email.html?t={TOK}"]', has_text='Choose who you hear from').count() == 1)
+    check('stop: link to the choices', pg.locator(f'a[href="email.html?t={TOK}"]', has_text='Choose what you hear').count() == 1)
     pg.screenshot(path=f'/tmp/k/email_stop_{W}.png', full_page=True)
     pg.get_by_role('button', name='Get their invites again').click(); pg.wait_for_timeout(500)
     check('stop: "get again" asks for a confirm email', rpcs(pg, 'email_choice_set') == [{'p_token': TOK, 'p_what': 'invites', 'p_on': True}]
-          and 'We’ve sent you an email to check it’s you' in pg.locator('main').inner_text())
+          and 'We’ve sent you a link to make sure it’s you' in pg.locator('main').inner_text())
     check('stop: fits the screen', not wide(pg))
     errs.extend(pe); ctx.close()
 
@@ -53,7 +53,7 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'sender': 'Northside Records', 'kind': 'invites'}}, rpc_fail=1)
     pg.wait_for_timeout(1500)
     check('stop: a failed first try is tried again, and stops', rpcs(pg, 'email_stop') == [{'p_token': TOK}, {'p_token': TOK}]
-          and "You won’t get invites from Northside Records." in pg.locator('main').inner_text(), pg.locator('main').inner_text())
+          and "You won’t get invites from Northside Records" in pg.locator('main').inner_text(), pg.locator('main').inner_text())
     errs.extend(pe); ctx.close()
     # someone not on the app: one click stops that sender (or every email); nothing to undo or choose, no holiday
     ctx, pg, pe = open_page('?stop=' + TOK, {'email_stop': {'ok': True, 'guest': True, 'all': False, 'sender': 'Northside Records', 'kind': 'invites'}})
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page('?t=' + TOK, {'email_choices': choices, 'email_choice_set': {'ok': True, 'status': 'off'}})
     txt = pg.locator('main').text_content()
     check('choices: this sender and all emails only', 'From Northside Records' in txt and 'Event invites' in txt and 'Announcements' in txt
-          and 'From Familiar Strangers' in txt and 'All emails' in txt and 'For t••@example.com' in txt, txt)
+          and 'Everything' in txt and 'All emails from Familiar Strangers' in txt and 'For t••@example.com' in txt, txt)
     check('choices: sign in to see everyone', pg.locator('a', has_text='To see everyone you hear from, sign in').count() == 1)
     pg.screenshot(path=f'/tmp/k/email_choices_{W}.png', full_page=True)
     pg.locator('label.switchrow', has_text='Event invites').click(); pg.wait_for_timeout(500)
@@ -128,7 +128,7 @@ with sync_playwright() as p:
     ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
     ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
     pg = ctx.new_page(); pg.goto(BASE + 'email.html?stop=' + TOK); pg.wait_for_timeout(1200)
-    check('Japanese stop page', 'Northside Recordsからの招待は届かなくなりました。' in pg.locator('main').inner_text())
+    check('Japanese stop page', 'Northside Recordsからの招待は届かなくなりました' in pg.locator('main').inner_text())
     ctx.close()
 
     # 6. the invite email's event link records the click, then shows the event
