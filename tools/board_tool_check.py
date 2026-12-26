@@ -3,6 +3,7 @@ command line, run from another folder. Usage, from anywhere: python3 tools/board
   1. since: a first run only counts; the next prints what was added or edited between the two and nothing else, indented
      lines kept inside their entry; the state file holds hashes only; the states it can't use, and the paths it refuses
   2. read: the first entries of a section, by its exact name or a start of it; none or several, and a heading in a fence
+  3. post: byte for byte under its heading, whatever the line endings; every refusal leaves the board as it was
 Ends 'errors: []'."""
 import os, re, subprocess, sys, tempfile
 
@@ -177,6 +178,53 @@ with tempfile.TemporaryDirectory() as T:
         code, out, err = read('Messages', *bad)
         want(code == 2 and out == '' and '--head' in err, f'read {bad}: {(code, out, err)}')
     want(run(os.path.join(T, 'none.md'), 'read', '--section', 'Messages', '--head', '1')[0] == 2, 'read: no such board')
+
+    # ---------- 3. post ----------
+    def post(text, section='Messages'):
+        return run(board, 'post', '--section', section, stdin=text)
+    H, K = b'## Messages\n', b'## Kitchen (soup owner)\n'
+    old = BOARD.encode('utf-8')
+    put(board, BOARD); os.chmod(board, 0o640)
+    r = post('- **Café** news.\n\n\n')
+    want(r == (0, '[Messages] - **Café** news.\n', ''), f'post says what it posted, and where: {r}')
+    want(get(board) == old.replace(H, H + '- **Café** news.\n'.encode('utf-8')), 'the entry and one newline go in under the heading, and no other byte changes')
+    want(os.stat(board).st_mode & 0o777 == 0o640, 'the board keeps its permissions')
+    want(run(board, 'read', '--section', 'Messages', '--head', '1')[1].startswith('[Messages] - **Café** news.\n'), 'it reads back as the first entry')
+    put(board, BOARD)
+    r = post('- One\n  - two\n\tthree ' + 'y' * 90, 'Kitchen (soup owner)')
+    want(r == (0, '[Kitchen (soup owner)] - One   - two \tthree ' + 'y' * 59 + '\n', ''), f'post prints the first 80 characters: {r}')
+    want(get(board) == old.replace(K, K + b'- One\n  - two\n\tthree ' + b'y' * 90 + b'\n'), 'a text of several lines, above the section\'s standing line')
+    crlf = old.replace(b'\n', b'\r\n')
+    for text in ('- One\n  two\n', '- One\r\n  two\r\n'):
+        open(board, 'wb').write(crlf)
+        want(post(text)[0] == 0 and get(board) == crlf.replace(b'## Messages\r\n', b'## Messages\r\n- One\r\n  two\r\n'), f'{text!r} on a board with CRLF')
+    odd = b'## Messages\n- a \t\r\nb\r\n\n\n## Z\xe2\x80\xa8no newline'
+    open(board, 'wb').write(odd)
+    want(post('- x')[0] == 0 and get(board) == odd.replace(H, H + b'- x\n'), 'mixed endings, trailing spaces and the last line stay as they are')
+    link = os.path.join(T, 'Linked.md'); os.symlink(board, link); put(board, BOARD)
+    want(run(link, 'post', '--section', 'Messages', stdin='- x')[0] == 0 and os.path.islink(link)
+         and get(board) == old.replace(H, H + b'- x\n'), 'a link to the board is followed, not replaced')
+
+    fenced = '```\n## Messages\n```\n'
+    for name, text, section, start in (
+            ('empty', '', 'Messages', BOARD), ('only newlines', '\n\n', 'Messages', BOARD),
+            ('no "- " first', 'hello', 'Messages', BOARD), ('a dash and no space', '-x', 'Messages', BOARD),
+            ('an indented start', '  - x', 'Messages', BOARD), ('a second entry', '- x\n- y', 'Messages', BOARD),
+            ('a lone carriage return', '- x\ry', 'Messages', BOARD), ('a heading inside', '- x\n## Messages', 'Messages', BOARD), ('a blank line inside', '- x\n\n  y', 'Messages', BOARD),
+            ('not UTF-8', b'- \xff', 'Messages', BOARD),
+            ('no such heading', '- x', 'Cellar', BOARD), ('only the start of a heading', '- x', 'Kitchen', BOARD),
+            ('another case', '- x', 'messages', BOARD), ('the heading twice', '- x', 'Messages', BOARD + '\n## Messages\n'),
+            ('the heading only in a code fence', '- x', 'Messages', '# B\n' + fenced), ('an empty board', '- x', 'Messages', '')):
+        put(board, start)
+        refused(post(text, section), f'post, {name}')
+        want(get(board) == start.encode('utf-8'), f'post, {name}: the board is untouched')
+    put(board, fenced + BOARD)
+    want(post('- x')[0] == 0 and get(board) == fenced.encode() + old.replace(H, H + b'- x\n'), 'a heading in a code fence is not counted, nor written under')
+    gone = os.path.join(T, 'none.md')
+    refused(run(gone, 'post', '--section', 'Messages', stdin='- x'), 'post, no such board', gone)
+    want(not os.path.exists(gone), 'post makes no board')
+    want(run(board, 'post', stdin='- x')[0] == 2, 'post without --section')
+    want(not [f for f in os.listdir(T) if f.endswith('.tmp')], f'no temporary file left: {os.listdir(T)}')
 
 print('errors:', errors)
 sys.exit(1 if errors else 0)

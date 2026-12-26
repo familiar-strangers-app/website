@@ -16,6 +16,8 @@ Entries print as `[section] text`, cut to 300 characters. Exits 2, with one line
 """
 import argparse, collections, hashlib, os, re, sys, tempfile
 
+from deploy_functions import Failed, write_record      # importing it runs nothing
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH = 300
 FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
@@ -160,6 +162,34 @@ def read(o):
     show([(names[i], text) for i, text in entries if i == at[0]][:o.head], o)
 
 
+def not_headings(lines):
+    """For write_record, whose lines also end at characters such as U+2028: the numbers of the lines in a code block or
+    that don't start a line of the file."""
+    return code_lines(lines) | {i for i in range(1, len(lines)) if not lines[i - 1].endswith('\n')}
+
+
+def post(o):
+    if not os.path.isfile(o.board):
+        raise Refused(f'{o.board} is not a file')
+    try:
+        text = sys.stdin.buffer.read().decode('utf-8')
+    except UnicodeError:
+        raise Refused('refused: the text is not UTF-8')
+    lines = text.replace('\r\n', '\n').replace('\r', '\n').rstrip('\n').split('\n')
+    if lines == ['']:
+        raise Refused('refused: no text on standard input')
+    if not lines[0].startswith('- '):
+        raise Refused('refused: the text must start with "- "')
+    if not all(ln[:1] in (' ', '\t') for ln in lines[1:]):
+        raise Refused('refused: every line after the first must be indented')
+    text = '\n'.join(lines)
+    try:
+        write_record(os.path.realpath(o.board), text, '## ' + o.section, once=True, skip=not_headings)
+    except Failed as e:
+        raise Refused(str(e))
+    print(f'[{o.section}] ' + ' '.join(text.splitlines())[:80])
+
+
 def number(text):
     n = int(text)
     if n < 1:
@@ -178,6 +208,9 @@ def arguments(argv):
     b.add_argument('--section', required=True, metavar='<name>')
     b.add_argument('--head', required=True, type=number, metavar='<n>')
     b.set_defaults(run=read)
+    c = commands.add_parser('post', allow_abbrev=False)
+    c.add_argument('--section', required=True, metavar='<name>')
+    c.set_defaults(run=post)
     for c in (a, b):
         c.add_argument('--width', type=number, default=WIDTH, metavar='<n>')
         c.add_argument('--full', action='store_true')
