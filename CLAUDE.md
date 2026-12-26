@@ -36,7 +36,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first, and each deploy is Tim's yes.
 4. **Privacy:**
    - Never show members' emails publicly. The one exception: an email a member puts on their own card shows to anyone who opens their card link (Tim, 26 Dec).
-   - Search is opt-in (`profiles.searchable`). "Find me by email" is its own switch: off for everyone today; from new-look 35 it starts on only for someone joining (Tim, 26 Dec).
+   - Search is opt-in (`profiles.searchable`). "Find me by email" is its own switch: it starts off for everyone today; from new-look 35 it starts on only for someone joining (Tim, 26 Dec).
    - Network views show only your own relationships, or a business's to its admins.
    - Maps are city level only.
    - Any new kind of message, by email or in the app, is registered in `private.message_kinds` and asks the one check, `private.send_verdict` (or `private.may_send`), before it's made or sent. Nothing reads consent, blocks or stops on its own (`20261212060651_may_send_check.sql`).
