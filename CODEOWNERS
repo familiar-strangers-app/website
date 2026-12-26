@@ -1,0 +1,8 @@
+# Files that decide what a check is. A change to any of them needs Tim's review.
+# Takes effect only while the ruleset on main has "Require review from Code Owners" ticked.
+# Why: supabase/MIGRATIONS.md, "Checks on GitHub".
+/.github/ @timbern-lab
+/CLAUDE.md @timbern-lab
+/tools/check.sh @timbern-lab
+/tools/words_check.py @timbern-lab
+/CODEOWNERS @timbern-lab
