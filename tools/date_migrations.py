@@ -104,7 +104,7 @@ LATER = {
     'three_fk_indexes': '20261219111539',
     'admin_stats_help_once': '20261219111546',
     'guest_link_member': '20261224034358',
-    'cities_store': '20261227000000',   # a placeholder until production has it: put production's version here, then run this
+    'cities_store': '20261226092822',
 }
 
 MIG = 'supabase/migrations'
