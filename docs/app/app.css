@@ -509,7 +509,7 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 .fbmsg .pre{margin:8px 0;font-size:var(--text)}
 .chip.new{background:var(--pale);border-color:var(--pink-deep)}
 .chip.feature{background:var(--pale)}
-.chip .x{border:0;background:none;padding:0 0 0 6px;cursor:pointer;font:inherit}
+.chip .x{border:0;background:none;padding:0 0 0 6px;cursor:pointer;font:inherit;color:inherit}
 .chip.add{border-style:dashed;background:var(--white);cursor:pointer;font:var(--text-small) var(--mono)}
 .tagchips{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .addtag{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.addtag[hidden]{display:none}
@@ -628,6 +628,7 @@ ul.people li{display:flex;gap:10px;align-items:center;padding:8px 0;border-botto
 .chips{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0}
 button.chip{background:var(--white);cursor:pointer;font:inherit;font-size:var(--text-small);min-height:28px}
 .chip.on{background:var(--ink);color:var(--white)}
+.chip.on .hint{color:inherit}
 .btn.pink{background:var(--pink)}
 .invites li.fresh{background:var(--grey);padding:12px 14px}
 .tablewrap{overflow-x:auto}
@@ -737,6 +738,8 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 /* an open menu's button is black */
 .moremenu>summary .icon{stroke-width:var(--line-thick)}
 .moremenu[open]>summary.iconbtn,.iconbtn[aria-expanded=true],.dt-colsbtn[aria-expanded=true]{background:var(--ink);color:var(--white)}
+/* an open one stays black under the pointer, so its white label can still be read */
+.moremenu[open]>summary.iconbtn:hover,.iconbtn[aria-expanded=true]:hover,.dt-colsbtn[aria-expanded=true]:hover{background:var(--ink)}
 .moremenu .menu-pop{position:absolute;right:0;top:calc(100% + 4px);z-index:15;background:var(--white);border:var(--line) solid var(--ink);min-width:220px;display:flex;flex-direction:column;padding:4px 0;box-shadow:4px 4px 0 var(--ink)}
 .moremenu .menu-pop>*{display:flex;gap:8px;align-items:center;text-align:left;background:none;border:0;padding:9px 14px;font:500 var(--text) var(--mono);color:var(--ink);text-decoration:none;cursor:pointer}
 .moremenu .menu-pop>*:hover{background:var(--grey)}
@@ -946,6 +949,7 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .wireactions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:16px 0 8px;padding-top:12px;border-top:var(--line) solid var(--ink)}
 .wireactions .iconbtn{display:inline-flex;align-items:center;gap:6px;width:auto;padding:0 10px;margin-left:auto}
 .wirereact[aria-pressed=true]{background:var(--ink);color:var(--white)}
+.wirereact[aria-pressed=true]:hover{background:var(--ink)}
 .wiresay{border:var(--line) solid var(--ink);padding:12px 14px;margin:8px 0}
 .wiresay h2{margin-top:0}
 .wiresay textarea,.wiresay select{width:100%;box-sizing:border-box;margin-bottom:10px}
@@ -1135,7 +1139,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pink-deep)}
 /* Businesses (ticket 05): the People table's layout; the Following chip and pill carry the pink star */
 .withstar,.pill.following{display:inline-flex;align-items:center;gap:4px}
 .ct-side .pill{white-space:nowrap}
-/* The business page's Following menu: switches that save straight away, Stop following at the bottom (it can be undone, so it isn't red) */
+/* The business page's Following menu: switches that save straight away, Stop following at the bottom (red here as in Settings, until both can change together) */
 .followmenu{min-width:280px;padding:12px 14px}
 .followmenu .switchrow{padding:8px 0}
 .followmenu .stopfollow{display:block;margin-top:10px;color:var(--red)}
