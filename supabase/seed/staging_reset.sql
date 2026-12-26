@@ -63,8 +63,9 @@ declare
     'public.work_emails'];
   kept text[] := array[
     'private.admin_kind_can', 'private.admin_kinds', 'private.former_member_rules', 'private.join_form_settings',
-    'private.message_kinds', 'public.wire_tag_values', 'public.help_articles', 'private.admin_audit',
-    'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems'];
+    'private.message_kinds', 'public.cities', 'public.wire_tag_values', 'public.help_articles',
+    'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest',
+    'private.job_problems'];
   stray text; missing text;
 begin
   if private.is_production() then

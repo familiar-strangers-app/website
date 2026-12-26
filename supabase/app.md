@@ -175,6 +175,20 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 
+- cities: the one list of cities, each with its country (new look 33, migration `cities_store`). `name` in English,
+  `region` (a state or region, empty where the name is enough), `country_code` (two capitals, ISO 3166-1), and
+  `osm_type` / `osm_id`, room for the map service's id, not filled yet. The same name, region and country is one row,
+  whatever the capitals. It starts as the join form's 125 cities, with no region. Anyone signed in reads it; nobody writes it
+  through the API, and strangers can't read it.
+  - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
+    event_series, events and signups, both nullable. `city` stays what was typed. The migration filled them on
+    profiles, businesses and signups where the typed city, trimmed and in any capitals, is the name of exactly one row;
+    on events and event_series they are empty, since an update of a series remakes its future nights under new ids.
+  - Members read both columns (not on signups) and can't write them; strangers can't read them. No screen, search or
+    filter reads them yet, and nothing keeps them in step: a city changed after the migration leaves the old link behind.
+    Deleting an account empties both with the city, on the profile (`private.make_former_member`) and the sign-up
+    (`private.former_member_signup`).
+
 ## Letting someone in
 1. They join the list on the website.
 2. In Supabase, Table Editor > signups, tick `approved` on their row.
