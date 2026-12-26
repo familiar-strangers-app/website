@@ -81,7 +81,7 @@ notify pgrst, 'reload config';
   key, not production's, and staging has new sign-ups switched off by hand, so
   Auth there mails only accounts that already exist and the invites `welcome` lets through.
 - Three emails, each pasted whole into its template under Authentication → Email Templates, with its subject line
-  (the first line of each file says the same):
+  (the first line of each file says the same; compare with production's Email Templates page first):
   - `supabase/email-invite.html` → "Invite user", subject `You’re in`.
   - `supabase/email-signin.html` → "Magic Link", subject `Your sign-in link`. Its link and its code share a single use.
   - `supabase/email-change.html` → "Change Email Address", subject `Confirm your new sign-in email`.
