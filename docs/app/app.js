@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261224214812';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261224214812';
-import { read, temporary } from './db.js?v=20261224214812';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261224214812';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261224214812';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261224214812';
-import { placePicker } from './places.js?v=20261224214812';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261224214812';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261224214812';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261224214812';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView } from './boards.js?v=20261224214812';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261224214812';
-import { businessWireSection } from './wire_biz.js?v=20261224214812';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261224214812';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261224214812';
-import { adminStatus, adminTouched, adminIdle, lockView, switchItem } from './admin_lock.js?v=20261224214812';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261224214812';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261224214812';
-import { addPeopleButton } from './bizimport.js?v=20261224214812';
-import { noteDoor } from './doors.js?v=20261224214812';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261226195423';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261226195423';
+import { read, temporary } from './db.js?v=20261226195423';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261226195423';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261226195423';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261226195423';
+import { placePicker } from './places.js?v=20261226195423';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261226195423';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261226195423';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261226195423';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261226195423';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261226195423';
+import { businessWireSection } from './wire_biz.js?v=20261226195423';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261226195423';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261226195423';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261226195423';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261226195423';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261226195423';
+import { addPeopleButton } from './bizimport.js?v=20261226195423';
+import { noteDoor } from './doors.js?v=20261226195423';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261224214812';
+const STAMP = '20261226195423';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -5773,11 +5773,15 @@ function matchRoute(parts) {
 // then the page reloads into the new one, once; if it's still mixed after that, or the download fails, the screen says
 // it couldn't connect, with Try again. Try again reloads the page: a browser remembers a module that failed to download
 // for as long as the page is open, so asking again in place would fail again without trying.
+// The admin files get their database calls here, never from lib.js: each one asks adminAwake first (review-fixes 67).
+// Idle for 30 minutes: the lock, as a page change gives, and nothing is sent. Otherwise the call counts as use.
+const adminAwake = async () => { if (await adminIdle()) { render(); return false; } adminTouched(); return true; };
+const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
+  rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261224214812'), init: m => m.initAdmin({ here, fail, flash, isAdmin: () => isAdmin,
-    isOffice: () => !!adm.backoffice, adminAwake: async () => { if (await adminIdle()) { render(); return false; } adminTouched(); return true; },   // 30 minutes idle: the lock, as a page change gives
-    adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261224214812'), init: m => m.initWireAdmin({ here, fail, flash,
+  admin: { load: () => import('./admin.js?v=20261226195423'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+    isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
+  wire_admin: { load: () => import('./wire_admin.js?v=20261226195423'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -5832,7 +5836,9 @@ async function render() {
     if (!adm.listed) { nav.go('#/profile'); return; }
     const locked = !adm.unlocked || await adminIdle();
     if (!nav.live()) return;
-    if (locked) return lockView(nav.page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); });
+    // a lock that can't load (no connection) never leaves the old Admin screen up: its blocked calls don't answer (askFirst)
+    if (locked) return lockView(nav.page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); })
+      .catch(e => { console.error(e); nav.page(loadFailedCard(() => render())); });
     adminTouched();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do

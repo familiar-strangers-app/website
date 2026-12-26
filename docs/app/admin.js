@@ -1,25 +1,34 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261224214812';   // first: stops here if this file is from a newer release than the app that asked
-import { sb, h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261224214812';
-import { track } from './activity.js?v=20261224214812';
-import { t, locale, formatDate } from './i18n.js?v=20261224214812';
-import { avatar } from './media.js?v=20261224214812';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261224214812';
-import { ROLES, rpc } from './boards.js?v=20261224214812';
+import './release.js?v=20261226195423';   // first: stops here if this file is from a newer release than the app that asked
+import { h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261226195423';
+import { track } from './activity.js?v=20261226195423';
+import { t, locale, formatDate } from './i18n.js?v=20261226195423';
+import { avatar } from './media.js?v=20261226195423';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261226195423';
+import { ROLES } from './boards.js?v=20261226195423';
 
-// From app.js: { here, fail, flash, isAdmin, isOffice, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
+// From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
 // row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
 // Each screen takes its navigation with ctx.here() and draws with its page, so a screen that loads after the member has
 // moved on draws nothing (review-fixes 39).
-let ctx = null;
-export function initAdmin(c) { ctx = c; }
+// sb and rpc are the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
+let ctx = null, sb = null, rpc = null;
+export function initAdmin(c) { ctx = c; sb = c.sb; rpc = c.rpc; }
 const fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
 const adminKind = () => ctx.adminKind();   // a table's own ctx is a different thing, so the screens call this
 const shortDay = d => ctx.shortDay(d), decidedLine = (by, at) => ctx.decidedLine(by, at), isoDay = d => ctx.isoDay(d);
 const back = (href, key) => backLink(href, t(key));
 const dayTime = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(d));
+// An event's date as formatDate gives it, plus the year: private events are listed with no title, so two a year apart
+// would look alike (review-fixes 66)
+const eventDate = (d, timeZone) => {
+  try {
+    return new Intl.DateTimeFormat(locale(), { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit',
+      timeZone: timeZone || undefined }).format(new Date(d));
+  } catch (e) { return new Date(d).toLocaleString(); }
+};
 
 // Admin → Blocked addresses: bounced or marked as spam. Nothing is sent to them until cleared (super admin only;
 // it can't be undone from here, so it's a red outline and never runs in bulk). Addresses come back partly hidden;
@@ -206,14 +215,13 @@ export async function adminPrivateView() {
     const open = async () => {
       if (opening) return;
       opening = true; say(null);
-      if (!await ctx.adminAwake()) { opening = false; return; }   // idle for 30 minutes: the code is asked again, and nothing is opened
       const { data: d, error } = await sb.rpc('admin_event_open', { p_event: e.id });
       opening = false;
       if (error) { console.error(error); return say(refusedCall(error) ? 'aflags.not_allowed' : 'common.error'); }
       if (d && d.status === 'ok' && d.event) { if (page(privateEventCard(d, () => nav.run(adminPrivateView)))) window.scrollTo(0, 0); return; }
       say(d && d.status === 'not_found' ? 'admin.private_gone' : d && d.status === 'not_hidden' ? 'admin.private_not_private' : 'common.error');
     };
-    return h('li', { 'data-id': e.id }, h('div', { class: 'ajobs-head' }, h('strong', { text: e.business || '—' }), h('span', { class: 'hint', text: formatDate(e.starts_at, e.timezone) }),
+    return h('li', { 'data-id': e.id }, h('div', { class: 'ajobs-head' }, h('strong', { text: e.business || '—' }), h('span', { class: 'hint', text: eventDate(e.starts_at, e.timezone) }),
       e.cancelled ? h('span', { class: 'pill', i18n: 'series.cancelled' }) : null,
       h('button', { type: 'button', class: 'btn small ghost', i18n: 'admin.private_open', onclick: open })), said);
   };
@@ -225,16 +233,16 @@ function privateEventCard(d, toList) {
   const nameOf = p => p.anonymous || (p.first_name == null && p.last_name == null) ? '—' : fullName(p);
   const dayKey = x => new Intl.DateTimeFormat('en-CA', { timeZone: e.timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(x));
   const end = !e.ends_at ? '' : dayKey(e.ends_at) === dayKey(e.starts_at)   // as the event page: just the time on the same day
-    ? new Intl.DateTimeFormat(locale(), { timeZone: e.timezone || undefined, hour: 'numeric', minute: '2-digit' }).format(new Date(e.ends_at)) : formatDate(e.ends_at, e.timezone);
+    ? new Intl.DateTimeFormat(locale(), { timeZone: e.timezone || undefined, hour: 'numeric', minute: '2-digit' }).format(new Date(e.ends_at)) : eventDate(e.ends_at, e.timezone);
   const people = (part, key, rows) => h('section', { class: 'ajobs-part', 'data-part': part }, h('h2', { class: 'h2', i18n: key }),
     rows.length ? h('ul', { class: 'plain ajobs-list' }, rows.map(([name, status]) => h('li', { class: 'ajobs-head' }, h('span', { text: name }),
       h('span', { class: 'pill' + (status === 'going' ? ' on' : ''), text: answerOf(status) })))) : h('p', { class: 'hint', i18n: 'invites.none_here' }));
   const up = back('#/admin/private', 'admin.private_heading');
-  up.addEventListener('click', async ev => { ev.preventDefault(); if (await ctx.adminAwake()) toList(); });   // the address is already the list's
+  up.addEventListener('click', ev => { ev.preventDefault(); toList(); });   // the address is already the list's
   return h('section', { class: 'card pinned wide aprivate-event' }, up,
     h('p', { class: 'hint', role: 'status', text: t('admin.private_opened', { time: dayTime(d.opened_at) }) }),
     h('h1', { text: e.title || '—' }),
-    h('p', { class: 'when strong', text: formatDate(e.starts_at, e.timezone) + (end ? ' – ' + end : '') }),
+    h('p', { class: 'when strong', text: eventDate(e.starts_at, e.timezone) + (end ? ' – ' + end : '') }),
     e.series_id ? h('p', {}, h('span', { class: 'pill', i18n: 'series.repeats_chip' })) : null,
     e.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : null,
     h('p', { class: 'hint', i18n: 'admin.private_readonly' }),

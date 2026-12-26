@@ -1,8 +1,8 @@
 // Step 7b: the lock in front of Admin, and the switch between your member profile and the office account.
 // The database decides who is admin (on the list, and an authenticator code entered in the last 12 hours);
 // this screen asks for the code, sets the authenticator up the first time, and asks again after 30 minutes idle.
-import { sb, h, field } from './lib.js?v=20261224214812';
-import { t } from './i18n.js?v=20261224214812';
+import { sb, h, field } from './lib.js?v=20261226195423';
+import { t } from './i18n.js?v=20261226195423';
 
 const IDLE = 30 * 60 * 1000;
 const SEEN = 'fs_admin_seen';          // last time Admin was used in this tab
@@ -26,6 +26,12 @@ export async function adminIdle() {
   } catch (e) {}
   return Date.now() - Math.max(seen, coded) > IDLE;
 }
+
+// Admin's calls to the database, each behind the idle check (review-fixes 67). admin.js and wire_admin.js are handed
+// calls wrapped by this and have no other way to the database, so an open Admin screen can't act without the code after
+// 30 minutes. awake() answers true, or shows the lock and answers false: then nothing is sent, and the call never
+// answers, so the screen the lock replaced says no error and carries on with nothing.
+export const askFirst = (awake, call) => async (...args) => await awake() ? call(...args) : new Promise(() => {});
 
 function codeInput() {
   return h('input', { id: 'lock-code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', required: true });
