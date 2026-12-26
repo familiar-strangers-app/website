@@ -1,6 +1,7 @@
 // What someone sees after scanning a member's QR code. Works without signing in.
 import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, savePendingCard, isGone, forgetGoneSession, untilLoaded, loadQR } from './lib.js?v=20261226220224';
-import { t, loadLocale, pickLocale, LOCALES, locale } from './i18n.js?v=20261226220224';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20261226220224';
+import { pubHeader } from './pubhead.js?v=20261226220224';
 import { avatar, logoBox } from './media.js?v=20261226220224';
 import { read } from './db.js?v=20261226220224';
 import { noteJoinLink } from './doors.js?v=20261226220224';
@@ -18,23 +19,21 @@ const tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : n
 const words = code => untilLoaded(() => loadLocale(code),
   el => root.replaceChildren(el ? h('main', { class: 'wrap' }, el) : h('p', { class: 'boot' }, '…')));
 
-function langPicker() {
-  return h('select', { class: 'lang', 'aria-label': t('lang.label'), onchange: async e => { await words(e.target.value); show(); } },
-    LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() }, l.label)));
-}
+// The phone and the desktop word a few things their own way; the stylesheet shows one of the two
+const twoWays = (phone, desk) => [h('span', { class: 'onphone', text: phone }), h('span', { class: 'ondesk', text: desk })];
 
 let card = null, loadFailed = false;
 let session = null;
 
 function show() {
-  const top = h('header', { class: 'top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')), h('div', { class: 'tools' }, langPicker()));
+  const top = pubHeader(async code => { await words(code); show(); });
   if (!card && loadFailed) {
-    root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.load_failed' }),
-      h('div', { class: 'btns center' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => location.reload() })))));
+    root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.load_failed' }),
+      h('div', { class: 'btns' }, h('button', { class: 'btn', i18n: 'common.try_again', onclick: () => location.reload() })))));
     return;
   }
   if (!card) {
-    root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.not_found' }))));
+    root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card pinned' }, h('p', { class: 'typed', i18n: 'public.not_found' }))));
     return;
   }
   const status = h('p', { class: 'typed', role: 'status' });
@@ -63,33 +62,34 @@ function show() {
   } }, noProfile ? t('public.profile_to_add', { name: card.first_name }) : session ? t('public.add') : t('public.signin_to_add', { name: card.first_name }));
 
   // The card's own QR, so someone can scan it off this screen. Loaded on its own: if it can't load, the card still works.
-  const qrBox = h('div', { class: 'pubqr' });
+  const qrBox = h('div', { class: 'pubqr' }), shown = card.first_name || card.handle;
   loadQR().then(QR => {
     const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR' });
     const u = new URL(location.href); u.hash = '';
     QR.toCanvas(canvas, u.toString(), { width: 220, margin: 1, color: { dark: '#111111', light: '#ffffff' } });
-    qrBox.replaceChildren(canvas, h('p', { text: t('public.scan_here', { name: card.first_name || card.handle }) }));
+    qrBox.replaceChildren(canvas, h('p', {}, twoWays(t('public.scan_here', { name: shown }), t('public.scan_laptop', { name: shown }))));
   }).catch(() => qrBox.remove());
 
-  root.replaceChildren(top, h('main', { class: 'wrap' }, h('section', { class: 'card pinned center pub' }, h('div', { class: 'pubmain' },
+  const place = [card.face ? null : card.company, card.city].filter(Boolean).join(' · ');
+  root.replaceChildren(top, h('main', { class: 'wrap pubwrap cardwrap' }, h('section', { class: 'card pinned pub' }, h('div', { class: 'pubmain' },
     card.avatar_path ? avatar(card, 'xl') : null,
     h('h1', { class: 'name', text: fullName(card) }),
     card.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
     h('p', { class: 'handle', text: '@' + card.handle }),
-    card.roles ? h('p', { class: 'typed', text: card.roles }) : null,
-    card.face && card.face.name ? h('p', { class: 'faceline' }, logoBox(card.face.logo_path, card.face.name), h('strong', { text: card.face.name })) : null,
-    h('p', { class: 'hint', text: [card.face ? null : card.company, card.city].filter(Boolean).join(' · ') }),
-    card.face && card.face.description ? h('p', { class: 'hint small', text: card.face.description }) : null,
+    card.roles ? h('p', { text: card.roles }) : null,
+    h('div', { class: 'whereline' },
+      card.face && card.face.name ? h('p', { class: 'faceline' }, logoBox(card.face.logo_path, card.face.name), h('strong', { text: card.face.name })) : null,
+      place ? h('p', { class: 'hint', text: place }) : null),
+    card.face && card.face.description ? h('p', { class: 'hint', text: card.face.description }) : null,
     card.email ? h('p', {}, h('a', { href: 'mailto:' + card.email, text: card.email })) : null,
     card.work_email ? h('p', {}, h('a', { href: 'mailto:' + card.work_email, text: card.work_email })) : null,
-    chans.length ? h('p', {}, chans) : null,
+    chans.length ? h('p', { class: 'chans' }, chans) : null,
     safeUrl(card.linkedin) ? h('p', {}, h('a', { href: safeUrl(card.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
     card.via ? h('p', { class: 'via', text: t('public.introduced_by', { name: fullName(card.via) }) }) : null,
-    h('div', { class: 'btns center' },
-      h('button', { class: 'btn ghost', i18n: 'public.save_phone', onclick: () => downloadVcard(card) }), add),
+    h('div', { class: 'btns' }, add,
+      h('button', { class: 'btn ghost', onclick: () => downloadVcard(card) }, twoWays(t('public.save_phone'), t('public.save_contact')))),
     status,
-    session ? null : h('p', { class: 'hint' }, t('public.not_member') + ' ',
-      h('a', { href: joinHref(), i18n: 'signin.join' }))), qrBox)));
+    session ? null : h('p', { class: 'hint joinline' }, t('public.not_member') + ' ', h('a', { href: joinHref(), i18n: 'public.join' }))), qrBox)));
 }
 const joinHref = () => '../join.html?i=' + encodeURIComponent(card.handle) + (token ? '&k=' + encodeURIComponent(token) : '') + (tag ? '&t=' + tag : '');
 
