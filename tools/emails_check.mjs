@@ -162,9 +162,10 @@ const PASTE = {
     'Take a minute to fill out your profile and add a photo. It’s what people see when they scan your card, it helps them recognise you at events.',
     // the drawing's middle sentence, about being found by email or handle, waits for new-look 35 part 2b
     'To start with, you won’t come up when other members search. If you’d like anyone on the app to find you by your name, where you work or what you do, turn on “Let other members find me in search” in your profile.', 'See you soon,', 'Tim', POST] },
-  'email-signin.html': { template: 'Magic Link', subject: 'Your sign-in link', vars: ['{{ .Data.first_name }}', '{{ .ConfirmationURL }}', '{{ .Token }}'], lines: ['Hi {{ .Data.first_name }},', 'Tap below to sign in, or type the code into the app.', 'Sign in', '{{ .Token }}',
-    'Use one or the other, since each email only works once.', 'Wasn’t you? Ignore this email and nothing changes.', POST] },
-  'email-change.html': { template: 'Change Email Address', subject: 'Confirm your new sign-in email', vars: ['{{ .ConfirmationURL }}'], lines: ['Confirm your new sign-in email', 'You asked to sign in to Familiar Strangers with this address from now on. Tap below to confirm.', 'Confirm this email',
+  'email-signin.html': { template: 'Magic Link', subject: 'Your sign-in link', vars: ['{{ .ConfirmationURL }}', '{{ .Token }}'], lines: ['Hi,', 'Tap below to sign in, or type the code into the app.', 'Sign in', '{{ .Token }}',
+    // no name: an account made from the app's own sign-in form has none. The hour and the other-browser line are kept from the text live on 27 Dec
+    'Use one or the other, since each email only works once. The link and code expire in an hour.', 'Signing in on a different browser or a private window? Type the code instead of tapping the button.', 'Wasn’t you? Ignore this email and nothing changes.', POST] },
+  'email-change.html': { template: 'Change Email Address', subject: 'Confirm your new sign-in email', vars: ['{{ .ConfirmationURL }}', '{{ .NewEmail }}'], lines: ['Confirm your new sign-in email', 'You asked to sign in to Familiar Strangers with {{ .NewEmail }} from now on. Tap below to confirm.', 'Confirm this email',
     'Wasn’t you? Ignore this email and nothing changes.', POST] },
 };
 for (const [file, want] of Object.entries(PASTE)) {
