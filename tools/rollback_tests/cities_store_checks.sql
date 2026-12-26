@@ -134,7 +134,7 @@
   -- 3. what didn't, and the typed text everywhere
   begin
     select count(*) into n from public.profiles where id in (bob, nia, fay) and (id <> fay or not later) and city_id is null and country_code is null;
-    if n = case when later then 2 else 3 end then ok := ok + 1; else problems := problems || format('%s of 3 members off the list, near it or gone were left alone', n); end if;
+    if n = (case when later then 2 else 3 end) then ok := ok + 1; else problems := problems || format('%s of 3 members off the list, near it or gone were left alone', n); end if;
     if exists (select 1 from public.businesses where id = b2 and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'a business''s near miss was matched'::text; end if;
     select count(*) into n from public.signups where city_id is null and country_code is null
