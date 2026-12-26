@@ -1252,9 +1252,9 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
   .pub .pubqr .qr{width:220px!important;height:220px!important}
 }
 /* a business, and the business a claim is about */
-.bizhead,.claimhead{display:flex;gap:16px;align-items:center}
-.bizhead>div,.claimhead>div{min-width:0}
-.bizhead .logo.lg{width:72px;height:72px}.claimhead .logo.lg{width:56px;height:56px}
+.bizpub .bizhead,.claimhead{display:flex;gap:16px;align-items:center}
+.bizpub .bizhead>div,.claimhead>div{min-width:0}
+.bizpub .bizhead .logo.lg{width:72px;height:72px}.claimhead .logo.lg{width:56px;height:56px}
 .pubwrap .bizhead .hint,.pubwrap .claimhead .hint{margin:4px 0 0}
 .nextev{display:flex;gap:12px;align-items:flex-start;padding:4px 0 12px;border-bottom:var(--line-thin) solid var(--grey);text-decoration:none}
 .nextev:hover strong{text-decoration:underline}
