@@ -1,8 +1,13 @@
-<div style="font-family:Menlo,Consolas,monospace;font-size:15px;line-height:1.55;color:#111;max-width:520px">
-<p>Hi {{ .Data.first_name }},</p>
-<p>You're in. Tap below to sign in to the Familiar Strangers app and make your card.</p>
-<p><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#f9a8d4;border:2px solid #111;color:#111;padding:10px 18px;text-decoration:none;font-weight:bold">Sign in</a></p>
-<p>Take a minute to fill out your profile and add a photo. It's what people see when they scan your card, it helps people recognise you at events, and it gives you more to talk about when you meet.</p>
-<p>There's also a box in your profile for "Let other members find me in search". It's off to start with, so only people you've connected with or met at an event can find you. Turn it on if you'd like other members to find you by your name, where you work or what you do. It's a good way to start more useful and interesting conversations.</p>
-<p>See you soon,<br>Tim</p>
+<!-- Supabase Auth, Email Templates, "Invite user". Subject: You’re in -->
+<div style="font-family:'IBM Plex Mono',Menlo,Consolas,monospace;font-size:14px;line-height:1.5;color:#111;max-width:560px">
+<p style="margin:0 0 18px"><span style="display:inline-block;border:2px solid #111;padding:6px 10px;font-family:Rubik,Arial,sans-serif;font-weight:bold;font-size:11px;line-height:12px;letter-spacing:.14em">FAMILIAR STRANGERS</span></p>
+<p style="margin:0 0 14px">Hi {{ .Data.first_name }},</p>
+<p style="margin:0 0 14px">You’re in. Tap below to sign in to the Familiar Strangers app and make your card.</p>
+<p style="margin:0 0 8px"><a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#f9a8d4;border:2px solid #111;color:#111;font-size:14px;padding:10px 16px;text-decoration:none;font-weight:bold">Sign in</a></p>
+<p style="margin:0 0 14px">Take a minute to fill out your profile and add a photo. It’s what people see when they scan your card, it helps them recognise you at events.</p>
+<p style="margin:0 0 14px">To start with, you won’t come up when other members search. If you’d like anyone on the app to find you by your name, where you work or what you do, turn on “Let other members find me in search” in your profile.</p>
+<p style="margin:0">See you soon,<br>Tim</p>
+<div style="border-top:1px solid #ccc;margin-top:28px;padding-top:12px">
+<p style="color:#555;font-size:12px;line-height:1.5;margin:0">Familiar Strangers · 64 Taniwha Street, Auckland, New Zealand</p>
+</div>
 </div>
