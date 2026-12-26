@@ -5836,7 +5836,9 @@ async function render() {
     if (!adm.listed) { nav.go('#/profile'); return; }
     const locked = !adm.unlocked || await adminIdle();
     if (!nav.live()) return;
-    if (locked) return lockView(nav.page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); });
+    // a lock that can't load (no connection) never leaves the old Admin screen up: its blocked calls don't answer (askFirst)
+    if (locked) return lockView(nav.page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); })
+      .catch(e => { console.error(e); nav.page(loadFailedCard(() => render())); });
     adminTouched();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do

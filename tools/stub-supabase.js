@@ -1006,8 +1006,10 @@ export function createClient() {
         return Promise.resolve({ error: null }); },
       verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => { if (S.gone || window.__goneFor) S.session = null; return Promise.resolve({}); },
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
+      // S.mfa.failFactors = n: the next n reads of the authenticators fail, as with no connection.
       mfa: {
-        listFactors: () => { const v = (S.mfa && S.mfa.verified) ?? true, f = v ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [];
+        listFactors: () => { if (S.mfa && S.mfa.failFactors > 0) { S.mfa.failFactors--; return Promise.resolve({ data: null, error: { message: 'Failed to fetch' } }); }
+          const v = (S.mfa && S.mfa.verified) ?? true, f = v ? [{ id: 'f1', factor_type: 'totp', status: 'verified' }] : [];
           return Promise.resolve({ data: { totp: f, all: f }, error: null }); },
         getAuthenticatorAssuranceLevel: () => Promise.resolve({ data: { currentLevel: S.adm && S.adm.unlocked === false ? 'aal1' : 'aal2', nextLevel: 'aal2',
           currentAuthenticationMethods: [{ method: 'totp', timestamp: Math.floor(Date.now() / 1000) - ((S.mfa && S.mfa.ageSec) || 0) }] }, error: null }),

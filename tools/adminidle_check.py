@@ -2,6 +2,8 @@
 # database. Uses ui_check's mock.
 #  - every action of admin.js and wire_admin.js that calls the database, one by one: idle, a press shows the lock once,
 #    sends nothing, and says no error; the code brings the same screen back without replaying the press; pressed again, it works
+#  - the lock itself can't load (no connection yet): "Couldn't connect" with Try again in place of the Admin screen, never
+#    the old screen with a dead button; Try again brings the lock
 #  - used 29 minutes ago: a press goes through with no lock, and counts as use
 #  - neither file can reach the database any other way (they don't import the client or the helpers that hold it)
 # The route's own lock, and Admin -> Private events' Open and way back, are in adminlock_check.py.
@@ -153,6 +155,32 @@ with sync_playwright() as p:
         except Exception as e: check(name + ': ran', False, e)
         finally:
             if ctx: ctx.close()
+
+    # idle, and the lock can't load: the screen for a load that failed, as often as it fails, then the lock
+    EVENTS = [{'id': 'h1', 'title': 'Label dinner', 'starts_at': '2027-01-15T10:00:00Z', 'ends_at': None, 'timezone': 'Asia/Tokyo', 'visibility': 'hidden', 'cancelled': False}]
+    OFFICE = "window.__MOCK.adm = {backoffice: true, staff: true}; window.__MOCK.tables.events = %s;" % json.dumps(EVENTS)
+    chip = lambda k: tap('.dt-chip[data-status="%s"]' % k)
+    for name, hsh, init, press, again, fn, times in (
+            ('Private events: Open', '#/admin/private', OFFICE, tap('.aprivate li button'), tap('.aprivate li button'), 'admin_event_open', 1),
+            ('Join requests: a chip', '#/admin', '', chip('declined'), chip('all'), 'admin_signups_page', 2),
+            ('another Admin page', '#/admin', '', tap('.adminnav a[href="#/admin/jobs"]'), tap('.adminnav a[href="#/admin/stats"]'), 'admin_stats', 1)):
+        ctx, pg, pe = open_page(b, hsh, init=init); pg.set_default_timeout(5000)
+        try:
+            before = sent(pg); pg.evaluate(IDLE); pg.evaluate('window.__MOCK.mfa.failFactors = %d' % times); press(pg)
+            for n in range(times):
+                pg.wait_for_timeout(500)
+                card = pg.locator('main > section').count() == 1 and "Couldn't connect" in pg.inner_text('main').replace('\u2019', "'") and main(pg, '[role=alert] button').count() == 1
+                check('no connection, %s: says so in place of the screen, nothing sent (%d)' % (name, n + 1), card and sent(pg) == before, [pg.inner_text('main')[:120], sent(pg)[len(before):]])
+                if not card: break
+                btn('Try again')(pg)
+            if not card: continue
+            pg.wait_for_selector('#lock-code'); check('no connection, %s: Try again shows the lock' % name, sent(pg) == before and pg.locator('main > section').count() == 1)
+            pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]')
+            pg.wait_for_selector('#lock-code', state='detached'); pg.wait_for_timeout(400)
+            n = sent(pg).count(fn); again(pg); pg.wait_for_timeout(500)
+            check('no connection, %s: after the code it works' % name, sent(pg).count(fn) == n + 1 and pg.locator('#lock-code').count() == 0 and not pe, [sent(pg), pe])
+        except Exception as e: check('no connection, %s: ran' % name, False, e)
+        finally: ctx.close()
 
     # used 29 minutes ago: nothing is asked, and the press counts as use
     AGO = "window.__MOCK.mfa.ageSec = 90 * 60; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 29 * 60e3))"
