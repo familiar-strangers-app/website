@@ -5,8 +5,8 @@
 // why someone on the app was skipped is theirs. The one exception is the host's own contacts who aren't on the app, left
 // out of an event that's in the app only (hidden events 04): those are named, so the host can ask them another way.
 // Nothing here ever mentions a holiday: the database counts it as "unavailable", with reasons a business isn't told.
-import { sb, noSuchFn as missing } from './lib.js?v=20261226220224';
-import { t } from './i18n.js?v=20261226220224';
+import { sb, noSuchFn as missing } from './lib.js?v=20261227011630';
+import { t } from './i18n.js?v=20261227011630';
 
 const SKIPS = ['not_linked', 'stopped', 'unavailable', 'daily_limit', 'app_only'];
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
