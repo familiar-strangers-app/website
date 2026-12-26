@@ -62,12 +62,14 @@ def open_page(b, m, hsh, init='', wait='main section'):
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 hsh = lambda pg: pg.evaluate('location.hash')
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
+bizmenu = lambda pg: pg.locator('#side').evaluate("n => [...n.querySelectorAll('a.nav-item')].map(a => a.getAttribute('href'))")   # a business's whole menu
+bizname = lambda pg: pg.locator('#side .side-biz strong').all_inner_texts()
 side = lambda pg: pg.locator('#side .side-nav')
 def menu(pg):
     if PHONE: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(350)
 def menu_close(pg):
     if PHONE: pg.evaluate("document.body.classList.remove('drawer')"); pg.wait_for_timeout(300)
-bizlinks = lambda pg: [' '.join(x.split()) for x in side(pg).locator('.navbiz a.navbiz-item').all_inner_texts()]
+bizlinks = lambda pg: [' '.join(x.split()) for x in side(pg).locator('.navbiz a.navbiz-item > span:not(.logo)').all_inner_texts()]
 style = lambda loc: loc.evaluate("e => { const s = getComputedStyle(e); return [s.opacity, s.color, s.fontWeight, s.fontSize].join('|') }")
 dash = lambda pg: pg.locator('main .dash')
 tile = lambda pg, key: pg.locator(f'main .dash [data-section="{key}"]')
@@ -95,6 +97,8 @@ with sync_playwright() as p:
     check('making one saves it, once', len(made) == 1 and made[0].get('name') == 'The Midnight Band' and made[0].get('created_by') == 'u1', made)
     check('and goes to its dashboard', hsh(pg) == '#/b/midnightband/manage' and dash(pg).count() == 1, hsh(pg))
     menu(pg)
+    check('its own menu took over', bizname(pg) == ['The Midnight Band'], bizname(pg))
+    menu_close(pg); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(900); menu(pg)
     check('the new business is in the menu without a reload', bizlinks(pg) == ['The Midnight Band'] and side(pg).locator('a.navbiz-add').count() == 0, bizlinks(pg))
     ctx.close()
 
@@ -156,16 +160,16 @@ with sync_playwright() as p:
     check('unfolds to all five', bizlinks(pg) == ['Apple Club', 'Blue Room', 'Coda Nights', 'Delta Sound', 'Northside Records'], bizlinks(pg))
     check('then folds again', side(pg).locator('.navbiz-more').inner_text().strip() == 'Show fewer')
     ctx.close()
-    # the business you're in stays in view even when folded
+    # the business you're in has the menu to itself, even one that is folded away in yours
     ctx, pg = open_page(b, mock(extra=4), '#/b/northside/manage')
     menu(pg)
-    check('the business you have open shows though folded', 'Northside Records' in bizlinks(pg), bizlinks(pg))
+    check('the business you have open has its menu, though folded in yours', bizname(pg) == ['Northside Records'], bizname(pg))
     ctx.close()
     # it stays open on a screen reached from it: its events
     ctx, pg = open_page(b, mock(extra=4), '#/events/by/northside')
     menu(pg)
-    check('its events keep the business open in the menu', 'Northside Records' in bizlinks(pg) and side(pg).locator('.navbiz-sub a.on[href="#/events/by/northside"]').count() == 1,
-          side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.className + a.getAttribute('href'))"))
+    check('its events keep the business open in the menu', bizname(pg) == ['Northside Records'] and side(pg).locator('a.nav-item.on[href="#/events/by/northside"]').count() == 1,
+          bizmenu(pg))
     ctx.close()
     # a long unbroken name wraps inside the menu
     m = mock(); m['tables']['businesses'][0]['name'] = 'Northsiderecordsandfriendsandneighboursandeveryoneelse'
@@ -190,9 +194,9 @@ with sync_playwright() as p:
     check('a way to the public page', pg.locator('main a[href="#/b/northside"]').count() >= 1)
     check('fits the screen', nowide(pg))
     menu(pg)
-    sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('the menu shows its sections under the business', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/lists/of/{BIZ}', '#/b/northside/contacts', '#/b/northside/inbox', '#/b/northside/team', '#/b/northside/edit'], sub)
-    check('the business is lit in the menu, not Contacts', side(pg).locator('a.navbiz-item.on[href="#/b/northside/manage"]').count() == 1 and side(pg).locator('a.nav-item.on[href="#/contacts"]').count() == 0)
+    sub = bizmenu(pg)
+    check('the menu shows its sections', sub == ['#/b/northside/manage', '#/b/northside/team', '#/b/northside/contacts', '#/b/northside/inbox', '#/events/by/northside', '#/b/northside/promos', '#/help', f'#/contacts/lists/of/{BIZ}', '#/b/northside/edit'], sub)
+    check('its page is lit in the menu, not Contacts', side(pg).locator('a.nav-item.on[href="#/b/northside/manage"]').count() == 1 and side(pg).locator('a.nav-item.on[href="#/contacts"]').count() == 0)
     menu_close(pg)
     pg.screenshot(path=f'/tmp/k/dashboard_{W}.png', full_page=True)
     # Lists: the Lists table, only this business's lists
@@ -237,7 +241,7 @@ with sync_playwright() as p:
     pg.locator('main form > .btns button.btn', has_text='Save').click(); pg.wait_for_timeout(1500)
     menu(pg)
     check('saving the page goes to the dashboard', hsh(pg) == '#/b/northside/manage' and pg.locator('main h1').first.inner_text() == 'Northside Music', hsh(pg))
-    check('the new name is in the menu without a reload', bizlinks(pg) == ['Northside Music'], bizlinks(pg))
+    check('the new name is in the menu without a reload', bizname(pg) == ['Northside Music'], bizname(pg))
     ctx.close()
     # Edit, Inbox, Promos and Stats screens open, with a way back to the dashboard
     for path, sel in (('edit', 'main form'), ('inbox', 'main .bizinbox')):
@@ -256,8 +260,8 @@ with sync_playwright() as p:
     check('team: no Inbox, Team or Edit page doors', all(pg.locator(f'main a[href="#/b/northside/{x}"]').count() == 0 for x in ('inbox', 'team', 'edit', 'new-event')), main[:300])
     check('team: the inbox is never asked for', not rpcs(pg, 'business_inbox_page'))
     menu(pg)
-    sub = side(pg).evaluate("n => [...n.querySelectorAll('.navbiz-sub a')].map(a => a.getAttribute('href'))")
-    check('team: the menu shows only what they may use', sub == ['#/events/by/northside', '#/b/northside/promos', f'#/contacts/lists/of/{BIZ}', '#/b/northside/contacts'], sub)
+    sub = bizmenu(pg)
+    check('team: the menu shows only what they may use', sub == ['#/b/northside/manage', '#/b/northside/contacts', '#/events/by/northside', '#/b/northside/promos', '#/help', f'#/contacts/lists/of/{BIZ}'], sub)
     ctx.close()
     for path in ('inbox', 'team', 'edit'):
         ctx, pg = open_page(b, mock(role='team'), '#/b/northside/' + path)

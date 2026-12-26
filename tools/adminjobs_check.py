@@ -52,13 +52,14 @@ day = lambda pg, iso: pg.evaluate("d => new Intl.DateTimeFormat('en', { day: 'nu
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # 1. An admin opens it from Admin's row of buttons
+    # 1. An admin opens it from the App admin menu
     ctx, pg, pe = open_page(b, mock(), '#/admin', wait='.dt [data-id], .dt-empty')
-    nav = pg.locator('main .adminnav a[href="#/admin/jobs"]')
-    check('Admin has a Jobs entry', nav.count() == 1 and nav.inner_text().strip() == 'Jobs', pg.locator('main .adminnav').all_inner_texts())
+    nav = pg.locator('#side .side-nav a[href="#/admin/jobs"]')
+    if W < 900: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
+    check('Admin has a Jobs entry', nav.count() == 1 and nav.inner_text().strip() == 'Jobs and emails', pg.locator('#side .side-nav').all_inner_texts())
     nav.click(); pg.wait_for_selector(WAIT, timeout=6000); pg.wait_for_timeout(300)
     check('it opens the screen', pg.evaluate('location.hash') == '#/admin/jobs' and pg.locator('main h1').inner_text() == 'Jobs and emails', pg.locator('main h1').all_inner_texts())
-    check('the entry is marked as the current one', pg.locator('main .adminnav a[href="#/admin/jobs"][aria-current="page"]').count() == 1)
+    check('the entry is marked as the current one', pg.locator('#side a[href="#/admin/jobs"][aria-current="page"]').count() == 1)
     check('the line under the title', 'Read only. The live check emails you when something here goes wrong.' in pg.locator('main .ajobs').inner_text())
     check('asked the database once, with nothing', rpcs(pg, 'admin_jobs') in ([None], [{}]), rpcs(pg, 'admin_jobs'))
     # the jobs
@@ -114,7 +115,8 @@ with sync_playwright() as p:
     check('no admin_jobs(): the usual error', 'Something went wrong. Try again in a moment.' in main and pg.locator('main .ajobs button', has_text='Try again').count() == 1, main[:300])
     check('no admin_jobs(): asked once', len(rpcs(pg, 'admin_jobs')) == 1, len(rpcs(pg, 'admin_jobs')))
     check('no admin_jobs(): no page errors', not pe, pe)
-    pg.locator('main .adminnav a[href="#/admin/flags"]').click(); pg.wait_for_selector('.dt [data-id], .dt-empty', timeout=6000)
+    if W < 900: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
+    pg.locator('#side a[href="#/admin/flags"]').click(); pg.wait_for_selector('.dt [data-id], .dt-empty', timeout=6000)
     check('no admin_jobs(): Directory requests still opens', pg.locator('main h1').inner_text() == 'Directory requests')
     ctx.close()
 

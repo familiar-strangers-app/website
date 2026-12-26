@@ -3,13 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261226220224';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { h, backLink, icon, isFormer } from './lib.js?v=20261226220224';
-import { t, formatDate, locale } from './i18n.js?v=20261226220224';
-import { track } from './activity.js?v=20261226220224';
-import { mediaUrl, avatar } from './media.js?v=20261226220224';
-import { ROLES } from './boards.js?v=20261226220224';
-import { dataTable, statusPill, kv } from './table.js?v=20261226220224';
+import './release.js?v=20261227011630';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { h, backLink, icon, isFormer } from './lib.js?v=20261227011630';
+import { t, formatDate, locale } from './i18n.js?v=20261227011630';
+import { track } from './activity.js?v=20261227011630';
+import { mediaUrl, avatar } from './media.js?v=20261227011630';
+import { ROLES } from './boards.js?v=20261227011630';
+import { dataTable, statusPill, kv } from './table.js?v=20261227011630';
 
 // sb: the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
 let ctx = null, sb = null;   // { sb, here, fail, flash, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
@@ -86,7 +86,7 @@ export async function wirePenView(tab) {
       warningsOf(it.warnings),
       h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/wire/item/' + it.id, i18n: it.status === 'parsed' && !it.promo ? 'wire.open_decide' : 'wire.open' }))),
     empty: q => t(q.q ? 'table.none_match' : 'wire.empty_' + q.status) });
-  page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('wire.pen') : backLink('#/admin', t('nav.admin')),
+  page(h('section', { class: 'card pinned wirepen wide' },
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
     autoPublish(counts && counts.auto_publish),
@@ -324,7 +324,7 @@ export async function wireClaimsView(tab) {
     phone: c => h('div', {}, h('code', { class: 'small', text: (c.sender || {}).address || '' }), h('div', { class: 'hint small', text: [isFormer(c.claimant) ? t('net.former_member') : (c.claimant || {}).name, day(c.created_at)].filter(Boolean).join(' · ') }), h('div', {}, proof(c), ' ', pillOf(c))),
     panel,
     empty: q => t(q.q ? 'table.none_match' : 'aclaims.empty_' + (['needs_admin', 'waiting'].includes(q.status) ? q.status : 'all')) });
-  page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('aclaims.heading') : backLink('#/admin/wire', t('wire.pen')),
+  page(h('section', { class: 'card pinned wirepen wide' },
     h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), table));
 }
 

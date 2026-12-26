@@ -1,27 +1,27 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261226220224';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261226220224';
-import { read, temporary } from './db.js?v=20261226220224';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261226220224';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261226220224';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261226220224';
-import { placePicker } from './places.js?v=20261226220224';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261226220224';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261226220224';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261226220224';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261226220224';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261226220224';
-import { businessWireSection } from './wire_biz.js?v=20261226220224';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261226220224';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261226220224';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261226220224';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261226220224';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261226220224';
-import { addPeopleButton } from './bizimport.js?v=20261226220224';
-import { noteDoor } from './doors.js?v=20261226220224';
+import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227011630';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227011630';
+import { read, temporary } from './db.js?v=20261227011630';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261227011630';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227011630';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227011630';
+import { placePicker } from './places.js?v=20261227011630';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227011630';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261227011630';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227011630';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227011630';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227011630';
+import { businessWireSection } from './wire_biz.js?v=20261227011630';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227011630';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227011630';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227011630';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227011630';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227011630';
+import { addPeopleButton } from './bizimport.js?v=20261227011630';
+import { noteDoor } from './doors.js?v=20261227011630';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261226220224';
+const STAMP = '20261227011630';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -93,41 +93,118 @@ function header() {
 const openDrawer = () => document.body.classList.add('drawer');
 const closeDrawer = () => document.body.classList.remove('drawer');
 
-// Left-hand navigation, like Notion: always there on a big screen, slides out on a phone.
-// Grouped: You, Your network, What's on; Help, feedback, Settings and Admin at the foot (design review, 5 Dec;
-// Your network: one item, Contacts, 8 Dec; Lists and Businesses are its views). Every page about your contacts, lists
-// and businesses lights up Contacts.
-function sidebar() {
-  const r = route()[0];
-  const section = openBiz() ? null : { b: 'contacts', lists: 'contacts', businesses: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
-  const item = (key, to, ic, count, extra) => h('a', { href: '#/' + to, class: 'nav-item' + (extra || '') + (section === to.split('/')[0] ? ' on' : ''), onclick: closeDrawer },
-    icon(ic, 18), h('span', { i18n: key }),
-    count ? h('span', { class: 'navcount', text: String(count), 'aria-label': t('notes_page.unseen', { count }) }) : null);
-  const group = (key, ...items) => [h('p', { class: 'navgroup', i18n: key }), ...items];
-  let q0 = ''; if (r === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
+// The frame (new-look 64): the menu down the side (behind a button on a phone) and the phone's header. There are three
+// menus, and one shows at a time: a business's while one of yours is open (openBiz()), App admin's on every #/admin page
+// (always, for the app owner's account, which has no other), and otherwise the member's. The menus read nothing: they are
+// built from the address, adm and the businesses already looked up. App admin's is drawn round the lock too, so a read
+// here would skip the 30-minute check or set it off.
+// Icons only the menus use, from the drawings.
+Object.assign(ICONS, { building: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6', key: 'M8 19a4 4 0 1 0 0-8a4 4 0 0 0 0 8M11 12l9-9M17 6l3 3',
+  inbox: 'M4 5h16v14H4zM4 13h5l1 2h4l1-2h5', next: 'M9 5l7 7-7 7', flag: 'M5 21V4h12l-2 4 2 4H5', blocked: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M6 6l12 12',
+  lock: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', claim: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4', cover: 'M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4',
+  taste: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z', stats: 'M4 20V10M10 20V4M16 20v-7M21 20H3', clock: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 7v5l3 2' });
+const menuKind = () => adm.backoffice || (adm.listed && route()[0] === 'admin') ? 'admin' : openBiz() ? 'biz' : 'member';
+// What the drawn menu depends on besides the member's own businesses: when it changes, the frame is drawn again
+let frameDrawn = '';
+const frameKey = () => { const kind = menuKind(), o = kind === 'biz' ? openBiz() : null;
+  return JSON.stringify(o ? [kind, o.mode, o.b.id, o.b.name, o.b.handle, o.b.logo_path, o.b.role] : [kind]); };
+const navItem = (href, key, ic, on, extra) => h('a', { href, class: 'nav-item' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null, onclick: closeDrawer },
+  icon(ic, 18), h('span', { i18n: key }), extra);
+const navGroup = (key, ...items) => [h('p', { class: 'navgroup', i18n: key }), ...items];
+const navHelp = () => navItem('#/help', 'nav.help', 'help', route()[0] === 'help');
+const navBack = () => h('a', { href: '#/profile', class: 'side-back', onclick: closeDrawer }, icon('back', 18), h('span', { text: t('nav.back_to', { name: fullName(me) }) }));
+const navNav = (...items) => h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, ...items);
+// The end of the member's menu and of the app owner's account's: the language, the account switch, Sign out, small print
+const navEnd = () => [h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })), legalLinks()];
+// A business's logo, square; its initials when it has none
+function navLogo(b, size) {
+  return mediaUrl(b.logo_path) ? logoBox(b.logo_path, b.name, size) : h('span', { class: 'logo ' + size, 'aria-hidden': 'true',
+    text: (b.name || '?').trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase() });
+}
+function navSearch() {
+  let q0 = ''; if (route()[0] === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
   const q = h('input', { type: 'search', value: q0, placeholder: t('search.placeholder'), 'aria-label': t('search.heading') });
-  return h('aside', { class: 'side', id: 'side' },
-    h('div', { class: 'side-top' }, h('a', { href: '../', class: 'dymo' }, t('app.title')),
-      h('button', { type: 'button', class: 'iconbtn sq side-close', 'aria-label': t('common.close'), onclick: closeDrawer }, icon('x', 18))),
-    h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
-      icon('search', 16), q),
-    adm.backoffice ? h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' }, item('nav.admin', 'admin', 'admin')) : h('nav', { 'aria-label': t('nav.menu'), class: 'side-nav' },
-      ...group('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('nav.notes', 'notes', 'bell', unseenNotes)),
-      ...group('nav.g_network', item('nav.contacts', 'contacts', 'contacts')),
-      ...group('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
-    h('div', { class: 'side-foot' },
-      item('nav.help', 'help', 'help', 0, ' small'),
-      adm.backoffice ? null : h('a', { href: '#/feedback', class: 'nav-item small' + (r === 'feedback' ? ' on' : ''), onclick: closeDrawer }, icon('feedback', 18), h('span', { i18n: 'nav.feedback' }),
-        fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
-      adm.backoffice ? null : item('nav.settings', 'settings', 'settings', 0, ' small'),
-      adm.listed && !adm.backoffice ? item('nav.admin', 'admin', 'admin', 0, ' small') : null,
-      h('div', { class: 'side-meta' }, langPicker(), switchItem(adm), h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' })),
-      legalLinks()));
+  return h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
+    icon('search', 16), q);
+}
+function sidebar() {
+  const kind = menuKind();
+  frameDrawn = frameKey();
+  return h('aside', { class: 'side for-' + kind + (kind === 'admin' && adm.backoffice ? ' for-owner' : ''), id: 'side' },
+    h('div', { class: 'side-top' }, h('button', { type: 'button', class: 'iconbtn sq side-close', 'aria-label': t('common.close'), onclick: closeDrawer }, icon('x', 18)),
+      h('a', { href: '../', class: 'dymo' }, t('app.title'))),
+    ...(kind === 'admin' ? adminMenu() : kind === 'biz' ? bizMenu(openBiz()) : memberMenu()));
 }
 
-// My businesses (ticket 10): under Profile, each business you're an admin or team member of, by name, opening its
-// dashboard (#/b/<handle>/manage). More than BIZ_FOLD fold behind "N more"; the one you have open always shows, with its
-// sections under it. A small "+" adds another; with none, a full "+ Add a business" line. If the lookup fails the menu
+// The member's own menu. One item is black: a business's page and the Businesses view light Businesses, every other page
+// about your contacts and lists lights Contacts.
+function memberMenu() {
+  const [r, arg] = route();
+  const section = r === 'contacts' && arg === 'businesses' ? 'businesses' : { b: 'businesses', lists: 'contacts', event: 'events', log: 'events', series: 'events', person: 'contacts', m: 'contacts', network: 'contacts', following: 'contacts', card: 'profile', post: 'boards', '': 'profile' }[r] || r;
+  const item = (key, to, ic, extra) => navItem('#/' + to, key, ic, section === (to === 'contacts/businesses' ? 'businesses' : to), extra);
+  const count = unseenNotes ? h('span', { class: 'navcount', text: String(unseenNotes), 'aria-label': t('notes_page.unseen', { count: unseenNotes }) }) : null;
+  return [navSearch(),
+    navNav(...navGroup('nav.g_you', item('nav.profile', 'profile', 'profile'), navBiz(), item('nav.notes', 'notes', 'bell', count)),
+      ...navGroup('nav.g_network', item('nav.contacts', 'contacts', 'contacts'), item('nav.businesses', 'contacts/businesses', 'building')),
+      ...navGroup('nav.g_whats_on', item('nav.events', 'events', 'events'), item('nav.boards', 'boards', 'boards'), item('nav.wire', 'wire', 'wire'))),
+    h('div', { class: 'side-foot' }, navHelp(),
+      item('nav.feedback', 'feedback', 'feedback', fbNotice ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
+      item('nav.settings', 'settings', 'settings'),
+      adm.listed ? item('nav.admin', 'admin', 'admin') : null,   // a staff admin: the app owner's account never has this menu
+      ...navEnd())];
+}
+
+// A business's menu, in place of your own while one of your businesses is open: only what this member may use
+// (bizSections). Lists and Edit page wait at the foot until its Contacts and its page have them.
+function bizMenu({ b, mode }) {
+  const at = {}; bizSections(b).forEach(s => { at[s.key] = s; });
+  const item = (key, label, ic) => at[key] ? navItem(at[key].href, label, ic, key === mode || at[key].modes.includes(mode)) : null;
+  return [navBack(), h('div', { class: 'side-biz' }, navLogo(b, 'side-logo'), h('strong', { text: b.name })), navSearch(),
+    navNav(navItem('#/b/' + b.handle + '/manage', 'nav.biz_page', 'building', mode === 'manage'),
+      item('team', 'dash.team', 'key'), item('contacts', 'nav.biz_contacts', 'contacts'), item('inbox', 'biz.inbox', 'inbox'),
+      ...navGroup('nav.g_we_run', item('events', 'dash.events', 'events'), item('promos', 'nav.biz_wires', 'wire'))),
+    h('div', { class: 'side-foot' }, navHelp(), item('lists', 'dash.lists', 'lists'), item('edit', 'biz.edit', 'pen'))];
+}
+
+// The App admin menu. An item is black on its own address and everything under it.
+function adminMenu() {
+  const [r, a, b] = route();
+  const cur = r !== 'admin' ? '' : a === 'wire' ? ({ claims: 'claims', cover: 'cover', covers: 'cover', tastemakers: 'taste' }[b] || 'pen')
+    : ['flags', 'roles', 'blocked', 'private', 'feedback', 'stats', 'jobs'].includes(a) ? a : 'join';
+  const item = (id, to, key, ic) => navItem('#/admin' + to, key, ic, cur === id);
+  return [adm.backoffice ? null : navBack(), h('p', { class: 'side-label', i18n: 'nav.admin' }),
+    navNav(...navGroup('nav.g_people', item('join', '', 'admin.heading', 'contacts'), item('flags', '/flags', 'aflags.heading', 'flag'), item('roles', '/roles', 'roles.heading', 'star'),
+        item('blocked', '/blocked', 'blocked.heading', 'blocked'), adm.backoffice ? item('private', '/private', 'admin.private_heading', 'lock') : null),
+      ...navGroup('nav.wire', item('pen', '/wire', 'wire.pen', 'wire'), item('claims', '/wire/claims', 'aclaims.heading', 'claim'), item('cover', '/wire/cover', 'cover.heading', 'cover'),
+        item('taste', '/wire/tastemakers', 'tm.heading', 'taste')),
+      ...navGroup('nav.g_app', item('feedback', '/feedback', 'feedback.inbox', 'boards'), item('stats', '/stats', 'stats.heading', 'stats'), item('jobs', '/jobs', 'admin.jobs_nav', 'clock'))),
+    h('div', { class: 'side-foot' }, navHelp(), ...(adm.backoffice ? navEnd() : []))];
+}
+
+// The phone's header: the menu button, where you are, and search (none in App admin)
+function phoneBar() {
+  const kind = menuKind(), o = kind === 'biz' ? openBiz() : null;
+  return h('div', { class: 'mbar' },
+    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
+    kind === 'admin' ? h('a', { href: '#/admin', class: 'mbar-label', i18n: 'nav.admin' })
+      : o ? h('a', { href: '#/b/' + o.b.handle + '/manage', class: 'mbar-biz' }, navLogo(o.b, 'nav-logo'), h('strong', { text: o.b.name }))
+      : h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
+    kind === 'admin' ? null : h('a', { href: '#/search', class: 'menu', 'aria-label': t('search.heading') }, icon('search', 20)));
+}
+// The businesses arrived, or changed, after the page was drawn, so another menu belongs here (or this one's name, logo or
+// items changed): draw the menu and the header again, keeping what was typed in search and where the focus was.
+function redrawFrame(side) {
+  const bar = document.querySelector('.mbar'), at = document.activeElement, box = side.querySelector('.side-search input'), now = sidebar();
+  const inSide = side.contains(at), inBar = bar && bar.contains(at), newBox = now.querySelector('.side-search input');
+  if (box && newBox) newBox.value = box.value;
+  side.replaceWith(now);
+  const newBar = phoneBar(); if (bar) bar.replaceWith(newBar);
+  const to = inSide ? (at === box && newBox) || now.querySelector('.side-nav a') : inBar ? newBar.querySelector('.menu') : null;
+  if (to) to.focus({ preventScroll: true });
+}
+
+// My businesses (ticket 10): under Profile, each business you're an admin or team member of, by logo and name, opening its
+// dashboard (#/b/<handle>/manage), where its own menu takes over. More than BIZ_FOLD fold behind "N more". A small "+" adds another; with none, a full "+ Add a business" line. If the lookup fails the menu
 // says so with Try again, never a wrong list or "+ Add a business" as if you had none. myBiz: undefined until the
 // first lookup answers, null if it couldn't be checked, else the list (myTeamBusinesses). Checked again at most once a
 // minute, and straight away after it failed or after you made a business (myBizAt = 0).
@@ -138,7 +215,9 @@ let myBiz, myBizAt = 0, myBizLoading = null, bizUnfolded = false;
 function refreshMyBiz(focus) {
   if (!myBizLoading) myBizLoading = myTeamBusinesses().catch(() => null).then(list => {
     myBiz = list; myBizAt = Date.now(); myBizLoading = null;
-    const el = document.querySelector('#side .navbiz'); if (!el) return;
+    const side = document.getElementById('side'); if (!side) return;
+    if (frameKey() !== frameDrawn) { redrawFrame(side); return; }
+    const el = side.querySelector('.navbiz'); if (!el) return;
     const had = focus || el.contains(document.activeElement), now = navBiz();
     el.replaceWith(now);
     if (had) { const x = now.querySelector('a,button'); if (x) x.focus(); }   // after Try again, focus goes to what replaced it
@@ -179,16 +258,10 @@ function navBiz() {
     wrap.append(h('a', { href: ADD_BIZ, class: 'nav-item navbiz-add', onclick: closeDrawer }, icon('plus', 18), h('span', { i18n: 'nav.add_business' })));
     return wrap;
   }
-  const open = openBiz();
   const many = myBiz.length > BIZ_FOLD;
-  const shown = many && !bizUnfolded ? myBiz.filter((b, i) => i < BIZ_FOLD || (open && open.b === b)) : myBiz;
-  shown.forEach(b => {
-    const here = open && open.b === b;
-    wrap.append(h('a', { href: '#/b/' + b.handle + '/manage', class: 'nav-item navbiz-item' + (here && open.mode === 'manage' ? ' on' : here ? ' open' : ''), onclick: closeDrawer },
-      icon('business', 18), h('span', { text: b.name })));
-    if (here) wrap.append(h('div', { class: 'navbiz-sub' }, bizSections(b).map(s =>
-      h('a', { href: s.href, class: s.key === open.mode || s.modes.includes(open.mode) ? 'on' : '', 'aria-current': s.key === open.mode || s.modes.includes(open.mode) ? 'page' : null, onclick: closeDrawer, i18n: s.label }))));
-  });
+  const shown = many && !bizUnfolded ? myBiz.slice(0, BIZ_FOLD) : myBiz;
+  shown.forEach(b => wrap.append(h('a', { href: '#/b/' + b.handle + '/manage', class: 'nav-item navbiz-item', onclick: closeDrawer },
+    navLogo(b, 'nav-logo'), h('span', { text: b.name }), icon('next', 18))));
   wrap.append(h('div', { class: 'navbiz-foot' },
     many ? h('button', { type: 'button', class: 'link navbiz-more', 'aria-expanded': bizUnfolded ? 'true' : 'false',
       text: bizUnfolded ? t('nav.biz_fewer') : t('nav.biz_more', { count: myBiz.length - shown.length }),
@@ -318,12 +391,8 @@ function drawPage(...kids) {
   closeDrawer();
   leaveGuard = null;
   if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
-  const bar = h('div', { class: 'mbar' },
-    h('button', { class: 'menu', 'aria-label': t('nav.menu'), onclick: openDrawer }, icon('menu', 20), fbNotice || unseenNotes ? h('span', { class: 'navdot', 'aria-hidden': 'true' }) : null),
-    h('a', { href: '#/profile', class: 'dymo small' }, t('app.title')),
-    h('a', { href: '#/search', class: 'menu', 'aria-label': t('search.heading') }, icon('search', 20)));
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: closeDrawer }),
-    h('div', { class: 'content' }, bar, h('main', { class: 'wrap' }, feedbackBanner(), ...kids))));
+    h('div', { class: 'content' }, phoneBar(), h('main', { class: 'wrap' }, feedbackBanner(), ...kids))));
   app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard)));
 }
 
@@ -5182,14 +5251,6 @@ function businessInboxView(b) {
 }
 
 // ---------- admin: the screens themselves are in admin.js (ticket 10), loaded when Admin opens ----------
-// The Admin menu's row of buttons, shared by the admin screens built on the table part.
-function adminNav(cur) {
-  const b = (href, key) => h('a', { class: 'btn small ghost' + (cur === key ? ' on' : ''), href, 'aria-current': cur === key ? 'page' : null }, h('span', { i18n: key }));
-  return h('p', { class: 'btns adminnav' }, b('#/admin', 'admin.heading'), b('#/admin/stats', 'stats.heading'), b('#/admin/feedback', 'feedback.inbox'),
-    b('#/admin/roles', 'roles.heading'), b('#/admin/blocked', 'blocked.heading'), b('#/admin/flags', 'aflags.heading'), b('#/admin/jobs', 'admin.jobs_nav'),
-    adm.backoffice ? b('#/admin/private', 'admin.private_heading') : null, b('#/admin/wire', 'wire.pen'), b('#/admin/wire/claims', 'aclaims.heading'),
-    b('#/admin/wire/cover', 'cover.heading'), b('#/admin/wire/tastemakers', 'tm.heading'));
-}
 const shortDay = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(new Date(d));
 // "by Tim · 4 Dec" under a done row's status
 const decidedLine = (by, at) => at ? h('div', { class: 'hint small', text: [by ? t('table.by', { name: by }) : null, shortDay(at)].filter(Boolean).join(' · ') }) : null;
@@ -5779,10 +5840,10 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261226220224'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
-    isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, adminNav, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261226220224'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
-    isAdmin: () => isAdmin, adminNav: k => adminNav(k), user: () => session && session.user.id, adminKind: () => adm.kind }) },
+  admin: { load: () => import('./admin.js?v=20261227011630'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+    isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
+  wire_admin: { load: () => import('./wire_admin.js?v=20261227011630'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+    isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
   const nav = here(), f = LATER[file];

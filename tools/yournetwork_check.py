@@ -62,8 +62,8 @@ with sync_playwright() as p:
     heads = pg.evaluate("[...document.querySelectorAll('.side-nav .navgroup')].map(e => e.textContent)")
     check('menu headings: You, Network, What\'s on', heads == ['You', 'Network', 'What’s on'] or heads[:2] == ['You', 'Network'], heads)
     items = pg.evaluate("(() => { const g = [...document.querySelectorAll('.side-nav > *')]; const i = g.findIndex(e => e.textContent === 'Network'); const out = []; for (const e of g.slice(i + 1)) { if (e.classList.contains('navgroup')) break; out.push(e.getAttribute('href')); } return out; })()")
-    check('Network has one item, Contacts', items == ['#/contacts'], items)
-    check('Network, Following, Lists and Businesses are gone from the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
+    check('Network has two items, Contacts and Businesses', items == ['#/contacts', '#/contacts/businesses'], items)
+    check('The old Network, Following, Lists and Businesses addresses are not in the menu', pg.locator('.side a[href="#/network"], .side a[href="#/following"], .side a[href="#/groups"], .side a[href="#/businesses"]').count() == 0)
     bar = lambda: [' '.join(x.split()) for x in pg.locator('main .seg.views .segbtn').all_inner_texts()]
     check('views bar: People, Businesses, Lists with a count, Birthdays', bar() == ['People', 'Businesses', 'Lists 3', 'Birthdays'], bar())
     onview = lambda: pg.evaluate("(document.querySelector('main .seg.views .segbtn.on') || {}).dataset?.view || ''")
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     for view, want, sel in (('lists', '#/contacts/lists', '.listsempty'), ('businesses', '#/contacts/businesses', '[data-table="businesses"]'),
                             ('dates', '#/contacts/dates', '.cal-cell'), ('people', '#/contacts', '.contacts7c')):
         pg.click(f'main .seg.views .segbtn[data-view="{view}"]'); pg.wait_for_timeout(900)
-        check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == 'Contacts'
+        check(f'tapping {view} opens it, lit in the bar and the menu', pg.evaluate('location.hash') == want and onview() == view and navon(pg) == ('Businesses' if view == 'businesses' else 'Contacts')
               and pg.locator('main ' + sel).count() >= 1 and pg.locator('main h1').inner_text() == 'Contacts', [pg.evaluate('location.hash'), onview(), navon(pg)])
         check(f'{view}: bar still says Lists 3', 'Lists 3' in bar(), bar())
     # the Web view is hidden for now (dec-design 01): its address opens People, lit in the bar and the menu
@@ -89,7 +89,7 @@ with sync_playwright() as p:
                              ('#/businesses', '#/contacts/businesses', 'all'), ('#/businesses/following', '#/contacts/businesses/following', 'following'),
                              ('#/businesses/yours', '#/contacts/businesses/yours', 'yours'), ('#/following/businesses', '#/contacts/businesses/following', 'following')):
         ctx, pg, pe = open_page(b, mock(), old)
-        ok = pg.evaluate('location.hash') == want and navon(pg) == 'Contacts'
+        ok = pg.evaluate('location.hash') == want and navon(pg) == ('Businesses' if extra else 'Contacts')
         if extra: ok = ok and pg.locator(f'[data-table="businesses"] .dt-chip[data-status="{extra}"][aria-pressed="true"]').count() == 1
         else: ok = ok and pg.locator('main .listsempty').count() == 1
         check(f'{old} lands on {want}', ok, [pg.evaluate('location.hash'), navon(pg)])
@@ -99,9 +99,9 @@ with sync_playwright() as p:
         pg.go_back(); pg.wait_for_timeout(700)
         check(f'{old}: Back goes to where you were, not the old address', pg.evaluate('location.hash') == '#/contacts', pg.evaluate('location.hash'))
         errs.extend(pe); ctx.close()
-    # a business page lights up Contacts; its back link goes to the Businesses view
+    # a business page lights up Businesses; its back link goes to the Businesses view
     ctx, pg, pe = open_page(b, mock(), '#/b/radiosur')
-    check('a business page lights up Contacts', navon(pg) == 'Contacts', navon(pg))
+    check('a business page lights up Businesses', navon(pg) == 'Businesses', navon(pg))
     check('its back link goes to Businesses', pg.locator('main a[href="#/contacts/businesses"]').count() >= 1)
     errs.extend(pe); ctx.close()
     for old in ['#/network', '#/following']:

@@ -47,7 +47,6 @@ ALLOW = [
     ('*', r'\btopicgroup\.', 'help-topic groupings (i18n keys topicgroup.*)'),
     ('docs/app/lib.js', r"\{ group: '", 'help-topic groupings (TOPICS[].group)'),
     ('docs/app/app.js', r"'topicgroup\.' \+ g\.group\b", 'help-topic groupings (TOPICS[].group)'),
-    ('docs/app/app.js', r'// Grouped: You, Your network|const group = \(key, \.\.\.items\)|\.\.\.group\(\'nav\.g_', 'the menu helper that heads its sections'),
     ('docs/app/app.js', r'results grouped by kind|const groups = SEARCH_KINDS|\(groups\.length\) return results\.replaceChildren\(\.\.\.groups\)', 'search results by kind'),
     ('docs/app/media.js', r"const group = kind =>|\bgroup\('(sponsor|collaborator)'\)", 'sponsors and collaborators, by kind'),
     ('tools/search_check.py', r'grouped by kind|groups for people, boards and notes', 'search results by kind'),

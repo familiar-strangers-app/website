@@ -1,22 +1,22 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261226220224';   // first: stops here if this file is from a newer release than the app that asked
-import { h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261226220224';
-import { track } from './activity.js?v=20261226220224';
-import { t, locale, formatDate } from './i18n.js?v=20261226220224';
-import { avatar } from './media.js?v=20261226220224';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261226220224';
-import { ROLES } from './boards.js?v=20261226220224';
+import './release.js?v=20261227011630';   // first: stops here if this file is from a newer release than the app that asked
+import { h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261227011630';
+import { track } from './activity.js?v=20261227011630';
+import { t, locale, formatDate } from './i18n.js?v=20261227011630';
+import { avatar } from './media.js?v=20261227011630';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227011630';
+import { ROLES } from './boards.js?v=20261227011630';
 
-// From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, adminNav, shortDay, decidedLine, isoDay }. The menu's
-// row of buttons and the date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
+// From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
+// date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
 // Each screen takes its navigation with ctx.here() and draws with its page, so a screen that loads after the member has
 // moved on draws nothing (review-fixes 39).
 // sb and rpc are the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
 let ctx = null, sb = null, rpc = null;
 export function initAdmin(c) { ctx = c; sb = c.sb; rpc = c.rpc; }
-const fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k), adminNav = k => ctx.adminNav(k);
+const fail = e => ctx.fail(e), flash = (...k) => ctx.flash(...k);
 const adminKind = () => ctx.adminKind();   // a table's own ctx is a different thing, so the screens call this
 const shortDay = d => ctx.shortDay(d), decidedLine = (by, at) => ctx.decidedLine(by, at), isoDay = d => ctx.isoDay(d);
 const back = (href, key) => backLink(href, t(key));
@@ -64,7 +64,7 @@ export async function adminBlockedView() {
       b.status === 'blocked' ? h('div', { class: 'btns' }, clear(b, ctx)) : null,
       b.status === 'blocked' ? h('p', { class: 'hint', i18n: (adminKind() && adminKind() !== 'super') ? 'blocked.super_only' : 'blocked.clear_hint' }) : null),
     empty: q => t(q.q ? 'table.none_match' : q.status === 'blocked' ? 'blocked.none' : 'table.empty') });
-  page(h('section', { class: 'card pinned blocked wide' }, adminNav('blocked.heading'),
+  page(h('section', { class: 'card pinned blocked wide' },
     h('h1', { i18n: 'blocked.heading' }), h('p', { class: 'hint', i18n: 'blocked.intro' }), table));
 }
 
@@ -124,7 +124,7 @@ export async function adminFlagsView() {
     failed: retry => h('div', { role: 'alert' }, h('p', { class: 'typed', i18n: refused ? 'aflags.not_allowed' : 'aflags.load_failed' }),
       refused ? null : h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { all = null; retry(); } })),
     empty: s => t(s.q ? 'table.none_match' : 'aflags.none') });
-  page(h('section', { class: 'card pinned wide aflags' }, adminNav('aflags.heading'),
+  page(h('section', { class: 'card pinned wide aflags' },
     h('h1', { i18n: 'aflags.heading' }), h('p', { class: 'hint', i18n: 'aflags.intro' }), rules, table));
 }
 
@@ -142,7 +142,7 @@ export async function adminJobsView() {
   const named = (list, prefix, v) => list.includes(v) ? t(prefix + String(v).replace(/-/g, '_')) : String(v ?? '—');   // an unknown name shows as it is
   const when = d => d ? dayTime(d) : '—';
   const body = h('div', { class: 'ajobs-body' }, h('p', { class: 'hint', i18n: 'common.loading' }));
-  page(h('section', { class: 'card pinned wide ajobs' }, adminNav('admin.jobs_nav'),
+  page(h('section', { class: 'card pinned wide ajobs' },
     h('h1', { i18n: 'admin.jobs_heading' }), h('p', { class: 'hint', i18n: 'admin.jobs_intro' }), body));
   const read = async () => {
     let r = await sb.rpc('admin_jobs');
@@ -195,7 +195,7 @@ export async function adminPrivateView() {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   if (!ctx.isOffice()) { location.hash = '#/admin'; return; }
   const body = h('div', {}, h('p', { class: 'hint', i18n: 'common.loading' }));
-  page(h('section', { class: 'card pinned wide aprivate' }, adminNav('admin.private_heading'),
+  page(h('section', { class: 'card pinned wide aprivate' },
     h('h1', { i18n: 'admin.private_heading' }), h('p', { class: 'hint', i18n: 'admin.private_sub' }), body));
   let r = await sb.rpc('admin_hidden_events');
   if (r.error && !refusedCall(r.error) && !noSuchFn(r.error)) { await new Promise(ok => setTimeout(ok, 1200)); r = await sb.rpc('admin_hidden_events'); }
@@ -342,7 +342,7 @@ export async function adminView(arg) {
           e.target.disabled = true; flash(t(await sendWelcome(r.id) ? 'admin.resent' : 'admin.approved_not_sent')); ctx.reload(); } }) : null),
       r.status === 'waiting' ? h('p', { class: 'hint', i18n: 'admin.decide_hint' }) : null),
     empty: q => t(q.q || Object.keys(q.filters).length ? 'table.none_match' : q.status === 'waiting' ? 'admin.empty_waiting' : 'admin.empty') });
-  page(h('section', { class: 'card pinned wide' }, adminNav('admin.heading'),
+  page(h('section', { class: 'card pinned wide' },
     h('div', { class: 'headrow' }, h('h1', { i18n: 'admin.heading' }), h('span', { class: 'tag', i18n: 'admin.two_factor_tag' })),
     h('p', { class: 'hint', i18n: 'admin.intro' }), table));
 }
@@ -540,7 +540,7 @@ export async function feedbackInboxView() {
     phone: m => h('div', {}, h('div', { class: 'hint small', text: m.body.length > 90 ? m.body.slice(0, 88) + '…' : m.body }), h('div', { class: 'hint small', text: day(m.created_at) }), statusOf(m)),
     panel,
     empty: q => t(q.q || Object.keys(q.filters).length ? 'table.none_match' : 'feedback.empty') });
-  page(h('section', { class: 'card pinned wide' }, adminNav('feedback.inbox'),
+  page(h('section', { class: 'card pinned wide' },
     h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' }), datalist, table, tidyBox));
 }
 
