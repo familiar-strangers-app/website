@@ -64,7 +64,27 @@ with sync_playwright() as p:
         pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(wait)
     otp = lambda pg: pg.evaluate('window.__otp || []')
     ts = lambda pg: pg.evaluate('window.__ts || null')
-    err_text = lambda pg: pg.locator('form.card p.error').inner_text() if pg.locator('form.card p.error').count() else ''
+    # What's wrong shows under its box (fieldError in lib.js), never above the intro
+    err_text = lambda pg: ' '.join(x for x in pg.locator('form.card .fielderr, form.card p.error').all_inner_texts() if x)
+    EMAIL, CODE = 'form.card input[type=email]', 'form.card input[autocomplete=one-time-code]'
+    def under(pg, sel, words):
+        """These words are right under this box, in red, the box outlined, and a screen reader is told; '' means ok."""
+        return pg.evaluate("""([sel, words]) => { const i = document.querySelector(sel), e = i && i.nextElementSibling, no = [];
+          if (!e || !e.matches('.fielderr')) return 'nothing under the box';
+          if (e.textContent !== words) no.push('words: ' + e.textContent);
+          const a = i.getBoundingClientRect(), b = e.getBoundingClientRect(), c = getComputedStyle(i), red = 'rgb(185, 28, 28)';
+          if (b.top < a.bottom - 1 || b.top > a.bottom + 12) no.push('place');
+          if (getComputedStyle(e).color !== red) no.push('colour');
+          if (c.outlineStyle !== 'solid' || c.outlineColor !== red) no.push('outline');
+          if (i.getAttribute('aria-invalid') !== 'true') no.push('aria-invalid');
+          if (!(i.getAttribute('aria-describedby') || '').split(' ').includes(e.id)) no.push('aria-describedby');
+          if (e.getAttribute('role') !== 'alert') no.push('live region');
+          const n = document.getElementById(i.getAttribute('aria-labelledby')); if (!n || n.textContent.includes(words)) no.push('name');
+          return no.join(', '); }""", [sel, words])
+    def clean(pg, sel):
+        """Nothing wrong with this box: no words, no outline, nothing said."""
+        return pg.evaluate("""sel => { const i = document.querySelector(sel); return !!i && !i.hasAttribute('aria-invalid') && !i.hasAttribute('aria-describedby')
+          && getComputedStyle(i).outlineStyle === 'none' && ![...document.querySelectorAll('form.card .fielderr')].some(e => e.textContent); }""", sel)
     def tok(call): return ((call or {}).get('options') or {}).get('captchaToken')
     def fits(pg):
         """The widget sits inside the form, and nothing in the form runs past the card or the screen."""
@@ -139,6 +159,7 @@ with sync_playwright() as p:
         send(pg, wait=1000)
         check(f'D {lang} captcha: the captcha words', err_text(pg) == WORDS[lang]['signin.captcha_failed'], err_text(pg))
         check(f'D {lang} captcha: still on the email step, the email kept', pg.locator('form.card input[type=email]').input_value() == 'sam@example.com')
+        check(f'D {lang} captcha: under the box, outlined and announced', under(pg, EMAIL, WORDS[lang]['signin.captcha_failed']) == '', under(pg, EMAIL, WORDS[lang]['signin.captcha_failed']))
         pg.evaluate("window.__tsMode = 'ok'")
         r = (ts(pg) or {}).get('renders') or []
         check(f'D {lang} captcha: a fresh widget', len(r) == 2 and pg.locator('form.card .captcha .fake-ts').count() == 1, r)
@@ -151,12 +172,16 @@ with sync_playwright() as p:
         c, pg, errs, cf = open_signin(key='', lang=lang, flags={'__noAccount': True})
         send(pg)
         check(f'D {lang} no account: its own words', err_text(pg) == WORDS[lang]['signin.no_account'], err_text(pg))
+        check(f'D {lang} no account: under the box, outlined and announced', under(pg, EMAIL, WORDS[lang]['signin.no_account']) == '', under(pg, EMAIL, WORDS[lang]['signin.no_account']))
+        check(f'D {lang} no account: the email kept', pg.locator(EMAIL).input_value() == 'sam@example.com')
+        pg.screenshot(path=f'/tmp/k/signin_wrong_{W}_{lang}.png', full_page=True)
         check(f'D {lang} no account: no general error', pg.locator('.flash.bad').count() == 0)
         check(f'D {lang} no account: the join link is still under the button', pg.locator('form.card a[href="../join.html"]').count() == 1)
         # the spelling is fixed and the email goes: "Use a different email" must not bring the old words back
         pg.evaluate('window.__noAccount = false'); send(pg)
         pg.locator('form.card button.link').click(); pg.wait_for_timeout(300)
         check(f'D {lang} no account: gone after a send that worked', err_text(pg) == '' and pg.locator('form.card input[type=email]').count() == 1, err_text(pg))
+        check(f'D {lang} no account: the box is clean again, the email kept', clean(pg, EMAIL) and pg.locator(EMAIL).input_value() == 'sam@example.com')
         c.close()
     # rate limit keeps its words, and wins over both
     for label, flags, key in (('alone', {'__RL': True}, ''), ('over no account', {'__RL': True, '__noAccount': True}, ''),
@@ -165,6 +190,86 @@ with sync_playwright() as p:
         send(pg, wait=1000)
         check(f'D rate limit {label}: the too-many words', err_text(pg) == WORDS['en']['signin.too_many'], err_text(pg))
         c.close()
+
+    # E. The look (new-look 03a): the shared signed-out header, the drawn words, and the centred box on both steps
+    def look(pg):
+        return pg.evaluate("""() => { const q = s => document.querySelector(s), r = e => e.getBoundingClientRect(), f = r(q('form.card')), btn = r(q('form.card button[type=submit]')), i = r(q('form.card .f input'));
+          return { heads: document.querySelectorAll('header.pubtop').length, left: f.left, right: innerWidth - f.right, width: f.width, gap: f.top - r(q('header')).bottom,
+                   btn: Math.abs(btn.width - i.width) < 1, wide: document.documentElement.scrollWidth > innerWidth }; }""")
+    def looks_right(pg, tag):
+        l = look(pg)
+        check(f'{tag}: one header, the shared one, with no Sign out', l['heads'] == 1 and pg.locator('header').count() == 1 and pg.locator('header button').count() == 0, l)
+        check(f'{tag}: the box is ' + ('560 wide, centred' if W >= 600 else 'the width of the phone, less its margins'),
+              abs(l['left'] - l['right']) <= 1 and (l['width'] == 560 if W >= 600 else l['left'] == 16), l)
+        check(f'{tag}: the button is as wide as the box above it, nothing too wide', l['btn'] and not l['wide'] and fits(pg)['ok'], (l, fits(pg)))
+    for lang in ('en', 'ja', 'es-419'):
+        w = WORDS[lang]
+        c, pg, errs, cf = open_signin(lang=lang)
+        form = lambda: pg.locator('form.card').inner_text()
+        check(f'E {lang}: sign in, the words', pg.locator('form.card h1').inner_text() == w['signin.heading'] and all(w[k] in form() for k in ('signin.intro', 'signin.email', 'signin.button', 'signin.notmember', 'signin.join')), form())
+        check(f'E {lang}: sign in keeps the help link, Terms and Privacy', pg.locator('form.card a[href="#/help/getting-started"], form.card a[href="../terms.html"], form.card a[href="../privacy.html"]').count() == 3)
+        looks_right(pg, f'E {lang} sign in')
+        send(pg)
+        check(f'E {lang}: the code step, the words', pg.locator('form.card h1').inner_text() == w['signin.code_heading'] and all(w[k] in form() for k in ('signin.sent', 'signin.code_label', 'signin.code_button', 'signin.other_email')), form())
+        looks_right(pg, f'E {lang} code')
+        # a code that doesn't work (the fake database refuses them all)
+        check(f'E {lang}: the code box starts clean', clean(pg, CODE))
+        pg.locator(CODE).fill('482913'); pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(400)
+        check(f'E {lang}: a wrong code, under the box, outlined and announced', under(pg, CODE, w['signin.code_bad']) == '', under(pg, CODE, w['signin.code_bad']))
+        check(f'E {lang}: a wrong code is kept as typed', pg.locator(CODE).input_value() == '482913')
+        pg.screenshot(path=f'/tmp/k/signin_code_{W}_{lang}.png', full_page=True)
+        pg.locator('form.card button.link').click(); pg.wait_for_timeout(300)
+        check(f'E {lang}: "Use a different email": the email step, clean, the email kept', clean(pg, EMAIL) and pg.locator(EMAIL).input_value() == 'sam@example.com')
+        check(f'E {lang}: no page errors', not errs, errs); c.close()
+
+    # The header's language menu, on both steps. From the code step it goes back to the email step, as it always has.
+    c, pg, errs, cf = open_signin()
+    pg.locator('header.pubtop select.lang').select_option('es-419'); pg.wait_for_timeout(600)
+    check('language menu, email step: the new language', pg.locator('form.card h1').inner_text() == WORDS['es-419']['signin.heading'] and pg.locator('select.lang').input_value() == 'es-419')
+    send(pg)
+    check('language menu, code step: it is there', pg.locator(CODE).count() == 1 and pg.locator('header.pubtop select.lang').count() == 1)
+    pg.locator('header.pubtop select.lang').select_option('ja'); pg.wait_for_timeout(600)
+    check('language menu, code step: the new language', pg.locator('form.card h1').inner_text() == WORDS['ja']['signin.heading'] and pg.locator('select.lang').input_value() == 'ja', pg.locator('main').inner_text())
+    check('language menu: no page errors', not errs, errs); c.close()
+
+    # The words a page hands in (a link that has expired) stay above the intro: nothing is wrong with the box
+    c, pg, errs, cf = open_signin()
+    pg.evaluate("(w => { window.__fsNotice = w; location.hash = '#/contacts'; })(%s)" % json.dumps(WORDS['en']['signin.link_expired'])); pg.wait_for_timeout(600)
+    check('a notice shows above the intro, the box clean', pg.locator('form.card h1 + p.error').all_inner_texts() == [WORDS['en']['signin.link_expired']] and clean(pg, EMAIL), pg.locator('main').inner_text())
+    pg.evaluate('window.__noAccount = true'); send(pg)
+    check('a refusal takes the notice away', err_text(pg) == WORDS['en']['signin.no_account'], err_text(pg))
+    check('a notice: no page errors', not errs, errs); c.close()
+
+    # fieldError() on its own, as other forms will use it: a box with a hint and a sign before it, and a box with no label
+    c, pg, errs, cf = open_signin()
+    r = pg.evaluate("""import([...document.scripts].map(s => s.src).find(s => /app\.js/.test(s)).replace('app.js', 'lib.js')).then(({ h, field, fieldError }) => {
+      const a = h('input', { value: 'kept' }), f = field('profile.handle', h('span', { class: 'at' }, '@', a), 'profile.handle_hint'), hint = f.querySelector('.hint').id, b = h('input');
+      document.querySelector('main').append(f, h('div', { class: 'bare' }, b));
+      const at = () => [a.getAttribute('aria-describedby'), a.getAttribute('aria-invalid'), f.querySelectorAll('.fielderr').length, a.value];
+      fieldError(a); const never = at(); fieldError(a, 'One'); fieldError(a, 'Two'); const on = at(), e = f.querySelector('.fielderr');
+      const place = e.previousElementSibling.className === 'at' && e.textContent === 'Two'; fieldError(a); const off = at(); fieldError(b, 'Three');
+      return { hint, never, on, off, place, id: e.id, empty: e.textContent, bare: document.querySelector('.bare').innerHTML }; })""")
+    check('fieldError: clearing a box that had nothing wrong does nothing', r['never'] == [r['hint'], None, 0, 'kept'], r)
+    check('fieldError: one line, under what wraps the box, read before the hint', r['place'] and r['on'] == [r['id'] + ' ' + r['hint'], 'true', 1, 'kept'], r)
+    check('fieldError: cleared, the hint stays', r['off'] == [r['hint'], None, 1, 'kept'] and r['empty'] == '', r)
+    check('fieldError: works on a box with no label', 'Three' in r['bare'] and 'aria-invalid' in r['bare'], r)
+    c.close()
+
+    # Signed in with no profile yet: not approved, the waiting page; approved, the first-time form. Both under the same header, with Sign out.
+    for ok in (False, True):
+        c = b.new_context(viewport={'width': W, 'height': 900}); errs = []
+        c.add_init_script('window.__MOCK=' + json.dumps({'session': {'user': {'id': 'u9', 'email': 'nell@example.test'}}, 'rpc': {'am_i_approved': ok, 'am_i_admin': False, 'my_signup': None},
+                          'tables': {'profiles': [], 'profile_private': [], 'businesses': [], 'business_members': [], 'work_emails': []}}) + ';')
+        c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+        c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+        c.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+        pg = c.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); pg.goto(BASE + '/app/'); pg.wait_for_timeout(1000)
+        tag, h1 = ('first-time form', 'onboard.heading') if ok else ('waiting page', 'waiting.heading')
+        check(f'{tag}: shows, under the shared header with Sign out', pg.locator('main h1').inner_text() == WORDS['en'][h1] and pg.locator('header.pubtop button').all_inner_texts() == ['Sign out'], pg.locator('body').inner_text()[:200])
+        if ok: check(f'{tag}: the terms line and every box are there', pg.locator('main a[href="../terms.html"]').count() == 1 and pg.locator('form input[name=handle], form input[name=find_level]').count() == 4)
+        check(f'{tag}: nothing too wide', pg.evaluate('document.documentElement.scrollWidth <= innerWidth'))
+        pg.screenshot(path=f"/tmp/k/signin_{'first' if ok else 'waiting'}_{W}.png", full_page=True)
+        check(f'{tag}: no page errors', not errs, errs); c.close()
     b.close()
 print('errors:', fails)   # the last line check.sh reads: errors: [] when clean
 raise SystemExit(1 if fails else 0)
