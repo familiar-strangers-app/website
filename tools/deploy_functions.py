@@ -341,23 +341,28 @@ def board_line(fn, target, sha, after, fs, when=None):
     return head + f' Now on {target}: ' + ', '.join(f'{n}={have.get(n, "none")}' for n in FUNCTIONS) + '.'
 
 
-def write_record(path, line):
-    """Puts the line directly under the file's one `## Backend` line, or at the end when there is none or more than
-    one; a missing file is made. Read, insert and replace in one go, as UTF-8, right before writing: the new text goes
-    to a temporary file in the same folder, which then replaces the board (os.replace), so a crash mid-write can't lose
-    lines. Nothing else in it changes, and it keeps its permissions."""
+def write_record(path, line, heading='## Backend', once=False, skip=None):
+    """Puts the line directly under the file's one `heading` line, or at the end when there is none or more than
+    one (with `once`, that is Failed and nothing is written); a missing file is made. `skip`, given the file's lines,
+    names the ones that don't count as the heading. A newline inside `line` is written as the heading's own.
+    Read, insert and replace in one go, as UTF-8, right before writing: the new text goes to a temporary file in the
+    same folder, which then replaces the board (os.replace), so a crash mid-write can't lose lines. Nothing else in it
+    changes, and it keeps its permissions."""
     try:
         with open(path, encoding='utf-8', newline='') as f:
             text = f.read()
     except FileNotFoundError:
         text = ''
     lines = text.splitlines(keepends=True)
-    at = [i for i, ln in enumerate(lines) if ln.rstrip('\r\n') == '## Backend']
+    out = skip(lines) if skip else ()
+    at = [i for i, ln in enumerate(lines) if ln.rstrip('\r\n') == heading and i not in out]
+    if once and len(at) != 1:
+        raise Failed(f'refused: `{heading}` is there {len(at)} times, not once; nothing written')
     if len(at) == 1:
-        nl = lines[at[0]][len('## Backend'):] or '\n'
+        nl = lines[at[0]][len(heading):] or '\n'
         if not lines[at[0]].endswith(('\n', '\r')):
             lines[at[0]] += nl
-        lines.insert(at[0] + 1, line + nl)
+        lines.insert(at[0] + 1, line.replace('\n', nl) + nl)
         text = ''.join(lines)
     else:
         if text and not text.endswith('\n'):

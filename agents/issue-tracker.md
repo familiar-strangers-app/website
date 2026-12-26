@@ -14,6 +14,8 @@ If the vault isn't connected to the chat, ask Tim to connect it. Never write tic
 - Triage state is recorded as a `Status:` line near the top of each issue file (see `triage-labels.md` for the role strings)
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 - A ticket is resolved by changing its status line to `Status: resolved (date, pull request, merge commit, migration version)` and adding a dated line under `## Comments` that says what closed it. For example: ``Status: resolved (19 Dec, pull request 77, merged as `935b00e`; migration `20261219015720` on production)``, or `no migration` where there was none. No `## Answer` heading and no `map.md`: those belong to the wayfinding operations below, which no ticket folder here uses (19 Dec, review-fixes 44: closing a ticket took three look-ups).
+- A ticket is written after a reader has read the code it touches, not before. Tickets are cut for the next batch or two, not a whole feature. Every screen a ticket calls "Live" (in the app today) names the function it uses today, or is listed as held with the ticket that owns it.
+- A ticket cut from a design brief points to the brief's group and screen names, and to rules 2 and 6 of `CLAUDE.md` on the day. It holds only what differs: what is held, which ticket owns it, and facts read from the code.
 
 The roadmap (`App/Roadmap.md`) still decides what gets built and in what order, and the status board (`App/Status.md`) is still where decisions, pushes and migrations are posted. Tickets are the working detail under a roadmap step; they don't replace either.
 
