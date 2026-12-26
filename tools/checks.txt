@@ -140,6 +140,7 @@ wireeditor_check.py 390
 wireeditor_check.py 1280
 join_check.py 390
 join_check.py 1280
+join_words_check.py
 doors_check.py 390
 doors_check.py 1280
 tim_check.py 390

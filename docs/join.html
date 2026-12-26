@@ -9,38 +9,32 @@
 <link rel="icon" type="image/svg+xml" href="assets/fs-logo.svg">
 <link rel="stylesheet" href="fonts.css">
 <link rel="stylesheet" href="bw.css">
+<link rel="stylesheet" href="join.css">
 <script src="track.js"></script>
 <script src="config.js"></script>
 </head>
 <body>
 <div class="bw">
 
-<header style="max-width: 1100px; margin: 0 auto; padding: 24px 32px; display: flex; flex-wrap: wrap; gap: 14px; justify-content: space-between; align-items: center">
+<header class="jtop">
 <a href="./" class="brand">Familiar Strangers</a>
 </header>
 
-<main>
-<section class="hero" style="max-width: 1100px; margin: 0 auto; padding: 32px 32px 40px">
-<div class="box" style="padding: 48px 40px">
-<h1 style="font-size: clamp(36px, 6vw, 72px)">Don't be a stranger.</h1>
-</div>
-</section>
-
-<section class="grid">
-<div class="box wide" id="panel" style="max-width: 760px">
-<p class="tag">Join the list</p>
-<p style="margin: 0 0 28px; font-size: 16px">Invites to events near you, and occasional updates. It takes a minute.</p>
+<main class="jmain">
+<div class="box" id="panel">
+<h1>Don’t be a stranger.</h1>
+<p class="intro">Invites to events near you, and occasional updates. It takes a minute.</p>
 
 <form id="join-form" novalidate>
 <div class="row">
-<label class="f">First name *<input type="text" name="first_name" autocomplete="given-name" maxlength="80" required></label>
-<label class="f">Last name *<input type="text" name="last_name" autocomplete="family-name" maxlength="80" required></label>
+<div class="fld"><label class="f"><b>First name *</b><input type="text" name="first_name" autocomplete="given-name" maxlength="80" required></label></div>
+<div class="fld"><label class="f"><b>Last name *</b><input type="text" name="last_name" autocomplete="family-name" maxlength="80" required></label></div>
 </div>
 
-<label class="f">Personal email *<span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label>
+<div class="fld"><label class="f"><b>Personal email *</b><span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label></div>
 
-<label class="f">Which city are you based in, or closest to? *
-<select name="city_choice" required>
+<div class="fld"><label class="f"><b>Which city are you based in, or closest to? *</b>
+<span class="pick"><select name="city_choice" required>
 <option value="">Choose a city</option>
               <optgroup label="North America">
                 <option>Atlanta</option>
@@ -183,38 +177,37 @@
               </optgroup>
               <option value="other">Somewhere else</option>
 </select>
-</label>
+<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
+</label></div>
 
-<label class="f" id="city-other-field" hidden>Where are you based? *<span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label>
+<div class="fld" id="city-other-field" hidden><label class="f"><b>Where are you based? *</b><span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label></div>
 
-<label class="f">Your LinkedIn<span class="hint">Or a website or social link, so I know who you are.</span><input type="url" name="linkedin" inputmode="url" autocomplete="url" placeholder="https://" maxlength="300"></label>
-
-<hr class="rule">
+<div class="fld"><label class="f"><b>Your LinkedIn</b><span class="hint">Or a website or social link, so we know who you are.</span><input type="url" name="linkedin" inputmode="url" autocomplete="url" placeholder="https://" maxlength="300"></label></div>
 
 <div class="hp" aria-hidden="true"><label>Website<input type="text" name="website" tabindex="-1" autocomplete="off"></label></div>
 
-<label class="ch" style="font-size: 13px"><input type="checkbox" name="consent" required> <span id="consent-text">I agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.</span></label>
+<div class="fld ticks"><label class="ch"><input type="checkbox" name="consent" required> <span id="consent-text">I agree to the <a href="terms.html" target="_blank" rel="noopener">terms</a> and <a href="privacy.html" target="_blank" rel="noopener">privacy policy</a>, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.</span></label></div>
 
-<label class="ch" style="font-size: 13px"><input type="checkbox" name="hear_from"> <span id="hear-from-text">Send me event invites, news and promotions from Familiar Strangers.</span></label>
+<div class="fld"><label class="ch"><input type="checkbox" name="hear_from"> <span id="hear-from-text">Send me event invites, news and promotions from Familiar Strangers.</span></label></div>
 
 <p class="error" id="error" role="alert" hidden></p>
 
-<button class="btn" type="submit" id="submit" style="margin-top: 18px">Join the list &gt;</button>
-<p style="margin: 14px 0 0; font-size: 12px">Everyone on the list is vetted by a human before they're invited.</p>
+<button class="btn" type="submit" id="submit">Join the list</button>
+<p class="hint">Everyone on the list is vetted by a human before they're invited.</p>
+<p class="hint">Already a member? <a href="app/">Sign in</a></p>
 </form>
 </div>
 
-<div class="box wide" id="thanks" hidden style="max-width: 760px">
-<p class="big" id="thanks-title">Thanks, I'm glad you're here.</p>
-<p id="thanks-body" style="margin: 12px 0 0; font-size: 15px">Familiar Strangers has been bringing people in music together since 2010. I'll be in touch soon with something new to share. Tim.</p>
-<p style="margin: 16px 0 0"><a href="./">Back to the homepage</a></p>
+<div class="box" id="thanks" hidden>
+<h1 id="thanks-title">Thanks, I'm glad you're here.</h1>
+<p class="intro" id="thanks-body">Familiar Strangers has been bringing people in music together since 2010. I'll be in touch soon with something new to share. Tim.</p>
+<p class="back"><a href="./">Back to the homepage</a></p>
 </div>
-</section>
 </main>
 
-<footer style="max-width: 1100px; margin: 48px auto 0; padding: 0 32px; display: flex; flex-wrap: wrap; gap: 16px; justify-content: space-between; font-size: 13px">
+<footer class="jfoot">
 <a href="mailto:send-it-to@familiarstrangers.org">We love newsletters and new music blasts: <i>send-it-to@familiarstrangers.org</i></a>
-<span style="display: flex; flex-wrap: wrap; gap: 16px"><a href="mailto:hello@familiarstrangers.org">Get in touch: <i>hello@familiarstrangers.org</i></a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="app/">Member sign in</a></span>
+<span><a href="mailto:hello@familiarstrangers.org">Get in touch: <i>hello@familiarstrangers.org</i></a><a href="terms.html">Terms</a><a href="privacy.html">Privacy</a><a href="app/">Member sign in</a></span>
 </footer>
 
 </div>
