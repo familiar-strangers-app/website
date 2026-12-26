@@ -110,6 +110,8 @@ adminflags_check.py 1280
 adminjobs_check.py 390
 adminjobs_check.py 1280
 routes_check.py
+frame_check.py 390
+frame_check.py 1280
 navcontext_check.py 390
 navcontext_check.py 1280
 yournetwork_check.py 390

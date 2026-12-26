@@ -30,7 +30,7 @@ with sync_playwright() as p:
         pg = c.new_page(); pg.on('pageerror', lambda e: errs.append('pageerror: ' + str(e)))
         return c, pg
     rpcs = lambda pg, fn: [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
-    # send from the feedback page (menu → Send Tim feedback)
+    # send from the feedback page (menu → Send us a message)
     c, pg = ctx_for(mock())
     pg.goto(BASE + '/app/#/feedback'); pg.wait_for_timeout(1100)
     pg.locator('.fbform textarea').fill('  Group chat would be nice  ')

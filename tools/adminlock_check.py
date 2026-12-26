@@ -30,7 +30,8 @@ def open_page(b, mock, hsh, init=''):
     return ctx, pg, pe
 rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
-admin_page = lambda pg: pg.locator('a[href="#/admin/stats"]').count() == 1
+# the join list itself, inside main: App admin's menu is drawn round the lock too, so nothing in the menu says it's open
+admin_page = lambda pg: pg.locator('main .dt[data-table="admin_joins"]').count() == 1
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
@@ -39,7 +40,7 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, m, '#/admin')
     check('locked: asks for the code', pg.locator('#lock-code').count() == 1 and not admin_page(pg))
     check('locked: no admin data asked for', rpcs(pg, 'admin_signups') == [] and rpcs(pg, 'admin_signups_page') == [])
-    check('locked: Admin still in the menu', pg.locator('#side a[href="#/admin"]').count() == 1)
+    check('locked: Admin still in the menu', pg.locator('#side a[href="#/admin"]').count() == 1 and pg.locator('#side a[href="#/admin/stats"]').count() == 1)
     pg.fill('#lock-code', '000000'); pg.click('#lock-form button[type=submit]'); pg.wait_for_timeout(400)
     check('wrong code: says so, stays locked', pg.locator('[role=alert]:not([hidden])').count() == 1 and not admin_page(pg))
     pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]'); pg.wait_for_timeout(800)
@@ -104,7 +105,7 @@ with sync_playwright() as p:
     # ...but once the office account has signed in on this device, its profile can switch back to it
     ctx, pg, pe = open_page(b, m6, '#/profile',
         "localStorage.setItem('fs_other_session', JSON.stringify({kind: 'office', access_token: 'a', refresh_token: 'r'}));")
-    check('after the office signed in here: switch to the office account', pg.locator('#switch-account').count() == 1 and 'office' in pg.locator('#switch-account').inner_text().lower())
+    check('after the office signed in here: switch to App admin', pg.locator('#switch-account').count() == 1 and pg.locator('#switch-account').inner_text().strip() == 'Switch to App admin', pg.locator('#switch-account').all_inner_texts())
     ctx.close()
 
     # 7. Admin -> Private events (hidden events 12)
@@ -130,7 +131,7 @@ with sync_playwright() as p:
     alert = lambda pg, i: pg.locator(LIST + ' li[data-id="' + i + '"] [role=alert]')
     ctx, pg, pe = open_page(b, m7, '#/admin')
     check('private: no call before the screen is opened', rpcs(pg, 'admin_hidden_events') == [])
-    pg.click('main .adminnav a[href="#/admin/private"]'); pg.wait_for_selector(LIST + ' li'); txt = pg.inner_text(LIST)
+    pg.locator('.mbar button.menu').click() if W < 900 else None; pg.wait_for_timeout(300); pg.click('#side a[href="#/admin/private"]'); pg.wait_for_selector(LIST + ' li'); txt = pg.inner_text(LIST)
     check('private: the list, newest date first', pg.locator(LIST + ' li').evaluate_all('l => l.map(x => x.dataset.id)') == ['h1', 'h2'], txt)
     check('private: business, date and Open, and the line that opening is recorded', all(x in txt for x in ('Sakura Records', '15 Jan', 'Cancelled', 'Opening one is recorded in the admin log.')) or all(x in txt for x in ('Sakura Records', 'Jan 15', 'Cancelled', 'Opening one is recorded in the admin log.')), txt)
     check('private: no title or place in the list', not any(x in txt for x in ('Label dinner', 'Old secret night', 'Open night', 'Bar Nine', 'Tokyo')), txt)
