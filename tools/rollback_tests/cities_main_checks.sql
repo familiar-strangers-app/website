@@ -299,8 +299,8 @@
   -- 9. grants and trigger order, from the catalog
   begin
     select string_agg(q.r || ' ' || q.p || ' ' || q.t || '.' || q.c, ', ') into txt from (
-      select r, p, t, c from unnest(array['anon', 'authenticated']) r, unnest(array['INSERT', 'UPDATE']) p,
-        unnest(array['profiles', 'businesses', 'events', 'event_series', 'signups']) t, unnest(array['city_id', 'country_code']) c) q
+      select * from unnest(array['anon', 'authenticated']) x1(r), unnest(array['INSERT', 'UPDATE']) x2(p),
+        unnest(array['profiles', 'businesses', 'events', 'event_series', 'signups']) x3(t), unnest(array['city_id', 'country_code']) x4(c)) q
     where has_column_privilege(q.r, 'public.' || q.t, q.c, q.p) <>
       (q.c = 'city_id' and ((q.r = 'authenticated' and q.t in ('profiles', 'events', 'event_series')) or (q.r = 'anon' and q.t = 'signups' and q.p = 'INSERT')));
     if txt is null then ok := ok + 1; else problems := problems || ('write grants not as asked: ' || txt); end if;

@@ -15,9 +15,11 @@
 -- Ova runs a main business with two offices, and one office has an office of its own, a state only the API can make. Any
 -- update of that last one is refused, so the migration must pass it by and match the other three. In the same way it
 -- passes by a deleted account's sign-up marked approved (made by hand, since no door makes one).
--- Holds on a database that already has the migration. When a later ticket lets members save city_id or country_code,
--- check 6 is that ticket's to change.
--- declare: ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; del uuid; dsu uuid; ova uuid; oa uuid; ob uuid; oc uuid; od uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
+-- Holds on a database that already has the migration, and on one that has cities_main too (ticket 65a, `later`). There a
+-- trigger links a row as it is saved, members may save city_id and strangers read the main cities, so the checks that say
+-- otherwise are skipped (tools/rollback_tests/cities_main_checks.sql has the ones that took their place). The migration
+-- isn't run again there (NO_REPLAY in suite.py): the list's cities have regions by then, so it would add each one twice.
+-- declare: later boolean := exists (select 1 from pg_trigger where tgname = 'events_city_link'); ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; del uuid; dsu uuid; ova uuid; oa uuid; ob uuid; oc uuid; od uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz33.ann', 'Ann', 'Zzcities', '  SÃO PAULO ', p_business => 'Zz33 Ann Records');
@@ -131,8 +133,8 @@
 
   -- 3. what didn't, and the typed text everywhere
   begin
-    select count(*) into n from public.profiles where id in (bob, nia, fay) and city_id is null and country_code is null;
-    if n = 3 then ok := ok + 1; else problems := problems || format('%s of 3 members off the list, near it or gone were left alone', n); end if;
+    select count(*) into n from public.profiles where id in (bob, nia, fay) and (id <> fay or not later) and city_id is null and country_code is null;
+    if n = case when later then 2 else 3 end then ok := ok + 1; else problems := problems || format('%s of 3 members off the list, near it or gone were left alone', n); end if;
     if exists (select 1 from public.businesses where id = b2 and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'a business''s near miss was matched'::text; end if;
     select count(*) into n from public.signups where city_id is null and country_code is null
@@ -154,12 +156,14 @@
 
   -- 3b. rows a trigger refuses to change: passed by, and the ones beside them matched
   begin
-    if (select parent_id from public.businesses where id = oc) = ob and (select parent_id from public.businesses where id = ob) = oa
+    if later then skipped := skipped || 'an office of an office passed by'::text;
+    elsif (select parent_id from public.businesses where id = oc) = ob and (select parent_id from public.businesses where id = ob) = oa
        and exists (select 1 from public.businesses where id = oc and city = 'Reykjavik' and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'an office of an office was not passed by, or was not set up'::text; end if;
     select count(*) into n from public.businesses where id in (oa, ob, od) and city_id = rk and country_code = 'IS';
     if n = 3 then ok := ok + 1; else problems := problems || format('%s of 3 businesses beside it were matched', n); end if;
-    if exists (select 1 from public.signups where email = 'former-zz33@former.invalid' and city_id is null and country_code is null)
+    if later then skipped := skipped || 'a deleted account''s approved sign-up passed by'::text;
+    elsif exists (select 1 from public.signups where email = 'former-zz33@former.invalid' and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'a deleted account''s approved sign-up was not passed by'::text; end if;
   exception when others then problems := problems || ('rows a trigger refuses: ' || sqlerrm); end;
 
@@ -172,7 +176,8 @@
     then ok := ok + 1; else problems := problems || 'the series'' rev moved'::text; end if;
     select (select count(*) from public.events where city_id is not null or country_code is not null)
          + (select count(*) from public.event_series where city_id is not null or country_code is not null) into nset1;
-    if nset1 = nset0 and not exists (select 1 from public.events where (series_id = ser or id = evp) and (city_id is not null or country_code is not null))
+    if later then skipped := skipped || 'no event or series linked'::text;
+    elsif nset1 = nset0 and not exists (select 1 from public.events where (series_id = ser or id = evp) and (city_id is not null or country_code is not null))
        and not exists (select 1 from public.event_series where id = ser and (city_id is not null or country_code is not null))
     then ok := ok + 1; else problems := problems || format('events or series with a new column set: %s before, %s after', nset0, nset1); end if;
   exception when others then problems := problems || ('events and series: ' || sqlerrm); end;
@@ -191,7 +196,8 @@
       unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p, unnest(array['profiles', 'businesses', 'events', 'event_series', 'signups']) t,
       unnest(array['city_id', 'country_code']) c
     where has_column_privilege(r, 'public.' || t, c, p) and not (r = 'authenticated' and p = 'SELECT' and t <> 'signups');
-    if txt is null then ok := ok + 1; else problems := problems || ('grants nobody asked for: ' || txt); end if;
+    if later then skipped := skipped || 'no write grants'::text;
+    elsif txt is null then ok := ok + 1; else problems := problems || ('grants nobody asked for: ' || txt); end if;
   exception when others then problems := problems || ('grants: ' || sqlerrm); end;
 
   -- 6. as a member: reads the list and the new columns, writes neither
@@ -218,10 +224,11 @@
       delete from public.cities where name = 'Zz33ville';
       problems := problems || 'member: took a city off the list'::text;
     exception when insufficient_privilege then ok := ok + 1; end;
-    begin
+    if later then skipped := skipped || 'member can''t save city_id'::text;
+    else begin
       update public.profiles set city_id = rk where id = ann;
       problems := problems || 'member: saved city_id on her profile'::text;
-    exception when insufficient_privilege then ok := ok + 1; end;
+    exception when insufficient_privilege then ok := ok + 1; end; end if;
     begin
       update public.profiles set country_code = 'IS' where id = ann;
       problems := problems || 'member: saved country_code on her profile'::text;
@@ -241,10 +248,11 @@
   begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;
-    begin
+    if later then skipped := skipped || 'stranger can''t read the list'::text;
+    else begin
       select count(*) into n from public.cities;
       problems := problems || 'stranger: read the list'::text;
-    exception when insufficient_privilege then ok := ok + 1; end;
+    exception when insufficient_privilege then ok := ok + 1; end; end if;
     select e.title into txt from public.events e where e.id = evp and e.city = 'Reykjavik';
     if txt = 'Zz33 public night' then ok := ok + 1; else problems := problems || 'stranger: can''t read a public event'::text; end if;
     j := public.public_event(evp);
@@ -263,7 +271,8 @@
     (select ctid::text from public.signups where email = 'zz33.ann@example.test')) into tids;
 -- migration again
   begin
-    if exists (select 1 from public.profiles where id = vera and city = 'Veszprém' and city_id is null and country_code is null)
+    if later then skipped := skipped || 'a name on the list twice'::text;
+    elsif exists (select 1 from public.profiles where id = vera and city = 'Veszprém' and city_id is null and country_code is null)
        and exists (select 1 from public.signups where email = 'zz33.vera@example.test' and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'a name on the list twice was matched'::text; end if;
     select concat_ws(' ', (select ctid::text from public.profiles where id = ann), (select ctid::text from public.businesses where id = b1),
