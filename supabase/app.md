@@ -175,19 +175,29 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - rsvps: going / maybe / not going, each public or anonymous. Anonymous RSVPs
   are seen only by the host. Only the host can check people in.
 
-- cities: the one list of cities, each with its country (new look 33, migration `cities_store`). `name` in English,
-  `region` (a state or region, empty where the name is enough), `country_code` (two capitals, ISO 3166-1), and
-  `osm_type` / `osm_id`, room for the map service's id, not filled yet. The same name, region and country is one row,
-  whatever the capitals. It starts as the join form's 125 cities, with no region. Anyone signed in reads it; nobody writes it
-  through the API, and strangers can't read it.
+- cities: the one list of cities, each with its country (new look 33 and 65a, migrations `cities_store` and `cities_main`).
+  `name` in English, `region` (state or region, empty where the map gives none), `country_code` (two capitals, ISO 3166-1),
+  `osm_type` / `osm_id` (the map service's id, one row each) and `main` (true for a main city, empty for any other). The same
+  name, region and country is one row, whatever the capitals. The join form's 125 cities are the main ones, all with a map id.
+  Anyone signed in reads it; strangers read `id`, `name` and `country_code` of main cities only, never a city that isn't
+  one (it can say where a member is or a private event is held). Nobody writes it through the API.
   - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
-    event_series, events and signups, both nullable. `city` stays what was typed. The migration filled them on
-    profiles, businesses and signups where the typed city, trimmed and in any capitals, is the name of exactly one row;
-    on events and event_series they are empty, since an update of a series remakes its future nights under new ids.
-  - Members read both columns (not on signups) and can't write them; strangers can't read them. No screen, search or
-    filter reads them yet, and nothing keeps them in step: a city changed after the migration leaves the old link behind.
-    Deleting an account empties both with the city, on the profile (`private.make_former_member`) and the sign-up
-    (`private.former_member_signup`).
+    event_series, events and signups, both nullable. `city` stays on all five and is what everything reads.
+  - One trigger on each of the five (`private.city_link`) keeps the three in step. A link given sets `city` and
+    `country_code` from the list (on a sign-up only a main city's; any other is emptied and the name decides). Otherwise,
+    if the row has no link or its `city` changed, the link and country become those of the one main city of that name
+    (trimmed, any capitals), or empty. So a row with no link gets one the next time it is saved with its city, and a link
+    can't be emptied while the city is a main city's name. It refuses nothing, so an old page that sends `city` alone
+    still saves. It runs only when one of the three columns is in the update: a change of a series' host alone must not
+    set it off, or the series' future nights are remade. Save `city` beside `city_id`: the search text is only rebuilt when `city` is in the update.
+  - Rows from before: the migrations matched typed cities the same way on profiles, businesses, signups and events.
+    event_series was never filled, since an update of a series remakes its future nights under new ids. A series with no
+    link gets one the next time its form is saved; its nights are linked by name until then.
+    `private.fill_series` and `private.series_changed` give nights the series' link and country.
+  - Members read both columns (not on signups) and may write `city_id` on their profile, events and series, not on
+    businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. No
+    screen, search or filter uses them yet. Deleting an account empties both with the city, on the profile
+    (`private.make_former_member`) and the sign-up (`private.former_member_signup`).
 
 ## Letting someone in
 1. They join the list on the website.
