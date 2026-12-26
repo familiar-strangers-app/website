@@ -75,6 +75,11 @@ def tick(i): return lambda pg: main(pg, '.dt [data-id="%s"] input.dt-tick' % i).
 def typed(sel, text): return lambda pg: main(pg, sel).first.fill(text)
 def pick(sel, v, n=0): return lambda pg: main(pg, sel).nth(n).select_option(v)
 def tap(sel): return lambda pg: main(pg, sel).first.click()
+def nav(to):   # an item of the App admin menu, behind the menu button on a phone
+    def press(pg):
+        if W < 900: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
+        pg.locator('#side a[href="%s"]' % to).click()
+    return press
 def tidy(pg): main(pg, 'details.tidy summary').click()
 def newtag(pg): main(pg, '.chip.add').click(); main(pg, '.addtag input').fill('Sync')
 def allticks(pg): tick('s1')(pg); tick('s2')(pg)
@@ -163,7 +168,7 @@ with sync_playwright() as p:
     for name, hsh, init, press, again, fn, times in (
             ('Private events: Open', '#/admin/private', OFFICE, tap('.aprivate li button'), tap('.aprivate li button'), 'admin_event_open', 1),
             ('Join requests: a chip', '#/admin', '', chip('declined'), chip('all'), 'admin_signups_page', 2),
-            ('another Admin page', '#/admin', '', tap('.adminnav a[href="#/admin/jobs"]'), tap('.adminnav a[href="#/admin/stats"]'), 'admin_stats', 1)):
+            ('another Admin page', '#/admin', '', nav('#/admin/jobs'), nav('#/admin/stats'), 'admin_stats', 1)):
         ctx, pg, pe = open_page(b, hsh, init=init); pg.set_default_timeout(5000)
         try:
             before = sent(pg); pg.evaluate(IDLE); pg.evaluate('window.__MOCK.mfa.failFactors = %d' % times); press(pg)

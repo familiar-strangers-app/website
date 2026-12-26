@@ -57,13 +57,14 @@ rowtext = lambda pg, i: ' '.join(pg.locator(f'.dt [data-id="{i}"]').inner_text()
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
-    # 1. An admin opens it from Admin's row of buttons
+    # 1. An admin opens it from the App admin menu
     ctx, pg, pe = open_page(b, mock(), '#/admin')
-    nav = pg.locator('main .adminnav a[href="#/admin/flags"]')
-    check('Admin has a Directory requests entry', nav.count() == 1 and nav.inner_text().strip() == 'Directory requests', pg.locator('main .adminnav').all_inner_texts())
+    nav = pg.locator('#side .side-nav a[href="#/admin/flags"]')
+    if W < 900: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
+    check('Admin has a Directory requests entry', nav.count() == 1 and nav.inner_text().strip() == 'Directory requests', pg.locator('#side .side-nav').all_inner_texts())
     nav.click(); pg.wait_for_selector('.dt [data-id]', timeout=5000); pg.wait_for_timeout(300)
     check('it opens the list', pg.evaluate('location.hash') == '#/admin/flags' and pg.locator('main h1').inner_text() == 'Directory requests', pg.locator('main h1').all_inner_texts())
-    check('the entry is marked as the current one', pg.locator('main .adminnav a[href="#/admin/flags"][aria-current="page"]').count() == 1)
+    check('the entry is marked as the current one', pg.locator('#side a[href="#/admin/flags"][aria-current="page"]').count() == 1)
     check('asked the database once, with nothing', rpcs(pg, 'admin_request_flags') == [None] or rpcs(pg, 'admin_request_flags') == [{}], rpcs(pg, 'admin_request_flags'))
     rules = ' '.join(pg.locator('main .aflags-rules').inner_text().split())
     check('the rules from the answer in a line above', 'daily limit of 20 requests on 2 or more days in the last 7' in rules and 'last 20 settled' in rules and 'at least 6 settled' in rules

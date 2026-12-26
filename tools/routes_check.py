@@ -280,7 +280,7 @@ with sync_playwright() as p:
         got = later(reqs, 'admin')
         check('admin: admin.js asked for once Admin opens', len(got) == 1, got)
         check('admin: admin.js carries the same version tag as app.js', bool(got) and got[0].endswith('?v=' + str(tag_of_app(reqs))), [got, tag_of_app(reqs)])
-        check('admin: the join list is drawn', pg.locator('main a[href="#/admin/stats"]').count() == 1)
+        check('admin: the join list is drawn', pg.locator('main .dt[data-table="admin_joins"]').count() == 1)
         check('admin: same release, no reload', pg.evaluate('window.__stayed') == 1)
         check('admin: wire_admin.js still not asked for', later(reqs, 'wire_admin') == [])
         pg.goto(BASE + '/app/#/admin/stats'); pg.wait_for_timeout(700)
@@ -290,12 +290,12 @@ with sync_playwright() as p:
         pg.goto(BASE + '/app/#/admin/wire'); pg.wait_for_timeout(900)
         got = later(reqs, 'wire_admin')
         check('admin: wire_admin.js asked for once the holding pen opens', len(got) == 1 and got[0].endswith('?v=' + str(tag_of_app(reqs))), got)
-        check('admin: the holding pen is drawn', 'wirePenView' in [v[0] for v in pg.evaluate('window.__views')] and pg.locator('main .adminnav').count() == 1)
+        check('admin: the holding pen is drawn', 'wirePenView' in [v[0] for v in pg.evaluate('window.__views')] and pg.locator('main .wirepen h1').count() == 1)
         check('admin: no page errors', not pe, pe)
         ctx.close()
 
         # A failed download: a screen that says so, with Try again, which loads it for real
-        for f, hsh, drawn in (('admin', '#/admin', 'main a[href="#/admin/stats"]'), ('wire_admin', '#/admin/wire', 'main .adminnav')):
+        for f, hsh, drawn in (('admin', '#/admin', 'main .dt[data-table="admin_joins"]'), ('wire_admin', '#/admin/wire', 'main .wirepen h1')):
             ctx, pg, pe, reqs = open_ctx(b, admin)
             tries = {'n': 0}
             def flaky(route, _request=None, tries=tries):
@@ -316,7 +316,7 @@ with sync_playwright() as p:
         # A tab left open across a release: the old app.js gets the newer admin.js (Pages ignores ?v=), whose imports carry
         # the newer tags. It must not run beside the old files (a second lib.js, a second Supabase client): the page reloads.
         NEW = '29991231235959'
-        for f, hsh, drawn in (('admin', '#/admin', 'main a[href="#/admin/stats"]'), ('wire_admin', '#/admin/wire', 'main .adminnav')):
+        for f, hsh, drawn in (('admin', '#/admin', 'main .dt[data-table="admin_joins"]'), ('wire_admin', '#/admin/wire', 'main .wirepen h1')):
             ctx, pg, pe, reqs = open_ctx(b, admin)
             served = {'n': 0}
             def newer(route, _request=None, served=served):

@@ -64,7 +64,7 @@ with sync_playwright() as p:
     m['fn'] = {'wire-admin': {'url': 'https://wbxeqxogzdcguwahoqnp.supabase.co/storage/v1/object/sign/wire-raw/raw/x.eml?token=t'}}
 
     ctx, pg, pe, dialogs = open_page(b, m, '#/admin')
-    check('admin page links to the holding pen', pg.locator('main a[href="#/admin/wire"]').count() == 1)
+    check('the App admin menu links to the holding pen', pg.locator('#side a[href="#/admin/wire"]').count() == 1)
     errs.extend(pe); ctx.close()
 
     ctx, pg, pe, dialogs = open_page(b, m, '#/admin/wire/forward')
