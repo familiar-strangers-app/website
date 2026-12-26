@@ -242,7 +242,7 @@ with sync_playwright() as p:
 
     # fieldError() on its own, as other forms will use it: a box with a hint and a sign before it, and a box with no label
     c, pg, errs, cf = open_signin()
-    r = pg.evaluate("""import([...document.scripts].map(s => s.src).find(s => /app\.js/.test(s)).replace('app.js', 'lib.js')).then(({ h, field, fieldError }) => {
+    r = pg.evaluate("""import([...document.scripts].map(s => s.src).find(s => /app\\.js/.test(s)).replace('app.js', 'lib.js')).then(({ h, field, fieldError }) => {
       const a = h('input', { value: 'kept' }), f = field('profile.handle', h('span', { class: 'at' }, '@', a), 'profile.handle_hint'), hint = f.querySelector('.hint').id, b = h('input');
       document.querySelector('main').append(f, h('div', { class: 'bare' }, b));
       const at = () => [a.getAttribute('aria-describedby'), a.getAttribute('aria-invalid'), f.querySelectorAll('.fielderr').length, a.value];
