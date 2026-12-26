@@ -27,6 +27,12 @@ export async function adminIdle() {
   return Date.now() - Math.max(seen, coded) > IDLE;
 }
 
+// Admin's calls to the database, each behind the idle check (review-fixes 67). admin.js and wire_admin.js are handed
+// calls wrapped by this and have no other way to the database, so an open Admin screen can't act without the code after
+// 30 minutes. awake() answers true, or shows the lock and answers false: then nothing is sent, and the call never
+// answers, so the screen the lock replaced says no error and carries on with nothing.
+export const askFirst = (awake, call) => async (...args) => await awake() ? call(...args) : new Promise(() => {});
+
 function codeInput() {
   return h('input', { id: 'lock-code', name: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 6, pattern: '[0-9]{6}', required: true });
 }

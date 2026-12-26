@@ -6,7 +6,7 @@
 #  - the office account: only Admin in the menu, other pages go to Admin, and it can switch to a member profile
 #  - Admin -> Private events (hidden events 12), the office account only: a list with no titles; Open shows one event to
 #    read, one call per press, with no address, link token or anonymous name; its own lines for an event that is gone or
-#    isn't private; a refusal, a failed call. A staff admin sees none of it and neither function is called
+#    isn't private; a refusal, a failed call. Every event date carries its year, in the three languages (review-fixes 66). A staff admin sees none of it and neither function is called
 # python3 tools/adminlock_check.py [width]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -184,6 +184,21 @@ with sync_playwright() as p:
     pg.evaluate('window.__rpcFailIf = null'); pg.click(LIST + ' [role=alert] button'); pg.wait_for_selector(LIST + ' li')
     check('private: Try again loads it', pg.locator(LIST + ' li').count() == 2)
     ctx.close()
+    # the year on every event date, the list's and the opened event's, an end on another day too (review-fixes 66)
+    for lang in ('en', 'ja', 'es-419'):
+        m7y = copy.deepcopy(m7)
+        for x in m7y['tables']['profiles']: x['locale'] = lang
+        m7y['tables']['events'][0]['ends_at'] = '2027-01-16T13:00:00Z'
+        ctx, pg, pe = open_page(b, m7y, '#/admin/private'); pg.wait_for_selector(LIST + ' li')
+        date = lambda iso: pg.evaluate("""([l, d]) => new Intl.DateTimeFormat(l, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric',
+            hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Tokyo' }).format(new Date(d))""", [lang, iso])
+        got = [pg.locator(LIST + ' li[data-id="' + i + '"] .ajobs-head > .hint').text_content() for i in ('h1', 'h2')]
+        check('private: the list shows the year: ' + lang, got == [date('2027-01-15T10:00:00Z'), date('2026-11-02T10:00:00Z')] and '2027' in got[0] and '2026' in got[1], got)
+        check('private: the list with years fits the screen: ' + lang, nowide(pg))
+        openb(pg, 'h1').click(); pg.wait_for_selector(VIEW); got = pg.locator(VIEW + ' .when').text_content()
+        check('private: the opened event shows the year on both dates: ' + lang, got == date('2027-01-15T10:00:00Z') + ' – ' + date('2027-01-16T13:00:00Z') and got.count('2027') == 2, got)
+        check('private: the opened event with years fits the screen: ' + lang, nowide(pg) and not pe, pe)
+        ctx.close()
     m7n = copy.deepcopy(m7); m7n['tables']['events'] = []
     ctx, pg, pe = open_page(b, m7n, '#/admin/private')
     check('private: none', 'No private events.' in pg.inner_text(LIST)); ctx.close()
