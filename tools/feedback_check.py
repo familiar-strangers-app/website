@@ -100,7 +100,7 @@ with sync_playwright() as p:
     wide = pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1')
     check('inbox fits the screen', not wide)
     c.close()
-    for lang, word in (('ja', 'Timにフィードバック'), ('es-419', 'Enviar comentarios a Tim')):
+    for lang, word in (('ja', 'メッセージを送る'), ('es-419', 'Envíanos un mensaje')):
         c, pg = ctx_for(dict(mock(), tables=dict(mock()['tables'], profiles=[dict(me, locale=lang)])), lang)
         pg.goto(BASE + '/app/#/feedback'); pg.wait_for_timeout(1100)
         txt = pg.locator('main').inner_text()
