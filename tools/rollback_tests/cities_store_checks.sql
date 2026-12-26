@@ -59,21 +59,20 @@
   -- 1. the list: every city of the join form, a real country code on each, one row per name, region and country
   begin
     form := array[
-      'Atlanta', 'Austin', 'Boston', 'Calgary', 'Chicago', 'Dallas', 'Denver', 'Detroit', 'Houston', 'Kansas
-      City', 'Las Vegas', 'Los Angeles', 'Miami', 'Nashville', 'New Orleans', 'New York City', 'Philadelphia',
-      'Portland', 'Sacramento', 'Salt Lake City', 'San Diego', 'San Francisco', 'Seattle', 'Toronto',
-      'Vancouver', 'Washington DC', 'Bogotá', 'Buenos Aires', 'Caracas', 'Concepción', 'Frutillar', 'Havana',
-      'Huancayo', 'Ibagué', 'Kingston', 'Lima', 'Medellín', 'Mexico City', 'Port of Spain', 'Rio de Janeiro',
-      'San Juan', 'Santiago', 'São Paulo', 'Belfast', 'Brighton', 'Cardiff', 'Dublin', 'Edinburgh', 'Glasgow',
-      'Liverpool', 'London', 'Manchester', 'Amarante', 'Amsterdam', 'Banja Luka', 'Barcelona', 'Batumi',
-      'Belgrade', 'Berlin', 'Bern', 'Bologna', 'Bolzano', 'Brno', 'Brussels', 'Bydgoszcz', 'Ghent', 'Hannover',
-      'Katowice', 'Kharkiv', 'Kyiv', 'Lisbon', 'Madrid', 'Mannheim', 'Montreux', 'Moscow', 'Munich', 'Nikšić',
-      'Norrköping', 'Paris', 'Reykjavik', 'Riga', 'Rome', 'Seville', 'Stockholm', 'Tallinn', 'Veszprém',
-      'Vienna', 'Vilnius', 'Warsaw', 'Abu Dhabi', 'Brazzaville', 'Cairo', 'Cape Town', 'Essaouira', 'Lagos',
-      'Nairobi', 'Praia', 'Ambon', 'Bangkok', 'Beijing', 'Da Lat', 'Daegu', 'Delhi', 'Hamamatsu', 'Hanoi', 'Hong
-      Kong', 'Kuala Lumpur', 'Kyoto', 'Manila', 'Mumbai', 'Osaka', 'Seoul', 'Shanghai', 'Singapore', 'Taipei',
-      'Tokyo', 'Yokohama', 'Adelaide', 'Auckland', 'Brisbane', 'Gold Coast', 'Melbourne', 'Perth', 'Sydney',
-      'Wellington'];
+      'Atlanta', 'Austin', 'Boston', 'Calgary', 'Chicago', 'Dallas', 'Denver', 'Detroit', 'Houston', 'Kansas City',
+      'Las Vegas', 'Los Angeles', 'Miami', 'Nashville', 'New Orleans', 'New York City', 'Philadelphia', 'Portland',
+      'Sacramento', 'Salt Lake City', 'San Diego', 'San Francisco', 'Seattle', 'Toronto', 'Vancouver',
+      'Washington DC', 'Bogotá', 'Buenos Aires', 'Caracas', 'Concepción', 'Frutillar', 'Havana', 'Huancayo',
+      'Ibagué', 'Kingston', 'Lima', 'Medellín', 'Mexico City', 'Port of Spain', 'Rio de Janeiro', 'San Juan',
+      'Santiago', 'São Paulo', 'Belfast', 'Brighton', 'Cardiff', 'Dublin', 'Edinburgh', 'Glasgow', 'Liverpool',
+      'London', 'Manchester', 'Amarante', 'Amsterdam', 'Banja Luka', 'Barcelona', 'Batumi', 'Belgrade', 'Berlin',
+      'Bern', 'Bologna', 'Bolzano', 'Brno', 'Brussels', 'Bydgoszcz', 'Ghent', 'Hannover', 'Katowice', 'Kharkiv',
+      'Kyiv', 'Lisbon', 'Madrid', 'Mannheim', 'Montreux', 'Moscow', 'Munich', 'Nikšić', 'Norrköping', 'Paris',
+      'Reykjavik', 'Riga', 'Rome', 'Seville', 'Stockholm', 'Tallinn', 'Veszprém', 'Vienna', 'Vilnius', 'Warsaw',
+      'Abu Dhabi', 'Brazzaville', 'Cairo', 'Cape Town', 'Essaouira', 'Lagos', 'Nairobi', 'Praia', 'Ambon',
+      'Bangkok', 'Beijing', 'Da Lat', 'Daegu', 'Delhi', 'Hamamatsu', 'Hanoi', 'Hong Kong', 'Kuala Lumpur', 'Kyoto',
+      'Manila', 'Mumbai', 'Osaka', 'Seoul', 'Shanghai', 'Singapore', 'Taipei', 'Tokyo', 'Yokohama', 'Adelaide',
+      'Auckland', 'Brisbane', 'Gold Coast', 'Melbourne', 'Perth', 'Sydney', 'Wellington'];
     select count(*) into n from unnest(form) f where exists (select 1 from public.cities c where c.name = f);
     if cardinality(form) = 125 and n = 125 then ok := ok + 1;
     else problems := problems || format('the list has %s of the join form''s 125 cities', n); end if;
