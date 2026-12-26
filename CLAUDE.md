@@ -8,7 +8,9 @@ Tim runs Familiar Strangers. This repo is the website (familiarstrangers.org, se
 Tracking how relationships start, grow and end. So by default, anything that brings people together records who brought whom in, how, through what (card code, share, event, invite, group, board) and when, without being asked. That covers sign-ups, connections, invites, groups, boards and anything new. A chain that wasn't recorded at the time can't be rebuilt later. Members never edit these records. (Tim, 5 Dec 2026.)
 
 ## Rules that never bend
-1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work.
+1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work. A link always opens a page that helps, even when what it was for is over (Tim, 26 Dec).
+   - A scan always reaches the card. Today it connects at once; from new-look 45 it asks, and both people say yes (Tim, 23 Dec).
+   - RSVPs closing before an event and a named invite's link ending are intended: the link still opens a page that says so.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
    - Only "Make a new code" is meant to kill an old link.
    - A link to a removed business face falls back to the personal card.
@@ -33,8 +35,8 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - **Production keeps the md5-checked loads through `sql_send.py pieces` and Tim's yes.**
    - **Edge function deploys** (`supabase/MIGRATIONS.md`). Staging first, and each deploy is Tim's yes.
 4. **Privacy:**
-   - Never show members' emails publicly.
-   - Search is opt-in (`profiles.searchable`).
+   - Never show members' emails publicly. The one exception: an email a member puts on their own card shows to anyone who opens their card link (Tim, 26 Dec).
+   - Search is opt-in (`profiles.searchable`). "Find me by email" is its own switch: off for everyone today; from new-look 35 it starts on only for someone joining (Tim, 26 Dec).
    - Network views show only your own relationships, or a business's to its admins.
    - Maps are city level only.
    - Any new kind of message, by email or in the app, is registered in `private.message_kinds` and asks the one check, `private.send_verdict` (or `private.may_send`), before it's made or sent. Nothing reads consent, blocks or stops on its own (`20261212060651_may_send_check.sql`).

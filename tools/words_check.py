@@ -65,8 +65,9 @@ for f in sorted(glob.glob('docs/app/*.js')):
 
 # ---- 3. CLAUDE.md's size ----
 # Set just above the file's size on 20 Dec 2026 (14,460 bytes). A new rule may need the limit raised by its own
-# length; the story behind a rule never does.
-CLAUDE_MD_LIMIT = 14600
+# length; the story behind a rule never does. Raised 26 Dec 2026 from 14,600 for new-look 57's four rule lines
+# (links open a page that helps, a scan asks, an email on a card, "Find me by email"): the file is then 15,148 bytes.
+CLAUDE_MD_LIMIT = 15200
 def claude_md_error(size, limit=CLAUDE_MD_LIMIT):
     if size <= limit: return None
     return ('CLAUDE.md is %d bytes; the limit is %d. A rule keeps its sentence, who said it, the date and a few words '
