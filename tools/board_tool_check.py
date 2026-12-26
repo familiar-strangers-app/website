@@ -2,6 +2,7 @@
 command line, run from another folder. Usage, from anywhere: python3 tools/board_tool_check.py
   1. since: a first run only counts; the next prints what was added or edited between the two and nothing else, indented
      lines kept inside their entry; the state file holds hashes only; the states it can't use, and the paths it refuses
+  2. read: the first entries of a section, by its exact name or a start of it; none or several, and a heading in a fence
 Ends 'errors: []'."""
 import os, re, subprocess, sys, tempfile
 
@@ -146,6 +147,36 @@ with tempfile.TemporaryDirectory() as T:
         want(code == 2 and out == '' and 'usage' in err, f'{args}: usage on stderr, exit 2: {(code, out, err)}')
     for p in (os.path.join(T, 'none.md'), away):
         refused(run(p, 'since', '--state', state), 'a board that is not a file', p)
+
+    # ---------- 2. read ----------
+    put(board, BOARD)
+    tulips = '[Messages] - **Tulips**: planted by the fence, café side.   - red ones first   - then yellow    A paragraph still under tulips.'
+    for args, lines in ((('Messages', '1'), [tulips, '1 entry printed']),
+                        (('Messages', '9'), [tulips, '[Messages] - Beans need string.', '2 entries printed']),
+                        (('Kitchen (soup owner)', '1'), ['[Kitchen (soup owner)] - Leek soup on Monday.', '1 entry printed']),
+                        (('Kitchen', '1'), ['[Kitchen (soup owner)] - Leek soup on Monday.', '1 entry printed']),
+                        (('Shed', '9'), ['[Shed] - a fenced line', '[Shed] - Rake is broken.', '2 entries printed'])):
+        code, out, err = run(board, 'read', '--section', args[0], '--head', args[1])
+        want((code, out.splitlines(), err) == (0, lines, ''), f'read {args}: {(code, out, err)}')
+    read = lambda *a: run(board, 'read', '--section', *a)
+    want(read('Kites', '--head', '1')[1].splitlines()[0] == '[Kites] - Long tail: ' + 'z' * 287 + '…', 'read cuts to 300 characters')
+    want(read('Kites', '--head', '1', '--width', '6')[1].splitlines()[0] == '[Kites] - Long…', 'read --width')
+    want(read('Kites', '--head', '1', '--full')[1].splitlines()[0] == '[Kites] - Long tail: ' + 'z' * 400, 'read --full')
+    refused(read('Ki', '--head', '1'), 'a start of two headings', 'Messages', 'Kitchen (soup owner)', 'Kites', 'Shed')
+    refused(read('Cellar', '--head', '1'), 'no such heading', 'Messages', 'Kitchen (soup owner)', 'Kites', 'Shed')
+    refused(read('Fake heading', '--head', '1'), 'a heading in a code fence')
+    put(board, BOARD + '\n## Kites and more\n- x\n')
+    want(read('Kites', '--head', '1', '--width', '6')[1].startswith('[Kites] '), 'the exact name wins over a longer one that starts with it')
+    put(board, BOARD + '\n## Kites\n- x\n')
+    refused(read('Kites', '--head', '1'), 'a heading that is there twice')
+    # what is and isn't a fence: one left open under an entry ends with the entry; inline code opens nothing
+    put(board, '## A\n- x\n  ```\n  open\n## B\n```inline``` words\n## C\n~~~~\n```\n~~~\n## No\n~~~~\n## D\n- d\n')
+    refused(read('?', '--head', '1'), 'the headings, fences aside', 'A, B, C, D')
+    put(board, BOARD)
+    for bad in (('--head', '0'), ('--head', 'x'), ()):
+        code, out, err = read('Messages', *bad)
+        want(code == 2 and out == '' and '--head' in err, f'read {bad}: {(code, out, err)}')
+    want(run(os.path.join(T, 'none.md'), 'read', '--section', 'Messages', '--head', '1')[0] == 2, 'read: no such board')
 
 print('errors:', errors)
 sys.exit(1 if errors else 0)

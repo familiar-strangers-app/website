@@ -151,6 +151,15 @@ def since(o):
     write_state(path, hashes)
 
 
+def read(o):
+    names, entries = read_board(o.board)
+    at = ([i for i, n in enumerate(names) if n == o.section]
+          or [i for i, n in enumerate(names) if n.startswith(o.section)])
+    if len(at) != 1:
+        raise Refused(f'{"more than one" if at else "no"} section fits {o.section!r}; the headings are: {", ".join(names)}')
+    show([(names[i], text) for i, text in entries if i == at[0]][:o.head], o)
+
+
 def number(text):
     n = int(text)
     if n < 1:
@@ -165,7 +174,11 @@ def arguments(argv):
     a = commands.add_parser('since', allow_abbrev=False)
     a.add_argument('--state', required=True, metavar='<file>')
     a.set_defaults(run=since)
-    for c in (a,):
+    b = commands.add_parser('read', allow_abbrev=False)
+    b.add_argument('--section', required=True, metavar='<name>')
+    b.add_argument('--head', required=True, type=number, metavar='<n>')
+    b.set_defaults(run=read)
+    for c in (a, b):
         c.add_argument('--width', type=number, default=WIDTH, metavar='<n>')
         c.add_argument('--full', action='store_true')
     return p.parse_args(argv)
