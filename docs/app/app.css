@@ -135,13 +135,8 @@ body.drawer{overflow:hidden}
 .nav-item{display:flex;gap:10px;align-items:center;padding:8px 10px;text-decoration:none;font-weight:500;border:var(--line) solid transparent}
 .nav-item:hover{background:var(--grey);color:var(--ink)}
 .nav-item.on{background:var(--ink);color:var(--white)}
-/* My businesses in the menu (ticket 10): each business, its sections when open, a small "+" */
+/* My businesses in the menu (ticket 10): each business and a small "+" */
 .navbiz{display:flex;flex-direction:column;gap:1px}
-.navbiz-item.open{border-color:var(--ink)}
-.navbiz-sub{display:flex;flex-direction:column;margin:2px 0 4px 28px}
-.navbiz-sub a{padding:5px 10px;font-size:var(--text);text-decoration:none;border-left:var(--line) solid var(--grey)}
-.navbiz-sub a:hover{background:var(--grey);color:var(--ink)}
-.navbiz-sub a.on{border-left-color:var(--ink);font-weight:700}
 .navbiz-foot{display:flex;align-items:center;gap:8px;padding:2px 10px 4px 38px}
 .navbiz-more{font-size:var(--text-note)}
 .navbiz-item span{overflow-wrap:anywhere;min-width:0}
@@ -470,7 +465,6 @@ h2.first{margin-top:0}
 .confirmbox .btns{margin-top:10px}
 .ch.indent,.ch.findtick{padding-left:22px}
 .emailform .btn{margin-top:-8px}
-.side-foot .nav-item.small{padding:6px 10px;font-size:var(--text)}
 /* connections in common, passed-on cards, public business page */
 .common{display:inline-flex;align-items:center;gap:10px;margin:2px 0 12px;color:var(--ink);text-decoration:none;font-size:var(--text)}
 .common:hover span:last-child{text-decoration:underline}
@@ -1058,6 +1052,38 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .lock-qr{display:block;width:200px;height:200px;margin:12px 0;background:var(--white)}
 .lock-secret{font-family:var(--mono);font-size:var(--text);letter-spacing:.08em;word-break:break-all;user-select:all}
 @media print{body:has(.lock-setup) .side,body:has(.lock-setup) .topbar,.noprint{display:none!important}}
+/* The frame and the three menus (new-look 64): the member's, a business's and App admin's. On a phone the menu fills the
+   screen, with the close button and "Familiar Strangers" along its top; the header there has the same three places. */
+.nav-item>span:not(.logo):not(.navcount):not(.navdot){min-width:0;overflow-wrap:anywhere}
+.nav-item .icon,.side-back .icon{flex:none}
+.navbiz-item .icon{margin-left:auto}
+.logo.nav-logo{width:20px;height:20px;padding:0;font-size:9px;line-height:1}
+.logo.side-logo{width:34px;height:34px;padding:0;font-size:var(--text-note);line-height:1}
+.side-back{display:flex;align-items:center;gap:8px;font-size:var(--text-note);overflow-wrap:anywhere}
+.side-back span{min-width:0}
+.side-biz{display:flex;align-items:center;gap:10px;padding:10px;border:var(--line) solid var(--ink)}
+.side-biz strong,.mbar-biz strong{min-width:0;overflow-wrap:anywhere;line-height:1.25}
+.side-label{margin:0;padding:12px 16px;background:var(--ink);color:var(--white);font-weight:700}
+.side .side-meta{flex-direction:column;align-items:flex-start;padding:0 10px}
+.side .side-meta .link{padding:4px 0;text-align:left}
+.side .legal{margin:4px 10px 0}
+.side .legal a:not(:hover){color:var(--muted)}
+.side .lang{padding:6px 26px 6px 10px;background:var(--white) var(--arrow) no-repeat right 8px center}
+.mbar{display:grid;grid-template-columns:40px minmax(0,1fr) 40px}
+.mbar>:nth-child(2){justify-self:center}
+.mbar-biz{display:flex;align-items:center;gap:8px;min-width:0;text-decoration:none}
+.mbar-label{padding:6px 12px;background:var(--ink);color:var(--white);font-weight:700;text-decoration:none}
+.mbar-label:hover{color:var(--white)}
+@media (max-width:899px){
+  .side{width:min(100%,390px);padding:0 10px 24px;gap:12px}
+  .side-top{position:sticky;top:0;z-index:1;display:grid;grid-template-columns:40px minmax(0,1fr) 40px;gap:10px;margin:0 -10px;padding:10px 14px;background:var(--white);border-bottom:var(--line) solid var(--ink)}
+  .side .side-top .dymo{align-self:center;justify-self:center}
+}
+@media (max-width:599px){.side{width:100%;border-right:0}}
+@media (min-width:900px){
+  .mbar{display:none}
+  .for-biz .side-top,.for-admin:not(.for-owner) .side-top{display:none}
+}
 /* The shared table part (table.js): status chips, search, sortable headings, Table columns, bulk bar, side panel. */
 .dt{position:relative}
 .dt-wrap{position:relative}
@@ -1122,8 +1148,6 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .dt .small,.dt-panel .small{font-size:var(--text-small)}
 .hint.small{font-size:var(--text-label)}
 .dt-panel h2{margin:14px 0 2px}
-.adminnav{margin-top:0}
-.adminnav .btn.on{background:var(--ink);color:var(--white)}
 .came{font-size:var(--text-small)}
 /* App-wide rules (7c, canvas "Rules: on marks, views, create buttons"). On and selected marks are deep pink; the button
    around them stays outlined. Choosing a view or filter stays black. Pink fill is only for the one main action. */

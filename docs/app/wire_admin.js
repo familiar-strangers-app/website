@@ -86,7 +86,7 @@ export async function wirePenView(tab) {
       warningsOf(it.warnings),
       h('p', { class: 'btns' }, h('a', { class: 'btn small', href: '#/admin/wire/item/' + it.id, i18n: it.status === 'parsed' && !it.promo ? 'wire.open_decide' : 'wire.open' }))),
     empty: q => t(q.q ? 'table.none_match' : 'wire.empty_' + q.status) });
-  page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('wire.pen') : backLink('#/admin', t('nav.admin')),
+  page(h('section', { class: 'card pinned wirepen wide' },
     h('h1', { i18n: 'wire.pen' }), h('p', { class: 'hint', i18n: 'wire.pen_intro' }),
     counts && counts.working ? h('p', { class: 'hint', text: t('wire.working', { count: counts.working }) }) : null,
     autoPublish(counts && counts.auto_publish),
@@ -324,7 +324,7 @@ export async function wireClaimsView(tab) {
     phone: c => h('div', {}, h('code', { class: 'small', text: (c.sender || {}).address || '' }), h('div', { class: 'hint small', text: [isFormer(c.claimant) ? t('net.former_member') : (c.claimant || {}).name, day(c.created_at)].filter(Boolean).join(' · ') }), h('div', {}, proof(c), ' ', pillOf(c))),
     panel,
     empty: q => t(q.q ? 'table.none_match' : 'aclaims.empty_' + (['needs_admin', 'waiting'].includes(q.status) ? q.status : 'all')) });
-  page(h('section', { class: 'card pinned wirepen wide' }, ctx.adminNav ? ctx.adminNav('aclaims.heading') : backLink('#/admin/wire', t('wire.pen')),
+  page(h('section', { class: 'card pinned wirepen wide' },
     h('h1', { i18n: 'aclaims.heading' }), h('p', { class: 'hint', i18n: 'aclaims.intro' }), table));
 }
 

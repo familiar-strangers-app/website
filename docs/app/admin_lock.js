@@ -100,7 +100,7 @@ export async function switchAccount(kind) {   // kind: what this account is ('of
   location.hash = '#/'; location.reload();
 }
 
-// The menu line: "Switch to the office account" or "Switch to my profile".
+// The menu line: "Switch to App admin" or "Switch to my profile".
 export function switchItem(status, onclick) {
   // The office account can always go back to a profile. Anyone else sees the switch only on a device where the
   // office account has already signed in, so no member's menu hints that it exists.
