@@ -115,7 +115,13 @@ grant select (city_id, country_code) on public.events to authenticated;
 grant select (city_id, country_code) on public.event_series to authenticated;
 
 -- ---------- 3. what was typed, matched where it is exactly one city's name ----------
--- A former member's row can't be changed (former_member_stays), and a former sign-up's city is '-'.
+-- One row a trigger refuses would stop the whole migration, so every row an update of these two columns would be refused
+-- on is passed by, and keeps both columns empty:
+--   * a former member (former_member_stays refuses any change);
+--   * a business whose parent has a parent itself (businesses_check_parent refuses any change to it; the app doesn't make
+--     one, the API can);
+--   * a deleted account's sign-up marked approved (former_signup_stays; the deletion takes the mark off, so none is
+--     expected). A deleted account's sign-up has '-' for a city anyway.
 update public.profiles t set city_id = c.id, country_code = c.country_code
 from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
       from public.cities group by lower(name) having count(*) = 1) c
@@ -126,12 +132,14 @@ update public.businesses t set city_id = c.id, country_code = c.country_code
 from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
       from public.cities group by lower(name) having count(*) = 1) c
 where t.city_id is null and t.city is not null and t.city <> '-'
+  and not exists (select 1 from public.businesses parent where parent.id = t.parent_id and parent.parent_id is not null)
   and lower(trim(t.city)) = c.name_key;
 
 update public.signups t set city_id = c.id, country_code = c.country_code
 from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
       from public.cities group by lower(name) having count(*) = 1) c
 where t.city_id is null and t.city is not null and t.city <> '-'
+  and not (t.email like 'former-%@former.invalid' and t.approved is true)
   and lower(trim(t.city)) = c.name_key;
 
 -- ---------- 4. a deleted account's city goes whole ----------

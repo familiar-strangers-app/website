@@ -12,9 +12,12 @@
 -- After the migration, a second Veszprém goes on the list and Vera, who lives there, must match neither.
 -- Del, matched like Ann, deletes his account after it: the link and the country go with the city, on his profile and his
 -- sign-up.
+-- Ova runs a main business with two offices, and one office has an office of its own, a state only the API can make. Any
+-- update of that last one is refused, so the migration must pass it by and match the other three. In the same way it
+-- passes by a deleted account's sign-up marked approved (made by hand, since no door makes one).
 -- Holds on a database that already has the migration. When a later ticket lets members save city_id or country_code,
 -- check 6 is that ticket's to change.
--- declare: ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; del uuid; dsu uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
+-- declare: ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; del uuid; dsu uuid; ova uuid; oa uuid; ob uuid; oc uuid; od uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz33.ann', 'Ann', 'Zzcities', '  SÃO PAULO ', p_business => 'Zz33 Ann Records');
@@ -38,6 +41,19 @@
   set local role authenticated;
   update public.businesses set city = 'Reykjavik, Iceland' where id = b2;
   reset role;
+  -- Ova's four, as her own API calls: the office gets its own office first, then goes under the main business
+  ova := pg_temp.test_member('zz33.ova', 'Ova', 'Zzcities', 'Zzcity', p_business => 'Zz33 Main');
+  select id into oa from public.businesses where created_by = ova;
+  perform set_config('request.jwt.claims', json_build_object('sub', ova, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  update public.businesses set city = 'Reykjavik' where id = oa;
+  insert into public.businesses (name, handle, city, created_by) values ('Zz33 Office', 'zz33ob' || substr(md5(random()::text), 1, 10), 'Reykjavik', ova) returning id into ob;
+  insert into public.businesses (name, handle, city, parent_id, created_by) values ('Zz33 Office of office', 'zz33oc' || substr(md5(random()::text), 1, 10), 'Reykjavik', ob, ova) returning id into oc;
+  update public.businesses set parent_id = oa where id = ob;
+  insert into public.businesses (name, handle, city, parent_id, created_by) values ('Zz33 Second office', 'zz33od' || substr(md5(random()::text), 1, 10), 'Reykjavik', oa, ova) returning id into od;
+  reset role;
+  insert into public.signups (first_name, last_name, email, city, consent, consent_text, approved)
+  values ('-', '-', 'former-zz33@former.invalid', 'Reykjavik', true, 'Zz33 consent', true);
   -- the join form, signed out, with a dash for a city
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;
@@ -135,6 +151,17 @@
       select 1 from public.signups s where s.id = (select joined_signup from public.profiles where id = fay) and s.city = '-') q;
     if n = 11 then ok := ok + 1; else problems := problems || format('%s of 11 typed cities are as they were typed', n); end if;
   exception when others then problems := problems || ('what didn''t match: ' || sqlerrm); end;
+
+  -- 3b. rows a trigger refuses to change: passed by, and the ones beside them matched
+  begin
+    if (select parent_id from public.businesses where id = oc) = ob and (select parent_id from public.businesses where id = ob) = oa
+       and exists (select 1 from public.businesses where id = oc and city = 'Reykjavik' and city_id is null and country_code is null)
+    then ok := ok + 1; else problems := problems || 'an office of an office was not passed by, or was not set up'::text; end if;
+    select count(*) into n from public.businesses where id in (oa, ob, od) and city_id = rk and country_code = 'IS';
+    if n = 3 then ok := ok + 1; else problems := problems || format('%s of 3 businesses beside it were matched', n); end if;
+    if exists (select 1 from public.signups where email = 'former-zz33@former.invalid' and city_id is null and country_code is null)
+    then ok := ok + 1; else problems := problems || 'a deleted account''s approved sign-up was not passed by'::text; end if;
+  exception when others then problems := problems || ('rows a trigger refuses: ' || sqlerrm); end;
 
   -- 4. no event or series was touched: the dates keep their ids and revs, so links to them live
   begin
