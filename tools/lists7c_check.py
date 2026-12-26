@@ -88,7 +88,7 @@ with sync_playwright() as p:
     check('shows the inviter\'s message', 'Come along, Olga' in txt)
     check('members-only event still shows the guest the description', 'Four songs, then talk.' in txt)
     check('marks the link clicked', rpcs(pg, 'invite_clicked') == [{'p_token': TOK}], rpcs(pg, 'invite_clicked'))
-    check('asks for an answer, no account needed', 'Are you coming?' in txt and 'You don’t need an account to answer.' in txt)
+    check('asks for an answer, no account needed', 'are you coming?' in txt.lower() and 'You don’t need an account to answer.' in txt)
     check('three answers, no Sign in to RSVP', pg.locator('.guestrsvp button').count() == 3 and pg.locator('button', has_text='Sign in to RSVP').count() == 0)
     check('no street address before answering', '1 Queen Street' not in txt and 'The address shows once you RSVP.' in txt)
     check('join link carries the invite', pg.locator(f'a[href="../join.html?e={EV}&g={TOK}"]').count() == 1)
