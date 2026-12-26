@@ -91,6 +91,8 @@ import_check.py 390
 import_check.py 1280
 emailpage_check.py 390
 emailpage_check.py 1280
+pubpages_check.py 390
+pubpages_check.py 1280
 hearfrom_check.py 390
 hearfrom_check.py 1280
 wirepen_check.py 390

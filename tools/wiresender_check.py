@@ -224,8 +224,8 @@ with sync_playwright() as p:
     ms2 = copy.deepcopy(ms); ms2['rpc'].update({'wire_claim_preview': prev, 'wire_claim_not_us': True})
     ctx, pg, pe, dl = open_page(b, ms2, f'claim.html?s={S1}&k={TOKEN}')
     txt = pg.locator('main').inner_text()
-    check('sender link, signed out: name, address, promos, sign in', 'Claim Northside Records' in txt and 'news@northside.test' in txt and 'Night Bus' in txt and 'Low Tide' in txt
-          and '2 promos waiting' in txt.lower() and 'Sign in to claim' in txt and 'Create your profile' in txt, txt[:500])
+    check('sender link, signed out: name, address, promos, sign in', 'Is this you?' in txt and 'Northside Records' in txt and 'news@northside.test' in txt and 'Night Bus' in txt and 'Low Tide' in txt
+          and 'your wires' in txt.lower() and 'Sign in to claim' in txt and 'Create your profile' in txt, txt[:500])
     check('the page asks with the code', rpcs(pg, 'wire_claim_preview') == [{'p_sender': S1, 'p_token': TOKEN}])
     check('sender page fits the screen', nowide(pg))
     pg.screenshot(path=f'/tmp/k/w5senderlink_{W}.png', full_page=True)

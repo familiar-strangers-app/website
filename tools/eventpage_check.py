@@ -42,7 +42,7 @@ with sync_playwright() as p:
         # a public event, seen by a stranger, no poster: the host template
         ctx, pg, errs = open_page(w, pub())
         txt = pg.locator('main').inner_text()
-        check(f'{w}: title, invited, host', 'Northside showcase #12' in txt and 'You are invited to' in txt and 'Hosted by Northside Records' in txt, txt[:200])
+        check(f'{w}: title, invited, host', 'Northside showcase #12' in txt and 'you’re invited to' in txt.lower() and 'Run by Northside Records' in txt, txt[:200])
         check(f'{w}: area only, with the RSVP note', 'Foro Norte, Mexico City' in txt and 'The address shows once you RSVP.' in txt)
         check(f'{w}: description shown on a public event', 'Three new acts' in txt)
         check(f'{w}: host links to the business page', pg.locator('.evhost a[href="business.html?h=northside"]').count() == 1)
@@ -118,7 +118,7 @@ with sync_playwright() as p:
         EVENTISH = ('Northside showcase', 'Foro Norte', 'Mexico City', 'Secret supper', 'Three new acts', 'Bring someone', 'Add to my calendar', 'RSVP', 'Join Familiar Strangers')
         def private_page(pg, tag, button):
             txt = pg.locator('main').inner_text()
-            check(f'{w}: {tag}: private heading and host', 'This is a private event' in txt and 'Hosted by Northside Records' in txt, txt[:300])
+            check(f'{w}: {tag}: private heading and host', 'This is a private event' in txt and 'Run by Northside Records' in txt, txt[:300])
             check(f'{w}: {tag}: host links to the business page', pg.locator('main a[href="business.html?h=northside"]').count() == 1)
             check(f'{w}: {tag}: nothing of the event', not any(x in txt for x in EVENTISH) and pg.locator('main canvas, main img, .evlook, .evbtns, .joinline, a[href^="../join.html"]').count() == 0, txt)
             check(f'{w}: {tag}: ' + ('one Sign in button' if button else 'no button'), pg.locator('main button').count() == (1 if button else 0)
