@@ -67,7 +67,7 @@ last = lambda pg, fn: (rpcs(pg, fn) or [None])[-1]
 nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
 names = lambda pg: [x.strip() for x in pg.locator('.dt .ct-who strong').all_inner_texts()]
 heads = lambda pg: [x.replace('↕', '').replace('↑', '').replace('↓', '').strip() for x in pg.locator('.dt-table thead th:not(.dt-tickcol)').all_text_contents()]
-PINK = 'rgb(253, 242, 248)'
+PICKED = 'rgb(251, 207, 232)'
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
 
@@ -123,7 +123,7 @@ with sync_playwright() as p:
         # 7c PR 3: lists take every kind, so every row can be ticked
         check('every kind of contact can be ticked', row(sam['id']).locator('input.dt-tick').count() == 1 and row(ANA['id']).locator('input.dt-tick').count() == 1)
         row(sam['id']).locator('input.dt-tick').check(); pg.wait_for_timeout(150)
-        check('ticked row is light pink', pg.evaluate("getComputedStyle(document.querySelector('.dt-table tr.picked')).backgroundColor") == PINK)
+        check('ticked row is the picked pink', pg.evaluate("getComputedStyle(document.querySelector('.dt-table tr.picked')).backgroundColor") == PICKED)
         bar = pg.locator('.dt-bar')
         check('black bar: 1 selected, Add to a list, Invite to an event', bar.is_visible() and '1 selected' in bar.inner_text() and bar.locator('[data-bulk="list"]').count() == 1 and bar.locator('[data-bulk="invite"]').count() == 1)
         # the list picker in full (business lists, New list, cancel, failed loads) is listactions_check.py
