@@ -105,7 +105,7 @@ LATER = {
     'admin_stats_help_once': '20261219111546',
     'guest_link_member': '20261224034358',
     'cities_store': '20261226092822',
-    'cities_main': '20261227000000',
+    'cities_main': '20261226191221',
 }
 
 MIG = 'supabase/migrations'
