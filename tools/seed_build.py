@@ -45,7 +45,7 @@ SEED_ADMIN = '5eed0000-0000-4000-8000-000000000001'
 KEPT = [
     # filled by the migrations
     'private.admin_kind_can', 'private.admin_kinds', 'private.former_member_rules', 'private.join_form_settings',
-    'private.message_kinds', 'public.wire_tag_values',
+    'private.message_kinds', 'public.cities', 'public.wire_tag_values',
     # filled by tools/help_sync.py, not by members
     'public.help_articles',
     # the project's machinery and its audit log

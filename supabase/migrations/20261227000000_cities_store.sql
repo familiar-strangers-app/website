@@ -1,0 +1,133 @@
+-- The cities store (new look, ticket 33): one list of cities, each with its country, and room for a link to it wherever
+-- a city is kept. Nothing on screen changes: no function, screen or filter reads any of this yet (ticket 65 does).
+--
+-- What it adds
+--   * public.cities: a city's name in English, its state or region where one is needed, and its two-letter country code.
+--     The same name, region and country is one row, whatever the capitals; one country may have many cities of one name
+--     when their regions differ. It starts as the 125 cities of the join form (docs/join.html), with no region.
+--     osm_type and osm_id are room for the map service's own id, empty until ticket 65.
+--   * city_id (a link to the list) and country_code on profiles, businesses, event_series, events and signups. Both can
+--     be empty, so a city typed by hand can carry a country and no link.
+--   * What members, businesses and sign-ups typed is matched to the list where, trimmed and in lower case, it is the
+--     name of exactly one row. No guessing, and the typed text is never written. profiles.updated_at moves for matched
+--     members (profiles_touch).
+--
+-- events and event_series are never updated here: any update of a series runs private.series_changed, which makes its
+-- future nights again under new ids, and links to them would die. Their two columns stay empty until ticket 65.
+-- Members can read the new columns and the list. Nobody can write either yet, and strangers get nothing.
+-- Safe to run twice.
+
+-- ---------- 1. the list ----------
+create table if not exists public.cities (
+  id uuid primary key default gen_random_uuid(),
+  name text not null constraint cities_name_check check (name = btrim(name) and length(name) between 1 and 120),
+  region text constraint cities_region_check check (region = btrim(region) and length(region) between 1 and 120),
+  country_code text not null constraint cities_country_code_check check (country_code ~ '^[A-Z]{2}$'),
+  osm_type text,
+  osm_id bigint,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists cities_name_region_country_key
+  on public.cities (lower(name), lower(coalesce(region, '')), country_code);
+comment on table public.cities is 'The one list of cities, each with its country. Same name, region and country (any capitals) is one row.';
+comment on column public.cities.name is 'The city''s name in English.';
+comment on column public.cities.region is 'State or region, where the name alone doesn''t say which city. Empty for the join form''s cities.';
+comment on column public.cities.country_code is 'ISO 3166-1 alpha-2, in capitals.';
+comment on column public.cities.osm_type is 'The map service''s kind for this place, with osm_id. Not filled yet.';
+comment on column public.cities.osm_id is 'The map service''s id for this place, with osm_type. Not filled yet.';
+
+alter table public.cities enable row level security;
+revoke all on public.cities from public, anon, authenticated;
+grant select on public.cities to authenticated;
+do $policy$
+begin
+  if not exists (select 1 from pg_policies where schemaname = 'public' and tablename = 'cities' and policyname = 'signed in read cities') then
+    create policy "signed in read cities" on public.cities for select to authenticated using (true);
+  end if;
+end $policy$;
+
+-- The join form's cities, in its order
+insert into public.cities (name, country_code) values
+  -- North America
+  ('Atlanta', 'US'), ('Austin', 'US'), ('Boston', 'US'), ('Calgary', 'CA'), ('Chicago', 'US'), ('Dallas', 'US'),
+  ('Denver', 'US'), ('Detroit', 'US'), ('Houston', 'US'), ('Kansas City', 'US'), ('Las Vegas', 'US'),
+  ('Los Angeles', 'US'), ('Miami', 'US'), ('Nashville', 'US'), ('New Orleans', 'US'), ('New York City', 'US'),
+  ('Philadelphia', 'US'), ('Portland', 'US'), ('Sacramento', 'US'), ('Salt Lake City', 'US'), ('San Diego', 'US'),
+  ('San Francisco', 'US'), ('Seattle', 'US'), ('Toronto', 'CA'), ('Vancouver', 'CA'), ('Washington DC', 'US'),
+  -- Latin America and the Caribbean
+  ('Bogotá', 'CO'), ('Buenos Aires', 'AR'), ('Caracas', 'VE'), ('Concepción', 'CL'), ('Frutillar', 'CL'),
+  ('Havana', 'CU'), ('Huancayo', 'PE'), ('Ibagué', 'CO'), ('Kingston', 'JM'), ('Lima', 'PE'), ('Medellín', 'CO'),
+  ('Mexico City', 'MX'), ('Port of Spain', 'TT'), ('Rio de Janeiro', 'BR'), ('San Juan', 'PR'), ('Santiago', 'CL'),
+  ('São Paulo', 'BR'),
+  -- UK and Ireland
+  ('Belfast', 'GB'), ('Brighton', 'GB'), ('Cardiff', 'GB'), ('Dublin', 'IE'), ('Edinburgh', 'GB'), ('Glasgow', 'GB'),
+  ('Liverpool', 'GB'), ('London', 'GB'), ('Manchester', 'GB'),
+  -- Europe
+  ('Amarante', 'PT'), ('Amsterdam', 'NL'), ('Banja Luka', 'BA'), ('Barcelona', 'ES'), ('Batumi', 'GE'),
+  ('Belgrade', 'RS'), ('Berlin', 'DE'), ('Bern', 'CH'), ('Bologna', 'IT'), ('Bolzano', 'IT'), ('Brno', 'CZ'),
+  ('Brussels', 'BE'), ('Bydgoszcz', 'PL'), ('Ghent', 'BE'), ('Hannover', 'DE'), ('Katowice', 'PL'), ('Kharkiv', 'UA'),
+  ('Kyiv', 'UA'), ('Lisbon', 'PT'), ('Madrid', 'ES'), ('Mannheim', 'DE'), ('Montreux', 'CH'), ('Moscow', 'RU'),
+  ('Munich', 'DE'), ('Nikšić', 'ME'), ('Norrköping', 'SE'), ('Paris', 'FR'), ('Reykjavik', 'IS'), ('Riga', 'LV'),
+  ('Rome', 'IT'), ('Seville', 'ES'), ('Stockholm', 'SE'), ('Tallinn', 'EE'), ('Veszprém', 'HU'), ('Vienna', 'AT'),
+  ('Vilnius', 'LT'), ('Warsaw', 'PL'),
+  -- Africa and the Middle East
+  ('Abu Dhabi', 'AE'), ('Brazzaville', 'CG'), ('Cairo', 'EG'), ('Cape Town', 'ZA'), ('Essaouira', 'MA'),
+  ('Lagos', 'NG'), ('Nairobi', 'KE'), ('Praia', 'CV'),
+  -- Asia
+  ('Ambon', 'ID'), ('Bangkok', 'TH'), ('Beijing', 'CN'), ('Da Lat', 'VN'), ('Daegu', 'KR'), ('Delhi', 'IN'),
+  ('Hamamatsu', 'JP'), ('Hanoi', 'VN'), ('Hong Kong', 'HK'), ('Kuala Lumpur', 'MY'), ('Kyoto', 'JP'), ('Manila', 'PH'),
+  ('Mumbai', 'IN'), ('Osaka', 'JP'), ('Seoul', 'KR'), ('Shanghai', 'CN'), ('Singapore', 'SG'), ('Taipei', 'TW'),
+  ('Tokyo', 'JP'), ('Yokohama', 'JP'),
+  -- Australia and New Zealand
+  ('Adelaide', 'AU'), ('Auckland', 'NZ'), ('Brisbane', 'AU'), ('Gold Coast', 'AU'), ('Melbourne', 'AU'),
+  ('Perth', 'AU'), ('Sydney', 'AU'), ('Wellington', 'NZ')
+on conflict (lower(name), lower(coalesce(region, '')), country_code) do nothing;
+
+-- ---------- 2. the two columns, wherever a city is kept ----------
+alter table public.profiles add column if not exists city_id uuid references public.cities(id);
+alter table public.profiles add column if not exists country_code text
+  constraint profiles_country_code_check check (country_code ~ '^[A-Z]{2}$');
+alter table public.businesses add column if not exists city_id uuid references public.cities(id);
+alter table public.businesses add column if not exists country_code text
+  constraint businesses_country_code_check check (country_code ~ '^[A-Z]{2}$');
+alter table public.event_series add column if not exists city_id uuid references public.cities(id);
+alter table public.event_series add column if not exists country_code text
+  constraint event_series_country_code_check check (country_code ~ '^[A-Z]{2}$');
+alter table public.events add column if not exists city_id uuid references public.cities(id);
+alter table public.events add column if not exists country_code text
+  constraint events_country_code_check check (country_code ~ '^[A-Z]{2}$');
+alter table public.signups add column if not exists city_id uuid references public.cities(id);
+alter table public.signups add column if not exists country_code text
+  constraint signups_country_code_check check (country_code ~ '^[A-Z]{2}$');
+
+create index if not exists profiles_city_id_idx on public.profiles (city_id);
+create index if not exists businesses_city_id_idx on public.businesses (city_id);
+create index if not exists event_series_city_id_idx on public.event_series (city_id);
+create index if not exists events_city_id_idx on public.events (city_id);
+create index if not exists signups_city_id_idx on public.signups (city_id);
+
+-- Read only. The app reads events and event_series with select('*'), so a column there without SELECT could break the
+-- event page. businesses has table-wide SELECT for members, which covers its new columns; nobody reads signups.
+grant select (city_id, country_code) on public.profiles to authenticated;
+grant select (city_id, country_code) on public.events to authenticated;
+grant select (city_id, country_code) on public.event_series to authenticated;
+
+-- ---------- 3. what was typed, matched where it is exactly one city's name ----------
+-- A former member's row can't be changed (former_member_stays), and a former sign-up's city is '-'.
+update public.profiles t set city_id = c.id, country_code = c.country_code
+from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
+      from public.cities group by lower(name) having count(*) = 1) c
+where t.city_id is null and t.deleted_at is null and t.city is not null and t.city <> '-'
+  and lower(trim(t.city)) = c.name_key;
+
+update public.businesses t set city_id = c.id, country_code = c.country_code
+from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
+      from public.cities group by lower(name) having count(*) = 1) c
+where t.city_id is null and t.city is not null and t.city <> '-'
+  and lower(trim(t.city)) = c.name_key;
+
+update public.signups t set city_id = c.id, country_code = c.country_code
+from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_code) as country_code
+      from public.cities group by lower(name) having count(*) = 1) c
+where t.city_id is null and t.city is not null and t.city <> '-'
+  and lower(trim(t.city)) = c.name_key;
