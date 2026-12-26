@@ -222,7 +222,7 @@ with sync_playwright() as p:
     check('Escape closes the menu', menu.is_hidden())
     fb.click(); pg.wait_for_timeout(200)
     stop = menu.locator('.stopfollow')
-    check('Stop following is black (it can be undone), at the bottom', stop.count() == 1 and pg.evaluate("getComputedStyle(document.querySelector('.stopfollow')).color") == 'rgb(17, 17, 17)')
+    check('Stop following is red, at the bottom', stop.count() == 1 and pg.evaluate("getComputedStyle(document.querySelector('.stopfollow')).color") == 'rgb(185, 28, 28)')
     stop.click(); pg.wait_for_timeout(500)
     dl = writes(pg, 'business_follows', 'delete')
     check('Stop following deletes the follow', len(dl) == 1 and dl[0]['where'] == {'business_id': LOOP['id'], 'profile_id': 'u1'}, dl)

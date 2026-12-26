@@ -1138,7 +1138,7 @@ input[type=checkbox],input[type=radio]{accent-color:var(--pink-deep)}
 /* The business page's Following menu: switches that save straight away, Stop following at the bottom (it can be undone, so it isn't red) */
 .followmenu{min-width:280px;padding:12px 14px}
 .followmenu .switchrow{padding:8px 0}
-.followmenu .stopfollow{display:block;margin-top:10px}
+.followmenu .stopfollow{display:block;margin-top:10px;color:var(--red)}
 /* 7c PR 2: Contacts as a table and a web */
 .kind{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .kdot{display:inline-block;width:10px;height:10px;border-radius:var(--round);border:var(--line-small) solid var(--ink);box-sizing:border-box;flex:none}
