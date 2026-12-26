@@ -145,6 +145,32 @@ export function field(labelKey, input, hintKey) {
     input, counted ? withCounter(counted) : null, hintKey ? hintFor(control, hintKey, label) : null);
 }
 
+// A form that needs fixing (new-look 03a), the one way for every form: fieldError(control, words) puts what's wrong in
+// red under that box, outlines the box and has a screen reader say it; fieldError(control) takes it away again. What
+// was typed is never touched. control is the input, select or textarea itself, once it sits in its form: made with
+// field() or not. Clear it as the form is sent, then show what came back, so the same words twice are read out twice.
+const fieldErrors = new WeakMap();
+export function fieldError(control, words) {
+  let out = fieldErrors.get(control);
+  if (!out && !words) return;
+  if (!out) fieldErrors.set(control, out = h('span', { class: 'fielderr', id: 'fe' + (++hintSeq), role: 'alert' }));
+  const label = control.closest('.f');
+  let box = control;   // or what wraps it inside its label (the @ of a handle)
+  while (label && box.parentNode !== label) box = box.parentNode;
+  if (box.nextSibling !== out) box.after(out);
+  // the words sit inside the <label>, so the box keeps its own name and has them as its description
+  const name = label && label.querySelector(':scope > span');
+  if (name && !control.hasAttribute('aria-labelledby')) {
+    if (!name.id) name.id = out.id + 'l';
+    control.setAttribute('aria-labelledby', name.id);
+  }
+  const others = (control.getAttribute('aria-describedby') || '').split(' ').filter(id => id && id !== out.id);
+  const ids = words ? [out.id, ...others] : others;
+  if (ids.length) control.setAttribute('aria-describedby', ids.join(' ')); else control.removeAttribute('aria-describedby');
+  if (words) control.setAttribute('aria-invalid', 'true'); else control.removeAttribute('aria-invalid');
+  out.textContent = words || '';
+}
+
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];
 export const TOPICS = [
   { group: 'events', keys: ['local_events', 'other_cities', 'hosting'] },
