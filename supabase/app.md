@@ -184,13 +184,15 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - `city_id` (a link to the list; a city in use can't be deleted) and `country_code` are on profiles, businesses,
     event_series, events and signups, both nullable. `city` stays on all five and is what everything reads.
   - One trigger on each of the five (`private.city_link`) keeps the three in step. A link given sets `city` and
-    `country_code` from the list (on a sign-up only a main city's; any other is emptied and the name decides). Otherwise a
-    `city` given or changed sets the link and country of the one main city of that name (trimmed, any capitals), or
-    empties both. Otherwise a link emptied takes the country with it. It refuses nothing, so an old page that sends
-    `city` alone still saves. Save `city` beside `city_id`: the search text is only rebuilt when `city` is in the update.
+    `country_code` from the list (on a sign-up only a main city's; any other is emptied and the name decides). Otherwise,
+    if the row has no link or its `city` changed, the link and country become those of the one main city of that name
+    (trimmed, any capitals), or empty. So a row with no link gets one the next time it is saved with its city, and a link
+    can't be emptied while the city is a main city's name. It refuses nothing, so an old page that sends `city` alone
+    still saves. It runs only when one of the three columns is in the update: a change of a series' host alone must not
+    set it off, or the series' future nights are remade. Save `city` beside `city_id`: the search text is only rebuilt when `city` is in the update.
   - Rows from before: the migrations matched typed cities the same way on profiles, businesses, signups and events.
     event_series was never filled, since an update of a series remakes its future nights under new ids. A series with no
-    link keeps none until its city changes or a link is sent; its nights are linked by name all the same.
+    link gets one the next time its form is saved; its nights are linked by name until then.
     `private.fill_series` and `private.series_changed` give nights the series' link and country.
   - Members read both columns (not on signups) and may write `city_id` on their profile, events and series, not on
     businesses; strangers may send it on a sign-up. Nobody writes `country_code`. `my_signup()` returns `city_id`. No

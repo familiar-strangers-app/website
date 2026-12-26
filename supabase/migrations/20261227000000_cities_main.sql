@@ -11,7 +11,8 @@
 --      event_series is never updated here: an update of a series remakes its future nights under new ids, and links to
 --      them would die (private.series_changed).
 --   4. One trigger on each of the five tables with a city keeps city, city_id and country_code in step (private.city_link).
---      The typed city stays everywhere. An old copy of the join page or the app sends the city alone and still saves.
+--      The typed city stays everywhere. An old copy of the join page or the app sends the city alone and still saves. A
+--      row with no link gets one the next time it is saved with a city that is a main city's name.
 --   5. A series hands its link and country to its nights, and my_signup gives the link with the city.
 --   6. Members may save city_id on their profile, events and series; strangers may send it on a sign-up. country_code
 --      has no write grant: the trigger sets it.
@@ -123,26 +124,27 @@ end $fill$;
 -- In this order:
 --   a. A link was given: the city takes that city's name and the country its country. A sign-up may only link to a main
 --      city; any other link there is emptied and the next rule decides.
---   b. Otherwise, the city was given or changed: the link and country are those of the one main city of that name
---      (trimmed, any capitals), or empty.
---   c. Otherwise, the link was emptied: the country goes with it and the city stays.
+--   b. Otherwise, if the row has no link or its city changed: the link and country are those of the one main city of that
+--      name (trimmed, any capitals), or empty. So a link can't be emptied while the city is a main city's name.
+--   c. Otherwise nothing changes.
 -- It refuses nothing. A link to no city at all is left for the foreign key to refuse, except on a sign-up (rule a).
 -- Security definer, since a stranger's sign-up runs it and strangers can't read cities.main.
 create or replace function private.city_link() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   link_given boolean := new.city_id is not null;
-  city_given boolean := true;
+  by_name boolean := true;
   c_id uuid; c_name text; c_country text;
 begin
   if tg_op = 'UPDATE' then
     link_given := new.city_id is not null and new.city_id is distinct from old.city_id;
-    city_given := new.city is distinct from old.city;
+    by_name := new.city_id is null or new.city is distinct from old.city;
   end if;
   if link_given and tg_table_name = 'signups'
      and not exists (select 1 from public.cities c where c.id = new.city_id and c.main is true) then
     new.city_id := null;
     link_given := false;
+    by_name := true;
   end if;
   if link_given then
     select c.name, c.country_code into c_name, c_country from public.cities c where c.id = new.city_id;
@@ -150,13 +152,11 @@ begin
       new.city := c_name;
       new.country_code := c_country;
     end if;
-  elsif city_given then
+  elsif by_name then
     select min(c.id::text)::uuid, min(c.country_code) into c_id, c_country
     from public.cities c where c.main is true and lower(c.name) = lower(trim(new.city)) having count(*) = 1;
     new.city_id := c_id;
     new.country_code := c_country;
-  elsif new.city_id is null and old.city_id is not null then
-    new.country_code := null;
   end if;
   return new;
 end $$;
@@ -164,6 +164,8 @@ revoke all on function private.city_link() from public, anon, authenticated;
 
 -- Triggers of one kind run by name. On events and event_series these come before events_stale_save and
 -- series_stale_save, which compare the row as it will be stored (20261223072053_stale_form_save.sql).
+-- The column list matters on event_series: an update of the host alone must not run this. If it linked the series too,
+-- private.series_changed would no longer see a change of host only, and would remake the future nights under new ids.
 create or replace trigger profiles_city_link before insert or update of city, city_id, country_code on public.profiles
   for each row execute function private.city_link();
 create or replace trigger businesses_city_link before insert or update of city, city_id, country_code on public.businesses
@@ -177,8 +179,9 @@ create or replace trigger signups_city_link before insert or update of city, cit
 
 -- ---------- 5. a series' nights, and my_signup ----------
 -- Patched in place: each anchor must be found once, or this stops.
--- A series made before this has no link, while part 3 linked its nights. So where the series has none and the city is the
--- same, a night that is kept keeps its own.
+-- A series from before this has no link until it is saved with its city, while part 3 linked its nights. A night that is
+-- kept through another change of the series is handed the empty link with the city, and events_city_link matches the
+-- name again in the same update, so it stays linked.
 do $patch$
 declare d text; r record;
 begin
@@ -187,9 +190,7 @@ begin
     if (length(d) - length(replace(d, ' city = new.city,', ''))) / length(' city = new.city,') <> 1 then
       raise exception 'series_changed: its city was not found once';
     end if;
-    execute replace(d, ' city = new.city,', ' city = new.city,'
-      || ' city_id = case when new.city_id is null and e.city is not distinct from new.city then e.city_id else new.city_id end,'
-      || ' country_code = case when new.city_id is null and e.city is not distinct from new.city then e.country_code else new.country_code end,');
+    execute replace(d, ' city = new.city,', ' city = new.city, city_id = new.city_id, country_code = new.country_code,');
   end if;
   d := pg_get_functiondef('private.fill_series(uuid)'::regprocedure);
   if position('city_id' in d) = 0 then

@@ -4,12 +4,15 @@
 --   Ann, whose business hosts four public nights: "  reyKJAVIK " (matches), "Reykjavik, Iceland" (a near miss), "Zz65ville"
 --   (on no list) and "Lisbon", which is linked already (by hand, as the owner). And a weekly series in "Reykjavik" whose
 --   second and fourth nights Bob has RSVPed to; the others have no RSVP, no invite and no reminder.
+--   Six more weekly series in "Reykjavik" with no RSVP on any night. Three are saved before the migration and their three
+--   twins after it, in the same three ways: the same city and nothing else, the host alone, and the whole form as an old
+--   page sends it (the city, no link). Each time the test counts how many future nights kept their ids (check 6c).
 --   Every event and every series row is copied, whole, to be compared after.
 -- The migration runs a second time after the first checks, beside a second Kansas City that isn't a main one.
 -- Holds on a database that already has the migration: there the trigger links the old rows as they are made (`had`), so
 -- the fill has nothing to do and no rev moves.
 -- When a later ticket lets members add cities, or hides columns of the list from them, checks 2 and 9 are that ticket's.
--- declare: had boolean; ann uuid; bob uuid; del uuid; dsu uuid; b1 uuid; ser uuid; e1 uuid; e2 uuid; e3 uuid; e4 uuid; ex uuid; night2 uuid; night4 uuid; d date := current_date + 3; events0 jsonb; events1 jsonb; series0 jsonb; series1 jsonb; cities0 jsonb; rk uuid; tk uuid; li uuid; zt uuid; tw uuid; n int; n2 int; txt text; txt2 text; j jsonb; r record; t text; c text; v_city text; v_id uuid; v_cc text; k uuid; em text; ids0 uuid[];
+-- declare: had boolean; ann uuid; bob uuid; del uuid; dsu uuid; b1 uuid; ser uuid; e1 uuid; e2 uuid; e3 uuid; e4 uuid; ex uuid; night2 uuid; night4 uuid; d date := current_date + 3; events0 jsonb; events1 jsonb; series0 jsonb; series1 jsonb; cities0 jsonb; rk uuid; tk uuid; li uuid; zt uuid; tw uuid; n int; n2 int; txt text; txt2 text; j jsonb; r record; t text; c text; v_city text; v_id uuid; v_cc text; k uuid; em text; sx uuid; nx uuid; lt uuid; ss uuid[] := '{}'; sv text[] := '{}'; ids uuid[]; rv int; hosted jsonb;
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
   had := exists (select 1 from pg_trigger where tgrelid = 'public.events'::regclass and tgname = 'events_city_link');
@@ -28,7 +31,33 @@
   values (ann, b1, 'Zz65 four', now() + interval '5 days', 'UTC', 'Bar', 'Lisbon', 'public') returning id into e4;
   insert into public.event_series (business_id, host_id, title, timezone, start_time, duration_minutes, every_weeks, starts_on, visibility, city, venue)
   values (b1, ann, 'Zz65 weekly', 'UTC', '20:00', 120, 1, d, 'members', 'Reykjavik', 'Bar') returning id into ser;
+  for i in 1..6 loop
+    insert into public.event_series (business_id, host_id, title, timezone, start_time, duration_minutes, every_weeks, starts_on, visibility, city, venue)
+    values (b1, ann, 'Zz65 save', 'UTC', '20:00', 120, 1, d, 'members', 'Reykjavik', 'Bar') returning id into ex;
+    ss := ss || ex;
+  end loop;
   reset role;
+  for i in 1..3 loop
+    select array_agg(e.id) into ids from public.events e where e.series_id = ss[0 + i] and e.starts_at > now();
+    select s.rev into rv from public.event_series s where s.id = ss[0 + i];
+    if i = 2 then
+      perform set_config('request.jwt.claims', '{}', true);
+      update public.event_series set host_id = bob where id = ss[0 + i];
+    else
+      perform set_config('request.jwt.claims', json_build_object('sub', ann, 'role', 'authenticated')::text, true);
+      set local role authenticated;
+      if i = 1 then update public.event_series set city = 'Reykjavik' where id = ss[0 + i];
+      else update public.event_series set rev = rv, title = 'Zz65 save', description = null, starts_on = d, start_time = '20:00', duration_minutes = 120,
+        every_weeks = 1, ends_on = null, venue = 'Bar', address = null, city = 'Reykjavik', visibility = 'members' where id = ss[0 + i];
+      end if;
+      reset role;
+    end if;
+    select count(*) filter (where e.id = any (ids)) || ' of ' || cardinality(ids) || ' kept, ' || count(*) || ' now, rev +'
+        || (select coalesce(s.rev, 0) - coalesce(rv, 0) from public.event_series s where s.id = ss[0 + i])
+      into txt from public.events e where e.series_id = ss[0 + i] and e.starts_at > now();
+    sv := sv || txt;
+  end loop;
+  perform set_config('request.jwt.claims', '{}', true);
   update public.events set city_id = (select id from public.cities where name = 'Lisbon' and country_code = 'PT'), country_code = 'PT' where id = e4;
   select id into night2 from public.events where series_id = ser and occurs_on = d + 7;
   select id into night4 from public.events where series_id = ser and occurs_on = d + 21;
@@ -174,7 +203,9 @@
           'a city that isn''t a main one, linked|city_id = zt|Zz65town|zt|NZ',
           'its name typed, no link|city = ''zz65TOWN'', city_id = null|zz65TOWN||',
           'a link again|city_id = rk|Reykjavik|rk|IS',
-          'the link emptied|city_id = null|Reykjavik||',
+          'the link emptied beside a main city''s name: matched again|city_id = null|Reykjavik|rk|IS',
+          'a link to a city that isn''t a main one again|city_id = zt|Zz65town|zt|NZ',
+          'that link emptied|city_id = null|Zz65town||',
           'no city|city = null|~||'] loop
         txt := replace(replace(replace(split_part(c, '|', 2), '= tk', format('= %L', tk)), '= rk', format('= %L', rk)), '= zt', format('= %L', zt));
         if r.tab <> 'businesses' or txt !~ 'city_id' then
@@ -249,15 +280,119 @@
     if j ->> 'city' = 'Reykjavik' and (j ->> 'city_id')::uuid = rk and j ->> 'first_name' = 'Zz65' then ok := ok + 1; else problems := problems || ('my_signup: ' || coalesce(j::text, 'nothing')); end if;
   exception when others then reset role; problems := problems || ('sign-ups: ' || sqlerrm); end;
 
-  -- 7. the series: a form save that says nothing new about the city works as before. Nights with an RSVP keep their ids and
-  -- their link; the others are made again, linked too. Then the city moves by link, and every night follows.
+  -- 6b. rows with a main city's name and no link: made by adding the city to the list after they were typed, so this
+  -- holds where the trigger was there from the start. Any save that carries the city links them. A series: a change of
+  -- host alone touches nothing else and remakes no night; a save without the city links the kept night, not the series; a
+  -- save with the same city links the series and every night.
   begin
     perform set_config('request.jwt.claims', json_build_object('sub', ann, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    update public.profiles set city = 'Zz65later' where id = ann;
+    update public.businesses set city = 'Zz65later' where id = b1;
+    update public.events set city = 'Zz65later' where id = e3;
+    insert into public.event_series (business_id, host_id, title, timezone, start_time, duration_minutes, every_weeks, starts_on, visibility, city, venue)
+    values (b1, ann, 'Zz65 later', 'UTC', '20:00', 120, 1, d, 'members', 'Zz65later', 'Bar') returning id into sx;
+    reset role;
+    select id into nx from public.events where series_id = sx and occurs_on = d + 7;
+    perform set_config('request.jwt.claims', json_build_object('sub', bob, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (nx, bob, 'going', 'public');
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    insert into public.cities (name, country_code, main) values ('Zz65later', 'IS', true) returning id into lt;
+    -- the host alone
+    select to_jsonb(s) into series0 from public.event_series s where s.id = sx;
+    select jsonb_object_agg(e.id, to_jsonb(e)) into events0 from public.events e where e.series_id = sx;
+    update public.event_series set host_id = bob where id = sx;
+    select to_jsonb(s) into series1 from public.event_series s where s.id = sx;
+    select jsonb_object_agg(e.id, to_jsonb(e)) into events1 from public.events e where e.series_id = sx;
+    if series1 ->> 'host_id' = bob::text and series1 - 'host_id' = series0 - 'host_id' and series1 ->> 'city_id' is null
+    then ok := ok + 1; else problems := problems || 'a change of host alone changed something else on the series'::text; end if;
+    if events1 = events0 and (select count(*) from jsonb_object_keys(events0)) >= 8
+    then ok := ok + 1; else problems := problems || 'a change of host alone remade or changed a night'::text; end if;
+    update public.event_series set host_id = ann where id = sx;
+    -- a save without the city
+    perform set_config('request.jwt.claims', json_build_object('sub', ann, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    update public.event_series set cover_path = 's/' || sx || '/zz65.jpg' where id = sx;
+    reset role;
+    if exists (select 1 from public.events where id = nx and city_id = lt and country_code = 'IS') and exists (select 1 from public.event_series where id = sx and city_id is null)
+    then ok := ok + 1; else problems := problems || 'a save without the city: the kept night isn''t linked, or the series is'::text; end if;
+    -- saves with the same city
+    set local role authenticated;
+    update public.event_series set title = 'Zz65 later again', city = 'Zz65later' where id = sx;
+    update public.profiles set city = 'Zz65later' where id = ann;
+    update public.businesses set city = 'Zz65later' where id = b1;
+    update public.events set city = 'Zz65later' where id = e3;
+    reset role;
+    select (select count(*) from public.profiles where id = ann and city_id = lt and country_code = 'IS')
+      + (select count(*) from public.businesses where id = b1 and city_id = lt and country_code = 'IS')
+      + (select count(*) from public.events where id = e3 and city_id = lt and country_code = 'IS')
+      + (select count(*) from public.event_series where id = sx and city_id = lt and country_code = 'IS') into n;
+    if n = 4 then ok := ok + 1; else problems := problems || format('%s of 4 rows with no link were linked by a save of the same city', n); end if;
+    select count(*), count(*) filter (where city_id = lt and country_code = 'IS') into n, n2 from public.events where series_id = sx;
+    if n = n2 and n >= 8 and exists (select 1 from public.events where id = nx) then ok := ok + 1; else problems := problems || format('%s of %s nights linked with their series', n2, n); end if;
+  exception when others then reset role; problems := problems || ('rows with no link: ' || sqlerrm); end;
+
+  -- 6c. the three saves on the twins: no more nights remade than before the migration. A save that carries the city has
+  -- always remade every future night nobody has answered; the host alone never has. Its row changes in nothing else.
+  begin
+    select to_jsonb(s) - 'host_id' into hosted from public.event_series s where s.id = ss[5];
+    for i in 1..3 loop
+      select array_agg(e.id) into ids from public.events e where e.series_id = ss[3 + i] and e.starts_at > now();
+      select s.rev into rv from public.event_series s where s.id = ss[3 + i];
+      if i = 2 then
+        perform set_config('request.jwt.claims', '{}', true);
+        update public.event_series set host_id = bob where id = ss[3 + i];
+      else
+        perform set_config('request.jwt.claims', json_build_object('sub', ann, 'role', 'authenticated')::text, true);
+        set local role authenticated;
+        if i = 1 then update public.event_series set city = 'Reykjavik' where id = ss[3 + i];
+        else update public.event_series set rev = rv, title = 'Zz65 save', description = null, starts_on = d, start_time = '20:00', duration_minutes = 120,
+          every_weeks = 1, ends_on = null, venue = 'Bar', address = null, city = 'Reykjavik', visibility = 'members' where id = ss[3 + i];
+        end if;
+        reset role;
+      end if;
+      select count(*) filter (where e.id = any (ids)) || ' of ' || cardinality(ids) || ' kept, ' || count(*) || ' now, rev +'
+          || (select coalesce(s.rev, 0) - coalesce(rv, 0) from public.event_series s where s.id = ss[3 + i])
+        into txt from public.events e where e.series_id = ss[3 + i] and e.starts_at > now();
+      sv := sv || txt;
+    end loop;
+    perform set_config('request.jwt.claims', '{}', true);
+    -- six results: 1 to 3 before the migration, 4 to 6 after
+    for i in 1..3 loop
+      if split_part(sv[i + 3], ', rev', 1) = split_part(sv[i], ', rev', 1) then ok := ok + 1;
+      else problems := problems || format('save %s keeps other nights than before the migration: %s, then %s', i, sv[i], sv[i + 3]); end if;
+    end loop;
+    if sv[5] ~ '^([0-9]+) of \1 kept, \1 now, rev \+0$' and (select to_jsonb(s) - 'host_id' from public.event_series s where s.id = ss[5]) = hosted
+    then ok := ok + 1; else problems := problems || ('the host alone: ' || sv[5]); end if;
+    -- rev: the link counts as a change, so the save of the same city moves it by one the first time, where it moved by none
+    if not had then
+      if sv[1] like '%rev +0' and sv[4] like '%rev +1' and split_part(sv[3], 'rev', 2) in (' +0', ' +1') and sv[6] like '%rev +1'
+      then ok := ok + 1; else problems := problems || ('rev through the saves: ' || array_to_string(sv, ' / ')); end if;
+    else skipped := skipped || 'rev through the first save that links (the migration is here already)'::text; end if;
+    select count(*) into n from public.event_series where id in (ss[4], ss[6]) and city_id = rk and country_code = 'IS';
+    if n = 2 then ok := ok + 1; else problems := problems || format('%s of 2 series linked by the saves', n); end if;
+  exception when others then reset role; problems := problems || ('the three saves: ' || sqlerrm); end;
+
+  -- 7. the series from before: a form save with the same city works as before, and links the series. Nights with an RSVP
+  -- keep their ids and their link; the others are made again, linked too. Then the city moves by link, and every night follows.
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', ann, 'role', 'authenticated')::text, true);
+    -- first a save that doesn't carry the city: the series' own link stays as it was, the kept nights stay linked
+    select city_id into k from public.event_series where id = ser;
+    set local role authenticated;
+    update public.event_series set cover_path = 's/' || ser || '/zz65.jpg' where id = ser;
+    reset role;
+    select count(*) into n from public.events where id in (night2, night4) and cover_path like '%zz65.jpg' and city = 'Reykjavik' and city_id = rk and country_code = 'IS';
+    if n = 2 and (select city_id is not distinct from k from public.event_series where id = ser)
+    then ok := ok + 1; else problems := problems || format('%s of 2 nights with an RSVP kept their id and link through a save without the city', n); end if;
     set local role authenticated;
     update public.event_series set title = 'Zz65 weekly again', venue = 'Bar', city = 'Reykjavik', rev = rev where id = ser;
     get diagnostics n = row_count;
     reset role;
-    if n = 1 then ok := ok + 1; else problems := problems || 'the series form didn''t save'::text; end if;
+    if n = 1 and exists (select 1 from public.event_series where id = ser and city_id = rk and country_code = 'IS')
+    then ok := ok + 1; else problems := problems || 'the series form didn''t save, or didn''t link the series'::text; end if;
     select count(*) into n from public.events where id in (night2, night4) and title = 'Zz65 weekly again' and city = 'Reykjavik' and city_id = rk and country_code = 'IS';
     if n = 2 then ok := ok + 1; else problems := problems || format('%s of 2 nights with an RSVP kept their id and link through a save', n); end if;
     select count(*), count(*) filter (where city_id = rk and country_code = 'IS' and title = 'Zz65 weekly again') into n, n2 from public.events where series_id = ser;

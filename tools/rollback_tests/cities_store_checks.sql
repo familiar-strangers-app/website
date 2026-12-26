@@ -133,6 +133,8 @@
 
   -- 3. what didn't, and the typed text everywhere
   begin
+    -- skipped with cities_main: its trigger links Fay's row when it is given its city back
+    if later then skipped := skipped || 'a former member passed by'::text; end if;
     select count(*) into n from public.profiles where id in (bob, nia, fay) and (id <> fay or not later) and city_id is null and country_code is null;
     if n = (case when later then 2 else 3 end) then ok := ok + 1; else problems := problems || format('%s of 3 members off the list, near it or gone were left alone', n); end if;
     if exists (select 1 from public.businesses where id = b2 and city_id is null and country_code is null)
@@ -156,12 +158,14 @@
 
   -- 3b. rows a trigger refuses to change: passed by, and the ones beside them matched
   begin
+    -- skipped with cities_main: its trigger links this one as it is made
     if later then skipped := skipped || 'an office of an office passed by'::text;
     elsif (select parent_id from public.businesses where id = oc) = ob and (select parent_id from public.businesses where id = ob) = oa
        and exists (select 1 from public.businesses where id = oc and city = 'Reykjavik' and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'an office of an office was not passed by, or was not set up'::text; end if;
     select count(*) into n from public.businesses where id in (oa, ob, od) and city_id = rk and country_code = 'IS';
     if n = 3 then ok := ok + 1; else problems := problems || format('%s of 3 businesses beside it were matched', n); end if;
+    -- skipped with cities_main: its trigger links this one as it is made
     if later then skipped := skipped || 'a deleted account''s approved sign-up passed by'::text;
     elsif exists (select 1 from public.signups where email = 'former-zz33@former.invalid' and city_id is null and country_code is null)
     then ok := ok + 1; else problems := problems || 'a deleted account''s approved sign-up was not passed by'::text; end if;
@@ -176,6 +180,7 @@
     then ok := ok + 1; else problems := problems || 'the series'' rev moved'::text; end if;
     select (select count(*) from public.events where city_id is not null or country_code is not null)
          + (select count(*) from public.event_series where city_id is not null or country_code is not null) into nset1;
+    -- skipped with cities_main: it links events, and its trigger links new events and series
     if later then skipped := skipped || 'no event or series linked'::text;
     elsif nset1 = nset0 and not exists (select 1 from public.events where (series_id = ser or id = evp) and (city_id is not null or country_code is not null))
        and not exists (select 1 from public.event_series where id = ser and (city_id is not null or country_code is not null))
@@ -196,6 +201,7 @@
       unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p, unnest(array['profiles', 'businesses', 'events', 'event_series', 'signups']) t,
       unnest(array['city_id', 'country_code']) c
     where has_column_privilege(r, 'public.' || t, c, p) and not (r = 'authenticated' and p = 'SELECT' and t <> 'signups');
+    -- skipped with cities_main: it gives members and strangers city_id to write
     if later then skipped := skipped || 'no write grants'::text;
     elsif txt is null then ok := ok + 1; else problems := problems || ('grants nobody asked for: ' || txt); end if;
   exception when others then problems := problems || ('grants: ' || sqlerrm); end;
@@ -224,6 +230,7 @@
       delete from public.cities where name = 'Zz33ville';
       problems := problems || 'member: took a city off the list'::text;
     exception when insufficient_privilege then ok := ok + 1; end;
+    -- skipped with cities_main: it lets a member save city_id on their profile
     if later then skipped := skipped || 'member can''t save city_id'::text;
     else begin
       update public.profiles set city_id = rk where id = ann;
@@ -248,6 +255,7 @@
   begin
     perform set_config('request.jwt.claims', '{"role":"anon"}', true);
     set local role anon;
+    -- skipped with cities_main: it lets strangers read the main cities
     if later then skipped := skipped || 'stranger can''t read the list'::text;
     else begin
       select count(*) into n from public.cities;
@@ -271,6 +279,7 @@
     (select ctid::text from public.signups where email = 'zz33.ann@example.test')) into tids;
 -- migration again
   begin
+    -- skipped with cities_main: a name counts there when one main city has it, and only one Veszprém is a main city
     if later then skipped := skipped || 'a name on the list twice'::text;
     elsif exists (select 1 from public.profiles where id = vera and city = 'Veszprém' and city_id is null and country_code is null)
        and exists (select 1 from public.signups where email = 'zz33.vera@example.test' and city_id is null and country_code is null)
