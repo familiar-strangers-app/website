@@ -81,7 +81,7 @@ What to build next, in order, is in the vault at `App/Roadmap.md` (a copy for ch
 - **Decisions:** when Tim decides something in your session, put it on the status board in the same turn, before carrying on. A decision only in one session doesn't count.
 - **Pushes:** before pushing, pull and read the board; right after, post the commit hash and what went out in your section. Before every push, search the board's Messages and Product sections for your branch name and the day's date, and say in the push post that you did (19 Dec: a message addressed to a branch by name was once missed).
 - **Database changes:** post each applied migration in your section straight away. The database is shared and live.
-- **Who edits what:** the backend owns `docs/app/`, `supabase/` and `tools/`. Design works on the `launch-site` branch and the canvases. If two Claude Code sessions build at once, each works on its own branch in its own git worktree, and Tim merges. Anything outside your patch: ask on the board first.
+- **Who edits what:** the backend owns `docs/app/`, `supabase/` and `tools/`. Design works on the `launch-site` branch and the canvases. If two Claude Code sessions build at once, each works on its own branch in its own git worktree, and merges as rule 6 says. Anything outside your patch: ask on the board first.
 
 ## Agent skills
 

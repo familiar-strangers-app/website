@@ -224,7 +224,7 @@ docs/app/i18n.js.
 
 ## Checks after every change
 1. `python3 tools/ui_check.py 390` and `1280`: clicks through every screen with test data (local server on 8791), fails on any script error.
-2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push.
+2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push for which `CLAUDE.md`, rule 2, asks for the smoke test.
 
 ## Pictures (Dec 2026)
 - Storage bucket `media` (public read, random file names). Folders: u/<profile>, b/<business>, e/<event>, s/<series>. private.can_write_media decides who can upload where; admins can delete any.
