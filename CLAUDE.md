@@ -12,7 +12,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
    - A scan always reaches the card. Today it connects at once; from new-look 45 it asks, and both people say yes (Tim, 23 Dec).
    - RSVPs closing before an event and a named invite's link ending are intended: the link still opens a page that says so.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
-   - Only "Make a new code" is meant to kill an old link.
+   - Only "Make a new code" is meant to kill an old card link.
    - A link to a removed business face falls back to the personal card.
    - Every load or save on those paths retries before it gives up. A connection failure must never look like a dead link.
 2. **Test before every push, and again after** (the build phase's lines: Tim, 26 Dec, until roadmap step 5 restores that day's):
