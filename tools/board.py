@@ -1,0 +1,192 @@
+"""Reads the status board and posts to it, from any session (working-notes 23).
+
+  python3 tools/board.py <board file> since --state <file> [--width <n> | --full]
+      every entry added or edited since the last run with this state file, then rewrites the state file. A first run
+      (no state file, or one that isn't this tool's) prints only how many entries it recorded.
+  python3 tools/board.py <board file> read --section <name> --head <n> [--width <n> | --full]
+      the first n entries of one section: its exact name, or a start of it that fits one heading only.
+  python3 tools/board.py <board file> post --section <name>  < text
+      puts the text on standard input directly under that heading, as its first entry. The name is exact here. The
+      text starts with `- ` and its other lines are indented.
+
+The board is a markdown file: a section is a `## ` heading, an entry is a `- ` line at the left edge and the indented
+lines under it. Its path is always given; there is no default, and none belongs in this repo, which is public. The state
+file holds one sha256 per entry and none of the board's words, and is refused inside the repo.
+Entries print as `[section] text`, cut to 300 characters. Exits 2, with one line on stderr, when it did nothing.
+"""
+import argparse, collections, hashlib, os, re, sys, tempfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+WIDTH = 300
+FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
+HASHES = re.compile(r'(?:[0-9a-f]{64}\n)*')
+
+
+class Refused(Exception):
+    """A plain one-line reason to stop."""
+
+
+def code_lines(lines):
+    """The numbers of the lines in fenced code blocks, where a heading doesn't count. A fence indented under an entry is
+    left out: the entry, and the fence with it, ends at the next line at the left edge, closed or not."""
+    out, fence, in_entry = set(), None, False
+    for i, ln in enumerate(lines):
+        ln = ln.rstrip('\r\n')
+        if fence:
+            out.add(i)
+            mark = ln.strip()
+            if len(mark) >= len(fence) and not mark.strip(fence[0]) and re.match(r' {0,3}\S', ln):
+                fence = None
+            continue
+        m = FENCE.match(ln)
+        if m and not (in_entry and ln[0] == ' '):
+            fence, in_entry = m[1], False
+            out.add(i)
+        elif ln[:1].strip():
+            in_entry = ln.startswith('- ')
+    return out
+
+
+def parse(text):
+    """(the headings' names, [(number of the entry's heading or None, the entry's text)]), in the board's order. A `- `
+    line in a code block still counts as an entry, so nothing added goes unsaid."""
+    lines = [ln[:-1] if ln.endswith('\r') else ln for ln in text.split('\n')]
+    code, names, entries, entry = code_lines(lines), [], [], None
+    for i, ln in enumerate(lines):
+        if ln.startswith('## ') and i not in code:
+            names.append(ln[3:].strip())
+            entry = None
+        elif ln.startswith('- '):
+            entry = [ln]
+            entries.append((len(names) - 1 if names else None, entry))
+        elif entry and (not ln.strip() or ln[0] in ' \t'):
+            entry.append(ln)
+        else:
+            entry = None
+    for _, e in entries:
+        while not e[-1].strip():
+            e.pop()
+    return names, [(at, '\n'.join(e)) for at, e in entries]
+
+
+def read_board(path):
+    if not os.path.isfile(path):
+        raise Refused(f'{path} is not a file')
+    with open(path, encoding='utf-8', newline='') as f:
+        return parse(f.read())
+
+
+def count(n):
+    return f'{n} entry' if n == 1 else f'{n} entries'
+
+
+def show(entries, o):
+    """entries: [(section name, text)]"""
+    for name, text in entries:
+        text = ' '.join(text.splitlines())
+        if not o.full and len(text) > o.width:
+            text = text[:o.width] + '…'
+        print(f'[{name}] {text}')
+    print(count(len(entries)), 'printed')
+
+
+def state_path(path, board):
+    """The state file's real path, or Refused: in the repo, the board itself, a folder, or in a folder that isn't there."""
+    path = os.path.realpath(path)
+    up = path
+    while up != os.path.dirname(up):          # by the folder itself, not its spelling: the Mac's disk ignores case
+        up = os.path.dirname(up)
+        if os.path.exists(up) and os.path.samefile(up, ROOT):
+            raise Refused('refused: the state file must be outside the repo')
+    if not os.path.isdir(os.path.dirname(path)):
+        raise Refused(f'no such folder for the state file: {os.path.dirname(path)}')
+    if os.path.isdir(path):
+        raise Refused(f'refused: the state file is a folder: {path}')
+    if os.path.exists(path) and os.path.samefile(path, board):
+        raise Refused('refused: the state file is the board itself')
+    return path
+
+
+def read_state(path):
+    """How many times each hash is in the file; None when it isn't this tool's."""
+    try:
+        with open(path, encoding='ascii', newline='') as f:
+            text = f.read()
+    except UnicodeError:
+        return None
+    return collections.Counter(text.split()) if HASHES.fullmatch(text) else None
+
+
+def write_state(path, hashes):
+    fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=os.path.dirname(path))
+    try:
+        with os.fdopen(fd, 'w', encoding='ascii', newline='') as f:
+            f.write(''.join(h + '\n' for h in hashes))
+        os.replace(tmp, path)
+    except BaseException:
+        os.remove(tmp)
+        raise
+
+
+def since(o):
+    names, entries = read_board(o.board)
+    path = state_path(o.state, o.board)
+    entries = [('no section' if at is None else names[at], text) for at, text in entries]
+    hashes = [hashlib.sha256(f'{name}\n{text}'.encode('utf-8')).hexdigest() for name, text in entries]
+    there = os.path.exists(path)
+    seen = read_state(path) if there else None
+    if seen is None:
+        write_state(path, hashes)
+        print('first look' + (' (the state file could not be read as this tool\'s)' if there else '')
+              + f': {count(len(entries))} recorded')
+        return
+    new = []
+    for entry, h in zip(entries, hashes):     # counted, so a second copy of an entry is new too
+        if seen[h]:
+            seen[h] -= 1
+        else:
+            new.append(entry)
+    show(new, o)
+    sys.stdout.flush()                        # printed first: what couldn't be printed isn't recorded as seen
+    write_state(path, hashes)
+
+
+def number(text):
+    n = int(text)
+    if n < 1:
+        raise ValueError
+    return n
+
+
+def arguments(argv):
+    p = argparse.ArgumentParser(prog='board.py', allow_abbrev=False, description='Reads the status board and posts to it.')
+    p.add_argument('board', metavar='<board file>')
+    commands = p.add_subparsers(dest='command', required=True, metavar='since|read|post')
+    a = commands.add_parser('since', allow_abbrev=False)
+    a.add_argument('--state', required=True, metavar='<file>')
+    a.set_defaults(run=since)
+    for c in (a,):
+        c.add_argument('--width', type=number, default=WIDTH, metavar='<n>')
+        c.add_argument('--full', action='store_true')
+    return p.parse_args(argv)
+
+
+def main(argv):
+    o = arguments(argv)
+    sys.stdout.reconfigure(encoding='utf-8')
+    try:
+        o.run(o)
+        sys.stdout.flush()
+        return 0
+    except Refused as e:
+        print(e, file=sys.stderr)
+    except BrokenPipeError:
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())   # or Python complains as it closes
+        return 1
+    except (OSError, UnicodeError) as e:
+        print(f'could not read or write a file: {e}', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
