@@ -5,7 +5,7 @@ import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEm
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
 import { createHmac } from 'node:crypto';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const errs = [];
 const esc4 = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -95,6 +95,92 @@ check('thanks: postal address and why', th.html.includes('64 Taniwha Street') &&
 check('thanks: a name can\'t inject HTML', thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('Hi bEve,') || !thanksEmail({ signup_id: 'x', email: 'x', first_name: '<b>Eve' }).html.includes('<b>Eve'));
 check('thanks: no name still reads', thanksEmail({ signup_id: 'x', email: 'x', first_name: '' }).html.includes('Hi,'));
 writeFileSync('/tmp/k/email_thanks.html', th.html);
+
+// ticket 72: the thanks, work-confirm and "get these again?" emails in the new look
+const hrefs = m => [...m.html.matchAll(/href="([^"]*)"/g)].map(x => x[1]);
+const urls = m => m.text.match(/https?:\/\/\S+/g) || [];
+// what a reader sees, one entry per paragraph, in order
+const seen = html => html.replace(/<!--[\s\S]*?-->/g, '').split(/<\/p>|<br>|<\/div>/).map(x => x.replace(/<[^>]*>/g, '').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim()).filter(Boolean);
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const POST = 'Familiar Strangers · 64 Taniwha Street, Auckland, New Zealand';
+const LOUD = { token: '44444444-4444-4444-8444-444444444444', email: 'g@example.invalid', what: 'invites', sender: 'Loud Cousins' };
+const WORK = { token: '66666666-6666-4666-8666-666666666666', email: 'ana@work.invalid', stop_all_token: '77777777-7777-4777-8777-777777777777' };
+const HELLO = 'Familiar Strangers <hello@familiarstrangers.org>';
+const LOOK = {
+  'the label': /<span style="[^"]*font-family:Rubik,[^"]*sans-serif[^"]*font-size:11px[^"]*letter-spacing:\.14em[^"]*">FAMILIAR STRANGERS<\/span>/,
+  'the font, with today\'s fallbacks': /^(<!--[\s\S]*?-->\s*)?<div style="font-family:'IBM Plex Mono',Menlo,Consolas,monospace;font-size:14px;line-height:1\.5;color:#111;max-width:560px">/,
+  'the footer rule': /<div style="border-top:1px solid #ccc;margin-top:28px;padding-top:12px">/,
+};
+const PINK = /<a href="[^"]*" style="display:inline-block;background:#f9a8d4;border:2px solid #111;color:#111;font-size:14px;/;
+const looks = (name, html, button) => {
+  for (const [what, re] of Object.entries(LOOK)) check(`${name}: new look, ${what}`, re.test(html), html.slice(0, 500));
+  if (button) check(`${name}: new look, the button`, PINK.test(html) && !html.includes('#f5a3c7'));
+};
+const plainHtml = (name, html) => check(`${name}: inline styles only, no web font or image`, !/<style|<link|<img|@font-face/i.test(html));
+
+for (const locale of ['en', 'ja', 'es-419']) {
+  // links, From, To and headers: pinned as they were before the new look (rule 1)
+  for (const what of ['invites', 'news', 'all']) {
+    const c = confirmEmail({ ...LOUD, locale, what }), link = 'https://familiarstrangers.org/app/email.html?confirm=' + LOUD.token;
+    check(`${locale}: again (${what}): link, From, To and no headers, as before`, same(hrefs(c), [link]) && same(urls(c), [link]) && c.from === HELLO && c.to === LOUD.email && same(Object.keys(c), ['from', 'to', 'subject', 'html', 'text']), JSON.stringify([hrefs(c), urls(c)]));
+    looks(`${locale}: again (${what})`, c.html, true);
+    plainHtml(`${locale}: again (${what})`, c.html);
+  }
+  const m = workConfirmEmail({ ...WORK, locale });
+  const links = ['https://familiarstrangers.org/app/#/work-email/' + WORK.token, 'https://familiarstrangers.org/app/email.html?stop=' + WORK.stop_all_token];
+  check(`${locale}: work confirm: links, From, To and headers, as before`, same(hrefs(m), links) && same(urls(m), links) && m.from === HELLO && m.to === WORK.email
+    && same(m.headers, { 'List-Unsubscribe': `<https://wbxeqxogzdcguwahoqnp.supabase.co/functions/v1/email-stop?t=${WORK.stop_all_token}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' }), JSON.stringify([hrefs(m), urls(m), m.headers]));
+  looks(`${locale}: work confirm`, m.html, true);
+  plainHtml(`${locale}: work confirm`, m.html);
+  plainHtml(`${locale}: invite`, inviteEmail({ ...base, locale }).html);
+  plainHtml(`${locale}: guest invite`, guestInviteEmail({ ...gbase, locale }).html);
+}
+{
+  const t = thanksEmail({ signup_id: 'x', email: 'tim@example.invalid', first_name: 'Tim' });
+  check('thanks: no links, From, To and no headers, as before', same(hrefs(t), []) && same(urls(t), []) && t.from === HELLO && t.to === 'tim@example.invalid' && same(Object.keys(t), ['from', 'to', 'subject', 'html', 'text']));
+  looks('thanks', t.html, false);
+  plainHtml('thanks', t.html);
+  // the words, in order, as the design's wording.md has them
+  const words = {
+    thanks: [t, 'Thanks for joining Familiar Strangers', ['Hi Tim,', 'Thanks for joining Familiar Strangers. Please add us to your address book, so our emails reach your inbox.', 'I’ll be in touch soon with something new to share.', 'Tim',
+      'You got this because you joined the list at familiarstrangers.org. Didn’t join? Reply to this email and we’ll take you off.', POST]],
+    again: [confirmEmail({ ...LOUD, locale: 'en' }), 'Get Loud Cousins’ invites again?', ['Get Loud Cousins’ invites again?', 'Someone asked to turn their invites back on for this address. Tap below and they’ll start again.', 'Yes, send me their invites',
+      'Wasn’t you? Ignore this email and nothing changes.', POST]],
+    'work confirm': [workConfirmEmail({ ...WORK, locale: 'en' }), 'Confirm your work email', ['Confirm your work email', 'This address was added as a work email on Familiar Strangers. To confirm, open the link below while you’re signed into the app.', 'Confirm this work email',
+      'The link works once, for 7 days.', 'Wasn’t you? Ignore this email and nothing changes.', 'You got this because this address was typed into Familiar Strangers.', 'Stop all emails from Familiar Strangers to this address', POST]],
+  };
+  for (const [name, [m, subject, lines]] of Object.entries(words)) {
+    check(`${name}: the drawn subject and words, in order`, m.subject === subject && same(seen(m.html), ['FAMILIAR STRANGERS', ...lines]), JSON.stringify(seen(m.html)));
+    const text = m.text.split('\n').filter(x => x && x !== '--').map(x => x.replace(/: https:\/\/\S+$/, ''));
+    check(`${name}: plain text says the same`, same(text, lines), JSON.stringify(text));
+  }
+}
+
+// ticket 72: the three emails Tim pastes into Supabase Auth (supabase/BY_HAND.md, "Auth settings")
+const PASTE = {
+  'email-invite.html': { template: 'Invite user', subject: 'You’re in', vars: ['{{ .Data.first_name }}', '{{ .ConfirmationURL }}'], lines: ['Hi {{ .Data.first_name }},', 'You’re in. Tap below to sign in to the Familiar Strangers app and make your card.', 'Sign in',
+    'Take a minute to fill out your profile and add a photo. It’s what people see when they scan your card, it helps them recognise you at events.',
+    // the drawing's middle sentence, about being found by email or handle, waits for new-look 35 part 2b
+    'To start with, you won’t come up when other members search. If you’d like anyone on the app to find you by your name, where you work or what you do, turn on “Let other members find me in search” in your profile.', 'See you soon,', 'Tim', POST] },
+  'email-signin.html': { template: 'Magic Link', subject: 'Your sign-in link', vars: ['{{ .Data.first_name }}', '{{ .ConfirmationURL }}', '{{ .Token }}'], lines: ['Hi {{ .Data.first_name }},', 'Tap below to sign in, or type the code into the app.', 'Sign in', '{{ .Token }}',
+    'Use one or the other, since each email only works once.', 'Wasn’t you? Ignore this email and nothing changes.', POST] },
+  'email-change.html': { template: 'Change Email Address', subject: 'Confirm your new sign-in email', vars: ['{{ .ConfirmationURL }}'], lines: ['Confirm your new sign-in email', 'You asked to sign in to Familiar Strangers with this address from now on. Tap below to confirm.', 'Confirm this email',
+    'Wasn’t you? Ignore this email and nothing changes.', POST] },
+};
+for (const [file, want] of Object.entries(PASTE)) {
+  const url = new URL('../supabase/' + file, import.meta.url);
+  const html = existsSync(url) ? readFileSync(url, 'utf8') : '';
+  check(`${file}: exists`, html !== '');
+  const comment = html.match(/^<!--([\s\S]*?)-->/)?.[1] || '';
+  check(`${file}: starts with its template and subject, and no template code in that comment`, comment.includes(want.template) && comment.includes(`Subject: ${want.subject}`) && !comment.includes('{{'), comment);
+  // exactly these, so a mistyped variable (which Supabase would refuse or send blank) is caught
+  check(`${file}: its template variables`, same([...new Set(html.match(/\{\{.*?\}\}/g) || [])].sort(), [...want.vars].sort()), JSON.stringify(html.match(/\{\{.*?\}\}/g)));
+  check(`${file}: the button is the only link, to the confirmation address`, same(hrefs({ html }), ['{{ .ConfirmationURL }}']));
+  check(`${file}: the drawn words, in order, with the postal address`, same(seen(html), ['FAMILIAR STRANGERS', ...want.lines]), JSON.stringify(seen(html)));
+  check(`${file}: no @handle`, !html.includes('@handle'));
+  looks(file, html, true);
+  plainHtml(file, html);
+}
 
 // the webhook's signature check, the Svix way
 const secretBytes = Buffer.from('a-test-secret-that-is-long-enough');

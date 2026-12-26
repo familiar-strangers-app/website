@@ -80,8 +80,11 @@ notify pgrst, 'reload config';
 - Custom SMTP through Resend, with the rate limit at 100 emails an hour. Staging's SMTP uses staging's own Resend
   key, not production's, and staging has new sign-ups switched off by hand, so
   Auth there mails only accounts that already exist and the invites `welcome` lets through.
-- The sign-in email: paste `supabase/email-invite.html` into the email template production uses it for (compare
-  with production's Email Templates page). The link and the code in one email share a single use.
+- Three emails, each pasted whole into its template under Authentication → Email Templates, with its subject line
+  (the first line of each file says the same):
+  - `supabase/email-invite.html` → "Invite user", subject `You’re in`.
+  - `supabase/email-signin.html` → "Magic Link", subject `Your sign-in link`. Its link and its code share a single use.
+  - `supabase/email-change.html` → "Change Email Address", subject `Confirm your new sign-in email`.
 - Site URL and redirect URLs: the site's `/app/` address (and the staging or local address on a test project).
 - Multi-factor: TOTP on. Admin screens need a TOTP sign-in within the last 12 hours (`private.is_admin()`).
 - Anything else: copy it from production's Authentication pages.

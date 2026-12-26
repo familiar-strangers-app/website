@@ -8,7 +8,7 @@ import { runReminders, reminderEmail } from '../supabase/functions/reminders/run
 import { md5, scrub, classify } from '../supabase/functions/_shared/mail/send.ts';
 import * as send from '../supabase/functions/_shared/mail/send.ts';
 import { readFileSync } from 'node:fs';
-import { inviteEmail, confirmEmail } from '../supabase/functions/emails/template.ts';
+import { inviteEmail, confirmEmail, thanksEmail, workConfirmEmail } from '../supabase/functions/emails/template.ts';
 
 const errs = [];
 const check = (name, ok, info = '') => { console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : '  ' + String(info).slice(0, 600))); if (!ok) errs.push(name); };
@@ -139,7 +139,12 @@ check('scrub keeps 200 characters at most', scrub('y '.repeat(300)).length === 2
   check('key: the two confirm keys hold no token', !rs.sent.some(x => x.headers['Idempotency-Key'].includes(TOKEN_C) || x.headers['Idempotency-Key'].includes(TOKEN_W)));
   check('key: every key is at most 256 characters', rs.sent.every(x => x.headers['Idempotency-Key'].length <= 256));
   check('emails: the payload is the template, unchanged', rs.sent.find(x => x.body.to === 'one@example.invalid').raw === JSON.stringify(inviteEmail(rows().invite_emails_due[0]))
-    && rs.sent.find(x => x.body.to === 'c@example.invalid').raw === JSON.stringify(confirmEmail(rows().confirm_emails_due[0])));
+    && rs.sent.find(x => x.body.to === 'c@example.invalid').raw === JSON.stringify(confirmEmail(rows().confirm_emails_due[0]))
+    && rs.sent.find(x => x.body.to === 'w@example.invalid').raw === JSON.stringify(workConfirmEmail(rows().work_email_confirms_due[0]))
+    && rs.sent.find(x => x.body.to === 't@example.invalid').raw === JSON.stringify(thanksEmail(rows().signup_thanks_due[0])));
+  // ticket 72: the three in the new look, as handed to Resend
+  for (const to of ['c@example.invalid', 'w@example.invalid', 't@example.invalid'])
+    check(`emails: ${to} goes out in the new look`, rs.sent.find(x => x.body.to === to).body.html.startsWith("<div style=\"font-family:'IBM Plex Mono',"));
   check('emails: the key and auth headers', rs.sent.every(x => x.headers.Authorization === 'Bearer k' && x.headers['Content-Type'] === 'application/json' && x.url === 'https://api.resend.com/emails'));
 }
 

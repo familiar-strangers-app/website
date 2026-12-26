@@ -107,10 +107,14 @@ export const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, c => ({ '
 // A display name that can't break the From header
 export const safeName = (s: unknown) => String(s ?? '').replace(/["<>\r\n\\]/g, '').trim().slice(0, 80);
 
-const FONT = 'font-family:Menlo,Consolas,monospace;font-size:15px;line-height:1.5;color:#111';
-const BTN = 'display:inline-block;background:#f5a3c7;border:2px solid #111;color:#111;padding:10px 16px;text-decoration:none;font-weight:bold';
-const HEAD = '<p style="margin:0 0 20px"><span style="display:inline-block;border:2px solid #111;padding:4px 10px;font-weight:bold;letter-spacing:2px;font-size:12px">FAMILIAR STRANGERS</span></p>';
+// The new look (new-look 72). The drawings' fonts come first for a reader who has them installed; nothing is loaded,
+// so everyone else gets the fallbacks. Inline styles only: many mail apps drop a <style> block.
+const FONT = "font-family:'IBM Plex Mono',Menlo,Consolas,monospace;font-size:14px;line-height:1.5;color:#111";
+const BTN = 'display:inline-block;background:#f9a8d4;border:2px solid #111;color:#111;font-size:14px;padding:10px 16px;text-decoration:none;font-weight:bold';
+const HEAD = '<p style="margin:0 0 22px"><span style="display:inline-block;border:2px solid #111;padding:6px 10px;font-family:Rubik,Arial,sans-serif;font-weight:bold;font-size:11px;letter-spacing:.14em">FAMILIAR STRANGERS</span></p>';
 const SMALL = 'color:#555;font-size:12px;line-height:1.5';
+// The line above the small print, in the emails drawn for ticket 72 (the invites keep their <hr>)
+const FOOT = '<div style="border-top:1px solid #ccc;margin-top:28px;padding-top:12px">';
 
 export function whenText(startsAt: string, endsAt: string | null, tz: string | null, intl: string) {
   const zone = tz || 'Pacific/Auckland';
@@ -221,11 +225,11 @@ export function confirmEmail(r: Confirm) {
   const subject = w.c_subject(r.what, r.sender || 'Familiar Strangers');
   const html = `<div style="${FONT};max-width:560px">${HEAD}
 <p style="margin:0 0 12px;font-size:18px"><strong>${esc(subject)}</strong></p>
-<p style="margin:0 0 18px">${esc(w.c_body(r.what))}</p>
-<p style="margin:0 0 18px"><a href="${esc(link)}" style="${BTN}">${esc(w.c_yes(r.what))}</a></p>
-<p style="${SMALL};margin:0 0 28px">${esc(w.c_ignore)}</p>
-<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
-<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+<p style="margin:0 0 14px">${esc(w.c_body(r.what))}</p>
+<p style="margin:0 0 8px"><a href="${esc(link)}" style="${BTN}">${esc(w.c_yes(r.what))}</a></p>
+<p style="${SMALL};margin:0">${esc(w.c_ignore)}</p>
+${FOOT}
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div></div>`;
   const text = [subject, '', w.c_body(r.what), '', `${w.c_yes(r.what)}: ${link}`, '', w.c_ignore, '', '--', POSTAL].join('\n');
   return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject, html, text };
 }
@@ -245,13 +249,13 @@ export const THANKS = {
 export function thanksEmail(r: Thanks) {
   const name = safeName(r.first_name).split(/\s+/)[0] || '';
   const html = `<div style="${FONT};max-width:560px">${HEAD}
-<p style="margin:0 0 12px">${esc(THANKS.hi(name))}</p>
-<p style="margin:0 0 12px">${esc(THANKS.body)}</p>
-<p style="margin:0 0 12px">${esc(THANKS.next)}</p>
-<p style="margin:0 0 28px">${esc(THANKS.sign)}</p>
-<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="margin:0 0 14px">${esc(THANKS.hi(name))}</p>
+<p style="margin:0 0 14px">${esc(THANKS.body)}</p>
+<p style="margin:0 0 14px">${esc(THANKS.next)}</p>
+<p style="margin:0">${esc(THANKS.sign)}</p>
+${FOOT}
 <p style="${SMALL};margin:0 0 6px">${esc(THANKS.why)}</p>
-<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div></div>`;
   const text = [THANKS.hi(name), '', THANKS.body, '', THANKS.next, '', THANKS.sign, '', '--', THANKS.why, POSTAL].join('\n');
   return { from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: THANKS.subject, html, text };
 }
@@ -296,14 +300,14 @@ export function workConfirmEmail(r: WorkConfirm) {
   const stopLink = `${SITE}/app/email.html?stop=${r.stop_all_token}`;
   const html = `<div style="${FONT};max-width:560px">${HEAD}
 <p style="margin:0 0 12px;font-size:18px"><strong>${esc(w.subject)}</strong></p>
-<p style="margin:0 0 18px">${esc(w.body)}</p>
+<p style="margin:0 0 14px">${esc(w.body)}</p>
 <p style="margin:0 0 8px"><a href="${esc(link)}" style="${BTN}">${esc(w.button)}</a></p>
-<p style="${SMALL};margin:0 0 18px">${esc(w.after)}</p>
-<p style="${SMALL};margin:0 0 28px">${esc(w.ignore)}</p>
-<hr style="border:0;border-top:1px solid #ccc;margin:0 0 12px">
+<p style="${SMALL};margin:0 0 6px">${esc(w.after)}</p>
+<p style="${SMALL};margin:0">${esc(w.ignore)}</p>
+${FOOT}
 <p style="${SMALL};margin:0 0 6px">${esc(w.why)}</p>
 <p style="${SMALL};margin:0 0 6px"><a href="${esc(stopLink)}" style="color:#111">${esc(w.stop)}</a></p>
-<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div>`;
+<p style="${SMALL};margin:0">${esc(POSTAL)}</p></div></div>`;
   const text = [w.subject, '', w.body, '', `${w.button}: ${link}`, w.after, '', w.ignore, '', '--', w.why, `${w.stop}: ${stopLink}`, POSTAL].join('\n');
   return {
     from: `Familiar Strangers <${FROM_ADDRESS}>`, to: r.email, subject: w.subject, html, text,
