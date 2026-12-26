@@ -111,7 +111,7 @@ export const safeName = (s: unknown) => String(s ?? '').replace(/["<>\r\n\\]/g, 
 // so everyone else gets the fallbacks. Inline styles only: many mail apps drop a <style> block.
 const FONT = "font-family:'IBM Plex Mono',Menlo,Consolas,monospace;font-size:14px;line-height:1.5;color:#111";
 const BTN = 'display:inline-block;background:#f9a8d4;border:2px solid #111;color:#111;font-size:14px;padding:10px 16px;text-decoration:none;font-weight:bold';
-const HEAD = '<p style="margin:0 0 22px"><span style="display:inline-block;border:2px solid #111;padding:6px 10px;font-family:Rubik,Arial,sans-serif;font-weight:bold;font-size:11px;letter-spacing:.14em">FAMILIAR STRANGERS</span></p>';
+const HEAD = '<p style="margin:0 0 18px"><span style="display:inline-block;border:2px solid #111;padding:6px 10px;font-family:Rubik,Arial,sans-serif;font-weight:bold;font-size:11px;line-height:12px;letter-spacing:.14em">FAMILIAR STRANGERS</span></p>';
 const SMALL = 'color:#555;font-size:12px;line-height:1.5';
 // The line above the small print, in the emails drawn for ticket 72 (the invites keep their <hr>)
 const FOOT = '<div style="border-top:1px solid #ccc;margin-top:28px;padding-top:12px">';
