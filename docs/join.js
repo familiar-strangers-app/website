@@ -9,10 +9,25 @@
     // Who invited them, from a personal invite link (?i=tim) only. Nothing is sent otherwise.
     var invitedBy = touch.invite ? 'Invited by @' + String(touch.invite).replace(/^@/, '').slice(0, 60) : null;
 
-    function showError(msg) {
+    // What's wrong goes under its box, and the boxes it's about are outlined in red and point to the words. With no box
+    // (the send failed) the words go just above the button. A copy of the page from before the new look has no .fld.
+    function showError(msg, boxes) {
+      var first = boxes && boxes[0];
+      if (first) {
+        var fld = first.closest('.fld');
+        if (fld) fld.appendChild(errorBox); else first.closest('label').insertAdjacentElement('afterend', errorBox);
+        boxes.forEach(function (el) { el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', 'error'); });
+      } else button.insertAdjacentElement('beforebegin', errorBox);
       errorBox.textContent = msg;
       errorBox.hidden = false;
+      if (first) first.focus();
       errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function clearError() {
+      errorBox.hidden = true;
+      errorBox.textContent = '';
+      form.querySelectorAll('[aria-invalid]').forEach(function (el) { el.removeAttribute('aria-invalid'); el.removeAttribute('aria-describedby'); });
     }
 
     function showThanks(title, body) {
@@ -45,26 +60,20 @@
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
-      errorBox.hidden = true;
+      clearError();
 
       if (val('website')) { showThanks(); return; } // bot: pretend it worked
 
-      var required = ['first_name', 'last_name', 'email'];
-      for (var i = 0; i < required.length; i++) {
-        if (!val(required[i])) { form[required[i]].focus(); showError('Please fill in the fields marked with *.'); return; }
-      }
-      if (!city()) {
-        (form.city_choice.value === 'other' ? form.city_other : form.city_choice).focus();
-        showError('Please choose the city you’re based in or closest to.');
-        return;
-      }
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { form.email.focus(); showError('That email address doesn’t look right.'); return; }
+      var cityBox = form.city_choice.value === 'other' ? form.city_other : form.city_choice;
+      var empty = ['first_name', 'last_name', 'email'].filter(function (name) { return !val(name); }).map(function (name) { return form[name]; });
+      if (empty.length) { showError('Please fill in the fields marked with *.', city() ? empty : empty.concat(cityBox)); return; }
+      if (!city()) { showError('Please choose the city you’re based in or closest to.', [cityBox]); return; }
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { showError('That email address doesn’t look right.', [form.email]); return; }
       var linkedin = webLink(val('linkedin'));
-      if (linkedin === false) { form.linkedin.focus(); showError('Use a web address for your LinkedIn, starting with https://'); return; }
-      if (linkedin.length > 300) { form.linkedin.focus(); showError('That link is too long. Please keep it to 300 characters, https:// included.'); return; }
+      if (linkedin === false) { showError('Use a web address for your LinkedIn, starting with https://', [form.linkedin]); return; }
+      if (linkedin.length > 300) { showError('That link is too long. Please keep it to 300 characters, https:// included.', [form.linkedin]); return; }
 
-
-      if (!form.consent.checked) { form.consent.focus(); showError('Please tick the first box to agree to the terms.'); return; }
+      if (!form.consent.checked) { showError('Please tick the first box to agree to the terms.', [form.consent]); return; }
 
       var topics = Array.prototype.map.call(form.querySelectorAll('input[name="topics"]:checked'), function (el) { return el.value; });
 
@@ -161,7 +170,7 @@
         showError('We couldn’t reach the server. Check your connection and try again.');
       }).then(function () {
         button.disabled = false;
-        button.textContent = 'Join the list >';
+        button.textContent = 'Join the list';
       });
     });
   })();

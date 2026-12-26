@@ -40,9 +40,11 @@ with sync_playwright() as p:
     for name in ('company', 'heard_about', 'roles'):
         check(f'no {name} field', pg.locator(f'#join-form [name={name}]').count() == 0)
     check('LinkedIn is optional and says any link will do', pg.locator('label:has([name=linkedin])').inner_text().startswith('Your LinkedIn')
-          and 'Or a website or social link, so I know who you are.' in pg.locator('label:has([name=linkedin])').inner_text()
+          and 'Or a website or social link, so we know who you are.' in pg.locator('label:has([name=linkedin])').inner_text()
           and pg.locator('[name=linkedin][required]').count() == 0)
-    check('button and heading still say Join the list', pg.locator('#submit').inner_text().startswith('Join the list') and pg.locator('#panel .tag').inner_text() == 'Join the list')
+    check('button says Join the list, heading and intro as drawn', pg.locator('#submit').text_content() == 'Join the list'
+          and pg.locator('#panel h1').text_content() == 'Don’t be a stranger.'
+          and pg.locator('#panel .intro').text_content() == 'Invites to events near you, and occasional updates. It takes a minute.')
     check('track.js still loaded', pg.locator('script[src="track.js"]').count() == 1)
     # 2. A plain sign-up: sends nothing for the removed fields, any link accepted
     s = sent[0] if sent else {}
@@ -51,6 +53,13 @@ with sync_playwright() as p:
     check('no invite: invited_by and heard_about empty', s.get('invited_by') is None and s.get('heard_about') is None, s)
     check('a link with no scheme is saved with https://', s.get('linkedin') == 'https://instagram.com/sam', s)
     check('email lower-cased', s.get('email') == 'sam@example.com', s)
+    # Rule 1: a sign-up from an older copy of the page still on someone's phone saves. The page sends exactly the fields
+    # it sent before the new look (new-look 03a): nothing new for the server to require, nothing dropped. A field added
+    # on purpose is added here, and the server must take a sign-up without it.
+    SENT = {'first_name', 'last_name', 'email', 'city', 'linkedin', 'host_interest', 'share_interest', 'topics', 'consent', 'consent_text',
+            'hear_from', 'hear_from_text', 'invited_by', 'heard_about', 'invite_code', 'src_card_code', 'src_tag', 'src_event',
+            'src_wire_sender', 'src_wire_promo', 'first_source', 'first_landing', 'referrer', 'utm', 'language'}
+    check('sends the fields it always sent, no more and no fewer', set(s) == SENT, sorted(set(s) ^ SENT))
     for k in ('invite_code', 'src_card_code', 'src_tag', 'src_event', 'src_wire_sender', 'src_wire_promo', 'first_source', 'first_landing', 'referrer', 'utm', 'language'):
         check(f'attribution field {k} kept', k in s, s)
     check('thank-you wording', pg.locator('#thanks-title').inner_text() == "Thanks, I'm glad you're here."
@@ -173,5 +182,68 @@ with sync_playwright() as p:
     pg.goto(BASE + 'join.html'); pg.wait_for_timeout(300)
     pg.locator('[name=first_name]').fill('Sam'); pg.locator('#submit').click(); pg.wait_for_timeout(300)
     check('stops when a required field is empty', not sent and pg.locator('#error').is_visible()); ctx.close()
+
+    # 6. The new look (new-look 03a): what's wrong shows under its box in red, the box outlined, what was typed kept, and
+    # a screen reader is told; the boxes are square with a 2px black line, one pink button, nothing runs off the side
+    RED = 'rgb(185, 28, 28)'
+    ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
+    ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript',
+        body='window.FS_CONFIG={SUPABASE_URL:"https://wbxeqxogzdcguwahoqnp.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+    ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/signups', lambda r: (sent.append(1), r.fulfill(status=500, content_type='application/json', body='{}')))
+    pg.goto(BASE + 'join.html'); pg.wait_for_timeout(300)
+    fits = lambda: pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth')
+    css = lambda sel, prop: pg.locator(sel).evaluate('(el, p) => getComputedStyle(el)[p]', prop)
+    check('look: nothing runs off the side', fits())
+    check('look: the box has a 2px black line and square corners', (css('#panel', 'borderTopWidth'), css('#panel', 'borderTopColor'), css('#panel', 'borderTopLeftRadius')) == ('2px', 'rgb(17, 17, 17)', '0px'))
+    check('look: one pink main button, as wide as the form', css('#submit', 'backgroundColor') == 'rgb(249, 168, 212)' and pg.locator('#panel .btn').count() == 1
+          and abs(pg.locator('#submit').bounding_box()['width'] - pg.locator('#join-form').bounding_box()['width']) < 1)
+    one, two = pg.locator('[name=first_name]').bounding_box(), pg.locator('[name=last_name]').bounding_box()
+    check('look: the names are stacked on a phone, side by side on desktop', (one['y'] == two['y']) if W >= 600 else (one['y'] < two['y']), (one, two))
+    box = pg.locator('#panel').bounding_box()
+    check('look: the box is centred, 560 wide on desktop', abs(box['x'] * 2 + box['width'] - W) < 2 and box['width'] == min(560, W - 32), box)
+    check('look: the page stays English, with no language picker', pg.locator('select').count() == 1)
+    check('Already a member? Sign in, to the app', pg.locator('#panel p', has_text='Already a member?').inner_text() == 'Already a member? Sign in'
+          and pg.locator('#panel a', has_text='Sign in').get_attribute('href') == 'app/')
+    check('the footer keeps its links', [a.get_attribute('href') for a in pg.locator('footer a').all()]
+          == ['mailto:send-it-to@familiarstrangers.org', 'mailto:hello@familiarstrangers.org', 'terms.html', 'privacy.html', 'app/'])
+
+    invalid = lambda: pg.evaluate("[...document.querySelectorAll('#join-form [aria-invalid=true]')].map(e => e.name)")
+    def wrong(what, name, msg, marked=None):
+        """Press Join the list: msg is under the box called name, in red, and the marked boxes (that one, unless said) are outlined"""
+        pg.locator('#submit').click(); pg.wait_for_timeout(500)
+        el, err = pg.locator(f'[name={name}]'), pg.locator('#error')
+        check(f'{what}: the words', err.is_visible() and err.inner_text() == msg, err.text_content())
+        if not err.is_visible(): return
+        e, r = pg.locator(f'.fld:has([name={name}])').bounding_box(), err.bounding_box()
+        f = pg.locator(f'label:has([name={name}])').bounding_box()
+        check(f'{what}: under its box', 0 <= r['y'] - (f['y'] + f['height']) <= 12 and r['x'] >= e['x'] - 1 and r['x'] + r['width'] <= e['x'] + e['width'] + 1, (f, r))
+        check(f'{what}: in red, an alert', css('#error', 'color') == RED and err.get_attribute('role') == 'alert')
+        check(f'{what}: outlined, and it points to the words', invalid() == (marked or [name]) and el.get_attribute('aria-describedby') == 'error'
+              and RED in (css(f'[name={name}]', 'borderBottomColor') + css(f'[name={name}]', 'outlineColor')), invalid())
+        check(f'{what}: it has the cursor', pg.evaluate('document.activeElement.name') == name)
+        check(f'{what}: nothing runs off the side, nothing sent', fits() and not sent)
+    STARS = 'Please fill in the fields marked with *.'
+    wrong('all empty', 'first_name', STARS, ['first_name', 'last_name', 'email', 'city_choice'])
+    pg.locator('[name=first_name]').fill('Sam')
+    wrong('last name empty', 'last_name', STARS, ['last_name', 'email', 'city_choice'])
+    pg.locator('[name=last_name]').fill('Rivera'); pg.locator('[name=email]').fill('sam@nowhere')
+    CITY = 'Please choose the city you’re based in or closest to.'
+    wrong('no city', 'city_choice', CITY)
+    pg.locator('[name=city_choice]').select_option('other')
+    wrong('somewhere else, not said where', 'city_other', CITY)
+    pg.locator('[name=city_other]').fill('Raglan, New Zealand')
+    wrong('email', 'email', 'That email address doesn’t look right.')
+    pg.locator('[name=email]').fill('sam@example.com'); pg.locator('[name=linkedin]').fill('mailto:sam@example.com')
+    wrong('link', 'linkedin', 'Use a web address for your LinkedIn, starting with https://')
+    pg.locator('[name=linkedin]').fill('x.com/sam')
+    wrong('box 1', 'consent', 'Please tick the first box to agree to the terms.')
+    check('what was typed stays', [pg.locator(f'[name={n}]').input_value() for n in ('first_name', 'last_name', 'email', 'city_choice', 'city_other', 'linkedin')]
+          == ['Sam', 'Rivera', 'sam@example.com', 'other', 'Raglan, New Zealand', 'x.com/sam'])
+    pg.locator('[name=consent]').check(); pg.locator('#submit').click(); pg.wait_for_timeout(500)
+    r, s = pg.locator('#error').bounding_box(), pg.locator('#submit').bounding_box()
+    check('a failed send: no box is marked, the words are just above the button', len(sent) == 1 and not invalid() and r and 0 < s['y'] - (r['y'] + r['height']) <= 30, (r, s))
+    check('no page errors (what is wrong)', not errs, errs); ctx.close()
     b.close()
 print('errors:', fails)

@@ -1,27 +1,28 @@
-import { sb, h, field, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227075129';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227075129';
-import { read, temporary } from './db.js?v=20261227075129';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261227075129';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227075129';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227075129';
-import { placePicker } from './places.js?v=20261227075129';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227075129';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261227075129';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227075129';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227075129';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227075129';
-import { businessWireSection } from './wire_biz.js?v=20261227075129';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227075129';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227075129';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227075129';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227075129';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227075129';
-import { addPeopleButton } from './bizimport.js?v=20261227075129';
-import { noteDoor } from './doors.js?v=20261227075129';
+import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227091038';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227091038';
+import { read, temporary } from './db.js?v=20261227091038';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261227091038';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227091038';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227091038';
+import { placePicker } from './places.js?v=20261227091038';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227091038';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261227091038';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227091038';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227091038';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227091038';
+import { businessWireSection } from './wire_biz.js?v=20261227091038';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227091038';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227091038';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227091038';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227091038';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227091038';
+import { addPeopleButton } from './bizimport.js?v=20261227091038';
+import { noteDoor } from './doors.js?v=20261227091038';
+import { pubHeader } from './pubhead.js?v=20261227091038';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261227075129';
+const STAMP = '20261227091038';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -62,14 +63,14 @@ function fail(err) {
 }
 
 // ---------- header ----------
+async function changeLang(code) {
+  await untilLoaded(() => loadLocale(code), bareShow);
+  if (me) await sb.from('profiles').update({ locale: code }).eq('id', me.id);
+  if (me) me.locale = code;
+  render();
+}
 function langPicker() {
-  const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang',
-    onchange: async e => {
-      await untilLoaded(() => loadLocale(e.target.value), bareShow);
-      if (me) await sb.from('profiles').update({ locale: e.target.value }).eq('id', me.id);
-      if (me) me.locale = e.target.value;
-      render();
-    } },
+  const sel = h('select', { 'aria-label': t('lang.label'), class: 'lang', onchange: e => changeLang(e.target.value) },
     LOCALES.map(l => h('option', { value: l.code, disabled: !l.ready, selected: l.code === locale() },
       l.ready ? l.label : `${l.label} (${t('lang.soon')})`)));
   return sel;
@@ -83,11 +84,11 @@ function legalLinks() {
 async function signOut() { const { error } = await sb.auth.signOut() || {}; if (!error) { dropPendingCard(); if (!listening) location.reload(); } }
 let listening = false;   // boot has set up the sign-in listener; before that (the first reads' failure screen) Sign out reloads
 
+// Every screen without the menu: the header of the pages a link opens (pubhead.js), with Sign out for someone signed in
 function header() {
-  return h('header', { class: 'top' },
-    h('a', { href: '../', class: 'dymo' }, t('app.title')),
-    h('div', { class: 'tools' }, langPicker(),
-      session ? h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' }) : null));
+  const el = pubHeader(changeLang);
+  if (session) el.querySelector('.tools').append(h('button', { class: 'link', onclick: signOut, i18n: 'nav.signout' }));
+  return el;
 }
 
 const openDrawer = () => document.body.classList.add('drawer');
@@ -444,9 +445,10 @@ const isTooMany = e => e.status === 429 || /rate limit/i.test(e.message || '') |
 function signInView(notice) {
   const nav = here(), { page } = nav;
   const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
+  const emailField = field('signin.email', email);   // kept between draws, with what was typed and what's wrong with it
   let sentTo = null, captcha = null;
   const dropCaptcha = () => { if (captcha) captcha.drop(); captcha = null; };
-  const form = h('form', { class: 'card pinned' });
+  const form = h('form', { class: 'card pinned centred newform signin' });
   const askEmail = () => {
     dropCaptcha();
     const key = captchaKey();
@@ -455,14 +457,14 @@ function signInView(notice) {
       h('h1', { i18n: 'signin.heading' }),
       notice ? h('p', { class: 'error', text: notice }) : null,
       h('p', { class: 'typed', i18n: 'signin.intro' }),
-      field('signin.email', email),
+      emailField,
       captcha,
-      h('button', { class: 'btn', type: 'submit', i18n: 'signin.button' }),
+      h('button', { class: 'btn block', type: 'submit', i18n: 'signin.button' }),
       h('p', { class: 'hint' }, t('signin.notmember') + ' ', h('a', { href: '../join.html', i18n: 'signin.join' })),
       h('p', { class: 'hint' }, h('a', { href: '#/help/getting-started', i18n: 'help.getting_started' })),
       legalLinks()].filter(Boolean));
     form.onsubmit = async e => {
-      e.preventDefault();
+      e.preventDefault(); fieldError(email);
       const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
       sentTo = email.value.trim();
       const options = { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname };
@@ -474,32 +476,30 @@ function signInView(notice) {
       if (error) {
         // rate limiting wins over both of the others
         const words = isTooMany(error) ? 'signin.too_many' : isCaptchaRefused(error) ? 'signin.captcha_failed' : isNoAccount(error) ? 'signin.no_account' : null;
-        if (words) { notice = t(words); askEmail(); return; }
+        if (words) { notice = null; askEmail(); fieldError(email, t(words)); return; }
         if (captchaKey()) askEmail();   // a fresh widget; with no captcha the screen stays as it was
         return fail(error);
       }
-      notice = null;   // the email went: an earlier refusal's words don't come back with "Use a different email"
+      notice = null;   // the email went: the page's words (an expired link) don't come back with "Use a different email"
       askCode();
     };
   };
   const askCode = () => {
     const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, pattern: '[0-9]*' });
-    const err = h('p', { class: 'error', role: 'alert' });
     form.replaceChildren(
-      h('h1', { i18n: 'signin.heading' }),
+      h('h1', { i18n: 'signin.code_heading' }),
       h('p', { class: 'typed', i18n: 'signin.sent' }),
       field('signin.code_label', code),
-      err,
-      h('button', { class: 'btn', type: 'submit', i18n: 'signin.code_button' }),
+      h('button', { class: 'btn block', type: 'submit', i18n: 'signin.code_button' }),
       h('p', { class: 'hint' }, h('button', { type: 'button', class: 'link', i18n: 'signin.other_email', onclick: askEmail })));
     form.onsubmit = async e => {
-      e.preventDefault(); err.textContent = '';
+      e.preventDefault(); fieldError(code);
       const token = code.value.replace(/\s/g, '');
       if (!token) return;
       const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
       const { error } = await sb.auth.verifyOtp({ email: sentTo, token, type: 'email' });
       btn.disabled = false;
-      if (error) err.textContent = t('signin.code_bad');
+      if (error) fieldError(code, t('signin.code_bad'));
     };
     code.focus();
   };
@@ -509,7 +509,7 @@ function signInView(notice) {
 
 function waitingView() {
   const nav = here(), { page } = nav;
-  page(h('section', { class: 'card pinned' }, h('h1', { i18n: 'waiting.heading' }), h('p', { class: 'typed', i18n: 'waiting.body' })));
+  page(h('section', { class: 'card pinned centred newform' }, h('h1', { i18n: 'waiting.heading' }), h('p', { class: 'typed', i18n: 'waiting.body' })));
 }
 
 // ---------- profile: who you are, ways to reach you and who sees what, with the switches right here ----------
@@ -675,7 +675,7 @@ function profileView(first) {
   const err = h('p', { class: 'error', role: 'alert' });
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
-  const form = h('form', { class: 'card pinned', 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
+  const form = h('form', { class: 'card pinned' + (first ? ' newform' : ''), 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
     e.preventDefault(); err.textContent = '';
     const handle = cleanHandle(f.handle.value);
     if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { err.textContent = t('profile.handle_invalid'); return; }
@@ -5840,9 +5840,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261227075129'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261227091038'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261227075129'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261227091038'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
