@@ -14,6 +14,8 @@
 --
 -- events and event_series are never updated here: any update of a series runs private.series_changed, which makes its
 -- future nights again under new ids, and links to them would die. Their two columns stay empty until ticket 65.
+-- Deleting an account empties both columns wherever it empties the city: on the former member's profile and on their
+-- sign-up (part 4).
 -- Members can read the new columns and the list. Nobody can write either yet, and strangers get nothing.
 -- Safe to run twice.
 
@@ -131,3 +133,36 @@ from (select lower(name) as name_key, min(id::text)::uuid as id, min(country_cod
       from public.cities group by lower(name) having count(*) = 1) c
 where t.city_id is null and t.city is not null and t.city <> '-'
   and lower(trim(t.city)) = c.name_key;
+
+-- ---------- 4. a deleted account's city goes whole ----------
+-- The two functions that empty a city when an account is deleted now empty the link and the country with it.
+-- The sign-up: as 20261212222409_deletion_works.sql makes it (the live text was compared), plus the two columns.
+create or replace function private.former_member_signup(p_uid uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.signups s set
+    email = 'former-' || substr(md5(gen_random_uuid()::text), 1, 16) || '@former.invalid',
+    first_name = '-', last_name = '-', city = '-', city_id = null, country_code = null,
+    roles = null, handle = null, linkedin = null, work_email = null,
+    company = null, heard_about = null, referrer = null, utm = '{}'::jsonb, topics = '{}'::text[],
+    host_interest = null, share_interest = null, approved = false,
+    thanks_sent_at = coalesce(s.thanks_sent_at, now())
+  where s.id = (select p.joined_signup from public.profiles p where p.id = p_uid)
+     or lower(s.email) = (select lower(u.email) from auth.users u where u.id = p_uid);
+  -- stops pressed as a guest at their sign-in address are carried afresh if they join again (ticket 34's carry)
+  update public.guest_email_stops g set carried_at = null
+  where g.email = (select lower(u.email) from auth.users u where u.id = p_uid);
+end $$;
+revoke all on function private.former_member_signup(uuid) from public, anon, authenticated;
+
+-- The profile: make_former_member has been patched in place since it was made, so it is patched in place again. The
+-- line's "city = null," must occur once, or this stops.
+do $patch$
+declare d text := pg_get_functiondef('private.make_former_member(uuid)'::regprocedure);
+  anchor text := ' city = null,';
+begin
+  if position('city_id = null' in d) = 0 then
+    if (length(d) - length(replace(d, anchor, ''))) / length(anchor) <> 1 then raise exception 'make_former_member: its city was not found once'; end if;
+    execute replace(d, anchor, ' city = null, city_id = null, country_code = null,');
+  end if;
+end $patch$;

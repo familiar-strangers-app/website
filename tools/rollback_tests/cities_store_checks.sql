@@ -10,15 +10,19 @@
 --   Ann's business hosts a public night and a weekly series in Reykjavik, whose dates nobody has RSVPed to: their ids
 --   and revs must not move, and neither new column may be set on any event or series by this migration.
 -- After the migration, a second Veszprém goes on the list and Vera, who lives there, must match neither.
+-- Del, matched like Ann, deletes his account after it: the link and the country go with the city, on his profile and his
+-- sign-up.
 -- Holds on a database that already has the migration. When a later ticket lets members save city_id or country_code,
 -- check 6 is that ticket's to change.
--- declare: ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
+-- declare: ann uuid; bob uuid; nia uuid; fay uuid; vera uuid; del uuid; dsu uuid; b1 uuid; b2 uuid; ser uuid; evp uuid; ev14 uuid; d date := current_date + 3; nights0 jsonb; nights1 jsonb; srev bigint; nset0 int := 0; nset1 int; n int; n2 int; sp uuid; rk uuid; j jsonb; tids text; tids2 text; txt text; form text[];
 -- before:
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz33.ann', 'Ann', 'Zzcities', '  SÃO PAULO ', p_business => 'Zz33 Ann Records');
   bob := pg_temp.test_member('zz33.bob', 'Bob', 'Zzcities', 'Zzcity', p_business => 'Zz33 Bob Records');
   nia := pg_temp.test_member('zz33.nia', 'Nia', 'Zzcities', 'Sydney, Australia');
   fay := pg_temp.test_member('zz33.fay', 'Fay', 'Zzcities', 'Reykjavik');
+  del := pg_temp.test_member('zz33.del', 'Del', 'Zzcities', 'Reykjavik');
+  select joined_signup into dsu from public.profiles where id = del;
   select id into b1 from public.businesses where created_by = ann;
   select id into b2 from public.businesses where created_by = bob;
   -- the business form, as each admin
@@ -242,3 +246,21 @@
     select jsonb_agg(jsonb_build_array(e.id, e.rev, e.occurs_on) order by e.occurs_on) into nights1 from public.events e where e.series_id = ser;
     if nights1 = nights0 then ok := ok + 1; else problems := problems || 'a second run changed a series'' dates'::text; end if;
   exception when others then problems := problems || ('the second run: ' || sqlerrm); end;
+
+  -- 9. deleting the account (the sign-in goes, as the account-delete function does it) empties the link and the country
+  begin
+    select id into rk from public.cities where name = 'Reykjavik' and country_code = 'IS';
+    if exists (select 1 from public.profiles where id = del and city_id = rk and country_code = 'IS')
+       and exists (select 1 from public.signups where id = dsu and city_id = rk and country_code = 'IS')
+    then ok := ok + 1; else problems := problems || 'the member about to delete was not matched'::text; end if;
+    delete from auth.users where id = del;
+    if exists (select 1 from public.profiles where id = del and deleted_at is not null and city is null and city_id is null and country_code is null)
+    then ok := ok + 1; else problems := problems || 'a deleted member''s profile kept the city link or the country'::text; end if;
+    if exists (select 1 from public.signups where id = dsu and city = '-' and city_id is null and country_code is null)
+    then ok := ok + 1; else problems := problems || 'a deleted member''s sign-up kept the city link or the country'::text; end if;
+    if not has_function_privilege('authenticated', 'private.make_former_member(uuid)', 'execute')
+       and not has_function_privilege('anon', 'private.make_former_member(uuid)', 'execute')
+       and not has_function_privilege('authenticated', 'private.former_member_signup(uuid)', 'execute')
+       and not has_function_privilege('anon', 'private.former_member_signup(uuid)', 'execute')
+    then ok := ok + 1; else problems := problems || 'members or strangers can call a deletion function'::text; end if;
+  exception when others then problems := problems || ('the deletion: ' || sqlerrm); end;

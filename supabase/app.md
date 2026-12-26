@@ -184,9 +184,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     event_series, events and signups, both nullable. `city` stays what was typed. The migration filled them on
     profiles, businesses and signups where the typed city, trimmed and in any capitals, is the name of exactly one row;
     on events and event_series they are empty, since an update of a series remakes its future nights under new ids.
-  - Members read both columns (not on signups) and can't write them; strangers can't read them. No screen, function or
-    filter uses them yet, and nothing keeps them in step: a city changed after the migration leaves the old link behind,
-    and deleting an account doesn't empty them yet.
+  - Members read both columns (not on signups) and can't write them; strangers can't read them. No screen, search or
+    filter reads them yet, and nothing keeps them in step: a city changed after the migration leaves the old link behind.
+    Deleting an account empties both with the city, on the profile (`private.make_former_member`) and the sign-up
+    (`private.former_member_signup`).
 
 ## Letting someone in
 1. They join the list on the website.
