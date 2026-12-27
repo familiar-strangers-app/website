@@ -18,6 +18,7 @@ BIZ, B2, B3 = U(90), U(91), U(92)
 PROMO = U(70)
 NONE_EVENT = 'Events are run by a business. Add yours first'
 NONE_PROMO = 'Promos are sent by a business. Add yours first'
+HANDLE_INVALID = json.load(open('docs/app/i18n/en.json'))['profile.handle_invalid']
 me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'roles': 'Connector', 'city': 'Auckland', 'about': {}, 'locale': 'en', 'interests': [],
       'searchable': True, 'card_photo': False, 'pass_on': False, 'deleting_at': None, 'avatar_path': None}
 def biz(i, name, handle): return {'id': i, 'name': name, 'handle': handle, 'city': 'Auckland', 'logo_path': None, 'parent_id': None, 'links': [], 'description': ''}
@@ -97,6 +98,26 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/contacts/businesses/new'); pg.wait_for_timeout(1200)
     make_biz(pg, 'Second Thing', 'secondthing')
     check('a later business goes to its dashboard', hsh(pg) == '#/b/secondthing/manage', hsh(pg))
+    ctx.close()
+
+    # A handle that won't do (new-look 79): the box has no browser rule, so the form says it in our words and makes nothing
+    ctx, pg = open_page(b, mock(), '#/contacts/businesses/new')
+    form = pg.locator('main .newpanel').first
+    form.locator('input').nth(0).press_sequentially('Some Label')
+    pg.evaluate("window.__sent = 0; addEventListener('submit', () => { window.__sent++; }, true)")
+    for bad in ('a', 'bad handle!'):
+        box = form.locator('input').nth(1); box.fill(''); box.press_sequentially(bad)
+        sent = pg.evaluate('window.__sent')
+        form.locator('button.btn').click(); pg.wait_for_timeout(600)
+        # words left from the try before are not an answer to this one: the form itself must have been sent
+        check(f'the business form is sent with the handle {bad!r} (no browser rule stops it)', pg.evaluate('window.__sent') == sent + 1, pg.evaluate('window.__sent'))
+        said = form.locator('p.error').inner_text()
+        check(f'the business form refuses the handle {bad!r} in our words', said == HANDLE_INVALID, said)
+        made = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'businesses']
+        check(f'and makes no business for {bad!r}', not made and form.is_visible(), made)
+    pg.screenshot(path=f'/tmp/k/newbiz_wrong_handle{W}.png')
+    make_biz(pg, 'Some Label', 'some_label')
+    check('put right, the business is made', hsh(pg) == '#/b/some_label/manage', hsh(pg))
     ctx.close()
 
     # 2. Leaving without making a business drops the detour; stale or someone else's detours are ignored

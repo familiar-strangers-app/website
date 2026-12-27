@@ -55,15 +55,20 @@ with sync_playwright() as p:
     me = {'id': 'u1', 'handle': 'timbern', 'first_name': 'Tim', 'last_name': 'Bern', 'about': {}, 'locale': 'en', 'interests': []}
     pm = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [], 'business_members': [], 'work_emails': []},
           'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't'}}
-    for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('https://www.linkedin.com/in/tim', True)):
+    # The box has no browser rule (new-look 79), so what isn't a whole web address gets our words under the box too
+    words = json.load(open('docs/app/i18n/en.json'))['profile.linkedin_web']
+    for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('linkedin.com/in/tim', False), ('https://', False),
+                       ('https://linkedin.com/in/tim b', False), ('https://www.linkedin.com/in/tim', True)):
         c, pg = ctx_for(pm)
         pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1200)
-        pg.locator('input[name=linkedin]').fill(val)
+        pg.locator('input[name=linkedin]').press_sequentially(val)
         pg.locator('form button[type=submit]').first.click(); pg.wait_for_timeout(900)
         ups = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
         err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error, .fielderr')].map(e => e.textContent)"))
         if saved: check(f'profile: {val} saves', ups and 'web address' not in err, (ups, err))
-        else: check(f'profile: {val} refused, nothing saved', not ups and 'web address' in err, (ups, err))
+        else:
+            under = pg.evaluate("(document.querySelector('input[name=linkedin] + .fielderr') || {}).textContent || ''")
+            check(f'profile: {val} refused with our words under the box, nothing saved', not ups and under == words, (ups, under, err))
         c.close()
 
     # h() on its own: unsafe addresses never land in a link or a frame; everything the app really uses still does

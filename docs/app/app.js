@@ -1,28 +1,28 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227215012';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227215012';
-import { read, temporary } from './db.js?v=20261227215012';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261227215012';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227215012';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227215012';
-import { placePicker } from './places.js?v=20261227215012';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227215012';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261227215012';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227215012';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227215012';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227215012';
-import { businessWireSection } from './wire_biz.js?v=20261227215012';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227215012';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227215012';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227215012';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227215012';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227215012';
-import { addPeopleButton } from './bizimport.js?v=20261227215012';
-import { noteDoor } from './doors.js?v=20261227215012';
-import { pubHeader } from './pubhead.js?v=20261227215012';
+import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227232057';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227232057';
+import { read, temporary } from './db.js?v=20261227232057';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261227232057';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227232057';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227232057';
+import { placePicker } from './places.js?v=20261227232057';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227232057';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261227232057';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227232057';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227232057';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227232057';
+import { businessWireSection } from './wire_biz.js?v=20261227232057';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227232057';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227232057';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227232057';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227232057';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227232057';
+import { addPeopleButton } from './bizimport.js?v=20261227232057';
+import { noteDoor } from './doors.js?v=20261227232057';
+import { pubHeader } from './pubhead.js?v=20261227232057';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261227215012';
+const STAMP = '20261227232057';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -635,7 +635,7 @@ function profileView(first) {
     city: inp('city', p.city, { maxlength: 120 }),
     roles: inp('roles', p.roles, { maxlength: 500 }),
     company: inp('company', p.company, { maxlength: 200 }),
-    linkedin: inp('linkedin', p.linkedin, { type: 'url', placeholder: 'https://', maxlength: 300 })
+    linkedin: inp('linkedin', p.linkedin, { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
@@ -676,6 +676,8 @@ function profileView(first) {
     if (prefillNote) prefillNote.hidden = false;
   });
   const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
+  // A whole web address: http or https, a host, no space. Stricter than safeUrl, which only asks how it starts
+  const wholeUrl = v => { try { return !!safeUrl(v) && !/\s/.test(v) && !!new URL(v).host; } catch (e) { return false; } };
   const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
@@ -690,8 +692,8 @@ function profileView(first) {
       if (looksLikePhone(v)) { wrong(chan[k], 'profile.phone_rejected'); return; }
       channels[k] = v;
     }
-    // The browser lets any address through a url field (mailto:, javascript:); a card only links to the web
-    if (f.linkedin.value.trim() && !safeUrl(f.linkedin.value)) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
+    // The box has no browser rule, so this is the only check: a card only links to a whole web address, and we never mend one
+    if (f.linkedin.value.trim() && !wholeUrl(f.linkedin.value.trim())) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
@@ -4481,7 +4483,7 @@ async function businessesView(which) {
     const el = e.target.closest('tr[data-id], li.dt-prow[data-id]'); const b = el && byId[el.getAttribute('data-id')];
     if (b) location.hash = '#/b/' + b.handle;
   });
-  const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
+  const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words, not the browser's
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
   let making = false;
@@ -5843,9 +5845,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261227215012'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261227232057'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261227215012'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261227232057'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
