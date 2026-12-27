@@ -1,5 +1,5 @@
 # Plans, part 1 (new-look 81): the plan an FS app owner gave someone by hand. Uses ui_check's mock.
-#  - Admin -> Member roles: the plan shows only where one was set by hand and hasn't ended; no name for tier3; Change on
+#  - Admin -> Member roles: the plan shows only where one was set by hand and hasn't ended; Change on
 #    every row but a former member's and the office account's; a list whose plans can't be read still stands
 #  - Change: what the pop-up says, the calls it makes and with what, only for what changed; the row then shows the new line
 #  - Settings: "Your plan" for a member with one, and the page exactly as it was for one without, or when my_plan fails
@@ -52,7 +52,7 @@ with sync_playwright() as p:
     asked = calls(pg, 'admin_plans')
     check('one read of the plans, for the people on screen', len(asked) == 1 and asked[0] == {'p_profiles': ['p1', 'p2', 'p3', 'p4', 'p5', 'p7']}, asked)
     check('a plan with an end and extras', words(pg, 'p1') == 'Plan Connector · No cost Change It’s free until 6 March 2099. +1 business, +2 team places', words(pg, 'p1'))
-    check('the plan with no name yet', words(pg, 'p3') == 'Plan No cost Change', words(pg, 'p3'))
+    check('Instigator is named', words(pg, 'p3') == 'Plan Instigator · No cost Change', words(pg, 'p3'))
     for i, who in (('p2', 'nobody set one'), ('p4', 'it has ended'), ('p7', 'it was taken off')):
         check('no plan shown: ' + who, words(pg, i) == 'Plan Change', words(pg, i))
     check('no Change for the office account or a former member', pg.locator('.planbox button').count() == 5 and box(pg, 'p5').count() == 0)
@@ -67,23 +67,24 @@ with sync_playwright() as p:
     dlg = pg.locator('dialog.plandlg'); radios = dlg.locator('input[type=radio]'); on = lambda: dlg.locator('input[type=radio]:checked').input_value(); choose = lambda k: dlg.locator('input[type=radio][value="%s"]' % k).check(); free = dlg.locator('input[type=checkbox]'); date = dlg.locator('input[type=date]'); nums = dlg.locator('input[type=number]'); ok = dlg.locator('[type=submit]')
     box(pg, 'p2').locator('button').click()
     check('the heading', dlg.locator('h2').inner_text() == 'Change Ben’s plan', dlg.locator('h2').inner_text())
-    check('the choices', radios.count() == 6 and dlg.locator('select').count() == 0 and dlg.locator('.radiorow').all_inner_texts() == ['Participator', 'Connector', 'Organizer', 'Instigator', 'Business', 'No plan set by hand'],
+    check('the choices', radios.count() == 5 and dlg.locator('select').count() == 0 and dlg.locator('.radiorow').all_inner_texts() == ['Participator', 'Connector', 'Organizer', 'Instigator', 'Business'],
           dlg.locator('.radiorow').all_inner_texts())
-    check('it opens on the radio that’s chosen', on() == '' and pg.evaluate("document.activeElement.matches('.plandlg input[type=radio]:checked')"))
+    check('no plan: nothing is picked, and it opens on the first choice', dlg.locator('input[type=radio]:checked').count() == 0 and pg.evaluate("document.activeElement.matches('.plandlg input[type=radio][value=free]')"))
+    check('no plan: nothing to take away', dlg.get_by_role('button', name='Take this plan away').count() == 0)
     btns = dlg.locator('.btns .btn')
     check('Cancel, then Change it, at the right and full height', btns.all_inner_texts() == ['Cancel', 'Change it'] and btns.evaluate_all(
         """bs => { const [a, b] = bs.map(x => x.getBoundingClientRect()), e = bs[0].parentNode.getBoundingClientRect();
               return a.right < b.left && a.top === b.top && Math.abs(b.right - e.right) < 1 && a.height >= 44 && b.height >= 44; }"""), btns.all_inner_texts())
-    check('no plan: no end date, nothing to change yet', not date.is_visible() and ok.is_disabled() and not dlg.locator('.planfree').is_visible())
+    check('no plan: no end date, nothing to change yet', not date.is_visible() and ok.is_disabled() and not dlg.locator('.plansees').is_visible())
     choose('tier1')
-    check('At no cost is a ticked box nobody can untick', free.count() == 1 and free.is_visible() and free.is_checked() and free.is_disabled())
+    check('no tick box until charging starts', free.count() == 0 and 'At no cost' not in dlg.inner_text())
     text = tidy(dlg.inner_text())
-    for line in ('At no cost', 'Ben sees “Connector · No cost”. Nobody else does, apart from app admins', 'No end date', 'On top of what the plan covers.', 'It goes in the admin log.'):
+    for line in ('Ben sees “Connector · No cost”. Nobody else does, apart from app admins', 'No end date', 'On top of what the plan covers.', 'It goes in the admin log.'):
         check('it says: ' + line, line in text, text)
     check('it doesn’t say what isn’t true yet', 'four weeks' not in text and 'inbox' not in text, text)
     check('the pop-up fits the screen', dlg.evaluate('d => { const r = d.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && d.scrollWidth <= d.clientWidth; }'))
     choose('tier3')
-    check('the plan with no name: “No cost” alone', 'Ben sees “No cost”.' in tidy(dlg.inner_text()), dlg.inner_text())
+    check('Instigator is named', 'Ben sees “Instigator · No cost”.' in tidy(dlg.inner_text()), dlg.inner_text())
     choose('tier2'); date.fill('2020-01-01'); ok.click(); pg.wait_for_timeout(200)
     check('an end gone by is stopped in the pop-up', dlg.is_visible() and not calls(pg, 'admin_plan_set'))
     date.fill('2099-07-01'); ok.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
@@ -99,8 +100,16 @@ with sync_playwright() as p:
     check('more than 100 extras is stopped in the pop-up', dlg.is_visible() and not calls(pg, 'admin_plan_extra_set'))
     nums.nth(0).fill('3'); ok.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
     check('only the extras are sent', calls(pg, 'admin_plan_extra_set') == [{'p_profile': 'p1', 'p_businesses': 3, 'p_team_places': 2}] and len(calls(pg, 'admin_plan_set')) == 1, calls(pg, 'admin_plan_extra_set'))
-    box(pg, 'p1').locator('button').click(); choose(''); ok.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
-    check('taking a plan off', calls(pg, 'admin_plan_set')[-1] == {'p_profile': 'p1', 'p_plan': None, 'p_until': None} and words(pg, 'p1') == 'Plan Change +3 businesses, +2 team places', words(pg, 'p1'))
+    box(pg, 'p1').locator('button').click()
+    away = dlg.get_by_role('button', name='Take this plan away', exact=True)
+    check('Take this plan away is last, under Cancel and Change it, the full width', away.count() == 1 and dlg.evaluate(
+        """d => { const a = d.querySelector('.planaway .btn').getBoundingClientRect(), b = d.querySelector('.btns').getBoundingClientRect(), f = d.querySelector('form').getBoundingClientRect(),
+                   last = [...d.querySelectorAll('button')].pop();
+               return a.top > b.bottom && a.height >= 44 && a.width > f.width * 0.8 && last === d.querySelector('.planaway .btn'); }"""))
+    pg.evaluate("window.__rpcFailIf = f => f === 'admin_plan_set'"); away.click(); pg.wait_for_timeout(300)
+    check('taking it away fails: said in the pop-up, which stays', dlg.locator('[role=alert]').is_visible() and away.is_enabled())
+    pg.evaluate('window.__rpcFailIf = null'); away.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
+    check('taking a plan away: one press, no second question', calls(pg, 'admin_plan_set')[-1] == {'p_profile': 'p1', 'p_plan': None, 'p_until': None} and words(pg, 'p1') == 'Plan Change +3 businesses, +2 team places', words(pg, 'p1'))
     # both at once, the second failing: said in the pop-up, and the first isn't sent again
     pg.evaluate("window.__rpcFailIf = f => f === 'admin_plan_extra_set'")
     box(pg, 'p4').locator('button').click(); choose('team'); nums.nth(1).fill('1'); ok.click(); pg.wait_for_timeout(300)
@@ -131,7 +140,7 @@ with sync_playwright() as p:
     check('Settings: nothing for a member with no plan', n == 0 and asked == 1 and 'plan' not in plain.lower() and not flashes, plain[:200])
     for name, plans, first in (('a plan', [plan(uid, 'tier1')], 'Your plan Connector · No cost'),
                                ('a plan that ends', [plan(uid, 'tier2', until='2099-03-05T12:00:00Z')], 'Your plan Organizer · No cost It’s free until 6 March 2099.'),
-                               ('the plan with no name', [plan(uid, 'tier3')], 'Your plan No cost')):
+                               ('Instigator', [plan(uid, 'tier3')], 'Your plan Instigator · No cost')):
         got, n, text, *_ = settings(plans)
         check('Settings: ' + name + ', first under Account', n == 1 and got[0].lower() == first.lower() and got[1:] == rows, got)
     got, *_ = settings([plan(uid, 'tier1', until='2026-12-30T12:00:00Z')], CLOCK)

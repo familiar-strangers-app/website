@@ -43,6 +43,7 @@ R['admin_feedback'] = {'unread': 1, 'tags': [{'id': 't1', 'name': 'Export', 'kin
     'items': [{'id': 'f9', 'body': 'Hello', 'page': 'contacts', 'locale': 'en', 'source': 'app', 'status': 'open', 'read_at': None, 'replied_at': None, 'created_at': when, 'email': 'leo@example.com',
                'member': {'id': 'u2', 'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park'}, 'tags': [{'id': 't1', 'name': 'Export', 'kind': 'feature'}]}]}
 R['admin_member_roles'] = [{'id': 'u2', 'handle': 'ana', 'name': 'Ana Ruiz', 'roles': None, 'city': None, 'avatar_path': None, 'member_roles': []}]
+m['memberPlans'] = [{'profile_id': 'u2', 'plan': 'tier1', 'how': 'comp', 'from': when, 'until': None, 'extra_businesses': 0, 'extra_team_places': 0, 'set_at': when, 'set_by': None}]
 R['admin_stats'] = {'tiles': {k: 1 for k in ('active', 'members', 'new_members', 'new_invited', 'connections', 'by_scan', 'events', 'event_businesses', 'checked_in', 'rsvps')}, 'cities': ['Auckland']}
 R['admin_wire_counts'] = {'unknown': 1}; R['admin_wire_pen'] = []; R['admin_wire_item'] = item()
 R['admin_wire_cover'] = {'week': '2026-12-07', 'current': None, 'next': None, 'auto_id': P1, 'candidates': [promo(P1, 'Night Bus')], 'results': [], 'weekly': {'on': True}}
@@ -115,6 +116,7 @@ ACTIONS = [
     ('Member roles: search', '#/admin/roles', None, typed('input[type=search]', 'ana'), 'admin_member_roles'),
     ('Member roles: a role', '#/admin/roles', None, tap('.roleslist .chip'), 'admin_set_role'),
     ('Member roles: a plan', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg input[value=tier2]').check()), changeit, 'admin_plan_set'),
+    ('Member roles: a plan taken away', '#/admin/roles', planpop, lambda pg: pg.locator('.plandlg .planaway .btn').click(), 'admin_plan_set'),
     ('Member roles: extra places', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg input[type=number]').nth(1).fill('3')), changeit, 'admin_plan_extra_set'),
     ('Holding pen: search', '#/admin/wire', None, typed('.dt-search', 'bus'), 'admin_wire_pen_page'),
     ('Holding pen: auto-publish', '#/admin/wire', None, tap('.wireauto input'), 'admin_wire_set_auto_publish'),

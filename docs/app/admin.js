@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261228084659';   // first: stops here if this file is from a newer release than the app that asked
-import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228084659';
-import { track } from './activity.js?v=20261228084659';
-import { t, locale, formatDate } from './i18n.js?v=20261228084659';
-import { avatar } from './media.js?v=20261228084659';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228084659';
-import { ROLES } from './boards.js?v=20261228084659';
+import './release.js?v=20261228110041';   // first: stops here if this file is from a newer release than the app that asked
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228110041';
+import { track } from './activity.js?v=20261228110041';
+import { t, locale, formatDate } from './i18n.js?v=20261228110041';
+import { avatar } from './media.js?v=20261228110041';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228110041';
+import { ROLES } from './boards.js?v=20261228110041';
 
 // From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
 // date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -564,11 +564,10 @@ function planDialog(p, now, plans) {
   const name = (p.name || p.handle).split(' ')[0];   // admin_member_roles gives the whole name only
   const radio = (value, text) => h('label', { class: 'radiorow' }, h('input', { type: 'radio', name: 'plan', value, checked: value === now.plan }), h('span', { text }));
   const pick = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('plan.label') },
-    plans.map(k => radio(k, planName(k) || (k === 'tier3' ? t('plan.tier3_admin') : k))), radio('', t('plan.none')));
-  const picked = () => pick.querySelector('input:checked').value;
-  // Ticked for good until charging starts: every plan given by hand is at no cost
-  const sees = h('span', { class: 'hint' }), free = h('label', { class: 'ch planfree' }, h('input', { type: 'checkbox', checked: true, disabled: true }),
-    h('span', {}, h('span', { i18n: 'plan.at_no_cost' }), sees));
+    plans.map(k => radio(k, planName(k) || k)));
+  const picked = () => (pick.querySelector('input:checked') || { value: '' }).value;   // nothing picked: no plan set by hand
+  // Every plan given by hand is at no cost until charging starts, so there is no box to tick yet
+  const sees = h('p', { class: 'hint plansees' });
   const day = now.until ? isoDay(now.until) : '';
   const ends = h('input', { type: 'date', min: isoDay(new Date()), value: day }), noEnd = h('span', { class: 'noend', i18n: 'plan.no_end' });
   const until = field('plan.until', h('span', { class: 'enddate' }, ends, noEnd));
@@ -579,12 +578,12 @@ function planDialog(p, now, plans) {
   const planChanged = () => picked() !== now.plan || end() !== now.until, extrasChanged = () => +biz.value !== now.biz || +team.value !== now.team;
   let okBtn = null, watch = null, saved = false;
   const fit = () => {
-    free.hidden = until.hidden = ends.disabled = !picked();   // no plan: nothing to see, and no end
+    sees.hidden = until.hidden = ends.disabled = !picked();   // no plan: nothing to see, and no end
     sees.textContent = picked() ? t('plan.sees', { name, plan: planLine({ plan: picked(), how: 'comp' }) }) : '';
     noEnd.hidden = !!ends.value; ends.classList.toggle('empty', !ends.value);
     if (okBtn) okBtn.disabled = !planChanged() && !extrasChanged() && ends.checkValidity();
   };
-  const form = h('div', { oninput: fit, onchange: fit }, pick, free, until,
+  const form = h('div', { oninput: fit, onchange: fit }, pick, sees, until,
     h('div', { class: 'planextra' }, field('plan.extra_businesses', biz), field('plan.extra_team', team)), h('p', { class: 'hint', i18n: 'plan.extra_hint' }));
   const opener = document.activeElement;
   return appDialog({ title: t('plan.change_title', { name }), cls: 'plandlg', ok: t('plan.change_it'), body: form,
@@ -594,9 +593,21 @@ function planDialog(p, now, plans) {
       const dlg = okBtn.closest('dialog');
       // as drawn: Cancel, then Change it, at the app's ordinary button size
       const btns = okBtn.parentNode;
-      btns.append(okBtn); btns.after(h('p', { class: 'hint', i18n: 'plan.logged' }));
+      const logged = h('p', { class: 'hint', i18n: 'plan.logged' });
+      btns.append(okBtn); btns.after(logged);
       btns.querySelectorAll('.btn').forEach(x => x.classList.remove('small'));
-      pick.querySelector('input:checked').focus();
+      // last, under its own line, only for someone who has one: one press, no second question
+      if (now.plan) {
+        const away = h('button', { type: 'button', class: 'btn ghost', i18n: 'plan.take_away', onclick: async () => {
+          if (o.busy() || away.disabled) return;
+          away.disabled = true; o.say();
+          const { error } = await sb.rpc('admin_plan_set', { p_profile: p.id, p_plan: null, p_until: null });
+          if (error) { console.error(error); away.disabled = false; o.say('common.error'); return; }
+          Object.assign(now, { plan: '', until: null }); saved = true; dlg.close();
+        } });
+        logged.after(h('div', { class: 'planaway' }, away));
+      }
+      (pick.querySelector('input:checked') || pick.querySelector('input')).focus();
       // Idle for 30 minutes: the lock takes the screen's place and the save never answers (askFirst), so the pop-up goes with it
       watch = new MutationObserver(() => { if (dlg.isConnected && !opener.isConnected) dlg.close(); if (!dlg.isConnected) watch.disconnect(); });
       watch.observe(document.body, { childList: true, subtree: true });
