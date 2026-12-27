@@ -14,14 +14,15 @@
 .bw .row{grid-template-columns:minmax(0,1fr);gap:0 24px}
 .bw .fld{margin-top:18px}
 .bw .f{gap:0;margin:0;font-size:14px}
-.bw .f input,.bw .f select{font:16px/1.5 'IBM Plex Mono',monospace;margin-top:4px;padding:8px 6px;min-height:36px}
+.bw .f input{font:16px/1.5 'IBM Plex Mono',monospace;margin-top:4px;padding:8px 6px;min-height:36px}
 .bw .f input::placeholder{color:#555555;opacity:1}
-.bw .f input:focus,.bw .f select:focus{background:#fdf2f8;border-color:#be185d}
-.bw .pick{position:relative;display:block}
-.bw .pick select{-webkit-appearance:none;appearance:none;padding-right:30px;text-overflow:ellipsis;cursor:pointer}
-.bw .pick select:has(option[value=""]:checked){color:#555555}
-.bw .pick optgroup,.bw .pick option{color:#111111}
-.bw .pick svg{position:absolute;right:8px;top:50%;margin-top:-5px;pointer-events:none}
+.bw .f input:focus{background:#fdf2f8;border-color:#be185d}
+/* the cities, over the form under their box, as wide as it */
+.bw .city{position:relative}
+.bw #city-list{position:absolute;left:0;right:0;z-index:2;max-height:260px;overflow-y:auto;margin:-2px 0 0;padding:0;list-style:none;border:2px solid #111111;background:#ffffff;font-size:14px;line-height:1.5}
+.bw #city-list li{padding:8px 6px;cursor:pointer;overflow-wrap:anywhere}
+.bw #city-list li:hover{background:#fdf2f8}
+.bw #city-list li[aria-selected=true]{background:#f9a8d4}
 .bw .ticks{margin-top:26px}
 .bw .ticks + .fld{margin-top:20px}
 .bw .ch{gap:10px;padding:0;font-size:13px;line-height:1.5;cursor:pointer}
@@ -29,7 +30,7 @@
 
 /* what's wrong: the words under the box, the box outlined */
 .bw .jmain .error{margin:6px 0 0;font-size:13px}
-.bw .f input[aria-invalid=true],.bw .f select[aria-invalid=true]{border-color:#b91c1c;box-shadow:inset 2px 0 #b91c1c,inset -2px 0 #b91c1c,inset 0 2px #b91c1c}
+.bw .f input[aria-invalid=true]{border-color:#b91c1c;box-shadow:inset 2px 0 #b91c1c,inset -2px 0 #b91c1c,inset 0 2px #b91c1c}
 .bw .ch [aria-invalid=true]{outline:2px solid #b91c1c;outline-offset:1px}
 
 .bw .jmain .btn{display:block;width:100%;margin-top:24px;padding:10px 16px;font-size:14px;line-height:1.5}
@@ -50,5 +51,5 @@
   .bw .jtop{padding:22px 40px}
   .bw .jtop .brand{font-size:13px;padding:8px 14px}
   .jmain{padding-top:36px}
-  .bw .f input,.bw .f select{font-size:14px}
+  .bw .f input{font-size:14px}
 }

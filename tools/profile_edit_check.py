@@ -11,6 +11,8 @@ me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','about'
 biz = {'id':'b1','name':'Old Label','handle':'old_label'}
 nell = {'id':'u2','handle':'nell','first_name':'Nell','last_name':'','about':{},'locale':'en','interests':[]}
 W_EN = json.load(open('docs/app/i18n/en.json'))
+# LinkedIn addresses that aren't whole web addresses (new-look 79)
+BAD_LINKS = [('with no https://', 'linkedin.com/in/x'), ('that is only https://', 'https://'), ('with a space in it', 'https://linkedin.com/in/a b')]
 def mock(profile):
     return {'session':{'user':{'id':'u1'}},
             'tables':{'profiles':[me, nell] if profile else [nell],'profile_private':[],'businesses':[biz],'business_members':[],
@@ -22,7 +24,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     def open_ctx(W, profile):
         ctx = b.new_context(viewport={'width':W,'height':800})
-        ctx.add_init_script('window.__MOCK=' + json.dumps(mock(profile)))
+        ctx.add_init_script('window.__MOCK=' + json.dumps(mock(profile)) + "; window.__sent = 0; addEventListener('submit', () => { window.__sent++; }, true)")
         ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -43,6 +45,7 @@ with sync_playwright() as p:
     # (not under the save bar), a screen reader told, and the form has no line for errors at its foot
     def under(pg, name, words):
         return pg.evaluate("""([name, words]) => { const i = document.querySelector('main form input[name=' + name + ']'), no = [];
+          if (!i) return 'the form is gone';
           const box = i.closest('.at') || i, e = box.nextElementSibling, red = 'rgb(185, 28, 28)', form = i.form;
           if (form.querySelector(':scope > p.error')) no.push('a foot line: ' + form.querySelector(':scope > p.error').textContent);
           if (document.activeElement !== i) no.push('focus');
@@ -62,13 +65,21 @@ with sync_playwright() as p:
         """Type this, send the form: these words show under that box. The handle box has no browser rule of its own
         (it went on 27 Dec), so our words are what a member sees there."""
         box = pg.locator(f'main form input[name={name}]')
-        box.fill(value)
-        n = len(writes(pg, 'profile_private', 'upsert'))
+        box.fill(''); box.press_sequentially(value)
+        n, sent = len(writes(pg, 'profile_private', 'upsert')), pg.evaluate('window.__sent')
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(500)
+        # words left from the try before are not an answer to this one: the form itself must have been sent
+        check(W, pg.evaluate('window.__sent') == sent + 1, f"{what}: the browser's own rule stopped the form")
         said = under(pg, name, words)
         check(W, said == '', f'{what}: {said}')
-        check(W, box.input_value() == value, f'{what}: what was typed is gone')
+        check(W, box.count() == 1 and box.input_value() == value, f'{what}: what was typed is gone')
         check(W, len(writes(pg, 'profile_private', 'upsert')) == n, f'{what}: the save went on')
+    def wrong_link(W, pg, what, value):
+        """The same for the LinkedIn box, which has no browser rule either (new-look 79); the profile isn't written at all."""
+        sent = lambda: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
+        n = len(sent())
+        wrong(W, pg, what, 'linkedin', value, W_EN['profile.linkedin_web'])
+        check(W, len(sent()) == n, f'{what}: the profile was written: {sent()[n:]}')
 
     for W in widths:
         # 1. Adding a business mid-edit: stay on the edit screen, keep what was typed
@@ -194,8 +205,20 @@ with sync_playwright() as p:
             wrong(W, pg, f'edit, a phone number for {k}', name, '+81 90 1234 5678', W_EN['profile.phone_rejected'])
             if k == 'telegram': pg.screenshot(path=f'/tmp/k/profile_wrong_phone{W}.png')
             pg.locator(f'input[name={name}]').fill('')
-        wrong(W, pg, 'edit, a LinkedIn address that is not a web page', 'linkedin', 'mailto:tim@old.com', W_EN['profile.linkedin_web'])
-        pg.locator('input[name=linkedin]').fill('')
+        wrong_link(W, pg, 'edit, a LinkedIn address that is not a web page', 'mailto:tim@old.com')
+        for what, value in BAD_LINKS: wrong_link(W, pg, f'edit, a LinkedIn address {what}', value)
+        pg.screenshot(path=f'/tmp/k/profile_wrong_linkedin{W}.png')
+        # a whole address saves and the words go; back to the form for the rest
+        link = pg.locator('input[name=linkedin]')
+        check(W, link.get_attribute('inputmode') == 'url', "the LinkedIn box doesn't ask for the web-address keyboard")
+        link.fill(''); link.press_sequentially('https://www.linkedin.com/in/x')
+        pg.evaluate("window.__form = document.querySelector('main form')")   # kept, to read once the page has moved on
+        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
+        check(W, [w.get('linkedin') for w in writes(pg, 'profiles', 'update')] == ['https://www.linkedin.com/in/x'], f"edit, a good LinkedIn address: saved {writes(pg, 'profiles', 'update')}")
+        check(W, pg.url.endswith('#/profile'), f'edit, a good LinkedIn address: the save did not go through: {pg.url}')
+        left = pg.evaluate("[...window.__form.querySelectorAll('.fielderr')].map(e => e.textContent).filter(Boolean).concat([...window.__form.querySelectorAll('[aria-invalid]')].map(e => e.name))")
+        check(W, left == [], f'edit, a good LinkedIn address: still marked wrong: {left}')
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
         wrong(W, pg, "edit, someone else's handle", 'handle', 'Nell', W_EN['profile.handle_taken'])
         wrong(W, pg, "edit, someone else's handle, sent again", 'handle', 'Nell', W_EN['profile.handle_taken'])
         pg.locator('input[name=handle]').fill('timbern2')
@@ -208,6 +231,9 @@ with sync_playwright() as p:
         pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
         pg.locator('input[name=first_name]').fill('Tim')
         wrong(W, pg, 'first time, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
+        pg.locator('input[name=handle]').fill('timbern')
+        for what, value in BAD_LINKS: wrong_link(W, pg, f'first time, a LinkedIn address {what}', value)
+        pg.locator('input[name=linkedin]').fill('')
         wrong(W, pg, "first time, someone else's handle", 'handle', 'nell', W_EN['profile.handle_taken'])
         pg.screenshot(path=f'/tmp/k/profile_wrong_first{W}.png')
         pg.locator('input[name=handle]').fill('timbern')

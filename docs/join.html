@@ -33,154 +33,136 @@
 
 <div class="fld"><label class="f"><b>Personal email *</b><span class="hint">Not your work one, so we stay in touch when you change jobs.</span><input type="email" name="email" autocomplete="email" maxlength="200" required></label></div>
 
-<div class="fld"><label class="f"><b>Which city are you based in, or closest to? *</b>
-<span class="pick"><select name="city_choice" required>
-<option value="">Choose a city</option>
-              <optgroup label="North America">
-                <option>Atlanta</option>
-                <option>Austin</option>
-                <option>Boston</option>
-                <option>Calgary</option>
-                <option>Chicago</option>
-                <option>Dallas</option>
-                <option>Denver</option>
-                <option>Detroit</option>
-                <option>Houston</option>
-                <option>Kansas City</option>
-                <option>Las Vegas</option>
-                <option>Los Angeles</option>
-                <option>Miami</option>
-                <option>Nashville</option>
-                <option>New Orleans</option>
-                <option>New York City</option>
-                <option>Philadelphia</option>
-                <option>Portland</option>
-                <option>Sacramento</option>
-                <option>Salt Lake City</option>
-                <option>San Diego</option>
-                <option>San Francisco</option>
-                <option>Seattle</option>
-                <option>Toronto</option>
-                <option>Vancouver</option>
-                <option>Washington DC</option>
-              </optgroup>
-              <optgroup label="Latin America and the Caribbean">
-                <option>Bogotá</option>
-                <option>Buenos Aires</option>
-                <option>Caracas</option>
-                <option>Concepción</option>
-                <option>Frutillar</option>
-                <option>Havana</option>
-                <option>Huancayo</option>
-                <option>Ibagué</option>
-                <option>Kingston</option>
-                <option>Lima</option>
-                <option>Medellín</option>
-                <option>Mexico City</option>
-                <option>Port of Spain</option>
-                <option>Rio de Janeiro</option>
-                <option>San Juan</option>
-                <option>Santiago</option>
-                <option>São Paulo</option>
-              </optgroup>
-              <optgroup label="UK and Ireland">
-                <option>Belfast</option>
-                <option>Brighton</option>
-                <option>Cardiff</option>
-                <option>Dublin</option>
-                <option>Edinburgh</option>
-                <option>Glasgow</option>
-                <option>Liverpool</option>
-                <option>London</option>
-                <option>Manchester</option>
-              </optgroup>
-              <optgroup label="Europe">
-                <option>Amarante</option>
-                <option>Amsterdam</option>
-                <option>Banja Luka</option>
-                <option>Barcelona</option>
-                <option>Batumi</option>
-                <option>Belgrade</option>
-                <option>Berlin</option>
-                <option>Bern</option>
-                <option>Bologna</option>
-                <option>Bolzano</option>
-                <option>Brno</option>
-                <option>Brussels</option>
-                <option>Bydgoszcz</option>
-                <option>Ghent</option>
-                <option>Hannover</option>
-                <option>Katowice</option>
-                <option>Kharkiv</option>
-                <option>Kyiv</option>
-                <option>Lisbon</option>
-                <option>Madrid</option>
-                <option>Mannheim</option>
-                <option>Montreux</option>
-                <option>Moscow</option>
-                <option>Munich</option>
-                <option>Nikšić</option>
-                <option>Norrköping</option>
-                <option>Paris</option>
-                <option>Reykjavik</option>
-                <option>Riga</option>
-                <option>Rome</option>
-                <option>Seville</option>
-                <option>Stockholm</option>
-                <option>Tallinn</option>
-                <option>Veszprém</option>
-                <option>Vienna</option>
-                <option>Vilnius</option>
-                <option>Warsaw</option>
-              </optgroup>
-              <optgroup label="Africa and the Middle East">
-                <option>Abu Dhabi</option>
-                <option>Brazzaville</option>
-                <option>Cairo</option>
-                <option>Cape Town</option>
-                <option>Essaouira</option>
-                <option>Lagos</option>
-                <option>Nairobi</option>
-                <option>Praia</option>
-              </optgroup>
-              <optgroup label="Asia">
-                <option>Ambon</option>
-                <option>Bangkok</option>
-                <option>Beijing</option>
-                <option>Da Lat</option>
-                <option>Daegu</option>
-                <option>Delhi</option>
-                <option>Hamamatsu</option>
-                <option>Hanoi</option>
-                <option>Hong Kong</option>
-                <option>Kuala Lumpur</option>
-                <option>Kyoto</option>
-                <option>Manila</option>
-                <option>Mumbai</option>
-                <option>Osaka</option>
-                <option>Seoul</option>
-                <option>Shanghai</option>
-                <option>Singapore</option>
-                <option>Taipei</option>
-                <option>Tokyo</option>
-                <option>Yokohama</option>
-              </optgroup>
-              <optgroup label="Australia and New Zealand">
-                <option>Adelaide</option>
-                <option>Auckland</option>
-                <option>Brisbane</option>
-                <option>Gold Coast</option>
-                <option>Melbourne</option>
-                <option>Perth</option>
-                <option>Sydney</option>
-                <option>Wellington</option>
-              </optgroup>
-              <option value="other">Somewhere else</option>
-</select>
-<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></span>
-</label></div>
-
-<div class="fld" id="city-other-field" hidden><label class="f"><b>Where are you based? *</b><span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label></div>
+<!-- The main cities, A to Z, with their country codes: the same 125 as the database marks main. tools/join_cities_check.py
+     compares them. join.js adds the country's name to each and narrows the list. -->
+<div class="fld city"><label class="f"><b id="city-label">Which city are you based in, or closest to? *</b><span class="hint">Start typing, then pick it from the list.</span><input type="text" name="city_choice" role="combobox" aria-expanded="false" aria-controls="city-list" aria-autocomplete="list" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" maxlength="120" required></label>
+<ul id="city-list" role="listbox" aria-labelledby="city-label" hidden>
+<li role="option" data-cc="AE">Abu Dhabi</li>
+<li role="option" data-cc="AU">Adelaide</li>
+<li role="option" data-cc="PT">Amarante</li>
+<li role="option" data-cc="ID">Ambon</li>
+<li role="option" data-cc="NL">Amsterdam</li>
+<li role="option" data-cc="US">Atlanta</li>
+<li role="option" data-cc="NZ">Auckland</li>
+<li role="option" data-cc="US">Austin</li>
+<li role="option" data-cc="TH">Bangkok</li>
+<li role="option" data-cc="BA">Banja Luka</li>
+<li role="option" data-cc="ES">Barcelona</li>
+<li role="option" data-cc="GE">Batumi</li>
+<li role="option" data-cc="CN">Beijing</li>
+<li role="option" data-cc="GB">Belfast</li>
+<li role="option" data-cc="RS">Belgrade</li>
+<li role="option" data-cc="DE">Berlin</li>
+<li role="option" data-cc="CH">Bern</li>
+<li role="option" data-cc="CO">Bogotá</li>
+<li role="option" data-cc="IT">Bologna</li>
+<li role="option" data-cc="IT">Bolzano</li>
+<li role="option" data-cc="US">Boston</li>
+<li role="option" data-cc="CG">Brazzaville</li>
+<li role="option" data-cc="GB">Brighton</li>
+<li role="option" data-cc="AU">Brisbane</li>
+<li role="option" data-cc="CZ">Brno</li>
+<li role="option" data-cc="BE">Brussels</li>
+<li role="option" data-cc="AR">Buenos Aires</li>
+<li role="option" data-cc="PL">Bydgoszcz</li>
+<li role="option" data-cc="EG">Cairo</li>
+<li role="option" data-cc="CA">Calgary</li>
+<li role="option" data-cc="ZA">Cape Town</li>
+<li role="option" data-cc="VE">Caracas</li>
+<li role="option" data-cc="GB">Cardiff</li>
+<li role="option" data-cc="US">Chicago</li>
+<li role="option" data-cc="CL">Concepción</li>
+<li role="option" data-cc="VN">Da Lat</li>
+<li role="option" data-cc="KR">Daegu</li>
+<li role="option" data-cc="US">Dallas</li>
+<li role="option" data-cc="IN">Delhi</li>
+<li role="option" data-cc="US">Denver</li>
+<li role="option" data-cc="US">Detroit</li>
+<li role="option" data-cc="IE">Dublin</li>
+<li role="option" data-cc="GB">Edinburgh</li>
+<li role="option" data-cc="MA">Essaouira</li>
+<li role="option" data-cc="CL">Frutillar</li>
+<li role="option" data-cc="BE">Ghent</li>
+<li role="option" data-cc="GB">Glasgow</li>
+<li role="option" data-cc="AU">Gold Coast</li>
+<li role="option" data-cc="JP">Hamamatsu</li>
+<li role="option" data-cc="DE">Hannover</li>
+<li role="option" data-cc="VN">Hanoi</li>
+<li role="option" data-cc="CU">Havana</li>
+<li role="option" data-cc="HK">Hong Kong</li>
+<li role="option" data-cc="US">Houston</li>
+<li role="option" data-cc="PE">Huancayo</li>
+<li role="option" data-cc="CO">Ibagué</li>
+<li role="option" data-cc="US">Kansas City</li>
+<li role="option" data-cc="PL">Katowice</li>
+<li role="option" data-cc="UA">Kharkiv</li>
+<li role="option" data-cc="JM">Kingston</li>
+<li role="option" data-cc="MY">Kuala Lumpur</li>
+<li role="option" data-cc="UA">Kyiv</li>
+<li role="option" data-cc="JP">Kyoto</li>
+<li role="option" data-cc="NG">Lagos</li>
+<li role="option" data-cc="US">Las Vegas</li>
+<li role="option" data-cc="PE">Lima</li>
+<li role="option" data-cc="PT">Lisbon</li>
+<li role="option" data-cc="GB">Liverpool</li>
+<li role="option" data-cc="GB">London</li>
+<li role="option" data-cc="US">Los Angeles</li>
+<li role="option" data-cc="ES">Madrid</li>
+<li role="option" data-cc="GB">Manchester</li>
+<li role="option" data-cc="PH">Manila</li>
+<li role="option" data-cc="DE">Mannheim</li>
+<li role="option" data-cc="CO">Medellín</li>
+<li role="option" data-cc="AU">Melbourne</li>
+<li role="option" data-cc="MX">Mexico City</li>
+<li role="option" data-cc="US">Miami</li>
+<li role="option" data-cc="CH">Montreux</li>
+<li role="option" data-cc="RU">Moscow</li>
+<li role="option" data-cc="IN">Mumbai</li>
+<li role="option" data-cc="DE">Munich</li>
+<li role="option" data-cc="KE">Nairobi</li>
+<li role="option" data-cc="US">Nashville</li>
+<li role="option" data-cc="US">New Orleans</li>
+<li role="option" data-cc="US">New York City</li>
+<li role="option" data-cc="ME">Nikšić</li>
+<li role="option" data-cc="SE">Norrköping</li>
+<li role="option" data-cc="JP">Osaka</li>
+<li role="option" data-cc="FR">Paris</li>
+<li role="option" data-cc="AU">Perth</li>
+<li role="option" data-cc="US">Philadelphia</li>
+<li role="option" data-cc="TT">Port of Spain</li>
+<li role="option" data-cc="US">Portland</li>
+<li role="option" data-cc="CV">Praia</li>
+<li role="option" data-cc="IS">Reykjavik</li>
+<li role="option" data-cc="LV">Riga</li>
+<li role="option" data-cc="BR">Rio de Janeiro</li>
+<li role="option" data-cc="IT">Rome</li>
+<li role="option" data-cc="US">Sacramento</li>
+<li role="option" data-cc="US">Salt Lake City</li>
+<li role="option" data-cc="US">San Diego</li>
+<li role="option" data-cc="US">San Francisco</li>
+<li role="option" data-cc="PR">San Juan</li>
+<li role="option" data-cc="CL">Santiago</li>
+<li role="option" data-cc="BR">São Paulo</li>
+<li role="option" data-cc="US">Seattle</li>
+<li role="option" data-cc="KR">Seoul</li>
+<li role="option" data-cc="ES">Seville</li>
+<li role="option" data-cc="CN">Shanghai</li>
+<li role="option" data-cc="SG">Singapore</li>
+<li role="option" data-cc="SE">Stockholm</li>
+<li role="option" data-cc="AU">Sydney</li>
+<li role="option" data-cc="TW">Taipei</li>
+<li role="option" data-cc="EE">Tallinn</li>
+<li role="option" data-cc="JP">Tokyo</li>
+<li role="option" data-cc="CA">Toronto</li>
+<li role="option" data-cc="CA">Vancouver</li>
+<li role="option" data-cc="HU">Veszprém</li>
+<li role="option" data-cc="AT">Vienna</li>
+<li role="option" data-cc="LT">Vilnius</li>
+<li role="option" data-cc="PL">Warsaw</li>
+<li role="option" data-cc="US">Washington DC</li>
+<li role="option" data-cc="NZ">Wellington</li>
+<li role="option" data-cc="JP">Yokohama</li>
+</ul></div>
 
 <div class="fld"><label class="f"><b>Your LinkedIn</b><span class="hint">Or a website or social link, so we know who you are.</span><input type="url" name="linkedin" inputmode="url" autocomplete="url" placeholder="https://" maxlength="300"></label></div>
 

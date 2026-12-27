@@ -9,6 +9,9 @@
     // Who invited them, from a personal invite link (?i=tim) only. Nothing is sent otherwise.
     var invitedBy = touch.invite ? 'Invited by @' + String(touch.invite).replace(/^@/, '').slice(0, 60) : null;
 
+    // True while showError puts the cursor in a box: the city list stays shut then, or it would cover the words.
+    var quietFocus = false;
+
     // What's wrong goes under its box, and the boxes it's about are outlined in red and point to the words. With no box
     // (the send failed) the words go just above the button. A copy of the page from before the new look has no .fld.
     function showError(msg, boxes) {
@@ -20,7 +23,7 @@
       } else button.insertAdjacentElement('beforebegin', errorBox);
       errorBox.textContent = msg;
       errorBox.hidden = false;
-      if (first) first.focus();
+      if (first) { quietFocus = true; first.focus(); quietFocus = false; }
       errorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
 
@@ -38,15 +41,107 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // Show the free-text box only when "Somewhere else" is picked.
-    var otherField = document.getElementById('city-other-field');
-    form.city_choice.addEventListener('change', function () {
-      otherField.hidden = form.city_choice.value !== 'other';
-      if (!otherField.hidden) form.city_other.focus();
-    });
-
     function val(name) { return (form[name].value || '').trim(); }
-    function city() { return form.city_choice.value === 'other' ? val('city_other') : form.city_choice.value; }
+
+    // The city. city() gives the stored name of the main city in the box, exactly as the page's list spells it, since
+    // the database links a sign-up to a city by that name only. '' when the box holds no main city.
+    var cityInput = form.city_choice;
+    var city = cityInput.tagName === 'SELECT' ? oldCityPicker() : cityPicker();
+
+    // A copy of the page from before new-look 65b, still in a phone's cache: a select, with a free-text box for
+    // "Somewhere else". It works as it did.
+    function oldCityPicker() {
+      var otherField = document.getElementById('city-other-field');
+      cityInput.addEventListener('change', function () {
+        otherField.hidden = cityInput.value !== 'other';
+        if (!otherField.hidden) form.city_other.focus();
+      });
+      return function () { return cityInput.value === 'other' ? val('city_other') : cityInput.value; };
+    }
+
+    // Lower case, no accents, no outer spaces: how typed words and cities are compared.
+    function fold(s) { return s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+    // A country's name in the browser's own language, or '' when the browser can't say.
+    function countryNamer() {
+      try {
+        var langs = Array.prototype.slice.call(navigator.languages || []).concat('en');
+        var names = new Intl.DisplayNames(langs, { type: 'region', fallback: 'none' });
+        return function (code) { try { return names.of(code) || ''; } catch (e) { return ''; } };
+      } catch (e) { return function () { return ''; }; }
+    }
+
+    // The typing box with the main cities listed under it. What's in the box is all there is to know: picking a line
+    // writes it there, and city() reads it back.
+    function cityPicker() {
+      var list = document.getElementById('city-list');
+      var country = countryNamer();
+      var active = null; // the line the arrow keys are on
+      var cities = Array.prototype.map.call(list.children, function (line, i) {
+        var name = line.textContent.trim(), code = line.getAttribute('data-cc'), of = country(code);
+        // Singapore and Hong Kong are their own country, in any language
+        var alone = !of || code === 'SG' || code === 'HK' || fold(of).indexOf(fold(name)) !== -1;
+        line.id = 'city-' + i;
+        line.textContent = alone ? name : name + ', ' + of;
+        line.setAttribute('aria-selected', 'false');
+        return { name: name, line: line, nameKey: fold(name), lineKey: fold(line.textContent) };
+      });
+
+      function highlight(line) {
+        if (active) active.setAttribute('aria-selected', 'false');
+        active = line;
+        if (!line) { cityInput.removeAttribute('aria-activedescendant'); return; }
+        line.setAttribute('aria-selected', 'true');
+        cityInput.setAttribute('aria-activedescendant', line.id);
+        line.scrollIntoView({ block: 'nearest' });
+      }
+      function close() {
+        highlight(null);
+        list.hidden = true;
+        cityInput.setAttribute('aria-expanded', 'false');
+      }
+      // Shows the lines holding what's typed, all of them for an empty box; no list at all when none does
+      function open() {
+        var typed = fold(cityInput.value), any = false;
+        cities.forEach(function (c) {
+          var fits = c.lineKey.indexOf(typed) !== -1;
+          c.line.hidden = !fits;
+          any = any || fits;
+        });
+        highlight(null);
+        list.hidden = !any;
+        list.scrollTop = 0;
+        cityInput.setAttribute('aria-expanded', String(any));
+      }
+      function pick(line) { cityInput.value = line.textContent; close(); }
+      function current() {
+        var typed = fold(cityInput.value);
+        var hit = cities.filter(function (c) { return c.nameKey === typed || c.lineKey === typed; })[0];
+        return hit ? hit.name : '';
+      }
+
+      cityInput.addEventListener('focus', function () { if (!quietFocus && !current()) open(); });
+      cityInput.addEventListener('click', function () { if (list.hidden) open(); });
+      cityInput.addEventListener('input', open);
+      cityInput.addEventListener('blur', close);
+      cityInput.addEventListener('keydown', function (e) {
+        if (e.isComposing) return; // Enter and the arrows belong to the keyboard's own word list (Japanese)
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (list.hidden) open();
+          var lines = cities.filter(function (c) { return !c.line.hidden; }).map(function (c) { return c.line; });
+          if (list.hidden || !lines.length) return;
+          var step = e.key === 'ArrowDown' ? 1 : -1, at = active ? lines.indexOf(active) + step : (step === 1 ? 0 : -1);
+          highlight(lines[(at + lines.length) % lines.length]);
+        } else if (e.key === 'Enter') {
+          if (active) { e.preventDefault(); pick(active); } else close();
+        } else if (e.key === 'Escape') close();
+      });
+      list.addEventListener('mousedown', function (e) { e.preventDefault(); }); // the cursor stays in the box
+      list.addEventListener('click', function (e) { var line = e.target.closest('li'); if (line) pick(line); });
+      return current;
+    }
+
     // The LinkedIn box takes any web link. Typed with no scheme ("linkedin.com/in/x", or "x.com:8080/a" with a port)
     // it gets https:// in front; http:// and https:// stay as typed; any other scheme (javascript:, mailto:, data:)
     // gives false. Empty gives ''. The database holds sign-ups to the same rule (signups_linkedin_web).
@@ -64,10 +159,12 @@
 
       if (val('website')) { showThanks(); return; } // bot: pretend it worked
 
-      var cityBox = form.city_choice.value === 'other' ? form.city_other : form.city_choice;
+      var cityBox = cityInput.value === 'other' && form.city_other ? form.city_other : cityInput;
+      var noCity = !val(cityBox.name);
       var empty = ['first_name', 'last_name', 'email'].filter(function (name) { return !val(name); }).map(function (name) { return form[name]; });
-      if (empty.length) { showError('Please fill in the fields marked with *.', city() ? empty : empty.concat(cityBox)); return; }
-      if (!city()) { showError('Please choose the city you’re based in or closest to.', [cityBox]); return; }
+      if (empty.length) { showError('Please fill in the fields marked with *.', noCity ? empty.concat(cityBox) : empty); return; }
+      if (noCity) { showError('Please choose the city you’re based in or closest to.', [cityBox]); return; }
+      if (!city()) { showError('That’s not one of our main cities yet. Pick the closest one.', [cityBox]); return; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { showError('That email address doesn’t look right.', [form.email]); return; }
       var linkedin = webLink(val('linkedin'));
       if (linkedin === false) { showError('Use a web address for your LinkedIn, starting with https://', [form.linkedin]); return; }
