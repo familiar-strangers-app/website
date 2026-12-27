@@ -337,17 +337,15 @@ with sync_playwright() as p:
         got = send(); check(f'city: country names {how}, the form sends', got == 'Auckland' and not errs, (got, errs)); ctx.close()
 
     # 8. Rule 1: today's join.js on the page from before 65b, which a phone can hold for some minutes (neither file has a
-    # version tag). The city part of this page is swapped for that page's markup, its list cut to two.
+    # version tag). The city part of this page is swapped for that page's markup, its list cut to two, no region headings.
     page = open('docs/join.html', encoding='utf-8').read()
     start, end = page.index('<div class="fld city">'), page.index('<div class="fld"><label class="f"><b>Your LinkedIn')
     OLD = '''<div class="fld"><label class="f"><b>Which city are you based in, or closest to? *</b>
 <span class="pick"><select name="city_choice" required>
 <option value="">Choose a city</option>
-              <optgroup label="Australia and New Zealand">
-                <option>Auckland</option>
-                <option>Wellington</option>
-              </optgroup>
-              <option value="other">Somewhere else</option>
+<option>Auckland</option>
+<option>Wellington</option>
+<option value="other">Somewhere else</option>
 </select></span>
 </label></div>
 
