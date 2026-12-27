@@ -156,7 +156,7 @@ for (const locale of ['en', 'ja', 'es-419']) {
   }
 }
 
-// ticket 72: the three emails Tim pastes into Supabase Auth (supabase/BY_HAND.md, "Auth settings")
+// ticket 72: the emails Tim pastes into Supabase Auth (supabase/BY_HAND.md, "Auth settings")
 const PASTE = {
   'email-invite.html': { template: 'Invite user', subject: 'You’re in', vars: ['{{ .Data.first_name }}', '{{ .ConfirmationURL }}'], lines: ['Hi {{ .Data.first_name }},', 'You’re in. Tap below to sign in to the Familiar Strangers app and make your card.', 'Sign in',
     'Take a minute to fill out your profile and add a photo. It’s what people see when they scan your card, it helps them recognise you at events.',
@@ -167,6 +167,8 @@ const PASTE = {
     'Use one or the other, since each email only works once. The link and code expire in an hour.', 'Signing in on a different browser or a private window? Type the code instead of tapping the button.', 'Wasn’t you? Ignore this email and nothing changes.', POST] },
   'email-change.html': { template: 'Change Email Address', subject: 'Confirm your new sign-in email', vars: ['{{ .ConfirmationURL }}', '{{ .NewEmail }}'], lines: ['Confirm your new sign-in email', 'You asked to sign in to Familiar Strangers with {{ .NewEmail }} from now on. Tap below to confirm.', 'Confirm this email',
     'Wasn’t you? Ignore this email and nothing changes.', POST] },
+  // the words live on production on 27 Dec, kept (Tim: "the text is ok"); only the look is ours
+  'email-confirm.html': { template: 'Confirm signup', subject: 'Confirm your email address', vars: ['{{ .ConfirmationURL }}'], lines: ['Confirm your email address', 'Follow the link below to confirm this email address and finish signing up.', 'Confirm email address', POST] },
 };
 for (const [file, want] of Object.entries(PASTE)) {
   const url = new URL('../supabase/' + file, import.meta.url);
