@@ -271,6 +271,11 @@
     else problems := problems || 'a second run put a changed limit back'::text; end if;
   exception when others then problems := problems || ('the second run: ' || sqlerrm); end;
 
+  -- 8b. when an account is deleted: the plan they were given goes, one they set for someone else stays
+  if (select string_agg(fr.col || ' ' || fr.action, ', ' order by fr.col) from private.former_member_rules fr where fr.tbl = 'private.member_plans')
+     = 'profile_id delete, set_by keep' then ok := ok + 1;
+  else problems := problems || 'former_member_rules: the two rules for member_plans are missing or changed'::text; end if;
+
   -- 9. may this member start it: yes to each, with a business and without; a word it doesn't know is an error
   begin
     bid := gen_random_uuid();

@@ -7,6 +7,8 @@
 --     period when it is so many a month or a week. A yes or no is in yes. series_repeat is a yes or no with a period:
 --     no means a series can't repeat, yes with a period means at most that often, yes with none means no limit.
 --   * private.member_plans: every change FS app owners make to a person's plan, one row each and never changed after.
+--     One exception: when a person deletes their account, their own rows go with them (section 3's rules, run by
+--     private.make_former_member). The admin log keeps that a change was made, by id.
 --     The newest row is how things stand. A row with no plan means "no plan set by hand any more". A person with no row
 --     counts as on the default plan, so nobody who exists today needs one.
 --   * my_plan(): your own plan, only when it was set by hand and hasn't ended.
@@ -103,10 +105,15 @@ create table if not exists private.member_plans (
 create index if not exists member_plans_profile_idx on private.member_plans (profile_id, set_at desc, id desc);
 create index if not exists member_plans_plan_idx on private.member_plans (plan_key);
 create index if not exists member_plans_set_by_idx on private.member_plans (set_by);
-comment on table private.member_plans is 'Each change to a person''s plan, a full snapshot. Rows are only ever added; the newest is how things stand. No plan: none set by hand any more.';
+comment on table private.member_plans is 'Each change to a person''s plan, a full snapshot. Rows are only ever added; the newest is how things stand. No plan: none set by hand any more. One exception: a person''s own rows go when they delete their account.';
 comment on column private.member_plans.how is 'comp: given by hand at no cost. trial and paid are room for later; nothing writes them yet.';
 alter table private.member_plans enable row level security;
 revoke all on private.member_plans from public, anon, authenticated;
+-- when an account is deleted (the profiles row stays, so the foreign keys' own rules never run)
+insert into private.former_member_rules (tbl, col, action, why) values
+  ('private.member_plans', 'profile_id', 'delete', 'the plan they were given: theirs, it goes with them'),
+  ('private.member_plans', 'set_by', 'keep', 'who set someone else''s plan: that person''s row stays')
+on conflict (tbl, col) do update set action = excluded.action, why = excluded.why;
 
 -- ---------- 4. reading it ----------
 -- a person's newest row, whatever it says; no row when there is none
