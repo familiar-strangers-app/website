@@ -15,6 +15,9 @@ def check(name, ok, detail=''):
 # real database hosts; every request to that address is answered or refused here, so none leaves the machine.
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
+    def pick(pg, typed='auck', line='Auckland, New Zealand'):
+        """Type in the city box, then click the line in the list"""
+        pg.locator('[name=city_choice]').fill(typed); pg.locator('#city-list li', has_text=line).click()
     def run(query, email, status=201, body='', linkedin='instagram.com/sam', box1=True, box2=False):
         ctx = b.new_context(viewport={'width': W, 'height': 900}); pg = ctx.new_page(); sent = []; errs = []
         pg.on('pageerror', lambda e: errs.append(str(e)))
@@ -28,7 +31,7 @@ with sync_playwright() as p:
         pg.goto(BASE + 'join.html' + query); pg.wait_for_timeout(400)
         f = pg.locator('#join-form')
         f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
-        f.locator('[name=email]').fill(email); f.locator('[name=city_choice]').select_option('Auckland')
+        f.locator('[name=email]').fill(email); pick(pg)
         if linkedin: f.locator('[name=linkedin]').fill(linkedin)
         if box1: f.locator('[name=consent]').check()
         if box2: f.locator('[name=hear_from]').check()
@@ -52,6 +55,7 @@ with sync_playwright() as p:
     check('no roles or company sent', 'roles' not in s and 'company' not in s, s)
     check('no invite: invited_by and heard_about empty', s.get('invited_by') is None and s.get('heard_about') is None, s)
     check('a link with no scheme is saved with https://', s.get('linkedin') == 'https://instagram.com/sam', s)
+    check('the city picked is sent by its bare stored name', s.get('city') == 'Auckland', s)
     check('email lower-cased', s.get('email') == 'sam@example.com', s)
     # Rule 1: a sign-up from an older copy of the page still on someone's phone saves. The page sends exactly the fields
     # it sent before the new look (new-look 03a): nothing new for the server to require, nothing dropped. A field added
@@ -91,7 +95,7 @@ with sync_playwright() as p:
     pg.goto(BASE + f'join.html?e={E}'); pg.wait_for_timeout(300)
     f = pg.locator('#join-form')
     f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
-    f.locator('[name=email]').fill('doors@example.com'); f.locator('[name=city_choice]').select_option('Auckland')
+    f.locator('[name=email]').fill('doors@example.com'); pick(pg)
     f.locator('[name=consent]').check(); f.locator('#submit').click(); pg.wait_for_timeout(500)
     s = sent[0] if sent else {}
     d = s.get('src_doors') or []
@@ -203,7 +207,7 @@ with sync_playwright() as p:
     check('look: the names are stacked on a phone, side by side on desktop', (one['y'] == two['y']) if W >= 600 else (one['y'] < two['y']), (one, two))
     box = pg.locator('#panel').bounding_box()
     check('look: the box is centred, 560 wide on desktop', abs(box['x'] * 2 + box['width'] - W) < 2 and box['width'] == min(560, W - 32), box)
-    check('look: the page stays English, with no language picker', pg.locator('select').count() == 1)
+    check('look: the page stays English, with no language picker', pg.locator('select').count() == 0)
     check('Already a member? Sign in, to the app', pg.locator('#panel p', has_text='Already a member?').inner_text() == 'Already a member? Sign in'
           and pg.locator('#panel a', has_text='Sign in').get_attribute('href') == 'app/')
     check('the footer keeps its links', [a.get_attribute('href') for a in pg.locator('footer a').all()]
@@ -231,19 +235,136 @@ with sync_playwright() as p:
     pg.locator('[name=last_name]').fill('Rivera'); pg.locator('[name=email]').fill('sam@nowhere')
     CITY = 'Please choose the city you’re based in or closest to.'
     wrong('no city', 'city_choice', CITY)
-    pg.locator('[name=city_choice]').select_option('other')
-    wrong('somewhere else, not said where', 'city_other', CITY)
-    pg.locator('[name=city_other]').fill('Raglan, New Zealand')
+    check('no city: the list stays shut, so the words can be read', pg.locator('#city-list').is_hidden())
+    MISS = 'That’s not one of our main cities yet. Pick the closest one.'
+    for typed in ('Raglan, New Zealand', 'auckl'):
+        pg.locator('[name=city_choice]').fill(typed)
+        wrong(f'a miss ({typed})', 'city_choice', MISS)
+        check(f'a miss ({typed}): the list stays shut, what was typed stays', pg.locator('#city-list').is_hidden()
+              and pg.locator('[name=city_choice]').input_value() == typed)
+    pg.locator('[name=email]').fill('')
+    wrong('a miss beside an empty box: only the empty one is marked', 'email', STARS)
+    pg.locator('[name=email]').fill('sam@nowhere')
+    pick(pg)
     wrong('email', 'email', 'That email address doesn’t look right.')
     pg.locator('[name=email]').fill('sam@example.com'); pg.locator('[name=linkedin]').fill('mailto:sam@example.com')
     wrong('link', 'linkedin', 'Use a web address for your LinkedIn, starting with https://')
     pg.locator('[name=linkedin]').fill('x.com/sam')
     wrong('box 1', 'consent', 'Please tick the first box to agree to the terms.')
-    check('what was typed stays', [pg.locator(f'[name={n}]').input_value() for n in ('first_name', 'last_name', 'email', 'city_choice', 'city_other', 'linkedin')]
-          == ['Sam', 'Rivera', 'sam@example.com', 'other', 'Raglan, New Zealand', 'x.com/sam'])
+    check('what was typed stays', [pg.locator(f'[name={n}]').input_value() for n in ('first_name', 'last_name', 'email', 'city_choice', 'linkedin')]
+          == ['Sam', 'Rivera', 'sam@example.com', 'Auckland, New Zealand', 'x.com/sam'])
     pg.locator('[name=consent]').check(); pg.locator('#submit').click(); pg.wait_for_timeout(500)
     r, s = pg.locator('#error').bounding_box(), pg.locator('#submit').bounding_box()
     check('a failed send: no box is marked, the words are just above the button', len(sent) == 1 and not invalid() and r and 0 < s['y'] - (r['y'] + r['height']) <= 30, (r, s))
     check('no page errors (what is wrong)', not errs, errs); ctx.close()
+
+    # 7. The city box (new-look 65b): the 125 main cities under it, A to Z, each with its country in the browser's own
+    # language; typing narrows them; only a stored name is ever sent
+    def form_page(path='join.html', init=None, html=None, **ctx_args):
+        """The form with everything but the city filled in; send() presses the button and gives the city sent, or None"""
+        ctx = b.new_context(viewport={'width': W, 'height': 900}, **ctx_args); pg = ctx.new_page(); sent = []; errs = []; asked = []
+        pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('request', lambda r: asked.append((r.resource_type, r.url)))
+        if init: ctx.add_init_script(init)
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/**', lambda r: r.abort())
+        ctx.route('**/config.js', lambda r: r.fulfill(status=200, content_type='application/javascript',
+            body='window.FS_CONFIG={SUPABASE_URL:"https://wbxeqxogzdcguwahoqnp.supabase.co",SUPABASE_ANON_KEY:"sb_publishable_test"};'))
+        ctx.route('https://wbxeqxogzdcguwahoqnp.supabase.co/rest/v1/signups', lambda r: (sent.append(json.loads(r.request.post_data)), r.fulfill(status=201)))
+        if html: ctx.route('**/join.html', lambda r: r.fulfill(status=200, content_type='text/html; charset=utf-8', body=html))
+        pg.goto(BASE + path); pg.wait_for_timeout(300)
+        for n, v in (('first_name', 'Sam'), ('last_name', 'Rivera'), ('email', 'sam@example.com')): pg.locator(f'[name={n}]').fill(v)
+        pg.locator('[name=consent]').check()
+        def send():
+            pg.locator('#submit').click(); pg.wait_for_timeout(400)
+            return sent[-1].get('city') if sent else None
+        return ctx, pg, sent, errs, asked, send
+    shown = lambda pg: pg.locator('#city-list li:visible').all_inner_texts()
+    active = lambda pg: pg.evaluate("(document.getElementById(document.querySelector('[name=city_choice]').getAttribute('aria-activedescendant')) || {}).textContent || null")
+
+    ctx, pg, sent, errs, asked, send = form_page()
+    box, lst = pg.locator('[name=city_choice]'), pg.locator('#city-list')
+    check('city: the hint', 'Start typing, then pick it from the list.' in pg.locator('label:has([name=city_choice])').inner_text())
+    check('city: a combobox over a listbox, shut to start', box.get_attribute('role') == 'combobox' and box.get_attribute('aria-controls') == 'city-list'
+          and lst.get_attribute('role') == 'listbox' and pg.locator('#city-list [role=option]').count() == 125
+          and box.get_attribute('aria-expanded') == 'false' and lst.is_hidden())
+    box.click(); pg.wait_for_timeout(100); every = shown(pg)
+    check('city: the empty box shows the whole list', len(every) == 125 and box.get_attribute('aria-expanded') == 'true', len(every))
+    check('city: the list is under the box and no wider than the form', abs(lst.bounding_box()['y'] - box.bounding_box()['y'] - box.bounding_box()['height']) <= 4
+          and abs(lst.bounding_box()['width'] - pg.locator('#join-form').bounding_box()['width']) < 1
+          and pg.evaluate('document.documentElement.scrollWidth <= window.innerWidth'), (lst.bounding_box(), box.bounding_box()))
+    check('city: a line has the country, Singapore and Hong Kong stand alone', all(x in every for x in ('Auckland, New Zealand', 'São Paulo, Brazil', 'Singapore', 'Hong Kong')), every)
+    box.press_sequentially('zeal')
+    check('city: typing narrows by country too', shown(pg) == ['Auckland, New Zealand', 'Wellington, New Zealand'], shown(pg))
+    box.fill('sao'); check('city: accents and capitals are ignored', shown(pg) == ['Essaouira, Morocco', 'São Paulo, Brazil'], shown(pg))
+    box.fill('zzz'); check('city: nothing fits, no list', lst.is_hidden() and box.get_attribute('aria-expanded') == 'false')
+    # No data is asked for and no other script runs. Styles, fonts and the tab's icon don't count: which of those a
+    # browser asks for differs between the Mac and GitHub.
+    extra = [a for a in asked if a[0] in ('fetch', 'xhr', 'websocket', 'eventsource')
+             or (a[0] == 'script' and a[1].split('?')[0].split('/')[-1] not in ('track.js', 'config.js', 'join.js'))
+             or not a[1].startswith(BASE)]
+    check('city: nothing is fetched for the list', not extra, extra)
+    box.fill('zeal'); box.press('ArrowDown'); one = active(pg); box.press('ArrowDown'); two = active(pg); box.press('ArrowDown'); again = active(pg); box.press('ArrowUp')
+    check('city: the arrows move, and go round', (one, two, again, active(pg)) == ('Auckland, New Zealand', 'Wellington, New Zealand', 'Auckland, New Zealand', 'Wellington, New Zealand'), (one, two, again, active(pg)))
+    check('city: the line they are on is marked', pg.locator('#city-list [aria-selected=true]').all_inner_texts() == ['Wellington, New Zealand'])
+    box.press('Escape')
+    check('city: Escape shuts the list and keeps the words', lst.is_hidden() and active(pg) is None and box.input_value() == 'zeal')
+    box.press('ArrowDown'); box.press('Enter'); pg.wait_for_timeout(200)
+    check('city: Enter picks the line and does not send', box.input_value() == 'Auckland, New Zealand' and lst.is_hidden() and not sent and pg.locator('#error').is_hidden(), (box.input_value(), sent))
+    box.press('Enter'); pg.wait_for_timeout(400)
+    check('city: picked by keyboard, the bare name is sent', [s.get('city') for s in sent] == ['Auckland'], sent)
+    check('no page errors (city)', not errs, errs); ctx.close()
+
+    ctx, pg, sent, errs, asked, send = form_page()
+    pg.locator('[name=city_choice]').click(); pg.locator('#panel h1').click()
+    check('city: leaving the box shuts the list', pg.locator('#city-list').is_hidden())
+    pick(pg, 'sao', 'São Paulo, Brazil')
+    check('city: a click picks the line, and the cursor stays in the box', pg.locator('[name=city_choice]').input_value() == 'São Paulo, Brazil'
+          and pg.locator('#city-list').is_hidden() and pg.evaluate('document.activeElement.name') == 'city_choice')
+    got = send(); check('city: picked by click, the stored name is sent', got == 'São Paulo', got); ctx.close()
+    for typed, want in (('sao paulo', 'São Paulo'), ('  AUCKLAND, new zealand ', 'Auckland'), ('hong kong', 'Hong Kong')):
+        ctx, pg, sent, errs, asked, send = form_page()
+        pg.locator('[name=city_choice]').fill(typed)
+        got = send(); check(f'city: "{typed.strip()}" typed in full, not picked, sends {want}', got == want and len(sent) == 1, got); ctx.close()
+
+    # the browser's own language; Hong Kong and Singapore stand alone whatever it calls them
+    ctx, pg, sent, errs, asked, send = form_page(locale='es-MX')
+    pg.locator('[name=city_choice]').click(); every = shown(pg)
+    check('city: countries in the browser\'s language', all(x in every for x in ('Auckland, Nueva Zelanda', 'Singapore', 'Hong Kong')), every)
+    pg.locator('[name=city_choice]').fill('nueva z'); pg.locator('#city-list li:visible').first.click()
+    got = send(); check('city: in another language, the bare name is sent', got == 'Auckland', got); ctx.close()
+    # a browser that can't name countries: missing, or throwing
+    for how, init in (('missing', 'delete Intl.DisplayNames'), ('throwing', "Intl.DisplayNames = function () { throw new RangeError('no') }")):
+        ctx, pg, sent, errs, asked, send = form_page(init=init)
+        pg.locator('[name=city_choice]').click(); every = shown(pg)
+        check(f'city: country names {how}, every city stands alone', len(every) == 125 and 'Auckland' in every and not [x for x in every if ',' in x], every)
+        pick(pg, 'auck', 'Auckland')
+        got = send(); check(f'city: country names {how}, the form sends', got == 'Auckland' and not errs, (got, errs)); ctx.close()
+
+    # 8. Rule 1: today's join.js on the page from before 65b, which a phone can hold for some minutes (neither file has a
+    # version tag). The city part of this page is swapped for that page's markup, its list cut to two, no region headings.
+    page = open('docs/join.html', encoding='utf-8').read()
+    start, end = page.index('<div class="fld city">'), page.index('<div class="fld"><label class="f"><b>Your LinkedIn')
+    OLD = '''<div class="fld"><label class="f"><b>Which city are you based in, or closest to? *</b>
+<span class="pick"><select name="city_choice" required>
+<option value="">Choose a city</option>
+<option>Auckland</option>
+<option>Wellington</option>
+<option value="other">Somewhere else</option>
+</select></span>
+</label></div>
+
+<div class="fld" id="city-other-field" hidden><label class="f"><b>Where are you based? *</b><span class="hint">City and country.</span><input type="text" name="city_other" autocomplete="address-level2" maxlength="120"></label></div>
+
+'''
+    old_page = page[:start] + OLD + page[end:]
+    ctx, pg, sent, errs, asked, send = form_page(html=old_page)
+    got = send(); check('old page: no city, nothing sent, the words', got is None and pg.locator('#error').inner_text() == CITY, got)
+    pg.locator('[name=city_choice]').select_option('Auckland')
+    got = send(); check('old page: a city picked is sent', got == 'Auckland' and not errs, (got, errs)); ctx.close()
+    ctx, pg, sent, errs, asked, send = form_page(html=old_page)
+    pg.locator('[name=city_choice]').select_option('other')
+    check('old page: Somewhere else shows its box, with the cursor', pg.locator('[name=city_other]').is_visible() and pg.evaluate('document.activeElement.name') == 'city_other')
+    got = send(); check('old page: Somewhere else, not said where', got is None and pg.locator('#error').inner_text() == CITY, got)
+    pg.locator('[name=city_other]').fill(' Raglan, New Zealand ')
+    got = send(); check('old page: the city typed is sent', got == 'Raglan, New Zealand' and not errs, (got, errs)); ctx.close()
     b.close()
 print('errors:', fails)
