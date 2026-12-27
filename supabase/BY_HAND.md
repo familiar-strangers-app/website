@@ -85,7 +85,7 @@ notify pgrst, 'reload config';
   - `supabase/email-invite.html` → "Invite user", subject `You’re in`.
   - `supabase/email-signin.html` → "Magic Link", subject `Your sign-in link`. Its link and its code share a single use.
   - `supabase/email-change.html` → "Change Email Address", subject `Confirm your new sign-in email`.
-  - `supabase/email-confirm.html` → "Confirm signup", subject `Confirm Your Signup`. Supabase's own words, in our look.
+  - `supabase/email-confirm.html` → "Confirm signup", subject `Confirm Your Signup`. The words live on 27 Dec, in our look.
 - Site URL and redirect URLs: the site's `/app/` address (and the staging or local address on a test project).
 - Multi-factor: TOTP on. Admin screens need a TOTP sign-in within the last 12 hours (`private.is_admin()`).
 - Anything else: copy it from production's Authentication pages.
