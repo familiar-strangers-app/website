@@ -1,28 +1,28 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227091038';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227091038';
-import { read, temporary } from './db.js?v=20261227091038';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261227091038';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227091038';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227091038';
-import { placePicker } from './places.js?v=20261227091038';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227091038';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261227091038';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227091038';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227091038';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227091038';
-import { businessWireSection } from './wire_biz.js?v=20261227091038';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227091038';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227091038';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227091038';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227091038';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227091038';
-import { addPeopleButton } from './bizimport.js?v=20261227091038';
-import { noteDoor } from './doors.js?v=20261227091038';
-import { pubHeader } from './pubhead.js?v=20261227091038';
+import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261227190049';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261227190049';
+import { read, temporary } from './db.js?v=20261227190049';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261227190049';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261227190049';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261227190049';
+import { placePicker } from './places.js?v=20261227190049';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261227190049';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261227190049';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261227190049';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261227190049';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261227190049';
+import { businessWireSection } from './wire_biz.js?v=20261227190049';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261227190049';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261227190049';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261227190049';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227190049';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227190049';
+import { addPeopleButton } from './bizimport.js?v=20261227190049';
+import { noteDoor } from './doors.js?v=20261227190049';
+import { pubHeader } from './pubhead.js?v=20261227190049';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261227091038';
+const STAMP = '20261227190049';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -442,11 +442,14 @@ const CAPTCHA_CODES = ['captcha_failed'];
 const isCaptchaRefused = e => CAPTCHA_CODES.includes(e.code) || /captcha/i.test(e.message || '');
 const isTooMany = e => e.status === 429 || /rate limit/i.test(e.message || '') || e.code === 'over_email_send_rate_limit';
 
+// The email a code has gone to, while its code is waited for: a sign-in screen drawn again (a new language) shows the code
+// step for it. In memory only, never stored. "Use a different email" and a finished sign-in clear it.
+let codeSentTo = null;
 function signInView(notice) {
   const nav = here(), { page } = nav;
-  const email = h('input', { type: 'email', required: true, autocomplete: 'email' });
+  const email = h('input', { type: 'email', required: true, autocomplete: 'email', value: codeSentTo || '' });
   const emailField = field('signin.email', email);   // kept between draws, with what was typed and what's wrong with it
-  let sentTo = null, captcha = null;
+  let sentTo = codeSentTo, captcha = null;
   const dropCaptcha = () => { if (captcha) captcha.drop(); captcha = null; };
   const form = h('form', { class: 'card pinned centred newform signin' });
   const askEmail = () => {
@@ -481,17 +484,18 @@ function signInView(notice) {
         return fail(error);
       }
       notice = null;   // the email went: the page's words (an expired link) don't come back with "Use a different email"
+      if (nav.live()) codeSentTo = sentTo;   // not from a screen already drawn again while the email was on its way
       askCode();
     };
   };
   const askCode = () => {
-    const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10, pattern: '[0-9]*' });
+    const code = h('input', { inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: 10 });   // no pattern: a code typed with spaces is fine
     form.replaceChildren(
       h('h1', { i18n: 'signin.code_heading' }),
       h('p', { class: 'typed', i18n: 'signin.sent' }),
       field('signin.code_label', code),
       h('button', { class: 'btn block', type: 'submit', i18n: 'signin.code_button' }),
-      h('p', { class: 'hint' }, h('button', { type: 'button', class: 'link', i18n: 'signin.other_email', onclick: askEmail })));
+      h('p', { class: 'hint' }, h('button', { type: 'button', class: 'link', i18n: 'signin.other_email', onclick: () => { codeSentTo = null; askEmail(); } })));
     form.onsubmit = async e => {
       e.preventDefault(); fieldError(code);
       const token = code.value.replace(/\s/g, '');
@@ -503,7 +507,7 @@ function signInView(notice) {
     };
     code.focus();
   };
-  askEmail();
+  if (codeSentTo) askCode(); else askEmail();
   page(form);
 }
 
@@ -627,7 +631,7 @@ function profileView(first) {
     first_name: inp('first_name', p.first_name, { required: true, maxlength: 80, autocomplete: 'given-name' }),
     last_name: inp('last_name', p.last_name, { maxlength: 80, autocomplete: 'family-name' }),
     aka: inp('aka', p.aka, { maxlength: 80, autocomplete: 'nickname' }),
-    handle: inp('handle', p.handle, { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
+    handle: inp('handle', p.handle, { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
     city: inp('city', p.city, { maxlength: 120 }),
     roles: inp('roles', p.roles, { maxlength: 500 }),
     company: inp('company', p.company, { maxlength: 200 }),
@@ -672,22 +676,22 @@ function profileView(first) {
     if (prefillNote) prefillNote.hidden = false;
   });
   const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
-  const err = h('p', { class: 'error', role: 'alert' });
+  const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
   const form = h('form', { class: 'card pinned' + (first ? ' newform' : ''), 'data-guard': me ? '#/profile' : '', onsubmit: async e => {
-    e.preventDefault(); err.textContent = '';
+    e.preventDefault(); [f.handle, f.linkedin, ...Object.values(chan)].forEach(box => fieldError(box));
     const handle = cleanHandle(f.handle.value);
-    if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { err.textContent = t('profile.handle_invalid'); return; }
+    if (!/^[A-Za-z0-9_]{2,30}$/.test(handle)) { wrong(f.handle, 'profile.handle_invalid'); return; }
     const channels = {};
     for (const k of CHANNELS) {
       const v = cleanHandle(chan[k].value);
       if (!v) continue;
-      if (looksLikePhone(v)) { err.textContent = `${t('channel.' + k)}: ${t('profile.phone_rejected')}`; chan[k].focus(); return; }
+      if (looksLikePhone(v)) { wrong(chan[k], 'profile.phone_rejected'); return; }
       channels[k] = v;
     }
     // The browser lets any address through a url field (mailto:, javascript:); a card only links to the web
-    if (f.linkedin.value.trim() && !safeUrl(f.linkedin.value)) { err.textContent = t('profile.linkedin_web'); f.linkedin.focus(); return; }
+    if (f.linkedin.value.trim() && !safeUrl(f.linkedin.value)) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
@@ -708,7 +712,7 @@ function profileView(first) {
     const { error } = await q;
     if (error) {
       btn.disabled = false;
-      if (error.code === '23505') { err.textContent = t('profile.handle_taken'); return; }
+      if (error.code === '23505') { wrong(f.handle, 'profile.handle_taken'); return; }
       return fail(error);
     }
     // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
@@ -766,7 +770,6 @@ function profileView(first) {
     h('hr', { class: 'rule' }),
     h('h2', { i18n: 'profile.background' }), h('p', { class: 'hint', i18n: 'profile.background_hint' }),
     ABOUT.map(k => field('about.' + k, about[k])),
-    err,
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
       first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
   page(form);
@@ -5840,9 +5843,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261227091038'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261227190049'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261227091038'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261227190049'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -5933,6 +5936,7 @@ async function render() {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
+    if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
     if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } const went = await finishPendingScan(); if (!(me && takeReturn()) && !went) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
   });

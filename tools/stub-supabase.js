@@ -32,6 +32,9 @@ const Builder = {
 const hangs = (o, k) => { const v = (o || {})[k]; if (!v) return false; if (typeof v === 'number') o[k] = v - 1; return true; };
 const never = () => new Promise(() => {});
 const answer = (pr, hold) => Object.assign(Object.create(Builder), { _go: () => pr, _hold: hold });
+// profiles.handle is unique whatever its capitals: a save with another member's handle is refused (own = the row being changed)
+const HANDLE_TAKEN = { code: '23505', message: 'duplicate key value violates unique constraint' };
+const handleTaken = (r, own) => !!(r && r.handle) && (S.tables.profiles || []).some(x => x !== own && String(x.handle || '').toLowerCase() === String(r.handle).toLowerCase());
 function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
@@ -67,6 +70,7 @@ function q(table) {
       if (table === 'series_regulars' && r && !readsSeries((S.tables.event_series || []).find(s => s.id === r.series_id))) { err = { code: '42501', message: 'new row violates row-level security policy for table "series_regulars"' }; return api; }
       if (table === 'connections' && S.requests) { if (S.requests.used >= 20) { err = { code: 'FS429', message: 'daily request limit', details: S.requests.resets_at || null }; return api; } S.requests.used++; }
       if (PK[table] && (S.tables[table] || []).some(x => PK[table].every(k => x[k] === r[k]))) { err = { code: '23505', message: 'duplicate key' }; return api; }
+      if (table === 'profiles' && handleTaken(r)) { err = HANDLE_TAKEN; return api; }
       (S.tables[table] = S.tables[table] || []).push(Object.assign({ id: 'new-' + Math.random() }, r)); rows = [S.tables[table].at(-1)];
       // like the database's trigger: whoever makes a business is its admin
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
@@ -79,6 +83,7 @@ function q(table) {
       return api; },
     _go() { if (hung) return never();
       if (pending && !err && VERSIONED.includes(table) && rows.some(x => staleSave(x, pending))) err = { code: 'FS409', message: 'changed since it was opened' };
+      if (pending && !err && table === 'profiles' && rows.some(x => handleTaken(pending, x))) err = HANDLE_TAKEN;
       if (pending && !err && table === 'events') err = rows.map(x => eventRefused(Object.assign({}, x, pending), pending, false, x)).find(Boolean) || null;
       if (pending && !err && table === 'event_series') {
         err = rows.map(x => seriesRefused(Object.assign({}, x, pending))).find(Boolean) || null;
@@ -1004,7 +1009,8 @@ export function createClient() {
         if (window.__captchaRequired && !o.captchaToken) return Promise.resolve({ error: { status: 400, code: 'captcha_failed', message: 'captcha protection: request disallowed (no captcha response)' } });
         if (window.__noAccount) return Promise.resolve({ error: { status: 422, code: 'otp_disabled', message: 'Signups not allowed for otp' } });
         return Promise.resolve({ error: null }); },
-      verifyOtp: () => Promise.resolve({ error: { message: 'bad' } }), signOut: () => { if (S.gone || window.__goneFor) S.session = null; return Promise.resolve({}); },
+      // Codes: every call is kept in window.__verifies, and all are refused; a test plays a sign-in that worked with window.__authCb.
+      verifyOtp: a => { (window.__verifies = window.__verifies || []).push(JSON.parse(JSON.stringify(a || {}))); return Promise.resolve({ error: { message: 'bad' } }); }, signOut: () => { if (S.gone || window.__goneFor) S.session = null; return Promise.resolve({}); },
       // Authenticator codes: '123456' is right; tests set S.mfa to change what is enrolled.
       // S.mfa.failFactors = n: the next n reads of the authenticators fail, as with no connection.
       mfa: {

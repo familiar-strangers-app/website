@@ -61,7 +61,7 @@ with sync_playwright() as p:
         pg.locator('input[name=linkedin]').fill(val)
         pg.locator('form button[type=submit]').first.click(); pg.wait_for_timeout(900)
         ups = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
-        err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error')].map(e => e.textContent)"))
+        err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error, .fielderr')].map(e => e.textContent)"))
         if saved: check(f'profile: {val} saves', ups and 'web address' not in err, (ups, err))
         else: check(f'profile: {val} refused, nothing saved', not ups and 'web address' in err, (ups, err))
         c.close()
