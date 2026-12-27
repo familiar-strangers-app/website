@@ -110,6 +110,15 @@ with sync_playwright() as p:
     check('taking it away fails: said in the pop-up, which stays', dlg.locator('[role=alert]').is_visible() and away.is_enabled())
     pg.evaluate('window.__rpcFailIf = null'); away.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
     check('taking a plan away: one press, no second question', calls(pg, 'admin_plan_set')[-1] == {'p_profile': 'p1', 'p_plan': None, 'p_until': None} and words(pg, 'p1') == 'Plan Change +3 businesses, +2 team places', words(pg, 'p1'))
+    # a slow answer: the pop-up waits for it, so Cancel and Change it do nothing meanwhile
+    pg.evaluate("window.__rpcSlow = {admin_plan_set: 700}")
+    before = len(calls(pg, 'admin_plan_set'))
+    box(pg, 'p2').locator('button').click(); choose('tier1'); away.click()
+    dlg.get_by_role('button', name='Cancel').click(); ok.click(force=True); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    check('while it is being taken away the pop-up stays', dlg.is_visible())
+    dlg.wait_for(state='detached'); pg.wait_for_timeout(400); pg.evaluate('window.__rpcSlow = null')
+    check('a slow take away: one call, the row follows, Saved', calls(pg, 'admin_plan_set')[before:] == [{'p_profile': 'p2', 'p_plan': None, 'p_until': None}]
+          and words(pg, 'p2') == 'Plan Change' and 'Saved' in pg.locator('.flash').first.inner_text(), (calls(pg, 'admin_plan_set')[before:], words(pg, 'p2')))
     # both at once, the second failing: said in the pop-up, and the first isn't sent again
     pg.evaluate("window.__rpcFailIf = f => f === 'admin_plan_extra_set'")
     box(pg, 'p4').locator('button').click(); choose('team'); nums.nth(1).fill('1'); ok.click(); pg.wait_for_timeout(300)

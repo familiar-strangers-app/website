@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261228110041';   // first: stops here if this file is from a newer release than the app that asked
-import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228110041';
-import { track } from './activity.js?v=20261228110041';
-import { t, locale, formatDate } from './i18n.js?v=20261228110041';
-import { avatar } from './media.js?v=20261228110041';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228110041';
-import { ROLES } from './boards.js?v=20261228110041';
+import './release.js?v=20261228110959';   // first: stops here if this file is from a newer release than the app that asked
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228110959';
+import { track } from './activity.js?v=20261228110959';
+import { t, locale, formatDate } from './i18n.js?v=20261228110959';
+import { avatar } from './media.js?v=20261228110959';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228110959';
+import { ROLES } from './boards.js?v=20261228110959';
 
 // From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
 // date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -576,7 +576,7 @@ function planDialog(p, now, plans) {
   // the plan lasts through the day picked; an end nobody touched goes back as it came
   const end = () => !picked() || !ends.value ? null : ends.value === day ? now.until : new Date(ends.value + 'T23:59:59').toISOString();
   const planChanged = () => picked() !== now.plan || end() !== now.until, extrasChanged = () => +biz.value !== now.biz || +team.value !== now.team;
-  let okBtn = null, watch = null, saved = false;
+  let okBtn = null, watch = null, saved = false, taking = false;
   const fit = () => {
     sees.hidden = until.hidden = ends.disabled = !picked();   // no plan: nothing to see, and no end
     sees.textContent = picked() ? t('plan.sees', { name, plan: planLine({ plan: picked(), how: 'comp' }) }) : '';
@@ -598,13 +598,9 @@ function planDialog(p, now, plans) {
       btns.querySelectorAll('.btn').forEach(x => x.classList.remove('small'));
       // last, under its own line, only for someone who has one: one press, no second question
       if (now.plan) {
-        const away = h('button', { type: 'button', class: 'btn ghost', i18n: 'plan.take_away', onclick: async () => {
-          if (o.busy() || away.disabled) return;
-          away.disabled = true; o.say();
-          const { error } = await sb.rpc('admin_plan_set', { p_profile: p.id, p_plan: null, p_until: null });
-          if (error) { console.error(error); away.disabled = false; o.say('common.error'); return; }
-          Object.assign(now, { plan: '', until: null }); saved = true; dlg.close();
-        } });
+        // sent as the form's own save, so Cancel, Escape and Change it wait for it like any other
+        const away = h('button', { type: 'button', class: 'btn ghost', i18n: 'plan.take_away',
+          onclick: () => { if (o.busy()) return; taking = true; okBtn.closest('form').requestSubmit(); } });
         logged.after(h('div', { class: 'planaway' }, away));
       }
       (pick.querySelector('input:checked') || pick.querySelector('input')).focus();
@@ -613,6 +609,13 @@ function planDialog(p, now, plans) {
       watch.observe(document.body, { childList: true, subtree: true });
     },
     submit: async () => {
+      if (taking) {   // Take this plan away: the plan alone, whatever else the form holds
+        taking = false;
+        const { error } = await sb.rpc('admin_plan_set', { p_profile: p.id, p_plan: null, p_until: null });
+        if (error) { console.error(error); return 'common.error'; }
+        Object.assign(now, { plan: '', until: null }); saved = true;
+        return true;
+      }
       const wrong = [ends, biz, team].find(x => !x.checkValidity());   // a disabled box is always fine
       if (wrong) { wrong.reportValidity(); return false; }
       if (planChanged()) {

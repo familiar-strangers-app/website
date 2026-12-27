@@ -1206,7 +1206,7 @@ dialog.plandlg h2{font:900 var(--text-head)/1.15 var(--head);text-transform:none
 dialog.plandlg .radios{gap:0;margin:0;padding:0 0 6px;border-bottom:var(--line-thin) solid var(--grey)}
 dialog.plandlg .radiorow{min-height:44px}dialog.plandlg .radiorow:has(input:checked){background:none}
 dialog.plandlg .f{margin:14px 0 0}dialog.plandlg .hint{font-size:var(--text-small);margin:6px 0 0}dialog.plandlg .plansees{margin-top:10px}
-dialog.plandlg .planaway{margin:16px 0 0;padding-top:16px;border-top:var(--line-thin) solid var(--ink)}
+dialog.plandlg .planaway{margin:16px 0 0;padding-top:16px;border-top:var(--line) solid var(--ink)}
 dialog.plandlg .planaway .btn{width:100%;min-height:44px;justify-content:center}
 dialog.plandlg .f input{width:100%;box-sizing:border-box;padding-left:6px}
 dialog.plandlg .btns{justify-content:flex-end;gap:10px;margin:18px 0 0;padding-top:14px;border-top:var(--line-thin) solid var(--ink)}
