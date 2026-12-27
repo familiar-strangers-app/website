@@ -1,5 +1,5 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t } from './i18n.js?v=20261228003001';
+import { t, locale } from './i18n.js?v=20261228003001';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -134,6 +134,18 @@ export function hintFor(control, hintKey, labelText, tag = 'span') {
   }
   return h(tag, { class: 'hint', id, i18n: hintKey });
 }
+
+// A plan set by hand (new-look 81), in words: "Connector · No cost", and "It's free until 5 Jan 2027." when it ends. p is what
+// my_plan() answers, or a person's line from admin_plans(). tier3 has no name yet, so its line is "No cost" alone.
+const PLAN_NAMES = { free: 'plan.name.free', tier1: 'plan.name.tier1', tier2: 'plan.name.tier2', team: 'plan.name.team' };
+export const planName = key => PLAN_NAMES[key] ? t(PLAN_NAMES[key]) : null;
+export const planLine = p => [planName(p.plan), p.how === 'comp' ? t('plan.no_cost') : null].filter(Boolean).join(' · ');
+// "30 June", with the year only when it isn't this one
+export const planUntil = p => {
+  if (!p.until || p.how !== 'comp') return null;
+  const d = new Date(p.until), year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return t('plan.free_until', { date: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year }).format(d) });
+};
 
 // One labelled field: label, then the control, then its counter and hint.
 export function field(labelKey, input, hintKey) {
