@@ -3,7 +3,7 @@
 -- The cast: Mia and Max, members; Sue, a super admin; Stan, a staff admin; Fay, a former member; the office account.
 -- Holds on a database that already has the migration. A limit somebody has changed since is skipped, never a failure.
 -- Nothing here is kept.
--- declare: mia uuid; max_ uuid; sue uuid; stan uuid; fay uuid; bo uuid; cl_mia text; cl_max text; cl_sue text; cl_stan text; cl_stan_old text; r record; x jsonb; y jsonb; n int; n2 int; a0 bigint; m0 bigint; txt text; before_rows text; w text; bid uuid; first_seeded timestamptz; lim private.plan_limits;
+-- declare: mia uuid; max_ uuid; sue uuid; stan uuid; fay uuid; bo uuid; cl_mia text; cl_max text; cl_sue text; cl_stan text; cl_stan_old text; r record; x jsonb; y jsonb; n int; n2 int; a0 bigint; m0 bigint; txt text; before_rows text; w text; bid uuid; first_seeded timestamptz; lim record;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -253,7 +253,7 @@
     select * into lim from private.plan_limits where plan_key = 'tier2' and limit_key = 'wires';
     select coalesce(max(id), 0) into a0 from private.admin_audit;
     x := pg_temp.zz81_call(cl_sue, 'public.admin_plan_limit_set(''tier2'', ''wires'', 7, null, ''month'')');
-    if (select count(*) from private.plan_limits where plan_key = 'tier2' and limit_key = 'wires' and n = 7 and yes is null and period = 'month') = 1
+    if (select count(*) from private.plan_limits l where l.plan_key = 'tier2' and l.limit_key = 'wires' and l.n = 7 and l.yes is null and l.period = 'month') = 1
        and x ->> 'refused' is null
     then ok := ok + 1; else problems := problems || ('the super admin''s limit: ' || coalesce(x::text, 'no answer')); end if;
     select count(*), min(a.args::text)::jsonb into n, y from private.admin_audit a where a.id > a0 and a.actor = sue and a.action = 'admin_plan_limit_set';
@@ -267,7 +267,7 @@
   exception when others then problems := problems || ('a limit: ' || sqlerrm); end;
 -- migration again
   begin
-    if (select n from private.plan_limits where plan_key = 'tier2' and limit_key = 'wires') = 7 then ok := ok + 1;
+    if (select l.n from private.plan_limits l where l.plan_key = 'tier2' and l.limit_key = 'wires') = 7 then ok := ok + 1;
     else problems := problems || 'a second run put a changed limit back'::text; end if;
   exception when others then problems := problems || ('the second run: ' || sqlerrm); end;
 
