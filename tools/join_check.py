@@ -296,8 +296,11 @@ with sync_playwright() as p:
     check('city: typing narrows by country too', shown(pg) == ['Auckland, New Zealand', 'Wellington, New Zealand'], shown(pg))
     box.fill('sao'); check('city: accents and capitals are ignored', shown(pg) == ['Essaouira, Morocco', 'São Paulo, Brazil'], shown(pg))
     box.fill('zzz'); check('city: nothing fits, no list', lst.is_hidden() and box.get_attribute('aria-expanded') == 'false')
-    # (a font file for the accents may load with it)
-    extra = [a for a in asked if a[0] != 'font' and a[1].split('/')[-1] not in ('join.html', 'fonts.css', 'bw.css', 'join.css', 'track.js', 'config.js', 'join.js')]
+    # No data is asked for and no other script runs. Styles, fonts and the tab's icon don't count: which of those a
+    # browser asks for differs between the Mac and GitHub.
+    extra = [a for a in asked if a[0] in ('fetch', 'xhr', 'websocket', 'eventsource')
+             or (a[0] == 'script' and a[1].split('?')[0].split('/')[-1] not in ('track.js', 'config.js', 'join.js'))
+             or not a[1].startswith(BASE)]
     check('city: nothing is fetched for the list', not extra, extra)
     box.fill('zeal'); box.press('ArrowDown'); one = active(pg); box.press('ArrowDown'); two = active(pg); box.press('ArrowDown'); again = active(pg); box.press('ArrowUp')
     check('city: the arrows move, and go round', (one, two, again, active(pg)) == ('Auckland, New Zealand', 'Wellington, New Zealand', 'Auckland, New Zealand', 'Wellington, New Zealand'), (one, two, again, active(pg)))
