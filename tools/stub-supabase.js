@@ -1028,7 +1028,9 @@ export function createClient() {
           return Promise.resolve({ data: {}, error: null }); }
       },
       setSession: (x) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'auth:setSession' }); return Promise.resolve({ data: {}, error: null }); },
-      updateUser: (u) => { (window.__writes = window.__writes || []).push({ table: 'auth', op: 'updateUser', r: u }); return Promise.resolve({ data: {}, error: null }); }
+      // window.__updateUserError = 'words' refuses the next change with that message
+      updateUser: (u) => { (window.__writes = window.__writes || []).push({ table: 'auth', op: 'updateUser', r: u }); const e = window.__updateUserError; window.__updateUserError = null;
+        return Promise.resolve({ data: {}, error: e ? { message: e } : null }); }
     },
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },

@@ -1,10 +1,11 @@
-# Settings → Who you hear from, the sender sheet, and Admin → Blocked addresses (invite emails batch).
-#  - by kind (Event invites, Announcements, Promos), snooze everything, by sender, then "All Familiar Strangers emails"
+# Settings, Emails, the sender sheet, and Admin → Blocked addresses (invite emails batch).
+#  - Emails as drawn (new-look 05): Event invites, Announcements, Event reminders, Snooze everything, All Familiar Strangers
+#    emails; under them Promos, the News wire filters and the senders. Snooze is a pop-up that saves only on Snooze
 #  - each sender row says what you get and how you're linked; it opens the sheet
-#  - the sheet: switches by kind, snooze 1/3/6 months or a date ("Back on …"), Save only sends what changed; Stop following
+#  - the sheet: switches by kind, a holiday of 2 weeks, 1 or 3 months or a date ("Back on …"), Save only sends what changed; Stop following
 #  - Admin → Blocked addresses: partly hidden addresses, why and when, Clear by key
 #  - #/settings/emails lands on the section (the signed-out page links there)
-#  - W4: each kind says Email and app or App only; the Promos switch; News wire filters (types, genres, territories);
+#  - W4: the Promos switch says App only; News wire filters (types, genres, territories);
 #    senders from the wire join the list; a business sheet's promos (Everything / Through my filters / Off) and who
 #    sends from there; a person's sheet: wherever / only from one business / off, and their businesses muted one by one
 # python3 tools/hearfrom_check.py [width]
@@ -47,31 +48,62 @@ with sync_playwright() as p:
     m = copy.deepcopy(base); m['rpc']['my_email_prefs'] = prefs; m['rpc']['admin_email_blocks'] = blocks
     m['session']['user']['email'] = 'me@example.com'   # dec-design 01: the line names the signed-in address (the mock session has none)
 
-    # 1. Settings → Who you hear from
+    # 1. Settings, Emails
     ctx, pg, pe = open_page(m, '#/settings/emails')
     hf = pg.locator('#emails')
     txt = hf.text_content() if hf.count() else ''
-    check('section is there, in the drawn order', hf.count() == 1 and txt.index('By kind') < txt.index('Snooze everything') < txt.index('By sender') < txt.index('All Familiar Strangers emails'), txt[:300])
-    check('says where emails come to: the signed-in address', 'Emails come to me@example.com.' in txt, txt[:300])
+    at = [txt.find(x) for x in ('Emails', 'Event invites', 'Announcements', 'Event reminders', 'Snooze everything', 'All Familiar Strangers emails', 'By sender')]
+    check('section is there, in the drawn order', hf.count() == 1 and -1 not in at and at == sorted(at), [at, txt[:300]])
+    check('the signed-in address is on the page, under Account', 'me@example.com' in pg.locator('main .setrow').first.inner_text(), pg.locator('main .setrow').all_inner_texts())
+    check('the drawn rows are bare: no pill, no line under them', hf.locator('.switchrow', has_text='Event invites').locator('.pill, .hint').count() == 0
+          and hf.locator('.switchrow', has_text='Snooze everything').locator('.pill, .hint').count() == 0)
     check('lands on the section', pg.evaluate("Math.abs(document.getElementById('emails').getBoundingClientRect().top) < 400"))
     check('kinds show their state', hf.locator('label.switchrow', has_text='Event invites').locator('input').is_checked()
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())
     check('sender rows say what and how', 'Invites, announcements · promos · you follow them' in txt and 'Muted' in txt and 'Invites off · promos · you came to their event' in txt
           and 'On holiday until' in txt and 'a contact' in txt, txt)
-    check('emails needed to use the app always come through', 'Emails you need to use the app, like sign-in and confirmation links, always come through.' in txt)
     pg.screenshot(path=f'/tmp/k/hearfrom_{W}.png', full_page=True)
     hf.locator('label.switchrow', has_text='Announcements').first.click(); pg.wait_for_timeout(400)
     check('a kind saves at once', rpcs(pg, 'set_email_kind') == [{'p_scope': 'news', 'p_on': True}])
     hf.locator('label.switchrow', has_text='All Familiar Strangers emails').click(); pg.wait_for_timeout(400)
     check('all emails off', rpcs(pg, 'set_email_kind')[-1] == {'p_scope': 'all', 'p_on': False})
-    hf.get_by_role('button', name='Snooze…').click(); pg.wait_for_timeout(200)
-    hf.get_by_role('button', name='3 months').click(); pg.wait_for_timeout(400)
-    sn = rpcs(pg, 'set_email_snooze')
-    check('snooze everything for 3 months', len(sn) == 1 and sn[0]['p_until'][:4] in ('2027',), sn)
+    # snooze everything: a pop-up; nothing reaches the database until Snooze
+    snz = lambda: rpcs(pg, 'set_email_snooze')
+    d = pg.locator('dialog.snoozealldlg[open]')
+    def open_snooze(): hf.get_by_role('button', name='Snooze…').click(); pg.wait_for_timeout(250)
+    open_snooze()
+    check('snooze: a pop-up over Settings, 1 week, 2 weeks, 1 month or a date', d.count() == 1 and [x.strip() for x in d.locator('.segbtn').all_text_contents()] == ['1 week', '2 weeks', '1 month']
+          and d.locator('input[type=date]').count() == 1 and 'sign-in emails still come' in d.inner_text() and 'Senders aren’t told.' in d.inner_text(), d.all_inner_texts())
+    pg.screenshot(path=f'/tmp/k/snoozeall_{W}.png')
+    on = lambda: d.locator('.segbtn[aria-pressed=true]').all_text_contents()
+    pg.get_by_role('button', name='1 month').click(); pg.wait_for_timeout(400)
+    check('snooze: picking a length sends nothing', snz() == [], snz())
+    d.locator('input[type=date]').fill('2031-05-06'); pg.wait_for_timeout(200)
+    check('snooze: a date takes over from the lengths', on() == [], on())
+    d.get_by_role('button', name='1 week').click(); pg.wait_for_timeout(200)
+    check('snooze: a length takes over from the date', on() == ['1 week'] and d.locator('input[type=date]').input_value() == '', on())
+    check('snooze: choosing saves nothing', snz() == [], snz())
+    d.get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(300)
+    check('snooze: Cancel saves nothing', d.count() == 0 and snz() == [], snz())
+    open_snooze(); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('snooze: Escape saves nothing', d.count() == 0 and snz() == [], snz())
+    open_snooze(); d.get_by_role('button', name='Close').click(); pg.wait_for_timeout(300)
+    check('snooze: the x saves nothing', d.count() == 0 and snz() == [], snz())
+    open_snooze(); d.locator('input[type=date]').fill('2020-01-01'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(300)
+    check('snooze: a past date is not sent', d.count() == 1 and snz() == [], snz())
+    d.locator('input[type=date]').fill('2031-05-06')
+    pg.evaluate('window.__rpcFail = 1'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+    check('snooze: a failed save says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text(), d.all_inner_texts())
+    d.locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+    # the browser's own 9am on that day, in the test machine's time zone
+    want = pg.evaluate("new Date('2031-05-06T09:00:00').toISOString()")
+    check('snooze: Snooze saves the date once', d.count() == 0 and snz()[-1:] == [{'p_until': want}] and len(snz()) == 2, snz())
+    open_snooze(); d.get_by_role('button', name='1 week').click(); d.locator('button[type=submit]').click(); pg.wait_for_timeout(500)
+    days = pg.evaluate("d => (new Date(d) - Date.now()) / 864e5", snz()[-1]['p_until'])
+    check('snooze: 1 week is a week', 6.9 < days < 7.1, days)
     # ticket 35: event reminders, email only, on by default, saved at once like the other kinds
     rem = hf.locator('label.switchrow', has_text='Event reminders')
-    check('reminders: a switch beside the other kinds, email only, on', rem.count() == 1 and rem.locator('input').is_checked()
-          and rem.locator('.pill', has_text='Email only').count() == 1 and 'The day before events you’ve RSVPed to or are a regular at' in rem.text_content()
+    check('reminders: a switch beside the other kinds, on', rem.count() == 1 and rem.locator('input').is_checked()
           and txt.index('Announcements') < txt.index('Event reminders') < txt.index('Snooze everything'), txt[:400])
     rem.click(); pg.wait_for_timeout(400)
     check('reminders: off saves at once', rpcs(pg, 'set_email_kind')[-1] == {'p_scope': 'reminders', 'p_on': False} and not rem.locator('input').is_checked())
@@ -104,6 +136,15 @@ with sync_playwright() as p:
     check('end a sender snooze', rpcs(pg, 'set_hear_from')[-1] == {'p_sender_kind': 'person', 'p_sender_id': P2, 'p_kind': 'all', 'p_state': None})
     errs.extend(pe); ctx.close()
 
+    # a snooze running: the date, with End snooze beside it
+    ms = copy.deepcopy(m); ms['rpc']['my_email_prefs'] = dict(prefs, snoozed_until='2031-05-06T00:00:00Z')
+    ctx, pg, pe = open_page(ms, '#/settings/emails')
+    row = pg.locator('#emails .switchrow', has_text='Snooze everything')
+    check('a snooze running shows its date and End snooze', 'Snoozed till' in row.inner_text() and '2031' in row.inner_text() and row.get_by_role('button', name='Snooze…').count() == 0, row.inner_text())
+    row.get_by_role('button', name='End snooze').click(); pg.wait_for_timeout(400)
+    check('End snooze ends it', rpcs(pg, 'set_email_snooze') == [{'p_until': None}], rpcs(pg, 'set_email_snooze'))
+    errs.extend(pe); ctx.close()
+
     # W4: promos and filters, with what reaches you on the wire
     P3, B3 = '00000000-0000-4000-8000-0000000000a3', '00000000-0000-4000-8000-0000000000c3'
     halfmoon = {'id': B3, 'name': 'Halfmoon Records', 'handle': 'halfmoon', 'picture': None}
@@ -119,10 +160,7 @@ with sync_playwright() as p:
                   'genres': ['folk', 'soul', 'jazz'], 'territories': ['NZ', 'AU']}}
     ctx, pg, pe = open_page(m2, '#/settings/emails')
     hf = pg.locator('#emails'); txt = hf.text_content()
-    check('w4: intro, and each kind says where it reaches you', 'What reaches you, in the app and by email.' in txt
-          and hf.locator('label.switchrow', has_text='Event invites').locator('.pill', has_text='Email and app').count() == 1
-          and hf.locator('label.switchrow', has_text='Announcements').first.locator('.pill', has_text='Email and app').count() == 1
-          and hf.locator('label.switchrow', has_text='Promos').locator('.pill', has_text='App only').count() == 1
+    check('w4: Promos says it is in the app only', hf.locator('label.switchrow', has_text='Promos').locator('.pill', has_text='App only').count() == 1
           and hf.locator('label.switchrow', has_text='All Familiar Strangers emails').locator('.pill').count() == 0, txt[:400])
     check('w4: order is kinds, filters, senders', txt.index('Promos') < txt.index('News wire filters') < txt.index('By sender'), txt[:600])
     hf.locator('label.switchrow', has_text='Promos').click(); pg.wait_for_timeout(400)

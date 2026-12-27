@@ -451,8 +451,7 @@ h2.first{margin-top:0}
 /* settings */
 .confirmbox{border:var(--line) solid var(--ink);background:var(--pale);padding:12px 14px;margin:10px 0}
 .confirmbox .btns{margin-top:10px}
-.ch.indent,.ch.findtick{padding-left:22px}
-.emailform .btn{margin-top:-8px}
+.ch.findtick{padding-left:22px}
 /* connections in common, passed-on cards, public business page */
 .common{display:inline-flex;align-items:center;gap:10px;margin:2px 0 12px;color:var(--ink);text-decoration:none;font-size:var(--text)}
 .common:hover span:last-child{text-decoration:underline}
@@ -1352,5 +1351,69 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
 .signin .hint .link{font-size:var(--text-small);padding:4px 0}
 .signin input[autocomplete=one-time-code]{font-size:24px;font-weight:700;letter-spacing:.2em}
 /* ==== end of signing in ==== */
+/* ==== Settings and its pop-ups (new-look 05) ====
+   One box in two columns, one under the other on a phone */
+.wrap:has(>.settings){max-width:1180px;padding:16px 16px 48px}
+.card.settings{margin:0;padding:20px}
+.settings h1{margin:0}
+.settings h2{font-size:var(--text-note);letter-spacing:.1em;text-transform:uppercase;border-bottom:var(--line) solid var(--ink);padding-bottom:7px;margin:30px 0 8px}
+.settings h3.label{margin:14px 0 4px}
+.settings .hint{font-size:var(--text-small)}
+.settings .switchrow{padding:11px 0}
+.settings .setrow>div{padding:8px 0;border-bottom:var(--line-thin) solid var(--grey);min-width:0}
+.settings .setrow>.btn{margin:8px 0 0}
+.settings .setval{overflow-wrap:anywhere}
+.settings .setrow+.hint{margin:0}
+.settings .setrow+.hint:not(:empty){margin:8px 0}
+.settings .ch input,dialog.setdlg .ch input{margin:1px 0 0}
+.settings .setact .hint{margin:0 0 8px}
+@media (min-width:900px){
+  .wrap:has(>.settings){padding:28px 32px 48px}
+  .card.settings{padding:28px 32px 32px}
+  .settwo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 44px;align-items:start}
+  .settwo:first-of-type>div>h2:first-child{margin-top:26px}
+  .settings .setrow{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey)}
+  .settings .setrow>div{padding:0;border:0}
+  .settings .setrow>.btn{margin:0;flex:none}
+  .settings .setact{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 10px;padding-top:6px}
+  .settings .setact .hint{margin:0}
+}
+/* The pop-ups: settingsDialog() in app.js. Along the bottom on a phone, a box in the middle on desktop */
+dialog.setdlg{width:520px;max-width:calc(100% - 32px);padding:24px 26px}
+dialog.setdlg h2{font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0;border:0;padding:0;margin:0 44px 8px 0}
+dialog.setdlg p{margin:0}
+dialog.setdlg .dlgx{position:absolute;top:22px;right:24px;width:30px;height:30px;border-width:var(--line-small)}
+dialog.setdlg .hint{font-size:var(--text-small)}
+dialog.setdlg ul{margin:10px 0 0;padding-left:20px}
+dialog.setdlg .seg{display:flex;margin:14px 0 0}
+dialog.setdlg .seg .segbtn{flex:1;padding:8px 6px}
+dialog.setdlg .f{margin:14px 0 0}
+dialog.setdlg .f input{margin-top:4px;padding:8px 6px}
+dialog.setdlg p+.ch{margin-top:10px}
+dialog.setdlg .ch{padding:6px 0}
+dialog.setdlg .confirmbox{margin:12px 0 0}
+dialog.setdlg .confirmbox p+p{margin-top:8px}
+dialog.setdlg .setopts{border:var(--line) solid var(--ink);margin-top:10px}
+dialog.setdlg .setopt{display:flex;gap:12px;align-items:flex-start;padding:11px 14px;cursor:pointer}
+dialog.setdlg .setopt+.setopt{border-top:var(--line-thin) solid var(--grey)}
+dialog.setdlg .setopt:has(input:checked){background:var(--picked)}
+dialog.setdlg .setopt input{flex:none;margin:1px 0 0}
+dialog.setdlg .setopt .hint{display:block}
+dialog.setdlg .btns{flex-wrap:wrap;gap:10px;margin:16px 0 0}
+dialog.setdlg .btns .btn{font-size:var(--text);padding:10px 16px;border-width:var(--line);text-align:left}
+dialog.setdlg .btns+.hint{margin-top:8px}
+dialog.setdlg .warn{margin-top:10px}
+@media (max-width:599px){
+  dialog.setdlg{width:100%;max-width:100%;max-height:calc(100% - 40px);margin:auto 0 0;padding:20px 18px 24px;border-width:var(--line) 0 0;box-shadow:none}
+  dialog.setdlg .dlgx{top:20px;right:18px}
+}
+/* A hidden account waiting to be deleted */
+.deleting .typed{margin:0}
+.deleting .btns{margin:16px 0 0}
+.deleting .hint{margin:14px 0 0}
+.deleting .confirmbox{padding:14px 16px;margin:16px 0 0}
+.deleting .confirmbox p{margin:6px 0 0}
+.deleting .confirmbox .btns{margin-top:12px}
+/* ==== end of Settings ==== */
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
