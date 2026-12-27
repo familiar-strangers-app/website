@@ -635,7 +635,7 @@ function profileView(first) {
     city: inp('city', p.city, { maxlength: 120 }),
     roles: inp('roles', p.roles, { maxlength: 500 }),
     company: inp('company', p.company, { maxlength: 200 }),
-    linkedin: inp('linkedin', p.linkedin, { type: 'url', placeholder: 'https://', maxlength: 300 })
+    linkedin: inp('linkedin', p.linkedin, { inputmode: 'url', placeholder: 'https://', maxlength: 300 })   // no type=url: an address that won't do gets our words under the box, not the browser's
   };
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
@@ -676,6 +676,8 @@ function profileView(first) {
     if (prefillNote) prefillNote.hidden = false;
   });
   const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
+  // A whole web address: http or https, a host, no space. Stricter than safeUrl, which only asks how it starts
+  const wholeUrl = v => { try { return !!safeUrl(v) && !/\s/.test(v) && !!new URL(v).host; } catch (e) { return false; } };
   const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
@@ -690,8 +692,8 @@ function profileView(first) {
       if (looksLikePhone(v)) { wrong(chan[k], 'profile.phone_rejected'); return; }
       channels[k] = v;
     }
-    // The browser lets any address through a url field (mailto:, javascript:); a card only links to the web
-    if (f.linkedin.value.trim() && !safeUrl(f.linkedin.value)) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
+    // The box has no browser rule, so this is the only check: a card only links to a whole web address, and we never mend one
+    if (f.linkedin.value.trim() && !wholeUrl(f.linkedin.value.trim())) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
@@ -4481,7 +4483,7 @@ async function businessesView(which) {
     const el = e.target.closest('tr[data-id], li.dt-prow[data-id]'); const b = el && byId[el.getAttribute('data-id')];
     if (b) location.hash = '#/b/' + b.handle;
   });
-  const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
+  const f = { name: h('input', { required: true, maxlength: 120 }), handle: h('input', { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words, not the browser's
     city: h('input', { maxlength: 120 }), parent: h('select', {}, h('option', { value: '', i18n: 'biz.no_parent' }), all.filter(b => !b.parent_id && adminOf.has(b.id)).map(b => h('option', { value: b.id, text: b.name }))) };
   const err = h('p', { class: 'error' });
   let making = false;
