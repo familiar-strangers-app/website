@@ -58,10 +58,10 @@ with sync_playwright() as p:
           const seen = (r, el) => { const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (el.contains(at) || at.contains(el) && !!at.closest('form')); };
           if (!seen(a, box) || !seen(b, e)) no.push('out of sight');
           return no.join(', '); }""", [name, words])
-    def wrong(W, pg, what, name, value, words, bare=False):
-        """Type this, send the form: these words show under that box. bare: without the browser's own check on the box."""
+    def wrong(W, pg, what, name, value, words):
+        """Type this, send the form: these words show under that box. No box has a browser rule of its own on what is
+        typed (the handle's went on 27 Dec), so our words are what a member sees."""
         box = pg.locator(f'main form input[name={name}]')
-        if bare: box.evaluate("i => i.removeAttribute('pattern')")
         box.fill(value)
         n = len(writes(pg, 'profile_private', 'upsert'))
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(500)
@@ -188,7 +188,7 @@ with sync_playwright() as p:
         # that line takes it off the box.
         ctx, pg, dialogs = open_ctx(W, True)
         pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
-        wrong(W, pg, 'edit, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'], bare=True)
+        wrong(W, pg, 'edit, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
         pg.screenshot(path=f'/tmp/k/profile_wrong_handle{W}.png')
         pg.locator('input[name=handle]').fill('timbern')
         for k, name in (('instagram', 'ch_instagram'), ('telegram', 'ch_telegram')):   # under its box, without the channel's name
@@ -208,7 +208,7 @@ with sync_playwright() as p:
         ctx, pg, dialogs = open_ctx(W, False)
         pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
         pg.locator('input[name=first_name]').fill('Tim')
-        wrong(W, pg, 'first time, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'], bare=True)
+        wrong(W, pg, 'first time, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
         wrong(W, pg, "first time, someone else's handle", 'handle', 'nell', W_EN['profile.handle_taken'])
         pg.screenshot(path=f'/tmp/k/profile_wrong_first{W}.png')
         pg.locator('input[name=handle]').fill('timbern')

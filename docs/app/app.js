@@ -631,7 +631,7 @@ function profileView(first) {
     first_name: inp('first_name', p.first_name, { required: true, maxlength: 80, autocomplete: 'given-name' }),
     last_name: inp('last_name', p.last_name, { maxlength: 80, autocomplete: 'family-name' }),
     aka: inp('aka', p.aka, { maxlength: 80, autocomplete: 'nickname' }),
-    handle: inp('handle', p.handle, { required: true, maxlength: 31, pattern: '@?[A-Za-z0-9_]{2,30}' }),
+    handle: inp('handle', p.handle, { required: true, maxlength: 31 }),   // no pattern: a handle that won't do gets our words under the box, not the browser's
     city: inp('city', p.city, { maxlength: 120 }),
     roles: inp('roles', p.roles, { maxlength: 500 }),
     company: inp('company', p.company, { maxlength: 200 }),
