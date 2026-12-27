@@ -2,7 +2,7 @@
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
 import './release.js?v=20261228003001';   // first: stops here if this file is from a newer release than the app that asked
-import { h, fullName, isFormer, icon, noSuchFn, backLink } from './lib.js?v=20261228003001';
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228003001';
 import { track } from './activity.js?v=20261228003001';
 import { t, locale, formatDate } from './i18n.js?v=20261228003001';
 import { avatar } from './media.js?v=20261228003001';
@@ -544,6 +544,74 @@ export async function feedbackInboxView() {
     h('h1', { i18n: 'feedback.inbox' }), h('p', { class: 'hint', i18n: 'feedback.inbox_intro' }), datalist, table, tidyBox));
 }
 
+// How a person's plan stands (new-look 81), from their newest row in admin_plans() or null. One whose end has passed reads
+// as none set by hand.
+function planNow(line) {
+  const live = !!(line && line.plan && (!line.until || new Date(line.until) > new Date()));
+  return { plan: live ? line.plan : '', how: live ? line.how : null, until: (live && line.until) || null, biz: (line && line.extra_businesses) || 0, team: (line && line.extra_team_places) || 0 };
+}
+// The plan on their Member roles row, and Change. change() opens the pop-up.
+function planBox(p, now, change) {
+  const more = [now.plan ? planUntil(now) : null,
+    [now.biz ? t('plan.extra_businesses_n', { count: now.biz }) : null, now.team ? t('plan.extra_team_n', { count: now.team }) : null].filter(Boolean).join(', ')].filter(Boolean);
+  return [h('div', { class: 'planrow' },
+    now.plan ? h('p', { class: 'planline' }, h('span', { class: 'hint', i18n: 'plan.label' }), ' ', h('strong', { text: planLine(now) })) : null,
+    h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.change', 'aria-label': t('plan.change_title', { name: p.name || p.handle }), onclick: change })),
+  ...more.map(text => h('p', { class: 'hint', text }))];
+}
+// Change a person's plan and extras. Answers true once something was saved.
+function planDialog(p, now, plans) {
+  const name = (p.name || p.handle).split(' ')[0];   // admin_member_roles gives the whole name only
+  const pick = h('select', { 'aria-label': t('plan.label') }, h('option', { value: '', i18n: 'plan.none' }),
+    plans.map(k => h('option', { value: k, text: planName(k) || (k === 'tier3' ? t('plan.tier3_admin') : k) })));
+  pick.value = now.plan;
+  const sees = h('p', { class: 'hint' }), free = h('div', { class: 'planfree' }, h('p', { i18n: 'plan.at_no_cost' }), sees);
+  const day = now.until ? isoDay(now.until) : '';
+  const ends = h('input', { type: 'date', min: isoDay(new Date()), value: day }), noEnd = h('span', { class: 'noend', i18n: 'plan.no_end' });
+  const until = field('plan.until', h('span', { class: 'enddate' }, ends, noEnd));
+  const count = v => h('input', { type: 'number', min: 0, max: 100, step: 1, required: true, value: v });
+  const biz = count(now.biz), team = count(now.team);
+  // the plan lasts through the day picked; an end nobody touched goes back as it came
+  const end = () => !pick.value || !ends.value ? null : ends.value === day ? now.until : new Date(ends.value + 'T23:59:59').toISOString();
+  const planChanged = () => pick.value !== now.plan || end() !== now.until, extrasChanged = () => +biz.value !== now.biz || +team.value !== now.team;
+  let okBtn = null, watch = null, saved = false;
+  const fit = () => {
+    free.hidden = until.hidden = ends.disabled = !pick.value;   // no plan: nothing to see, and no end
+    sees.textContent = pick.value ? t('plan.sees', { name, plan: planLine({ plan: pick.value, how: 'comp' }) }) : '';
+    noEnd.hidden = !!ends.value; ends.classList.toggle('empty', !ends.value);
+    if (okBtn) okBtn.disabled = !planChanged() && !extrasChanged() && ends.checkValidity();
+  };
+  const form = h('div', { oninput: fit, onchange: fit }, pick, free, until,
+    h('div', { class: 'planextra' }, field('plan.extra_businesses', biz), field('plan.extra_team', team)), h('p', { class: 'hint', i18n: 'plan.extra_hint' }));
+  const opener = document.activeElement;
+  return appDialog({ title: t('plan.change_title', { name }), cls: 'plandlg', ok: t('plan.change_it'), body: form,
+    returnTo: () => document.getElementById('lock-code') || opener,
+    opened: o => {
+      okBtn = o.ok; fit();
+      const dlg = okBtn.closest('dialog');
+      okBtn.closest('form').append(h('p', { class: 'hint', i18n: 'plan.logged' }));
+      // Idle for 30 minutes: the lock takes the screen's place and the save never answers (askFirst), so the pop-up goes with it
+      watch = new MutationObserver(() => { if (dlg.isConnected && !opener.isConnected) dlg.close(); if (!dlg.isConnected) watch.disconnect(); });
+      watch.observe(document.body, { childList: true, subtree: true });
+    },
+    submit: async () => {
+      const wrong = [ends, biz, team].find(x => !x.checkValidity());   // a disabled box is always fine
+      if (wrong) { wrong.reportValidity(); return false; }
+      if (planChanged()) {
+        const to = { plan: pick.value, until: end() };
+        const { error } = await sb.rpc('admin_plan_set', { p_profile: p.id, p_plan: to.plan || null, p_until: to.until });
+        if (error) { console.error(error); return 'common.error'; }
+        Object.assign(now, to); saved = true;   // sent once, even if the extras below have to be tried again
+      }
+      if (extrasChanged()) {
+        const { error } = await sb.rpc('admin_plan_extra_set', { p_profile: p.id, p_businesses: +biz.value, p_team_places: +team.value });
+        if (error) { console.error(error); return 'common.error'; }
+        saved = true;
+      }
+      return true;
+    } }).then(() => saved);
+}
+
 // Admin → Member roles (internal, Tim only). Moved from boards.js (ticket 10).
 export async function adminRolesView() {
   const nav = ctx.here(), { page } = nav;
@@ -556,9 +624,12 @@ export async function adminRolesView() {
     const { data, error } = await rpc('admin_member_roles', { q: q.value.trim() || null });
     if (my !== seq) return;
     if (error) return fail(error);
+    const spots = new Map();   // where each person's plan goes, once it's read
+    const spot = p => { const el = h('div', { class: 'planbox' }); if (!isFormer(p)) spots.set(p, el); return el; };
     list.replaceChildren(...(data || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
       h('div', {}, isFormer(p) ? h('strong', { text: t('net.former_member') }) : h('a', { href: '#/m/' + p.handle }, h('strong', { text: p.name || p.handle })),
         h('div', { class: 'hint', text: [p.roles, p.city].filter(Boolean).join(' · ') }),
+        spot(p),
         h('div', { class: 'chips' }, ROLES.map(r => {
           const on = (p.member_roles || []).includes(r);
           return h('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), 'aria-pressed': String(on), i18n: 'roles.' + r, onclick: async e => {
@@ -569,6 +640,24 @@ export async function adminRolesView() {
             load(); } });
         }))))));
     if (!(data || []).length) list.append(h('li', { class: 'typed', i18n: 'roles.none' }));
+    // The plans, after the names. If they can't be read the rows stand without them, and without Change: the pop-up has
+    // to start from how things are.
+    if (!spots.size) return;
+    const { data: got, error: noPlans } = await rpc('admin_plans', { p_profiles: [...spots.keys()].map(p => p.id) });
+    if (my !== seq) return;
+    if (noPlans) return fail(noPlans);
+    const lines = new Map(got.people.map(x => [x.profile_id, x]));
+    for (const [p, el] of spots) {
+      if (got.none.includes(p.id)) continue;   // the office account, or someone who has left
+      const now = planNow(lines.get(p.id));
+      el.dataset.id = p.id;
+      el.append(...planBox(p, now, async () => {
+        if (!await planDialog(p, { ...now }, got.plans)) return;
+        flash(t('common.saved'), 'ok');
+        await load();
+        const again = list.querySelector('.planbox[data-id="' + p.id + '"] button'); if (again) again.focus();
+      }));
+    }
   };
   let timer = null;
   q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 300); });

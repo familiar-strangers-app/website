@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR } from './lib.js?v=20261228003001';
+import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261228003001';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261228003001';
 import { read, temporary } from './db.js?v=20261228003001';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261228003001';
@@ -5523,6 +5523,17 @@ async function settingsView() {
     h('button', { type: 'button', class: 'btn small ghost', id: 'setlangbtn', 'aria-labelledby': 'setlangbtn setlang', i18n: 'settings.change', onclick: e => {
       const sel = langPicker(); langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
 
+  // Your plan, only when an FS app owner set one by hand (new-look 81). Asked for with the page's other reads and put in
+  // when it answers, so nothing waits for it; no answer, or no plan, leaves the page as it is.
+  let planRow = null;
+  read(s => sb.rpc('my_plan').abortSignal(s)).then(r => {
+    if (r.state !== 'answered' || !r.data) return;
+    const until = planUntil(r.data);
+    planRow = h('div', { class: 'setrow', id: 'setplan' }, h('div', {}, h('span', { class: 'label', i18n: 'plan.yours' }),
+      h('div', { class: 'setval', text: planLine(r.data) }), until ? h('div', { class: 'hint', text: until }) : null));
+    if (emailRow.isConnected) emailRow.before(planRow);
+  });
+
   // Card links: new codes for one card, several or all
   const links = h('div', { class: 'setact' });
   const drawLinks = cards => {
@@ -5560,6 +5571,7 @@ async function settingsView() {
             const { data: chk } = await sb.rpc('my_delete_check');
             btn.disabled = false;
             if (nav.live()) deleteAccountDialog(chk); } }))))));
+  if (planRow) emailRow.before(planRow);
 }
 
 // Change email: Save is off until the box holds another email address. Answers the new address once Supabase has sent its

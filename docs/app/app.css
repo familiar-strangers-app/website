@@ -1196,6 +1196,18 @@ dialog.appdialog .f{display:block}dialog.appdialog input[type=text],dialog.appdi
 dialog.appdialog .warn{color:var(--pink-deep);margin:8px 0 0}
 dialog.appdialog [hidden]{display:none!important}
 dialog.appdialog .count{margin-right:8px}
+/* a person's plan on Admin → Member roles, and its pop-up (new-look 81) */
+.planbox{margin:6px 0 8px}.planbox p{margin:0}
+.planrow{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+dialog.plandlg h2{font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0;border:0;padding:0;margin:0 0 12px}
+dialog.plandlg .f{margin:14px 0 0}dialog.plandlg .hint{margin:4px 0 0}
+dialog.plandlg .f input{width:100%;box-sizing:border-box}
+.planfree{margin:14px 0 0}.planfree p{margin:0}
+.planextra{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:end}
+.enddate{position:relative;display:block}
+.enddate .noend{position:absolute;left:2px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.enddate input.empty:not(:focus)::-webkit-datetime-edit{color:transparent}
+.enddate input:focus+.noend{display:none}
 .listpage .g-owner{margin-top:0}
 .listpage .invitehow{display:block}.listpage .invitehow.warn{color:var(--pink-deep)}
 a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-color:var(--pink-deep)}

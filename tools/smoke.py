@@ -383,7 +383,7 @@ def ops(t, kind):   # privileges a write needs: an upsert needs update too, unle
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
            'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
            'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags',
-           'admin_jobs'):
+           'admin_jobs', 'may_start'):
     calls.add((fn, None, False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
@@ -911,6 +911,27 @@ for who in ('anon', 'cl_c'):
                      ('email_failed', "public.email_failed('invite', '{}'::jsonb, null)"),
                      ('email_reporting_on', "public.email_reporting_on('emails')"), ('job_health', 'public.job_health()')):
         cant(f"call {fn} ({'a stranger' if who == 'anon' else 'a member'})", who, f"perform {call};\nn := 1;")
+
+# plans, part 1 (new-look 81): your own plan, the question asked before something new, and tables nobody reads. That a
+# member still makes a business is the insert into businesses in part 5
+step('my_plan', f"""{as_('cl_c')}
+if public.my_plan() is null then ok := ok + 1; else bad := bad || ' | my_plan: a new member has a plan set by hand'; end if;
+{as_('cl_m')}
+perform public.my_plan();
+ok := ok + 1;""")
+for what in ('business', 'office', 'event', 'series', 'board', 'group', 'team_invite', 'event_invite', 'list', 'contact', 'wire', 'organizer'):
+    step(f'may_start {what}', f"""{as_('cl_c')}
+if (public.may_start({q(what)}) ->> 'ok')::boolean and (public.may_start({q(what)}, bb) ->> 'ok')::boolean then ok := ok + 1;
+else bad := bad || ' | may_start {what}: not ok'; end if;""")
+for who in ('anon', 'cl_c'):
+    whom = 'a stranger' if who == 'anon' else 'a member'
+    for t in ('plans', 'plan_limits', 'member_plans'):
+        cant(f"read private.{t} ({whom})", who, f"select count(*) into n from private.{t};\nn := 1;")
+    for fn, call in (('admin_plans', 'public.admin_plans(array[c])'), ('admin_plan_set', "public.admin_plan_set(c, 'tier3')"),
+                     ('admin_plan_extra_set', 'public.admin_plan_extra_set(c, 1, 1)'),
+                     ('admin_plan_limit_set', "public.admin_plan_limit_set('free', 'boards', 9, null, null)")):
+        cant(f"call {fn} ({whom})", who, f"perform {call};\nn := 1;")
+cant('give yourself a plan straight', 'cl_c', "insert into private.member_plans (profile_id, plan_key, how) values (c, 'tier3', 'comp');\nget diagnostics n = row_count;")
 
 # the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
 for who in ('anon', 'cl_c'):

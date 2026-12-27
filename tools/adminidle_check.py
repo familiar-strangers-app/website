@@ -80,6 +80,8 @@ def nav(to):   # an item of the App admin menu, behind the menu button on a phon
         if W < 900: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
         pg.locator('#side a[href="%s"]' % to).click()
     return press
+def planpop(pg): tap('.planbox button')(pg)   # a pop-up, so outside main
+def changeit(pg): pg.locator('.plandlg [type=submit]').click()
 def tidy(pg): main(pg, 'details.tidy summary').click()
 def newtag(pg): main(pg, '.chip.add').click(); main(pg, '.addtag input').fill('Sync')
 def allticks(pg): tick('s1')(pg); tick('s2')(pg)
@@ -112,6 +114,8 @@ ACTIONS = [
     ('Feedback: search', '#/admin/feedback', None, typed('.dt-search', 'hello'), 'admin_feedback_page'),
     ('Member roles: search', '#/admin/roles', None, typed('input[type=search]', 'ana'), 'admin_member_roles'),
     ('Member roles: a role', '#/admin/roles', None, tap('.roleslist .chip'), 'admin_set_role'),
+    ('Member roles: a plan', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg select').select_option('tier2')), changeit, 'admin_plan_set'),
+    ('Member roles: extra places', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg input[type=number]').nth(1).fill('3')), changeit, 'admin_plan_extra_set'),
     ('Holding pen: search', '#/admin/wire', None, typed('.dt-search', 'bus'), 'admin_wire_pen_page'),
     ('Holding pen: auto-publish', '#/admin/wire', None, tap('.wireauto input'), 'admin_wire_set_auto_publish'),
     ('Holding pen: weekly issue', '#/admin/wire', None, tap('#wire-weekly'), 'admin_wire_set_weekly'),
