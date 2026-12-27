@@ -65,7 +65,7 @@ with sync_playwright() as p:
     def fill_and_send(pg, email='sam@example.com', wait=700):
         f = pg.locator('#join-form')
         f.locator('[name=first_name]').fill('Sam'); f.locator('[name=last_name]').fill('Rivera')
-        f.locator('[name=email]').fill(email); f.locator('[name=city_choice]').select_option('Lima')
+        f.locator('[name=email]').fill(email); f.locator('[name=city_choice]').fill('Lima')
         f.locator('[name=consent]').check(); f.locator('#submit').click(); pg.wait_for_timeout(wait)
     def join_from_signin(pg):
         """On the app's sign-in page: its Join link, then the form"""
