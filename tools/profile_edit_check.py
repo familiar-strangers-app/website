@@ -1,5 +1,7 @@
 # Profile editing (ticket 01): adding a business mid-edit keeps you on the edit screen with what
 # you'd typed, and the "unsaved changes" warning only shows when something really is unsaved.
+# What's wrong with a box (new-look 76): the words show under that box, which takes the focus, on the edit form and
+# the first-time form, and go when the form is sent again.
 # Usage: python3 tools/profile_edit_check.py [390|1280]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -7,9 +9,11 @@ import json, sys
 stub = open('tools/stub-supabase.js').read()
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','about':{},'locale':'en','interests':[]}
 biz = {'id':'b1','name':'Old Label','handle':'old_label'}
+nell = {'id':'u2','handle':'nell','first_name':'Nell','last_name':'','about':{},'locale':'en','interests':[]}
+W_EN = json.load(open('docs/app/i18n/en.json'))
 def mock(profile):
     return {'session':{'user':{'id':'u1'}},
-            'tables':{'profiles':[me] if profile else [],'profile_private':[],'businesses':[biz],'business_members':[],
+            'tables':{'profiles':[me, nell] if profile else [nell],'profile_private':[],'businesses':[biz],'business_members':[],
                       'work_emails':[{'id':'w1','profile_id':'u1','email':'tim@old.com','title':None,'business_id':'b1','position':0}] if profile else []},
             'rpc':{'am_i_admin':False,'am_i_approved':True,'my_signup':None,'my_card_token':'t'}}
 widths = [int(a) for a in sys.argv[1:]] or [390, 1280]
@@ -34,6 +38,37 @@ with sync_playwright() as p:
                            for c in pg.evaluate('window.__rpcs || []') if c['fn'] == 'work_email_add']
     def check(W, ok, what):
         if not ok: errs.append(f'{W}: {what}')
+
+    # '' when these words, and no others, are right under this box in red, the box outlined and focused, both in sight
+    # (not under the save bar), a screen reader told, and the form has no line for errors at its foot
+    def under(pg, name, words):
+        return pg.evaluate("""([name, words]) => { const i = document.querySelector('main form input[name=' + name + ']'), no = [];
+          const box = i.closest('.at') || i, e = box.nextElementSibling, red = 'rgb(185, 28, 28)', form = i.form;
+          if (form.querySelector(':scope > p.error')) no.push('a foot line: ' + form.querySelector(':scope > p.error').textContent);
+          if (document.activeElement !== i) no.push('focus');
+          const said = [...form.querySelectorAll('.fielderr')].map(x => x.textContent).filter(Boolean);
+          if (said.length !== 1 || said[0] !== words) no.push('words in the form: ' + JSON.stringify(said));
+          if (!e || !e.matches('.fielderr')) return no.concat('nothing under the box').join(', ');
+          if (e.textContent !== words) no.push('words: ' + e.textContent);
+          const a = box.getBoundingClientRect(), b = e.getBoundingClientRect();
+          if (b.top < a.bottom - 1 || b.top > a.bottom + 12) no.push('place');
+          if (getComputedStyle(e).color !== red) no.push('colour');
+          if (i.getAttribute('aria-invalid') !== 'true' || form.querySelectorAll('[aria-invalid]').length !== 1) no.push('aria-invalid');
+          if (!(i.getAttribute('aria-describedby') || '').split(' ').includes(e.id)) no.push('aria-describedby');
+          const seen = (r, el) => { const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && (el.contains(at) || at.contains(el) && !!at.closest('form')); };
+          if (!seen(a, box) || !seen(b, e)) no.push('out of sight');
+          return no.join(', '); }""", [name, words])
+    def wrong(W, pg, what, name, value, words, bare=False):
+        """Type this, send the form: these words show under that box. bare: without the browser's own check on the box."""
+        box = pg.locator(f'main form input[name={name}]')
+        if bare: box.evaluate("i => i.removeAttribute('pattern')")
+        box.fill(value)
+        n = len(writes(pg, 'profile_private', 'upsert'))
+        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(500)
+        said = under(pg, name, words)
+        check(W, said == '', f'{what}: {said}')
+        check(W, box.input_value() == value, f'{what}: what was typed is gone')
+        check(W, len(writes(pg, 'profile_private', 'upsert')) == n, f'{what}: the save went on')
 
     for W in widths:
         # 1. Adding a business mid-edit: stay on the edit screen, keep what was typed
@@ -147,6 +182,39 @@ with sync_playwright() as p:
                 check(W, 'Night Shift' in nav, f'the new business is not in the menu at once: {nav!r}')
             check(W, not dialogs, f'save with a new business name: browser pop-up: {dialogs}')
             ctx.close()
+
+        # 8. What's wrong shows under its box (new-look 76): each of the four, the last one's words gone as the form is sent
+        # again, then a save that works. The browser's own check stops a handle with other characters before ours runs, so
+        # that line takes it off the box.
+        ctx, pg, dialogs = open_ctx(W, True)
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
+        wrong(W, pg, 'edit, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'], bare=True)
+        pg.screenshot(path=f'/tmp/k/profile_wrong_handle{W}.png')
+        pg.locator('input[name=handle]').fill('timbern')
+        for k, name in (('instagram', 'ch_instagram'), ('telegram', 'ch_telegram')):   # under its box, without the channel's name
+            wrong(W, pg, f'edit, a phone number for {k}', name, '+81 90 1234 5678', W_EN['profile.phone_rejected'])
+            if k == 'telegram': pg.screenshot(path=f'/tmp/k/profile_wrong_phone{W}.png')
+            pg.locator(f'input[name={name}]').fill('')
+        wrong(W, pg, 'edit, a LinkedIn address that is not a web page', 'linkedin', 'mailto:tim@old.com', W_EN['profile.linkedin_web'])
+        pg.locator('input[name=linkedin]').fill('')
+        wrong(W, pg, "edit, someone else's handle", 'handle', 'Nell', W_EN['profile.handle_taken'])
+        wrong(W, pg, "edit, someone else's handle, sent again", 'handle', 'Nell', W_EN['profile.handle_taken'])
+        pg.locator('input[name=handle]').fill('timbern2')
+        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
+        check(W, pg.url.endswith('#/profile'), f'edit, all put right: the save did not go through: {pg.url}')
+        check(W, not dialogs, f'edit, what is wrong: pop-up: {dialogs}')
+        ctx.close()
+        # the first-time form is the same one, drawn without the menu
+        ctx, pg, dialogs = open_ctx(W, False)
+        pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
+        pg.locator('input[name=first_name]').fill('Tim')
+        wrong(W, pg, 'first time, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'], bare=True)
+        wrong(W, pg, "first time, someone else's handle", 'handle', 'nell', W_EN['profile.handle_taken'])
+        pg.screenshot(path=f'/tmp/k/profile_wrong_first{W}.png')
+        pg.locator('input[name=handle]').fill('timbern')
+        pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(900)
+        check(W, pg.locator('a', has_text='See my card').count() == 1, 'first time, put right: setup did not finish')
+        ctx.close()
 
         # 4. First-time setup: after saving, the "you're set" screen and the profile don't warn
         ctx, pg, dialogs = open_ctx(W, False)

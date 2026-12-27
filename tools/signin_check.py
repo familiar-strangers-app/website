@@ -2,7 +2,7 @@
 # Nothing reaches Cloudflare: the test answers the Turnstile script's address with a small fake window.turnstile, and sets
 # the site key through the config.js route. The fake database's signInWithOtp records what it was sent (window.__otp) and
 # has switches: window.__RL (rate limit), window.__noAccount (sign-ups refused), window.__captchaRequired (refuses a
-# request with no captchaToken).
+# request with no captchaToken). verifyOtp records what it was sent in window.__verifies.
 # Usage: python3 tools/signin_check.py [width]  (needs the local server on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -63,6 +63,7 @@ with sync_playwright() as p:
         pg.locator('form.card input[type=email]').fill(email)
         pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(wait)
     otp = lambda pg: pg.evaluate('window.__otp || []')
+    verifies = lambda pg: pg.evaluate('window.__verifies || []')
     ts = lambda pg: pg.evaluate('window.__ts || null')
     # What's wrong shows under its box (fieldError in lib.js), never above the intro
     err_text = lambda pg: ' '.join(x for x in pg.locator('form.card .fielderr, form.card p.error').all_inner_texts() if x)
@@ -222,15 +223,59 @@ with sync_playwright() as p:
         check(f'E {lang}: "Use a different email": the email step, clean, the email kept', clean(pg, EMAIL) and pg.locator(EMAIL).input_value() == 'sam@example.com')
         check(f'E {lang}: no page errors', not errs, errs); c.close()
 
-    # The header's language menu, on both steps. From the code step it goes back to the email step, as it always has.
+    # A code typed or pasted with spaces: the email sends it as one run, but some people type it as two halves
+    c, pg, errs, cf = open_signin()
+    send(pg)
+    for typed in ('482 913', ' 482913 ', '482913'):
+        n = len(verifies(pg))
+        pg.locator(CODE).fill(typed); pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(400)
+        check(f'a code typed as {typed!r} is sent as 482913', verifies(pg)[n:] == [{'email': 'sam@example.com', 'token': '482913', 'type': 'email'}], verifies(pg)[n:])
+    check('the code box still asks for a one-time code on a number pad', pg.locator(CODE).get_attribute('inputmode') == 'numeric' and pg.locator(CODE).get_attribute('maxlength') == '10')
+    check('codes with spaces: no page errors', not errs, errs); c.close()
+
+    # The header's language menu, on both steps. The code step is drawn again for the same email, and no second email goes.
     c, pg, errs, cf = open_signin()
     pg.locator('header.pubtop select.lang').select_option('es-419'); pg.wait_for_timeout(600)
     check('language menu, email step: the new language', pg.locator('form.card h1').inner_text() == WORDS['es-419']['signin.heading'] and pg.locator('select.lang').input_value() == 'es-419')
     send(pg)
     check('language menu, code step: it is there', pg.locator(CODE).count() == 1 and pg.locator('header.pubtop select.lang').count() == 1)
     pg.locator('header.pubtop select.lang').select_option('ja'); pg.wait_for_timeout(600)
-    check('language menu, code step: the new language', pg.locator('form.card h1').inner_text() == WORDS['ja']['signin.heading'] and pg.locator('select.lang').input_value() == 'ja', pg.locator('main').inner_text())
+    check('language menu, code step: the new language', pg.locator('form.card h1').inner_text() == WORDS['ja']['signin.code_heading'] and pg.locator(CODE).count() == 1 and pg.locator(EMAIL).count() == 0 and pg.locator('select.lang').input_value() == 'ja', pg.locator('main').inner_text())
+    check('language menu, code step: no second email', len(otp(pg)) == 1, otp(pg))
+    looks_right(pg, 'language menu, code step')
+    kept = lambda pg: pg.evaluate("[JSON.stringify(localStorage), JSON.stringify(sessionStorage), document.cookie, location.href, JSON.stringify(history.state)].filter(x => x && /sam(@|%40)/.test(x))")
+    check('language menu, code step: the email is kept nowhere but memory', kept(pg) == [], kept(pg))
+    def enter(pg, code='482913'):
+        if pg.locator(CODE).count(): pg.locator(CODE).fill(code); pg.locator('form.card button[type=submit]').click(); pg.wait_for_timeout(400)
+    enter(pg)
+    check('language menu, code step: a code entered after it is checked against the same email', verifies(pg) == [{'email': 'sam@example.com', 'token': '482913', 'type': 'email'}], verifies(pg))
+    check('language menu, code step: a wrong code says so in the new language', pg.locator(CODE).count() == 1 and under(pg, CODE, WORDS['ja']['signin.code_bad']) == '', pg.locator('main').inner_text())
+    if pg.locator('form.card button.link').count(): pg.locator('form.card button.link').click(); pg.wait_for_timeout(300)
+    check('language menu, then "Use a different email": the email step, the email still in its box', pg.locator(EMAIL).count() == 1 and pg.locator(EMAIL).input_value() == 'sam@example.com')
+    pg.locator('header.pubtop select.lang').select_option('en'); pg.wait_for_timeout(600)
+    check('"Use a different email", then the language menu: still the email step', pg.locator('form.card h1').inner_text() == WORDS['en']['signin.heading'] and pg.locator(EMAIL).count() == 1)
+    send(pg, 'kit@example.com')
+    pg.locator('header.pubtop select.lang').select_option('ja'); pg.wait_for_timeout(600); enter(pg)
+    check('a different email, then the language menu: the code is checked against the new one', [v['email'] for v in verifies(pg)][1:] == ['kit@example.com'] and len(otp(pg)) == 2, (verifies(pg), otp(pg)))
     check('language menu: no page errors', not errs, errs); c.close()
+
+    # With the captcha on: the code step drawn again has no widget and asks for none
+    c, pg, errs, cf = open_signin(key=KEY)
+    send(pg); n = len(ts(pg)['renders'])
+    pg.locator('header.pubtop select.lang').select_option('es-419'); pg.wait_for_timeout(800)
+    check('language menu, code step, captcha on: the code step, no widget', pg.locator(CODE).count() == 1 and pg.locator('form.card .captcha').count() == 0 and len(ts(pg)['renders']) == n, ts(pg))
+    check('language menu, code step, captcha on: no second email, no page errors', len(otp(pg)) == 1 and not errs, (otp(pg), errs)); c.close()
+
+    # A finished sign-in forgets the email: after a sign-out, the next person at this browser starts at the email step
+    c, pg, errs, cf = open_signin()
+    send(pg)
+    pg.locator('header.pubtop select.lang').select_option('ja'); pg.wait_for_timeout(600)
+    check('finished sign-in: the code step was up after a language change', pg.locator(CODE).count() == 1)
+    pg.evaluate("window.__MOCK.rpc.am_i_approved = false; window.__authCb('SIGNED_IN', { user: { id: 'u9', email: 'sam@example.com' } })"); pg.wait_for_timeout(800)
+    check('finished sign-in: signed in', pg.locator('main h1').inner_text() == WORDS['ja']['waiting.heading'], pg.locator('body').inner_text()[:200])
+    pg.evaluate("window.__authCb('SIGNED_OUT', null)"); pg.wait_for_timeout(800)
+    check('finished sign-in, then a sign-out: the email step, empty', pg.locator(EMAIL).count() == 1 and pg.locator(EMAIL).input_value() == '' and pg.locator(CODE).count() == 0, pg.locator('main').inner_text())
+    check('finished sign-in: no page errors', not errs, errs); c.close()
 
     # The words a page hands in (a link that has expired) stay above the intro: nothing is wrong with the box
     c, pg, errs, cf = open_signin()
