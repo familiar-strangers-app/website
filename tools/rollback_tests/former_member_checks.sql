@@ -269,6 +269,11 @@
     begin execute 'insert into public.former_contacts (owner, member, name) values ($1, $2, ''Zqxkept'')' using x, z;
     exception when others then problems := problems || ('setup former_contacts: ' || sqlerrm); end;
   end if;
+  -- new-look 81: the plan Xan was given (his: it goes with him), and one he set for Yan (hers: it stays)
+  if to_regclass('private.member_plans') is not null then
+    begin execute 'insert into private.member_plans (profile_id, plan_key, how, set_by) values ($1, ''tier1'', ''comp'', $2), ($2, ''tier2'', ''comp'', $1)' using x, y;
+    exception when others then problems := problems || ('setup member_plans: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
@@ -500,6 +505,14 @@
     if exists (select 1 from public.offline_contacts where id = oc_x) then miss := coalesce(miss || ', ', '') || 'offline_contacts'; end if;
     if exists (select 1 from public.list_members where list_id = lst_x) then miss := coalesce(miss || ', ', '') || 'the members of his list'; end if;
     if miss is null then ok := ok + 1; else problems := problems || ('rows of Xan''s own left: ' || miss); end if;
+
+    -- 3a. the plan he was given is gone; the one he set for Yan is as it was, still saying he set it (new-look 81)
+    if to_regclass('private.member_plans') is null then skipped := skipped || 'plans (no new-look 81 here)'::text;
+    else
+      execute 'select not exists (select 1 from private.member_plans where profile_id = $1)
+                 and (select count(*) from private.member_plans where profile_id = $2 and set_by = $1 and plan_key = ''tier2'' and how = ''comp'') = 1' into has using x, y;
+      if has then ok := ok + 1; else problems := problems || 'plans: his own is still there, or the one he set for Yan changed or went'::text; end if;
+    end if;
 
     -- 3b. what other people's records point at is kept, emptied: his work email (Zed's connection through that face),
     --     his list (invites, board places and business contacts made through it), the guest on his event's list

@@ -106,6 +106,7 @@ LATER = {
     'guest_link_member': '20261224034358',
     'cities_store': '20261226092822',
     'cities_main': '20261226191221',
+    'plans_store': '20261227215254',
 }
 
 MIG = 'supabase/migrations'

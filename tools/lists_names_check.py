@@ -66,6 +66,12 @@ ALLOW = [
     ('docs/app/i18n/*.json', r'"(wirebiz\.list_is|wirebiz\.goes_to|wedit\.via_address)": "[^"]*\{group\}', 'the {group} placeholder names a list in its text; values are unchanged in this ticket'),
     ('docs/app/wire_biz.js', r"t\('wirebiz\.list_is', \{ group: ", 'passes the {group} placeholder'),
     ('docs/app/wire_editor.js', r"t\('wedit\.via_address', \{ group: |t\('wirebiz\.list_is', \{ group: ", 'passes the {group} placeholder'),
+    # the new Groups feature: what a plan allows, and the word for starting one (new-look 81)
+    ('supabase/migrations/*_plans_store.sql', r"'groups?'", "the plans' limit on groups, and starting a group"),
+    ('tools/rollback_tests/plans_store_checks.sql', r"'groups?'", "the plans' limit on groups, and starting a group"),
+    ('tools/stub-supabase.js', r"'board', 'group', 'team_invite'", 'starting a group, one of the words may_start knows'),
+    ('tools/smoke.py', r"'board', 'group', 'team_invite'", 'starting a group, one of the words may_start knows'),
+    ('supabase/app.md', r"`groups?`", "the plans' limit on groups, and starting a group"),
     # history: names that were real when written, and the tools that read them
     ('tools/baseline_names.txt', None, "the database's names on 11 Dec (the baseline), never edited"),
     ('tools/date_migrations.py', r"'groups(_2a_grants_message_source|_2b_consent_hear_from)?': '\d{14}'", 'applied migrations, by name'),

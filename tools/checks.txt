@@ -105,6 +105,8 @@ adminlock_check.py 390
 adminlock_check.py 1280
 adminidle_check.py 390
 adminidle_check.py 1280
+plans_check.py 390
+plans_check.py 1280
 admintables_check.py 390
 admintables_check.py 1280
 adminflags_check.py 390

@@ -277,6 +277,15 @@ function bizListed(g, c) {
   links.splice(i < 0 ? links.length : i, 0, added);
   r.links = links;
 }
+// Plans (new-look 81): the keys in order, a person's newest row, and a new row carrying over what it doesn't say
+const PLANS = ['free', 'tier1', 'tier2', 'tier3', 'team'];
+const newestPlan = id => (S.memberPlans || []).filter(m => m.profile_id === id).pop() || null;
+function addPlan(id, set) {
+  const row = Object.assign({ profile_id: id, plan: null, how: null, from: new Date().toISOString(), until: null, extra_businesses: 0, extra_team_places: 0 },
+    newestPlan(id), set, { set_by: null, set_at: new Date().toISOString() });
+  (S.memberPlans = S.memberPlans || []).push(row);
+  return row;
+}
 // PostgREST's answer when a function (or that set of arguments) doesn't exist
 const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` } });
 // Ticket 07 (review fixes): the fake knows a function only if the test answers it (S.rpc), `derived` below works it
@@ -736,6 +745,35 @@ const derived = {
   admin_signup_decide(a) { return a.p_ids || []; },
   // Admin (7b): tests that set am_i_admin get an admin who has entered the code; S.adm overrides it.
   admin_status() { const a = !!S.rpc.am_i_admin; return Object.assign({ listed: a, unlocked: a, staff: a, backoffice: false }, S.adm || {}); },
+  // Plans (new-look 81). S.memberPlans is the append-only table: rows of { profile_id, plan, how, from, until, extra_businesses,
+  // extra_team_places, set_by, set_at }, a person's last one being how things stand. my_plan is the signed-in member's own.
+  my_plan() {
+    const m = newestPlan(S.session && S.session.user.id);
+    return m && m.plan && (!m.until || new Date(m.until) > new Date()) ? { plan: m.plan, how: m.how, from: m.from, until: m.until } : null;
+  },
+  may_start(a) {
+    return ['business', 'office', 'event', 'series', 'board', 'group', 'team_invite', 'event_invite', 'list', 'contact', 'wire', 'organizer'].includes(a.p_what)
+      ? { ok: true } : { __error: { code: '22023', message: 'may_start: unknown thing to start: ' + a.p_what } };
+  },
+  // the three admin ones: any admin with the code entered (admin_status(), so S.adm)
+  admin_plans(a) {
+    if (!derived.admin_status().unlocked) return { __error: { code: 'P0001', message: 'admins only' } };
+    const ids = [...new Set(a.p_profiles || [])];
+    return { plans: PLANS, people: ids.map(newestPlan).filter(Boolean),
+      none: (S.tables.profiles || []).filter(p => ids.includes(p.id) && (p.deleted_at || p.backoffice)).map(p => p.id) };
+  },
+  admin_plan_set(a) {
+    if (!derived.admin_status().unlocked) return { __error: { code: 'P0001', message: 'admins only' } };
+    if (a.p_plan && !PLANS.includes(a.p_plan)) return { __error: { code: '22023', message: 'unknown plan' } };
+    if (!a.p_plan && a.p_until) return { __error: { code: '22023', message: 'an end date needs a plan' } };
+    if (a.p_until && new Date(a.p_until) <= new Date()) return { __error: { code: '22023', message: 'the end date is in the past' } };
+    return addPlan(a.p_profile, { plan: a.p_plan || null, how: a.p_plan ? 'comp' : null, from: new Date().toISOString(), until: a.p_until || null });
+  },
+  admin_plan_extra_set(a) {
+    if (!derived.admin_status().unlocked) return { __error: { code: 'P0001', message: 'admins only' } };
+    if (![a.p_businesses, a.p_team_places].every(n => Number.isInteger(n) && n >= 0 && n <= 100)) return { __error: { code: '22023', message: 'extras are from 0 to 100' } };
+    return addPlan(a.p_profile, { extra_businesses: a.p_businesses, extra_team_places: a.p_team_places });
+  },
   // Hidden events 12: Admin → Private events, the office account's only, with the code entered (admin_status(), so S.adm).
   // The refusal is a plain `raise exception`, so its code is P0001. Both answer from the tables, past who can read the
   // event. The list has no title. Each `ok` open adds a row to window.__adminAudit, as the database writes private.admin_audit.
