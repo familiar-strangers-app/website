@@ -55,7 +55,8 @@ with sync_playwright() as p:
     for name, route in pages:
         pg.goto(BASE + '/app/' + route); pg.wait_for_timeout(1200)
         rows = pg.evaluate(AUDIT); total += len(rows)
-        check(f'{name}: has field hints to check', len(rows) > 0)
+        # Settings has no field on the page since new-look 05 (its one box is in a pop-up, with no hint)
+        check(f'{name}: has field hints to check', len(rows) > 0 or name == 'settings')
         check(f'{name}: every hint is below its field', not [r for r in rows if r['before']], [r['key'] for r in rows if r['before']])
         check(f'{name}: every hint is tied to its field', not [r for r in rows if not r['tied']], [r['key'] for r in rows if not r['tied']])
         check(f'{name}: no hint read twice', not [r for r in rows if r['twice']], [r['key'] for r in rows if r['twice']])

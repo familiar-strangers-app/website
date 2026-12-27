@@ -18,7 +18,7 @@ import { dataTable, statusPill, kv as tkv } from './table.js?v=20261227190049';
 import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261227190049';
 import { addPeopleButton } from './bizimport.js?v=20261227190049';
 import { noteDoor } from './doors.js?v=20261227190049';
-import { pubHeader } from './pubhead.js?v=20261227190049';
+import { pubHeader, withNode } from './pubhead.js?v=20261227190049';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -571,11 +571,6 @@ async function profileReadView() {
     if (error) { fail(error); return false; }
     shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
   };
-  const saveCol = async (col, on) => {
-    const { error } = await sb.from('profiles').update({ [col]: on }).eq('id', me.id);
-    if (error) { fail(error); return false; }
-    me[col] = on; track('setting_' + col + (on ? '_on' : '_off')); return true;
-  };
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
   const answers = ABOUT.filter(k => (p.about || {})[k]).map(k =>
     h('div', { class: 'qa' }, h('p', { class: 'label', i18n: 'about.' + k }), h('p', { class: 'pre', text: p.about[k] })));
@@ -612,10 +607,6 @@ async function profileReadView() {
       p.linkedin ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin) || '#', target: '_blank', rel: 'noopener', text: hostOf(p.linkedin) })) : null,
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
-      h('h2', { i18n: 'profile.who_sees' }),
-      switchRow(t('settings.pass_on'), p.pass_on, on => saveCol('pass_on', on)),
-      switchRow(t('profile.card_photo'), p.card_photo, on => saveCol('card_photo', on), p.avatar_path ? null : t('settings.no_photo_yet')),
-      switchRow(t('profile.auto_accept'), p.auto_accept, on => saveCol('auto_accept', on)),
       h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' }))));
 }
 
@@ -1795,16 +1786,13 @@ async function contactTagsBlock(p, bare) {
   return wrap;
 }
 
-// Settings → Who you hear from (design chat's email row). By kind, snooze everything, then by sender
-// (each opens the sender sheet), then "All Familiar Strangers emails". In the app nothing needs a confirm email.
-const SNOOZE_MONTHS = [1, 3, 6];
-// Pick 1, 3 or 6 months or a date (a holiday from one sender: 2 weeks, 1 month or 3 months, ticket 19).
-// Returns { el, value() } where value() is a Date or null.
+// The sender sheet's holiday: pick a length (2 weeks, 1 month or 3 months, ticket 19) or a date.
+// Returns { el, value() } where value() is a Date or null. Snoozing every email has its own pop-up (snoozeAllDialog).
 function snoozePicker(onPick, lengths) {
   let chosen = null;
   const dateIn = h('input', { type: 'date', hidden: true, min: isoDay(new Date(Date.now() + 864e5)), 'aria-label': t('hear.pick_date'),
     onchange: () => { if (dateIn.value) { chosen = new Date(dateIn.value + 'T09:00:00'); onPick(chosen); } } });
-  const btns = (lengths || SNOOZE_MONTHS.map(n => ['months', n])).map(len => h('button', { type: 'button', class: 'segbtn', text: holidayLabel(len),
+  const btns = lengths.map(len => h('button', { type: 'button', class: 'segbtn', text: holidayLabel(len),
     onclick: e => { mark(e.target); dateIn.hidden = true; chosen = holidayEnd(len); onPick(chosen); } }));
   const other = h('button', { type: 'button', class: 'segbtn', i18n: 'hear.pick_date', onclick: e => { mark(e.target); dateIn.hidden = false; dateIn.focus(); } });
   const mark = b => [...btns, other].forEach(x => x.classList.toggle('on', x === b));
@@ -1995,35 +1983,63 @@ function wireFiltersBlock(prefs) {
   return box;
 }
 
+// A pop-up over Settings (new-look 05): an appDialog with a close button in its corner; on a phone it sits along the
+// bottom. `buttons` is handed shut(), which closes it unless a save is running. `after` goes under its buttons.
+function settingsDialog({ cls, body, buttons, opened, after, ...rest }) {
+  let isBusy = () => false;
+  const shut = e => { if (!isBusy()) e.currentTarget.closest('dialog').close(); };
+  return appDialog({ ...rest, cls: 'setdlg ' + cls, buttons: buttons && buttons(shut),
+    body: [h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: shut }, icon('x', 14)), body],
+    opened: o => { isBusy = o.busy; if (after) o.ok.closest('form').append(after); if (opened) opened(o); } });
+}
+// What a pop-up says when its save fails: it stays open. An account deleted on another device signs out, as fail() does.
+const dialogError = error => { if (isGone(error)) fail(error); else console.error(error); return 'common.error'; };
+
+// Snooze everything: a length or a date, and nothing is saved until Snooze. Answers true once it's saved.
+const SNOOZE_LENGTHS = [['weeks', 1], ['weeks', 2], ['months', 1]];
+function snoozeAllDialog() {
+  let len = SNOOZE_LENGTHS[1];
+  const until = h('input', { type: 'date', min: isoDay(new Date(Date.now() + 864e5)), oninput: () => mark() });
+  const btns = SNOOZE_LENGTHS.map(l => h('button', { type: 'button', class: 'segbtn', text: holidayLabel(l), onclick: () => { len = l; until.value = ''; mark(); } }));
+  const mark = () => btns.forEach((b, i) => { const on = !until.value && SNOOZE_LENGTHS[i] === len; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+  mark();
+  return settingsDialog({ title: t('hear.snooze_all'), cls: 'snoozealldlg', ok: t('hear.snooze_ok'),
+    body: [h('p', { i18n: 'hear.snooze_body' }), h('div', { class: 'seg', role: 'group', 'aria-label': t('hear.snooze_all') }, btns), field('hear.or_until', until)],
+    after: h('p', { class: 'hint', i18n: 'hear.snooze_note' }),
+    opened: () => btns[1].focus(),
+    submit: async () => {
+      if (!until.reportValidity()) return false;   // a date that's past, or only half typed
+      const dt = until.value ? new Date(until.value + 'T09:00:00') : holidayEnd(len);
+      const { error } = await sb.rpc('set_email_snooze', { p_until: dt.toISOString() });
+      if (error) return dialogError(error);
+      track('email_snooze'); return true;
+    } });
+}
+
+// Settings, Emails: the kinds, snooze everything and all emails; under them, until the News wire and Businesses have
+// pages of their own for these, My issue, the News wire filters and each sender (which opens the sender sheet).
 async function hearFromBlock() {
-  const box = h('div', { id: 'emails', class: 'hearfrom' });
+  const box = h('div', { class: 'hearfrom' });
   const draw = async () => {
     const [{ data: d, error }, { data: wf }, { data: wp }] = await Promise.all([sb.rpc('my_email_prefs'), sb.rpc('my_wire_following'), sb.rpc('wire_prefs_get')]);
     if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
     wireFollowing = wf || null;
-    const tag = key => h('span', { class: 'pill', i18n: key });
-    // where = the pill that says where the kind reaches you (null for none)
-    const kindRow = (key, sub, scope, on, where = 'hear.email_and_app') => switchRow(where ? h('span', {}, t(key), ' ', tag(where)) : t(key), on, async v => {
+    const kindRow = (key, scope, on) => switchRow(t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
-      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub ? t(sub) : null);
+      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; });
     // Promos on the News wire: off empties My issue, Everything stays open
-    const promosRow = wp ? switchRow(h('span', {}, t('hear.promos'), ' ', tag('hear.app_only')), wp.issue_on, async v => {
+    const promosRow = wp ? switchRow(h('span', {}, t('hear.promos'), ' ', h('span', { class: 'pill', i18n: 'hear.app_only' })), wp.issue_on, async v => {
       const { error } = await sb.rpc('wire_prefs_set', { p_issue_on: v, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' });
       if (error) { fail(error); return false; } track('wire_issue', v ? 'on' : 'off'); return true; }, t('hear.promos_hint')) : null;
     // snooze everything
     const snoozed = d.snoozed_until && new Date(d.snoozed_until) > new Date();
-    const snoozeArea = h('div');
-    const openSnooze = () => {
-      const pick = snoozePicker(async dt => {
-        const { error } = await sb.rpc('set_email_snooze', { p_until: dt.toISOString() });
-        if (error) return fail(error); track('email_snooze'); flash(t('common.saved')); draw(); });
-      snoozeArea.replaceChildren(pick.el);
-    };
     const snoozeRow = h('div', { class: 'switchrow static' }, h('span', { class: 'swlabel' }, t('hear.snooze_all'),
-        h('span', { class: 'hint', text: snoozed ? t('hear.snoozed_till', { date: dayOf(d.snoozed_until) }) : t('hear.snooze_all_hint') })),
+        snoozed ? h('span', { class: 'hint', text: t('hear.snoozed_till', { date: dayOf(d.snoozed_until) }) }) : null),
       snoozed ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.end_snooze', onclick: async () => {
           const { error } = await sb.rpc('set_email_snooze', { p_until: null }); if (error) return fail(error); flash(t('common.saved')); draw(); } })
-        : h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.snooze_button', onclick: openSnooze }));
+        : h('button', { type: 'button', class: 'btn small ghost', i18n: 'hear.snooze_button', onclick: async () => {
+          if (!await snoozeAllDialog()) return;
+          flash(t('common.saved')); await draw(); const end = box.querySelector('.switchrow.static .btn'); if (end) end.focus(); } }));
     // senders: the email list and the wire's, together
     const senders = mergeSenders(d.senders || [], wf);
     const list = h('ul', { class: 'plain senders' });
@@ -2038,23 +2054,18 @@ async function hearFromBlock() {
         h('span', { class: 'chev', 'aria-hidden': 'true', text: '›' })));
     }));
     drawList('');
-    box.replaceChildren(
-      h('p', { class: 'hint', i18n: 'hear.intro' }),
-      h('p', { class: 'hint', text: t('hear.emails_to', { email: (session.user && session.user.email) || '' }) }),
-      h('h3', { class: 'label', i18n: 'hear.by_kind' }),
-      kindRow('hear.invites', 'hear.invites_hint', 'invites', d.invites),
-      kindRow('hear.news', 'hear.news_hint', 'news', d.news),
-      // event reminders (ticket 35): email only, on unless turned off (an older answer without the key counts as on)
-      kindRow('hear.reminders', 'hear.reminders_hint', 'reminders', d.reminders !== false, 'hear.email_only'),
+    box.replaceChildren(...[
+      kindRow('hear.invites', 'invites', d.invites),
+      kindRow('hear.news', 'news', d.news),
+      // event reminders (ticket 35): on unless turned off (an older answer without the key counts as on)
+      kindRow('hear.reminders', 'reminders', d.reminders !== false),
+      snoozeRow,
+      kindRow('hear.all_emails', 'all', d.all),
       promosRow,
-      snoozeRow, snoozeArea,
       wp ? wireFiltersBlock(wp) : null,
       h('h3', { class: 'label', i18n: 'hear.by_sender' }),
-      senders.length ? [senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null, list]
-        : h('p', { class: 'hint', i18n: 'hear.no_senders' }),
-      h('h3', { class: 'label', i18n: 'hear.everything' }),
-      kindRow('hear.all_emails', 'hear.all_hint', 'all', d.all, null),
-      h('p', { class: 'hint', i18n: 'hear.sign_in_always' }));
+      senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null,
+      senders.length ? list : h('p', { class: 'hint', i18n: 'hear.no_senders' })].filter(Boolean));
   };
   await draw();
   return box;
@@ -5493,113 +5504,149 @@ const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 
 
 async function settingsView() {
   const nav = here(), { page } = nav;
+  const saveCol = async (col, on) => {
+    const { error } = await sb.from('profiles').update({ [col]: on }).eq('id', me.id);
+    if (error) { fail(error); return false; }
+    me[col] = on; track('setting_' + col + (on ? '_on' : '_off')); return true;
+  };
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
-  const newEmail = h('input', { type: 'email', autocomplete: 'email', required: true, value: email });
   const emailNote = h('p', { class: 'hint', role: 'status' });
-  const emailForm = h('form', { class: 'emailform', onsubmit: async e => {
-    e.preventDefault(); emailNote.textContent = '';
-    const v = newEmail.value.trim();
-    if (!v || v.toLowerCase() === email.toLowerCase()) return;
-    const btn = emailForm.querySelector('button'); btn.disabled = true;
-    const { error } = await sb.auth.updateUser({ email: v }, { emailRedirectTo: location.origin + location.pathname });
-    btn.disabled = false;
-    if (error) { emailNote.textContent = /already|registered|exists/i.test(error.message || '') ? t('settings.email_taken') : t('common.error'); return; }
-    emailNote.textContent = t('settings.email_sent', { email: v }); track('email_change');
-  } }, field('settings.email', newEmail, 'settings.email_hint'), h('button', { class: 'btn small ghost', type: 'submit', i18n: 'settings.email_change' }), emailNote);
+  const emailRow = h('div', { class: 'setrow' }, h('div', {}, h('span', { class: 'label', i18n: 'settings.email' }), h('div', { class: 'setval', text: email })),
+    h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.email_change', onclick: async () => {
+      const to = await changeEmailDialog(email);
+      if (to) emailNote.textContent = t('settings.email_sent', { email: to }); } }));
+  const langNow = h('div', { class: 'setval', text: (LOCALES.find(l => l.code === locale()) || {}).label || '' });
+  const langRow = h('div', { class: 'setrow' }, h('div', {}, h('span', { class: 'label', id: 'setlang', i18n: 'lang.label' }), langNow),
+    h('button', { type: 'button', class: 'btn small ghost', id: 'setlangbtn', 'aria-labelledby': 'setlangbtn setlang', i18n: 'settings.change', onclick: e => {
+      const sel = langPicker(); langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
 
   // Card links: new codes for one card, several or all
-  const links = h('div');
+  const links = h('div', { class: 'setact' });
   const drawLinks = cards => {
     if (!cards) { links.replaceChildren(h('p', { class: 'typed', i18n: 'card.load_failed' }), h('button', { class: 'btn small', i18n: 'common.try_again', onclick: async () => drawLinks(await loadMyCards(true)) })); return; }
-    const name = c => c.kind === 'personal' ? t('card.face_personal') : (c.business || (myWork.find(w => w.id === c.work_email_id) || {}).email || t('settings.work_card'));
-    const rows = cards.map(c => ({ c, box: h('input', { type: 'checkbox', value: c.id }) }));
-    const all = h('input', { type: 'checkbox', class: 'allcards' });
-    all.onchange = () => rows.forEach(r => { r.box.checked = all.checked; });
-    rows.forEach(r => { r.box.onchange = () => { all.checked = rows.every(x => x.box.checked); }; });
-    const note = h('p', { class: 'error', role: 'alert' });
-    const ask = h('div', { class: 'confirmbox', hidden: true });
-    const make = h('button', { type: 'button', class: 'btn small danger', onclick: () => {
-      note.textContent = '';
-      const chosen = rows.filter(r => r.box.checked).map(r => r.c);
-      if (!chosen.length) { note.textContent = t('settings.pick_cards'); return; }
-      make.hidden = true; ask.hidden = false;
-      ask.replaceChildren(...[
-        h('p', { class: 'typed', text: t('settings.codes_confirm', { cards: chosen.map(name).join(', ') }) }),
-        chosen.length < rows.length ? h('p', { class: 'hint', i18n: 'settings.codes_others' }) : null,
-        h('div', { class: 'btns' },
-          h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.codes_yes', onclick: async e => {
-            e.target.disabled = true;
-            const { data, error } = await sb.rpc('new_card_codes', { p_cards: chosen.map(c => c.id) });
-            if (error) { e.target.disabled = false; return fail(error); }
-            myCards = data; track('new_codes', String(chosen.length)); chosen.forEach(c => { delete profileTags[c.id]; });
-            flash(t('settings.codes_done'), 'ok'); drawLinks(myCards); } }),
-          h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { ask.hidden = true; make.hidden = false; } }))].filter(Boolean));
-    } }, icon('reset', 16), h('span', { i18n: 'settings.make_codes' }));
-    links.replaceChildren(...[
-      h('p', { class: 'hint', i18n: 'settings.links_intro' }),
-      h('p', { class: 'f' }, h('span', { i18n: 'settings.links_for' })),
-      rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
-      rows.map(r => h('label', { class: 'ch' + (rows.length > 1 ? ' indent' : '') }, r.box, h('span', {}, name(r.c),
-        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayText(r.c.code_changed_at) }) }) : null))),
-      note, make, ask].flat().filter(Boolean));
+    links.replaceChildren(h('p', { class: 'hint', i18n: 'settings.links_hint' }),
+      h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.make_codes_open', onclick: async () => {
+        if (await newCodesDialog(myCards)) flash(t('settings.codes_done'), 'ok'); } }));
   };
   drawLinks(await loadMyCards(true));
 
-  // Delete: hide for 30 days (the default), or delete now
-  const del = h('div');
-  const openDelete = async () => {
-    const { data: chk } = await sb.rpc('my_delete_check');
-    const radio = v => h('input', { type: 'radio', name: 'how', value: v, checked: v === 'hide' });
-    const hide = radio('hide'), now = radio('now');
-    const admins = (chk && chk.only_admin) || [], lost = (chk && chk.events_lost) || 0;
-    del.replaceChildren(h('div', { class: 'confirmbox' },
-      // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
-      admins.length ? h('p', { class: 'error', text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
-      lost ? h('p', { class: 'error', text: t('settings.delete_events', { count: lost }) }) : null,
-      h('label', { class: 'ch' }, hide, h('span', { i18n: 'settings.delete_hide' })),
-      h('label', { class: 'ch' }, now, h('span', { i18n: 'settings.delete_now' })),
-      h('div', { class: 'btns' },
-        h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_confirm', onclick: async e => {
-          if (now.checked) return deleteAccountNow(e.target);
-          e.target.disabled = true;
-          const { data, error } = await sb.rpc('set_account_deleting', { p_on: true });
-          if (error) { e.target.disabled = false; return fail(error); }
-          me.deleting_at = data || new Date().toISOString(); track('account_hide'); flush(); render(); } }),
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => drawDelete() }))));
-  };
-  const drawDelete = () => del.replaceChildren(h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_button', onclick: openDelete }));
-  drawDelete();
-
+  const label = key => h('h3', { class: 'label', i18n: key });
   page(
     h('section', { class: 'card pinned settings' },
       h('h1', { i18n: 'settings.heading' }),
-      h('p', { class: 'hint' }, t('settings.intro') + ' ', h('a', { href: '#/profile', i18n: 'settings.intro_link' }), ' · ', h('a', { href: '#/help/settings-and-your-account', i18n: 'common.how_it_works' })),
-      h('h2', { i18n: 'settings.account' }), emailForm,
-      h('div', { class: 'f' }, h('span', { i18n: 'lang.label' }), langPicker()),
-      h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'profile.find_heading' }), findControl(me, async v => {
-        const { error } = await sb.from('profiles').update(v).eq('id', me.id);
-        if (error) { fail(error); return false; }
-        Object.assign(me, v, { searchable: v.find_level === 'anyone' }); track('find_level_' + v.find_level); flash(t('common.saved')); return true;
-      }),
-      h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'hear.heading' }), await hearFromBlock(),
-      h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'bizlinks.heading' }), await listSettingsBlock(),
-      h('hr', { class: 'rule' }),
-      h('h2', { i18n: 'settings.links' }), links),
-    h('section', { class: 'card pinned' },
-      h('h2', { class: 'first', i18n: 'settings.delete_heading' }),
-      h('p', { class: 'hint', i18n: 'settings.delete_intro' }),
-      h('p', { class: 'hint', i18n: 'settings.delete_contacts' }),
-      h('p', { class: 'hint', i18n: 'settings.delete_return' }), del));
+      h('div', { class: 'settwo' },
+        h('div', {},
+          h('h2', { i18n: 'settings.account' }), emailRow, emailNote, langRow,
+          h('h2', { i18n: 'settings.privacy' }),
+          label('profile.find_heading'), findControl(me, async v => {
+            const { error } = await sb.from('profiles').update(v).eq('id', me.id);
+            if (error) { fail(error); return false; }
+            Object.assign(me, v, { searchable: v.find_level === 'anyone' }); track('find_level_' + v.find_level); flash(t('common.saved')); return true;
+          }),
+          switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on)),
+          label('settings.your_card'),
+          switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
+          switchRow(t('settings.card_photo'), me.card_photo, on => saveCol('card_photo', on), me.avatar_path ? null : t('settings.no_photo_yet')),
+          label('bizlinks.heading'), await listSettingsBlock()),
+        h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock())),
+      h('div', { class: 'settwo' },
+        h('div', {}, h('h2', { i18n: 'settings.links' }), links),
+        h('div', {}, h('h2', { i18n: 'settings.delete_heading' }),
+          h('div', { class: 'setact' }, h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_button', onclick: async e => {
+            const btn = e.currentTarget; btn.disabled = true;
+            const { data: chk } = await sb.rpc('my_delete_check');
+            btn.disabled = false;
+            if (nav.live()) deleteAccountDialog(chk); } }))))));
 }
 
-async function deleteAccountNow(btn) {
-  btn.disabled = true;
+// Change email: Save is off until the box holds another email address. Answers the new address once Supabase has sent its
+// link, or null.
+const EMAIL_LIKE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+async function changeEmailDialog(email) {
+  const box = h('input', { type: 'email', autocomplete: 'email' });
+  const typed = () => { const v = box.value.trim(); return EMAIL_LIKE.test(v) && v.toLowerCase() !== email.toLowerCase() ? v : null; };
+  let sent = null;
+  await settingsDialog({ title: t('settings.email_title'), cls: 'emaildlg', ok: t('common.save'),
+    body: [h('p', { text: t('settings.email_body', { email }) }), field('settings.email_new', box)],
+    opened: ({ ok }) => { ok.disabled = true; box.oninput = () => { ok.disabled = !typed(); }; },
+    submit: async () => {
+      const v = typed();
+      if (!v) return false;
+      const { error } = await sb.auth.updateUser({ email: v }, { emailRedirectTo: location.origin + location.pathname });
+      if (error) return /already|registered|exists/i.test(error.message || '') ? 'settings.email_taken' : dialogError(error);
+      sent = v; track('email_change'); return true;
+    } });
+  return sent;
+}
+
+// New codes for one card, several or all. The pop-up is the only confirm, so its button names what will change.
+function newCodesDialog(cards) {
+  const work = c => (myWork.find(w => w.id === c.work_email_id) || {}).email || t('settings.work_card');
+  const name = c => c.kind === 'personal' ? t('card.face_personal') : c.business || work(c);
+  const line = c => c.kind === 'personal' ? t('settings.card_personal') : c.business ? t('settings.card_of', { name: c.business }) : work(c);
+  const rows = cards.map(c => ({ c, box: h('input', { type: 'checkbox', value: c.id }) }));
+  const all = h('input', { type: 'checkbox', class: 'allcards' });
+  const chosen = () => rows.filter(r => r.box.checked).map(r => r.c);
+  let okBtn = null, say = null;
+  const relabel = () => {
+    const list = chosen();
+    say();   // "Pick at least one card" goes once one is picked
+    okBtn.textContent = !list.length ? t('settings.make_codes') : list.length === 1 ? t('settings.codes_for_one', { name: name(list[0]) })
+      : list.length === rows.length ? t('settings.codes_for_all') : t('settings.codes_for_some', { cards: list.map(name).join(', ') });
+  };
+  all.onchange = () => { rows.forEach(r => { r.box.checked = all.checked; }); relabel(); };
+  rows.forEach(r => { r.box.onchange = () => { all.checked = rows.every(x => x.box.checked); relabel(); }; });
+  return settingsDialog({ title: t('settings.make_codes'), cls: 'codesdlg', ok: t('settings.make_codes'), danger: true,
+    body: [h('p', { i18n: 'settings.codes_body' }),
+      rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
+      rows.map(r => h('label', { class: 'ch' }, r.box, h('span', {}, line(r.c),
+        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayOf(r.c.code_changed_at) }) }) : null)))],
+    opened: o => { okBtn = o.ok; say = o.say; },
+    submit: async () => {
+      const list = chosen();
+      if (!list.length) return 'settings.pick_cards';
+      const { data, error } = await sb.rpc('new_card_codes', { p_cards: list.map(c => c.id) });
+      if (error) return dialogError(error);
+      myCards = data; track('new_codes', String(list.length)); list.forEach(c => { delete profileTags[c.id]; });
+      return true;
+    } });
+}
+
+// Delete: hide for 30 days (picked to start), or delete now. chk is my_delete_check's answer.
+async function deleteAccountDialog(chk) {
+  const option = (v, key, hint) => { const box = h('input', { type: 'radio', name: 'how', value: v, checked: v === 'hide' });
+    return [box, h('label', { class: 'setopt' }, box, h('span', {}, h('strong', { i18n: key }), h('span', { class: 'hint', i18n: hint })))]; };
+  const [hide, hideRow] = option('hide', 'settings.delete_hide', 'settings.delete_hide_hint');
+  const [, nowRow] = option('now', 'settings.delete_now', 'settings.delete_now_hint');
+  const admins = (chk && chk.only_admin) || [], lost = (chk && chk.events_lost) || 0;
+  let hiddenAt = null;
+  const ok = await settingsDialog({ title: t('settings.delete_heading'), cls: 'deletedlg', ok: t('settings.delete_confirm'), danger: true, cancel: false,
+    buttons: shut => [h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.delete_keep', onclick: shut })],
+    body: [h('p', { i18n: 'settings.delete_intro' }),
+      h('ul', {}, h('li', { i18n: 'settings.delete_contacts' }), h('li', { i18n: 'settings.delete_return' })),
+      admins.length || lost ? h('div', { class: 'confirmbox' },
+        // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
+        admins.length ? h('p', { text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
+        lost ? h('p', { text: t('settings.delete_events', { count: lost }) }) : null) : null,
+      h('div', { class: 'setopts', role: 'radiogroup', 'aria-label': t('settings.delete_heading') }, hideRow, nowRow)],
+    submit: async () => {
+      if (!hide.checked) { const error = await deleteAccountNow(); return error ? dialogError(error) : true; }
+      const { data, error } = await sb.rpc('set_account_deleting', { p_on: true });
+      if (error) return dialogError(error);
+      hiddenAt = data || new Date().toISOString(); return true;
+    } });
+  if (!ok) return;
+  if (!hiddenAt) return accountDeleted();
+  me.deleting_at = hiddenAt; track('account_hide'); flush(); render();
+}
+
+// Answers what went wrong, or null once the account is deleted. Then accountDeleted() says so and signs out.
+async function deleteAccountNow() {
   const { data, error } = await sb.functions.invoke('account-delete', { body: { confirm: 'delete' } });
-  if (error || !data || !data.deleted) { btn.disabled = false; return fail(error || new Error('delete failed')); }
+  return error || (data && data.deleted ? null : new Error('delete failed'));
+}
+async function accountDeleted() {
   flash(t('settings.deleted'));
   try { ['fs_face', 'fs_return'].forEach(k => localStorage.removeItem(k)); dropPendingCard(); dropDetour(); } catch (e) {}
   await sb.auth.signOut();
@@ -5610,16 +5657,25 @@ function deletingView() {
   const nav = here();
   closeDrawer();
   const until = new Date(new Date(me.deleting_at).getTime() + 30 * 864e5);
-  nav.whole(header(), h('main', { class: 'wrap' }, h('section', { class: 'card pinned' },
+  const now = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_now_button', onclick: () => { sure.hidden = false; yes.focus(); } });
+  const yes = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_sure_yes', onclick: async () => {
+    yes.disabled = true;
+    const error = await deleteAccountNow();
+    if (error) { yes.disabled = false; return fail(error); }
+    accountDeleted(); } });
+  const sure = h('div', { class: 'confirmbox', hidden: true }, h('strong', { i18n: 'settings.delete_sure' }), h('p', { i18n: 'settings.delete_sure_body' }),
+    h('div', { class: 'btns' }, yes, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { sure.hidden = true; now.focus(); } })));
+  nav.whole(header(), h('main', { class: 'wrap' }, h('section', { class: 'card pinned centred newform deleting' },
     h('h1', { i18n: 'settings.deleting_heading' }),
-    h('p', { class: 'typed', text: t('settings.deleting_body', { date: dayText(until) }) }),
+    h('p', { class: 'typed' }, withNode('settings.deleting_body', 'date', h('strong', { text: dayText(until) }))),
     h('div', { class: 'btns' },
       h('button', { class: 'btn', i18n: 'settings.keep', onclick: async e => {
         e.target.disabled = true;
         const { error } = await sb.rpc('set_account_deleting', { p_on: false });
         if (error) { e.target.disabled = false; return fail(error); }
         me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
-      h('button', { class: 'btn ghost danger', i18n: 'settings.delete_now_button', onclick: e => { if (confirm(t('settings.delete_now'))) deleteAccountNow(e.target); } })))));
+      now),
+    h('p', { class: 'hint', i18n: 'settings.deleting_hint' }), sure)));
 }
 
 // ---------- boot ----------

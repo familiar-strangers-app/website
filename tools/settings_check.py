@@ -12,8 +12,10 @@ koze = {'id':'00000000-0000-4000-8000-0000000000b1','name':'Koze Music','handle'
 w1 = {'id':'00000000-0000-4000-8000-0000000000a1','profile_id':'u1','email':'tim@koze.com','title':'Partner','business_id':koze['id'],'position':0}
 def mock(**kw):
     m = {'session':{'user':{'id':'u1','email':'tim@example.com'}},'tables':{'profiles':[dict(me, **kw.get('me', {}))],'profile_private':[{'id':'u1','channels':{},'card_shows':{}}],
-         'work_emails':[w1],'businesses':[koze],'business_members':[]},'rpc':{'am_i_admin':False,'my_signup':None}}
+         'work_emails':[w1],'businesses':[koze],'business_members':[]},'rpc':{'am_i_admin':False,'my_signup':None,
+           'my_email_prefs':{'all':True,'invites':True,'news':True,'reminders':True,'snoozed_until':None,'senders':[]}}}
     if 'session' in kw: m['session'] = kw['session']
+    if 'fn' in kw: m['fn'] = kw['fn']
     m['rpc'].update(kw.get('rpc', {}))
     return m
 # my_business_links(), as the contract gives it. A stray list name rides along on one row: the screen must never show it.
@@ -125,59 +127,156 @@ with sync_playwright() as p:
     if size < 800: pg.locator('.mbar .menu').first.click(); pg.wait_for_timeout(300)
     pg.locator('.side-foot a[href="#/settings"]').click(); pg.wait_for_timeout(1000)
     txt = pg.locator('main').inner_text()
-    check('settings opens from the side menu', 'card links' in txt.lower() and 'tim@example.com' in pg.locator('main input[type=email]').input_value(), txt[:120])
-    # privacy switches now live on the profile, under Who sees what
+    check('settings opens from the side menu', 'card links' in txt.lower() and 'tim@example.com' in pg.locator('main .settings').inner_text(), txt[:120])
+    # the sections, in the drawn order; the intro line is gone (new-look 05)
+    heads = [x.strip().lower() for x in pg.locator('main h1, main h2').all_inner_texts()]
+    check('settings: the sections in order, no intro line', heads == ['settings', 'account', 'privacy', 'emails', 'card links', 'delete my account'] and 'Who sees what' not in txt, heads)
+    profupd = lambda: [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
+    # the two card switches and auto-accept are here and not on the profile
+    THREE = ('Accept requests from other members automatically', 'Contacts can pass my card on', 'Photo on my card for non-members')
+    sw = lambda name: pg.locator('main label.switchrow', has_text=name)
+    check('the three switches are on Settings', [sw(n).count() for n in THREE] == [1, 1, 1], [sw(n).count() for n in THREE])
+    for n, col in zip(THREE, ('auto_accept', 'pass_on', 'card_photo')):
+        before = len(profupd())
+        if sw(n).count(): sw(n).click(); pg.wait_for_timeout(500)
+        check(f'{col} saves from Settings, on its own', profupd()[before:] == [{col: True}], profupd())
+    # a save that fails puts the switch back
+    pg.evaluate('window.__tableFail = { profiles: 1 }')
+    if sw(THREE[0]).count(): sw(THREE[0]).click(); pg.wait_for_timeout(500)
+    check('a switch whose save fails goes back', sw(THREE[0]).count() == 1 and sw(THREE[0]).locator('input').is_checked())
     pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1000)
-    pg.locator('label.switchrow', has_text='Contacts can pass my card on').click(); pg.wait_for_timeout(500)
-    upd = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles' and w['op'] == 'update']
-    check('pass-on switch saves on its own', upd == [{'pass_on': True}], upd)
+    ptxt = pg.locator('main').inner_text()
+    check('none of the three switches is on the profile', not any(n in ptxt for n in THREE) and 'Show my photo on my card' not in ptxt and 'Who sees what' not in ptxt, ptxt[-500:])
+    pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
+    check('the edit form says what still switches on the profile', 'Your ways to reach you switch on your profile.' in pg.locator('main').inner_text() and 'Who sees what' not in pg.locator('main').inner_text())
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1000)
-    # card links: nothing picked, then just the work card
-    pg.get_by_role('button', name='Make new codes').click(); pg.wait_for_timeout(200)
-    check('asks to pick a card', 'Pick at least one card' in pg.locator('main').inner_text())
-    pg.locator('label.ch', has_text='Koze Music').locator('input').check()
-    pg.get_by_role('button', name='Make new codes').click(); pg.wait_for_timeout(200)
-    box = pg.locator('.confirmbox').inner_text()
-    check('confirm names the card and says the others keep working', 'Koze Music' in box and 'other cards keep working' in box and 'stop working' in box, box)
-    check('nothing changed before confirming', not rpcs(pg, 'new_card_codes'))
+    dlg = lambda cls: pg.locator(f'dialog.{cls}[open]')
+    wide = lambda: pg.evaluate('document.documentElement.scrollWidth > document.documentElement.clientWidth')
+    # language: Change shows today's menu
+    langbtn = pg.locator('main .settings #setlangbtn')
+    if langbtn.count(): langbtn.click(); pg.wait_for_timeout(200)
+    check('language: Change opens the menu', pg.locator('main select.lang').count() == 1 and langbtn.count() == 0)
+    # card links: the pop-up; nothing picked, then just the work card
+    opencodes = lambda: (pg.get_by_role('button', name='Make new codes…').click(), pg.wait_for_timeout(300))
     pg.screenshot(path=f'/tmp/k/settings_{size}.png', full_page=True)
-    pg.get_by_role('button', name='Yes, make new codes').click(); pg.wait_for_timeout(600)
-    check('new code only for the chosen card', rpcs(pg, 'new_card_codes') == [{'p_cards': ['card-w0']}], rpcs(pg, 'new_card_codes'))
-    check('shows when the code was made', 'new code made' in pg.locator('main').inner_text())
-    # all my cards
-    pg.locator('input.allcards').check()
-    check('All my cards ticks every card', pg.locator('label.ch.indent input:checked').count() == 2)
-    # email change
-    pg.locator('main input[type=email]').fill('tim@new.example')
-    pg.get_by_role('button', name='Change email').click(); pg.wait_for_timeout(400)
-    au = [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'auth']
-    check('email change asks Supabase to confirm', au == [{'email': 'tim@new.example'}] and 'confirmation link' in pg.locator('main').inner_text(), au)
+    opencodes(); d = dlg('codesdlg')
+    check('new codes: a pop-up with no dates for cards never changed', d.count() == 1 and 'Personal card' in d.inner_text() and 'Koze Music card' in d.inner_text()
+          and 'code made' not in d.inner_text() and 'printouts stop working' in d.inner_text() and 'other cards keep working' in d.inner_text(), d.all_inner_texts())
+    ok = d.locator('button[type=submit]')
+    ok.click(); pg.wait_for_timeout(200)
+    check('asks to pick a card', 'Pick at least one card' in d.inner_text() and not rpcs(pg, 'new_card_codes'))
+    d.locator('label.ch', has_text='Personal').locator('input').check()
+    check('the button names the personal card', ok.inner_text() == 'Make a new code for Personal', ok.inner_text())
+    pg.screenshot(path=f'/tmp/k/settings_newcodes_{size}.png')
+    d.locator('input.allcards').check()
+    check('All my cards ticks every card, and the button says so', d.locator('label.ch input:checked').count() == 3 and ok.inner_text() == 'Make new codes for all my cards', ok.inner_text())
+    d.locator('label.ch', has_text='Personal').locator('input').uncheck()
+    check('the button names a business card', ok.inner_text() == 'Make a new code for Koze Music' and not d.locator('input.allcards').is_checked(), ok.inner_text())
+    check('nothing changed before confirming', not rpcs(pg, 'new_card_codes'))
+    d.get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(200)
+    check('Cancel makes no code', d.count() == 0 and not rpcs(pg, 'new_card_codes'))
+    # a save that fails is said inside the pop-up, which stays open; then one confirm makes the code
+    opencodes(); d.locator('label.ch', has_text='Koze Music').locator('input').check()
+    pg.evaluate('window.__rpcFail = 1'); ok.click(); pg.wait_for_timeout(400)
+    check('new codes: a failed save says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text())
+    ok.click(); pg.wait_for_timeout(600)
+    check('new code only for the chosen card, with one confirm', d.count() == 0 and rpcs(pg, 'new_card_codes')[-1:] == [{'p_cards': ['card-w0']}] and len(rpcs(pg, 'new_card_codes')) == 2, rpcs(pg, 'new_card_codes'))
+    opencodes()
+    lines = [x for x in d.locator('label.ch').all_inner_texts() if 'code made' in x]
+    check('only the changed card shows when its code was made', len(lines) == 1 and 'Koze Music card · code made' in lines[0], d.locator('label.ch').all_inner_texts())
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    # email change: Save is off until it looks like another address; a failure stays in the pop-up; then the line under the row
+    auths = lambda: [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'auth']
+    pg.get_by_role('button', name='Change email').click(); pg.wait_for_timeout(300)
+    d = dlg('emaildlg'); ok = d.locator('button[type=submit]'); box = d.locator('input[type=email]')
+    check('change email: the drawn words', 'Change your email' in d.inner_text() and 'You keep signing in with tim@example.com until you click it.' in d.inner_text(), d.all_inner_texts())
+    pg.screenshot(path=f'/tmp/k/settings_email_{size}.png')
+    states = []
+    for v in ('', 'tim', 'tim@new', 'tim@example.com', 'tim@new.example'):
+        box.fill(v); states.append(ok.is_disabled())
+    check('change email: Save is off until it is another address', states == [True, True, True, True, False], states)
+    box.fill('tim@new'); box.press('Enter'); pg.wait_for_timeout(200)
+    check('change email: Enter on a non-address sends nothing', auths() == [] and d.count() == 1, auths())
+    pg.evaluate("window.__updateUserError = 'User already registered'")
+    box.fill('tim@new.example'); ok.click(); pg.wait_for_timeout(400)
+    check('change email: a taken address is said in the pop-up, still open', d.count() == 1 and 'already belongs to another account' in d.inner_text() and pg.locator('.setrow + p').first.inner_text() == '', d.all_inner_texts())
+    pg.evaluate('window.__writes = []'); ok.click(); pg.wait_for_timeout(400)
+    under = pg.locator('.setrow:has(button:text-is("Change email")) + p')
+    check('email change asks Supabase to confirm; the pop-up closes and the line is under the row',
+          auths() == [{'email': 'tim@new.example'}] and d.count() == 0 and under.inner_text() == 'Check tim@new.example for a confirmation link. Your sign-in email changes once you click it.', (auths(), under.all_inner_texts()))
+    check('settings fits the screen', not wide())
     # delete: hide for 30 days is the default
-    pg.get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(500)
-    check('hide for 30 days is picked by default', pg.locator('input[name=how][value=hide]').is_checked())
+    pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
+    d = dlg('deletedlg')
+    check('hide for 30 days is picked by default', d.locator('input[name=how][value=hide]').is_checked())
     # what happens, said plainly (ticket 28): hiding can be undone by signing in before day 30, deleting now can't,
     # contacts keep the name and their own notes, someone who comes back starts fresh
-    dt = pg.locator('main').inner_text().replace('’', "'")
-    check('the delete screen says what happens',
+    dt = d.inner_text().replace('’', "'")
+    check('the delete pop-up says what happens',
           "Sign in before then" in dt and "This can't be undone." in dt and 'keep the name they knew you by and their own notes' in dt
-          and 'start fresh' in dt and 'a former member' in dt and 'are removed too' not in dt
-          and "someone else's list stays there, with their name and email." in dt, dt[-700:])
-    pg.locator('.confirmbox').get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(700)
-    check('hiding sets the account aside', rpcs(pg, 'set_account_deleting') == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
+          and 'start fresh and wait for access to be approved' in dt and 'a former member' in dt and 'are removed too' not in dt
+          and "someone else's list stays there, with their name and email." in dt and 'only admin' not in dt and "They'll be cancelled" not in dt, dt[-700:])
+    pg.screenshot(path=f'/tmp/k/settings_delete_{size}.png')
+    d.get_by_role('button', name='Keep it').click(); pg.wait_for_timeout(200)
+    check('Keep it closes it and changes nothing', d.count() == 0 and not rpcs(pg, 'set_account_deleting'))
+    pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
+    pg.evaluate('window.__rpcFail = 1'); d.locator('button[type=submit]').click(); pg.wait_for_timeout(400)
+    check('a hide that fails says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text())
+    d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
+    check('hiding sets the account aside', rpcs(pg, 'set_account_deleting')[-1:] == [{'p_on': True}], rpcs(pg, 'set_account_deleting'))
     txt = pg.locator('main').inner_text()
-    check('hidden screen shows the delete date', 'Your account is hidden' in txt and 'Keep my account' in txt, txt[:120])
+    check('hidden screen shows the delete date', 'Your account is hidden' in txt and 'Keep my account' in txt and re.search(r"deleted on .*20\d\d", txt), txt[:200])
+    check('hidden screen has Sign out, once', pg.get_by_role('button', name='Sign out').count() == 1 and pg.locator('select.lang').count() == 1)
+    # Delete now is there too, and still asks once more
+    pg.get_by_role('button', name='Delete now').click(); pg.wait_for_timeout(300)
+    ask = pg.locator('main .confirmbox')
+    check('Delete now asks once more, on the page', ask.count() == 1 and ask.is_visible() and 'Delete it for good?' in ask.inner_text() and not rpcs(pg, 'function:account-delete'), ask.all_inner_texts())
+    pg.screenshot(path=f'/tmp/k/deleting_ask_{size}.png', full_page=True)
+    ask.get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(200)
+    check('Cancel deletes nothing', not ask.is_visible() and not rpcs(pg, 'function:account-delete'))
     pg.screenshot(path=f'/tmp/k/deleting_{size}.png', full_page=True)
     pg.get_by_role('button', name='Keep my account').click(); pg.wait_for_timeout(800)
     check('keep brings the account back', rpcs(pg, 'set_account_deleting')[-1] == {'p_on': False} and 'Your account is hidden' not in pg.locator('main').inner_text())
     c.close()
 
-    # 5. delete now
-    c, pg = ctx_for(mock())
+    # 5. delete now, from Settings; a delete that fails stays in the pop-up
+    c, pg = ctx_for(mock(rpc={'my_delete_check': {'only_admin': [{'name': 'Koze Music'}], 'events_lost': 2, 'office': True}}, fn={'account-delete': {'ok': False}}))
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(900)
-    pg.get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(500)
-    pg.locator('input[name=how][value=now]').check()
-    pg.locator('.confirmbox').get_by_role('button', name='Delete my account').click(); pg.wait_for_timeout(700)
-    check('delete now calls the delete function with confirm', rpcs(pg, 'function:account-delete') == [{'confirm': 'delete'}], rpcs(pg, 'function:account-delete'))
+    pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
+    d = pg.locator('dialog.deletedlg[open]'); dt = d.inner_text().replace('’', "'")
+    check('the only-admin and events warnings are in the pop-up', "You're the only admin of Koze Music. If you delete your account, Familiar Strangers looks after it" in dt
+          and "Upcoming events you host on your own: 2. They'll be cancelled." in dt and 'with their name and email.' in dt and 'their own notes' in dt and 'start fresh' in dt, dt)
+    check('the pop-up fits the screen', pg.evaluate("(() => { const r = document.querySelector('dialog.deletedlg').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight; })()"))
+    pg.screenshot(path=f'/tmp/k/settings_delete_admin_{size}.png')
+    d.locator('input[name=how][value=now]').check()
+    d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
+    check('a delete that fails says so in the pop-up, still open', d.count() == 1 and 'Something went wrong' in d.inner_text() and 'has been deleted' not in pg.locator('body').inner_text())
+    pg.evaluate("window.__MOCK.fn = {}"); d.locator('button[type=submit]').click(); pg.wait_for_timeout(700)
+    check('delete now calls the delete function with confirm', d.count() == 0 and rpcs(pg, 'function:account-delete') == [{'confirm': 'delete'}] * 2, rpcs(pg, 'function:account-delete'))
+    c.close()
+    # with no office account, the other only-admin line
+    c, pg = ctx_for(mock(rpc={'my_delete_check': {'only_admin': [{'name': 'Koze Music'}], 'events_lost': 0}}))
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(900)
+    pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
+    check('no office account: add another admin first', 'or nobody will be able to manage it' in pg.locator('dialog.deletedlg[open]').inner_text())
+    c.close()
+    # the hidden screen's own Delete now, once it's been asked again
+    c, pg = ctx_for(mock(me={'deleting_at': '2026-12-01T00:00:00Z'}))
+    pg.goto(BASE + '/app/#/'); pg.wait_for_timeout(900)
+    check('hidden screen, on signing in: Keep my account, Delete now, and one Sign out', [pg.get_by_role('button', name=n).count() for n in ('Keep my account', 'Delete now', 'Sign out')] == [1, 1, 1])
+    pg.get_by_role('button', name='Delete now').click(); pg.wait_for_timeout(500)
+    check('hidden screen: Delete now deletes nothing until asked again', not rpcs(pg, 'function:account-delete') and 'Delete it for good?' in pg.locator('main').inner_text(), rpcs(pg, 'function:account-delete'))
+    pg.get_by_role('button', name='Yes, delete it').click(); pg.wait_for_timeout(700)
+    check('hidden screen: Yes, delete it deletes', rpcs(pg, 'function:account-delete') == [{'confirm': 'delete'}], rpcs(pg, 'function:account-delete'))
+    c.close()
+    # the cards can't be read: said on the page, with Try again
+    c, pg = ctx_for(mock())
+    pg.add_init_script("window.__rpcFailIf = fn => fn === 'my_cards'")
+    pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(6000)
+    again = pg.locator('.setact').get_by_role('button', name='Try again')
+    check('cards that fail to load: Try again on the page', again.count() == 1 and pg.get_by_role('button', name='Make new codes…').count() == 0)
+    pg.evaluate("window.__rpcFailIf = null"); again.click(); pg.wait_for_timeout(700)
+    check('Try again brings the button back', pg.get_by_role('button', name='Make new codes…').count() == 1)
     c.close()
 
     # 6. signing in to a hidden account lands on the hidden screen, whatever the link
@@ -216,8 +315,8 @@ with sync_playwright() as p:
     gs = pg.locator('.listsettings')
     row = lambda bid: gs.locator(f'li.bizlink[data-biz="{bid}"]')
     txt = ' '.join(gs.inner_text().split())
-    check('bizlinks: under who you hear from, with its heading', pg.locator('main h2', has_text='Businesses that have you as a contact').count() == 1
-          and pg.locator('main').text_content().find('Who you hear from') < pg.locator('main').text_content().find('Businesses that have you as a contact'), pg.locator('main').text_content()[:300])
+    check('bizlinks: under Your card, with its heading', pg.locator('main h3', has_text='Businesses that have you as a contact').count() == 1
+          and pg.locator('main').text_content().index('Your card') < pg.locator('main').text_content().index('Businesses that have you as a contact'), pg.locator('main').text_content()[:300])
     check('bizlinks: the switch says contacts and lists, hint below', "Let businesses I'm linked to add me to their contacts and lists" in txt
           and 'from now on, only businesses you follow can add you' in txt, txt[:400])
     check('bizlinks: follower and guest in plain words', 'You follow them · You’ve been to 3 of their events' in row(BN).inner_text().replace("'", '’'), row(BN).inner_text())

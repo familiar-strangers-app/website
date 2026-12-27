@@ -45,7 +45,7 @@ with sync_playwright() as p:
     # 1. Settings
     c, pg = ctx_for(mock())
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
-    check('Settings has the heading', pg.locator('main h2', has_text='Who can find you').count() == 1)
+    check('Settings has the heading', pg.locator('main h3', has_text='Who can find you').count() == 1)
     check('the three choices and the two ticks, in order, with Tim\'s wording',
           labels(pg) == ['Anyone on the app', 'Only people who know my handle or email', 'My exact @handle', 'My exact email', 'Nobody. I\'ll reach out myself'], labels(pg))
     lvl = lambda: pg.evaluate("[...document.querySelectorAll('main .findctl input[name=find_level]')].filter(r => r.checked).map(r => r.value)")
