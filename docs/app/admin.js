@@ -550,34 +550,37 @@ function planNow(line) {
   const live = !!(line && line.plan && (!line.until || new Date(line.until) > new Date()));
   return { plan: live ? line.plan : '', how: live ? line.how : null, until: (live && line.until) || null, biz: (line && line.extra_businesses) || 0, team: (line && line.extra_team_places) || 0 };
 }
-// The plan on their Member roles row, and Change. change() opens the pop-up.
+// The box on their Member roles row: the plan, if one is set, and Change at the right edge. change() opens the pop-up.
 function planBox(p, now, change) {
   const more = [now.plan ? planUntil(now) : null,
     [now.biz ? t('plan.extra_businesses_n', { count: now.biz }) : null, now.team ? t('plan.extra_team_n', { count: now.team }) : null].filter(Boolean).join(', ')].filter(Boolean);
   return [h('div', { class: 'planrow' },
-    now.plan ? h('p', { class: 'planline' }, h('span', { class: 'hint', i18n: 'plan.label' }), ' ', h('strong', { text: planLine(now) })) : null,
+    h('p', {}, h('span', { class: 'hint', i18n: 'plan.label' }), now.plan ? [' ', h('strong', { text: planLine(now) })] : null),
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.change', 'aria-label': t('plan.change_title', { name: p.name || p.handle }), onclick: change })),
   ...more.map(text => h('p', { class: 'hint', text }))];
 }
 // Change a person's plan and extras. Answers true once something was saved.
 function planDialog(p, now, plans) {
   const name = (p.name || p.handle).split(' ')[0];   // admin_member_roles gives the whole name only
-  const pick = h('select', { 'aria-label': t('plan.label') }, h('option', { value: '', i18n: 'plan.none' }),
-    plans.map(k => h('option', { value: k, text: planName(k) || (k === 'tier3' ? t('plan.tier3_admin') : k) })));
-  pick.value = now.plan;
-  const sees = h('p', { class: 'hint' }), free = h('div', { class: 'planfree' }, h('p', { i18n: 'plan.at_no_cost' }), sees);
+  const radio = (value, text) => h('label', { class: 'radiorow' }, h('input', { type: 'radio', name: 'plan', value, checked: value === now.plan }), h('span', { text }));
+  const pick = h('div', { class: 'radios', role: 'radiogroup', 'aria-label': t('plan.label') },
+    plans.map(k => radio(k, planName(k) || (k === 'tier3' ? t('plan.tier3_admin') : k))), radio('', t('plan.none')));
+  const picked = () => pick.querySelector('input:checked').value;
+  // Ticked for good until charging starts: every plan given by hand is at no cost
+  const sees = h('span', { class: 'hint' }), free = h('label', { class: 'ch planfree' }, h('input', { type: 'checkbox', checked: true, disabled: true }),
+    h('span', {}, h('span', { i18n: 'plan.at_no_cost' }), sees));
   const day = now.until ? isoDay(now.until) : '';
   const ends = h('input', { type: 'date', min: isoDay(new Date()), value: day }), noEnd = h('span', { class: 'noend', i18n: 'plan.no_end' });
   const until = field('plan.until', h('span', { class: 'enddate' }, ends, noEnd));
   const count = v => h('input', { type: 'number', min: 0, max: 100, step: 1, required: true, value: v });
   const biz = count(now.biz), team = count(now.team);
   // the plan lasts through the day picked; an end nobody touched goes back as it came
-  const end = () => !pick.value || !ends.value ? null : ends.value === day ? now.until : new Date(ends.value + 'T23:59:59').toISOString();
-  const planChanged = () => pick.value !== now.plan || end() !== now.until, extrasChanged = () => +biz.value !== now.biz || +team.value !== now.team;
+  const end = () => !picked() || !ends.value ? null : ends.value === day ? now.until : new Date(ends.value + 'T23:59:59').toISOString();
+  const planChanged = () => picked() !== now.plan || end() !== now.until, extrasChanged = () => +biz.value !== now.biz || +team.value !== now.team;
   let okBtn = null, watch = null, saved = false;
   const fit = () => {
-    free.hidden = until.hidden = ends.disabled = !pick.value;   // no plan: nothing to see, and no end
-    sees.textContent = pick.value ? t('plan.sees', { name, plan: planLine({ plan: pick.value, how: 'comp' }) }) : '';
+    free.hidden = until.hidden = ends.disabled = !picked();   // no plan: nothing to see, and no end
+    sees.textContent = picked() ? t('plan.sees', { name, plan: planLine({ plan: picked(), how: 'comp' }) }) : '';
     noEnd.hidden = !!ends.value; ends.classList.toggle('empty', !ends.value);
     if (okBtn) okBtn.disabled = !planChanged() && !extrasChanged() && ends.checkValidity();
   };
@@ -589,7 +592,11 @@ function planDialog(p, now, plans) {
     opened: o => {
       okBtn = o.ok; fit();
       const dlg = okBtn.closest('dialog');
-      okBtn.closest('form').append(h('p', { class: 'hint', i18n: 'plan.logged' }));
+      // as drawn: Cancel, then Change it, at the app's ordinary button size
+      const btns = okBtn.parentNode;
+      btns.append(okBtn); btns.after(h('p', { class: 'hint', i18n: 'plan.logged' }));
+      btns.querySelectorAll('.btn').forEach(x => x.classList.remove('small'));
+      pick.querySelector('input:checked').focus();
       // Idle for 30 minutes: the lock takes the screen's place and the save never answers (askFirst), so the pop-up goes with it
       watch = new MutationObserver(() => { if (dlg.isConnected && !opener.isConnected) dlg.close(); if (!dlg.isConnected) watch.disconnect(); });
       watch.observe(document.body, { childList: true, subtree: true });
@@ -598,7 +605,7 @@ function planDialog(p, now, plans) {
       const wrong = [ends, biz, team].find(x => !x.checkValidity());   // a disabled box is always fine
       if (wrong) { wrong.reportValidity(); return false; }
       if (planChanged()) {
-        const to = { plan: pick.value, until: end() };
+        const to = { plan: picked(), until: end() };
         const { error } = await sb.rpc('admin_plan_set', { p_profile: p.id, p_plan: to.plan || null, p_until: to.until });
         if (error) { console.error(error); return 'common.error'; }
         Object.assign(now, to); saved = true;   // sent once, even if the extras below have to be tried again
@@ -664,6 +671,6 @@ export async function adminRolesView() {
   page(back('#/admin', 'nav.admin'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'roles.heading' }),
     h('p', { class: 'hint', i18n: 'roles.intro' }),
     h('dl', { class: 'rolekey' }, ROLES.map(r => [h('dt', { i18n: 'roles.' + r }), h('dd', { class: 'hint', i18n: 'roles.' + r + '_about' })])),
-    q, list));
+    h('p', { class: 'hint', i18n: 'plan.about' }), q, list));
   load();
 }

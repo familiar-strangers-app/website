@@ -140,8 +140,12 @@ export function hintFor(control, hintKey, labelText, tag = 'span') {
 const PLAN_NAMES = { free: 'plan.name.free', tier1: 'plan.name.tier1', tier2: 'plan.name.tier2', team: 'plan.name.team' };
 export const planName = key => PLAN_NAMES[key] ? t(PLAN_NAMES[key]) : null;
 export const planLine = p => [planName(p.plan), p.how === 'comp' ? t('plan.no_cost') : null].filter(Boolean).join(' · ');
-export const planUntil = p => p.until && p.how === 'comp'
-  ? t('plan.free_until', { date: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(p.until)) }) : null;
+// "30 June", with the year only when it isn't this one
+export const planUntil = p => {
+  if (!p.until || p.how !== 'comp') return null;
+  const d = new Date(p.until), year = d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return t('plan.free_until', { date: new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year }).format(d) });
+};
 
 // One labelled field: label, then the control, then its counter and hint.
 export function field(labelKey, input, hintKey) {

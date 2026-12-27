@@ -114,7 +114,7 @@ ACTIONS = [
     ('Feedback: search', '#/admin/feedback', None, typed('.dt-search', 'hello'), 'admin_feedback_page'),
     ('Member roles: search', '#/admin/roles', None, typed('input[type=search]', 'ana'), 'admin_member_roles'),
     ('Member roles: a role', '#/admin/roles', None, tap('.roleslist .chip'), 'admin_set_role'),
-    ('Member roles: a plan', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg select').select_option('tier2')), changeit, 'admin_plan_set'),
+    ('Member roles: a plan', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg input[value=tier2]').check()), changeit, 'admin_plan_set'),
     ('Member roles: extra places', '#/admin/roles', lambda pg: (planpop(pg), pg.locator('.plandlg input[type=number]').nth(1).fill('3')), changeit, 'admin_plan_extra_set'),
     ('Holding pen: search', '#/admin/wire', None, typed('.dt-search', 'bus'), 'admin_wire_pen_page'),
     ('Holding pen: auto-publish', '#/admin/wire', None, tap('.wireauto input'), 'admin_wire_set_auto_publish'),
