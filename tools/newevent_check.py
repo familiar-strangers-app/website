@@ -104,9 +104,13 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, mock(), '#/contacts/businesses/new')
     form = pg.locator('main .newpanel').first
     form.locator('input').nth(0).press_sequentially('Some Label')
+    pg.evaluate("window.__sent = 0; addEventListener('submit', () => { window.__sent++; }, true)")
     for bad in ('a', 'bad handle!'):
         box = form.locator('input').nth(1); box.fill(''); box.press_sequentially(bad)
+        sent = pg.evaluate('window.__sent')
         form.locator('button.btn').click(); pg.wait_for_timeout(600)
+        # words left from the try before are not an answer to this one: the form itself must have been sent
+        check(f'the business form is sent with the handle {bad!r} (no browser rule stops it)', pg.evaluate('window.__sent') == sent + 1, pg.evaluate('window.__sent'))
         said = form.locator('p.error').inner_text()
         check(f'the business form refuses the handle {bad!r} in our words', said == HANDLE_INVALID, said)
         made = [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'businesses']
