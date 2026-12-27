@@ -59,8 +59,8 @@ with sync_playwright() as p:
           if (!seen(a, box) || !seen(b, e)) no.push('out of sight');
           return no.join(', '); }""", [name, words])
     def wrong(W, pg, what, name, value, words):
-        """Type this, send the form: these words show under that box. No box has a browser rule of its own on what is
-        typed (the handle's went on 27 Dec), so our words are what a member sees."""
+        """Type this, send the form: these words show under that box. The handle box has no browser rule of its own
+        (it went on 27 Dec), so our words are what a member sees there."""
         box = pg.locator(f'main form input[name={name}]')
         box.fill(value)
         n = len(writes(pg, 'profile_private', 'upsert'))
@@ -184,8 +184,7 @@ with sync_playwright() as p:
             ctx.close()
 
         # 8. What's wrong shows under its box (new-look 76): each of the four, the last one's words gone as the form is sent
-        # again, then a save that works. The browser's own check stops a handle with other characters before ours runs, so
-        # that line takes it off the box.
+        # again, then a save that works. The handle box has no browser rule of its own (Tim, 27 Dec), so ours is what shows.
         ctx, pg, dialogs = open_ctx(W, True)
         pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(900)
         wrong(W, pg, 'edit, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
