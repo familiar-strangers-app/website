@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261228082634';   // first: stops here if this file is from a newer release than the app that asked
-import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228082634';
-import { track } from './activity.js?v=20261228082634';
-import { t, locale, formatDate } from './i18n.js?v=20261228082634';
-import { avatar } from './media.js?v=20261228082634';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228082634';
-import { ROLES } from './boards.js?v=20261228082634';
+import './release.js?v=20261228084659';   // first: stops here if this file is from a newer release than the app that asked
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228084659';
+import { track } from './activity.js?v=20261228084659';
+import { t, locale, formatDate } from './i18n.js?v=20261228084659';
+import { avatar } from './media.js?v=20261228084659';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228084659';
+import { ROLES } from './boards.js?v=20261228084659';
 
 // From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
 // date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -671,6 +671,6 @@ export async function adminRolesView() {
   page(back('#/admin', 'nav.admin'), h('section', { class: 'card pinned' }, h('h1', { i18n: 'roles.heading' }),
     h('p', { class: 'hint', i18n: 'roles.intro' }),
     h('dl', { class: 'rolekey' }, ROLES.map(r => [h('dt', { i18n: 'roles.' + r }), h('dd', { class: 'hint', i18n: 'roles.' + r + '_about' })])),
-    h('p', { class: 'hint', i18n: 'plan.about' }), q, list));
+    q, h('p', { class: 'hint', i18n: 'plan.about' }), list));
   load();
 }

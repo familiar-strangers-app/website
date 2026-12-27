@@ -51,7 +51,7 @@ with sync_playwright() as p:
     ctx, pg = open_page('#/admin/roles', PLANS)
     asked = calls(pg, 'admin_plans')
     check('one read of the plans, for the people on screen', len(asked) == 1 and asked[0] == {'p_profiles': ['p1', 'p2', 'p3', 'p4', 'p5', 'p7']}, asked)
-    check('a plan with an end and extras', words(pg, 'p1') == 'Plan Connector · No cost Change It’s free until March 6, 2099. +1 business, +2 team places', words(pg, 'p1'))
+    check('a plan with an end and extras', words(pg, 'p1') == 'Plan Connector · No cost Change It’s free until 6 March 2099. +1 business, +2 team places', words(pg, 'p1'))
     check('the plan with no name yet', words(pg, 'p3') == 'Plan No cost Change', words(pg, 'p3'))
     for i, who in (('p2', 'nobody set one'), ('p4', 'it has ended'), ('p7', 'it was taken off')):
         check('no plan shown: ' + who, words(pg, i) == 'Plan Change', words(pg, i))
@@ -89,7 +89,7 @@ with sync_playwright() as p:
     date.fill('2099-07-01'); ok.click(); dlg.wait_for(state='detached'); pg.wait_for_timeout(400)
     check('the plan is saved, through that day', calls(pg, 'admin_plan_set') == [{'p_profile': 'p2', 'p_plan': 'tier2', 'p_until': '2099-07-01T11:59:59.000Z'}], calls(pg, 'admin_plan_set'))
     check('the extras weren’t touched, so weren’t sent', not calls(pg, 'admin_plan_extra_set'))
-    check('the row shows it', words(pg, 'p2') == 'Plan Organizer · No cost Change It’s free until July 1, 2099.', words(pg, 'p2'))
+    check('the row shows it', words(pg, 'p2') == 'Plan Organizer · No cost Change It’s free until 1 July 2099.', words(pg, 'p2'))
     check('Saved, and back on the row’s button', 'Saved' in pg.locator('.flash').first.inner_text() and pg.evaluate("document.activeElement.closest('.planbox')?.dataset.id") == 'p2')
 
     # extras alone; then a plan taken off, the extras staying
@@ -130,12 +130,12 @@ with sync_playwright() as p:
     rows, n, plain, asked, flashes = settings()
     check('Settings: nothing for a member with no plan', n == 0 and asked == 1 and 'plan' not in plain.lower() and not flashes, plain[:200])
     for name, plans, first in (('a plan', [plan(uid, 'tier1')], 'Your plan Connector · No cost'),
-                               ('a plan that ends', [plan(uid, 'tier2', until='2099-03-05T12:00:00Z')], 'Your plan Organizer · No cost It’s free until March 6, 2099.'),
+                               ('a plan that ends', [plan(uid, 'tier2', until='2099-03-05T12:00:00Z')], 'Your plan Organizer · No cost It’s free until 6 March 2099.'),
                                ('the plan with no name', [plan(uid, 'tier3')], 'Your plan No cost')):
         got, n, text, *_ = settings(plans)
         check('Settings: ' + name + ', first under Account', n == 1 and got[0].lower() == first.lower() and got[1:] == rows, got)
     got, *_ = settings([plan(uid, 'tier1', until='2026-12-30T12:00:00Z')], CLOCK)
-    check('Settings: an end this year has no year', got[0].lower().endswith('it’s free until december 31.'), got[0])
+    check('Settings: an end this year has no year', got[0].lower().endswith('it’s free until 31 december.'), got[0])
     for name, plans, init in (('someone else’s plan', [plan('p1', 'tier1')], ''), ('a plan that has ended', [plan(uid, 'tier1', until='2026-01-05T12:00:00Z')], ''),
                               ('a plan taken off', [plan(uid, 'tier1'), plan(uid, None)], ''),
                               ('my_plan fails', [plan(uid, 'tier1')], "window.__rpcFailIf = f => f === 'my_plan';"),
