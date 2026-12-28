@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261228110959';   // first: stops here if this file is from a newer release than the app that asked
-import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228110959';
-import { track } from './activity.js?v=20261228110959';
-import { t, locale, formatDate } from './i18n.js?v=20261228110959';
-import { avatar } from './media.js?v=20261228110959';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228110959';
-import { ROLES } from './boards.js?v=20261228110959';
+import './release.js?v=20261228142808';   // first: stops here if this file is from a newer release than the app that asked
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261228142808';
+import { track } from './activity.js?v=20261228142808';
+import { t, locale, formatDate } from './i18n.js?v=20261228142808';
+import { avatar } from './media.js?v=20261228142808';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228142808';
+import { ROLES } from './boards.js?v=20261228142808';
 
 // From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
 // date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -333,8 +333,6 @@ export async function adminView(arg) {
       tkv(t('admin.email'), r.email), tkv(t('profile.work_email'), r.work_email), tkv(t('admin.col_city'), r.city),
       r.linkedin ? tkv(t('admin.link'), /^https?:\/\//i.test(r.linkedin) ? h('a', { href: r.linkedin, target: '_blank', rel: 'noopener noreferrer nofollow', text: r.linkedin.replace(/^https?:\/\//i, '') }) : r.linkedin) : null,
       tkv(t('admin.heard'), r.heard_about),
-      tkv(t('admin.host'), r.host_interest && t('admin.host_' + r.host_interest)), tkv(t('admin.share'), r.share_interest && t('admin.share_' + r.share_interest)),
-      tkv(t('admin.topics'), (r.topics || []).length ? r.topics.join(', ') : null),
       r.status !== 'waiting' && r.decided_at ? tkv(t('admin.decided'), [r.decided_by, dayTime(r.decided_at)].filter(Boolean).join(' · ')) : null,
       r.status === 'approved' ? tkv(t('admin.welcome'), r.has_card ? t('admin.has_card', { handle: r.handle }) : r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent')) : null,
       h('div', { class: 'btns' }, act(r, ctx),

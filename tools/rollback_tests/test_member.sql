@@ -89,9 +89,9 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', uid, 'role', 'authenticated', 'email', em, 'aal', 'aal1',
     'amr', json_build_array(json_build_object('method', 'otp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
-  insert into public.profiles (id, handle, first_name, last_name, city, roles, company, linkedin, about, locale, interests,
-    host_interest, share_interest, searchable, card_photo, auto_accept)
-  values (uid, hnd, p_first, p_last, p_city, 'Producer', null, null, '{}', 'en', '{}', 'no', 'busy', p_searchable, false, false);
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, company, linkedin, locale,
+    searchable, card_photo, auto_accept)
+  values (uid, hnd, p_first, p_last, p_city, 'Producer', null, null, 'en', p_searchable, false, false);
   insert into public.profile_private (id, channels, card_shows, birth_day, birth_month)
   values (uid, '{}', '{"email":false,"work_email":false,"channels":true}', null, null)
   on conflict (id) do update set channels = excluded.channels, card_shows = excluded.card_shows;

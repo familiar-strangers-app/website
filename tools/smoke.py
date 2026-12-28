@@ -243,7 +243,7 @@ if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 # whose row the reader can't see and that has no entry here stops the build (working-notes 12). An entry that is here
 # but out of date can't be caught that way, and `--diff main` can't see it either: it lists every write whose row it
 # can't read, and their entries here have to be checked by hand.
-PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
+PROFILE = 'handle first_name last_name aka city roles company linkedin locale avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
@@ -833,8 +833,8 @@ cant('no profile: reads a team', 'cl_n', "select count(*) into n from public.bus
 add("  -- ... and then she saves her profile, the way the app's profile form does")
 w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
-    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'about': "'{}'", 'locale': "'en'", 'interests': "'{}'",
-    'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
+    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'locale': "'en'",
+    'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
 # ... and the Settings switch (lists-rename 03: through business_lists_set, no longer a write to profile_private)
@@ -932,6 +932,41 @@ for who in ('anon', 'cl_c'):
                      ('admin_plan_limit_set', "public.admin_plan_limit_set('free', 'boards', 9, null, null)")):
         cant(f"call {fn} ({whom})", who, f"perform {call};\nn := 1;")
 cant('give yourself a plan straight', 'cl_c', "insert into private.member_plans (profile_id, plan_key, how) values (c, 'tier3', 'comp');\nget diagnostics n = row_count;")
+
+# two answers for introductions (new-look 82): the member's own row, which nobody else reads or writes, and the read for
+# someone who could introduce two people. Bea is connected to Una only; Cal to neither. The save is the app's upsert
+STORY = '''insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ({0}, {1}, {2}, {3}, {4})
+on conflict (id) do update set id = excluded.id, good_at = excluded.good_at, how_got_good = excluded.how_got_good,
+  good_at_show = excluded.good_at_show, how_got_good_show = excluded.how_got_good_show;'''
+covered.add(('profile_story', 'upsert'))
+step('profile_story: the first save', f"""{as_('cl_u')}
+{STORY.format('u', "'  Zzsmoke good  '", "'   '", 'true', 'false')}
+if exists (select 1 from public.profile_story where id = u and good_at = 'Zzsmoke good' and how_got_good is null and good_at_show and not how_got_good_show)
+then ok := ok + 1; else bad := bad || ' | profile_story: the first save was not kept, or not trimmed'; end if;
+{BACK}
+if (select good_at_show_at = now() and how_got_good_show_at is null from public.profile_story where id = u) then ok := ok + 1;
+else bad := bad || ' | profile_story: a tick without the database''s time'; end if;""")
+step('profile_story: a second save', f"""{as_('cl_u')}
+{STORY.format('u', "'Zzsmoke better'", "'Zzsmoke how ' || chr(10)", 'false', 'true')}
+if exists (select 1 from public.profile_story where id = u and good_at = 'Zzsmoke better' and how_got_good = 'Zzsmoke how' and not good_at_show and how_got_good_show)
+then ok := ok + 1; else bad := bad || ' | profile_story: the second save was not kept, or not trimmed'; end if;
+{BACK}
+if (select good_at_show_at is null and how_got_good_show_at = now() from public.profile_story where id = u) then ok := ok + 1;
+else bad := bad || ' | profile_story: unticking kept its time, or a tick has none'; end if;""")
+step('profile_story: 301 characters', f"""{as_('cl_u')}
+begin
+  update public.profile_story set good_at = repeat('z', 301) where id = u;
+  bad := bad || ' | profile_story: 301 characters were taken';
+exception when check_violation then ok := ok + 1; end;""")
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_b', 'a connection')):
+    cant(f"read someone else's two answers ({whom})", who, "select count(*) into n from public.profile_story where id = u;")
+    cant(f"change someone else's two answers ({whom})", who, "update public.profile_story set good_at = 'Zzsmoke taken' where id = u;\nget diagnostics n = row_count;")
+    cant(f"write two answers as someone else ({whom})", who, "insert into public.profile_story (id, good_at) values (v, 'Zzsmoke planted');\nget diagnostics n = row_count;")
+cant('set a tick\'s time yourself', 'cl_u', "update public.profile_story set good_at_show_at = '2015-01-01' where id = u;\nget diagnostics n = row_count;")
+cant('read two people\'s answers, connected to one of them', 'cl_b', "select count(*) into n from public.intro_stories(u, v);")
+cant('read one person\'s answers by naming them twice', 'cl_b', "select count(*) into n from public.intro_stories(u, u);")
+cant('read two people\'s answers, connected to neither', 'cl_c', "select count(*) into n from public.intro_stories(u, v);")
+cant('call intro_stories (a stranger)', 'anon', "perform public.intro_stories(u, v);\nn := 1;")
 
 # the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
 for who in ('anon', 'cl_c'):

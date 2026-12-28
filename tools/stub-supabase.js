@@ -35,6 +35,20 @@ const answer = (pr, hold) => Object.assign(Object.create(Builder), { _go: () => 
 // profiles.handle is unique whatever its capitals: a save with another member's handle is refused (own = the row being changed)
 const HANDLE_TAKEN = { code: '23505', message: 'duplicate key value violates unique constraint' };
 const handleTaken = (r, own) => !!(r && r.handle) && (S.tables.profiles || []).some(x => x !== own && String(x.handle || '').toLowerCase() === String(r.handle).toLowerCase());
+// profile_story (new-look 82): one row per member, read and saved by that member only (the table's own rule). The database
+// trims an answer, keeps an empty one as null, refuses more than 300 characters, and sets a tick's time itself. A test
+// makes its read fail with __readFail, holds it with __hold, makes the save fail with window.__upsertFail = { profile_story:
+// true } (or a number), and holds the save with __hold = { 'save profile_story': true }.
+function storySave(r) {
+  (window.__writes = window.__writes || []).push({ table: 'profile_story', op: 'upsert', r });
+  if (hangs(window.__upsertFail, 'profile_story')) return { message: 'network' };
+  if (!S.session || r.id !== S.session.user.id) return { code: '42501', message: 'new row violates row-level security policy for table "profile_story"' };
+  const row = { ...r };
+  for (const k of ['good_at', 'how_got_good']) { row[k] = (row[k] || '').trim() || null; if (row[k] && [...row[k]].length > 300) return { code: '23514', message: 'new row violates check constraint' }; }
+  const T = (S.tables.profile_story = S.tables.profile_story || []), old = T.find(x => x.id === r.id);
+  if (old) Object.assign(old, row); else T.push(row);
+  return null;
+}
 function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
@@ -43,6 +57,7 @@ function q(table) {
   // hidden events 06: a hidden event the caller can't read, and its RSVPs, organizers and invites, aren't there
   if (table === 'events') rows = rows.filter(r => readsEvent(r));
   else if (table === 'event_series') rows = rows.filter(r => readsSeries(r));   // hidden events 05
+  else if (table === 'profile_story') rows = rows.filter(r => S.session && r.id === S.session.user.id);
   else if (EVENT_ROWS.includes(table)) rows = rows.filter(r => !hiddenFrom(r.event_id));
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
   if (hangs(window.__tableFail, table)) err = { message: 'network' };
@@ -76,7 +91,9 @@ function q(table) {
       if (table === 'businesses' && r.created_by) (S.tables.business_members = S.tables.business_members || []).push({ business_id: rows[0].id, profile_id: r.created_by, role: 'admin' });
       return api; },
     update(r) { r = r && Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));   // as JSON sends it: an undefined value isn't sent
-      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) { const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
+      (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
+      if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
+      const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
       a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);
       if (window.__failNextDelete) { window.__failNextDelete = false; err = { message: 'network' }; }   // the next delete fails, once

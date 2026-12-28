@@ -44,9 +44,6 @@ ALLOW = [
     ('docs/style.css', r'\.topic-group\b', "the website's help-topic headings"),
     ('docs/index.html', r'\bgroup events\b|another group\b', "the website's mingling tips, prose"),
     # help topics, the menu, search, sponsors: not this feature
-    ('*', r'\btopicgroup\.', 'help-topic groupings (i18n keys topicgroup.*)'),
-    ('docs/app/lib.js', r"\{ group: '", 'help-topic groupings (TOPICS[].group)'),
-    ('docs/app/app.js', r"'topicgroup\.' \+ g\.group\b", 'help-topic groupings (TOPICS[].group)'),
     ('docs/app/app.js', r'results grouped by kind|const groups = SEARCH_KINDS|\(groups\.length\) return results\.replaceChildren\(\.\.\.groups\)', 'search results by kind'),
     ('docs/app/media.js', r"const group = kind =>|\bgroup\('(sponsor|collaborator)'\)", 'sponsors and collaborators, by kind'),
     ('tools/search_check.py', r'grouped by kind|groups for people, boards and notes', 'search results by kind'),
@@ -153,7 +150,6 @@ CASES = [
         ('docs/app/app.js', "h('div', { class: 'seg', role: 'radiogroup' }); h('optgroup', {})"),
         ('docs/app/app.js', "{ path: 'contacts/groups/:owner/:id?', view: p => location.replace(p.id ? '#/contacts/list/' + p.id : '#/contacts/lists') },"),
         ('docs/app/app.js', "t('hear.f_add', { group: t('hear.f_' + group) })"),
-        ('docs/app/i18n/en.json', '  "topicgroup.events": "Events and community",'),
         ('docs/app/i18n/es-419.json', ' "wirebiz.list_is": "Lista: {group}",'),
         ('tools/routes_check.py', "    '#/contacts/groups/of/' + BIZ: ['#/contacts/lists/of/' + BIZ],"),
         ('tools/smoke.py', "n = int(m.group(1))"),

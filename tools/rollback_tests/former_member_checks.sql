@@ -274,6 +274,11 @@
     begin execute 'insert into private.member_plans (profile_id, plan_key, how, set_by) values ($1, ''tier1'', ''comp'', $2), ($2, ''tier2'', ''comp'', $1)' using x, y;
     exception when others then problems := problems || ('setup member_plans: ' || sqlerrm); end;
   end if;
+  -- new-look 82: Xan's two answers for introductions, with both ticks (his: they go with him)
+  if to_regclass('public.profile_story') is not null then
+    begin execute 'insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ($1, ''Zqxgood'', ''Zqxhow'', true, true)' using x;
+    exception when others then problems := problems || ('setup profile_story: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
