@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-# Rolled-back test for 20261206060357_wire_4_following.sql, with my_issue_for_everyone after it, which replaces three of
-# its functions (needs W1–W3). Run from the repo root:
+# Rolled-back test for 20261206060357_wire_4_following.sql and my_issue_for_everyone, which replaces three of its
+# functions (needs W1–W3). Without --no-migration it loads only my_issue_for_everyone: the two December files name
+# tables that lists_old_names_gone has since renamed, so they can't run again on a built database.
+# Run from the repo root:
 #   python3 tools/rollback_tests/wire4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (staging, after applying it).
 from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = migration('wire_4_following') + '\n' + migration('wire_4b_follow_upsert_grant') + '\n' + migration('my_issue_for_everyone')
+mig = migration('my_issue_for_everyone')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; v uuid; biz uuid; biz2 uuid; snd uuid; st timestamptz; r jsonb; n int; c record;
