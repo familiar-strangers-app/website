@@ -243,7 +243,7 @@ if not re.fullmatch(r'[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 # whose row the reader can't see and that has no entry here stops the build (working-notes 12). An entry that is here
 # but out of date can't be caught that way, and `--diff main` can't see it either: it lists every write whose row it
 # can't read, and their entries here have to be checked by hand.
-PROFILE = 'handle first_name last_name aka city roles company linkedin about locale interests host_interest share_interest avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
+PROFILE = 'handle first_name last_name aka city roles company linkedin locale avatar_path searchable card_photo auto_accept find_level find_by_handle find_by_email'   # searchable: the live app's, until it goes
 EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('profiles', 'update'): PROFILE + ' pass_on',
          ('conversations', 'insert'): 'owner body happened_on event_id log_event_id', ('conversations', 'update'): 'body happened_on event_id log_event_id updated_at',
@@ -833,8 +833,8 @@ cant('no profile: reads a team', 'cl_n', "select count(*) into n from public.bus
 add("  -- ... and then she saves her profile, the way the app's profile form does")
 w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
-    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'about': "'{}'", 'locale': "'en'", 'interests': "'{}'",
-    'host_interest': "'no'", 'share_interest': "'busy'", 'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
+    'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'locale': "'en'",
+    'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
 # ... and the Settings switch (lists-rename 03: through business_lists_set, no longer a write to profile_private)

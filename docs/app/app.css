@@ -99,11 +99,8 @@ h2{font:700 var(--text-field) var(--head);margin:24px 0 8px}
 .kv{display:flex;flex-wrap:wrap;gap:4px 12px;padding:6px 0;border-bottom:var(--line-thin) solid var(--grey)}
 .kv .hint{min-width:120px}
 .headrow{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
-.qa{margin:12px 0}.qa p{margin:2px 0}
 .count{font-size:var(--text-small);color:var(--muted);align-self:flex-end}
 .count.full{color:var(--red);font-weight:700}
-.grp{font:700 var(--text-note) var(--head);margin:14px 0 4px}
-.topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:0 16px}
 .linkrow{display:grid;grid-template-columns:1fr 2fr auto;gap:8px;align-items:end;margin-bottom:6px}
 .linkrow input{font:var(--text) var(--mono);border:0;border-bottom:var(--line) solid var(--ink);padding:6px 2px;background:transparent;min-width:0}
 @media (max-width:600px){.linkrow{grid-template-columns:1fr}}
@@ -272,7 +269,7 @@ h2,.card h2{font:700 var(--text-note) var(--head);text-transform:uppercase;lette
 .headrow:has(h2){border-bottom:var(--line) solid var(--ink);padding-bottom:6px;margin:32px 0 12px}
 .headrow h2{border:0;padding:0;margin:0}
 hr.rule:has(+ h2),hr.rule:has(+ .headrow h2){display:none}
-.label,.f>span:first-child,.qa .hint,.kv .hint{font:500 var(--text-small) var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.label,.f>span:first-child,.kv .hint{font:500 var(--text-small) var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
 .kv{display:grid;grid-template-columns:1fr;gap:2px;padding:9px 0;border-bottom:var(--line-thin) solid var(--grey)}
 .kv .value{font-size:var(--text-field);color:var(--ink);word-break:break-word}
 @media (min-width:600px){.kv{grid-template-columns:170px 1fr;align-items:baseline;gap:12px}}
@@ -678,7 +675,6 @@ td .pill{white-space:nowrap}
 .switchrow input:checked+.sw::after{left:22px;background:var(--white)}
 .switchrow input:focus-visible+.sw{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 .switchrow input:disabled+.sw{opacity:.5}
-.qa .label{margin:12px 0 2px}
 .hint.center,p.center{text-align:center}
 label.mini{display:flex;flex-direction:column;gap:2px}
 /* "…" menu */
@@ -1435,5 +1431,23 @@ dialog.setdlg .warn{margin-top:10px}
 .deleting .confirmbox p{margin:6px 0 0}
 .deleting .confirmbox .btns{margin-top:12px}
 /* ==== end of Settings ==== */
+/* ---- "What’s your story?" on your profile (new-look 82): a closed line, and the panel that opens in its place ---- */
+.storyopen{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;text-align:left}
+.storybox{border:var(--line) solid var(--ink);background:var(--pale);padding:16px;margin:14px 0 0}
+.storybox:focus{outline:none}
+.storybox p{margin:0}.storybox .hint{font-size:var(--text-small)}
+.storybox [role=alert] .btn{margin-top:10px}
+.storyq{display:block;font-weight:700;margin-top:18px}
+.storybox textarea{display:block;width:100%;box-sizing:border-box;resize:vertical;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border:0;border-bottom:var(--line) solid var(--ink);border-radius:var(--corner);padding:8px 2px}
+.storybox textarea:focus{outline:none;border-color:var(--pink-deep)}
+.storybox .storyleft{text-align:right}.storybox .storyleft:not(:empty){margin-top:4px}
+.storybox .storytick{min-height:44px;margin-top:10px;padding:0}.storytick input{margin:2px 0 0}
+.storylater{border-top:var(--line-thin) solid var(--ink);margin-top:14px;padding-top:12px}.storylater .hint{margin-top:4px}
+.storybox .storymax{margin-top:12px}
+.storybox .btns{justify-content:flex-end;gap:10px;margin:20px 0 0;padding-top:14px;border-top:var(--line-thin) solid var(--ink)}
+.storybox .btns .btn{min-height:44px}
+.withsax{display:inline-flex;align-items:center;gap:8px}.withsax .icon{stroke-width:1.6}
+@media (max-width:899px){.storybox textarea{font-size:var(--text-field)}}   /* smaller, and an iPhone zooms in */
+
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

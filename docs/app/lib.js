@@ -184,13 +184,6 @@ export function fieldError(control, words) {
 }
 
 export const CHANNELS = ['instagram', 'signal', 'whatsapp', 'telegram'];
-export const TOPICS = [
-  { group: 'events', keys: ['local_events', 'other_cities', 'hosting'] },
-  { group: 'pitching', keys: ['sync', 'music_supervision', 'radio', 'playlisting', 'publicity'] },
-  { group: 'careers', keys: ['management', 'publishing', 'ar', 'touring', 'composing'] },
-  { group: 'working', keys: ['cowriting', 'habits', 'ai'] }
-];
-export const ABOUT = ['good_at', 'first_break', 'first_record', 'gig', 'help_with', 'curious', 'lived'];
 
 // Usernames only: anything that looks like a phone number is refused
 export function looksLikePhone(v) {
@@ -306,6 +299,7 @@ export const ICONS = {
   belloff: 'M6 16v-5a6 6 0 0 1 9-5.2M18 11v5l2 2H4M10 21h4M3 3l18 18', back: 'M15 5l-7 7 7 7', more: 'M5 12h.01M12 12h.01M19 12h.01',
   help: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 1-1 1.7M12 17h.01', plus: 'M12 5v14M5 12h14',
   feedback: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', info: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M12 11v6M12 7.5h.01', down: 'M6 9l6 6 6-6',
+  sax: 'M17.2 4.4L19 5.7L12.6 18Q9.6 22.6 6 19.2Q4.9 14.6 1.2 13L8 10.4Q7.6 13.4 9.2 15.4ZM18 5.2L19.8 3L22.4 5.4L19.8 3M18.5 12.2a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0M16.6 15.8a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8', play: 'M7 4l13 8-13 8z', wire: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4', reply: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 5 5v1', columns: 'M4 5h16v14H4zM9 5v14M15 5v14'
 };

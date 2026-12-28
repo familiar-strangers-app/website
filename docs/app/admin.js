@@ -333,8 +333,6 @@ export async function adminView(arg) {
       tkv(t('admin.email'), r.email), tkv(t('profile.work_email'), r.work_email), tkv(t('admin.col_city'), r.city),
       r.linkedin ? tkv(t('admin.link'), /^https?:\/\//i.test(r.linkedin) ? h('a', { href: r.linkedin, target: '_blank', rel: 'noopener noreferrer nofollow', text: r.linkedin.replace(/^https?:\/\//i, '') }) : r.linkedin) : null,
       tkv(t('admin.heard'), r.heard_about),
-      tkv(t('admin.host'), r.host_interest && t('admin.host_' + r.host_interest)), tkv(t('admin.share'), r.share_interest && t('admin.share_' + r.share_interest)),
-      tkv(t('admin.topics'), (r.topics || []).length ? r.topics.join(', ') : null),
       r.status !== 'waiting' && r.decided_at ? tkv(t('admin.decided'), [r.decided_by, dayTime(r.decided_at)].filter(Boolean).join(' · ')) : null,
       r.status === 'approved' ? tkv(t('admin.welcome'), r.has_card ? t('admin.has_card', { handle: r.handle }) : r.welcome_sent_at ? t('admin.welcome_sent', { date: formatDate(r.welcome_sent_at) }) : t('admin.welcome_not_sent')) : null,
       h('div', { class: 'btns' }, act(r, ctx),
