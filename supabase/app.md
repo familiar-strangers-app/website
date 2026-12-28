@@ -48,6 +48,22 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   (what the QR code carries) can't be read directly, only through my_card_token().
 - profile_private: work email, ways to reach me (usernames only), what shows on
   your card. Only you and your accepted contacts can read it.
+- profile_story (new-look 82, migration `profile_story`): a member's two optional answers for introductions, at most one
+  row each, keyed by their profile (`id`): `good_at` ("What are you really good at?") and `how_got_good` ("How did you get
+  good at it?"), 1 to 300 characters or null. Only the member reads or writes the row: not their contacts, not a stranger,
+  not an admin's screen. The app upserts `id` and the four columns it owns; nobody deletes a row (save an answer empty
+  instead), and it goes when the account is deleted (`private.former_member_rules`).
+  - `good_at_show` and `how_got_good_show` are the ticks "Show this on my profile later". They show nothing yet, and
+    nothing reads them. `good_at_show_at` and `how_got_good_show_at` say when each was ticked; members can't read or
+    write them.
+  - The trigger `profile_story_set` trims both answers, stores an empty one as null, sets a tick's time from the
+    database's clock when it goes on, keeps it while it stays on, clears it when it goes off, and sets `updated_at`.
+  - `intro_stories(p_a, p_b)` is the only other way to read the answers: for a signed-in member connected (accepted) to
+    both people. It returns `profile_id, good_at, how_got_good`, one row for each of the two in the order asked, nulls where
+    nothing is written. It returns no rows, never an error, for anything else: the same person twice, the caller as one of
+    them, a pending connection, a null, or anyone of the three whose account is being deleted or is gone. It never gives
+    the ticks or their times. Nothing calls it yet (new-look 83 will).
+  - Rolled-back test `tools/rollback_tests/profile_story_checks.sql`; the smoke test has a pass through both.
 - connections: who's connected. A card scan connects both ways straight away;
   an in-app request waits unless the other person auto-accepts. The app asks,
   accepts and removes through `connect_request`, `connection_accept(p_connection)`

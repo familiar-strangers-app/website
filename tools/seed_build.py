@@ -68,7 +68,7 @@ EMPTIED = [
     'public.help_anon_reads', 'public.help_missed_searches', 'public.introductions', 'public.list_members',
     'public.list_optouts', 'public.lists', 'public.member_prefs', 'public.member_roles', 'public.member_roles_log',
     'public.met_at', 'public.my_log_events', 'public.notifications', 'public.offline_contacts', 'public.person_follows',
-    'public.profile_private', 'public.profiles', 'public.reminders_sent', 'public.rsvps', 'public.saved_contacts',
+    'public.profile_private', 'public.profile_story', 'public.profiles', 'public.reminders_sent', 'public.rsvps', 'public.saved_contacts',
     'public.series_regulars', 'public.signup_doors', 'public.signups', 'public.team_invites', 'public.team_places_ended',
     'public.visits', 'public.wire_audience_addresses', 'public.wire_audit', 'public.wire_business_settings',
     'public.wire_claims', 'public.wire_cover_reminders', 'public.wire_covers', 'public.wire_disco_playlists',
@@ -251,7 +251,7 @@ end $fn$;
 -- One member, through every door a real one comes in by. p_doors is the browser's list of doors (docs/track.js:
 -- k card code, t share tag, e event, g guest invite, i invite handle, each with its time `at`), oldest first.
 create or replace function pg_temp.alpha_join(n int, p_first text, p_last text, p_city text, p_roles text,
-  p_company text, p_hear_from boolean, p_find text, p_doors jsonb default '[]', p_good_at text default null) returns uuid
+  p_company text, p_hear_from boolean, p_find text, p_doors jsonb default '[]') returns uuid
 language plpgsql as $fn$
 declare
   uid uuid := pg_temp.alpha_id(n);
@@ -288,11 +288,9 @@ begin
 
   -- 4. first sign-in, then the profile form's first save (docs/app/app.js): the profile, then the private details
   perform pg_temp.alpha_as(uid);
-  insert into public.profiles (id, handle, first_name, last_name, aka, city, roles, company, linkedin, about, locale,
-    interests, host_interest, share_interest, avatar_path, find_level, find_by_handle, find_by_email, card_photo,
-    auto_accept, onboard_started_at)
-  values (uid, hnd, p_first, p_last, null, p_city, p_roles, p_company, null,
-    case when p_good_at is null then '{}'::jsonb else jsonb_build_object('good_at', p_good_at) end, 'en', '{}', null, null,
+  insert into public.profiles (id, handle, first_name, last_name, aka, city, roles, company, linkedin, locale,
+    avatar_path, find_level, find_by_handle, find_by_email, card_photo, auto_accept, onboard_started_at)
+  values (uid, hnd, p_first, p_last, null, p_city, p_roles, p_company, null, 'en',
     null, p_find, true, false, false, false, null);
   insert into public.profile_private (id, channels, card_shows, birth_day, birth_month)
   values (uid, '{}', '{"email":false,"work_email":false,"channels":true}', null, null)
@@ -334,11 +332,11 @@ begin
   update private.join_form_settings set per_minute = 10000 where id;
 
   -- ---------- the first five: the website, no door ----------
-  m[1] := pg_temp.alpha_join(1, 'Mara', 'Okafor', 'Auckland', 'Producer', 'Harbour Sound', true, 'anyone', '[]', 'Getting a vocal to sit right');
-  m[2] := pg_temp.alpha_join(2, 'Jonah', 'Reyes', 'Wellington', 'Mix engineer', 'Kiln Studios', true, 'anyone', '[]', 'Low end');
+  m[1] := pg_temp.alpha_join(1, 'Mara', 'Okafor', 'Auckland', 'Producer', 'Harbour Sound', true, 'anyone');
+  m[2] := pg_temp.alpha_join(2, 'Jonah', 'Reyes', 'Wellington', 'Mix engineer', 'Kiln Studios', true, 'anyone');
   m[3] := pg_temp.alpha_join(3, 'Priya', 'Nair', 'Auckland', 'Label manager', 'Night Bus Records', true, 'exact');
   m[4] := pg_temp.alpha_join(4, 'Lev', 'Andersen', 'Christchurch', 'Venue booker', 'Lantern Hall', false, 'exact');
-  m[5] := pg_temp.alpha_join(5, 'Ines', 'Duarte', 'Auckland', 'Songwriter', null, true, 'anyone', '[]', 'Hooks');
+  m[5] := pg_temp.alpha_join(5, 'Ines', 'Duarte', 'Auckland', 'Songwriter', null, true, 'anyone');
 
   -- ---------- four businesses (docs/app/app.js, new business; the creator becomes its admin) ----------
   perform pg_temp.alpha_as(m[1]);

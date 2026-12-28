@@ -107,6 +107,7 @@ LATER = {
     'cities_store': '20261226092822',
     'cities_main': '20261226191221',
     'plans_store': '20261227215254',
+    'profile_story': '20261228120000',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'

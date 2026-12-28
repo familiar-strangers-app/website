@@ -933,6 +933,41 @@ for who in ('anon', 'cl_c'):
         cant(f"call {fn} ({whom})", who, f"perform {call};\nn := 1;")
 cant('give yourself a plan straight', 'cl_c', "insert into private.member_plans (profile_id, plan_key, how) values (c, 'tier3', 'comp');\nget diagnostics n = row_count;")
 
+# two answers for introductions (new-look 82): the member's own row, which nobody else reads or writes, and the read for
+# someone who could introduce two people. Bea is connected to Una only; Cal to neither. The save is the app's upsert
+STORY = '''insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ({0}, {1}, {2}, {3}, {4})
+on conflict (id) do update set id = excluded.id, good_at = excluded.good_at, how_got_good = excluded.how_got_good,
+  good_at_show = excluded.good_at_show, how_got_good_show = excluded.how_got_good_show;'''
+covered.add(('profile_story', 'upsert'))
+step('profile_story: the first save', f"""{as_('cl_u')}
+{STORY.format('u', "'  Zzsmoke good  '", "'   '", 'true', 'false')}
+if exists (select 1 from public.profile_story where id = u and good_at = 'Zzsmoke good' and how_got_good is null and good_at_show and not how_got_good_show)
+then ok := ok + 1; else bad := bad || ' | profile_story: the first save was not kept, or not trimmed'; end if;
+{BACK}
+if (select good_at_show_at = now() and how_got_good_show_at is null from public.profile_story where id = u) then ok := ok + 1;
+else bad := bad || ' | profile_story: a tick without the database''s time'; end if;""")
+step('profile_story: a second save', f"""{as_('cl_u')}
+{STORY.format('u', "'Zzsmoke better'", "'Zzsmoke how ' || chr(10)", 'false', 'true')}
+if exists (select 1 from public.profile_story where id = u and good_at = 'Zzsmoke better' and how_got_good = 'Zzsmoke how' and not good_at_show and how_got_good_show)
+then ok := ok + 1; else bad := bad || ' | profile_story: the second save was not kept, or not trimmed'; end if;
+{BACK}
+if (select good_at_show_at is null and how_got_good_show_at = now() from public.profile_story where id = u) then ok := ok + 1;
+else bad := bad || ' | profile_story: unticking kept its time, or a tick has none'; end if;""")
+step('profile_story: 301 characters', f"""{as_('cl_u')}
+begin
+  update public.profile_story set good_at = repeat('z', 301) where id = u;
+  bad := bad || ' | profile_story: 301 characters were taken';
+exception when check_violation then ok := ok + 1; end;""")
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_b', 'a connection')):
+    cant(f"read someone else's two answers ({whom})", who, "select count(*) into n from public.profile_story where id = u;")
+    cant(f"change someone else's two answers ({whom})", who, "update public.profile_story set good_at = 'Zzsmoke taken' where id = u;\nget diagnostics n = row_count;")
+    cant(f"write two answers as someone else ({whom})", who, "insert into public.profile_story (id, good_at) values (v, 'Zzsmoke planted');\nget diagnostics n = row_count;")
+cant('set a tick\'s time yourself', 'cl_u', "update public.profile_story set good_at_show_at = '2015-01-01' where id = u;\nget diagnostics n = row_count;")
+cant('read two people\'s answers, connected to one of them', 'cl_b', "select count(*) into n from public.intro_stories(u, v);")
+cant('read one person\'s answers by naming them twice', 'cl_b', "select count(*) into n from public.intro_stories(u, u);")
+cant('read two people\'s answers, connected to neither', 'cl_c', "select count(*) into n from public.intro_stories(u, v);")
+cant('call intro_stories (a stranger)', 'anon', "perform public.intro_stories(u, v);\nn := 1;")
+
 # the door record (ticket 44) is the database's own: nobody reads, writes, changes or removes it
 for who in ('anon', 'cl_c'):
     whom = 'a stranger' if who == 'anon' else 'a member'
