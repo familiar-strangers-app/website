@@ -1432,8 +1432,8 @@ dialog.setdlg .warn{margin-top:10px}
 .deleting .confirmbox .btns{margin-top:12px}
 /* ==== end of Settings ==== */
 /* ---- "What’s your story?" on your profile (new-look 82): a closed line, and the panel that opens in its place ---- */
-.storyopen{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:44px;text-align:left}
-.storybox{border:var(--line) solid var(--ink);background:var(--pale);padding:16px;margin:14px 0 0}
+.storyopen{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin-top:16px;padding:9px 16px;line-height:18px;text-align:left}
+.storybox{border:var(--line) solid var(--ink);background:var(--pale);padding:16px;margin:14px 0 0;line-height:1.45}
 .storybox:focus{outline:none}
 .storybox p{margin:0}.storybox .hint{font-size:var(--text-small)}
 .storybox [role=alert] .btn{margin-top:10px}
@@ -1445,9 +1445,14 @@ dialog.setdlg .warn{margin-top:10px}
 .storylater{border-top:var(--line-thin) solid var(--ink);margin-top:14px;padding-top:12px}.storylater .hint{margin-top:4px}
 .storybox .storymax{margin-top:12px}
 .storybox .btns{justify-content:flex-end;gap:10px;margin:20px 0 0;padding-top:14px;border-top:var(--line-thin) solid var(--ink)}
-.storybox .btns .btn{min-height:44px}
+.storybox .btns .btn{font-size:var(--text-note);padding:9px 14px}
 .withsax{display:inline-flex;align-items:center;gap:8px}.withsax .icon{stroke-width:1.6}
-@media (max-width:899px){.storybox textarea{font-size:var(--text-field)}}   /* smaller, and an iPhone zooms in */
+@media (max-width:899px){
+  .story h2{margin-bottom:10px}
+  .storyopen{font-size:var(--text-note);line-height:1.45;padding:9px 14px;margin-top:10px}
+  .storybox .btn.small{padding:5px 10px}
+  .storybox textarea{font-size:var(--text-field)}   /* smaller, and an iPhone zooms in */
+}
 
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

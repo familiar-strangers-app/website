@@ -73,9 +73,10 @@ with sync_playwright() as p:
         check(W, heads[-1] == 'What’s your story?' and 'About' in heads and heads[-2] == 'Ways to reach me', 'the headings', heads)
         o = pg.evaluate("""() => { const y = e => e.getBoundingClientRect(), hint = [...document.querySelectorAll('main p.hint')].find(p => p.textContent.startsWith('Changes save as you go.'));
           const s = document.querySelector('.story'), l = y(document.querySelector('.storyopen')), c = y(s);
-          return { above: y(hint).bottom <= y(s.querySelector('h2')).top, last: s === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height }; }""")
+          return { above: y(hint).bottom <= y(s.querySelector('h2')).top, last: s === s.parentElement.lastElementChild, full: Math.abs(l.width - c.width) < 1, tall: l.height, gap: l.top - y(s.querySelector('h2')).bottom, size: getComputedStyle(document.querySelector('.storyopen')).fontSize }; }""")
         check(W, o['above'], '"Changes save as you go" is not above the story heading')
-        check(W, o['last'] and o['full'] and o['tall'] >= 44, 'the closed line is not last, full width and tall enough', o)
+        check(W, o['last'] and o['full'] and o['tall'] >= 40, 'the closed line is not last, full width and tall enough', o)
+        check(W, [round(o['gap']), o['size'], round(o['tall'])] == ([10, '13px', 60] if W < 900 else [16, '14px', 40]), 'the closed line is not as drawn', o)
         text = pg.locator('main').inner_text()
         for gone in ('OLDANSWER', 'OLDGIG', 'Sync pitching', 'hosting an event', 'share your knowledge', 'Add what you do'):
             check(W, gone.lower() not in text.lower(), f'the profile still shows {gone}')
@@ -115,6 +116,8 @@ with sync_playwright() as p:
         check(W, pg.get_by_label('What are you really good at?').count() == 1 and pg.get_by_label('How did you get good at it?').count() == 1, 'a box has no name')
         check(W, pg.locator('.storybox .count').count() == 0, "today's n / max counter shows")
         check(W, pg.evaluate('document.documentElement.scrollWidth <= innerWidth'), 'the page scrolls sideways')
+        d = panel(pg).evaluate("e => [getComputedStyle(e).lineHeight, ...[...e.querySelectorAll('.btns .btn')].flatMap(x => [getComputedStyle(x).fontSize, x.getBoundingClientRect().height])]")
+        check(W, d == ['20.3px', '13px', 40, '13px', 40], 'the panel is not as drawn: line height, Cancel, Save', d)
         # the counter
         left = pg.locator('.storyleft').first
         for n, want in ((249, ''), (250, '50 left'), (282, '18 left'), (299, '1 left'), (300, '0 left')):
