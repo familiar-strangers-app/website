@@ -1,12 +1,12 @@
 # Settings, Emails, the sender sheet, and Admin → Blocked addresses (invite emails batch).
 #  - Emails as drawn (new-look 05): Event invites, Announcements, Event reminders, Snooze everything, All Familiar Strangers
-#    emails; under them Promos, the News wire filters and the senders. Snooze is a pop-up that saves only on Snooze
+#    emails; under them the News wire filters and the senders. Snooze is a pop-up that saves only on Snooze
 #  - under the heading, the address they go to; under Event invites, who they're from (new-look 87)
 #  - each sender row says what you get and how you're linked; it opens the sheet
 #  - the sheet: switches by kind, a holiday of 2 weeks, 1 or 3 months or a date ("Back on …"), Save only sends what changed; Stop following
 #  - Admin → Blocked addresses: partly hidden addresses, why and when, Clear by key
 #  - #/settings/emails lands on the section (the signed-out page links there)
-#  - W4: the Promos switch says App only; News wire filters (types, genres, territories);
+#  - W4: no switch for My issue (new-look 88: it is on for everyone); News wire filters (types, genres, territories);
 #    senders from the wire join the list; a business sheet's promos (Everything / Through my filters / Off) and who
 #    sends from there; a person's sheet: wherever / only from one business / off, and their businesses muted one by one
 # python3 tools/hearfrom_check.py [width]
@@ -164,17 +164,19 @@ with sync_playwright() as p:
                   'genres': ['folk', 'soul', 'jazz'], 'territories': ['NZ', 'AU']}}
     ctx, pg, pe = open_page(m2, '#/settings/emails')
     hf = pg.locator('#emails'); txt = hf.text_content()
-    check('w4: Promos says it is in the app only', hf.locator('label.switchrow', has_text='Promos').locator('.pill', has_text='App only').count() == 1
-          and hf.locator('label.switchrow', has_text='All Familiar Strangers emails').locator('.pill').count() == 0, txt[:400])
-    check('w4: order is kinds, filters, senders', txt.index('Promos') < txt.index('News wire filters') < txt.index('By sender'), txt[:600])
-    hf.locator('label.switchrow', has_text='Promos').click(); pg.wait_for_timeout(400)
-    check('w4: the Promos switch saves at once', rpcs(pg, 'wire_prefs_set') == [{'p_issue_on': False, 'p_types': None, 'p_genres': None, 'p_territories': None, 'p_source': 'settings'}], rpcs(pg, 'wire_prefs_set'))
+    check('w4: no switch for My issue, and nothing in Settings calls anything app only', hf.locator('.switchrow', has_text='Promos').count() == 0
+          and hf.locator('.switchrow', has_text='My issue').count() == 0 and 'App only' not in txt, txt[:400])
+    check('w4: order is kinds, filters, senders', txt.index('All Familiar Strangers emails') < txt.index('News wire filters') < txt.index('By sender'), txt[:600])
+    check('w4: the filters come straight after the kinds of email', hf.locator('label.switchrow:has-text("All Familiar Strangers emails") + .wirefilters').count() == 1)
+    check('w4: opening Settings saves nothing', rpcs(pg, 'wire_prefs_set') == [], rpcs(pg, 'wire_prefs_set'))
     check('w4: filters show what is picked', hf.get_by_role('button', name='Label', exact=True).get_attribute('aria-pressed') == 'true'
           and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'false' and hf.locator('.wirefilters .chip.on', has_text='folk').count() == 1)
     hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(400)
     hf.get_by_label('Add to Genres').select_option('soul'); pg.wait_for_timeout(400)
     hf.get_by_role('button', name='Remove the tag folk').click(); pg.wait_for_timeout(400)
-    ws = rpcs(pg, 'wire_prefs_set')[1:]
+    ws = rpcs(pg, 'wire_prefs_set')
+    # the database's function has no default for p_issue_on: a save without it finds no function (the stub wouldn't mind)
+    check('w4: each filter save still sends p_issue_on, empty', len(ws) == 3 and all('p_issue_on' in x and x['p_issue_on'] is None for x in ws), ws)
     check('w4: each filter change saves only its group', [(x['p_types'], x['p_genres'], x['p_territories']) for x in ws]
           == [(['label', 'publisher'], None, None), (None, ['folk', 'soul'], None), (None, ['soul'], None)], ws)
     check('w4: wire senders join the list', hf.locator('.senderrow', has_text='Halfmoon Records').count() == 1

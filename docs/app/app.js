@@ -2066,7 +2066,7 @@ function snoozeAllDialog() {
 }
 
 // Settings, Emails: the kinds, snooze everything and all emails; under them, until the News wire and Businesses have
-// pages of their own for these, My issue, the News wire filters and each sender (which opens the sender sheet).
+// pages of their own for these, the News wire filters and each sender (which opens the sender sheet).
 async function hearFromBlock(email) {
   const box = h('div', { class: 'hearfrom' });
   const draw = async () => {
@@ -2076,10 +2076,6 @@ async function hearFromBlock(email) {
     const kindRow = (key, scope, on, sub) => switchRow(t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
       if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub);
-    // Promos on the News wire: off empties My issue, Everything stays open
-    const promosRow = wp ? switchRow(h('span', {}, t('hear.promos'), ' ', h('span', { class: 'pill', i18n: 'hear.app_only' })), wp.issue_on, async v => {
-      const { error } = await sb.rpc('wire_prefs_set', { p_issue_on: v, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' });
-      if (error) { fail(error); return false; } track('wire_issue', v ? 'on' : 'off'); return true; }, t('hear.promos_hint')) : null;
     // snooze everything
     const snoozed = d.snoozed_until && new Date(d.snoozed_until) > new Date();
     const snoozeRow = h('div', { class: 'switchrow static' }, h('span', { class: 'swlabel' }, t('hear.snooze_all'),
@@ -2111,7 +2107,6 @@ async function hearFromBlock(email) {
       kindRow('hear.reminders', 'reminders', d.reminders !== false),
       snoozeRow,
       kindRow('hear.all_emails', 'all', d.all),
-      promosRow,
       wp ? wireFiltersBlock(wp) : null,
       h('h3', { class: 'label', i18n: 'hear.by_sender' }),
       senders.length > 6 ? searchField(t('hear.find_sender'), v => drawList(v)) : null,
