@@ -791,6 +791,7 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .mentionwarn svg{flex:none;margin-top:2px}
 /* invite emails batch: who you hear from, the sender sheet, the email pages, host numbers, blocked addresses */
 .hearfrom h3.label{margin-top:22px}
+.hearfrom>.hint:first-child{margin:8px 0 3px}
 .switchrow.static{cursor:default}
 .senders li{border-bottom:var(--line-thin) solid var(--grey)}
 .senderrow{display:flex;align-items:center;gap:12px;width:100%;padding:10px 0;background:none;border:0;text-align:left;font:inherit;color:inherit;cursor:pointer}

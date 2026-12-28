@@ -1,6 +1,7 @@
 # Settings, Emails, the sender sheet, and Admin → Blocked addresses (invite emails batch).
 #  - Emails as drawn (new-look 05): Event invites, Announcements, Event reminders, Snooze everything, All Familiar Strangers
 #    emails; under them Promos, the News wire filters and the senders. Snooze is a pop-up that saves only on Snooze
+#  - under the heading, the address they go to; under Event invites, who they're from (new-look 87)
 #  - each sender row says what you get and how you're linked; it opens the sheet
 #  - the sheet: switches by kind, a holiday of 2 weeks, 1 or 3 months or a date ("Back on …"), Save only sends what changed; Stop following
 #  - Admin → Blocked addresses: partly hidden addresses, why and when, Clear by key
@@ -55,8 +56,11 @@ with sync_playwright() as p:
     at = [txt.find(x) for x in ('Emails', 'Event invites', 'Announcements', 'Event reminders', 'Snooze everything', 'All Familiar Strangers emails', 'By sender')]
     check('section is there, in the drawn order', hf.count() == 1 and -1 not in at and at == sorted(at), [at, txt[:300]])
     check('the signed-in address is on the page, under Account', 'me@example.com' in pg.locator('main .setrow').first.inner_text(), pg.locator('main .setrow').all_inner_texts())
-    check('the drawn rows are bare: no pill, no line under them', hf.locator('.switchrow', has_text='Event invites').locator('.pill, .hint').count() == 0
-          and hf.locator('.switchrow', has_text='Snooze everything').locator('.pill, .hint').count() == 0)
+    check('under the heading: where they go, and that the inbox carries on', hf.locator('h2 + .hearfrom > p.hint:first-child').all_inner_texts()
+          == ['These go to me@example.com. Your inbox here carries on, whichever of these you turn off.'], txt[:300])
+    under = lambda name: hf.locator('.switchrow', has_text=name).first.locator('.pill, .hint').all_inner_texts()
+    check('one line under Event invites, none under Announcements or Snooze everything', [under(n) for n in ('Event invites', 'Announcements', 'Snooze everything')]
+          == [['From people and businesses'], [], []], [under(n) for n in ('Event invites', 'Announcements', 'Snooze everything')])
     check('lands on the section', pg.evaluate("Math.abs(document.getElementById('emails').getBoundingClientRect().top) < 400"))
     check('kinds show their state', hf.locator('label.switchrow', has_text='Event invites').locator('input').is_checked()
           and not hf.locator('label.switchrow', has_text='Announcements').first.locator('input').is_checked())

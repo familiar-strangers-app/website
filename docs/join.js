@@ -165,6 +165,7 @@
       if (noCity) { showError('Please choose the city you’re based in or closest to.', [cityBox]); return; }
       if (!city()) { showError('That’s not one of our main cities yet. Pick the closest one.', [cityBox]); return; }
       if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val('email'))) { showError('That email address doesn’t look right.', [form.email]); return; }
+      if (/\s/.test(val('linkedin'))) { showError('There’s a space in that address. Take it out and try again.', [form.linkedin]); return; }
       var linkedin = webLink(val('linkedin'));
       if (linkedin === false) { showError('Use a web address for your LinkedIn, starting with https://', [form.linkedin]); return; }
       if (linkedin.length > 300) { showError('That link is too long. Please keep it to 300 characters, https:// included.', [form.linkedin]); return; }

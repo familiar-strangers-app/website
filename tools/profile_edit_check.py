@@ -12,7 +12,10 @@ biz = {'id':'b1','name':'Old Label','handle':'old_label'}
 nell = {'id':'u2','handle':'nell','first_name':'Nell','last_name':'','about':{},'locale':'en','interests':[]}
 W_EN = json.load(open('docs/app/i18n/en.json'))
 # LinkedIn addresses that aren't whole web addresses (new-look 79)
-BAD_LINKS = [('with no https://', 'linkedin.com/in/x'), ('that is only https://', 'https://'), ('with a space in it', 'https://linkedin.com/in/a b')]
+BAD_LINKS = [('with no https://', 'linkedin.com/in/x'), ('that is only https://', 'https://')]
+# a space inside gets its own words, and wins over the ones above (new-look 87)
+SPACED = [('with a space in it', 'https://linkedin.com/in/a b'), ('with a tab in it', 'https://linkedin.com/in/a\tb'),
+          ('with a space and no https://', 'linkedin.com/in/a b'), ('with a space, that is not a web page', 'mailto:a b')]
 def mock(profile):
     return {'session':{'user':{'id':'u1'}},
             'tables':{'profiles':[me, nell] if profile else [nell],'profile_private':[],'businesses':[biz],'business_members':[],
@@ -65,7 +68,8 @@ with sync_playwright() as p:
         """Type this, send the form: these words show under that box. The handle box has no browser rule of its own
         (it went on 27 Dec), so our words are what a member sees there."""
         box = pg.locator(f'main form input[name={name}]')
-        box.fill(''); box.press_sequentially(value)
+        box.fill('')
+        box.fill(value) if '\t' in value else box.press_sequentially(value)   # typed, a tab would leave the box
         n, sent = len(writes(pg, 'profile_private', 'upsert')), pg.evaluate('window.__sent')
         pg.locator('main form button[type=submit]').last.click(); pg.wait_for_timeout(500)
         # words left from the try before are not an answer to this one: the form itself must have been sent
@@ -74,11 +78,11 @@ with sync_playwright() as p:
         check(W, said == '', f'{what}: {said}')
         check(W, box.count() == 1 and box.input_value() == value, f'{what}: what was typed is gone')
         check(W, len(writes(pg, 'profile_private', 'upsert')) == n, f'{what}: the save went on')
-    def wrong_link(W, pg, what, value):
+    def wrong_link(W, pg, what, value, key='profile.linkedin_web'):
         """The same for the LinkedIn box, which has no browser rule either (new-look 79); the profile isn't written at all."""
         sent = lambda: [w for w in pg.evaluate('window.__writes || []') if w['table'] == 'profiles']
         n = len(sent())
-        wrong(W, pg, what, 'linkedin', value, W_EN['profile.linkedin_web'])
+        wrong(W, pg, what, 'linkedin', value, W_EN[key])
         check(W, len(sent()) == n, f'{what}: the profile was written: {sent()[n:]}')
 
     for W in widths:
@@ -207,6 +211,7 @@ with sync_playwright() as p:
             pg.locator(f'input[name={name}]').fill('')
         wrong_link(W, pg, 'edit, a LinkedIn address that is not a web page', 'mailto:tim@old.com')
         for what, value in BAD_LINKS: wrong_link(W, pg, f'edit, a LinkedIn address {what}', value)
+        for what, value in SPACED: wrong_link(W, pg, f'edit, a LinkedIn address {what}', value, 'profile.linkedin_space')
         pg.screenshot(path=f'/tmp/k/profile_wrong_linkedin{W}.png')
         # a whole address saves and the words go; back to the form for the rest
         link = pg.locator('input[name=linkedin]')
@@ -233,6 +238,7 @@ with sync_playwright() as p:
         wrong(W, pg, 'first time, a handle with other characters', 'handle', 'tim bern!', W_EN['profile.handle_invalid'])
         pg.locator('input[name=handle]').fill('timbern')
         for what, value in BAD_LINKS: wrong_link(W, pg, f'first time, a LinkedIn address {what}', value)
+        for what, value in SPACED: wrong_link(W, pg, f'first time, a LinkedIn address {what}', value, 'profile.linkedin_space')
         pg.locator('input[name=linkedin]').fill('')
         wrong(W, pg, "first time, someone else's handle", 'handle', 'nell', W_EN['profile.handle_taken'])
         pg.screenshot(path=f'/tmp/k/profile_wrong_first{W}.png')
