@@ -727,8 +727,8 @@ function profileView(first) {
     if (prefillNote) prefillNote.hidden = false;
   });
   const prefillNote = first ? h('p', { class: 'hint', i18n: 'onboard.prefilled', hidden: true }) : null;
-  // A whole web address: http or https, a host, no space. Stricter than safeUrl, which only asks how it starts
-  const wholeUrl = v => { try { return !!safeUrl(v) && !/\s/.test(v) && !!new URL(v).host; } catch (e) { return false; } };
+  // A whole web address: http or https, and a host (a space is asked about before this). Stricter than safeUrl, which only asks how it starts
+  const wholeUrl = v => { try { return !!safeUrl(v) && !!new URL(v).host; } catch (e) { return false; } };
   const wrong = (box, key) => { fieldError(box, t(key)); box.focus(); };   // what's wrong shows under its own box
   const check = (labelKey, box) => h('label', { class: 'ch' }, box, h('span', { i18n: labelKey }));
 
@@ -744,12 +744,14 @@ function profileView(first) {
       channels[k] = v;
     }
     // The box has no browser rule, so this is the only check: a card only links to a whole web address, and we never mend one
-    if (f.linkedin.value.trim() && !wholeUrl(f.linkedin.value.trim())) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
+    const linkedin = f.linkedin.value.trim();
+    if (/\s/.test(linkedin)) { wrong(f.linkedin, 'profile.linkedin_space'); return; }
+    if (linkedin && !wholeUrl(linkedin)) { wrong(f.linkedin, 'profile.linkedin_web'); return; }
     const row = {
       id: session.user.id, handle,
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
       city: f.city.value.trim() || null, roles: f.roles.value.trim() || null,
-      company: f.company.value.trim() || null, linkedin: f.linkedin.value.trim() || null,
+      company: f.company.value.trim() || null, linkedin: linkedin || null,
       locale: locale()
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
@@ -2065,15 +2067,15 @@ function snoozeAllDialog() {
 
 // Settings, Emails: the kinds, snooze everything and all emails; under them, until the News wire and Businesses have
 // pages of their own for these, My issue, the News wire filters and each sender (which opens the sender sheet).
-async function hearFromBlock() {
+async function hearFromBlock(email) {
   const box = h('div', { class: 'hearfrom' });
   const draw = async () => {
     const [{ data: d, error }, { data: wf }, { data: wp }] = await Promise.all([sb.rpc('my_email_prefs'), sb.rpc('my_wire_following'), sb.rpc('wire_prefs_get')]);
     if (error || !d) { box.replaceChildren(h('p', { class: 'hint', i18n: 'common.error' })); return; }
     wireFollowing = wf || null;
-    const kindRow = (key, scope, on) => switchRow(t(key), on, async v => {
+    const kindRow = (key, scope, on, sub) => switchRow(t(key), on, async v => {
       const { error } = await sb.rpc('set_email_kind', { p_scope: scope, p_on: v });
-      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; });
+      if (error) { fail(error); return false; } track('email_kind_' + scope, v ? 'on' : 'off'); return true; }, sub);
     // Promos on the News wire: off empties My issue, Everything stays open
     const promosRow = wp ? switchRow(h('span', {}, t('hear.promos'), ' ', h('span', { class: 'pill', i18n: 'hear.app_only' })), wp.issue_on, async v => {
       const { error } = await sb.rpc('wire_prefs_set', { p_issue_on: v, p_types: null, p_genres: null, p_territories: null, p_source: 'settings' });
@@ -2102,8 +2104,9 @@ async function hearFromBlock() {
     }));
     drawList('');
     box.replaceChildren(...[
-      kindRow('hear.invites', 'invites', d.invites),
-      kindRow('hear.news', 'news', d.news),
+      email ? h('p', { class: 'hint', text: t('hear.sent_to', { email }) }) : null,
+      kindRow('hear.invites', 'invites', d.invites, t('hear.invites_from')),
+      kindRow('hear.news', 'news', d.news),   // no line under it until an announcement email is sent (new-look 87)
       // event reminders (ticket 35): on unless turned off (an older answer without the key counts as on)
       kindRow('hear.reminders', 'reminders', d.reminders !== false),
       snoozeRow,
@@ -5584,7 +5587,7 @@ async function settingsView() {
   const drawLinks = cards => {
     if (!cards) { links.replaceChildren(h('p', { class: 'typed', i18n: 'card.load_failed' }), h('button', { class: 'btn small', i18n: 'common.try_again', onclick: async () => drawLinks(await loadMyCards(true)) })); return; }
     links.replaceChildren(h('p', { class: 'hint', i18n: 'settings.links_hint' }),
-      h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.make_codes_open', onclick: async () => {
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.make_codes_open', onclick: async () => {
         if (await newCodesDialog(myCards)) flash(t('settings.codes_done'), 'ok'); } }));
   };
   drawLinks(await loadMyCards(true));
@@ -5607,11 +5610,11 @@ async function settingsView() {
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
           switchRow(t('settings.card_photo'), me.card_photo, on => saveCol('card_photo', on), me.avatar_path ? null : t('settings.no_photo_yet')),
           label('bizlinks.heading'), await listSettingsBlock()),
-        h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock())),
+        h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email))),
       h('div', { class: 'settwo' },
         h('div', {}, h('h2', { i18n: 'settings.links' }), links),
         h('div', {}, h('h2', { i18n: 'settings.delete_heading' }),
-          h('div', { class: 'setact' }, h('button', { type: 'button', class: 'btn small danger', i18n: 'settings.delete_button', onclick: async e => {
+          h('div', { class: 'setact' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.delete_button', onclick: async e => {
             const btn = e.currentTarget; btn.disabled = true;
             const { data: chk } = await sb.rpc('my_delete_check');
             btn.disabled = false;
@@ -5639,7 +5642,11 @@ async function changeEmailDialog(email) {
   return sent;
 }
 
-// New codes for one card, several or all. The pop-up is the only confirm, so its button names what will change.
+// The names as a list the usual way for the language. English is en-NZ: plain en puts a comma before the last "and".
+const andList = names => new Intl.ListFormat(locale() === 'en' ? 'en-NZ' : locale(), { type: 'conjunction' }).format(names);
+
+// New codes for one card, several or all. The pop-up is the only confirm, so its button names what will change, and is
+// greyed out until a card is picked.
 function newCodesDialog(cards) {
   const work = c => (myWork.find(w => w.id === c.work_email_id) || {}).email || t('settings.work_card');
   const name = c => c.kind === 'personal' ? t('card.face_personal') : c.business || work(c);
@@ -5650,9 +5657,10 @@ function newCodesDialog(cards) {
   let okBtn = null, say = null;
   const relabel = () => {
     const list = chosen();
-    say();   // "Pick at least one card" goes once one is picked
+    say();   // what a failed save said goes once the picks change
+    okBtn.disabled = !list.length;
     okBtn.textContent = !list.length ? t('settings.make_codes') : list.length === 1 ? t('settings.codes_for_one', { name: name(list[0]) })
-      : list.length === rows.length ? t('settings.codes_for_all') : t('settings.codes_for_some', { cards: list.map(name).join(', ') });
+      : list.length === rows.length ? t('settings.codes_for_all') : t('settings.codes_for_some', { cards: andList(list.map(name)) });
   };
   all.onchange = () => { rows.forEach(r => { r.box.checked = all.checked; }); relabel(); };
   rows.forEach(r => { r.box.onchange = () => { all.checked = rows.every(x => x.box.checked); relabel(); }; });
@@ -5661,10 +5669,9 @@ function newCodesDialog(cards) {
       rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
       rows.map(r => h('label', { class: 'ch' }, r.box, h('span', {}, line(r.c),
         r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayOf(r.c.code_changed_at) }) }) : null)))],
-    opened: o => { okBtn = o.ok; say = o.say; },
+    opened: o => { okBtn = o.ok; say = o.say; relabel(); },
     submit: async () => {
       const list = chosen();
-      if (!list.length) return 'settings.pick_cards';
       const { data, error } = await sb.rpc('new_card_codes', { p_cards: list.map(c => c.id) });
       if (error) return dialogError(error);
       myCards = data; track('new_codes', String(list.length)); list.forEach(c => { delete profileTags[c.id]; });

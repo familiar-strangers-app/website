@@ -56,7 +56,7 @@ with sync_playwright() as p:
     pm = {'session': {'user': {'id': 'u1'}}, 'tables': {'profiles': [me], 'profile_private': [], 'businesses': [], 'business_members': [], 'work_emails': []},
           'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't'}}
     # The box has no browser rule (new-look 79), so what isn't a whole web address gets our words under the box too
-    words = json.load(open('docs/app/i18n/en.json'))['profile.linkedin_web']
+    en = json.load(open('docs/app/i18n/en.json'))
     for val, saved in (('mailto:tim@example.com', False), ('javascript:alert(1)', False), ('linkedin.com/in/tim', False), ('https://', False),
                        ('https://linkedin.com/in/tim b', False), ('https://www.linkedin.com/in/tim', True)):
         c, pg = ctx_for(pm)
@@ -67,6 +67,7 @@ with sync_playwright() as p:
         err = ' '.join(pg.evaluate("[...document.querySelectorAll('p.error, .fielderr')].map(e => e.textContent)"))
         if saved: check(f'profile: {val} saves', ups and 'web address' not in err, (ups, err))
         else:
+            words = en['profile.linkedin_space' if ' ' in val else 'profile.linkedin_web']   # a space has its own words (new-look 87)
             under = pg.evaluate("(document.querySelector('input[name=linkedin] + .fielderr') || {}).textContent || ''")
             check(f'profile: {val} refused with our words under the box, nothing saved', not ups and under == words, (ups, under, err))
         c.close()

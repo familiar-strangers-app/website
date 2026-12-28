@@ -159,6 +159,15 @@ with sync_playwright() as p:
         check(f'{bad.split(":")[0]}: the link field has focus', pg.evaluate("document.activeElement && document.activeElement.name") == 'linkedin')
         ctx.close()
 
+    # a space inside has its own words, whatever else is wrong with it (new-look 87); at the ends it's trimmed, as above
+    SPACE = 'There’s a space in that address. Take it out and try again.'
+    for bad in ('https://linkedin.com/in/sam rivera', 'linkedin.com/in/sam rivera', 'linkedin.com/in/sam\trivera', 'mailto:a b'):
+        ctx, pg, sent, errs = run('', 'space@example.com', linkedin=bad)
+        check(f'{bad!r}: a space, refused, nothing sent, what was typed stays', not sent and pg.locator('#error').is_visible() and pg.locator('#error').inner_text() == SPACE
+              and pg.locator('[name=linkedin]').input_value() == bad, (sent, pg.locator('#error').inner_text()))
+        check(f'{bad!r}: the link field has focus', pg.evaluate("document.activeElement && document.activeElement.name") == 'linkedin')
+        ctx.close()
+
     # 4. Already on the list
     ctx, pg, sent, errs = run('', 'old@example.com', status=409, body=json.dumps({'message': 'duplicate key value violates unique constraint "signups_email_unique"'}))
     check('already on the list', pg.locator('#thanks-title').inner_text().startswith('You’re already on the list'))
@@ -250,6 +259,8 @@ with sync_playwright() as p:
     wrong('email', 'email', 'That email address doesn’t look right.')
     pg.locator('[name=email]').fill('sam@example.com'); pg.locator('[name=linkedin]').fill('mailto:sam@example.com')
     wrong('link', 'linkedin', 'Use a web address for your LinkedIn, starting with https://')
+    pg.locator('[name=linkedin]').fill('https://linkedin.com/in/sam rivera')
+    wrong('link with a space', 'linkedin', SPACE)
     pg.locator('[name=linkedin]').fill('x.com/sam')
     wrong('box 1', 'consent', 'Please tick the first box to agree to the terms.')
     check('what was typed stays', [pg.locator(f'[name={n}]').input_value() for n in ('first_name', 'last_name', 'email', 'city_choice', 'linkedin')]

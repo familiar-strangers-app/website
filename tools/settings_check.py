@@ -156,22 +156,32 @@ with sync_playwright() as p:
     langbtn = pg.locator('main .settings #setlangbtn')
     if langbtn.count(): langbtn.click(); pg.wait_for_timeout(200)
     check('language: Change opens the menu', pg.locator('main select.lang').count() == 1 and langbtn.count() == 0)
+    # the two buttons at the foot only open a question, so they're plain; the red ones are inside the pop-ups (new-look 87)
+    plain = lambda n: pg.get_by_role('button', name=n).evaluate("el => { const c = getComputedStyle(el); return [c.color, c.borderTopColor, c.backgroundColor, el.classList.contains('danger')]; }")
+    check('the buttons that open new codes and deleting are plain, not red',
+          all(plain(n) == ['rgb(17, 17, 17)', 'rgb(17, 17, 17)', 'rgb(255, 255, 255)', False] for n in ('Make new codes…', 'Delete my account…')), [plain(n) for n in ('Make new codes…', 'Delete my account…')])
     # card links: the pop-up; nothing picked, then just the work card
     opencodes = lambda: (pg.get_by_role('button', name='Make new codes…').click(), pg.wait_for_timeout(300))
     pg.screenshot(path=f'/tmp/k/settings_{size}.png', full_page=True)
     opencodes(); d = dlg('codesdlg')
     check('new codes: a pop-up with no dates for cards never changed', d.count() == 1 and 'Personal card' in d.inner_text() and 'Koze Music card' in d.inner_text()
-          and 'code made' not in d.inner_text() and 'printouts stop working' in d.inner_text() and 'other cards keep working' in d.inner_text(), d.all_inner_texts())
+          and 'code made' not in d.inner_text() and 'printouts stop working. The cards you don’t pick keep working.' in d.inner_text(), d.all_inner_texts())
     ok = d.locator('button[type=submit]')
-    ok.click(); pg.wait_for_timeout(200)
-    check('asks to pick a card', 'Pick at least one card' in d.inner_text() and not rpcs(pg, 'new_card_codes'))
+    none = lambda: ok.is_disabled() and ok.inner_text() == 'Make new codes' and d.locator('label.ch input:checked').count() == 0
+    check('nothing is picked to start with, and the button is greyed out', none() and ok.evaluate('el => getComputedStyle(el).opacity') == '0.5', ok.inner_text())
+    d.locator('input.allcards').press('Enter'); pg.wait_for_timeout(200)
+    check('Enter with nothing picked makes no code', d.count() == 1 and not rpcs(pg, 'new_card_codes'))
     d.locator('label.ch', has_text='Personal').locator('input').check()
-    check('the button names the personal card', ok.inner_text() == 'Make a new code for Personal', ok.inner_text())
+    check('the button names the personal card, and works', ok.inner_text() == 'Make a new code for Personal' and ok.is_enabled(), ok.inner_text())
     pg.screenshot(path=f'/tmp/k/settings_newcodes_{size}.png')
     d.locator('input.allcards').check()
     check('All my cards ticks every card, and the button says so', d.locator('label.ch input:checked').count() == 3 and ok.inner_text() == 'Make new codes for all my cards', ok.inner_text())
     d.locator('label.ch', has_text='Personal').locator('input').uncheck()
     check('the button names a business card', ok.inner_text() == 'Make a new code for Koze Music' and not d.locator('input.allcards').is_checked(), ok.inner_text())
+    d.locator('label.ch', has_text='Koze Music').locator('input').uncheck()
+    check('with the last tick gone, the button is greyed out again', none(), ok.inner_text())
+    d.locator('label.ch', has_text='Personal').locator('input').check(); d.locator('label.ch', has_text='Koze Music').locator('input').check()
+    check('ticking every card ticks All my cards', d.locator('input.allcards').is_checked() and ok.inner_text() == 'Make new codes for all my cards', ok.inner_text())
     check('nothing changed before confirming', not rpcs(pg, 'new_card_codes'))
     d.get_by_role('button', name='Cancel').click(); pg.wait_for_timeout(200)
     check('Cancel makes no code', d.count() == 0 and not rpcs(pg, 'new_card_codes'))
@@ -209,6 +219,7 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
     d = dlg('deletedlg')
     check('hide for 30 days is picked by default', d.locator('input[name=how][value=hide]').is_checked())
+    check('the button that deletes is red', d.locator('button[type=submit]').evaluate('el => getComputedStyle(el).color') == 'rgb(185, 28, 28)')
     # what happens, said plainly (ticket 28): hiding can be undone by signing in before day 30, deleting now can't,
     # contacts keep the name and their own notes, someone who comes back starts fresh
     dt = d.inner_text().replace('’', "'")
@@ -444,6 +455,37 @@ with sync_playwright() as p:
     row(BL).locator('.removeme').click(); pg.wait_for_timeout(300)
     pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
     check('old database: Remove me calls leave_business_lists', rpcs(pg, 'leave_business_lists') == [{'p_business': BL}])
+    c.close()
+
+    # 7b. the new-codes button names the cards picked, as a list in the member's language (new-look 87)
+    def codes_page(names, lang='en'):
+        mc = mock(me={'locale': lang})
+        mc['tables']['businesses'] = [dict(koze, id=f'biz{i}', name=n, handle=f'biz{i}') for i, n in enumerate(names)]
+        mc['tables']['work_emails'] = [dict(w1, id=f'w{i}', email=f'tim@b{i}.example', business_id=f'biz{i}', position=i) for i in range(len(names))]
+        c, pg = ctx_for(mc, lang)
+        pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+        pg.locator('main .settings .setact button').first.click(); pg.wait_for_timeout(300)
+        d = pg.locator('dialog.codesdlg[open]')
+        return c, pg, d, d.locator('button[type=submit]'), d.locator('label.ch:not(:has(.allcards)) input')
+    FOUR = ['Box Brats', 'Koze Music', 'Loop Sync']
+    for lang, two, three in (('en', 'Make new codes for Personal and Box Brats', 'Make new codes for Personal, Box Brats and Koze Music'),
+                             ('es-419', 'Crear códigos nuevos para Personal y Box Brats', 'Crear códigos nuevos para Personal, Box Brats y Koze Music'),
+                             ('ja', '個人、Box Bratsの新しいコードを作る', '個人、Box Brats、Koze Musicの新しいコードを作る')):
+        c, pg, d, ok, boxes = codes_page(FOUR, lang)
+        check(f'four cards in {lang}: nothing picked, greyed out', boxes.count() == 4 and ok.is_disabled(), boxes.count())
+        boxes.nth(0).check(); boxes.nth(1).check(); said = ok.inner_text()
+        check(f'two of four in {lang}', said == two, said)
+        boxes.nth(2).check(); said = ok.inner_text()
+        check(f'three of four in {lang}', said == three and not d.locator('input.allcards').is_checked(), said)
+        # a long label wraps inside the pop-up
+        check(f'three of four in {lang}: the button stays inside the pop-up', pg.evaluate("(() => { const d = document.querySelector('dialog.codesdlg'), b = d.querySelector('button[type=submit]'); return b.getBoundingClientRect().right <= d.getBoundingClientRect().right && b.scrollWidth <= b.clientWidth && d.scrollWidth <= d.clientWidth; })()"))
+        if lang == 'en':
+            ok.click(); pg.wait_for_timeout(500)
+            check('three of four: new codes for those three only', rpcs(pg, 'new_card_codes') == [{'p_cards': ['card-p', 'card-w0', 'card-w1']}], rpcs(pg, 'new_card_codes'))
+        c.close()
+    c, pg, d, ok, boxes = codes_page([])
+    check('one card: no tick for all cards', boxes.count() == 1 and d.locator('input.allcards').count() == 0 and ok.is_disabled())
+    boxes.check(); check('one card: the button names it', ok.inner_text() == 'Make a new code for Personal' and ok.is_enabled(), ok.inner_text())
     c.close()
 
     # 8. Japanese and Spanish: settings renders with no missing words
