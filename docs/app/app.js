@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, ABOUT, TOPICS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261228110959';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261228110959';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261228110959';
 import { read, temporary } from './db.js?v=20261228110959';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261228110959';
@@ -35,7 +35,7 @@ let adm = { listed: false, unlocked: false, staff: false, backoffice: false };  
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
-const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,about,locale,auto_accept,searchable,find_level,find_by_handle,find_by_email,aka,avatar_path,card_photo,interests,host_interest,share_interest,pass_on,deleting_at,created_at,updated_at';
+const PROFILE_COLS = 'id,handle,first_name,last_name,city,roles,company,linkedin,locale,auto_accept,searchable,find_level,find_by_handle,find_by_email,aka,avatar_path,card_photo,pass_on,deleting_at,created_at,updated_at';
 
 // With no screen in the address the app opens your profile; the card is one tap from there, so a share is
 // recorded only when someone chooses to show it (Tim, 18 Dec).
@@ -572,8 +572,6 @@ async function profileReadView() {
     shows[k] = on; priv = Object.assign(priv || {}, { card_shows: next }); track('card_shows_' + k + (on ? '_on' : '_off')); return true;
   };
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
-  const answers = ABOUT.filter(k => (p.about || {})[k]).map(k =>
-    h('div', { class: 'qa' }, h('p', { class: 'label', i18n: 'about.' + k }), h('p', { class: 'pre', text: p.about[k] })));
   const email = (session.user && session.user.email) || '';
   page(
     h('section', { class: 'card pinned mycard' },
@@ -588,14 +586,8 @@ async function profileReadView() {
     h('section', { class: 'card' },
       p.avatar_path ? null : h('p', { class: 'nudge' }, t('profile.photo_nudge') + ' ', h('a', { href: '#/profile/edit', i18n: 'profile.add_photo' })),
       h('h2', { class: 'first', i18n: 'profile.about' }),
-      (p.interests || []).length ? h('div', { class: 'qa' }, h('p', { class: 'label', i18n: 'profile.into' }),
-        h('div', { class: 'pills' }, (p.interests || []).map(k => h('span', { class: 'pill', i18n: 'topic.' + k })))) : null,
       kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
-      kv('profile.host_q', p.host_interest && t('admin.host_' + p.host_interest)),
-      kv('profile.share_q', p.share_interest && t('profile.share_' + p.share_interest)),
       pv.birth_month ? kv('profile.birthday', new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }).format(new Date(2024, pv.birth_month - 1, pv.birth_day))) : null,
-      answers,
-      !answers.length && !(p.interests || []).length ? h('p', { class: 'hint' }, h('a', { href: '#/profile/edit', i18n: 'profile.add_about' })) : null,
       myWork.length || myWaiting.length ? [h('h2', { i18n: 'work.heading' }), myWork.map(workLine), myWaiting.map(w => waitingLine(w)),
         myWaiting.length ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : null] : null,
 
@@ -607,7 +599,86 @@ async function profileReadView() {
       p.linkedin ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin) || '#', target: '_blank', rel: 'noopener', text: hostOf(p.linkedin) })) : null,
       h('p', {}, h('a', { class: 'iconlink', href: '#/profile/edit' }, icon('plus', 16), h('span', { i18n: 'profile.add_way' }))),
 
-      h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' }))));
+      h('p', { class: 'hint' }, t('profile.who_sees_hint') + ' ', h('a', { href: '#/help/privacy-who-sees-what', i18n: 'profile.what_each_means' })),
+
+      storySection(nav)));
+}
+
+// ---------- "What’s your story?" (new-look 82) ----------
+// Two answers for someone writing an introduction, last on #/profile: a closed line that opens in place. It looks the
+// same whether or not anything is written. The answers are read each time it opens and kept nowhere, in memory or in
+// the browser: closing it drops them. `ours` says the member it was drawn for is still the one signed in; every read
+// and save asks it. Save is there only once a read has answered, so answers that weren't read are never written over.
+const STORY_MAX = 300, STORY_LEFT = 50;
+let dropStory = null;   // closes the section, whatever is typed in it: another member signed in (boot's listener)
+function storySection(nav) {
+  const uid = me.id;
+  const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
+  const head = h('h2', { id: 'story-h', i18n: 'story.heading' });
+  const open = h('button', { type: 'button', class: 'btn ghost storyopen', 'aria-expanded': 'false', onclick: () => {
+    const panel = h('form', { class: 'storybox', 'aria-labelledby': 'story-h', tabindex: '-1' });
+    open.replaceWith(panel); panel.focus({ preventScroll: true });
+    load(panel);
+  } }, h('span', { i18n: 'story.open' }), icon('down', 16));
+  const close = () => {
+    const panel = box.querySelector('.storybox');
+    if (!panel) return;
+    const had = panel.contains(document.activeElement);
+    leaveGuard = null; panel.replaceWith(open);
+    if (had) open.focus();
+  };
+  const load = async panel => {
+    panel.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
+    const r = ours() ? await read(s => sb.from('profile_story').select('good_at,how_got_good,good_at_show,how_got_good_show').eq('id', uid).maybeSingle().abortSignal(s)) : null;
+    if (!nav.live() || !panel.isConnected) return;
+    if (r && r.state === 'answered' && ours()) return draw(panel, r.data || {});   // no row: nothing written yet
+    if (r && r.error) console.error(r.error);
+    panel.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }),
+      h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => {
+        if (!ours()) return location.reload();   // someone else is signed in now: start again as them
+        panel.focus({ preventScroll: true }); load(panel); } })));
+  };
+  const draw = (panel, row) => {
+    let dirty = false, saving = false;
+    // a question, its box, what's left of the 300 (only from 50 down: the drawing's own, not withCounter), and its tick
+    const ask = (k, holder) => {
+      const id = 'story-' + k;
+      const text = h('textarea', { id, name: k, rows: 3, maxlength: STORY_MAX, placeholder: t(holder), value: row[k] || '' });
+      const left = h('p', { class: 'hint storyleft', 'aria-live': 'polite' });
+      const count = () => { const n = STORY_MAX - text.value.length; left.textContent = n <= STORY_LEFT ? t('story.left', { count: n }) : ''; };
+      text.addEventListener('input', count); count();
+      const show = h('input', { type: 'checkbox', name: k + '_show', checked: !!row[k + '_show'], 'aria-describedby': id + '-q' });
+      return { text, show, el: [h('label', { for: id, id: id + '-q', class: 'storyq', i18n: 'story.' + k }), text, left,
+        h('label', { class: 'ch storytick' }, show, h('span', { i18n: 'story.show' }))] };
+    };
+    const good = ask('good_at', 'story.good_at_ph'), how = ask('how_got_good', 'story.how_got_good_ph');
+    panel.replaceChildren(
+      h('p', { class: 'storylead' }, h('strong', { i18n: 'story.lead_bold' }), ' ', t('story.lead')),
+      good.el, how.el,
+      h('div', { class: 'storylater' }, h('strong', { i18n: 'story.later' }), h('p', { class: 'hint', i18n: 'story.later_text' })),
+      h('p', { class: 'hint storymax', i18n: 'story.optional' }),
+      h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: close }),
+        h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' }))));
+    const mark = () => { dirty = true; };
+    panel.oninput = mark; panel.onchange = mark;
+    leaveGuard = () => dirty && !saving;   // leaving asks first, as the edit forms do (editBar), without their bar at the top
+    panel.onsubmit = async e => {
+      e.preventDefault();
+      if (saving) return;
+      if (!ours()) return fail(new Error('another member is signed in'));
+      saving = true;
+      const { error } = await whileLocked(panel, () => sb.from('profile_story').upsert({ id: me.id, good_at: good.text.value || null, how_got_good: how.text.value || null, good_at_show: good.show.checked, how_got_good_show: how.show.checked }))
+        .catch(x => ({ error: x }));
+      saving = false;
+      if (error) return fail(error);
+      dirty = false;
+      flash(t('common.saved'));
+      if (nav.live()) close();
+    };
+  };
+  const box = h('div', { class: 'story' }, head, open);
+  dropStory = () => { if (nav.live()) close(); };
+  return box;
 }
 
 // ---------- profile form (also used for first-time setup) ----------
@@ -630,7 +701,6 @@ function profileView(first) {
   };
   const workBox = h('div');
   const workReady = workEmailsEditor().then(el => { workBox.replaceWith(el); return el; });
-  const about = Object.fromEntries(ABOUT.map(k => [k, h('textarea', { rows: 3, maxlength: 1000, value: (p.about || {})[k] || '' })]));
   const chan = Object.fromEntries(CHANNELS.map(k => [k, inp('ch_' + k, (pv.channels || {})[k], { maxlength: 60, autocomplete: 'off' })]));
   const shows = {
     email: h('input', { type: 'checkbox', checked: pv.card_shows?.email }),
@@ -645,19 +715,9 @@ function profileView(first) {
   const findCtl = first ? findControl(p) : null;
   const photo = imageField({ path: p.avatar_path, mode: 'crop', aspect: 1, round: true, hint: 'profile.photo_hint' });
   const cardPhoto = h('input', { type: 'checkbox', checked: !!p.card_photo });
-  const topicBoxes = Object.fromEntries(TOPICS.flatMap(g => g.keys).map(k => [k, h('input', { type: 'checkbox', checked: (p.interests || []).includes(k) })]));
-  const radio = (name, value, current) => h('input', { type: 'radio', name, value, checked: current === value });
-  const hostR = ['yes', 'no'].map(v => radio('host_interest', v, p.host_interest));
-  const shareR = ['yes', 'paid', 'busy'].map(v => radio('share_interest', v, p.share_interest));
-  const picked = list => (list.find(r => r.checked) || {}).value || null;
   // First time: fill in what they already told us on the join form
-  const needsInterests = !first && !(p.interests || []).length && !p.host_interest && !p.share_interest;
-  if (first || needsInterests) sb.rpc('my_signup').then(({ data: su }) => {
+  if (first) sb.rpc('my_signup').then(({ data: su }) => {
     if (!su) return;
-    (su.interests || []).forEach(k => { if (topicBoxes[k]) topicBoxes[k].checked = true; });
-    if (su.host_interest) hostR.forEach(r => { r.checked = r.value === su.host_interest; });
-    if (su.share_interest) shareR.forEach(r => { r.checked = r.value === su.share_interest; });
-    if (!first) return;
     const fill = (el, v) => { if (v && !el.value) { el.value = String(v).slice(0, Number(el.getAttribute('maxlength')) || 1000); el.dispatchEvent(new Event('input')); } };
     fill(f.first_name, su.first_name); fill(f.last_name, su.last_name); fill(f.city, su.city);
     fill(f.roles, su.roles); fill(f.company, su.company); fill(f.linkedin, su.linkedin);
@@ -690,10 +750,7 @@ function profileView(first) {
       first_name: f.first_name.value.trim(), last_name: f.last_name.value.trim(), aka: f.aka.value.trim() || null,
       city: f.city.value.trim() || null, roles: f.roles.value.trim() || null,
       company: f.company.value.trim() || null, linkedin: f.linkedin.value.trim() || null,
-      about: Object.fromEntries(ABOUT.map(k => [k, about[k].value.trim()]).filter(([, v]) => v)),
-      locale: locale(),
-      interests: Object.entries(topicBoxes).filter(([, b]) => b.checked).map(([k]) => k),
-      host_interest: picked(hostR), share_interest: picked(shareR)
+      locale: locale()
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
@@ -751,18 +808,6 @@ function profileView(first) {
       h('h2', { i18n: 'profile.connections' }), check('profile.auto_accept', auto),
       h('h2', { i18n: 'profile.find_heading' }), findCtl]
       : h('p', { class: 'hint' }, t('profile.switches_moved') + ' ', h('a', { href: '#/profile', i18n: 'nav.profile' })),
-    h('hr', { class: 'rule' }),
-    h('h2', { i18n: 'profile.into' }),
-    h('p', { class: 'f' }, h('span', { i18n: 'profile.host_q' })),
-    hostR.map(r => h('label', { class: 'ch' }, r, h('span', { i18n: 'admin.host_' + r.value }))),
-    h('p', { class: 'f', style: 'margin-top:16px' }, h('span', { i18n: 'profile.share_q' })),
-    shareR.map(r => h('label', { class: 'ch' }, r, h('span', { i18n: 'profile.share_' + r.value }))),
-    h('p', { class: 'f', style: 'margin-top:16px' }, h('span', { i18n: 'profile.interests_q' })),
-    TOPICS.map(g => h('div', {}, h('p', { class: 'grp', i18n: 'topicgroup.' + g.group }),
-      h('div', { class: 'topics' }, g.keys.map(k => check('topic.' + k, topicBoxes[k]))))),
-    h('hr', { class: 'rule' }),
-    h('h2', { i18n: 'profile.background' }), h('p', { class: 'hint', i18n: 'profile.background_hint' }),
-    ABOUT.map(k => field('about.' + k, about[k])),
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
       first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
   page(form);
@@ -6006,6 +6051,7 @@ async function render() {
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
+    if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
     if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } const went = await finishPendingScan(); if (!(me && takeReturn()) && !went) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }

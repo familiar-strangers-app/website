@@ -58,9 +58,10 @@ with sync_playwright() as p:
     check('the city picked is sent by its bare stored name', s.get('city') == 'Auckland', s)
     check('email lower-cased', s.get('email') == 'sam@example.com', s)
     # Rule 1: a sign-up from an older copy of the page still on someone's phone saves. The page sends exactly the fields
-    # it sent before the new look (new-look 03a): nothing new for the server to require, nothing dropped. A field added
+    # it sent before the new look (new-look 03a), less hosting, sharing and topics (new-look 82: the server takes a sign-up
+    # without them): nothing new for the server to require, nothing else dropped. A field added
     # on purpose is added here, and the server must take a sign-up without it.
-    SENT = {'first_name', 'last_name', 'email', 'city', 'linkedin', 'host_interest', 'share_interest', 'topics', 'consent', 'consent_text',
+    SENT = {'first_name', 'last_name', 'email', 'city', 'linkedin', 'consent', 'consent_text',
             'hear_from', 'hear_from_text', 'invited_by', 'heard_about', 'invite_code', 'src_card_code', 'src_tag', 'src_event',
             'src_wire_sender', 'src_wire_promo', 'first_source', 'first_landing', 'referrer', 'utm', 'language'}
     check('sends the fields it always sent, no more and no fewer', set(s) == SENT, sorted(set(s) ^ SENT))

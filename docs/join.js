@@ -151,7 +151,6 @@
       if (/^[a-z][a-z0-9+.\-]*:/i.test(v) && !/^[a-z0-9.\-]+:\d+($|[\/?#])/i.test(v)) return false;
       return 'https://' + v.replace(/^\/+/, '');
     }
-    function radio(name) { var el = form.querySelector('input[name="' + name + '"]:checked'); return el ? el.value : null; }
 
     form.addEventListener('submit', function (e) {
       e.preventDefault();
@@ -172,8 +171,6 @@
 
       if (!form.consent.checked) { showError('Please tick the first box to agree to the terms.', [form.consent]); return; }
 
-      var topics = Array.prototype.map.call(form.querySelectorAll('input[name="topics"]:checked'), function (el) { return el.value; });
-
       // consent is box 1 (required); hear_from is box 2 (optional; unticked means no invites or news emails to start with)
       var row = {
         first_name: val('first_name'),
@@ -181,9 +178,6 @@
         email: val('email').toLowerCase(),
         city: city(),
         linkedin: linkedin || null,
-        host_interest: radio('host_interest'),
-        share_interest: radio('share_interest'),
-        topics: topics,
         consent: true,
         consent_text: document.getElementById('consent-text').textContent.trim(),
         hear_from: form.hear_from.checked,
