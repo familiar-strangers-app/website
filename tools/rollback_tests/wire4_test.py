@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-# Rolled-back test for 20261206060357_wire_4_following.sql (needs W1–W3). Run from the repo root:
+# Rolled-back test for 20261206060357_wire_4_following.sql and my_issue_for_everyone, which replaces three of its
+# functions (needs W1–W3). Without --no-migration it loads only my_issue_for_everyone: the two December files name
+# tables that lists_old_names_gone has since renamed, so they can't run again on a built database.
+# Run from the repo root:
 #   python3 tools/rollback_tests/wire4_test.py > /tmp/t.sql, then run that SQL with execute_sql.
 # It applies the migration inside a DO block, runs the checks and ends with an exception, so nothing is kept.
 # It must end "TEST ok=N problems=none". Pass --no-migration to run only the checks (staging, after applying it).
 from migfile import migration  # finds the file with or without a date in front
 import sys
-mig = migration('wire_4_following') + '\n' + migration('wire_4b_follow_upsert_grant')
+mig = migration('my_issue_for_everyone')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; v uuid; biz uuid; biz2 uuid; snd uuid; st timestamptz; r jsonb; n int; c record;
@@ -111,15 +114,15 @@ begin
   if (select count(*) from jsonb_array_elements(r) e where (e->>'id')::uuid in (pa, pb, pc)) = 1 and r::text like '%Unclaimed%' then ok := ok + 1; else bad := bad || ('person muted ' || left(r::text, 200)); end if;
   perform public.wire_follow_set('person', tim, 'everywhere', null, 'sheet');
   perform public.wire_follow_set('business', biz2, 'everything', null, 'sheet');
-  -- the Promos switch: My issue empty, Everything open
+  -- My issue is on for everyone (new-look 88): an old copy of the app sending "off" changes nothing
   reset role; delete from public.wire_issue_items where profile_id = v; set local role authenticated;
   perform public.wire_prefs_set(false, null, null, null, 'settings');
   r := public.wire_issue(null);
   wk := (r->>'week')::date;
-  if jsonb_array_length(r->'items') = 0 and (r->>'off')::boolean then ok := ok + 1; else bad := bad || 'issue off'::text; end if;
-  if (select count(*) from jsonb_array_elements(public.wire_feed(null)) e where (e->>'id')::uuid in (pa, pb, pc)) = 3 then ok := ok + 1; else bad := bad || 'Everything open while off'::text; end if;
+  if (select count(*) from jsonb_array_elements(r->'items') e where (e->>'id')::uuid in (pa, pb, pc)) = 2 and (r->'off') = 'false'::jsonb then ok := ok + 1; else bad := bad || ('issue after an old off: ' || left(r::text, 200)); end if;
+  if (select count(*) from jsonb_array_elements(public.wire_feed(null)) e where (e->>'id')::uuid in (pa, pb, pc)) = 3 then ok := ok + 1; else bad := bad || 'Everything after an old off'::text; end if;
   r := public.wire_prefs_get();
-  if not (r->>'issue_on')::boolean and r->'genres' = '["folk", "jazz"]'::jsonb and jsonb_array_length(r->'choices'->'genres') >= 20 and jsonb_array_length(r->'choices'->'types') = 11
+  if (r->'issue_on') = 'true'::jsonb and r->'genres' = '["folk", "jazz"]'::jsonb and jsonb_array_length(r->'choices'->'genres') >= 20 and jsonb_array_length(r->'choices'->'types') = 11
   then ok := ok + 1; else bad := bad || ('prefs ' || left(r::text, 200)); end if;
   perform public.wire_prefs_set(true, null, null, null, 'settings');
   -- the business page
@@ -132,12 +135,12 @@ begin
   update public.business_follows set news = true where business_id = biz and profile_id = v;
   if found then ok := ok + 1; else bad := bad || 'member can still change their follow switches'::text; end if;
   reset role;
-  if not exists (select 1 from public.wire_issue_items where profile_id = v and week = wk) then ok := ok + 1; else bad := bad || 'issue kept while off'::text; end if;
+  if exists (select 1 from public.wire_issue_items where profile_id = v and week = wk) then ok := ok + 1; else bad := bad || 'issue not kept after an old off'::text; end if;
   -- every change logged, with where it came from
   if (select count(*) from public.wire_following_log where profile_id = v and what = 'mute') = 6 and (select count(*) from public.wire_following_log where profile_id = v and what = 'person_scope') = 2
-     and (select count(*) from public.wire_following_log where profile_id = v and what = 'business_mode') = 2 and exists (select 1 from public.wire_following_log where profile_id = v and what = 'issue' and source = 'settings')
+     and (select count(*) from public.wire_following_log where profile_id = v and what = 'business_mode') = 2 and not exists (select 1 from public.wire_following_log where profile_id = v and what = 'issue')
      and (select count(*) from public.wire_following_log where profile_id = v and what = 'filters') = 2
-  then ok := ok + 1; else bad := bad || ('log ' || (select string_agg(what || ':' || n, ',') from (select what, count(*) n from public.wire_following_log where profile_id = v group by what) x)); end if;
+  then ok := ok + 1; else bad := bad || ('log ' || (select string_agg(x.what || ':' || x.k, ',') from (select what, count(*) k from public.wire_following_log where profile_id = v group by what) x)); end if;
   perform set_config('request.jwt.claims', '{"role":"anon"}', true);
   set local role anon;
   begin perform public.my_wire_following(); bad := bad || 'anon following'::text; exception when insufficient_privilege then ok := ok + 1; end;

@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261228163515';
-import { t, formatDate, locale } from './i18n.js?v=20261228163515';
-import { mediaUrl } from './media.js?v=20261228163515';
+import { sb, h, icon, backLink } from './lib.js?v=20261228200135';
+import { t, formatDate, locale } from './i18n.js?v=20261228200135';
+import { mediaUrl } from './media.js?v=20261228200135';
 
 let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
@@ -96,15 +96,6 @@ export async function wireIssueView(week) {
   const rest = items.filter(i => i !== cover);
   const older = h('p', { class: 'wireolder' }, h('a', { href: '#/wire/week/' + mondayBefore(data.week), i18n: 'wire.last_week' }),
     wk ? [' · ', h('a', { href: '#/wire', i18n: 'wire.this_week' })] : null);
-  if (!items.length && data.off) {
-    return page(h('section', { class: 'card pinned wire' }, head('issue'),
-      h('div', { class: 'wireempty' },
-        h('h2', { i18n: 'wire.off_heading' }),
-        h('p', { i18n: 'wire.off_body' }),
-        h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/wire/everything', i18n: 'wire.browse_everything' }),
-          h('a', { class: 'btn ghost', href: '#/settings/emails', i18n: 'wire.turn_on' }))),
-      older));
-  }
   if (!items.length) {
     return page(h('section', { class: 'card pinned wire' }, head('issue'),
       h('p', { class: 'hint', text: t('wire.issue_of', { day: dayOf(data.week) }) }),
