@@ -108,7 +108,7 @@ LATER = {
     'cities_main': '20261226191221',
     'plans_store': '20261227215254',
     'profile_story': '20261228014745',
-    'my_issue_for_everyone': '20261228200000',
+    'my_issue_for_everyone': '20261228070102',
 }
 
 MIG = 'supabase/migrations'
