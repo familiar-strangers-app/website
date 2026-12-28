@@ -13,7 +13,7 @@
 --     turned invites off in Settings keeps them off. Where the database already has the migration (the suite), the
 --     backfill checks are listed as skipped.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: amy uuid; ben uuid; cy uuid; j jsonb; jb jsonb; jc jsonb; n int; mx bigint; h0 text; hs0 text; h1 text; hs1 text; box1 text; box2 text; old text; had_col boolean; pre uuid; jp jsonb;
+-- declare: amy uuid; ben uuid; cy uuid; j jsonb; jb jsonb; jc jsonb; n int; mx bigint; h0 text; hs0 text; h1 text; hs1 text; ht0 text; ht1 text; box1 text; box2 text; old text; had_col boolean; pre uuid; jp jsonb;
 
 -- before:
   -- an existing member, joined from the one-box form, who has since turned invites off in Settings
@@ -27,6 +27,11 @@
     into mx, h0 from public.email_consents c;
   select md5(coalesce(string_agg(concat_ws('|', s.id, s.email, s.consent, s.consent_text, s.approved, s.created_at), ',' order by s.id), ''))
     into hs0 from public.signups s where s.email not like 'zzj2.%';
+  -- where the database already has the migration: box 2's words on every existing sign-up, to compare after it runs again
+  if had_col then
+    select md5(coalesce(string_agg(concat_ws('|', s.id, s.hear_from_text), ',' order by s.id), ''))
+      into ht0 from public.signups s where s.email not like 'zzj2.%';
+  end if;
 -- end before
 
   box1 := 'I agree to the terms and privacy policy, and I’m happy for Familiar Strangers to keep these details. I can ask to be removed at any time.';
@@ -187,7 +192,13 @@
       into h1 from public.email_consents c where c.id <= mx;
     select md5(coalesce(string_agg(concat_ws('|', s.id, s.email, s.consent, s.consent_text, s.approved, s.created_at), ',' order by s.id), ''))
       into hs1 from public.signups s where s.email not like 'zzj2.%';
-    if h1 = h0 and hs1 = hs0 and not exists (select 1 from public.signups s where s.email not like 'zzj2.%' and s.hear_from_text is not null)
+    -- box 2's words on existing sign-ups: none on a database that didn't have the migration; where it had it (sign-ups
+    -- made through the two-box form have them), the same as before this run
+    select md5(coalesce(string_agg(concat_ws('|', s.id, s.hear_from_text), ',' order by s.id), ''))
+      into ht1 from public.signups s where s.email not like 'zzj2.%';
+    if h1 = h0 and hs1 = hs0
+       and ((had_col and ht1 = ht0)
+            or (not had_col and not exists (select 1 from public.signups s where s.email not like 'zzj2.%' and s.hear_from_text is not null)))
     then ok := ok + 1; else problems := problems || 'existing consent rows or sign-ups changed'::text; end if;
   exception when others then problems := problems || ('existing rows: ' || sqlerrm); end;
 
