@@ -96,15 +96,6 @@ export async function wireIssueView(week) {
   const rest = items.filter(i => i !== cover);
   const older = h('p', { class: 'wireolder' }, h('a', { href: '#/wire/week/' + mondayBefore(data.week), i18n: 'wire.last_week' }),
     wk ? [' · ', h('a', { href: '#/wire', i18n: 'wire.this_week' })] : null);
-  if (!items.length && data.off) {
-    return page(h('section', { class: 'card pinned wire' }, head('issue'),
-      h('div', { class: 'wireempty' },
-        h('h2', { i18n: 'wire.off_heading' }),
-        h('p', { i18n: 'wire.off_body' }),
-        h('p', { class: 'actions' }, h('a', { class: 'btn', href: '#/wire/everything', i18n: 'wire.browse_everything' }),
-          h('a', { class: 'btn ghost', href: '#/settings/emails', i18n: 'wire.turn_on' }))),
-      older));
-  }
   if (!items.length) {
     return page(h('section', { class: 'card pinned wire' }, head('issue'),
       h('p', { class: 'hint', text: t('wire.issue_of', { day: dayOf(data.week) }) }),
