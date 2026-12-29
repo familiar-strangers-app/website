@@ -19,7 +19,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   their consent rows were not touched, so a member's own later Settings choice stands.
   `src_doors` is every door the visitor's browser saw before signing up (`docs/track.js`, localStorage `fs_doors`:
   card or share, event, guest invite, personal invite, News wire, business page (`b`, ticket 45), each with the browser's time; at most 20, the
-  earliest kept). anon may send it; nobody reads it. The `src_*` columns still hold the latest door, and `came_via` /
+  oldest dropped by the browser to make room, each kept 60 days). anon may send it; nobody reads it. The `src_*` columns still hold the latest door, and `came_via` /
   `brought_by` (what Join requests shows) still come from them alone.
 - signup_doors: one row per door a sign-up came through, written by the database when the sign-up is inserted
   (ticket 44, `20261219015720_every_door_kept.sql`): from `src_doors`, or from the `src_*` columns when the form sent
