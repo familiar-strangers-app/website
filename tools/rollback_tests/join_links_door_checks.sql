@@ -47,8 +47,8 @@
             '{"provider":"email","providers":["email"]}', '{}', now(), now());
     perform set_config('request.jwt.claims', json_build_object('sub', nu, 'role', 'authenticated', 'email', em)::text, true);
     set local role authenticated;
-    insert into public.profiles (id, handle, first_name, last_name, city, roles, about, locale, interests, host_interest, share_interest, searchable, card_photo, auto_accept)
-    values (nu, 'zz45_' || substr(md5(random()::text), 1, 8), 'Zz45', 'New', 'Lima', 'Producer', '{}', 'en', '{}', 'no', 'busy', false, false, false);
+    insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable, card_photo, auto_accept)
+    values (nu, 'zz45_' || substr(md5(random()::text), 1, 8), 'Zz45', 'New', 'Lima', 'Producer', 'en', false, false, false);
     reset role;
     perform set_config('request.jwt.claims', coalesce(nullif(saved, ''), '{}'), true);
     return nu;
