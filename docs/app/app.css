@@ -1513,6 +1513,7 @@ dialog.setdlg .warn{margin-top:10px}
 .reqacts .hint{margin:2px 0 0}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
+.findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
 .scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
 /* paper gets its own code */
 .forprint{display:none}
