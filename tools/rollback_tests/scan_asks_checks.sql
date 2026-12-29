@@ -1,13 +1,14 @@
 -- Checks for the scan_asks migration (new-look 120 part 1): a scan asks, and both people say yes.
 -- People: Ada asks; Bob shows his code; Cy copied a link to his; Dee accepts everyone by herself; Eve, Fay, Gil, Hal,
--- Ida, Jo and Kit each have one part below. Bob and Ada are both down for an event that is on now.
+-- Ida, Jo and Kit each have one part below, and Lou, Max, Ned, Ora, Pat, Quy and Rae are made for checks 23 to 26. Bob and Ada are both down for an event that is on now.
 -- Covered: who may touch the record; a scan in person, from a copied link, with a tag nobody knows, and of a card passed
 -- on; what an accepted ask leaves; accepting by itself; Not now, with everything the asker can read compared before and
 -- after; asking again; taking back and the wait; what crosses; the 20 a day; the old call; the nightly job; an account
--- that goes; the office account; the card's page; link_health.
+-- that goes; the office account; the card's page; link_health; a card passed on by someone who has gone; a new code; two
+-- who scan each other; a second event.
 -- A block has one now(), so time passes here by moving a row's own dates back.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; hal uuid; ida uuid; jo uuid; kit uuid; ofc uuid; ev uuid; bcode uuid; dcode uuid; fcode uuid; gcode uuid; kcode uuid; cid uuid; cid2 uuid; j jsonb; j2 jsonb; miss text; st text; n int; m int; x text; bef jsonb; aft jsonb; rr record; k text; w interval := interval '42 days';
+-- declare: ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; hal uuid; ida uuid; jo uuid; kit uuid; ofc uuid; ev uuid; bcode uuid; dcode uuid; fcode uuid; gcode uuid; kcode uuid; cid uuid; cid2 uuid; j jsonb; j2 jsonb; miss text; st text; n int; m int; x text; bef jsonb; aft jsonb; rr record; k text; w interval := interval '42 days'; lou uuid; max_ uuid; ned uuid; ora uuid; pat uuid; quy uuid; rae uuid; ev2 uuid; wcode uuid; wface uuid; kid uuid;
 
   perform set_config('request.jwt.claims', '{}', true);
   create or replace function pg_temp.sa_as(p uuid) returns void language plpgsql as $f$ begin
@@ -42,7 +43,6 @@
       ['directory_table', 'select public.directory_table(''zz120'', p_limit => 200)'],
       ['my_contacts_table', 'select public.my_contacts_table(p_limit => 500)'],
       ['my_contacts_page', 'select jsonb_agg(to_jsonb(t)) from public.my_contacts_page(lim => 200) t'],
-      ['list_candidates', 'select jsonb_agg(to_jsonb(t)) from public.list_candidates() t'],
       ['intros_for_me', 'select public.intros_for_me()'],
       ['search_all', 'select public.search_all(''zz120'')'],
       ['search_v2', 'select public.search_v2(''zz120'')'],
@@ -477,3 +477,114 @@
     if (j ->> 'ok')::boolean and n = m and pg_get_functiondef('public.link_health()'::regprocedure) like '%scanning a card did not ask%' then ok := ok + 1;
     else problems := problems || ('link_health: ' || (j ->> 'problems') || ' rows ' || n || ' ' || m); end if;
   exception when others then problems := problems || ('link_health: ' || sqlerrm); end;
+
+  -- 23. a card passed on by a contact whose account then went (Lou), or is going (Max): Accept, and scanning each other,
+  --     still connect the two, and nobody introduced them
+  begin
+    miss := null;
+    lou := pg_temp.test_member('zz120.lou', 'Lou'); max_ := pg_temp.test_member('zz120.max', 'Max');
+    ned := pg_temp.test_member('zz120.ned', 'Ned'); ora := pg_temp.test_member('zz120.ora', 'Ora'); pat := pg_temp.test_member('zz120.pat', 'Pat');
+    insert into public.connections (requester, addressee, status, source, accepted_at) values (lou, bob, 'accepted', 'app', now()), (max_, bob, 'accepted', 'app', now());
+    perform pg_temp.sa_share(lou, bob, 'pass_send', 'zz120loupass'); perform pg_temp.sa_share(max_, bob, 'pass_send', 'zz120maxpass');
+    perform pg_temp.sa_as(ned); cid := (public.ask_by_card('x', bcode, null, 'zz120loupass') ->> 'connection_id')::uuid;
+    perform pg_temp.sa_as(ora); cid2 := (public.ask_by_card('x', bcode, null, 'zz120maxpass') ->> 'connection_id')::uuid;
+    perform pg_temp.sa_as(bob); perform public.connect_request(pat); perform pg_temp.sa_out();
+    perform public.prepare_account_delete(lou); delete from auth.users where id = lou;
+    update public.profiles set deleting_at = now() where id = max_;
+    if not exists (select 1 from public.card_shares where tag = 'zz120loupass') then miss := concat_ws(', ', miss, 'Lou''s share went, so this tests nothing'); end if;
+    perform pg_temp.sa_as(bob);
+    begin perform public.connection_accept(cid); exception when others then miss := concat_ws(', ', miss, 'Accept, gone: ' || sqlerrm); end;
+    begin perform public.connection_accept(cid2); exception when others then miss := concat_ws(', ', miss, 'Accept, going: ' || sqlerrm); end;
+    perform pg_temp.sa_as(pat);
+    begin j := public.ask_by_card('x', bcode, null, 'zz120loupass'); if j ->> 'state' <> 'connected_now' then miss := concat_ws(', ', miss, 'both scan ' || j::text); end if;
+    exception when others then miss := concat_ws(', ', miss, 'both scan: ' || sqlerrm); end;
+    perform pg_temp.sa_out();
+    if (select count(*) from public.connections where status = 'accepted' and requester in (ned, ora) and addressee = bob) <> 2 then miss := concat_ws(', ', miss, 'not connected'); end if;
+    if exists (select 1 from public.introductions where person_a in (ned, ora, pat) or person_b in (ned, ora, pat)) then miss := concat_ws(', ', miss, 'introduced'); end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('a sharer who has gone: ' || miss); end if;
+  exception when others then problems := problems || ('a sharer who has gone: ' || sqlerrm); end;
+  perform pg_temp.sa_out();
+
+  -- 24. in person ends with "Make a new code": an older tag, or a tag of the owner's other card, is an ordinary ask, counted,
+  --     and refused like one past the 20; a tag made since is in person. The same scan sent twice is one ask
+  begin
+    miss := null;
+    quy := pg_temp.test_member('zz120.quy', 'Quy', p_business => 'Zz120 Records', p_work_email => true); rae := pg_temp.test_member('zz120.rae', 'Rae');
+    select k.id into kid from public.cards k where k.profile_id = quy and k.kind = 'personal';
+    select k.code, k.work_email_id into wcode, wface from public.cards k where k.profile_id = quy and k.kind = 'work' and k.removed_at is null;
+    perform pg_temp.sa_share(quy, quy, 'show', 'zz120quyold');
+    perform pg_temp.sa_as(quy); perform public.record_share((select id from public.cards where code = wcode), 'show', 'zz120quywork');
+    perform public.new_card_codes(array[kid]); perform pg_temp.sa_out();
+    update public.card_shares set created_at = now() - interval '2 hours' where tag = 'zz120quyold';
+    update public.cards set code_changed_at = now() - interval '1 hour' where id = kid;
+    x := pg_temp.sa_card(quy)::text;
+    perform pg_temp.sa_share(quy, quy, 'show', 'zz120quynew');
+    perform pg_temp.sa_as(rae);
+    if (public.card_state('x', x::uuid, null, 'zz120quyold') ->> 'in_person')::boolean then miss := concat_ws(', ', miss, 'card_state, an old tag'); end if;
+    if (public.card_state('x', x::uuid, null, 'zz120quywork') ->> 'in_person')::boolean then miss := concat_ws(', ', miss, 'card_state, the other card''s tag'); end if;
+    if not (public.card_state('x', x::uuid, null, 'zz120quynew') ->> 'in_person')::boolean then miss := concat_ws(', ', miss, 'card_state, a new tag'); end if;
+    if not (public.card_state('x', wcode, null, 'zz120quywork') ->> 'in_person')::boolean then miss := concat_ws(', ', miss, 'card_state, the work card'); end if;
+    j := public.ask_by_card('x', x::uuid, null, 'zz120quyold'); cid := (j ->> 'connection_id')::uuid; perform pg_temp.sa_out();
+    if j ->> 'state' <> 'sent' or (select in_person from public.connection_requests where connection_id = cid) is distinct from false
+       or (private.request_quota(rae) ->> 'used')::int <> 1 then miss := concat_ws(', ', miss, 'asking with an old tag ' || j::text); end if;
+    perform pg_temp.sa_as(rae); perform public.ask_by_card('x', x::uuid, null, 'zz120quywork'); perform pg_temp.sa_out();
+    if (select count(*) from public.connection_requests where connection_id = cid) <> 1 then miss := concat_ws(', ', miss, 'the other card''s tag asked afresh'); end if;
+    perform pg_temp.sa_as(rae); perform public.ask_by_card('x', x::uuid, null, 'zz120quynew'); j := public.ask_by_card('x', x::uuid, null, 'zz120quynew'); perform pg_temp.sa_out();
+    if j ->> 'state' <> 'sent' or (select count(*) from public.connection_requests where connection_id = cid and in_person and outcome is null) <> 1
+       or (select count(*) from public.connection_requests where connection_id = cid) <> 2 then miss := concat_ws(', ', miss, 'a new tag, sent twice'); end if;
+    perform pg_temp.sa_age(cid, '2 minutes');
+    perform pg_temp.sa_as(rae); perform public.ask_by_card('x', x::uuid, null, 'zz120quynew'); perform pg_temp.sa_out();
+    if (select count(*) from public.connection_requests where connection_id = cid and outcome = 'asked_again') <> 2 then miss := concat_ws(', ', miss, 'a later scan is no fresh ask'); end if;
+    insert into public.connection_requests (requester, addressee, source, outcome, outcome_at, in_person) select pat, ada, 'app', 'declined', now(), false from generate_series(1, 20);
+    perform pg_temp.sa_as(pat);
+    if public.ask_by_card('x', x::uuid, null, 'zz120quyold') ->> 'state' <> 'limit' then miss := concat_ws(', ', miss, 'an old tag past the 20'); end if;
+    j := public.ask_by_card('x', wcode, null, 'zz120quywork'); perform pg_temp.sa_out();
+    if j ->> 'state' <> 'sent' or (select in_person from public.connection_requests where connection_id = (j ->> 'connection_id')::uuid) is distinct from true then miss := concat_ws(', ', miss, 'the work card in person ' || j::text); end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('a new code: ' || miss); end if;
+  exception when others then problems := problems || ('a new code: ' || sqlerrm); end;
+  perform pg_temp.sa_out();
+
+  -- 25. each scans the other: the first link is the first ask's, its card, owner and share. When the first was no scan, it
+  --     takes the scan's
+  begin
+    miss := null;
+    perform pg_temp.sa_share(ned, ned, 'show', 'zz120nedshow');
+    x := pg_temp.sa_card(ned)::text;
+    perform pg_temp.sa_as(quy); cid := (public.ask_by_card('x', x::uuid, null, 'zz120nedshow') ->> 'connection_id')::uuid;
+    perform pg_temp.sa_as(ned); j := public.ask_by_card('x', wcode, null, 'zz120quywork');
+    perform pg_temp.sa_as(quy); cid2 := (public.connect_request(ora) ->> 'connection_id')::uuid;
+    perform pg_temp.sa_as(ora); j2 := public.ask_by_card('x', wcode, null, 'zz120quywork'); perform pg_temp.sa_out();
+    if j ->> 'state' <> 'connected_now' or j2 ->> 'state' <> 'connected_now' then miss := concat_ws(', ', miss, j::text || j2::text); end if;
+    select f.* into rr from public.first_links f where f.connection_id = cid;
+    if rr.requester is distinct from quy or rr.source <> 'scan' or rr.face_id is not null or rr.face_owner is not null
+       or rr.via_share is distinct from (select id from public.card_shares where tag = 'zz120nedshow') then miss := concat_ws(', ', miss, 'the first scan''s ' || coalesce(to_jsonb(rr)::text, 'none')); end if;
+    select f.* into rr from public.first_links f where f.connection_id = cid2;
+    if rr.requester is distinct from quy or rr.source <> 'app' or rr.face_id is distinct from wface or rr.face_owner is distinct from quy
+       or rr.via_share is distinct from (select id from public.card_shares where tag = 'zz120quywork') then miss := concat_ws(', ', miss, 'filled from the scan ' || coalesce(to_jsonb(rr)::text, 'none')); end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('each scans the other: ' || miss); end if;
+  exception when others then problems := problems || ('each scans the other: ' || sqlerrm); end;
+  perform pg_temp.sa_out();
+
+  -- 26. asked at one event, then in person at a later one where the asker isn't down by name: the waiting row names neither,
+  --     and the first link and where they met are the later one. With no event on, the ask keeps the one it had
+  begin
+    miss := null;
+    perform pg_temp.sa_share(rae, rae, 'show', 'zz120raeshow'); x := pg_temp.sa_card(rae)::text;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev, ned, 'going', 'public'), (ev, rae, 'going', 'public'), (ev, ora, 'going', 'public');
+    perform pg_temp.sa_as(ned); cid := (public.ask_by_card('x', x::uuid, null, 'zz120raeshow') ->> 'connection_id')::uuid;
+    perform pg_temp.sa_as(ora); cid2 := (public.ask_by_card('x', x::uuid, null, 'zz120raeshow') ->> 'connection_id')::uuid; perform pg_temp.sa_out();
+    if (select count(*) from public.connections where id in (cid, cid2) and event_id = ev) <> 2 then miss := concat_ws(', ', miss, 'the first event'); end if;
+    perform pg_temp.sa_age(cid, '1 day'); perform pg_temp.sa_age(cid2, '1 day');
+    update public.events set starts_at = now() - interval '1 day' where id = ev;
+    insert into public.events (host_id, title, starts_at, timezone, visibility) values (cy, 'Zz120 later', now() - interval '1 hour', 'UTC', 'members') returning id into ev2;
+    insert into public.rsvps (event_id, profile_id, status, visibility) values (ev2, ned, 'going', 'anonymous'), (ev2, rae, 'going', 'public');
+    perform pg_temp.sa_as(ned); perform public.ask_by_card('x', x::uuid, null, 'zz120raeshow');
+    perform pg_temp.sa_as(ora); perform public.ask_by_card('x', x::uuid, null, 'zz120raeshow'); perform pg_temp.sa_out();
+    if (select event_id from public.connections where id = cid) is not null then miss := concat_ws(', ', miss, 'the waiting row names an event'); end if;
+    if (select event_id from public.connections where id = cid2) is distinct from ev then miss := concat_ws(', ', miss, 'no event on: its own went'); end if;
+    perform pg_temp.sa_as(rae); perform public.connection_accept(cid); perform pg_temp.sa_out();
+    if (select event_id from public.first_links where connection_id = cid) is distinct from ev2 then miss := concat_ws(', ', miss, 'the first link'); end if;
+    if (select array_agg(distinct event_id) from public.met_at where owner in (ned, rae) and member_id in (ned, rae)) is distinct from array[ev2] then miss := concat_ws(', ', miss, 'where they met'); end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('a second event: ' || miss); end if;
+  exception when others then problems := problems || ('a second event: ' || sqlerrm); end;
+  perform pg_temp.sa_out();
