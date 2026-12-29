@@ -67,6 +67,24 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     member makes to the row, without an error, so the profile form (which always sends day and month) still saves the
     rest. A function that runs as the table's owner can change a date; none does yet (new-look 126 part 9). The check
     `birth_date_real` refuses a date that can't be, whoever writes it.
+  - `card_shows` (jsonb) is what your card link shows, read by `private.card_json`. Keys, each true or false: `email`,
+    `work_email`, `channels`, and since new-look 91 (migration `card_way_switches`) one for each way, `instagram`,
+    `signal`, `whatsapp`, `telegram` and `linkedin`, and `work_emails`, an object from a work email's id (lower-case
+    text) to true or false.
+    - A way's own key wins when it's there. Without it, the four channels follow `channels`, and show when that is
+      missing too; LinkedIn shows. `email` is off when missing.
+    - A work card shows its address when its own entry in `work_emails` is true. Once the row holds a `work_emails`
+      object, a work email with no entry is off, whatever `work_email` says. Without the object the card follows
+      `work_email`, off when missing. The personal card never carries a work email.
+    - A value that isn't true or false counts as a missing key, and a `work_emails` that isn't an object as no object, so
+      the card always opens.
+    - **A member's update to this column merges:** keys the new value doesn't carry are kept from the old one (trigger
+      `profile_private_card_shows_keep`), so a page that knows only some of the keys keeps the rest. One level deep:
+      `work_emails` is replaced whole by the one sent. A write by the database's owner, or a function that runs as it,
+      is stored as sent; so is one where the old or new value isn't an object.
+    - It's only about who opens a card link. People you're connected to see every way to reach you and every email
+      through `contact_emails()`, which doesn't read it; `my_contacts_table()` and a business's contacts table read
+      `email` only. Rolled-back test `tools/rollback_tests/card_way_switches_checks.sql`.
 - profile_story (new-look 82, migration `profile_story`): a member's two optional answers for introductions, at most one
   row each, keyed by their profile (`id`): `good_at` ("What are you really good at?") and `how_got_good` ("How did you get
   good at it?"), 1 to 300 characters or null. Only the member reads or writes the row: not their contacts, not a stranger,
