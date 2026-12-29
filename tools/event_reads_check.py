@@ -55,6 +55,7 @@ LISTED = {
     'function private.fill_all_series()': "a job's, never a member's: writes only",
     'function private.fill_series(uuid)': "makes a series' nights: writes only",
     'function private.first_link_write()': 'a trigger: writes only',
+    'function private.connection_ended()': "a trigger: copies the ended connection's event_id, reads no event",
     'function private.help_did(text)': 'a fixed list of words; no table is read',
     'function private.holiday_notes_due()': "a job's count of events that aren't hidden; nobody is signed in",
     'function private.guest_invite_own(uuid,uuid)': 'a yes or no: was this invite sent to an address of that member; no event is read',

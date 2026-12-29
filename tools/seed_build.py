@@ -52,7 +52,8 @@ KEPT = [
     'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems',
 ]
 EMPTIED = [
-    'private.account_delete_failures', 'private.admins', 'private.business_handles', 'private.email_tries',
+    'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
+    'private.connection_endings', 'private.email_tries',
     'private.health_runs', 'private.member_plans', 'private.retired_handles', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
@@ -60,7 +61,7 @@ EMPTIED = [
     'public.business_contacts', 'public.business_follows', 'public.business_imports', 'public.business_inbox',
     'public.business_inbox_notes', 'public.business_members', 'public.business_notes', 'public.business_types',
     'public.businesses', 'public.card_opens', 'public.card_shares', 'public.cards', 'public.connection_requests',
-    'public.connections', 'public.contact_notes', 'public.contact_tags', 'public.conversation_links',
+    'public.connections', 'public.contact_notes', 'public.contact_records', 'public.contact_tags', 'public.conversation_links',
     'public.conversations', 'public.email_blocks', 'public.email_confirms', 'public.email_consents', 'public.email_links',
     'public.event_handovers', 'public.event_invites', 'public.event_organizers', 'public.event_series', 'public.events',
     'public.feedback', 'public.feedback_tag_links', 'public.feedback_tags', 'public.first_links', 'public.former_contacts',

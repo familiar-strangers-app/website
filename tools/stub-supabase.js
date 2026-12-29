@@ -408,6 +408,7 @@ const derived = {
       if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
     }
     for (const s of T.saved_contacts || []) if (s.owner === uid && !s.removed_at) m[s.member] = m[s.member] || { pid: s.member, connected: false, pending: false, sent: false, since: s.created_at };
+    const hid = id => (T.contact_records || []).some(r => r.owner === uid && r.hidden_at && (r.member === id || r.offline_id === id));   // new-look 58
     let rows = Object.values(m).filter(x => prof[x.pid] && !prof[x.pid].deleting_at).map(x => {
       const p = prof[x.pid], pv = priv[p.id] || {}, shows = !!(pv.card_shows || {}).email, note = (T.contact_notes || []).find(n => n.owner === uid && n.contact === p.id);
       return { kind: x.connected ? 'connected' : 'on_app', id: p.id, handle: p.handle, first_name: p.first_name, last_name: p.last_name, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
@@ -433,12 +434,14 @@ const derived = {
           how_met: note ? note.how_met : null, added: x.since || null, request: null, lists: listsOf(x.pid), met: met(x.pid), _roles: [], _went: [] };
       }));
     const f = a.p_filters || {};
-    const cities = [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    const allCities = () => [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.roles, r.city, r.business, r.aka].join(' ').toLowerCase().includes(w)));
+    // hidden people are in nothing but their own count, or alone with the filter on (new-look 58)
+    const hiddenN = rows.filter(r => hid(r.id)).length; rows = rows.filter(r => hid(r.id) === (f.hidden === 'true'));
     // facets from everyone the search found, before the filters (as the database does)
     const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
-    const roles = Object.keys(roleMap).sort().map(k => roleMap[k]);
+    const roles = Object.keys(roleMap).sort().map(k => roleMap[k]), cities = allCities();
     const attended = [...new Set(rows.flatMap(r => r._went))].map(id => ev[id]).filter(Boolean).sort((x, y) => (y.starts_at || '').localeCompare(x.starts_at || ''))
       .map(e => ({ id: e.id, title: e.title, translations: e.translations || null, starts_at: e.starts_at, timezone: e.timezone || null }));
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
@@ -454,7 +457,7 @@ const derived = {
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || x.name.localeCompare(y.name); });
     const off = a.p_offset || 0, lim = a.p_limit || 50;
     return { counts, total: list.length, rows: list.slice(off, off + lim).map(r => { const x = Object.assign({}, r); delete x._roles; delete x._went; return x; }),
-      facets: { cities, lists: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended } };
+      facets: { cities, lists: Object.values(grp).map(g => ({ id: g.id, name: g.name, business_id: g.business_id || null })), roles, attended, hidden: hiddenN } };
   },
   // Lists from the fake lists table when a test doesn't give my_lists / list_save directly
   my_lists(a) { const uid = S.session && S.session.user.id, T = S.tables;
@@ -938,10 +941,28 @@ const derived = {
     T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && x.addressee === uid && x.status === 'pending'));
     return { state: T.connections.length < n ? 'declined' : 'none' };
   },
+  // new-look 58: ending a connection puts each in the other's saved contacts
   connection_remove(a) {
-    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
-    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && (x.requester === uid || x.addressee === uid)));
-    return { state: T.connections.length < n ? 'removed' : 'none' };
+    const uid = S.session && S.session.user.id, T = S.tables, c = (T.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
+    if (!c) return { state: 'none' };
+    T.connections = T.connections.filter(x => x !== c);
+    if (c.status === 'accepted') for (const [owner, member] of [[c.requester, c.addressee], [c.addressee, c.requester]]) {
+      const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === owner && x.member === member);
+      if (s) s.removed_at = null; else T.saved_contacts.push({ owner, member, source: 'disconnected', created_at: new Date().toISOString(), removed_at: null });
+    }
+    return { state: 'removed' };
+  },
+  contact_hide(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, R = (T.contact_records = T.contact_records || []);
+    const mine = R.find(r => r.owner === uid && (a.p_member ? r.member === a.p_member : r.offline_id === a.p_offline));
+    if (!a.p_on) { if (mine) mine.hidden_at = null; return { hidden: false }; }
+    const known = a.p_offline ? (T.offline_contacts || []).some(o => o.id === a.p_offline && (!o.owner || o.owner === uid))
+      : (T.connections || []).some(c => c.status === 'accepted' && [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(a.p_member))
+        || (T.saved_contacts || []).some(s => s.owner === uid && s.member === a.p_member && !s.removed_at);
+    if (!known) return { __error: { code: 'P0002', message: 'not in your contacts' } };
+    if (mine) mine.hidden_at = mine.hidden_at || new Date().toISOString();
+    else R.push({ id: 'cr' + (R.length + 1), owner: uid, member: a.p_member || null, offline_id: a.p_offline || null, hidden_at: new Date().toISOString(), created_at: new Date().toISOString() });
+    return { hidden: true };
   },
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
