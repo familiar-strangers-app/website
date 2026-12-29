@@ -795,7 +795,8 @@ if exists (select 1 from public.my_contact_dates() x where x.id = b and x.birth_
 then ok := ok + 1; else bad := bad || ' | birthday switch {when}: a connection reads something else'; end if;""")
 # the date of birth (new-look 121 part 1a): Bea saves hers once, by the call's argument names; the second save is refused
 step('birthday_save', f"""{as_('cl_b')}
-if public.birthday_save(p_day => 3, p_month => 4, p_year => 1988) ->> 'state' = 'saved'
+j := public.birthday_save(p_day => 3, p_month => 4, p_year => 1988);
+if j ->> 'state' = 'saved'
    and exists (select 1 from public.profile_private where id = b and birth_day = 3 and birth_month = 4 and birth_year = 1988)
 then ok := ok + 1; else bad := bad || ' | birthday_save: not saved'; end if;
 if public.birthday_save(p_day => 5, p_month => 6, p_year => 1989) ->> 'state' = 'locked' then ok := ok + 1; else bad := bad || ' | birthday_save: a second save was taken'; end if;""")
