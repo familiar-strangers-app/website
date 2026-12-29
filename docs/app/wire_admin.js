@@ -3,14 +3,13 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261229202247';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { h, backLink, icon, isFormer } from './lib.js?v=20261229202247';
-import { t, formatDate, locale } from './i18n.js?v=20261229202247';
-import { track } from './activity.js?v=20261229202247';
-import { mediaUrl, avatar } from './media.js?v=20261229202247';
-import { ROLES } from './boards.js?v=20261229202247';
-import { dataTable, statusPill, kv } from './table.js?v=20261229202247';
-import { heldNote } from './wire.js?v=20261229202247';
+import './release.js?v=20261229210708';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { h, backLink, icon, isFormer } from './lib.js?v=20261229210708';
+import { t, formatDate, locale } from './i18n.js?v=20261229210708';
+import { track } from './activity.js?v=20261229210708';
+import { mediaUrl, avatar } from './media.js?v=20261229210708';
+import { ROLES } from './boards.js?v=20261229210708';
+import { dataTable, statusPill, kv } from './table.js?v=20261229210708';
 
 // sb: the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
 let ctx = null, sb = null;   // { sb, here, fail, flash, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
@@ -168,6 +167,11 @@ function decidePanel(it, reload) {
     c.remember ? h('p', { class: 'hint', i18n: 'wire.remember_hint' }) : null);
 }
 
+// Why nobody gets a held wire yet, for App admin: who has to pick, and it isn't them (new-look 124 part 1). held is
+// 'address' when we couldn't tell who the email was for; any other word reads as a list we couldn't find.
+const heldLine = (held, business) => h('p', { class: 'wirediscnote wireheld', role: 'status',
+  text: t('wire.held_' + (held === 'address' ? 'address' : 'list') + (business ? '' : '_unclaimed'), { business: business && business.name }) });
+
 // A promo made from this email: publish a draft, or take one down (kept, never deleted). A held one has no Publish, taken
 // down or not: who gets it is the business's to pick, and the database refuses.
 function promoPanel(it, reload) {
@@ -184,7 +188,7 @@ function promoPanel(it, reload) {
   return h('div', { class: 'wirepromo' },
     h('p', {}, h('span', { class: 'pill wirepill', i18n: 'wire.state_' + p.state }), ' ',
       h('span', { class: 'hint', i18n: p.audience === 'limited' ? 'wire.audience_limited' : 'wire.audience_open' })),
-    p.state === 'draft' ? heldNote(p.held) : null,
+    p.state === 'draft' && p.held ? heldLine(p.held, (it.sender || {}).business) : null,
     p.taken_down_reason ? h('p', { class: 'hint', text: t('wire.taken_down_because', { why: p.taken_down_reason }) }) : null,
     h('p', { class: 'btns' }, !p.held && ['draft', 'taken_down'].includes(p.state) ? publish : null, ['published', 'unclaimed'].includes(p.state) ? down : null));
 }

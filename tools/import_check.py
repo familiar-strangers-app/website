@@ -107,7 +107,7 @@ with sync_playwright() as p:
     add_menu(pg, 'one')
     check('an app dialog for one person', dlg(pg).count() == 1 and dlg(pg).locator('h2').text_content() == 'Add one person', dtext(pg) if dlg(pg).count() else '')
     t_ = dtext(pg)
-    check('it says the team will see them, and list only for now', 'Your whole team will see these names and emails.' in t_ and 'Inviting people who aren’t on the app from here comes later.' in t_, t_)
+    check('it says the team will see them, and list only for now', 'Your team will see these names. Only admins and you will see the emails.' in t_ and 'Inviting people who aren’t on the app from here comes later.' in t_, t_)
     dlg(pg).locator('input[name=name]').fill('Dee Lane'); dlg(pg).locator('input[name=email]').fill('dee@'); okbtn(pg).click(); pg.wait_for_timeout(300)
     check('a bad email is caught before anything is sent', 'That email doesn’t look right.' in dtext(pg) and not rpcs(pg, 'business_contact_add'), dtext(pg))
     dlg(pg).locator('input[name=email]').fill('ola@example.com'); okbtn(pg).click(); pg.wait_for_timeout(400)
@@ -158,7 +158,7 @@ with sync_playwright() as p:
     check('skipped, in the agreed words', 'Skipped: 1. This person can’t be added: the address is blocked, they’ve chosen not to hear from Northside Records, or they’re a member who has no link with you yet.' in t_, t_)
     inval = [' '.join(x.split()) for x in dlg(pg).locator('.bimp-invalid li').all_inner_texts()]
     check('the rows that can\'t be read, by their line in the file', inval == ['Line 4: “not-an-email” isn’t an email', 'Line 9: “—” isn’t an email'], inval)
-    check('the whole team will see these, before Confirm', 'Your whole team will see these names and emails.' in t_, t_)
+    check('who will see these, before Confirm', 'Your team will see these names. Only admins and you will see the emails.' in t_, t_)
     check('list only for now', 'For now this adds them to Business contacts. Inviting people who aren’t on the app from here comes later.' in t_, t_)
     check('nothing saved by the preview', stored(pg) == before and pg.evaluate('(window.__MOCK.bizImports || []).length') == runs)
     check('Confirm says how many', okbtn(pg).inner_text().strip() == 'Add 2 people', okbtn(pg).inner_text())

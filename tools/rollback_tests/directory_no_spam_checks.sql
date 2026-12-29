@@ -387,12 +387,16 @@
   begin perform public.board_invite_people(bd, array[a]); problems := problems || 'a non-moderator invited people to a board'::text;
   exception when raise_exception then ok := ok + 1; end;
 
-  -- 9. promo reach for a business list
-  perform set_config('request.jwt.claims', cl_t, true);
+  -- 9. promo reach for a business list: who stopped is told apart to an admin only (team_reads)
+  perform set_config('request.jwt.claims', cl_a, true);
   j := public.business_list_reach(lb);
   if (j ->> 'members')::int = 3 and (j ->> 'reachable')::int = 1 and (j -> 'skipped' ->> 'stopped')::int = 1 and (j -> 'skipped' ->> 'unavailable')::int = 1
      and j::text !~* 'holiday|snooze'
   then ok := ok + 1; else problems := problems || ('business_list_reach ' || j::text); end if;
+  perform set_config('request.jwt.claims', cl_t, true);
+  j := public.business_list_reach(lb);
+  if j = '{"members": 3, "reachable": 1, "skipped": {"stopped": 0, "unavailable": 2}}' then ok := ok + 1;
+  else problems := problems || ('business_list_reach for the team ' || j::text); end if;
   perform set_config('request.jwt.claims', cl_c, true);
   begin perform public.business_list_reach(lb); problems := problems || 'an outsider read a list''s reach'::text;
   exception when insufficient_privilege then ok := ok + 1; end;
@@ -470,8 +474,9 @@
     exception when insufficient_privilege then ok := ok + 1; end;
   end loop;
 
-  -- 11. Business contacts: "stopped" and the import on the added link (team can read it)
-  perform set_config('request.jwt.claims', cl_t, true);
+  -- 11. Business contacts: "stopped" and the import on the added link, as an admin reads them (what
+  --     the rest of the team reads: team_reads_checks.sql)
+  perform set_config('request.jwt.claims', cl_a, true);
   j := public.business_contacts_table(bz, 'zzds');
   scan := scan || j::text;
   select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'name' = 'Ivy Zzdsqa';
@@ -494,6 +499,27 @@
   j := public.business_contacts_table(bz, 'zzds', '{"stopped":true}');
   if (j ->> 'total')::int = 1 and j -> 'rows' -> 0 ->> 'id' = x::text then ok := ok + 1;
   else problems := problems || 'the stopped filter'::text; end if;
+  -- and as Tom, on the team and no admin (team_reads): the import is on the link just the same (how, which file, who),
+  -- the address isn't, and nothing says who stopped
+  perform set_config('request.jwt.claims', cl_t, true);
+  j := public.business_contacts_table(bz, 'zzds');
+  scan := scan || j::text;
+  select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'name' = 'Ivy Zzdsqa';
+  if rw ->> 'kind' = 'not_on_app' and rw -> 'links' -> 0 ->> 'type' = 'added' and rw -> 'links' -> 0 ->> 'how' = 'import'
+     and rw -> 'links' -> 0 -> 'import' ->> 'file_name' = 'zz.csv' and rw -> 'links' -> 0 ->> 'by_name' = 'Ada Zzdsqa'
+  then ok := ok + 1; else problems := problems || ('imported row for the team ' || coalesce(rw::text, 'missing')); end if;
+  if rw -> 'email' = 'null'::jsonb and (rw ->> 'email_hidden')::boolean and rw -> 'stopped' = 'null'::jsonb and not (rw ->> 'invitable')::boolean
+     and position('ivy.zzds@' in j::text) = 0
+  then ok := ok + 1; else problems := problems || ('imported row for the team: address, stopped or invitable ' || coalesce(rw::text, 'missing')); end if;
+  select v into rw from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = c::text;
+  if rw ->> 'kind' = 'member' and rw -> 'links' -> 0 ->> 'how' = 'import' and rw -> 'links' -> 0 -> 'import' ->> 'file_name' = 'zz.csv'
+     and rw -> 'links' -> 0 ->> 'by_name' = 'Ada Zzdsqa' and rw -> 'email' = 'null'::jsonb
+  then ok := ok + 1; else problems := problems || ('imported member row for the team ' || coalesce(rw::text, 'missing')); end if;
+  if (select count(*) from jsonb_array_elements(j -> 'rows') v where v ->> 'id' in (f::text, x::text, hh::text) and v -> 'stopped' = 'null'::jsonb and (v ->> 'invitable')::boolean) = 3
+     and (j -> 'counts' ->> 'stopped')::int = 1
+  then ok := ok + 1; else problems := problems || 'the team''s rows for a follower, someone stopped and someone away'::text; end if;
+  j := public.business_contacts_table(bz, 'zzds', '{"stopped":true}');
+  if (j ->> 'total')::int = 0 then ok := ok + 1; else problems := problems || 'the stopped filter for the team'::text; end if;
 
   -- 12. Settings: which businesses have you, and how (Cora was imported; she's also put in the business list)
   reset role;

@@ -545,6 +545,9 @@ const derived = {
   // rows in the contract's shape without `lists`, which come from the fake list tables (this business's lists only).
   // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
   // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
+  // Someone on the team who isn't an admin (20261229080642_team_reads.sql): no row says who stopped or left, every member
+  // can be added and invited, counts.stopped is the members who stopped less anyone only they added, the filter for stopped people finds nobody, and the
+  // email of someone not on the app is only on a row they added (an `added` link with their by_id), in the search too.
   business_contacts_table(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
     if (window.__bizcRefuse || !(T.business_members || []).some(m => m.business_id === a.p_business && m.profile_id === uid)) return { __error: { code: '42501', message: 'not allowed' } };
@@ -557,6 +560,12 @@ const derived = {
     const admin = bizRole(a.p_business) === 'admin';
     let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null },
       counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
+    const stoppedAll = rows.filter(r => r.stopped && r.kind === 'member' && (r.links || []).some(l => !(l.type === 'added' && l.by_id === uid))).length;
+    if (!admin) rows = rows.map(r => {
+      const off = r.kind === 'not_on_app', mine = off && r.email && (r.links || []).some(l => l.type === 'added' && l.by_id === uid);
+      return Object.assign(r, { left: null, stopped: null, can_add: !off, invitable: off ? !!r.invitable : true },
+        off && !mine ? { email: null, email_hidden: true, name: r.email && r.name === r.email ? null : r.name } : {});
+    });
     const f = a.p_filters || {}, q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.business, r.roles, r.city, r.kind === 'not_on_app' ? r.email : ''].join(' ').toLowerCase().includes(w)));
     // facets from everyone the search found, before the filters (as the function's `searched` set); the role split
@@ -569,9 +578,9 @@ const derived = {
     if (f.role) rows = rows.filter(r => roleTerms(r).some(x => x.toLowerCase() === String(f.role).toLowerCase()));
     if (f.list) rows = rows.filter(r => (r.lists || []).some(g => g.id === f.list));
     const counts = { all: rows.length }; ['follower', 'guest', 'added', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => has(r, k)).length; });
-    counts.stopped = rows.filter(r => r.stopped).length;   // 20261209153442_directory_no_spam.sql: "Stopped emails", and its filter
+    counts.stopped = admin ? rows.filter(r => r.stopped).length : stoppedAll;   // 20261209153442_directory_no_spam.sql: "Stopped emails", and its filter
     let list = f.link ? rows.filter(r => has(r, f.link)) : rows;
-    if (typeof f.stopped === 'boolean') list = list.filter(r => !!r.stopped === f.stopped);
+    if (typeof f.stopped === 'boolean') list = list.filter(r => admin ? !!r.stopped === f.stopped : !f.stopped);
     const key = { city: r => (r.city || '').toLowerCase(), role: r => (r.roles || '').toLowerCase(), since: r => r.since || '', notes: r => String(r.notes || 0).padStart(6, '0') }[a.p_sort] || (r => (r.name || '').toLowerCase());
     const dir = (a.p_dir || 'asc') === 'desc' ? -1 : 1;
     list.sort((x, y) => { const kx = key(x), ky = key(y); if (!kx && ky) return 1; if (kx && !ky) return -1; return (kx.localeCompare(ky) * dir) || (x.name || '').localeCompare(y.name || ''); });   // blanks last
@@ -677,9 +686,11 @@ const derived = {
   board_invite_people(a) {
     return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
   },
-  // Who a promo to a list would reach: S.reach[listId] when a test gives it, else everyone in the list
+  // Who a promo to a list would reach: S.reach[listId] when a test gives it, else everyone in the list. An admin of the
+  // business is told who stopped apart; anyone else on its team gets them in `unavailable` (20261229080642_team_reads.sql)
   business_list_reach(a) {
-    const r = (S.reach || {})[a.p_list]; if (r) return r;
+    const r = (S.reach || {})[a.p_list], l = (S.tables.lists || []).find(x => x.id === a.p_list);
+    if (r) return l && bizRole(l.business_id) === 'team' ? Object.assign({}, r, { skipped: { stopped: 0, unavailable: r.skipped.stopped + r.skipped.unavailable } }) : r;
     const n = (S.tables.list_members || []).filter(m => m.list_id === a.p_list).length;
     return { members: n, reachable: n, skipped: { stopped: 0, unavailable: 0 } };
   },

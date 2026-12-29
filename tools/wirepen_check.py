@@ -152,18 +152,20 @@ with sync_playwright() as p:
     check('draft: publish calls the database', rpcs(pg, 'admin_wire_publish') == [{'p_promo': 'p1'}], rpcs(pg, 'admin_wire_publish'))
     errs.extend(pe); ctx.close()
 
-    # new-look 124 part 1: a held draft says why, and has no Publish
-    for word, line in (('list', 'The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.'),
-                       ('address', 'We couldn’t tell who this email was meant for, so nobody gets this wire yet. Pick who gets it.'),
-                       ('later', 'The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.')):
+    # new-look 124 part 1: a held draft says why and who has to pick, and has no Publish
+    LIST, ADDR = 'Nobody gets this wire yet. The email named a list we couldn’t find. ', 'Nobody gets this wire yet. We couldn’t tell who the email was meant for. '
+    PICK, WAIT = 'Someone on Northside Records’s team has to pick who gets it.', 'It waits until someone claims this sender.'
+    for word, business, line in (('list', True, LIST + PICK), ('address', True, ADDR + PICK), ('later', True, LIST + PICK), ('list', False, LIST + WAIT), ('address', False, ADDR + WAIT)):
         mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo']['held'] = word
+        mh['rpc']['admin_wire_item']['sender']['business'] = {'id': 'b9', 'name': 'Northside Records', 'handle': 'northside'} if business else None
+        if not business: word += ', nobody has claimed the sender'
         ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
         pg.wait_for_selector('.wirepromo', timeout=5000)
         box = pg.locator('.wirepromo')
         check(f'held ({word}): the panel says why, a draft, and no Publish', box.locator('.wireheld').count() == 1 and box.locator('.wireheld').inner_text().strip() == line
               and 'Draft' in box.inner_text() and 'On the wire' not in box.inner_text() and pg.locator('main button', has_text='Publish').count() == 0, box.inner_text())
         check(f'held ({word}): no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
-        pg.screenshot(path=f'/tmp/k/w124pen_{word}_{W}.png', full_page=True)
+        pg.screenshot(path=f'/tmp/k/w124pen_{word.replace(", nobody has claimed the sender", "_unclaimed")}_{W}.png', full_page=True)
         errs.extend(pe); ctx.close()
     # taken down while held: no Publish either (the database refuses it), and no line asking to pick
     mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo'].update(held='list', state='taken_down', taken_down_reason='Asked by the label')

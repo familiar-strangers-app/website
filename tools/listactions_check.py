@@ -1,7 +1,7 @@
 # Ticket 08: list and board actions on selected contacts (People).
 #  - Add to a list opens an app dialog listing your personal and business lists with their owner, and New list
-#  - choosing a business list says its whole team will see these people (names, and the email of anyone not on the
-#    app; never phone numbers or your notes), before anything is sent (ticket 13)
+#  - choosing a business list says its whole team will see their names, and only its admins and you the email of anyone
+#    not on the app; never phone numbers or your notes, before anything is sent (ticket 13)
 #  - your contacts not on the app are sent too: they become the business's contacts but don't go in the list, and the
 #    message counts them apart from who went in, and says how many couldn't be added without who or why
 #  - New list goes on into the new-list dialog (name, then owner), then adds the people; the Lists count goes up
@@ -31,8 +31,8 @@ SAM = {'id': U(2), 'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Rivera', 
 ANA = {'id': U(31), 'handle': 'ana', 'first_name': 'Ana', 'last_name': 'Ko', 'city': 'Bonn', 'roles': 'Agent'}
 OLGA = {'id': U(41), 'owner': 'u1', 'name': 'Olga Petrova', 'company': 'Radio Sur', 'roles': 'Host', 'email': 'olga@example.com', 'created_at': '2026-11-01T00:00:00Z'}
 EV = {'id': U(80), 'host_id': 'u1', 'business_id': None, 'title': 'Listening night', 'starts_at': '2027-01-14T07:00:00Z', 'timezone': 'Pacific/Auckland', 'translations': {}, 'cancelled': False}
-TEAM = ('Everyone on the Northside Records team will see these people in its Business contacts: their names, and the email '
-        'of anyone not on the app. Never phone numbers or your notes.')
+TEAM = ('Everyone on the Northside Records team will see these people’s names in its Business contacts. Only admins and you will '
+        'see the email of anyone not on the app. Never phone numbers or your notes.')
 lastflash = lambda pg: (pg.locator('p.flash').all_inner_texts() or [''])[-1].strip()
 def mock(biz=True, moderator=True, events=True):
     T = {'profiles': [me, SAM, ANA], 'profile_private': [{'id': 'u1', 'channels': {}, 'card_shows': {}}],
