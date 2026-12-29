@@ -8,8 +8,10 @@
 -- Connections: members' direct writes went in connections_no_direct_writes (ticket 43's second half). Where that
 -- migration is there (the door function is gone), the connections lines expect no write and the main writes are
 -- refused (check 4); on a database from before it, they expect the narrowed grants and check 4 adds to skipped.
+-- Later columns: the birthday switch (birthday_switch, new-look 104) is one more column the app writes; expected only where
+-- it is.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: gone boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
+-- declare: gone boolean; bday boolean; ann uuid; ben uuid; cat uuid; bz uuid; ev uuid; le uuid; oc uuid; mt uuid; cn uuid; n int; r record; got text; want text; cl_ann text; cl_ben text; cl_cat text;
 
   perform set_config('request.jwt.claims', '{}', true);
   ann := pg_temp.test_member('zz47.ann', 'Ann', p_business => 'Zz47 Ann Records');
@@ -19,6 +21,7 @@
   cl_ben := json_build_object('sub', ben, 'role', 'authenticated')::text;
   cl_cat := json_build_object('sub', cat, 'role', 'authenticated')::text;
   gone := to_regprocedure('private.connections_member_door()') is null;   -- connections_no_direct_writes is there
+  bday := exists (select 1 from pg_attribute where attrelid = 'public.profile_private'::regclass and attname = 'birthday_shown' and not attisdropped);
   select business_id into bz from public.business_members where profile_id = ann;
   insert into public.events (host_id, business_id, title, starts_at, timezone) values (ann, bz, 'Zz47 night', now() + interval '5 days', 'UTC') returning id into ev;
   insert into public.connections (requester, addressee, status, source, accepted_at) values (ann, ben, 'accepted', 'app', now());
@@ -39,7 +42,8 @@
         ('connections', 'INSERT', 'addressee,requester,source'), ('connections', 'UPDATE', 'accepted_at,status')) v(t, op, cols) loop
       select coalesce(string_agg(column_name, ',' order by column_name), '') into got from information_schema.column_privileges
       where table_schema = 'public' and table_name = r.t and grantee = 'authenticated' and privilege_type = r.op;
-      want := case when r.t = 'connections' and gone then '' else r.cols end;
+      want := case when r.t = 'connections' and gone then ''
+        when r.t = 'profile_private' and bday then replace(r.cols, 'birth_month,', 'birth_month,birthday_shown,') else r.cols end;
       if got = want then ok := ok + 1; else problems := problems || (r.t || ' ' || r.op || ' is (' || got || '), not (' || want || ')'); end if;
     end loop;
     select string_agg(table_name || ' ' || grantee || ' ' || privilege_type, ', ') into got from information_schema.role_table_grants
@@ -169,7 +173,7 @@
         || 'my_log_events:UPDATE:happened_on,my_log_events:UPDATE:name,my_log_events:UPDATE:notes,my_log_events:UPDATE:place,'
         || 'offline_contacts:INSERT:company,offline_contacts:INSERT:email,offline_contacts:INSERT:links,offline_contacts:INSERT:name,offline_contacts:INSERT:notes,offline_contacts:INSERT:roles,'
         || 'offline_contacts:UPDATE:company,offline_contacts:UPDATE:email,offline_contacts:UPDATE:links,offline_contacts:UPDATE:name,offline_contacts:UPDATE:notes,offline_contacts:UPDATE:roles,'
-        || 'profile_private:INSERT:birth_day,profile_private:INSERT:birth_month,profile_private:INSERT:business_lists,profile_private:INSERT:card_shows,profile_private:INSERT:channels,profile_private:INSERT:id,'
-        || 'profile_private:UPDATE:birth_day,profile_private:UPDATE:birth_month,profile_private:UPDATE:board_digest,profile_private:UPDATE:business_lists,profile_private:UPDATE:card_shows,profile_private:UPDATE:channels,profile_private:UPDATE:id')
+        || 'profile_private:INSERT:birth_day,profile_private:INSERT:birth_month,' || case when bday then 'profile_private:INSERT:birthday_shown,' else '' end || 'profile_private:INSERT:business_lists,profile_private:INSERT:card_shows,profile_private:INSERT:channels,profile_private:INSERT:id,'
+        || 'profile_private:UPDATE:birth_day,profile_private:UPDATE:birth_month,' || case when bday then 'profile_private:UPDATE:birthday_shown,' else '' end || 'profile_private:UPDATE:board_digest,profile_private:UPDATE:business_lists,profile_private:UPDATE:card_shows,profile_private:UPDATE:channels,profile_private:UPDATE:id')
     then ok := ok + 1; else problems := problems || ('after the migration again the grants differ: ' || got); end if;
   exception when others then problems := problems || ('the migration again: ' || sqlerrm); end;
