@@ -94,8 +94,7 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 
 -- ---------- 4. who counts, and from when ----------
 -- One row for each member and business that counts, with one of the two ids and its first moment; a sandbox has no row.
--- With no lists given: everyone. With either list: only those named. Plpgsql, so each call is planned for the lists it
--- was given.
+-- With no lists given: everyone. With either list: only those named.
 -- greatest() and max() skip a null, so a missing moment never decides anything here: whether a rule holds is a column of
 -- its own (holds) beside the moment it holds from (from_at), and one rule that doesn't hold ends it.
 -- A business never counts from before it was made, whichever rule decides.
