@@ -167,6 +167,15 @@
     perform pg_temp.zz128_mark(ann, m0);
     perform private.count_days(pg_temp.zz128_at('2026-03-15 01:00'));
     insert into zz128 values ('the mark taken off: all as it was', pg_temp.zz128_month('2026-03-01'), txt2);
+    update public.profiles set deleting_at = now() where id = ann;
+    perform private.count_days(pg_temp.zz128_at('2026-03-15 01:00'));
+    insert into zz128 values
+      ('Ann''s account being deleted: none of Ann''s is in the month', pg_temp.zz128_month('2026-03-01'),
+        'board_post 0/-, card_shared 2/-, check_in 1/-, connection 1/-, contact_added 0/-, event_made 0/-, invite_sent 0/-, rsvp 6/5, wire_reaction 0/-'),
+      ('... and Ann''s rows are still there', pg_temp.zz128_all(), txt);
+    update public.profiles set deleting_at = null where id = ann;
+    perform private.count_days(pg_temp.zz128_at('2026-03-15 01:00'));
+    insert into zz128 values ('the deletion stopped: all as it was', pg_temp.zz128_month('2026-03-01'), txt2);
   exception when others then problems := problems || ('4, the start and a mark: ' || sqlerrm); end;
 
   -- ---------- 5. an account that goes ----------
@@ -236,6 +245,15 @@
         where m.month = date_trunc('month', now() at time zone 'Pacific/Auckland')::date and (m.kind like 'zz%' or m.kind in ('visit', 'card_open'))), 'card_open 2/1, visit 1/1, zz_ann 2/1, zz_both 1/1, zz_left 0/0'),
       ('a month long past stays', (select m.events || '/' || m.members from public.activity_monthly m where m.month = '1999-01-01' and m.kind = 'zz_left'), '7/3'),
       ('nothing counted: the old visit and its entry stay', (select count(*) || ' ' || (select count(*) from public.visits v where v.id = who_) from public.activity a where a.visit_id = who_), '1 1');
+    update public.profiles set deleting_at = now() where id = ann;
+    perform private.activity_rollup();
+    insert into zz128 values ('Ann''s account being deleted: nothing of Ann''s in the log''s totals', (select string_agg(format('%s %s/%s', m.kind, m.events, m.members), ', ' order by m.kind collate "C") from public.activity_monthly m
+        where m.month = date_trunc('month', now() at time zone 'Pacific/Auckland')::date and (m.kind like 'zz%' or m.kind in ('visit', 'card_open'))), 'card_open 0/0, visit 0/0, zz_ann 0/0, zz_both 0/0, zz_left 0/0');
+    update public.profiles set deleting_at = case when id = ben then now() end where id in (ann, ben);
+    perform private.activity_rollup();
+    insert into zz128 values ('Ben''s instead: Ben''s look at Ann''s card still counts for Ann', (select m.events || '/' || m.members from public.activity_monthly m
+        where m.month = date_trunc('month', now() at time zone 'Pacific/Auckland')::date and m.kind = 'card_open'), '2/1');
+    update public.profiles set deleting_at = null where id = ben;
     insert into private.daily_count_days (day) values ((old_ at time zone 'Pacific/Auckland')::date - 1);
     perform private.activity_rollup();
     insert into zz128 values ('counted to the day before: they stay', (select count(*) || ' ' || (select count(*) from public.visits v where v.id = who_) from public.activity a where a.visit_id = who_), '1 1');
@@ -288,6 +306,10 @@
     insert into zz128 values ('Kim, alone in a role: no average, and it says so', (j -> 'last_30' ->> 'things') || ' ' || (select string_agg(distinct coalesce(x ->> 'others_average', 'null') || ' ' || (x ->> 'others_too_few'), ', ') from jsonb_array_elements(j -> 'first_90') x), '5 null true');
     j := private.member_counts(sam, pg_temp.zz128_at('2026-07-01 09:00'));
     insert into zz128 values ('Sam, a sandbox: Sam''s own numbers, from the day Sam joined', (j ->> 'first_day') || ' ' || (select string_agg(coalesce(x ->> 'things', '-'), ' ' order by (x ->> 'days')::int) from jsonb_array_elements(j -> 'first_90') x), '2026-02-01 0 0 1000 1000 1000');
+    update public.profiles set deleting_at = now() where id = gus;
+    j := private.member_counts(ann, pg_temp.zz128_at('2026-07-01 09:00'));
+    insert into zz128 values ('Gus''s account being deleted: four others, so no average', (select string_agg(distinct coalesce(x ->> 'others_average', 'null') || ' ' || (x ->> 'others_too_few'), ', ') from jsonb_array_elements(j -> 'first_90') x), 'null true');
+    update public.profiles set deleting_at = null where id = gus;
     perform pg_temp.zz128_mark(gus, null);
     j := private.member_counts(ann, pg_temp.zz128_at('2026-07-01 09:00'));
     insert into zz128 values ('Gus marked a sandbox: four others, so no average', (select string_agg(distinct coalesce(x ->> 'others_average', 'null') || ' ' || (x ->> 'others_too_few'), ', ') from jsonb_array_elements(j -> 'first_90') x), 'null true');
@@ -424,9 +446,10 @@
       ('an index on the day', (select count(*)::text from pg_index i where i.indrelid = to_regclass('private.daily_counts') and pg_get_indexdef(i.indexrelid) like '%(day)'), '1'),
       ('row security, and no policy', (select count(*)::text from pg_class c where c.oid in (to_regclass('private.daily_counts'), to_regclass('private.daily_count_days'), to_regclass('private.adoption_settings'))
         and c.relrowsecurity and not exists (select 1 from pg_policy p where p.polrelid = c.oid)), '3');
-    insert into private.admins (user_id, kind) values (gus, 'super');
+    insert into private.admins (user_id, kind) values (gus, 'super'), (eve, 'staff');
     n := 0; n2 := 0;
     for r in select * from (values ('signed out', '{"role":"anon"}', 'anon'), ('a member', json_build_object('sub', ann, 'role', 'authenticated')::text, 'authenticated'),
+        ('a staff admin', json_build_object('sub', eve, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, 'authenticated'),
         ('the super admin', json_build_object('sub', gus, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, 'authenticated')) v (whom, claims, as_role) loop
       foreach q in array array['select 1 from private.daily_counts', 'select 1 from private.daily_count_days', 'select 1 from private.adoption_settings', 'select 1 from public.activity_monthly',
                                'insert into private.daily_count_days (day) values (now()::date)', 'select private.count_days()', 'select private.count_days_again()', 'select 1 from private.day_rows(now()::date, now()::date)', 'select private.activity_rollup()',

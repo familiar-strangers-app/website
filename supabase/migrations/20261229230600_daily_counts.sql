@@ -23,7 +23,10 @@
 --   1. joins private.who_counts() on the member, asked once, and leaves out whoever has no row there;
 --   2. takes the days from private.app_day(first_moment) on;
 --   3. adds up counted, never times;
---   4. leaves out accounts being deleted (profiles.deleting_at); the office account and former members have no rows.
+--   4. leaves out accounts being deleted (profiles.deleting_at); the office account and former members have no rows. An
+--      account being deleted keeps its rows until it is gone, so they are there if its owner stops the deletion.
+-- The totals here do all four: the nine in public.activity_monthly, private.activity_rollup, and the others' average in
+-- private.member_counts. What a member did with somebody whose account is being deleted still counts for the member.
 -- times is for a sandbox's own page.
 -- A member's own first moment can fall in the middle of a day: if it is known when that day is counted, counted leaves out
 -- what came before it. One picked later, for a day already counted, takes that day whole.
@@ -41,7 +44,8 @@
 --                   and made again on another day: a new row, counted again.
 --   contact_added   offline_contacts (typed in) and saved_contacts (a member saved). Not what a team imports or adds for a
 --                   business (business_contacts), and not the one a disconnect saves (source 'disconnected'). Saved,
---                   taken out and saved again is the same row, counted on the first day.
+--                   taken out and saved again is the same row, counted on the first day; so one a disconnect saved, taken
+--                   out and then saved on purpose isn't counted.
 --   event_made      events, by whoever made them, not whoever has them now. A series is one, on the day the series was
 --                   made: its nights are made by the app, and made anew when the series is changed.
 --   rsvp            rsvps, going or maybe, on the day the row was made. A maybe that becomes going is the same row. A no
@@ -62,7 +66,7 @@
 -- only ever raised, so a day counted twice has the same rows, and one counted before a deletion keeps its number.
 -- The nine in public.activity_monthly, for the months of the days just counted, are worked out from the rows. So a finished
 -- month stays as it is when an account goes later, or a mark is set. The month still running is worked out again each
--- night: an account that goes in the same month as something it did takes that out of it.
+-- night: an account that goes, or starts to be deleted, in the same month as something it did takes that out of it.
 --
 -- 13 MONTHS. Rows and days older than that go, each run, after everything is counted. If the job stops, nothing is lost:
 -- the next run starts where the last ended, and private.activity_rollup keeps the visits and activity of the days still
@@ -300,7 +304,8 @@ begin
 
   -- the nine for the whole app, for each month just counted in; a line for each, also when it is nothing
   with who as materialized (
-    select w.member_id, private.app_day(w.first_moment) as from_day from private.who_counts() w where w.member_id is not null
+    select w.member_id, private.app_day(w.first_moment) as from_day
+    from private.who_counts() w join public.profiles p on p.id = w.member_id and p.deleting_at is null
   ), months as (
     select g.m::date as month, (g.m + interval '1 month')::date as next
     from generate_series(date_trunc('month', v_from::timestamp), v_yesterday::timestamp, interval '1 month') g (m)
@@ -368,6 +373,7 @@ begin
   ), fresh as (
     select date_trunc('month', private.app_day(e.at)::timestamp)::date as month, e.kind, count(*) as events, count(distinct e.profile_id) as members
     from entries e join who w on w.member_id = e.profile_id and w.first_moment <= e.at
+    join public.profiles p on p.id = e.profile_id and p.deleting_at is null   -- being deleted: in no total
     group by 1, 2
   )
   insert into public.activity_monthly (month, kind, events, members)
