@@ -6,10 +6,12 @@
 #  - the language file failing (app, card page, event page) shows the same screen in the chosen language, from the
 #    copies built into i18n.js.
 # A blip on the first try just opens the app.
-# Usage: python3 tools/firstreads_check.py   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
+# A profile save leaves the birthday switch (Settings) as it was: it isn't sent.
+# Usage: python3 tools/firstreads_check.py [width]   (needs the local server from check.sh on FS_TEST_PORT, default 8791)
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import json, copy
+import json, copy, sys
+size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
 W = {n: json.load(open('docs/app/i18n/%s.json' % n, encoding='utf-8')) for n in ('en', 'ja', 'es-419')}
 en = W['en']
@@ -45,7 +47,7 @@ with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     def open_page(path, init='', m=None, lang='en', words=None):
         """words: {'fail': set of language codes whose file fails} (changed by the test as it goes)"""
-        c = b.new_context(viewport={'width': 390, 'height': 900}, locale=lang)
+        c = b.new_context(viewport={'width': size, 'height': 900}, locale=lang)
         c.add_init_script('window.__MOCK=' + json.dumps(m or mock()) + ';' + FAST + init)
         c.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         c.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){return Promise.resolve()}}'))
@@ -171,6 +173,21 @@ with sync_playwright() as p:
     check('second save: the channel is still the new one', len(pv) == 1 and (pv[0].get('channels') or {}).get('instagram') == 'newig', pv)
     check('second save: the page shows Tokyo', 'Tokyo' in main(pg) and 'Auckland' not in main(pg), main(pg)[:200])
     c.close()
+
+    # ---- 9. a profile save doesn't touch the birthday switch, on, off or never set (new-look 104) ----
+    for was in ({'birthday_shown': True}, {'birthday_shown': False}, {}):
+        m = mock(); m['tables']['profile_private'] = [dict(copy.deepcopy(PRIV), **was)]
+        c, pg = open_page('/app/#/profile/edit', '', m)
+        pg.locator('select[aria-label="%s"]' % en['profile.birth_day']).select_option('12')
+        pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
+        up = [w['r'] for w in writes(pg) if w['table'] == 'profile_private']
+        row = pg.evaluate('window.__MOCK.tables.profile_private')[0]
+        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: not sent, and as it was', len(up) == 1 and sorted(up[0]) == ['birth_day', 'birth_month', 'card_shows', 'channels', 'id']
+              and row.get('birth_day') == 12 and row.get('birthday_shown') == was.get('birthday_shown') and ('birthday_shown' in row) == bool(was), (up, row))
+        pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(1500)
+        sw = pg.locator('main label.switchrow', has_text=en['settings.birthday_shown']).locator('input')
+        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: Settings shows it so', sw.count() == 1 and sw.is_checked() == bool(was.get('birthday_shown')), sw.count())
+        c.close()
 
     # ---- 6. the language file fails: in the chosen language, and Try again works ----
     opened = lambda pg, shows: all(x in main(pg) for x in shows.split())   # names go family first in Japanese

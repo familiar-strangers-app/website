@@ -19,7 +19,8 @@ hints_check.py 1280
 typing_check.py
 faces_check.py
 places_check.py
-views_check.py
+views_check.py 390
+views_check.py 1280
 network_check.py
 search_check.py
 paging_check.py
@@ -54,7 +55,8 @@ policy_check.py
 todayflag_check.py 390
 todayflag_check.py 1280
 reads_check.py
-firstreads_check.py
+firstreads_check.py 390
+firstreads_check.py 1280
 formermember_check.py 390
 formermember_check.py 1280
 contactgone_check.py 390

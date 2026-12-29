@@ -5554,6 +5554,13 @@ async function settingsView() {
     if (error) { fail(error); return false; }
     me[col] = on; track('setting_' + col + (on ? '_on' : '_off')); return true;
   };
+  // Your birthday (new-look 104): off until you switch it on. Only this one is sent, so the rest of the row stays as it is
+  const saveBirthdayShown = async on => {
+    if (!(await privReady())) { fail(new Error('private details not loaded')); return false; }
+    const { error } = await sb.from('profile_private').upsert({ id: me.id, birthday_shown: on });
+    if (error) { fail(error); return false; }
+    priv = Object.assign(priv || {}, { birthday_shown: on }); track('setting_birthday_shown' + (on ? '_on' : '_off')); return true;
+  };
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
   const emailNote = h('p', { class: 'hint', role: 'status' });
@@ -5604,6 +5611,8 @@ async function settingsView() {
           label('settings.your_card'),
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
           switchRow(t('settings.card_photo'), me.card_photo, on => saveCol('card_photo', on), me.avatar_path ? null : t('settings.no_photo_yet')),
+          label('settings.your_birthday'),
+          switchRow(t('settings.birthday_shown'), priv && priv.birthday_shown, saveBirthdayShown, t('settings.birthday_shown_hint')),
           label('bizlinks.heading'), await listSettingsBlock()),
         h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email))),
       h('div', { class: 'settwo' },
