@@ -5,7 +5,7 @@
 -- Kim from noon on 10 March; Sam is a sandbox; Joe joins on 5 March, with no mark. Ann makes everything there is to do
 -- things with, except Sam's own event and wire, and Gus's board. Gus helps at the door.
 -- Holds on a database that already has the migration. Nothing here is kept.
--- declare: ann uuid; ben uuid; cat uuid; dan uuid; eve uuid; fay uuid; gus uuid; kim uuid; joe uuid; sam uuid; who_ uuid; zb uuid; e1 uuid; e2 uuid; es uuid; bd uuid; po uuid; rp uuid; w1 uuid; w2 uuid; m0 timestamptz := timestamptz '2026-03-01 00:00 Pacific/Auckland'; d1 timestamptz := timestamptz '2026-03-10 00:00 Pacific/Auckland'; old_ timestamptz := now() - interval '14 months'; r record; n int; n2 int; txt text; txt2 text; q text; j jsonb;
+-- declare: ann uuid; ben uuid; cat uuid; dan uuid; eve uuid; fay uuid; gus uuid; kim uuid; joe uuid; sam uuid; who_ uuid; zb uuid; e1 uuid; e2 uuid; es uuid; bd uuid; po uuid; rp uuid; w1 uuid; w2 uuid; m0 timestamptz := timestamptz '2026-03-01 00:00 Pacific/Auckland'; d1 timestamptz := timestamptz '2026-03-10 00:00 Pacific/Auckland'; old_ timestamptz := now() - interval '14 months'; r record; bo uuid; zs uuid; sg uuid; sh uuid; x1 uuid; x2 uuid; x3 uuid; n int; n2 int; txt text; txt2 text; q text; j jsonb;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -40,7 +40,7 @@
   cat := pg_temp.test_member('zz128.cat', 'Cat', 'Zzcount'); dan := pg_temp.test_member('zz128.dan', 'Dan', 'Zzcount');
   eve := pg_temp.test_member('zz128.eve', 'Eve', 'Zzcount'); fay := pg_temp.test_member('zz128.fay', 'Fay', 'Zzcount');
   gus := pg_temp.test_member('zz128.gus', 'Gus', 'Zzcount'); kim := pg_temp.test_member('zz128.kim', 'Kim', 'Zzcount');
-  joe := pg_temp.test_member('zz128.joe', 'Joe', 'Zzcount'); sam := pg_temp.test_member('zz128.sam', 'Sam', 'Zzcount');
+  joe := pg_temp.test_member('zz128.joe', 'Joe', 'Zzcount'); sam := pg_temp.test_member('zz128.sam', 'Sam', 'Zzcount', p_business => 'Zz128 Sam''s first', p_work_email => true);
   update public.profiles set created_at = pg_temp.zz128_at('2026-02-01 09:00') where id in (ann, ben, cat, dan, eve, fay, gus, kim, sam);
   update public.profiles set created_at = pg_temp.zz128_at('2026-03-05 09:00') where id = joe;
 
@@ -298,7 +298,106 @@
       ('super users are 10 in a hundred', (select s.super_user_percent::text from private.adoption_settings s), '10');
   exception when others then problems := problems || ('8, one person: ' || sqlerrm); end;
 
-  -- ---------- 9. what is stored, and who may read or call any of it ----------
+  -- ---------- 9. who made it: as in sandbox_mark_checks.sql, section 8 ----------
+  -- One thing a day, all by Cat, who is real: "times/counted". Ann and Dan are real, Sam a sandbox, and bo is the office
+  -- account. The start is 3 May. zb is Ann's business, zs is Sam's.
+  begin
+    truncate private.real_start, private.sandbox_marks;
+    truncate private.daily_counts, private.daily_count_days;
+    insert into private.daily_count_days (day) values ('2026-04-29');
+    bo := gen_random_uuid();
+    insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+    values ('00000000-0000-0000-0000-000000000000', bo, 'authenticated', 'authenticated', 'zz128.office@example.test', now(), '{}', '{}', now(), now());
+    perform private.make_backoffice_admin(bo);
+    alter table public.connections disable trigger backoffice_refuse;
+    perform pg_temp.zz128_mark(ann, m0); perform pg_temp.zz128_mark(cat, m0); perform pg_temp.zz128_mark(dan, m0); perform pg_temp.zz128_mark(sam, null);
+    insert into private.real_start (starts_at) values (pg_temp.zz128_at('2026-05-03 00:00'));
+    insert into public.businesses (name, handle, created_by, created_at) values ('Zz128 Sam''s', 'zzd' || substr(md5(random()::text), 1, 12), sam, m0) returning id into zs;
+    -- two series Sam made and handed to Ann, their nights made after that; the nights of the second handed on again, to Ben
+    insert into public.event_series (host_id, business_id, title, timezone, start_time, starts_on) values (sam, zb, 'Zz128 g', 'Pacific/Auckland', '19:00', current_date + 3) returning id into sg;
+    insert into public.event_series (host_id, business_id, title, timezone, start_time, starts_on) values (sam, zb, 'Zz128 h', 'Pacific/Auckland', '19:00', current_date + 3) returning id into sh;
+    update public.event_series set created_at = pg_temp.zz128_at('2026-05-20 10:00') where id = sg;
+    delete from public.events where series_id in (sg, sh);
+    update public.event_series set host_id = ann where id in (sg, sh);
+    insert into public.event_handovers (event_id, series_id, business_id, from_host, to_host, handed_at) values (null, sg, zb, sam, ann, m0), (null, sh, zb, sam, ann, m0);
+    perform private.fill_series(sg); perform private.fill_series(sh);
+    insert into public.event_handovers (event_id, series_id, business_id, from_host, to_host) select e.id, sh, zb, ann, ben from public.events e where e.series_id = sh;
+    insert into public.events (host_id, business_id, title, starts_at, visibility, created_at) values
+      (bo, null, 'Zz128 o1', now(), 'members', m0), (bo, null, 'Zz128 o2', now(), 'members', m0), (bo, zs, 'Zz128 o3', now(), 'members', m0), (bo, zb, 'Zz128 o4', now(), 'members', m0),
+      (ann, zb, 'Zz128 o5', now(), 'members', m0);
+    insert into public.event_handovers (event_id, business_id, from_host, to_host) select e.id, zb, bo, ann from public.events e where e.title = 'Zz128 o5';
+    insert into public.rsvps (event_id, profile_id, status, created_at)
+      select e.id, cat, 'going', pg_temp.zz128_at(v.day || ' 10:00')
+      from (values ('2026-04-30', 'Zz128 o1'), ('2026-05-01', 'Zz128 g'), ('2026-05-02', 'Zz128 h'), ('2026-05-03', 'Zz128 o2'), ('2026-05-04', 'Zz128 o3'), ('2026-05-05', 'Zz128 o4'), ('2026-05-06', 'Zz128 o5')) v (day, title)
+      join lateral (select x.id from public.events x where x.title = v.title order by x.starts_at limit 1) e on true;
+    -- wires, for Ann's business: built by the office; and by email, forwarded by Sam, from Sam's sender, from Sam's sign-in
+    -- address, from Sam's work address, forwarded by the office, and by Ann
+    insert into public.wire_senders (address, domain, profile_id) values ('zz128.venue@example.test', 'example.test', null), ('zz128.band@example.test', 'example.test', sam), ('zz128.sam@example.test', 'example.test', null);
+    insert into public.wire_inbound (resend_id, from_address, sender_id, forwarded_by)
+      select 'zz128-' || v.k, v.sent_from, s.id, v.fwd
+      from (values ('08', 'zz128.someone@example.test', 'zz128.venue@example.test', sam), ('09', 'zz128.band@example.test', 'zz128.band@example.test', null), ('10', 'zz128.someone@example.test', 'zz128.sam@example.test', null),
+                   ('11', (select we.email from public.work_emails we where we.profile_id = sam), 'zz128.venue@example.test', null), ('12', 'zz128.office@example.test', 'zz128.venue@example.test', bo),
+                   ('13', 'zz128.ann@example.test', 'zz128.venue@example.test', ann)) v (k, sent_from, sender, fwd) join public.wire_senders s on s.address = v.sender;
+    insert into public.wire_promos (business_id, sender_id, inbound_id, came_in_as, forwarded_by, state, title, published_at)
+      select zb, i.sender_id, i.id, 'email', i.forwarded_by, 'published', 'Zz128 w' || right(i.resend_id, 2), m0 from public.wire_inbound i where i.resend_id like 'zz128-%';
+    insert into public.wire_promos (business_id, created_by, state, title, published_at) values (zb, bo, 'published', 'Zz128 w07', m0);
+    insert into public.wire_reactions (promo_id, profile_id, reaction, at) select w.id, cat, 'into_it', pg_temp.zz128_at('2026-05-' || right(w.title, 2) || ' 10:00') from public.wire_promos w where w.title like 'Zz128 w__';
+    -- the office on the other side; the office's board; its post on a board of Ann's; an invite to its event
+    insert into public.connections (requester, addressee, status, source, accepted_at) values (bo, cat, 'accepted', 'app', pg_temp.zz128_at('2026-05-14 10:00'));
+    insert into public.boards (slug, name, created_by, created_at) values ('zz128-' || substr(md5(random()::text), 1, 8), 'Zz128 office', bo, m0) returning id into x1;
+    insert into public.board_posts (board_id, author, kind, title, created_at) values (x1, cat, 'discussion', 'Zz128 there', pg_temp.zz128_at('2026-05-15 10:00'));
+    insert into public.boards (slug, name, created_by, created_at) values ('zz128-' || substr(md5(random()::text), 1, 8), 'Zz128 Ann''s', ann, m0) returning id into x1;
+    insert into public.board_posts (board_id, author, kind, title, created_at) values (x1, bo, 'discussion', 'Zz128 office post', pg_temp.zz128_at('2026-05-16 09:00')) returning id into x2;
+    insert into public.board_replies (post_id, author, body, created_at) values (x2, cat, 'Zz128 answer', pg_temp.zz128_at('2026-05-16 10:00'));
+    insert into public.event_invites (event_id, profile_id, invited_by, created_at) select e.id, dan, cat, pg_temp.zz128_at('2026-05-17 10:00') from public.events e where e.title = 'Zz128 o2';
+    perform private.count_days(pg_temp.zz128_at('2026-05-21 01:00'));
+    insert into zz128 select v.what, (select string_agg(c.times || '/' || c.counted, ' ') from private.daily_counts c where c.member_id = cat and c.day = v.day::date), v.want
+    from (values ('2026-04-30', 'an RSVP to the office''s own event, before the start', '1/0'), ('2026-05-01', 'to a night of a series a sandbox made, now Ann''s', '1/0'),
+      ('2026-05-02', 'to one whose own first hand-over is from Ann', '1/0'), ('2026-05-03', 'to the office''s own event, after the start', '1/1'), ('2026-05-04', 'to the office''s, for a sandbox''s business', '1/0'),
+      ('2026-05-05', 'to the office''s, for a real business', '1/1'), ('2026-05-06', 'to one the office made and handed on', '1/1'), ('2026-05-07', 'a wire the office built for a real business', '1/1'),
+      ('2026-05-08', 'one a sandbox forwarded', '1/0'), ('2026-05-09', 'one from a sandbox''s sender', '1/0'), ('2026-05-10', 'one from a sandbox''s sign-in address', '1/0'), ('2026-05-11', 'one from a sandbox''s work address', '1/0'),
+      ('2026-05-12', 'one the office forwarded', '1/1'), ('2026-05-13', 'one Ann forwarded', '1/1'), ('2026-05-14', 'a connection with the office', '1/0'), ('2026-05-15', 'a post on the office''s board', '1/1'),
+      ('2026-05-16', 'an answer to the office''s post', '1/1'), ('2026-05-17', 'an invite to the office''s event', '1/1')) v (day, what, want);
+    insert into zz128 values
+      ('a series is made by whoever had it first', pg_temp.zz128_day(sam, '2026-05-20') || ', and Ann: ' || coalesce(pg_temp.zz128_day(ann, '2026-05-20'), 'none'), 'event_made unknown 1/1, and Ann: none'),
+      ('the office has no rows', (select count(*)::text from private.daily_counts c where c.member_id = bo), '0');
+  exception when others then problems := problems || ('9, who made it: ' || sqlerrm); end;
+
+  -- ---------- 10. made real from an earlier moment, and the days counted again ----------
+  begin
+    -- Sam makes two events for the business Sam made, Cat goes to one, and Ann makes one of Ann's own; Dan says no
+    insert into public.events (host_id, business_id, title, starts_at, visibility, created_at) values (sam, zs, 'Zz128 s1', now(), 'members', pg_temp.zz128_at('2026-05-21 09:00')) returning id into x1;
+    insert into public.events (host_id, business_id, title, starts_at, visibility, created_at) values (sam, zs, 'Zz128 s2', now(), 'members', pg_temp.zz128_at('2026-05-22 09:00')) returning id into x2;
+    insert into public.events (host_id, title, starts_at, visibility, created_at) values (ann, 'Zz128 s3', now(), 'members', pg_temp.zz128_at('2026-05-22 09:00')) returning id into x3;
+    insert into public.rsvps (event_id, profile_id, status, created_at) values (x1, cat, 'going', pg_temp.zz128_at('2026-05-21 10:00')), (x1, dan, 'not_going', pg_temp.zz128_at('2026-05-21 10:00'));
+    perform private.count_days(pg_temp.zz128_at('2026-05-23 01:00'));
+    insert into zz128 values
+      ('Sam a sandbox: what Sam did with Sam''s own business', pg_temp.zz128_day(sam, '2026-05-21') || ', ' || pg_temp.zz128_day(sam, '2026-05-22'), 'event_made unknown 1/0, event_made unknown 1/0'),
+      ('... and Cat, who went', pg_temp.zz128_day(cat, '2026-05-21'), 'rsvp unknown 1/0');
+    delete from public.events where id in (x2, x3);
+    update public.rsvps set status = 'going' where event_id = x1 and profile_id = dan;
+    select md5(string_agg(m::text, '|' order by m.month, m.kind)) into txt from public.activity_monthly m;
+    select count(*) || ' ' || sum(c.times) into txt2 from private.daily_counts c;
+    insert into zz128 values ('nothing set since: counting again changes nothing', private.count_days_again()::text, '0');
+    perform pg_temp.zz128_mark(sam, pg_temp.zz128_at('2026-05-04 00:00'));
+    insert into zz128 values ('only the days asked for: one that isn''t there', private.count_days_again('2026-06-01', '2026-06-30')::text, '0');
+    n := private.count_days_again('2026-05-21', '2026-05-22');
+    insert into zz128 values
+      ('two days again: Sam''s and Cat''s rows', n::text, '2'),
+      ('Sam, and the business with Sam, real from 4 May: Sam''s own count is right', pg_temp.zz128_day(sam, '2026-05-21'), 'event_made unknown 1/1'), ('... and Cat''s', pg_temp.zz128_day(cat, '2026-05-21'), 'rsvp unknown 1/1'),
+      ('the day whose event was deleted keeps its numbers: Sam''s', pg_temp.zz128_day(sam, '2026-05-22'), 'event_made unknown 1/0'), ('... and Ann''s', pg_temp.zz128_day(ann, '2026-05-22'), 'event_made unknown 1/1'),
+      ('Dan''s no that became a yes: still no row', pg_temp.zz128_day(dan, '2026-05-21'), null), ('a day not asked for', pg_temp.zz128_day(cat, '2026-05-08'), 'wire_reaction unknown 1/0');
+    perform private.count_days_again();
+    insert into zz128 values
+      ('every day again: the wire Sam forwarded', pg_temp.zz128_day(cat, '2026-05-08'), 'wire_reaction unknown 1/1'), ('... not what came before Sam was real', pg_temp.zz128_day(cat, '2026-05-01'), 'rsvp unknown 1/0'),
+      ('no row added, and the first numbers as they were', (select count(*) || ' ' || sum(c.times) from private.daily_counts c), txt2),
+      ('the monthly totals too', (select md5(string_agg(m::text, '|' order by m.month, m.kind)) from public.activity_monthly m), txt),
+      ('counting again twice changes nothing', private.count_days_again()::text, '0');
+    perform pg_temp.zz128_mark(sam, null);
+    insert into zz128 values ('Sam a sandbox again: nothing is lowered', private.count_days_again()::text || ' ' || pg_temp.zz128_day(cat, '2026-05-21'), '0 rsvp unknown 1/1');
+  exception when others then problems := problems || ('10, counted again: ' || sqlerrm); end;
+
+  -- ---------- 11. what is stored, and who may read or call any of it ----------
   begin
     insert into zz128 values
       ('the columns: nothing says which card, event, board, wire or person', (select string_agg(a.attname, ' ' order by a.attnum) from pg_attribute a where a.attrelid = to_regclass('private.daily_counts') and a.attnum > 0 and not a.attisdropped), 'member_id day activity device times counted'),
@@ -310,7 +409,7 @@
     for r in select * from (values ('signed out', '{"role":"anon"}', 'anon'), ('a member', json_build_object('sub', ann, 'role', 'authenticated')::text, 'authenticated'),
         ('the super admin', json_build_object('sub', gus, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, 'authenticated')) v (whom, claims, as_role) loop
       foreach q in array array['select 1 from private.daily_counts', 'select 1 from private.daily_count_days', 'select 1 from private.adoption_settings', 'select 1 from public.activity_monthly',
-                               'insert into private.daily_count_days (day) values (now()::date)', 'select private.count_days()', 'select private.activity_rollup()',
+                               'insert into private.daily_count_days (day) values (now()::date)', 'select private.count_days()', 'select private.count_days_again()', 'select 1 from private.day_rows(now()::date, now()::date)', 'select private.activity_rollup()',
                                'select 1 from private.daily_things(now()::date, now()::date)', format('select private.member_counts(%L)', ann),
                                'select private.app_day(now())', 'select private.app_day_start(now()::date)', 'select private.counted_activities()'] loop
         n2 := n2 + 1;
@@ -332,10 +431,10 @@
     where has_table_privilege(x.whom, t.tbl, p.priv) or (p.priv in ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES') and has_any_column_privilege(x.whom, t.tbl, p.priv));
     insert into zz128 values ('table grants', txt, null);
     select string_agg(x.whom || ' ' || f.fn, ', ') into txt from unnest(array['anon', 'authenticated']) x (whom),
-      unnest(array['private.app_day(timestamptz)', 'private.app_day_start(date)', 'private.counted_activities()', 'private.daily_things(date, date)', 'private.count_days(timestamptz)',
+      unnest(array['private.app_day(timestamptz)', 'private.app_day_start(date)', 'private.counted_activities()', 'private.daily_things(date, date)', 'private.day_rows(date, date)', 'private.count_days(timestamptz)', 'private.count_days_again(date, date)',
                    'private.activity_rollup()', 'private.member_counts(uuid, timestamptz)']) f (fn) where has_function_privilege(x.whom, f.fn, 'execute');
     insert into zz128 values ('functions open', txt, null);
-  exception when others then reset role; problems := problems || ('9, who may read: ' || sqlerrm); end;
+  exception when others then reset role; problems := problems || ('11, who may read: ' || sqlerrm); end;
 
   -- every answer against the one it should be
   for r in select * from zz128 loop

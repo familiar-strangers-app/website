@@ -8,8 +8,11 @@
 --   * private.daily_count_days: the days that have been counted, a day nobody did anything on included.
 --   * private.adoption_settings: how many percent of people are super users (10).
 --   * private.daily_things(from, to): what members did on those days, one row each, from the rows the doing made.
+--   * private.day_rows(from, to): those added up, as private.daily_counts would hold them.
 --   * private.count_days(): the job, "daily-counts", 12:33 UTC each day. Auckland's day has ended by then all year (11:00
 --     UTC in summer, 12:00 in winter).
+--   * private.count_days_again(from, to): counts days that were counted before again, after a mark or the start was set.
+--     New-look 133 part 2 calls it.
 --   * private.member_counts(member): one person's numbers, for new-look 126's page about one person.
 -- and private.activity_rollup leaves sandboxes out, uses the same day, and waits for this job before it deletes.
 --
@@ -24,8 +27,11 @@
 -- times is for a sandbox's own page.
 -- A member's own first moment can fall in the middle of a day: if it is known when that day is counted, counted leaves out
 -- what came before it. One picked later, for a day already counted, takes that day whole.
--- What a mark set or taken off later can't put right, since a row doesn't say with whom: counted, for what was done with
--- the person or business the mark is about, on both sides, and with a business that goes by them (one they made).
+-- Who is in a thing, and who made it, is as in tools/rollback_tests/sandbox_mark_checks.sql, its header and section 8.
+-- When a mark or the start is set and somebody turns out to have been real earlier, private.count_days_again() puts counted
+-- right, for them and for the people they did things with, on every day still held whose sources are still there. What
+-- stays as it was: a thing whose row is gone (a deleted event's RSVPs); the monthly totals of finished months; and counted
+-- for what others did with someone who is made a sandbox, since no number here is ever lowered.
 --
 -- THE NINE, and where each comes from. A row that is gone when its day is counted was never counted; once a day is
 -- counted, a row deleted later changes nothing. All go back to the first member unless it says otherwise.
@@ -54,7 +60,8 @@
 -- COUNTED AGAIN. Each run counts every day after the last one counted, and yesterday whatever happened. Each number is
 -- only ever raised, so a day counted twice has the same rows, and one counted before a deletion keeps its number.
 -- The nine in public.activity_monthly, for the months of the days just counted, are worked out from the rows. So a finished
--- month stays as it is when an account goes later, or a mark is set.
+-- month stays as it is when an account goes later, or a mark is set. The month still running is worked out again each
+-- night: an account that goes in the same month as something it did takes that out of it.
 --
 -- 13 MONTHS. Rows and days older than that go, each run, after everything is counted. If the job stops, nothing is lost:
 -- the next run starts where the last ended, and private.activity_rollup keeps the visits and activity of the days still
@@ -121,82 +128,153 @@ $$;
 comment on function private.counted_activities() is 'The nine things a member does that are counted, in the order they are shown. In public.activity_monthly each is called did:<name>; the log''s own kinds can''t hold a colon.';
 
 -- One row for each thing done from p_from to p_to, both days whole. with_ids: the other people and businesses in it, for
--- private.who_counts; it can hold a null, and the member, who is not to be asked about.
+-- private.who_counts; it can hold a null, and the member, who is not to be asked about. A maker who is the office account
+-- is no maker, so not in it; the office as the other person in a connection, or the one invited or saved, is, and never
+-- counts. by_date: the event, board or wire it was done in names nobody and no business, so it goes by the start.
 create or replace function private.daily_things(p_from date, p_to date)
-returns table (member_id uuid, at timestamptz, activity text, with_ids uuid[])
+returns table (member_id uuid, at timestamptz, activity text, with_ids uuid[], by_date boolean)
 language sql stable security definer set search_path to '' as $$
   with span as (
     select private.app_day_start(p_from) as a, private.app_day_start(p_to + 1) as z
-  ), made as (   -- whoever had it before it was first handed on made it
-    select e.id, e.created_at, e.occurs_on, coalesce(h.from_host, e.host_id) as maker, e.business_id
-    from public.events e left join (select distinct on (x.event_id) x.event_id, x.from_host from public.event_handovers x
-      where x.event_id is not null order by x.event_id, x.handed_at, x.id) h on h.event_id = e.id
+  ), series_first as (   -- whoever had a series before it was first handed on made it, and all its nights
+    select distinct on (h.series_id) h.series_id, h.from_host from public.event_handovers h
+    where h.event_id is null and h.series_id is not null order by h.series_id, h.handed_at, h.id
+  ), event_first as (
+    select distinct on (h.event_id) h.event_id, h.from_host from public.event_handovers h
+    where h.event_id is not null order by h.event_id, h.handed_at, h.id
+  ), made as (   -- maker is empty when it is the office account
+    select e.id, e.created_at, e.occurs_on, mp.id as maker, e.business_id, mp.id is null and e.business_id is null as by_date
+    from public.events e left join series_first sf on sf.series_id = e.series_id left join event_first ef on ef.event_id = e.id
+    left join public.profiles mp on mp.id = coalesce(sf.from_host, ef.from_host, e.host_id) and not mp.backoffice
+  ), board as (
+    select b.id, mp.id as maker, b.business_id, mp.id is null and b.business_id is null as by_date
+    from public.boards b left join public.profiles mp on mp.id = b.created_by and not mp.backoffice
+  ), reacted as (
+    select w.promo_id, w.profile_id, w.at from span join public.wire_reactions w on w.at >= span.a and w.at < span.z
+  ), wire as (
+    select x.id, x.business_id, x.created_by, x.forwarded_by, s.profile_id as sender, lower(s.address) as sender_address, lower(i.from_address) as from_address
+    from public.wire_promos x left join public.wire_senders s on s.id = x.sender_id left join public.wire_inbound i on i.id = x.inbound_id
+    where x.id in (select z.promo_id from reacted z)
+  ), wire_named as (   -- everyone who built it or sent it in, by who they are or by the address it came from
+    select x.id, v.who from wire x cross join lateral (values (x.created_by), (x.forwarded_by), (x.sender)) v (who)
+    union
+    select x.id, a.who from wire x join (select lower(u.email) as address, u.id as who from auth.users u
+                                         union all select lower(we.email), we.profile_id from public.work_emails we) a
+      on a.address in (x.sender_address, x.from_address)
+  ), wire_makers as (
+    select n.id, array_agg(n.who) as makers from wire_named n join public.profiles mp on mp.id = n.who and not mp.backoffice group by n.id
   )
-  select s.sharer_id, s.created_at, 'card_shared', '{}'::uuid[]
+  select s.sharer_id, s.created_at, 'card_shared', '{}'::uuid[], false
   from span join public.card_shares s on s.created_at >= span.a and s.created_at < span.z
   join public.cards c on c.id = s.card_id
   where c.profile_id = s.sharer_id and s.method not like 'pass\_%'
   union all
-  select side.member, c.accepted_at, 'connection', array[side.other]
+  select side.member, c.accepted_at, 'connection', array[side.other], false
   from span join public.connections c on c.accepted_at >= span.a and c.accepted_at < span.z
   cross join lateral (values (c.requester, c.addressee), (c.addressee, c.requester)) side (member, other)
   where c.status = 'accepted'
   union all
-  select o.owner, o.created_at, 'contact_added', '{}'::uuid[]
+  select o.owner, o.created_at, 'contact_added', '{}'::uuid[], false
   from span join public.offline_contacts o on o.created_at >= span.a and o.created_at < span.z
   union all
-  select s.owner, s.created_at, 'contact_added', array[s.member]
+  select s.owner, s.created_at, 'contact_added', array[s.member], false
   from span join public.saved_contacts s on s.created_at >= span.a and s.created_at < span.z
   where s.source <> 'disconnected'
   union all
-  select m.maker, m.created_at, 'event_made', array[m.business_id]
+  select m.maker, m.created_at, 'event_made', array[m.business_id], false
   from span join made m on m.created_at >= span.a and m.created_at < span.z
   where m.occurs_on is null   -- a night of a series has its date here, also after the series is gone
   union all
-  select coalesce(h.from_host, s.host_id), s.created_at, 'event_made', array[s.business_id]
+  select coalesce(sf.from_host, s.host_id), s.created_at, 'event_made', array[s.business_id], false
   from span join public.event_series s on s.created_at >= span.a and s.created_at < span.z
-  left join (select distinct on (x.series_id) x.series_id, x.from_host from public.event_handovers x
-    where x.event_id is null order by x.series_id, x.handed_at, x.id) h on h.series_id = s.id
+  left join series_first sf on sf.series_id = s.id
   union all
-  select r.profile_id, r.created_at, 'rsvp', array[m.maker, m.business_id]
+  select r.profile_id, r.created_at, 'rsvp', array[m.maker, m.business_id], m.by_date
   from span join public.rsvps r on r.created_at >= span.a and r.created_at < span.z
   join made m on m.id = r.event_id
   where r.status in ('going', 'maybe')
   union all
-  select r.profile_id, r.checked_in_at, 'check_in', array[m.maker, m.business_id]
+  select r.profile_id, r.checked_in_at, 'check_in', array[m.maker, m.business_id], m.by_date
   from span join public.rsvps r on r.checked_in_at >= span.a and r.checked_in_at < span.z
   join made m on m.id = r.event_id
   union all
-  select i.invited_by, i.created_at, 'invite_sent', array[i.profile_id, m.maker, m.business_id]
+  select i.invited_by, i.created_at, 'invite_sent', array[i.profile_id, m.maker, m.business_id], m.by_date
   from span join public.event_invites i on i.created_at >= span.a and i.created_at < span.z
   join made m on m.id = i.event_id
   where i.invited_by is not null
   union all
-  select i.invited_by, i.created_at, 'invite_sent', array[m.maker, m.business_id]
+  select i.invited_by, i.created_at, 'invite_sent', array[m.maker, m.business_id], m.by_date
   from span join public.guest_invites i on i.created_at >= span.a and i.created_at < span.z
   join made m on m.id = i.event_id
   where i.invited_by is not null
   union all
-  select p.author, p.created_at, 'board_post', array[b.created_by, b.business_id]
+  select p.author, p.created_at, 'board_post', array[b.maker, b.business_id], b.by_date
   from span join public.board_posts p on p.created_at >= span.a and p.created_at < span.z
-  join public.boards b on b.id = p.board_id
+  join board b on b.id = p.board_id
   where p.author is not null
   union all
-  select r.author, r.created_at, 'board_post', array[b.created_by, b.business_id, p.author, above.author]
+  select r.author, r.created_at, 'board_post', array[b.maker, b.business_id, pa.id, ra.id], b.by_date
   from span join public.board_replies r on r.created_at >= span.a and r.created_at < span.z
   join public.board_posts p on p.id = r.post_id
-  join public.boards b on b.id = p.board_id
+  join board b on b.id = p.board_id
   left join public.board_replies above on above.id = r.parent_id
+  left join public.profiles pa on pa.id = p.author and not pa.backoffice   -- whoever wrote what is answered made that
+  left join public.profiles ra on ra.id = above.author and not ra.backoffice
   where r.author is not null
   union all
-  select w.profile_id, w.at, 'wire_reaction', array[x.created_by, x.business_id]
-  from span join public.wire_reactions w on w.at >= span.a and w.at < span.z
-  join public.wire_promos x on x.id = w.promo_id
+  select z.profile_id, z.at, 'wire_reaction', array_append(k.makers, x.business_id), k.makers is null and x.business_id is null
+  from reacted z join wire x on x.id = z.promo_id left join wire_makers k on k.id = x.id
 $$;
 comment on function private.daily_things(date, date) is 'What members did on those days, for private.count_days: one row for each time, with the other people and businesses in it.';
 
--- ---------- 4. the job ----------
--- p_now is for the tests. Gives how many days it counted.
+-- ---------- 4. counting ----------
+-- Those added up as private.daily_counts holds them, as things stand now: who counts, and what is still there.
+create or replace function private.day_rows(p_from date, p_to date)
+returns table (member_id uuid, day date, activity text, device text, times integer, counted integer)
+language sql stable security definer set search_path to '' as $$
+  with who as materialized (
+    select coalesce(w.member_id, w.business_id) as id, w.first_moment from private.who_counts() w
+  ), begins as (
+    select (select b.starts_at from private.real_start b order by b.id desc limit 1) as starts_at
+  ), people as materialized (   -- a former member's shares and connections are still there, and are nobody's to count
+    select p.id from public.profiles p where p.deleted_at is null and not p.backoffice
+  ), things as materialized (
+    select row_number() over () as n, t.member_id, t.at, private.app_day(t.at) as day, t.activity, t.with_ids, t.by_date
+    from private.daily_things(p_from, p_to) t join people p on p.id = t.member_id
+  ), not_real as (   -- done with someone or something that didn't count at that moment
+    select t.n from things t cross join lateral unnest(t.with_ids) x (id) left join who o on o.id = x.id
+    where x.id <> t.member_id and (o.first_moment is null or o.first_moment > t.at)
+    union
+    select t.n from things t cross join begins b where t.by_date and t.at < b.starts_at
+  ), used as materialized (
+    select v.profile_id as member_id, v.started_at as at, private.app_day(v.started_at) as day, coalesce(v.device, 'unknown') as device, v.actions
+    from public.visits v join people p on p.id = v.profile_id
+    where v.started_at >= private.app_day_start(p_from) and v.started_at < private.app_day_start(p_to + 1)
+  ), busiest as (
+    select distinct on (u.member_id, u.day) u.member_id, u.day, u.device from used u
+    group by u.member_id, u.day, u.device
+    order by u.member_id, u.day, u.device = 'unknown', sum(u.actions) desc, count(*) desc, u.device desc
+  ), had as (
+    select distinct on (c.member_id, c.day) c.member_id, c.day, c.device from private.daily_counts c
+    where c.day between p_from and p_to and c.activity <> 'used_app' order by c.member_id, c.day, c.device
+  ), done as (
+    select t.member_id, t.at, t.day, t.activity, coalesce(h.device, b.device, 'unknown') as device, r.n is null as real_
+    from things t
+    left join not_real r on r.n = t.n
+    left join had h on h.member_id = t.member_id and h.day = t.day
+    left join busiest b on b.member_id = t.member_id and b.day = t.day
+    union all
+    select u.member_id, u.at, u.day, 'used_app', u.device, true from used u
+  )
+  select d.member_id, d.day, d.activity, d.device, count(*)::integer,
+    -- the member's own first moment matters only on the day it falls; for every other day the reader asks
+    (count(*) filter (where d.real_ and (m.first_moment is null or m.first_moment <= d.at or private.app_day(m.first_moment) <> d.day)))::integer
+  from done d left join who m on m.id = d.member_id
+  group by d.member_id, d.day, d.activity, d.device
+$$;
+comment on function private.day_rows(date, date) is 'The rows private.daily_counts would hold for those days, worked out now. For private.count_days and private.count_days_again.';
+
+-- The job. p_now is for the tests. Gives how many days it counted.
 create or replace function private.count_days(p_now timestamptz default now()) returns integer
 language plpgsql security definer set search_path to '' as $$
 declare
@@ -210,42 +288,8 @@ begin
   v_from := coalesce(v_last + 1, greatest(v_oldest, (select private.app_day(min(p.created_at)) from public.profiles p)));
   v_from := least(v_from, v_yesterday);
 
-  with who as materialized (
-    select coalesce(w.member_id, w.business_id) as id, w.first_moment from private.who_counts() w
-  ), people as materialized (   -- a former member's shares and connections are still there, and are nobody's to count
-    select p.id from public.profiles p where p.deleted_at is null and not p.backoffice
-  ), things as materialized (
-    select row_number() over () as n, t.member_id, t.at, private.app_day(t.at) as day, t.activity, t.with_ids
-    from private.daily_things(v_from, v_yesterday) t join people p on p.id = t.member_id
-  ), not_real as (   -- done with someone or something that didn't count at that moment
-    select distinct t.n from things t cross join lateral unnest(t.with_ids) x (id) left join who o on o.id = x.id
-    where x.id <> t.member_id and (o.first_moment is null or o.first_moment > t.at)
-  ), used as materialized (
-    select v.profile_id as member_id, v.started_at as at, private.app_day(v.started_at) as day, coalesce(v.device, 'unknown') as device, v.actions
-    from public.visits v join people p on p.id = v.profile_id
-    where v.started_at >= private.app_day_start(v_from) and v.started_at < private.app_day_start(v_yesterday + 1)
-  ), busiest as (
-    select distinct on (u.member_id, u.day) u.member_id, u.day, u.device from used u
-    group by u.member_id, u.day, u.device
-    order by u.member_id, u.day, u.device = 'unknown', sum(u.actions) desc, count(*) desc, u.device desc
-  ), had as (
-    select distinct on (c.member_id, c.day) c.member_id, c.day, c.device from private.daily_counts c
-    where c.day between v_from and v_yesterday and c.activity <> 'used_app' order by c.member_id, c.day, c.device
-  ), done as (
-    select t.member_id, t.at, t.day, t.activity, coalesce(h.device, b.device, 'unknown') as device, r.n is null as real_
-    from things t
-    left join not_real r on r.n = t.n
-    left join had h on h.member_id = t.member_id and h.day = t.day
-    left join busiest b on b.member_id = t.member_id and b.day = t.day
-    union all
-    select u.member_id, u.at, u.day, 'used_app', u.device, true from used u
-  )
   insert into private.daily_counts as c (member_id, day, activity, device, times, counted)
-  select d.member_id, d.day, d.activity, d.device, count(*),
-    -- the member's own first moment matters only on the day it falls; for every other day the reader asks
-    count(*) filter (where d.real_ and (m.first_moment is null or m.first_moment <= d.at or private.app_day(m.first_moment) <> d.day))
-  from done d left join who m on m.id = d.member_id
-  group by d.member_id, d.day, d.activity, d.device
+  select d.member_id, d.day, d.activity, d.device, d.times, d.counted from private.day_rows(v_from, v_yesterday) d
   on conflict (member_id, day, activity, device)
     do update set times = greatest(c.times, excluded.times), counted = greatest(c.counted, excluded.counted);
 
@@ -277,6 +321,25 @@ begin
   return v_yesterday - v_from + 1;
 end $$;
 comment on function private.count_days(timestamptz) is 'The job daily-counts: counts every day since the last one counted, and yesterday again.';
+
+-- After a mark or the start is set: the days already counted from p_from to p_to, both included, again. Empty: from the
+-- oldest day held, to the newest. Only counted changes, on rows that are there, and only upwards: no row is added, so a
+-- "no" that became a "yes" since isn't put on the wrong day, and a day whose event was deleted keeps its numbers. The
+-- monthly totals aren't touched; the month still running takes it in on the job's next run. Gives how many rows changed.
+create or replace function private.count_days_again(p_from date default null, p_to date default null) returns integer
+language plpgsql security definer set search_path to '' as $$
+declare v_from date; v_to date; v_rows integer;
+begin
+  lock table private.daily_count_days in share row exclusive mode;
+  select greatest(p_from, min(d.day)), least(p_to, max(d.day)) into v_from, v_to from private.daily_count_days d;
+  update private.daily_counts c set counted = least(c.times, d.counted)
+  from private.day_rows(v_from, v_to) d
+  where d.member_id = c.member_id and d.day = c.day and d.activity = c.activity and d.device = c.device
+    and least(c.times, d.counted) > c.counted;
+  get diagnostics v_rows = row_count;
+  return v_rows;
+end $$;
+comment on function private.count_days_again(date, date) is 'Counts days already counted again, after a mark or the start is set, and raises counted where more of it is real now. Called by whatever sets them.';
 
 -- ---------- 5. the log's monthly totals, and its delete ----------
 -- As in 20261204020039_activity_log.sql, and: only people who count, from their first moment; an open of a card not when
@@ -393,7 +456,8 @@ end $$;
 comment on function private.member_counts(uuid, timestamptz) is 'One person''s last 30 days and first 90, for the page about one person. Checks nothing about who asks: only a function that does, and logs it, may call it.';
 
 revoke all on function private.app_day(timestamptz), private.app_day_start(date), private.counted_activities(),
-  private.daily_things(date, date), private.count_days(timestamptz), private.activity_rollup(),
+  private.daily_things(date, date), private.day_rows(date, date), private.count_days(timestamptz),
+  private.count_days_again(date, date), private.activity_rollup(),
   private.member_counts(uuid, timestamptz) from public, anon, authenticated;
 
 -- ---------- 7. fill back, then every day ----------
