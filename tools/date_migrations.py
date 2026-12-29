@@ -113,7 +113,7 @@ LATER = {
     'admin_stats_file': '20261229034314',
     'old_answers_closed': '20261229074927',
     'birthday_switch': '20261229072220',
-    'team_reads': '20261229230500',
+    'team_reads': '20261229080642',
 }
 
 MIG = 'supabase/migrations'
