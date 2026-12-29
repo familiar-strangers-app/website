@@ -33,6 +33,11 @@
     reset role; perform set_config('request.jwt.claims', '{}', true);
     res := 'ERR ' || sqlstate;
   end $q$ $f$;
+  -- tn_now reads as the block's owner in a statement of its own, so it sees what an earlier part of the same line wrote
+  execute $f$
+  create function pg_temp.tn_now(q text) returns text language plpgsql volatile as $q$
+  declare x text;
+  begin execute q into x; return x; end $q$ $f$;
   -- a waiting address, added through the app's call: its request's id
   execute $f$
   create function pg_temp.tn_add(cl text, em text, biz uuid, role_ text, rep uuid) returns uuid language sql as $q$
@@ -135,17 +140,24 @@
     if got = 'saved / Zztn Typed / 0 / ERR 42501' then ok := ok + 1; else problems := problems || ('2 set and read back: ' || coalesce(got, 'null')); end if;
     got := concat_ws(' / ', pg_temp.tn_name(cl_bob, rq, 'Zztn Taken'), pg_temp.tn_name(null, rq, 'Zztn Taken'), pg_temp.tn_name(cl_ann, gen_random_uuid(), 'Zztn Taken'),
       coalesce(pg_temp.tn_name(cl_ann, null, 'Zztn Taken'), 'null'),
-      pg_temp.tn_write(cl_ann, format('update public.work_email_requests set business_typed = ''Zztn Taken'' where id = %L', rq)),
-      (select to_jsonb(q) ->> 'business_typed' from public.work_email_requests q where q.id = rq));
+      pg_temp.tn_write(cl_ann, format('update public.work_email_requests set business_typed = ''Zztn Taken'' where id = %L', rq)));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select business_typed from public.work_email_requests where id = %L', rq)));
     if got = 'ERR 42501 / ERR 42501 / ERR 42501 / ERR 42501 / ERR 42501 / Zztn Typed' then ok := ok + 1; else problems := problems || ('2 set by someone else: ' || coalesce(got, 'null')); end if;
-    got := concat_ws(' / ', pg_temp.tn_name(cl_ann, rq, repeat('z', 121)), (select to_jsonb(q) ->> 'business_typed' from public.work_email_requests q where q.id = rq),
-      pg_temp.tn_name(cl_ann, rq, '  ' || repeat('z', 120) || ' '), (select length(to_jsonb(q) ->> 'business_typed') from public.work_email_requests q where q.id = rq));
+    got := pg_temp.tn_name(cl_ann, rq, repeat('z', 121));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select business_typed from public.work_email_requests where id = %L', rq)));
+    got := concat_ws(' / ', got, pg_temp.tn_name(cl_ann, rq, '  ' || repeat('z', 120) || ' '));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select length(business_typed) from public.work_email_requests where id = %L', rq)));
     if got = 'ERR 22001 / Zztn Typed / saved / 120' then ok := ok + 1; else problems := problems || ('2 the length: ' || coalesce(got, 'null')); end if;
-    for r in select * from (values (''::text), ('   '), (null)) v(nm) loop
+    for r in select * from (values ('nothing', ''::text), ('spaces', '   '), ('null', null), ('a tab', chr(9)), ('a line break', chr(10)), ('a non-breaking space', chr(160)),
+      ('a wide space', chr(12288)), ('all of them', ' ' || chr(9) || chr(13) || chr(10) || chr(160) || chr(12288) || ' ')) v(label, nm) loop
       perform pg_temp.tn_name(cl_ann, rq, 'Zztn Typed');
-      got := pg_temp.tn_name(cl_ann, rq, r.nm) || ' ' || coalesce((select to_jsonb(q) ->> 'business_typed' from public.work_email_requests q where q.id = rq), 'null');
-      if got = 'saved null' then ok := ok + 1; else problems := problems || ('2 an empty name: ' || coalesce(got, 'null')); end if;
+      got := pg_temp.tn_name(cl_ann, rq, r.nm);
+      got := got || ' ' || coalesce(pg_temp.tn_now(format('select business_typed from public.work_email_requests where id = %L', rq)), 'null');
+      if got = 'saved null' then ok := ok + 1; else problems := problems || ('2 an empty name, ' || r.label || ': ' || coalesce(got, 'null')); end if;
     end loop;
+    got := pg_temp.tn_name(cl_ann, rq, chr(160) || chr(9) || 'Zztn' || chr(160) || 'Typed' || chr(10) || ' ');
+    got := got || ' ' || pg_temp.tn_now(format('select business_typed from public.work_email_requests where id = %L', rq));
+    if got = 'saved Zztn' || chr(160) || 'Typed' then ok := ok + 1; else problems := problems || ('2 blank only at the ends: ' || coalesce(got, 'null')); end if;
     perform pg_temp.tn_name(cl_ann, rq, 'Zztn Typed');
   exception when others then problems := problems || ('2 a waiting name: ' || sqlerrm); end;
 
@@ -167,22 +179,23 @@
     rq2 := pg_temp.tn_add(cl_ann, 'zztn.a2@work.example.test', null, null, null);
     perform pg_temp.tn_name(cl_ann, rq2, 'Zztn Before');
     perform pg_temp.tn_read(cl_ann, format('select public.work_email_withdraw(%L)::text', rq2));
-    got := concat_ws(' / ', pg_temp.tn_name(cl_ann, rq, 'Zztn After'), pg_temp.tn_name(cl_ann, rq, repeat('z', 121)), pg_temp.tn_name(cl_ann, rq2, 'Zztn After'), pg_temp.tn_name(cl_ann, rq2, null),
-      (select string_agg(to_jsonb(q) ->> 'business_typed', ', ' order by q.email) from public.work_email_requests q where q.id in (rq, rq2)),
-      (select to_jsonb(x) ->> 'business_typed' from public.work_emails x where x.id = w), pg_temp.tn_name(cl_bob, rq, 'Zztn After'));
+    got := concat_ws(' / ', pg_temp.tn_name(cl_ann, rq, 'Zztn After'), pg_temp.tn_name(cl_ann, rq, repeat('z', 121)), pg_temp.tn_name(cl_ann, rq2, 'Zztn After'), pg_temp.tn_name(cl_ann, rq2, null));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select string_agg(business_typed, '', '' order by email) from public.work_email_requests where id in (%L, %L)', rq, rq2)),
+      pg_temp.tn_now(format('select business_typed from public.work_emails where id = %L', w)), pg_temp.tn_name(cl_bob, rq, 'Zztn After'));
     if got = 'gone / gone / gone / gone / Zztn Typed, Zztn Before / Zztn Typed / ERR 42501' then ok := ok + 1; else problems := problems || ('4 gone: ' || coalesce(got, 'null')); end if;
   exception when others then problems := problems || ('4 gone: ' || sqlerrm); end;
 
   -- 5. what copies nothing: a changed address, an address already there; and an insert from the app's old way still works
   begin
     rq2 := pg_temp.tn_add(cl_ann, 'zztn.a1b@work.example.test', two, null, w);
-    got := concat_ws(' / ', pg_temp.tn_name(cl_ann, rq2, 'Zztn Stale'), pg_temp.tn_confirm(cl_ann, rq2),
-      (select concat_ws(' ', x.email, to_jsonb(x) ->> 'business_typed', coalesce(x.business_id::text, 'no page')) from public.work_emails x where x.id = w), pg_temp.tn_links(w, one, two, three));
+    got := concat_ws(' / ', pg_temp.tn_name(cl_ann, rq2, 'Zztn Stale'), pg_temp.tn_confirm(cl_ann, rq2));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select concat_ws('' '', email, business_typed, coalesce(business_id::text, ''no page'')) from public.work_emails where id = %L', w)), pg_temp.tn_links(w, one, two, three));
     if got = 'saved / confirmed / zztn.a1b@work.example.test Zztn Typed no page / none' then ok := ok + 1; else problems := problems || ('5 a changed address: ' || coalesce(got, 'null')); end if;
     rq2 := pg_temp.tn_add(cl_ann, 'zztn.a3@work.example.test', null, null, null);
     perform pg_temp.tn_name(cl_ann, rq2, 'Zztn Second');
     insert into public.work_emails (profile_id, email) values (ann, 'zztn.a3@work.example.test') returning id into w2;
-    got := pg_temp.tn_confirm(cl_ann, rq2) || ' ' || (select coalesce(to_jsonb(x) ->> 'business_typed', 'null') from public.work_emails x where x.id = w2);
+    got := pg_temp.tn_confirm(cl_ann, rq2);
+    got := got || ' ' || pg_temp.tn_now(format('select coalesce(business_typed, ''null'') from public.work_emails where id = %L', w2));
     if got = 'confirmed null' then ok := ok + 1; else problems := problems || ('5 an address already there: ' || coalesce(got, 'null')); end if;
     delete from public.work_emails where id = w2;
     got := pg_temp.tn_write(cl_ann, format('insert into public.work_emails (profile_id, email, business_id, title, position) values (%L, ''zztn.a4@work.example.test'', %L, ''Old way'', 0)', ann, one));
@@ -204,6 +217,10 @@
     ('a space before',     'business_typed = '' Zztn''',                           'ERR 23514'),
     ('a space after',      'business_typed = ''Zztn ''',                           'ERR 23514'),
     ('only spaces',        'business_typed = ''  ''',                              'ERR 23514'),
+    ('only a tab',         'business_typed = chr(9)',                              'ERR 23514'),
+    ('only a line break',  'business_typed = chr(10)',                             'ERR 23514'),
+    ('only a non-breaking space', 'business_typed = chr(160)',                     'ERR 23514'),
+    ('a line break after', 'business_typed = ''Zztn'' || chr(10)',                 'ERR 23514'),
     ('no to 50 pages',     'said_no_to = array(select gen_random_uuid() from generate_series(1, 50))', '1'),
     ('no to 51 pages',     'said_no_to = array(select gen_random_uuid() from generate_series(1, 51))', 'ERR 23514'),
     ('no to none',         'said_no_to = ''{}''',                                  '1'),
@@ -217,10 +234,10 @@
     got := concat_ws(' / ', pg_temp.tn_write(cl_bob, format('update public.work_emails set business_typed = ''Zztn Taken'', said_no_to = ''{}'' where id = %L', w)),
       pg_temp.tn_write(null, format('update public.work_emails set business_typed = ''Zztn Taken'' where id = %L', w)));
     if got = '0 / ERR 42501' then ok := ok + 1; else problems := problems || ('6 someone else''s update: ' || coalesce(got, 'null')); end if;
-    foreach got in array array[repeat('z', 121), '', ' Zztn'] loop
+    foreach got in array array[repeat('z', 121), '', ' Zztn', chr(9), chr(10), chr(160)] loop
       begin
         update public.work_email_requests set business_typed = got where id = rq;
-        problems := problems || ('6 a request took a name of ' || length(got) || ' characters');
+        problems := problems || ('6 a request took the name ' || left(to_json(got)::text, 20));
       exception when check_violation then ok := ok + 1; end;
     end loop;
   exception when others then problems := problems || ('6 the checks: ' || sqlerrm); end;
@@ -313,7 +330,8 @@
     perform set_config('request.jwt.claims', '{}', true);
     got := pg_temp.tn_links(w2, one, two, other);
     if got = 'linked confirm one, unlinked update one, linked update three, unlinked page_removed three' then ok := ok + 1; else problems := problems || ('8 a page deleted, signed in: ' || got); end if;
-    got := pg_temp.tn_write(cl_ann, format('delete from public.work_emails where id = %L', w2)) || ' ' || (select count(*) from public.work_email_links where work_email_id = w2);
+    got := pg_temp.tn_write(cl_ann, format('delete from public.work_emails where id = %L', w2));
+    got := got || ' ' || pg_temp.tn_now(format('select count(*) from public.work_email_links where work_email_id = %L', w2));
     if got = '1 4' then ok := ok + 1; else problems := problems || ('8 removed with no page: ' || got); end if;
   exception when others then problems := problems || ('8 the history: ' || sqlerrm); end;
 
@@ -360,8 +378,8 @@
     got := concat_ws(' ', pg_temp.tn_name(cl_eve, rq_eve, 'Zztn Eve'), pg_temp.tn_name(cl_fay, rq_fay, 'Zztn Fay'));
     update public.profiles set deleting_at = now() where id = eve;
     update public.profiles set backoffice = true where id = fay;
-    got := concat_ws(' / ', got, pg_temp.tn_name(cl_eve, rq_eve, 'Zztn After'), pg_temp.tn_name(cl_fay, rq_fay, 'Zztn After'),
-      (select string_agg(to_jsonb(q) ->> 'business_typed', ', ' order by q.email) from public.work_email_requests q where q.id in (rq_eve, rq_fay)));
+    got := concat_ws(' / ', got, pg_temp.tn_name(cl_eve, rq_eve, 'Zztn After'), pg_temp.tn_name(cl_fay, rq_fay, 'Zztn After'));
+    got := concat_ws(' / ', got, pg_temp.tn_now(format('select string_agg(business_typed, '', '' order by email) from public.work_email_requests where id in (%L, %L)', rq_eve, rq_fay)));
     if got = 'saved saved / ERR 42501 / ERR 42501 / Zztn Eve, Zztn Fay' then ok := ok + 1; else problems := problems || ('11 who can''t set a name: ' || coalesce(got, 'null')); end if;
     update public.profiles set backoffice = false where id = fay;   -- so the link checks below meet only ordinary members
   exception when others then problems := problems || ('11 who can''t set a name: ' || sqlerrm); end;
@@ -472,8 +490,10 @@
 -- migration again
     select string_agg(md5(pg_get_functiondef(f::regprocedure)), ' ') into md2 from unnest(array['private.make_former_member(uuid)', 'public.link_health()', 'private.card_json(public.cards)',
       'public.member_work(uuid)', 'public.work_email_confirm(uuid)', 'private.work_email_link_write()']) f;
-    if md = md2 and js = (select jsonb_agg(to_jsonb(x) order by x.id) from public.work_emails x where x.profile_id = ann) and n = (select count(*) from public.work_email_links)
-       and (select count(*) from pg_trigger where tgrelid = 'public.work_emails'::regclass and tgname = 'work_email_link_write') = 1
-       and pg_temp.tn_write(cl_ann, format('update public.work_emails set business_id = %L where id = %L', two, w)) = '1' and (select count(*) from public.work_email_links) = n + 1
-    then ok := ok + 1; else problems := problems || '14 the migration a second time changed something'::text; end if;
+    got := concat_ws(' ', md = md2, js = (select jsonb_agg(to_jsonb(x) order by x.id) from public.work_emails x where x.profile_id = ann), n = (select count(*) from public.work_email_links),
+      (select count(*) from pg_trigger where tgrelid = 'public.work_emails'::regclass and tgname = 'work_email_link_write'));
+    got := concat_ws(' ', got, pg_temp.tn_write(cl_ann, format('update public.work_emails set business_id = %L where id = %L', two, w)));
+    got := concat_ws(' ', got, (select count(*) from public.work_email_links) - n);
+    if got = 't t t 1 1 1'
+    then ok := ok + 1; else problems := problems || ('14 the migration a second time: ' || coalesce(got, 'null')); end if;
   exception when others then problems := problems || ('14 the migration again: ' || sqlerrm); end;

@@ -78,7 +78,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
       `email` only. Rolled-back test `tools/rollback_tests/card_way_switches_checks.sql`.
 - work_emails: a member's confirmed work emails, each with its own card. `business_id` is its page, if any. Since new-look
   93 (migration `work_email_typed_name`):
-  - `business_typed` is the business's name as typed, 1 to 120 characters with no space at either end, or null. It is kept
+  - `business_typed` is the business's name as typed, 1 to 120 characters with nothing blank at either end (what the
+    browser's `trim()` takes off), or null. It is kept
     when a page is linked, and shows only while there is none: `private.card_json` sends it as `company` with `face` null,
     and `member_work()` as `name` with no page id, handle or logo. No page is made from it.
   - `said_no_to` is the ids of the pages the member said no to for this work email, 50 at most.

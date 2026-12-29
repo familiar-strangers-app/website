@@ -2,7 +2,8 @@
 --
 -- What it does
 --   * public.work_emails and public.work_email_requests hold a business name in plain words, business_typed: 1 to 120
---     characters with no space at either end, or null. No business page is made from it. It is kept when a page is linked
+--     characters with nothing blank at either end, or null. Blank is what the browser's trim() takes off: spaces of every
+--     width (the non-breaking one too), tabs and line breaks. No business page is made from it. It is kept when a page is linked
 --     too, so the row has words if the page later goes; while a page is linked, the page's name is what shows.
 --   * public.work_email_name_set(p_request, p_name) sets or clears the name on the caller's own waiting request.
 --     public.work_email_confirm copies it into the row it makes. A changed address (replaces) and an address that is
@@ -22,12 +23,15 @@ alter table public.work_emails add column if not exists business_typed text;
 alter table public.work_emails add column if not exists said_no_to uuid[];
 alter table public.work_email_requests add column if not exists business_typed text;
 
+-- the same blank characters in both checks and in work_email_name_set, so a name that was saved can always be copied
 alter table public.work_emails drop constraint if exists work_emails_business_typed_check;
 alter table public.work_emails add constraint work_emails_business_typed_check
-  check (business_typed is null or (length(business_typed) between 1 and 120 and business_typed = btrim(business_typed)));
+  check (business_typed is null or (length(business_typed) between 1 and 120 and business_typed = btrim(business_typed,
+    E'\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')));
 alter table public.work_email_requests drop constraint if exists work_email_requests_business_typed_check;
 alter table public.work_email_requests add constraint work_email_requests_business_typed_check
-  check (business_typed is null or (length(business_typed) between 1 and 120 and business_typed = btrim(business_typed)));
+  check (business_typed is null or (length(business_typed) between 1 and 120 and business_typed = btrim(business_typed,
+    E'\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff')));
 alter table public.work_emails drop constraint if exists work_emails_said_no_to_check;
 alter table public.work_emails add constraint work_emails_said_no_to_check
   check (said_no_to is null or cardinality(said_no_to) <= 50);
@@ -44,7 +48,8 @@ comment on column public.work_email_requests.business_typed is 'The business''s 
 -- { status: 'saved' }, or { status: 'gone' } when the request was confirmed or withdrawn meanwhile
 create or replace function public.work_email_name_set(p_request uuid, p_name text) returns jsonb
 language plpgsql volatile security definer set search_path to '' as $$
-declare uid uuid := (select auth.uid()); nm text := nullif(btrim(coalesce(p_name, '')), ''); q record;
+declare uid uuid := (select auth.uid()); nm text; q record;
+  blank constant text := E'\t\n\u000b\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
 begin
   if uid is null or not exists (select 1 from public.profiles p where p.id = uid and p.deleting_at is null and not coalesce(p.backoffice, false)) then
     raise exception 'not allowed' using errcode = '42501'; end if;
@@ -52,6 +57,7 @@ begin
   where r.id = p_request and r.profile_id = uid for update;
   if q.id is null then raise exception 'not allowed' using errcode = '42501'; end if;
   if q.confirmed_at is not null or q.withdrawn_at is not null then return jsonb_build_object('status', 'gone'); end if;
+  nm := nullif(btrim(coalesce(p_name, ''), blank), '');
   if length(nm) > 120 then raise exception 'name too long' using errcode = '22001'; end if;
   update public.work_email_requests set business_typed = nm where id = q.id;
   return jsonb_build_object('status', 'saved');
