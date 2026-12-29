@@ -28,6 +28,7 @@
 -- A member's own first moment can fall in the middle of a day: if it is known when that day is counted, counted leaves out
 -- what came before it. One picked later, for a day already counted, takes that day whole.
 -- Who is in a thing, and who made it, is as in tools/rollback_tests/sandbox_mark_checks.sql, its header and section 8.
+-- What was done in a thing that names nobody and no business counts from the start; with no start set, not at all.
 -- When a mark or the start is set and somebody turns out to have been real earlier, private.count_days_again() puts counted
 -- right, for them and for the people they did things with, on every day still held whose sources are still there. What
 -- stays as it was: a thing whose row is gone (a deleted event's RSVPs); the monthly totals of finished months; and counted
@@ -245,7 +246,7 @@ language sql stable security definer set search_path to '' as $$
     select t.n from things t cross join lateral unnest(t.with_ids) x (id) left join who o on o.id = x.id
     where x.id <> t.member_id and (o.first_moment is null or o.first_moment > t.at)
     union
-    select t.n from things t cross join begins b where t.by_date and t.at < b.starts_at
+    select t.n from things t cross join begins b where t.by_date and (b.starts_at is null or t.at < b.starts_at)   -- no start set: it doesn't count
   ), used as materialized (
     select v.profile_id as member_id, v.started_at as at, private.app_day(v.started_at) as day, coalesce(v.device, 'unknown') as device, v.actions
     from public.visits v join people p on p.id = v.profile_id

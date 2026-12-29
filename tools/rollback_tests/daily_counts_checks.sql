@@ -350,6 +350,17 @@
     insert into public.board_posts (board_id, author, kind, title, created_at) values (x1, bo, 'discussion', 'Zz128 office post', pg_temp.zz128_at('2026-05-16 09:00')) returning id into x2;
     insert into public.board_replies (post_id, author, body, created_at) values (x2, cat, 'Zz128 answer', pg_temp.zz128_at('2026-05-16 10:00'));
     insert into public.event_invites (event_id, profile_id, invited_by, created_at) select e.id, dan, cat, pg_temp.zz128_at('2026-05-17 10:00') from public.events e where e.title = 'Zz128 o2';
+    -- 18 May: each kind that can be done in a thing that names nobody and no business, all in one day
+    insert into public.events (host_id, title, starts_at, visibility, created_at) values (bo, 'Zz128 o6', now(), 'members', m0) returning id into x3;
+    insert into public.rsvps (event_id, profile_id, status, created_at, checked_in_at) values (x3, cat, 'going', pg_temp.zz128_at('2026-05-18 10:00'), pg_temp.zz128_at('2026-05-18 11:00'));
+    insert into public.event_invites (event_id, profile_id, invited_by, created_at) values (x3, dan, cat, pg_temp.zz128_at('2026-05-18 10:00'));
+    insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, created_at) values (x3, 'Zz128 guest', 'zz128.guest.o6@example.test', cat, pg_temp.zz128_at('2026-05-18 10:00'));
+    select b.id into x1 from public.boards b where b.name = 'Zz128 office';
+    insert into public.board_posts (board_id, author, kind, title, created_at) values (x1, cat, 'discussion', 'Zz128 there too', pg_temp.zz128_at('2026-05-18 10:00'));
+    insert into public.board_posts (board_id, author, kind, title, created_at) values (x1, bo, 'discussion', 'Zz128 the office''s own', pg_temp.zz128_at('2026-05-18 09:00')) returning id into x2;
+    insert into public.board_replies (post_id, author, body, created_at) values (x2, cat, 'Zz128 answer there', pg_temp.zz128_at('2026-05-18 10:00'));
+    insert into public.wire_promos (state, title, published_at) values ('published', 'Zz128 nobody''s wire', m0) returning id into x2;
+    insert into public.wire_reactions (promo_id, profile_id, reaction, at) values (x2, cat, 'into_it', pg_temp.zz128_at('2026-05-18 10:00'));
     perform private.count_days(pg_temp.zz128_at('2026-05-21 01:00'));
     insert into zz128 select v.what, (select string_agg(c.times || '/' || c.counted, ' ') from private.daily_counts c where c.member_id = cat and c.day = v.day::date), v.want
     from (values ('2026-04-30', 'an RSVP to the office''s own event, before the start', '1/0'), ('2026-05-01', 'to a night of a series a sandbox made, now Ann''s', '1/0'),
@@ -360,7 +371,16 @@
       ('2026-05-16', 'an answer to the office''s post', '1/1'), ('2026-05-17', 'an invite to the office''s event', '1/1')) v (day, what, want);
     insert into zz128 values
       ('a series is made by whoever had it first', pg_temp.zz128_day(sam, '2026-05-20') || ', and Ann: ' || coalesce(pg_temp.zz128_day(ann, '2026-05-20'), 'none'), 'event_made unknown 1/1, and Ann: none'),
+      ('done in what names nobody, after the start', pg_temp.zz128_day(cat, '2026-05-18'),
+        'board_post unknown 2/2, check_in unknown 1/1, invite_sent unknown 2/2, rsvp unknown 1/1, wire_reaction unknown 1/1'),
       ('the office has no rows', (select count(*)::text from private.daily_counts c where c.member_id = bo), '0');
+    -- the same days with no start set: a thing that names nobody has no moment, so nothing done in it counts
+    truncate private.real_start;
+    insert into zz128 values
+      ('no start set: done in what names nobody', (select string_agg(d.activity || ' ' || d.times || '/' || d.counted, ', ' order by d.activity collate "C") from private.day_rows('2026-05-18', '2026-05-18') d where d.member_id = cat),
+        'board_post 2/0, check_in 1/0, invite_sent 2/0, rsvp 1/0, wire_reaction 1/0'),
+      ('... an RSVP to the office''s event for a business marked real through its maker still counts', (select string_agg(d.activity || ' ' || d.times || '/' || d.counted, ', ') from private.day_rows('2026-05-05', '2026-05-05') d where d.member_id = cat), 'rsvp 1/1');
+    insert into private.real_start (starts_at) values (pg_temp.zz128_at('2026-05-03 00:00'));
   exception when others then problems := problems || ('9, who made it: ' || sqlerrm); end;
 
   -- ---------- 10. made real from an earlier moment, and the days counted again ----------
