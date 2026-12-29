@@ -10,6 +10,9 @@
 --      greatest() skips a null, so without that line a sandbox business would vanish from it and the thing would count.
 --   4. The date the number already uses is at or after greatest(…) of the first moments. When nobody is named and no
 --      business either, at or after the start: coalesce(greatest(…), the newest row of private.real_start).
+--      With no start set that is null: such a thing has no moment and doesn't count. Compared by itself, a null is never
+--      at or before a date. But when it goes into another greatest(), as an event's or a board's does for an RSVP or an
+--      invite to it, it would be skipped: require it to be not null first (from_at is not null).
 --   5. Who is in each kind of thing. Where more than one person is named, every one of them must count.
 --      * A connection or a request: requester and addressee (face_owner is always one of them). The event, the share and
 --        the introduction it came through say how it came about, like who brought whom in: not compared.
@@ -27,11 +30,14 @@
 --        profile_id, and any member whose sign-in or work address is the one it came from (the sender row's address, or
 --        from_address on the email itself). The last matters because profile_id and forwarded_by are filled only when
 --        the email was read and the member was known by then. And its business if it has one. Who published, edited,
---        approved or claimed it, and who brought the sender in, didn't make it: not compared.
+--        approved or claimed it, and who brought the sender in, didn't make it: not compared. One known only by its
+--        address loses its sandbox when that account is deleted, since the address goes with it: from then on the wire
+--        goes by its business, or by its date.
 --      * An RSVP: who gave it, and the event's maker and business.
 --      * An invite: invited_by, who it is to (nobody, for a guest who isn't on the app), and everyone in what it is to: the
 --        event's maker and business, the board's, or the business whose team it is.
 --      * Joining: the person who joined, never who brought them. A follow: the follower and the business.
+--      * Not here, so work them out when a count needs them: following a person, and an event's organizers.
 --   6. The office account. A thing it made, sent or forwarded has no maker, as a business it made hasn't: it goes by
 --      whatever else is named on it, or by its date against the start when nothing is. So a real member's RSVP to an event
 --      the office hosts counts, and a newsletter it forwards for a real business is that business's. Hence the two joins
@@ -323,27 +329,29 @@
 
   -- ---------- 8. what counts, one thing at a time ----------
   -- Ann counts from an hour after the start, Dana and Eve from t1; Ben is a sandbox. b1 is Ann's; b2 is Eve's, from t1.
-  -- bo is the office account.
+  -- bo is the office account. Each query is a view only so that the last check here can ask them all again, with no start.
   begin
     perform pg_temp.zz133_mark(null, b1, null, sue);   -- b1 is a demo: a real person's business, a sandbox by itself
     -- a connection: both people, and the day it was accepted
     insert into public.connections (requester, addressee, status, source, created_at, accepted_at) values
       (ann, dana, 'accepted', 'app', t2, t2), (ann, eve, 'accepted', 'app', s0 + interval '3 days', s0 + interval '3 days'), (ben, dana, 'accepted', 'app', t2, t2), (bo, dana, 'accepted', 'app', t2, t2);
+    create temp view zz133_connections as
     with w as materialized (select * from private.who_counts())
-    select string_agg(p.first_name || ' and ' || p2.first_name, ', ') into txt
+    select string_agg(p.first_name || ' and ' || p2.first_name, ', ') as got
     from public.connections c join w a on a.member_id = c.requester join w d on d.member_id = c.addressee
     join public.profiles p on p.id = c.requester join public.profiles p2 on p2.id = c.addressee
-    where c.status = 'accepted' and c.accepted_at >= greatest(a.first_moment, d.first_moment) and c.requester in (ann, ben, eve, dana, bo);
-    insert into zz133 values ('connections: not with a sandbox, for Dana either, nor with the office, and not from before Eve was real', txt, 'Ann and Dana');
+    where c.status = 'accepted' and c.accepted_at >= greatest(a.first_moment, d.first_moment) and p2.last_name = 'Zzsandbox';
+    insert into zz133 values ('connections: not with a sandbox, for Dana either, nor with the office, and not from before Eve was real', (select got from zz133_connections), 'Ann and Dana');
 
     -- an introduction: all three
     insert into public.introductions (introducer, person_a, person_b, note, created_at) values
-      (ann, dana, eve, 'Zz133 a', t2), (ben, dana, ann, 'Zz133 b', t2), (ann, ben, dana, 'Zz133 c', t2), (ann, dana, ben, 'Zz133 d', t2), (bo, ann, dana, 'Zz133 e', t2), (ann, bo, dana, 'Zz133 f', t2);
+      (ann, dana, eve, 'Zz133 a', t2), (ben, dana, ann, 'Zz133 b', t2), (ann, ben, dana, 'Zz133 c', t2), (ann, eve, ben, 'Zz133 d', t2), (bo, ann, dana, 'Zz133 e', t2), (ann, bo, dana, 'Zz133 f', t2);
+    create temp view zz133_introductions as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(i.note, 7, 1), ' ' order by i.note) into txt
+    select string_agg(substr(i.note, 7, 1), ' ' order by i.note) as got
     from public.introductions i join w m on m.member_id = i.introducer join w pa on pa.member_id = i.person_a join w pb on pb.member_id = i.person_b
     where i.created_at >= greatest(m.first_moment, pa.first_moment, pb.first_moment) and i.note like 'Zz133 _';
-    insert into zz133 values ('introductions: not by or to a sandbox or the office', txt, 'a');
+    insert into zz133 values ('introductions: not by or to a sandbox or the office', (select got from zz133_introductions), 'a');
 
     -- an event: whoever made it, its business if it has one, and the day it is on. One was handed on by the sandbox who
     -- made it
@@ -378,8 +386,9 @@
       ('nights of g: in Ann''s name, with no hand-over of their own', (select (count(*) > 0 and bool_and(e.host_id = ann) and not exists (select 1 from public.event_handovers h join public.events e2 on e2.id = h.event_id where e2.series_id = sg))::text
         from public.events e where e.series_id = sg), 'true'),
       ('nights of h: their own first hand-over is from Ann', (select (count(*) > 0 and bool_and(e.host_id = eve))::text from public.events e where e.series_id = sh), 'true');
+    create temp view zz133_events as
     with w as materialized (select * from private.who_counts())
-    select string_agg(distinct substr(e.title, 7, 1), ' ') into txt
+    select string_agg(distinct substr(e.title, 7, 1), ' ') as got
     from public.events e
     left join lateral (select h.from_host from public.event_handovers h where h.event_id is null and h.series_id = e.series_id order by h.handed_at, h.id limit 1) ser on true
     left join lateral (select h.from_host from public.event_handovers h where h.event_id = e.id order by h.handed_at, h.id limit 1) own on true
@@ -389,44 +398,47 @@
     where (mp.id is null or m.member_id is not null) and (e.business_id is null or b.business_id is not null)
       and e.starts_at >= coalesce(greatest(m.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
       and e.title like 'Zz133 %';
-    insert into zz133 values ('events: not one a sandbox made for a real business, handed on or not, nor a night of a series a sandbox made, nor a demo''s; the office''s go by the business or the start', txt, 'a b i j k n');
+    insert into zz133 values ('events: not one a sandbox made for a real business, handed on or not, nor a night of a series a sandbox made, nor a demo''s; the office''s go by the business or the start', (select got from zz133_events), 'a b i j k n');
 
     -- a series: whoever made it, its business, and the day it was made
+    create temp view zz133_series as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(s.title, 7, 1), ' ' order by s.title) into txt
+    select string_agg(substr(s.title, 7, 1), ' ' order by s.title) as got
     from public.event_series s
     left join lateral (select h.from_host from public.event_handovers h where h.event_id is null and h.series_id = s.id order by h.handed_at, h.id limit 1) ser on true
     left join public.profiles mp on mp.id = coalesce(ser.from_host, s.host_id) and not mp.backoffice
     left join w m on m.member_id = mp.id join w b on b.business_id = s.business_id
     where (mp.id is null or m.member_id is not null) and s.created_at >= greatest(m.first_moment, b.first_moment) and s.title like 'Zz133 %';
-    insert into zz133 values ('series: not one a sandbox made and handed on; the office''s by its business', txt, 'i n');
+    insert into zz133 values ('series: not one a sandbox made and handed on; the office''s by its business', (select got from zz133_series), 'i n');
 
     -- a board: whoever made it, its business if it has one, and the day it was made
     insert into public.boards (slug, name, created_by, business_id, created_at)
       select 'zz133-' || k || '-' || substr(md5(random()::text), 1, 8), 'Zz133 ' || k, maker, biz, made
       from (values ('a', ann, null::uuid, t2), ('b', ann, b2, t2), ('c', ben, b2, t2), ('d', ann, b1, t2), ('e', eve, b2, t0),
                    ('f', bo, null, t2), ('g', bo, b2, t2), ('h', bo, b1, t2), ('i', bo, null, t0)) v (k, maker, biz, made);
+    create temp view zz133_boards as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(d.name, 7, 1), ' ' order by d.name) into txt
+    select string_agg(substr(d.name, 7, 1), ' ' order by d.name) as got
     from public.boards d left join public.profiles mp on mp.id = d.created_by and not mp.backoffice left join w m on m.member_id = mp.id
     left join w b on b.business_id = d.business_id
     where (mp.id is null or m.member_id is not null) and (d.business_id is null or b.business_id is not null)
       and d.created_at >= coalesce(greatest(m.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
       and d.name like 'Zz133 _';
-    insert into zz133 values ('boards', txt, 'a b f g');
+    insert into zz133 values ('boards', (select got from zz133_boards), 'a b f g');
 
     -- a list of people: whoever made it, its owner or its business, and the day it was made
     insert into public.lists (owner, business_id, name, created_by, created_at) values
       (ann, null, 'Zz133 a', ann, t2), (null, b2, 'Zz133 b', ann, t2), (null, b2, 'Zz133 c', ben, t2), (null, b1, 'Zz133 d', ann, t2), (null, b2, 'Zz133 e', eve, t0), (ben, null, 'Zz133 f', ann, t2),
       (bo, null, 'Zz133 g', bo, t2), (null, b2, 'Zz133 h', bo, t2), (null, b1, 'Zz133 i', bo, t2), (bo, null, 'Zz133 j', bo, t0);
+    create temp view zz133_lists as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(l.name, 7, 1), ' ' order by l.name) into txt
+    select string_agg(substr(l.name, 7, 1), ' ' order by l.name) as got
     from public.lists l left join public.profiles mp on mp.id = l.created_by and not mp.backoffice left join w m on m.member_id = mp.id
     left join public.profiles op on op.id = l.owner and not op.backoffice left join w o on o.member_id = op.id left join w b on b.business_id = l.business_id
     where (mp.id is null or m.member_id is not null) and (op.id is null or o.member_id is not null) and (l.business_id is null or b.business_id is not null)
       and l.created_at >= coalesce(greatest(m.first_moment, o.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
       and l.name like 'Zz133 _';
-    insert into zz133 values ('lists', txt, 'a b g h');
+    insert into zz133 values ('lists', (select got from zz133_lists), 'a b g h');
 
     -- a wire: the day it was published. It may have a business, people who made or sent it, both or neither; with neither,
     -- its date against the start
@@ -452,6 +464,7 @@
     insert into public.wire_promos (business_id, sender_id, inbound_id, came_in_as, forwarded_by, state, title, published_at)
       select case right(i.resend_id, 1) when 'q' then b1 when 'p' then null when 's' then null else b2 end, i.sender_id, i.id, 'email', i.forwarded_by, 'published',
         'Zz133 ' || right(i.resend_id, 1), case right(i.resend_id, 1) when 's' then t0 else t2 end from public.wire_inbound i where i.resend_id like 'zz133-_';
+    create temp view zz133_wires as
     with w as materialized (select * from private.who_counts()),
     addresses (address, who) as (
       select lower(u.email), u.id from auth.users u join public.profiles p on p.id = u.id
@@ -465,12 +478,12 @@
     makers as (
       select d.wire, bool_and(m.member_id is not null) as all_count, max(m.first_moment) as from_at
       from named d join public.profiles mp on mp.id = d.who and not mp.backoffice left join w m on m.member_id = mp.id group by d.wire)
-    select string_agg(substr(x.title, 7, 1), ' ' order by x.title) into txt
+    select string_agg(substr(x.title, 7, 1), ' ' order by x.title) as got
     from public.wire_promos x left join makers k on k.wire = x.id left join w b on b.business_id = x.business_id
     where (k.wire is null or k.all_count) and (x.business_id is null or b.business_id is not null)
       and x.published_at >= coalesce(greatest(k.from_at, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
       and x.title like 'Zz133 _';
-    insert into zz133 values ('wires: not one a sandbox built, forwarded or sent from an address of theirs; the office''s by what else is named', txt, 'a b e m n o p');
+    insert into zz133 values ('wires: not one a sandbox built, forwarded or sent from an address of theirs; the office''s by what else is named', (select got from zz133_wires), 'a b e m n o p');
 
     -- an invite to an event: who sent it, who it is to, and the event's own people. The letters are in the message.
     -- l, n and o are from the office. a and g are to an event of Ann's; d to one Ben made and handed on; e to a demo's; f and h are from or to Ben
@@ -481,6 +494,7 @@
     insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message, created_at)
       select e.id, 'Zz133 guest', 'zz133.guest.' || v.k || '@example.test', v.inviter, e.business_id, 'Zz133 ' || v.k, t2
       from (values ('g', 'b', ann), ('j', 'b', ben), ('k', 'f', ann), ('o', 'j', bo)) v (k, event, inviter) join public.events e on e.title like 'Zz133 ' || v.event || ':%';
+    create temp view zz133_event_invites as
     with w as materialized (select * from private.who_counts()),
     real_events as (   -- the event's own people, as above, without its date
       select e.id, coalesce(greatest(m.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1)) as from_at
@@ -494,18 +508,19 @@
     invites as (
       select i.event_id, i.invited_by, i.profile_id, i.message, i.created_at from public.event_invites i
       union all select g.event_id, g.invited_by, null, g.message, g.created_at from public.guest_invites g)
-    select string_agg(substr(i.message, 7, 1), ' ' order by i.message) into txt
-    from invites i join real_events e on e.id = i.event_id
+    select string_agg(substr(i.message, 7, 1), ' ' order by i.message) as got
+    from invites i join real_events e on e.id = i.event_id and e.from_at is not null
     left join public.profiles mp on mp.id = i.invited_by and not mp.backoffice left join w m on m.member_id = mp.id left join w g on g.member_id = i.profile_id
     where (mp.id is null or m.member_id is not null) and (i.profile_id is null or g.member_id is not null) and i.created_at >= greatest(m.first_moment, g.first_moment, e.from_at)
       and i.message like 'Zz133 _';
-    insert into zz133 values ('invites to an event, guests'' too', txt, 'a g l o');
+    insert into zz133 values ('invites to an event, guests'' too', (select got from zz133_event_invites), 'a g l o');
 
     -- an RSVP: who gave it, and the event's own people. To the office's own event (j), its event for a real business (k) and
     -- for a demo (l), and to a sandbox's (c)
     insert into public.rsvps (event_id, profile_id, status, visibility, created_at)
       select e.id, v.who, 'going', 'public', t2 from (values ('j', dana), ('j', ben), ('k', dana), ('l', dana), ('c', dana)) v (event, who)
       join public.events e on e.title like 'Zz133 ' || v.event || ':%';
+    create temp view zz133_rsvps as
     with w as materialized (select * from private.who_counts()),
     real_events as (   -- the event's own people, as above, without its date
       select e.id, coalesce(greatest(m.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1)) as from_at
@@ -516,51 +531,79 @@
       left join w m on m.member_id = mp.id
       left join w b on b.business_id = e.business_id
       where (mp.id is null or m.member_id is not null) and (e.business_id is null or b.business_id is not null))
-    select string_agg(substr(e2.title, 7, 1) || ' ' || p.first_name, ', ' order by e2.title) into txt
-    from public.rsvps r2 join real_events e on e.id = r2.event_id join w g on g.member_id = r2.profile_id
+    select string_agg(substr(e2.title, 7, 1) || ' ' || p.first_name, ', ' order by e2.title) as got
+    from public.rsvps r2 join real_events e on e.id = r2.event_id and e.from_at is not null join w g on g.member_id = r2.profile_id
     join public.events e2 on e2.id = r2.event_id join public.profiles p on p.id = r2.profile_id
     where r2.created_at >= greatest(g.first_moment, e.from_at) and e2.title like 'Zz133 %';
-    insert into zz133 values ('RSVPs: a real member''s to the office''s events, not to a demo''s or a sandbox''s', txt, 'j Dana, k Dana');
+    insert into zz133 values ('RSVPs: a real member''s to the office''s events, not to a demo''s or a sandbox''s', (select got from zz133_rsvps), 'j Dana, k Dana');
 
     -- an invite to a board, or to a team: the same, with the board's own people or the business
     insert into public.board_invites (board_id, profile_id, invited_by, created_at)
       select d.id, v.invitee, v.inviter, t2 from (values ('b', ann, dana), ('b', ben, eve), ('b', dana, ben), ('c', ann, dana), ('d', ann, dana), ('f', bo, dana), ('f', bo, ben)) v (board, inviter, invitee)
       join public.boards d on d.name = 'Zz133 ' || v.board;
+    create temp view zz133_board_invites as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(d.name, 7, 1) || ' ' || p.first_name, ', ' order by d.name) into txt
+    select string_agg(substr(d.name, 7, 1) || ' ' || p.first_name, ', ' order by d.name) as got
     from public.board_invites i join public.boards d on d.id = i.board_id join public.profiles p on p.id = i.profile_id
     left join public.profiles mp on mp.id = i.invited_by and not mp.backoffice left join w m on m.member_id = mp.id join w g on g.member_id = i.profile_id
     left join public.profiles cp on cp.id = d.created_by and not cp.backoffice left join w c on c.member_id = cp.id left join w b on b.business_id = d.business_id
-    where (mp.id is null or m.member_id is not null) and (cp.id is null or c.member_id is not null) and (d.business_id is null or b.business_id is not null)
-      and i.created_at >= greatest(m.first_moment, g.first_moment, coalesce(greatest(c.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1)))
+    cross join lateral (select coalesce(greatest(c.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1)) as from_at) of_board   -- the board's own people
+    where of_board.from_at is not null and (mp.id is null or m.member_id is not null) and (cp.id is null or c.member_id is not null) and (d.business_id is null or b.business_id is not null)
+      and i.created_at >= greatest(m.first_moment, g.first_moment, of_board.from_at)
       and d.name like 'Zz133 _';
-    insert into zz133 values ('invites to a board', txt, 'b Dana, f Dana');
+    insert into zz133 values ('invites to a board', (select got from zz133_board_invites), 'b Dana, f Dana');
     insert into public.team_invites (business_id, profile_id, invited_by, title, created_at) values
       (b2, dana, ann, 'Zz133 a', t2), (b2, cat, ben, 'Zz133 b', t2), (b2, ben, ann, 'Zz133 c', t2), (b1, dana, ann, 'Zz133 d', t2), (b2, eve, bo, 'Zz133 e', t2);
+    create temp view zz133_team_invites as
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(i.title, 7, 1), ' ' order by i.title) into txt
+    select string_agg(substr(i.title, 7, 1), ' ' order by i.title) as got
     from public.team_invites i left join public.profiles mp on mp.id = i.invited_by and not mp.backoffice left join w m on m.member_id = mp.id
     join w g on g.member_id = i.profile_id join w b on b.business_id = i.business_id
     where (mp.id is null or m.member_id is not null) and i.created_at >= greatest(m.first_moment, g.first_moment, b.first_moment) and i.title like 'Zz133 _';
-    insert into zz133 values ('invites to a team', txt, 'a e');
+    insert into zz133 values ('invites to a team', (select got from zz133_team_invites), 'a e');
 
     -- joining goes by the person who joined, never by who brought them
     update public.profiles set brought_in_by = ben where id = dana;
+    create temp view zz133_joining as
     with w as materialized (select * from private.who_counts())
-    select string_agg(p.first_name || case when p.brought_in_by = ben then ', brought in by Ben' else '' end, ' ') into txt
-    from public.profiles p join w m on m.member_id = p.id where p.id in (dana, ben);
-    insert into zz133 values ('Dana, brought in by a sandbox, counts, and who brought Dana is still there', txt, 'Dana, brought in by Ben');
+    select string_agg(p.first_name || coalesce(', brought in by ' || br.first_name, ''), ' ') as got
+    from public.profiles p join w m on m.member_id = p.id left join public.profiles br on br.id = p.brought_in_by
+    where p.last_name = 'Zzsandbox' and p.first_name in ('Dana', 'Ben');
+    insert into zz133 values ('Dana, brought in by a sandbox, counts, and who brought Dana is still there', (select got from zz133_joining), 'Dana, brought in by Ben');
 
     -- what still stands counts from when both count: Eve, a follower since January, is one from t1 on
     insert into public.business_follows (business_id, profile_id, created_at) values (b2, eve, t0), (b2, ben, t0), (b2, ann, t2);
+    create temp view zz133_followers as
     with w as materialized (select * from private.who_counts())
-    select string_agg(p.first_name || ' ' || to_char(greatest(f.created_at, m.first_moment, b.first_moment) at time zone 'Pacific/Auckland', 'DD Mon'), ', ' order by p.first_name) into txt
+    select string_agg(p.first_name || ' ' || to_char(greatest(f.created_at, m.first_moment, b.first_moment) at time zone 'Pacific/Auckland', 'DD Mon'), ', ' order by p.first_name) as got
     from public.business_follows f join w m on m.member_id = f.profile_id join w b on b.business_id = f.business_id
-    join public.profiles p on p.id = f.profile_id where f.business_id = b2;
-    insert into zz133 values ('followers, and the day each counts from', txt, 'Ann 10 Apr, Eve 10 Mar');
+    join public.profiles p on p.id = f.profile_id where p.last_name = 'Zzsandbox';
+    insert into zz133 values ('followers, and the day each counts from', (select got from zz133_followers), 'Ann 10 Apr, Eve 10 Mar');
     insert into zz133 values
       ('nothing was taken away: the follows', (select count(*)::text from public.business_follows where business_id = b2), '3'),
       ('... and the connections', (select count(*)::text from public.connections where source = 'app' and requester in (ann, ben) and addressee in (dana, eve)), '3');
+
+    -- all of them again with no start, when Ann, Dana, Eve and b2 still count, made real by hand. A thing with nobody
+    -- named has no moment, so it doesn't count and nor does an RSVP or an invite to it: event j, the RSVP to it and
+    -- invite o; board f and the invite to it; list g; wires e and p. The rest is as above
+    truncate private.real_start;   -- rolled back
+    select string_agg(v.kind || ': ' || coalesce(v.got, 'none'), '; ' order by v.n) into txt
+    from (values
+        (1, 'connections', (select got from zz133_connections)),
+        (2, 'introductions', (select got from zz133_introductions)),
+        (3, 'events', (select got from zz133_events)),
+        (4, 'series', (select got from zz133_series)),
+        (5, 'boards', (select got from zz133_boards)),
+        (6, 'lists', (select got from zz133_lists)),
+        (7, 'wires', (select got from zz133_wires)),
+        (8, 'event invites', (select got from zz133_event_invites)),
+        (9, 'rsvps', (select got from zz133_rsvps)),
+        (10, 'board invites', (select got from zz133_board_invites)),
+        (11, 'team invites', (select got from zz133_team_invites)),
+        (12, 'joining', (select got from zz133_joining)),
+        (13, 'followers', (select got from zz133_followers))) v (n, kind, got);
+    insert into zz133 values ('with no start', txt, 'connections: Ann and Dana; introductions: a; events: a b i k n; series: i n; boards: a b g; lists: a b h; wires: a b m n o; '
+      || 'event invites: a g l; rsvps: k Dana; board invites: b Dana; team invites: a e; joining: Dana, brought in by Ben; followers: Ann 10 Apr, Eve 10 Mar');
   exception when others then problems := problems || ('8, what counts: ' || sqlerrm); end;
 
   -- ---------- 9. nobody reads the stores or asks who counts ----------
