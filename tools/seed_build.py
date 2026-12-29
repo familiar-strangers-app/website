@@ -53,8 +53,8 @@ KEPT = [
 ]
 EMPTIED = [
     'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
-    'private.connection_endings', 'private.email_tries',
-    'private.health_runs', 'private.member_plans', 'private.retired_handles', 'private.search_text',
+    'private.connection_endings', 'private.email_tries', 'private.health_runs', 'private.member_plans',
+    'private.real_start', 'private.retired_handles', 'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
     'public.board_requests', 'public.board_tag_links', 'public.board_tags', 'public.board_useful', 'public.boards',
@@ -79,7 +79,8 @@ EMPTIED = [
     # its one row points at a profile (updated_by), so it can't be kept while profiles are emptied: the reset puts
     # back the row its migration makes (REFILL below)
     'public.wire_settings',
-    'public.wire_shares', 'public.work_email_messages', 'public.work_email_requests', 'public.work_emails',
+    'public.wire_shares', 'public.work_email_links', 'public.work_email_messages', 'public.work_email_requests',
+    'public.work_emails',
 ]
 # Tables a migration renames at run time (execute format(...)), which a reading of the files can't follow: the file,
 # and the block in it whose first values list holds the (old, new) pairs. tools/seed_check.py reads them from there.

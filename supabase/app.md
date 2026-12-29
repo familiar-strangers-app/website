@@ -52,12 +52,56 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     answers now. `private.make_former_member` still empties the four. Rolled-back test
     `tools/rollback_tests/old_answers_closed_checks.sql`; the smoke test tries each one.
 - profile_private: work email, ways to reach me (usernames only), what shows on
-  your card, your birthday (day and month, no year) and some switches. Only you can read or write your row; what other
+  your card, your birthday (day, month and, once saved, the year) and some switches. Only you can read or write your row; what other
   people see of it comes through functions: `contact_emails()` (the people you're connected to), `my_contacts_table()`,
   a business's contacts table, your card, and `my_contact_dates()`.
   - `birthday_shown` (new-look 104, migration `birthday_switch`) is the switch in Settings, "Show it to people I'm
     connected to". Empty or false is off. `my_contact_dates()`, the Birthdays view in Contacts, gives a connection's
     day and month only while that person's switch is on; nothing else returns a birthday.
+  - `birth_year` (new-look 121 part 1a, migration `birth_year`) is empty until the member saves a full date of birth. Only
+    the member reads it; nothing gives it to anyone else, `my_contact_dates()` and the card included. Members have no write
+    grant on it. The one way in is `birthday_save(p_day, p_month, p_year)`, for the signed-in member's own row: it saves
+    the three together, once, and answers `{state}`: `saved`, or why nothing was stored (`not_member`, `office`,
+    `leaving`, `locked`, `missing`, `not_a_date`, `out_of_range`). It says nothing about age. No screen calls it yet.
+  - The lock: while a year is stored, the trigger `birth_date_lock` keeps the stored day, month and year on any write a
+    member makes to the row, without an error, so the profile form (which always sends day and month) still saves the
+    rest. A function that runs as the table's owner can change a date; none does yet (new-look 126 part 9). The check
+    `birth_date_real` refuses a date that can't be, whoever writes it.
+  - `card_shows` (jsonb) is what your card link shows, read by `private.card_json`. Keys, each true or false: `email`,
+    `work_email`, `channels`, and since new-look 91 (migration `card_way_switches`) one for each way, `instagram`,
+    `signal`, `whatsapp`, `telegram` and `linkedin`, and `work_emails`, an object from a work email's id (lower-case
+    text) to true or false.
+    - A way's own key wins when it's there. Without it, the four channels follow `channels`, and show when that is
+      missing too; LinkedIn shows. `email` is off when missing.
+    - A work card shows its address when its own entry in `work_emails` is true. Once the row holds a `work_emails`
+      object, a work email with no entry is off, whatever `work_email` says. Without the object the card follows
+      `work_email`, off when missing. The personal card never carries a work email.
+    - A value that isn't true or false counts as a missing key, and a `work_emails` that isn't an object as no object, so
+      the card always opens.
+    - **A member's update to this column merges:** keys the new value doesn't carry are kept from the old one (trigger
+      `profile_private_card_shows_keep`), so a page that knows only some of the keys keeps the rest. One level deep:
+      `work_emails` is replaced whole by the one sent. A write by the database's owner, or a function that runs as it,
+      is stored as sent; so is one where the old or new value isn't an object.
+    - It's only about who opens a card link. People you're connected to see every way to reach you and every email
+      through `contact_emails()`, which doesn't read it; `my_contacts_table()` and a business's contacts table read
+      `email` only. Rolled-back test `tools/rollback_tests/card_way_switches_checks.sql`.
+- work_emails: a member's confirmed work emails, each with its own card. `business_id` is its page, if any. Since new-look
+  93 (migration `work_email_typed_name`):
+  - `business_typed` is the business's name as typed, 1 to 120 characters with nothing blank at either end (what the
+    browser's `trim()` takes off), or null. It is kept
+    when a page is linked, and shows only while there is none: `private.card_json` sends it as `company` with `face` null,
+    and `member_work()` as `name` with no page id, handle or logo. No page is made from it.
+  - `said_no_to` is the ids of the pages the member said no to for this work email, 50 at most.
+  - A new address waits in `work_email_requests`, which has its own `business_typed`. `work_email_name_set(p_request,
+    p_name)` sets it (`{status: 'saved'}`, or `'gone'` once confirmed or withdrawn), and `work_email_confirm` copies it to
+    the new row. A changed address (`replaces`) copies nothing. On a confirmed row both columns are the member's own update.
+  - `private.make_former_member` empties both when the account is deleted.
+- work_email_links (new-look 93): each time a work email and a page were linked or unlinked, written by a trigger on
+  work_emails (`private.work_email_link_write`), never changed or deleted. `id` gives the order. `action` is `linked` or
+  `unlinked`; `how` is `confirm` (picked while adding), `update` (the owner's change), `email_removed`, `page_removed` or
+  `other` (by hand, outside the app). `typed_first` is true when a page was linked to a row that had a typed name and no
+  page. It holds ids only, with no foreign key on the work email or the page, so it outlives both. Members read their own
+  rows; nothing shows them yet. Rolled-back test `tools/rollback_tests/work_email_typed_name_checks.sql`.
 - profile_story (new-look 82, migration `profile_story`): a member's two optional answers for introductions, at most one
   row each, keyed by their profile (`id`): `good_at` ("What are you really good at?") and `how_got_good` ("How did you get
   good at it?"), 1 to 300 characters or null. Only the member reads or writes the row: not their contacts, not a stranger,
@@ -354,6 +398,24 @@ Direct writes the app makes, with no function between, so 47 part 3 binds each b
 Functions later tickets bind, each in its own ticket: `team_invite`, `invite_people_to_event`, `invite_to_event`, `board_create`, `board_invite_people`, `list_save`, `list_add`, `business_contact_add`, `business_contacts_import`, `business_note_add`, `wire_promo_new` and its publish, `event_hand_on`.
 
 RSVPs and following are not on the list, and never will be: they always work.
+
+## Sandbox members and businesses, part 1 (new-look 133, Dec 2026)
+Migration `sandbox_mark`. A sandbox is a member or business that is made up or for testing, so nothing of theirs counts as real use; everyone else is real. Someone's first moment is when they start to count. All of it is in `private`, with no grant to `anon` or `authenticated`. Nothing calls it yet and nothing in the app sets it; both stores are empty, so everyone is a sandbox. Nothing here runs when someone joins or is approved.
+- `private.real_start`: the start, the one moment real people start (`starts_at`, `set_by`, `set_at`). Now or earlier, never ahead.
+- `private.sandbox_marks`: a member (`profile_id`) or a business (`business_id`), never both, set by hand: `sandbox` true, or false with a `first_moment`, which is never ahead either; `set_by`, `set_at`.
+- In both, rows are only added and the newest holds, by `id`, never by a time. A trigger (`private.sandbox_rows_stay`) stamps `set_at` and refuses updates and deletes, the owner's too; a business that is removed takes its own marks with it. When an account is deleted, its mark, the marks it set and the start it set all stay (`private.former_member_rules`, `keep`), so a test account doesn't turn real.
+- `private.who_counts(members, businesses)`: one row for each that counts (`member_id` or `business_id`, and `first_moment`); a sandbox has no row. With no arguments, everyone: ask it once for a total and join to it, never once for each row. With ids, only those.
+- `private.counts_from(p_member => …)` or `(p_business => …)`: one first moment, or null for never.
+- A member: the newest row; with none, from joining, if that was at the start or after. The office account never counts.
+- A business: whoever made it (`created_by`) must count, and a row that says real changes nothing for a sandbox's business. Then the latest of its making, its maker's first moment and its own row, if there is one; a row that says sandbox wins. With no maker, or the office account's: its own row, or its date against the start. It never counts from before it was made. An office needs its main page to count too; one with no maker (or the office account's) and no row needs only that, and counts from the later of its main page's moment and its own making. Who owns or runs it changes nothing. Main pages in a circle can't hang it: the walk up keeps each page once.
+- **The null trap:** Postgres's `greatest()` skips nulls, so `greatest(sandbox's null, a real moment)` is the real moment. Leave out whoever has no row first (a plain join to `who_counts()`), then compare the date. A thing with nobody named goes by the start, so with no start set it has no moment: before an event's or a board's moment goes into `greatest()` for an RSVP or an invite to it, require it to be not null.
+- **Things are the caller's to compare.** An event, series, board, list, wire, connection, introduction, invite or RSVP has no mark. It counts only when every person and business in it counts, whoever made it included, even for a real business, and its date is at or after the latest first moment. The query for each is in `tools/rollback_tests/sandbox_mark_checks.sql`, section 8, and its header lists who is in each kind: copy them. Who made it, where one column doesn't say:
+  - An event: `host_id` is only who runs it now. For a night of a series, the first `from_host` of the series in `event_handovers` (`event_id` null, the same `series_id`), since `private.fill_series` makes later nights in the current host's name with no row of their own; then the first `from_host` of the event's own rows; then `host_id`. A series: its own first `from_host`, then `host_id`. The venue and partners named on an event are not compared.
+  - A wire: `created_by` when built in the app; by email, `forwarded_by`, the sender row's `profile_id`, and any member whose sign-in or work address is the sender row's `address` or the email's `from_address` (the first two are filled only if the member was known when the email was read). All of them must count. Who published, edited, approved or claimed it isn't compared. With no person and no business it goes by its date against the start. One known only by its address loses its sandbox when that account is deleted (the address goes with it), and then goes by its business or its date.
+  - A list of people: `created_by` and its `owner` or business. An invite: who sent it, who it is to, and the people and business of the event, board or team it is to.
+  - Joining goes by the person who joined, never by who brought them; the same for a connection and the event, share or introduction it came through. Following a person and an event's organizers aren't in the pattern.
+  - **The office account:** a thing it made, sent or forwarded has no maker, as a business it made hasn't. It goes by whatever else is named on it (its business, another person), or by its date against the start when nothing is. So a real member's RSVP to an event the office hosts counts, and a newsletter it forwards for a real business is that business's. The office itself is never counted as a person: a connection or an introduction with it doesn't count.
+- Former members and accounts being deleted are still in the answers: a count leaves them out itself.
 
 ## Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026)
 Migration `emails_retried_jobs_kept`; the header of the migration file has the full contract. No member or stranger reads or writes any of it.

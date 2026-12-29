@@ -115,6 +115,10 @@ LATER = {
     'birthday_switch': '20261229072220',
     'team_reads': '20261229080642',
     'hide_and_endings': '20261229230500',
+    'work_email_typed_name': '20261229230300',
+    'birth_year': '20261229230400',
+    'sandbox_mark': '20261229104643',
+    'card_way_switches': '20261229101249',
 }
 
 MIG = 'supabase/migrations'

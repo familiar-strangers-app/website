@@ -274,6 +274,13 @@
     begin execute 'insert into private.member_plans (profile_id, plan_key, how, set_by) values ($1, ''tier1'', ''comp'', $2), ($2, ''tier2'', ''comp'', $1)' using x, y;
     exception when others then problems := problems || ('setup member_plans: ' || sqlerrm); end;
   end if;
+  -- new-look 133: the mark on Xan, one Xan set for Yan, and the start Xan set (all three stay)
+  if to_regclass('private.sandbox_marks') is not null then
+    begin
+      execute 'insert into private.sandbox_marks (profile_id, sandbox, set_by) values ($1, true, $2), ($2, true, $1)' using x, y;
+      execute 'insert into private.real_start (starts_at, set_by) values (now(), $1)' using x;
+    exception when others then problems := problems || ('setup sandbox_marks: ' || sqlerrm); end;
+  end if;
   -- new-look 82: Xan's two answers for introductions, with both ticks (his: they go with him)
   if to_regclass('public.profile_story') is not null then
     begin execute 'insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ($1, ''Zqxgood'', ''Zqxhow'', true, true)' using x;
