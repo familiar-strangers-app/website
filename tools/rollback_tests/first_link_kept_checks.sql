@@ -222,7 +222,7 @@
     if st = 'declined'
        -- since scan_asks the request stays waiting for the one who asked; before it, the row went, as declined
        and (select coalesce(outcome, 'waiting') from public.connection_requests where connection_id = cid)
-           = case when exists (select 1 from public.connections where id = cid) then 'waiting' else 'declined' end
+           = (case when exists (select 1 from public.connections where id = cid) then 'waiting' else 'declined' end)
        and not exists (select 1 from public.first_links where member_a = least(eve, ada) and member_b = greatest(eve, ada))
     then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(st, 'null')); end if;
   exception when others then problems := problems || ('decline: ' || sqlerrm); end;

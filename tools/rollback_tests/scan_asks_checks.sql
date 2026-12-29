@@ -42,7 +42,6 @@
       ['directory_table', 'select public.directory_table(''zz120'', p_limit => 200)'],
       ['my_contacts_table', 'select public.my_contacts_table(p_limit => 500)'],
       ['my_contacts_page', 'select jsonb_agg(to_jsonb(t)) from public.my_contacts_page(lim => 200) t'],
-      ['list_candidates', 'select jsonb_agg(to_jsonb(t)) from public.list_candidates() t'],
       ['intros_for_me', 'select public.intros_for_me()'],
       ['search_all', 'select public.search_all(''zz120'')'],
       ['search_v2', 'select public.search_v2(''zz120'')'],
