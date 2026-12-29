@@ -406,9 +406,9 @@ export async function statsView() {
   const fbk = d.feedback || {};
   // The file, for the super admin only (new-look 126 part 20a). It's made from admin_stats_file's own answer, never from
   // the numbers on screen: that call writes the download in the admin log, so no answer means no file.
-  // A cell a spreadsheet would run (= + - @, a tab or a carriage return first) gets a ' before it, as wire_sender.js
+  // A cell a spreadsheet would run (= + - @, a tab or a line break first) gets a ' before it, as wire_sender.js
   // does; a real number is left alone.
-  const cell = v => { const s = String(v ?? ''); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
+  const cell = v => { const s = String(v ?? ''); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r\n]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
   const download = async e => {
     const btn = e.currentTarget; btn.disabled = true;
     const { data: f, error } = await sb.rpc('admin_stats_file', { p_from: pFrom, p_to: pTo, p_city: pCity });

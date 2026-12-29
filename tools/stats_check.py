@@ -26,7 +26,7 @@ filed = {'tiles':{'members':1210,'active':1142,'new_members':-3},
     {'title':'Plain "quoted" night','starts_at':'2026-12-02T07:00:00Z','timezone':'UTC','business':None,'rsvps':1,'checked_in':0,'connections':0}],
   'members_by_month':[{'month':'2026-12-01T00:00:00+00:00','total':1210}],
   'help':[{'slug':'your-card','title':'Your card','readers':1064,'anon_reads':1005,'reads':1070,'not_helpful':1003,'helpful':1020,'did_after':1026,'did_without':1017,'not_readers':1078}],
-  'missed':[{'q':q,'n':1003} for q in ('+invoice','-export','\ttab','\rreturn','a=b')]}
+  'missed':[{'q':q,'n':1003} for q in ('+invoice','-export','\ttab','\rreturn','\n=line','a=b')]}
 want = [['section','item','value','value 2','value 3','value 4'],
   ['tiles','members','1210'],['tiles','active','1142'],['tiles','new_members','-3'],
   ['after signing in','active','1142'],['after signing in','share','1054'],
@@ -34,7 +34,7 @@ want = [['section','item','value','value 2','value 3','value 4'],
   ['shares','show','1140','1121','1070','1002'],
   ['events','\'=HYPERLINK("http://x.test")','1070','1052','1030',"'@Zed"],['events','Plain "quoted" night','1','0','0',''],
   ['members by month','2026-12-01T00:00:00+00:00','1210'],
-  ['help','your-card','1064','1026','1003','1005']] + [['help searches with no results',q,'1003'] for q in ("'+invoice","'-export","'\ttab","'\rreturn",'a=b')]
+  ['help','your-card','1064','1026','1003','1005']] + [['help searches with no results',q,'1003'] for q in ("'+invoice","'-export","'\ttab","'\rreturn","'\n=line",'a=b')]
 def mock(admin=True, lang='en', kind='super'):
     return {'adm':{'kind':kind} if kind else {}, 'session':{'user':{'id':'u1','email':'tim@example.com'}},'tables':{'profiles':[dict(me, locale=lang)],'profile_private':[],'work_emails':[],'businesses':[],'business_members':[]},
             'rpc':{'am_i_admin':admin,'my_signup':None,'admin_stats':stats,'admin_stats_file':filed,'admin_signups':[]}}
