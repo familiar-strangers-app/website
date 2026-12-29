@@ -20,7 +20,7 @@
 --   * Its own newest row, if there is one, doesn't say sandbox. When that row says real, its moment has come too.
 --   * With no maker, or the office account's: its own newest row decides, and with none its date against the start.
 --   * An office (a business under a main page): its main page counts too. One with no maker, or the office account's,
---     and no row of its own goes by its main page alone.
+--     and no row of its own needs only that, and counts from the later of its main page's moment and its own making.
 --
 -- Rows are only added. No role but the owner holds a grant; and a trigger refuses any update, and any delete but the
 -- one that follows a business being removed. Which row is newest goes by id, counted up as rows go in, never by a
@@ -98,6 +98,7 @@ on conflict (tbl, col) do update set action = excluded.action, why = excluded.wh
 -- was given.
 -- greatest() and max() skip a null, so a missing moment never decides anything here: whether a rule holds is a column of
 -- its own (holds) beside the moment it holds from (from_at), and one rule that doesn't hold ends it.
+-- A business never counts from before it was made, whichever rule decides.
 create or replace function private.who_counts(p_members uuid[] default null, p_businesses uuid[] default null)
 returns table (member_id uuid, business_id uuid, first_moment timestamptz)
 language plpgsql stable security definer set search_path to '' as $$
@@ -132,11 +133,11 @@ begin
     select g.asked,
       case when m.id is not null then m.from_at is not null and k.sandbox is not true
            when k.business_id is not null then not k.sandbox
-           when b.parent_id is not null then true              -- by its main page alone, which has a line of its own
+           when b.parent_id is not null then true              -- waits for its main page, which has a line of its own
            else coalesce(b.created_at >= (select s.starts_at from begins s), false) end as holds,
-      case when m.id is not null then greatest(m.from_at, b.created_at, k.first_moment)   -- no row by hand: skipped
-           when k.business_id is not null then k.first_moment
-           when b.parent_id is null then b.created_at end as from_at
+      -- does this page say anything itself, or only wait for its main page? Pages in a circle that all wait never count
+      m.id is not null or k.business_id is not null or b.parent_id is null as decides,
+      greatest(b.created_at, m.from_at, k.first_moment) as from_at   -- never before it was made; no maker or no row: skipped
     from pages g
     join public.businesses b on b.id = g.page
     left join people m on m.id = b.created_by and not m.backoffice
@@ -146,7 +147,7 @@ begin
   where p.from_at is not null and (v_all or p.id = any (p_members))
   union all
   select null::uuid, r.asked, max(r.from_at) from rules r
-  group by r.asked having bool_and(r.holds) and max(r.from_at) is not null;
+  group by r.asked having bool_and(r.holds) and bool_or(r.decides);
 end $$;
 comment on function private.who_counts(uuid[], uuid[]) is 'Everyone who counts as real, with their first moment. Ask it once for a total and join to it. How a count uses it: tools/rollback_tests/sandbox_mark_checks.sql.';
 

@@ -159,6 +159,13 @@
       ('no maker, made real', private.counts_from(p_business => b5)::text, t1::text),
       ('the office account''s, marked a sandbox', private.counts_from(p_business => b6)::text, null),
       ('the office account''s, made real', private.counts_from(p_business => b7)::text, t1::text);
+    -- a real row dated before the business was made: from its making
+    o7 := pg_temp.zz133_biz(ann, null, t2); perform pg_temp.zz133_mark(null, o7, t1, sue);
+    insert into zz133 values ('no maker, a real row from before it was made', private.counts_from(p_business => o7)::text, t2::text);
+    o7 := pg_temp.zz133_biz(ann, bo, t2); perform pg_temp.zz133_mark(null, o7, t1, sue);
+    insert into zz133 values ('the office account''s, a real row from before it was made', private.counts_from(p_business => o7)::text, t2::text);
+    o7 := pg_temp.zz133_biz(ann, dana, t2); perform pg_temp.zz133_mark(null, o7, t1, sue);
+    insert into zz133 values ('someone real''s, a real row from before it was made', private.counts_from(p_business => o7)::text, t2::text);
     -- the maker made real: the business too, from the same moment (one with no row of its own, made before it)
     o7 := pg_temp.zz133_biz(ann, ben, t0);
     insert into zz133 values ('Ben''s other one, while Ben is a sandbox', private.counts_from(p_business => o7)::text, null);
@@ -184,10 +191,17 @@
     insert into zz133 values
       ('an office waits for its main page', private.counts_from(p_business => o1)::text, t2::text),
       ('a sandbox''s office of a real main page', private.counts_from(p_business => o2)::text, null),
-      ('no maker: as its main page', private.counts_from(p_business => o3)::text, t2::text),
-      ('the office account''s: as its main page', private.counts_from(p_business => o4)::text, t2::text),
+      ('no maker, made before: from its main page''s moment', private.counts_from(p_business => o3)::text, t2::text),
+      ('the office account''s, made before: from its main page''s moment', private.counts_from(p_business => o4)::text, t2::text),
       ('someone real''s office of a sandbox main page', private.counts_from(p_business => o5)::text, null),
       ('no maker, a sandbox main page', private.counts_from(p_business => o6)::text, null);
+    -- made after its main page's moment: from its own making
+    o7 := pg_temp.zz133_biz(ann, null, t3, m1);
+    insert into zz133 values ('no maker, made after its main page counted', private.counts_from(p_business => o7)::text, t3::text);
+    perform pg_temp.zz133_mark(null, o7, t2, sue);
+    insert into zz133 values ('... with a real row from before it was made', private.counts_from(p_business => o7)::text, t3::text);
+    o7 := pg_temp.zz133_biz(ann, bo, t3, m1);
+    insert into zz133 values ('the office account''s, made after its main page counted', private.counts_from(p_business => o7)::text, t3::text);
     perform pg_temp.zz133_mark(null, o3, null, sue); perform pg_temp.zz133_mark(null, o4, t3, sue);
     perform pg_temp.zz133_mark(null, o5, t3, sue); perform pg_temp.zz133_mark(null, o6, t3, sue);
     perform pg_temp.zz133_mark(null, o2, t3, sue);
