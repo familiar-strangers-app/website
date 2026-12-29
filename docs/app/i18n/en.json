@@ -2482,7 +2482,7 @@
   "ct.new_list_option": "New list…",
   "ct.add": "Add",
   "ct.added_to_list": "Added {count} to {name}.",
-  "ct.team_will_see": "Everyone on the {name} team will see these people in its Business contacts: their names, and the email of anyone not on the app. Never phone numbers or your notes.",
+  "ct.team_will_see": "Everyone on the {name} team will see these people’s names in its Business contacts. Only admins and you will see the email of anyone not on the app. Never phone numbers or your notes.",
   "ct.add_to_named": "Add them to {name}?",
   "ct.made_empty": "Made {name}. Nobody was added to it.",
   "ct.already_in": "{count} were already in it.",
