@@ -20,7 +20,9 @@
     // personal invite code, e.g. ?i=tim: no @, and no longer than the database takes
     var invite = (params.get('i') || '').trim().replace(/^@/, '').trim().slice(0, 60);
     var nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+    // an old page reloaded, or gone back to: its invite is on the list of doors already
     var again = !!nav && (nav.type === 'reload' || nav.type === 'back_forward');
+    try { again = again && JSON.parse(localStorage.getItem('fs_doors') || '[]').some(function (d) { return !!d && d.i === invite; }); } catch (e) { again = false; }
     // The card, share, event or invite a visitor arrived from. The latest one wins, since that's the one that
     // led to the sign-up. The database checks them and works out who brought the person in.
     var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -57,8 +59,8 @@
       }
     }
     // The last link used gets the credit: an invite on its own takes the place of a card or event before it. An old page
-    // reloaded, or gone back to, isn't a link used.
-    if (invite && (card || ev || !again || !(stored.card || stored.event || stored.invite))) {
+    // opened again isn't a link used.
+    if (invite && (card || ev || !again)) {
       stored.invite = invite;
       if (!card && !ev) stored.card = stored.tag = stored.event = stored.guest_invite = null;
       save = true;

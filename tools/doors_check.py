@@ -358,6 +358,12 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(300)
     ft = touch(pg) or {}
     check('last used: an invite page reloaded after a card: the card keeps the credit', ft.get('card') == CODE and ft.get('invite') == 'ana', ft)
+    # ... but a page that never opened the first time is one, though the browser calls it a reload
+    pg.evaluate("localStorage.setItem('fs_doors', JSON.stringify(JSON.parse(localStorage.getItem('fs_doors')).filter(d => d.i !== 'bob')))")
+    pg.reload(); pg.wait_for_timeout(300); ft = touch(pg) or {}
+    check('last used: an invite page that opens only on a reload gets the credit', ft.get('invite') == 'bob' and ft.get('card') is None, ft)
+    pg.evaluate("localStorage.setItem('fs_doors', '{odd')"); pg.reload(); pg.wait_for_timeout(300)
+    check('last used: a door list that can\'t be read stops nothing', (touch(pg) or {}).get('invite') == 'bob', touch(pg))
     pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_timeout(300)
     check('last used: reloaded with nothing noted, the invite is noted', (touch(pg) or {}).get('invite') == 'bob', touch(pg))
     ctx.close()

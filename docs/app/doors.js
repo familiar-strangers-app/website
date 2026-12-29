@@ -78,7 +78,9 @@ function firstTouch(params, landing) {
     ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content', 'utm_term'].forEach(k => { const v = params.get(k); if (v) utm[k] = v.slice(0, 200); });
     const src = params.get('src'), invite = (params.get('i') || '').trim().replace(/^@/, '').trim().slice(0, 60);
     const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-    const again = !!nav && (nav.type === 'reload' || nav.type === 'back_forward');
+    // an old page reloaded, or gone back to: its invite is on the list of doors already
+    let again = !!nav && (nav.type === 'reload' || nav.type === 'back_forward');
+    try { again = again && JSON.parse(localStorage.getItem(KEY) || '[]').some(d => !!d && d.i === invite); } catch (e) { again = false; }
     const card = ID.test(params.get('k') || '') ? params.get('k') : null;
     const tag = /^[a-z0-9]{8,16}$/.test(params.get('t') || '') ? params.get('t') : null;
     const ev = ID.test(params.get('e') || '') ? params.get('e') : null;
@@ -101,8 +103,8 @@ function firstTouch(params, landing) {
       }
     }
     // The last link used gets the credit: an invite on its own takes the place of a card or event before it. An old page
-    // reloaded, or gone back to, isn't a link used.
-    if (invite && (card || ev || !again || !(stored.card || stored.event || stored.invite))) {
+    // opened again isn't a link used.
+    if (invite && (card || ev || !again)) {
       stored.invite = invite;
       if (!card && !ev) stored.card = stored.tag = stored.event = stored.guest_invite = null;
       save = true;
