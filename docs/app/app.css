@@ -1042,6 +1042,7 @@ ul.recent a{display:inline-flex;align-items:center;gap:8px}
 .dt-chips{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 0}
 .dt-chip{font:inherit;font-size:var(--text-small);border:var(--line-small) solid var(--ink);border-radius:var(--pill);padding:5px 12px;background:var(--white);color:var(--ink);cursor:pointer;white-space:nowrap;margin:0}
 .dt-chip.on{background:var(--ink);color:var(--white)}
+.dt-chip.still{border-color:transparent;padding-left:4px;cursor:default}  /* a count to read, nothing to press */
 .dt-filter.on{background:var(--pale);color:var(--ink)}
 .dt-tools{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin-top:14px;flex-wrap:wrap}
 .dt-searchwrap{display:flex;align-items:center;gap:8px;border-bottom:var(--line) solid var(--ink);padding:4px 2px;flex:1 1 220px;max-width:380px}

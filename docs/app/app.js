@@ -4921,7 +4921,7 @@ async function bizNotesDialog(b, r, { changed, returnTo }) {
   list.append(h('p', { class: 'hint', i18n: 'common.loading' }));
   const add = r.left ? h('p', { class: 'typed bizn-leftline', text: t('bizn.left', { business: b.name }) })
     : h('div', { class: 'bizn-add' }, field('bizn.note', ta), field('bizn.date', day));
-  await appDialog({ title: t('bizn.title', { name: r.name }), cls: 'biznotes' + (r.left ? ' bizn-isleft' : ''), returnTo,
+  await appDialog({ title: t('bizn.title', { name: contactName(r) }), cls: 'biznotes' + (r.left ? ' bizn-isleft' : ''), returnTo,
     body: [h('p', { class: 'hint bizn-who', text: t('bizn.who', { business: b.name }) }), list, add],
     ok: t(r.left ? 'common.close' : 'bizn.save'), cancel: false, buttons: r.left ? [] : [closeBtn],
     opened: x => { ui = x; load(); },
@@ -4946,7 +4946,9 @@ async function bizNotesDialog(b, r, { changed, returnTo }) {
     } });
 }
 
-// role: 'admin' or 'team'. Only admins can take people off the list (ticket 13).
+// role: 'admin' or 'team'. Only admins can take people off the list (ticket 13), and only they are told who stopped the
+// business's emails or took themselves out (new-look 114 part 1): for the rest of the team the database gives a count of
+// who stopped and says nothing on a row, so everyone ticked is sent and it leaves out who it must.
 async function businessContactsView(b, role) {
   const nav = here(), { page } = nav;
   const at = '#/b/' + b.handle;
@@ -4956,18 +4958,20 @@ async function businessContactsView(b, role) {
   const eventsAsk = invitableEvents(b.id), boardsAsk = businessBoardsIModerate(b.id);
   let table = null, events, modBoards, seen = null;
 
+  const tells = role === 'admin';   // this person may read who stopped and who left
+  const addable = r => r.kind === 'member' && (!tells || r.can_add);
   // Add to a list: only this business's lists, or a new one it owns. People who can't go in (they took themselves
   // out, their switch is off, or they're not on the app) are skipped, and the message says how many without saying who
   // or which reason. Anyone the row already shows in the chosen list isn't sent, and the message says how many were
   // already in it (the same as People).
   const addToList = async allRows => {
-    if (!allRows.some(r => r.can_add && r.kind === 'member')) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
+    if (!allRows.some(addable)) { flash(t('bizc.none_can_add'), 'bad'); return 'cancel'; }
     let g = await pickListDialog({ business: b });
     if (g === '__new') g = await newListDialog({ business: b });
     if (!g) return 'cancel';
     const fresh = notYetInList(allRows, g);
     if (!fresh) return;
-    const { rows, alreadyLine } = fresh, can = rows.filter(r => r.can_add && r.kind === 'member');
+    const { rows, alreadyLine } = fresh, can = rows.filter(addable);
     let n = 0;
     if (can.length) {
       const res = await sb.rpc('list_add', { p_list: g.id, p_ids: can.map(r => r.id) });
@@ -4986,10 +4990,11 @@ async function businessContactsView(b, role) {
   // reason) and in the message after, never named and never with a reason the list doesn't show. People not on the
   // app aren't invited from here (the row doesn't carry the id of the contact an invite would go to) and get their own
   // line. Invite is only offered when someone ticked can be invited, so `rows` is never empty.
-  const invitable = r => r.kind === 'member' && !r.left && !r.stopped && r.invitable !== false;
+  // Someone on the team who isn't an admin sends every member ticked: only the database knows, and says how many it left out.
+  const invitable = r => r.kind === 'member' && (!tells || !r.left && !r.stopped && r.invitable !== false);
   const inviteSome = open => (rows, picked) => {
     const rest = (picked || rows).filter(r => !invitable(r));
-    const stopped = rest.filter(r => r.stopped).length, offApp = rest.filter(r => !r.stopped && r.kind === 'not_on_app').length;
+    const stopped = tells ? rest.filter(r => r.stopped).length : 0, offApp = rest.filter(r => !(tells && r.stopped) && r.kind === 'not_on_app').length;
     return open(rows.filter(invitable).map(r => r.id), { stopped, not_on_app: offApp, unavailable: rest.length - stopped - offApp });
   };
   const listAct = { key: 'list', label: () => t('ct.add_to_list'), run: addToList };
@@ -5038,14 +5043,14 @@ async function businessContactsView(b, role) {
     h('span', { class: 'ct-who' },
       r.kind === 'member' && (r.handle || r.id) ? h('a', { href: memberHref(r) }, h('strong', { text: r.name || '—' })) : h('strong', { text: contactName(r) }),
       noLongerPill(r),
-      r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
-      r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
+      tells && r.left ? h('span', { class: 'pill small quiet bizc-left', i18n: 'bizc.left' }) : null,
+      tells && r.stopped ? h('span', { class: 'pill small quiet bizc-stopped', i18n: 'skip.mark_stopped' }) : null,
       h('span', { class: 'sub hint', text: [r.roles, r.business].filter(Boolean).join(' · ') })));
   // Business notes (ticket 14): the count opens them, and so does the Notes row action (the way in on a phone, and
   // for a first note). Afterwards focus goes back to the same button on that row, or the heading if the row's id changed.
   const openNotes = (r, cls) => bizNotesDialog(b, r, { changed: () => table.reload(),
     returnTo: () => { const row = [...table.querySelectorAll('[data-id]')].find(x => x.getAttribute('data-id') === r.id); return (row && row.querySelector('.' + cls)) || title; } });
-  const notesLabel = r => t('bizn.title', { name: r.name }) + ' (' + (r.notes || 0) + ')';
+  const notesLabel = r => t('bizn.title', { name: contactName(r) }) + ' (' + (r.notes || 0) + ')';
   const notesCell = r => h('button', { type: 'button', class: 'link bizc-notes', 'aria-label': notesLabel(r), text: String(r.notes || 0), onclick: () => openNotes(r, 'bizc-notes') });
   // Row actions: Notes, and Take off the list (admins only). Nothing on the list can be edited: the records are the
   // database's.
@@ -5056,8 +5061,9 @@ async function businessContactsView(b, role) {
       onclick: async () => { if (await takeOff([r]) !== 'cancel') ctx.reload(); } }) : null];
   table = dataTable({
     id: 'bizcontacts-' + b.id, user: me.id,   // its own search and filters per business
-    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (20261209153442_directory_no_spam.sql)
-    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) })), { key: 'stopped', label: t('skip.chip_stopped') }],
+    // "Stopped emails" is a chip like the links, but it asks for { stopped: true } (20261209153442_directory_no_spam.sql).
+    // For someone who isn't an admin it only says how many: nothing to press
+    statuses: [{ key: 'all', label: t('ct.chip_all') }, ...BIZC_LINKS.map(k => ({ key: k, label: t('bizc.chip_' + k) })), { key: 'stopped', label: t('skip.chip_stopped'), still: !tells }],
     filters: [
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
       { key: 'role', label: t('ct.f_role'), options: d => ((d.facets || {}).roles || []).map(r => [r, r]) },
@@ -5074,7 +5080,7 @@ async function businessContactsView(b, role) {
       { key: 'notes', label: t('bizc.col_notes'), sort: 'notes', dir: 'desc', cell: notesCell },
       { key: 'since', label: t('bizc.col_since'), hidden: true, sort: 'since', dir: 'desc', cell: r => r.since ? dayOf(r.since) : '—' }],
     sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
-    rowName: r => r.name,
+    rowName: contactName,
     phone: r => h('div', { class: 'bizc-phone' }, h('p', { class: 'hint', text: [...(r.links || []).map(bizcLinkText), r.city].filter(Boolean).join(' · ') }),
       r.email ? h('p', {}, h('a', { href: 'mailto:' + r.email, text: r.email })) : null,
       listsOf(r).length ? h('span', { class: 'pills' }, listsOf(r).map(g => h('a', { class: 'pill small listpill', href: listHref(g), text: g.name }))) : null),

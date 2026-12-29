@@ -2632,7 +2632,7 @@
  "bimp.menu_file": "Desde una hoja de cálculo (CSV)",
  "bimp.menu_past": "Importaciones anteriores",
  "bimp.list_only": "Por ahora esto las agrega a los contactos de la empresa. Invitar desde aquí a personas que no están en la app llegará más adelante.",
- "bimp.team_sees": "Todo tu equipo verá estos nombres y correos.",
+ "bimp.team_sees": "Tu equipo verá estos nombres. Solo los administradores y tú verán los correos.",
  "bimp.one_title": "Agregar una persona",
  "bimp.one_add": "Agregar",
  "bimp.name": "Nombre",

@@ -26,7 +26,7 @@ function savedPrefs(key, cols) {
   return defaultPrefs(cols);
 }
 
-// opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
+// opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label, still (a count to read, not a button) }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
 //   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
@@ -38,6 +38,7 @@ function savedPrefs(key, cols) {
 export function dataTable(o) {
   const st = memory[o.id] = memory[o.id] || { status: o.statuses ? o.statuses[0].key : null, q: '', filters: {}, sort: (o.sort || {}).key || null, dir: (o.sort || {}).dir || 'desc' };
   if (o.status) st.status = o.status;
+  if ((o.statuses || []).some(s => s.still && s.key === st.status)) st.status = o.statuses[0].key;   // kept from when it could be pressed
   const colKey = 'fs_cols:' + (o.prefsId || o.id) + ':' + (o.user || '');
   let prefs = o.loadPrefs ? defaultPrefs(o.columns) : savedPrefs(colKey, o.columns);
   const known = k => o.columns.some(c => c.key === k);
@@ -116,9 +117,10 @@ export function dataTable(o) {
 
   function drawChips() {
     const counts = (data && data.counts) || {};
-    const list = (o.statuses || []).map(s => h('button', { type: 'button', class: 'chip dt-chip' + (s.key === st.status ? ' on' : ''), 'aria-pressed': s.key === st.status ? 'true' : 'false', 'data-status': s.key,
+    const num = s => counts[s.key] != null ? h('span', { class: 'num', text: ' ' + counts[s.key] }) : null;
+    const list = (o.statuses || []).map(s => s.still ? h('span', { class: 'chip dt-chip still', 'data-status': s.key }, s.label, num(s)) : h('button', { type: 'button', class: 'chip dt-chip' + (s.key === st.status ? ' on' : ''), 'aria-pressed': s.key === st.status ? 'true' : 'false', 'data-status': s.key,
       onclick: () => { if (st.status === s.key) return; st.status = s.key; picked.clear(); load(true); } },
-      s.label, counts[s.key] != null ? h('span', { class: 'num', text: ' ' + counts[s.key] }) : null));
+      s.label, num(s)));
     const filters = (o.filters || []).map(f => {
       const opts = data ? f.options(data) : [];
       if (!opts.length && !st.filters[f.key]) return null;

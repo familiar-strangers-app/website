@@ -1117,6 +1117,25 @@ for who, label in (('cl_u', 'a regular'), ('cl_v', 'someone invited to another n
     reads(f'{label} reads the nights\' RSVPs', who, "exists (select 1 from public.rsvps where event_id = hn1 and profile_id = u and status = 'going')\n"
           "   and exists (select 1 from public.rsvps where event_id = hn2 and profile_id = v and status = 'maybe')")
 
+# someone on the team who isn't an admin (team_reads): one count of who stopped the business's emails, no row that says who
+# stopped or left, no address off the app but on a row they added; the business's admin reads the row
+step('what a team member reads on Contacts', f"""{BACK}
+insert into public.business_follows (business_id, profile_id, event_invites) values (bb, v, false) on conflict (business_id, profile_id) do update set event_invites = false;
+insert into public.business_contacts (business_id, name, email, how, added_by) values (bb, 'Zzsmoke Offapp', 'zzsmoke.offapp@example.test', 'list', b);
+{as_('cl_n')}
+j := public.business_contacts_table(bb);
+if (j -> 'counts' ->> 'stopped')::int >= 1 and jsonb_array_length(j -> 'rows') >= 2 and position('zzsmoke.offapp@' in j::text) = 0
+   and not exists (select 1 from jsonb_array_elements(j -> 'rows') x where x -> 'stopped' <> 'null' or x -> 'left' <> 'null')
+   and (public.business_contacts_table(bb, null, '{{"stopped":true}}') ->> 'total') = '0'
+then ok := ok + 1; else bad := bad || ' | a team member who isn''t an admin reads who stopped, who left, or an address'; end if;
+{as_('cl_b')}
+j := public.business_contacts_table(bb, null, '{{"stopped":true}}');
+if exists (select 1 from jsonb_array_elements(j -> 'rows') x where x ->> 'id' = v::text and (x ->> 'stopped')::boolean) then ok := ok + 1;
+else bad := bad || ' | an admin no longer reads who stopped'; end if;
+{BACK}
+delete from public.business_contacts where business_id = bb and email = 'zzsmoke.offapp@example.test';
+delete from public.business_follows where business_id = bb and profile_id = v;""")
+
 uncovered = sorted(k for k in writes if k not in covered)
 for t, kind in uncovered: problems_at_build.append(f'no real try for {kind} {t}: add one in tools/smoke.py')
 
