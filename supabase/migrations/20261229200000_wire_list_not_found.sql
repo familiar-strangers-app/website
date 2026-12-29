@@ -103,7 +103,8 @@ begin
   return v_id;
 end $function$;
 
--- The email has been read. The record of a remembered sender's wire says the state the wire really has.
+-- The email has been read. Its own To line can name an address of ours that the notice of it didn't, so a tag not found
+-- then is looked for again here. The record of a remembered sender's wire says the state the wire really has.
 CREATE OR REPLACE FUNCTION public.wire_inbound_parsed(p_id uuid, p jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -123,6 +124,8 @@ begin
   update public.wire_inbound set
     from_address = v_from, from_name = left(p->>'from_name', 200), subject = left(p->>'subject', 500), message_id = left(p->>'message_id', 500),
     to_addresses = coalesce((select array_agg(left(lower(x), 320)) from jsonb_array_elements_text(p->'to') x), to_addresses),
+    plus_tag = coalesce(plus_tag, (select left(o.tag, 80) from jsonb_array_elements_text(p->'to') with ordinality a(t, n), lateral private.wire_our_address(a.t) o
+      where o.tag is not null order by a.n limit 1)),
     raw_path = p->>'raw_path', raw_bytes = (p->>'raw_bytes')::integer, checks = p->'checks', check_result = v_check
   where id = p_id;
   if coalesce(p->>'ignored', '') <> '' then

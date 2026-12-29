@@ -360,6 +360,25 @@
     exception when others then reset role; problems := problems || (c.what || ': ' || sqlerrm); end;
   end loop;
 
+  -- 9b. the notice of an email and the email itself can name different addresses (the notice keeps the first 50): a tag
+  --     that only the email itself has counts the same
+  for c in select * from (values
+      ('late_found', 'send-it-to+' || c_on || '@in.familiarstrangers.org', c_on, false),
+      ('late_lost', 'send-it-to+zz124-late@in.familiarstrangers.org', 'zz124-late', true)) v(what, addr, tag, held) loop
+    begin
+      i := public.wire_inbound_record('zz124_' || c.what, array['jo@label.example'], 'news@zz124.test', 'Zz124 late', null);
+      select * into e from pg_temp.zz124_email(c.what, array['jo@label.example', c.addr], 'news@zz124.test');
+      perform set_config('request.jwt.claims', cl_adm, true); set local role authenticated;
+      r := public.admin_wire_decide(e.i, 'approve_once', null);
+      reset role;
+      if e.i = i and (case when c.held then pg_temp.zz124_not_held(e.i, c.tag, biz) = ''
+           else (select plus_tag from public.wire_inbound where id = i) = c.tag
+             and (select p.audience = 'limited' and p.list_missing_at is null from public.wire_promos p where p.inbound_id = i)
+             and (select array_agg(g.list_id) from public.wire_promo_lists g join public.wire_promos p on p.id = g.promo_id where p.inbound_id = i) = array[l1] end)
+      then ok := ok + 1; else problems := problems || (c.what || ': ' || r::text || ' ' || (select coalesce(plus_tag, 'no tag') from public.wire_inbound where id = i)); end if;
+    exception when others then reset role; problems := problems || (c.what || ': ' || sqlerrm); end;
+  end loop;
+
   -- 10. a draft that was never held isn't held, a limited one with no list included
   begin
     perform set_config('request.jwt.claims', json_build_object('sub', olu, 'role', 'authenticated')::text, true); set local role authenticated;
