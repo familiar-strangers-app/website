@@ -357,7 +357,7 @@ const derived = {
   // the business's name as typed, on a waiting address (new-look 93); confirming a new address carries it over
   work_email_name_set(a) {
     const r = (S.tables.work_email_requests || []).find(x => x.id === a.p_request);
-    if (!r || r.profile_id !== (S.session && S.session.user.id)) throw new Error('not allowed');
+    if (!r || r.profile_id !== (S.session && S.session.user.id)) return { __error: { code: '42501', message: 'not allowed' } };
     if (r.confirmed_at || r.withdrawn_at) return { status: 'gone' };
     r.business_typed = String(a.p_name || '').trim() || null;
     return { status: 'saved' };
