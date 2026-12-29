@@ -52,12 +52,21 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     answers now. `private.make_former_member` still empties the four. Rolled-back test
     `tools/rollback_tests/old_answers_closed_checks.sql`; the smoke test tries each one.
 - profile_private: work email, ways to reach me (usernames only), what shows on
-  your card, your birthday (day and month, no year) and some switches. Only you can read or write your row; what other
+  your card, your birthday (day, month and, once saved, the year) and some switches. Only you can read or write your row; what other
   people see of it comes through functions: `contact_emails()` (the people you're connected to), `my_contacts_table()`,
   a business's contacts table, your card, and `my_contact_dates()`.
   - `birthday_shown` (new-look 104, migration `birthday_switch`) is the switch in Settings, "Show it to people I'm
     connected to". Empty or false is off. `my_contact_dates()`, the Birthdays view in Contacts, gives a connection's
     day and month only while that person's switch is on; nothing else returns a birthday.
+  - `birth_year` (new-look 121 part 1a, migration `birth_year`) is empty until the member saves a full date of birth. Only
+    the member reads it; nothing gives it to anyone else, `my_contact_dates()` and the card included. Members have no write
+    grant on it. The one way in is `birthday_save(p_day, p_month, p_year)`, for the signed-in member's own row: it saves
+    the three together, once, and answers `{state}`: `saved`, or why nothing was stored (`not_member`, `office`,
+    `leaving`, `locked`, `missing`, `not_a_date`, `out_of_range`). It says nothing about age. No screen calls it yet.
+  - The lock: while a year is stored, the trigger `birth_date_lock` keeps the stored day, month and year on any write a
+    member makes to the row, without an error, so the profile form (which always sends day and month) still saves the
+    rest. A function that runs as the table's owner can change a date; none does yet (new-look 126 part 9). The check
+    `birth_date_real` refuses a date that can't be, whoever writes it.
   - `card_shows` (jsonb) is what your card link shows, read by `private.card_json`. Keys, each true or false: `email`,
     `work_email`, `channels`, and since new-look 91 (migration `card_way_switches`) one for each way, `instagram`,
     `signal`, `whatsapp`, `telegram` and `linkedin`, and `work_emails`, an object from a work email's id (lower-case
@@ -76,6 +85,23 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     - It's only about who opens a card link. People you're connected to see every way to reach you and every email
       through `contact_emails()`, which doesn't read it; `my_contacts_table()` and a business's contacts table read
       `email` only. Rolled-back test `tools/rollback_tests/card_way_switches_checks.sql`.
+- work_emails: a member's confirmed work emails, each with its own card. `business_id` is its page, if any. Since new-look
+  93 (migration `work_email_typed_name`):
+  - `business_typed` is the business's name as typed, 1 to 120 characters with nothing blank at either end (what the
+    browser's `trim()` takes off), or null. It is kept
+    when a page is linked, and shows only while there is none: `private.card_json` sends it as `company` with `face` null,
+    and `member_work()` as `name` with no page id, handle or logo. No page is made from it.
+  - `said_no_to` is the ids of the pages the member said no to for this work email, 50 at most.
+  - A new address waits in `work_email_requests`, which has its own `business_typed`. `work_email_name_set(p_request,
+    p_name)` sets it (`{status: 'saved'}`, or `'gone'` once confirmed or withdrawn), and `work_email_confirm` copies it to
+    the new row. A changed address (`replaces`) copies nothing. On a confirmed row both columns are the member's own update.
+  - `private.make_former_member` empties both when the account is deleted.
+- work_email_links (new-look 93): each time a work email and a page were linked or unlinked, written by a trigger on
+  work_emails (`private.work_email_link_write`), never changed or deleted. `id` gives the order. `action` is `linked` or
+  `unlinked`; `how` is `confirm` (picked while adding), `update` (the owner's change), `email_removed`, `page_removed` or
+  `other` (by hand, outside the app). `typed_first` is true when a page was linked to a row that had a typed name and no
+  page. It holds ids only, with no foreign key on the work email or the page, so it outlives both. Members read their own
+  rows; nothing shows them yet. Rolled-back test `tools/rollback_tests/work_email_typed_name_checks.sql`.
 - profile_story (new-look 82, migration `profile_story`): a member's two optional answers for introductions, at most one
   row each, keyed by their profile (`id`): `good_at` ("What are you really good at?") and `how_got_good` ("How did you get
   good at it?"), 1 to 300 characters or null. Only the member reads or writes the row: not their contacts, not a stranger,

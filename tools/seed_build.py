@@ -81,7 +81,8 @@ EMPTIED = [
     # its one row points at a profile (updated_by), so it can't be kept while profiles are emptied: the reset puts
     # back the row its migration makes (REFILL below)
     'public.wire_settings',
-    'public.wire_shares', 'public.work_email_messages', 'public.work_email_requests', 'public.work_emails',
+    'public.wire_shares', 'public.work_email_links', 'public.work_email_messages', 'public.work_email_requests',
+    'public.work_emails',
 ]
 # Tables a migration renames at run time (execute format(...)), which a reading of the files can't follow: the file,
 # and the block in it whose first values list holds the (old, new) pairs. tools/seed_check.py reads them from there.

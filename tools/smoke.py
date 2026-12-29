@@ -254,7 +254,7 @@ EXTRA = {('profiles', 'insert'): 'id onboard_started_at ' + PROFILE,
          ('event_series', 'update'): 'cover_path poster_path partners look poster_line venue_business_id lat lng rev', ('businesses', 'update'): 'logo_path',
          ('offline_contacts', 'insert'): 'name company roles email notes links', ('offline_contacts', 'update'): 'name company roles email notes links',
          ('met_at', 'insert'): 'owner member_id offline_id event_id log_event_id',
-         ('work_emails', 'update'): 'title business_id position',
+         ('work_emails', 'update'): 'title business_id position business_typed said_no_to',   # the last two ahead of the app (new-look 93; new-look 04 writes them)
          ('business_follows', 'update'): 'event_invites news jobs creative'}
 # The two lists below excuse sites the reader can't see, each with how many such sites its file has and why. More or
 # fewer sites than the count stops the build (lines move with every edit, so they aren't the key): an entry excuses
@@ -606,6 +606,28 @@ add("  insert into public.work_emails (profile_id, email, title, business_id, po
     "  values (m, 'zzsmoke.m@work.example.test', 'Smoke', bm, 99) returning id into we;")
 w_update('work_emails', 'cl_m', 'id = we')
 w_delete('work_emails', 'cl_m', 'id = we')
+# a business name as typed (new-look 93), by hand until the app calls it (new-look 04): Una adds an address, names the
+# business on the waiting request, opens the link, and her work card shows the name with no page; then she links Bea's page
+step('a typed business name', f"""{as_('cl_u')}
+we := (public.work_email_add(p_email => 'zzsmoke.una@work.example.test', p_business => null, p_title => 'Smoke', p_position => 0, p_replaces => null) ->> 'id')::uuid;
+if public.work_email_name_set(p_request => we, p_name => ' Zzsmoke Typed ') ->> 'status' = 'saved' then ok := ok + 1; else bad := bad || ' | work_email_name_set: not saved'; end if;
+{BACK}
+select x.token into tk from public.work_email_messages x where x.request_id = we;
+{as_('cl_u')}
+j := public.work_email_confirm(p_token => tk);
+we := (j ->> 'id')::uuid;
+{BACK}
+select x.code into tk from public.cards x where x.work_email_id = we;
+{AS_ANON}
+j := public.open_card(p_handle => 'zzsmoke', p_token => tk, p_face => null, p_tag => null);
+if j ->> 'company' = 'Zzsmoke Typed' and j -> 'face' = 'null' and j ->> 'roles' = 'Smoke' then ok := ok + 1; else bad := bad || ' | a typed business name is not on its card'; end if;
+{as_('cl_u')}
+update public.work_emails set business_id = bb where id = we;
+if exists (select 1 from public.work_email_links where work_email_id = we and business_id = bb and action = 'linked' and how = 'update' and typed_first) then ok := ok + 1;
+else bad := bad || ' | linking a page left no row in work_email_links'; end if;
+delete from public.work_emails where id = we;
+if exists (select 1 from public.work_email_links where work_email_id = we and action = 'unlinked' and how = 'email_removed') then ok := ok + 1;
+else bad := bad || ' | a work email removed left no row in work_email_links'; end if;""")
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
 w_update('offline_contacts', 'cl_m', 'id = oc')
 w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
@@ -793,6 +815,13 @@ insert into public.profile_private (id, birthday_shown) values (b, {sw}) on conf
 {as_('cl_u')}
 if exists (select 1 from public.my_contact_dates() x where x.id = b and x.birth_day is not distinct from {'3' if sw == 'true' else 'null'} and x.birth_month is not distinct from {'4' if sw == 'true' else 'null'})
 then ok := ok + 1; else bad := bad || ' | birthday switch {when}: a connection reads something else'; end if;""")
+# the date of birth (new-look 121 part 1a): Bea saves hers once, by the call's argument names; the second save is refused
+step('birthday_save', f"""{as_('cl_b')}
+j := public.birthday_save(p_day => 3, p_month => 4, p_year => 1988);
+if j ->> 'state' = 'saved'
+   and exists (select 1 from public.profile_private where id = b and birth_day = 3 and birth_month = 4 and birth_year = 1988)
+then ok := ok + 1; else bad := bad || ' | birthday_save: not saved'; end if;
+if public.birthday_save(p_day => 5, p_month => 6, p_year => 1989) ->> 'state' = 'locked' then ok := ok + 1; else bad := bad || ' | birthday_save: a second save was taken'; end if;""")
 step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
@@ -884,6 +913,13 @@ cant('write a first link (backdated, tied to an event)', 'cl_c',
 cant('change or delete a first link', 'cl_c',
      "update public.first_links set created_at = '2015-01-01' where c in (member_a, member_b);\nget diagnostics n = row_count;\n"
      "if n = 0 then delete from public.first_links where c in (member_a, member_b); get diagnostics n = row_count; end if;")
+# the record of a work email's links (new-look 93): Una's own row, made above, which she can't touch and nobody else reads
+cant('write a row in the record of your work email\'s links', 'cl_u',
+     "insert into public.work_email_links (profile_id, work_email_id, business_id, action, how) values (u, we, bb, 'linked', 'update');\nget diagnostics n = row_count;")
+cant('change a row in the record of your work email\'s links', 'cl_u', "update public.work_email_links set how = 'other' where profile_id = u;\nget diagnostics n = row_count;")
+cant('delete a row in the record of your work email\'s links', 'cl_u', "delete from public.work_email_links where profile_id = u;\nget diagnostics n = row_count;")
+cant('read another member\'s record of links', 'cl_c', "select count(*) into n from public.work_email_links where profile_id = u;")
+cant('read the record of links (a stranger)', 'anon', "select count(profile_id) into n from public.work_email_links;")
 cant('accept with a time of your choosing', 'cl_u',
      "update public.connections set accepted_at = '2015-01-01' where requester = b and addressee = u;\n"
      "select count(*) into n from public.connections where requester = b and addressee = u and accepted_at < now() - interval '1 day';")
@@ -927,6 +963,13 @@ cant('set your own work email or snooze straight', 'cl_c',
 cant('read a connection\'s private details', 'cl_u', "select count(*) into n from public.profile_private where id = b;")
 cant('read a stranger\'s private details', 'cl_c', "select count(*) into n from public.profile_private where id = b;")
 cant('set a connection\'s birthday switch', 'cl_u', "update public.profile_private set birthday_shown = true where id = b;\nget diagnostics n = row_count;")
+cant('write your own birth year straight', 'cl_c', "update public.profile_private set birth_year = 1990 where id = c;\nget diagnostics n = row_count;")
+cant('change a locked date of birth', 'cl_b',
+     "update public.profile_private set birth_day = 5, birth_month = 6 where id = b;\n"
+     "select count(*) into n from public.profile_private where id = b and (birth_day, birth_month, birth_year) is distinct from (3, 4, 1988);")
+cant('read a connection\'s birth year', 'cl_u', "select count(*) into n from public.profile_private where birth_year is not null and id = b;")
+cant('read a stranger\'s birth year', 'cl_c', "select count(*) into n from public.profile_private where birth_year is not null and id = b;")
+cant('save a date of birth signed out', 'anon', "perform public.birthday_save(3, 4, 1988);\nn := 1;")
 cant('backdate a team place', 'cl_b', "update public.business_members set added_at = '2015-01-01' where business_id = bb;\nget diagnostics n = row_count;")
 # members hold no direct write on connections (ticket 43's second half, connections_no_direct_writes)
 cant('remove a connection directly', 'cl_b', "delete from public.connections where requester = b and addressee = u;\nget diagnostics n = row_count;")

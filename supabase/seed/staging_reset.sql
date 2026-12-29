@@ -61,7 +61,7 @@ declare
     'public.wire_inbound', 'public.wire_issue_items', 'public.wire_notes', 'public.wire_prefs',
     'public.wire_promo_lists', 'public.wire_promo_tags', 'public.wire_promos', 'public.wire_reach',
     'public.wire_reactions', 'public.wire_senders', 'public.wire_settings', 'public.wire_shares',
-    'public.work_email_messages', 'public.work_email_requests', 'public.work_emails'];
+    'public.work_email_links', 'public.work_email_messages', 'public.work_email_requests', 'public.work_emails'];
   kept text[] := array[
     'private.admin_kind_can', 'private.admin_kinds', 'private.adoption_settings', 'private.former_member_rules',
     'private.join_form_settings', 'private.message_kinds', 'private.plan_limits', 'private.plans',
