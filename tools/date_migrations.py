@@ -114,7 +114,8 @@ LATER = {
     'old_answers_closed': '20261229074927',
     'birthday_switch': '20261229072220',
     'team_reads': '20261229080642',
-    'sandbox_mark': '20261229230100',   # a placeholder until production has it
+    'sandbox_mark': '20261229104643',
+    'card_way_switches': '20261229101249',
     'daily_counts': '20261229230600',   # a placeholder until production has it
 }
 
