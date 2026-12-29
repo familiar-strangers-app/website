@@ -254,6 +254,15 @@ with sync_playwright() as p:
     check('its tag is nowhere else', pg.evaluate("t => [...document.querySelectorAll('main *')].filter(e => e.outerHTML.includes(t) && !e.children.length && !e.matches('.qr.onscreen')).length", seen) == 0 and seen not in text(pg))
     pg.emulate_media(media='print')
     check('on paper: Print’s code, not the screen’s', not pg.locator('.qr.onscreen').is_visible() and pg.locator('.qr.forprint').is_visible()); c.close()
+    # a new code made on another device while this app was open: the code drawn next has a tag of its own, saved
+    c, pg = page_for(mock()); pg.goto(BASE + '/app/#/card'); pg.wait_for_selector('.qr.onscreen'); until_true(pg, "!!document.querySelector('.qr.onscreen').dataset.url")
+    first = pg.locator('.qr.onscreen').get_attribute('data-url')
+    pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(500)
+    pg.evaluate("window.__MOCK.cards = JSON.parse(JSON.stringify(window.__MOCK.cards)).map(x => Object.assign(x, {code: '00000000-0000-4000-8000-0000000000ee', code_changed_at: new Date().toISOString()}))")
+    pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(900)   # reads the cards again, as it does today
+    pg.evaluate("location.hash = '#/card'"); pg.wait_for_selector('.qr.onscreen'); until_true(pg, "!!document.querySelector('.qr.onscreen').dataset.url")
+    then = pg.locator('.qr.onscreen').get_attribute('data-url'); shows = [r['args']['p_tag'] for r in calls(pg, 'record_share') if r['args']['p_method'] == 'show']
+    check('a new code is drawn with a new tag, and that tag is saved', '0000000000ee' in then and tagof(then) != tagof(first) and shows == [tagof(first), tagof(then)], (first, then, shows)); c.close()
     c, pg = page_for(mock(), "window.__rpcHang = {record_share: 1};"); pg.goto(BASE + '/app/#/card'); pg.wait_for_selector('.showcard .qr')
     drew = until_true(pg, "!!document.querySelector('.qr.onscreen').dataset.url")
     check('a share that’s slow to save: the code is drawn all the same', drew); c.close()
