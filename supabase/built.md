@@ -20,7 +20,7 @@ The technical detail of what's built, moved out of `CLAUDE.md`. What to build ne
      - Articles live in `help_articles`, one row per article per language, synced from the vault's `Support center/` (English), `ja/` and `es-419/` by `python3 tools/help_sync.py "<folder>"`. Section, order, Try it link and public/members-only are set in that script.
      - Tim's Mac can't reach production's database from Claude's shell (staging it can, through `tools/staging_send.py`), so the sync makes SQL files that Tim runs in the Supabase SQL editor (or Claude pastes them for small changes).
      - Getting started and Privacy are public (`#/help/<slug>` works signed out). Reads by strangers go to `help_anon_reads`; help searches with no results go to `help_missed_searches` (words only, no name).
-     - Admin stats done (`20261204063945_admin_stats.sql`, Admin → Stats): one call, `admin_stats(from, to, city)`, admins only, totals only. Its download is the super admin's only: the file is made from `admin_stats_file(from, to, city)` (`20261229210000_admin_stats_file.sql`), which writes each one in the admin log.
+     - Admin stats done (`20261204063945_admin_stats.sql`, Admin → Stats): one call, `admin_stats(from, to, city)`, admins only, totals only. Its download is the super admin's only: the file is made from `admin_stats_file(from, to, city)` (`20261229034314_admin_stats_file.sql`), which writes each one in the admin log.
      Notes for step 4 (canvas row "Next: admin stats and help in the app"; plan sections "Feedback inbox" and "In-app support center"):
      - Feedback is linked to the member who sent it.
      - Tags rank the most-requested features by number of members.
