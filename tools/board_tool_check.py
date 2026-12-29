@@ -261,6 +261,8 @@ with tempfile.TemporaryDirectory() as T:
     put(board, whole.replace('\n', '\r\n'))
     swap('- **garden 10 part 1**\n  b\n', 'garden 10 part 1')
     want(get(board) == (HEAD + '- **garden 10 part 1**\n  b\n' + B + C + D + E + F + TAIL).replace('\n', '\r\n').encode(), 'replace on a board with CRLF')
+    open(board, 'wb').write(b'## Backend\r\n- **a**: 1\r\n- **b**: 2\r\n  more')
+    want(swap('- **b**: 3', 'b')[0] == 0 and get(board) == b'## Backend\r\n- **a**: 1\r\n- **b**: 3', f'replace, the last line, CRLF: {get(board)}')
     put(board, '## Backend\n- **a**: 1\n- **b**: 2')
     want(swap('- **b**: 3', 'b')[0] == 0 and get(board) == b'## Backend\n- **a**: 1\n- **b**: 3', f'replace, the last line: {get(board)}')
     link = os.path.join(T, 'Linked2.md'); os.symlink(board, link); put(board, whole)
@@ -272,7 +274,9 @@ with tempfile.TemporaryDirectory() as T:
             ('two that fit', '- x', 'garden 10', 'Backend', whole), ('no words', '- x', ' ', 'Backend', whole),
             ('a yes of Tim\'s', '- x', 'Tim’s yes', 'Backend', whole),
             ('a post with a decision of Tim\'s in its body', '- x', 'shed 4', 'Backend', whole),
-            ('a post with a staging line', '- **garden 10 part 12**: STAGING IS FREE', 'garden 10 part 12', 'Backend', whole), ('a staging line in the new text', '- x STAGING IS HELD by x', 'garden 10 part 1', 'Backend', whole),
+            ('a post that says staging is held', '- x', 'garden 10 part 12', 'Backend', whole),
+            ('a post that says staging is free', '- x', 'garden 10 part 12', 'Backend', whole.replace('STAGING IS HELD by garden 10 part 12', 'STAGING IS FREE')),
+            ('a new text that says staging is free', '- x STAGING IS FREE', 'garden 10 part 1', 'Backend', whole), ('words that end inside a word', '- x', 'arden 10 part 1', 'Backend', whole), ('a staging line in the new text', '- x STAGING IS HELD by x', 'garden 10 part 1', 'Backend', whole),
             ('too long', '- ' + 'x' * 1199, 'garden 10 part 1', 'Backend', whole), ('no "- "', 'x', 'garden 10 part 1', 'Backend', whole),
             ('no text', '', 'garden 10 part 1', 'Backend', whole), ('no such section', '- x', 'garden 10 part 1', 'Cellar', whole),
             ('the section twice', '- x', 'garden 10 part 1', 'Backend', whole + '## Backend\n')):
@@ -282,7 +286,8 @@ with tempfile.TemporaryDirectory() as T:
     for h in ('- **28 May, late: Tim\'s answers on ponds, garden 10 part 1.**\n', '- **→ Shed. Tim\'s decision, 2 May, garden 10 part 1:** x\n',
               '- **29 May, Tim’s yes: garden 10 part 1.**\n', '- **Shed → all (7 May, Tim\'s decision): garden 10 part 1.**\n',
               '- **Tim decided (13 May): garden 10 part 1.**\n', '- Tim\'s yes (3 May), garden 10 part 1\n',
-              '- **garden 10 part 1: done.** x\n  - **Tim\'s decision:** y\n'):
+              '- **garden 10 part 1: done.** x\n  - **Tim\'s decision:** y\n', '- **Tim answered (13 May): garden 10 part 1.**\n',
+              '- **garden 10 part 1: done.** Tim\'s yes (3 May): "Yes"\n'):
         put(board, HEAD + h)
         refused(swap('- x', 'garden 10 part 1'), f'replace, {h[:40]}', 'Tim')
         want(get(board) == (HEAD + h).encode('utf-8'), f'replace, {h[:40]}: untouched')

@@ -29,7 +29,7 @@ WIDTH = 300
 LIMIT = 1200
 FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
 HASHES = re.compile(r'(?:[0-9a-f]{64}\n)*')
-TIMS = re.compile(r"(?<!for )(?<!needs )\bTim['’]s (?:yes|decisions?|answers?)\b|\bTim decided\b", re.I)
+TIMS = re.compile(r"(?<!for )(?<!needs )\bTim['’]s (?:yes|decisions?|answers?)\b|\bTim (?:decided|answered|said yes)\b", re.I)
 STAGING = re.compile(r'STAGING IS (?:HELD|FREE)\b')
 
 
@@ -236,7 +236,7 @@ def replace(o):
         raise Refused(f'refused: {len(fits)} posts in {o.section} have {o.post.strip()!r} in their heading, not one'
                       + ''.join(f' | {heading(e)[:70]}' for e, _ in fits))
     old, first = fits[0]
-    if any(TIMS.search(part) for part in [heading(old)] + re.findall(r'\*\*(.+?)\*\*', old)):
+    if any(TIMS.search(part) for part in [heading(old)] + re.findall(r'\*\*.+?\*\*|\bTim[\'’]s (?:yes|decisions?) \(', old)):
         raise Refused('refused: that post records a yes or a decision of Tim\'s, which is never replaced')
     if STAGING.search(old) or STAGING.search(new):
         raise Refused('refused: who holds staging is posted on its own, with `post`, and never replaced')
