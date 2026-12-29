@@ -946,10 +946,16 @@ const derived = {
     T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && x.addressee === uid && x.status === 'pending'));
     return { state: T.connections.length < n ? 'declined' : 'none' };
   },
+  // new-look 58: ending a connection puts each in the other's saved contacts
   connection_remove(a) {
-    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
-    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && (x.requester === uid || x.addressee === uid)));
-    return { state: T.connections.length < n ? 'removed' : 'none' };
+    const uid = S.session && S.session.user.id, T = S.tables, c = (T.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
+    if (!c) return { state: 'none' };
+    T.connections = T.connections.filter(x => x !== c);
+    if (c.status === 'accepted') for (const [owner, member] of [[c.requester, c.addressee], [c.addressee, c.requester]]) {
+      const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === owner && x.member === member);
+      if (s) s.removed_at = null; else T.saved_contacts.push({ owner, member, source: 'disconnected', created_at: new Date().toISOString(), removed_at: null });
+    }
+    return { state: 'removed' };
   },
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));

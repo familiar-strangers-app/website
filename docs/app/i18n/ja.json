@@ -278,7 +278,6 @@
  "following.no_people": "まだ誰もフォローしていません。相手のページからフォローできます。",
  "member.connected": "つながり済み",
  "member.not_found": "そのメンバーは見つかりません。",
- "member.remove_confirm": "このつながりを外しますか？",
  "member.works_at": "勤務先",
  "member.follow": "フォロー",
  "member.unfollow": "フォローをやめる",
@@ -1198,7 +1197,6 @@
  "member.just_for_you": "あなただけに",
  "member.just_for_you_hint": "このセクションはあなただけに見えます。",
  "member.pass_on": "紹介する",
- "member.remove_contact": "コンタクトから外す",
  "contacts.how_met_empty": "まだありません。",
  "contacts.how_met_add": "追加",
  "events.hosting": "主催",
@@ -2774,5 +2772,15 @@
  "claimpage.not_us_hint": "あなたが送ったものでなければ「うちのものではありません」を押してください。取り下げて、このアドレスからは受け付けないようにします。",
  "claimpage.not_us_confirm": "取り下げて、このアドレスからは受け付けないようにしますか？",
  "claimpage.not_us_done": "お知らせありがとうございます。取り下げました。そのアドレスからは受け付けません。",
- "claimpage.sender_help": "メールのリンクは30日間使えます。ご質問は support@familiarstrangers.org まで。"
+ "claimpage.sender_help": "メールのリンクは30日間使えます。ご質問は support@familiarstrangers.org まで。",
+ "common.done": "完了",
+ "member.disconnect": "つながりを解除",
+ "member.not_told": "{name}さんには通知されません",
+ "member.not_told_line": "{name}さんには通知されません。",
+ "member.disconnect_title": "{name}さんとのつながりを解除しますか？",
+ "member.disconnect_details": "お互いの連絡先の情報は見られなくなります。",
+ "member.disconnect_stay": "お互いのコンタクトには「つながっていない」人として残り、あなたのメモも残ります。",
+ "member.disconnect_again": "どちらからでも、またつながりを申請できます。",
+ "member.disconnected_title": "つながりを解除しました",
+ "member.disconnected_body": "{name}さんは「つながっていない」人としてコンタクトに残っています。"
 }

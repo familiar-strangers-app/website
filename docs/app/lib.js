@@ -1,5 +1,5 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261229210708';
+import { t, locale } from './i18n.js?v=20261230094022';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -301,6 +301,7 @@ export const ICONS = {
   feedback: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', info: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M12 11v6M12 7.5h.01', down: 'M6 9l6 6 6-6',
   sax: 'M17.2 4.4L19 5.7L12.6 18Q9.6 22.6 6 19.2Q4.9 14.6 1.2 13L8 10.4Q7.6 13.4 9.2 15.4ZM18 5.2L19.8 3L22.4 5.4L19.8 3M18.5 12.2a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0M16.6 15.8a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
+  unlink: 'M9 8H7a4 4 0 0 0 0 8h2M15 8h2a4 4 0 0 1 0 8h-2',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8', play: 'M7 4l13 8-13 8z', wire: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4', reply: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 5 5v1', columns: 'M4 5h16v14H4zM9 5v14M15 5v14'
 };
 export function icon(name, size) {
@@ -319,12 +320,12 @@ export function backLink(href, label) {
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 // For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
 // showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
-// OK is running). `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
+// OK is running). `okLast` puts OK after the others. `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
 let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
 export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
-export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, cancel = true }) {
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, okLast, cancel = true }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {
     let okd = false, busy = false;
@@ -340,7 +341,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       busy = false; okBtn.removeAttribute('aria-busy');
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } }) : null));
+      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused
@@ -370,13 +371,26 @@ export function closeOutside(el, isOpen, close) {
   setTimeout(() => { if (el.isConnected) gone.observe(document.body, { childList: true, subtree: true }); }, 0);
 }
 // A "…" menu for the side actions. items: [{ label, icon, onclick | href, danger }]
-export function moreMenu(items, label) {
-  const d = h('details', { class: 'moremenu' });
+// With a `title` it's the menu of a person's page: along the bottom of a phone under that title, a box under its button
+// on a computer. Its items can carry a `hint`, a small line under the label.
+export function moreMenu(items, label, title) {
+  const d = h('details', { class: 'moremenu' + (title ? ' sheetmenu' : '') });
   const close = () => d.removeAttribute('open');
+  if (title) return sheetMenu(d, items.filter(Boolean), label, title, close);
   d.append(h('summary', { class: 'iconbtn sq', 'aria-label': label || t('common.more'), title: label || t('common.more') }, icon('more', 20)),
     h('div', { class: 'menu-pop', role: 'menu' }, items.filter(Boolean).map(it => it.href
       ? h('a', { href: it.href, role: 'menuitem', class: it.danger ? 'danger' : '', onclick: close }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label }))
       : h('button', { type: 'button', role: 'menuitem', class: it.danger ? 'danger' : '', onclick: e => { close(); it.onclick(e); } }, it.icon ? icon(it.icon, 16) : null, h('span', { text: it.label })))));
+  closeOutside(d, () => d.open, close);
+  return d;
+}
+function sheetMenu(d, items, label, title, close) {
+  const summary = h('summary', { class: 'iconbtn sq', 'aria-label': label || t('common.more'), title: label || t('common.more') }, icon('more', 20));
+  d.append(summary, h('div', { class: 'menu-pop' },
+    h('div', { class: 'sheettop' }, h('h2', { text: title }), h('button', { type: 'button', class: 'iconbtn sq', 'aria-label': t('common.close'), onclick: () => { close(); summary.focus(); } }, icon('x', 18))),
+    h('div', { role: 'menu', 'aria-label': title }, items.map(it => h('button', { type: 'button', role: 'menuitem', onclick: () => { close(); it.onclick(); } },
+      icon(it.icon, 18), h('span', {}, h('span', { class: 'what', text: it.label }), it.hint ? h('span', { class: 'hint', text: it.hint }) : null))))));
+  d.addEventListener('click', e => { if (e.target === d) close(); });   // the dark part over the page, on a phone
   closeOutside(d, () => d.open, close);
   return d;
 }

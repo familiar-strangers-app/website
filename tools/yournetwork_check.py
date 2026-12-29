@@ -259,7 +259,7 @@ with sync_playwright() as p:
         pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
         check('… menu closes with Escape', mm.get_attribute('open') is None)
         mm.locator('summary').click(); pg.wait_for_timeout(200)
-        pg.mouse.click(5, 880); pg.wait_for_timeout(200)
+        pg.mouse.click(5, 300); pg.wait_for_timeout(200)
         check('… menu closes on an outside tap', mm.get_attribute('open') is None)
     else: check('member page has a … menu', False)
     errs.extend(pe); ctx.close()

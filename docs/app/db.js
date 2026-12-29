@@ -44,6 +44,10 @@ async function once(ask, limitMs) {
   }
 }
 
+// The same, for a write that only says how something stands (end a connection): sent twice it leaves
+// what sending it once does, so a try that ran out of time can be made again. No other write comes through here.
+export const sendSame = ask => read(ask);
+
 // `own`: this read's own numbers in place of the ones above, for one that must not hold a screen up ({ tries: 1, limitMs: 3000 }).
 export async function read(ask, own) {
   const { tries, limitMs, pauseMs } = Object.assign({}, timing, own);

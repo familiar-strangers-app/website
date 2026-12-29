@@ -291,6 +291,13 @@
     begin execute 'insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ($1, ''Zqxgood'', ''Zqxhow'', true, true)' using x;
     exception when others then problems := problems || ('setup profile_story: ' || sqlerrm); end;
   end if;
+  -- new-look 58: a connection and a follow of Xan's that ended earlier (they stay)
+  if to_regclass('private.connection_endings') is not null then
+    begin
+      execute 'insert into private.connection_endings (member_a, member_b, ended_by, how, connection_id, requester) values (least($1, $2), greatest($1, $2), $1, ''removed'', gen_random_uuid(), $1)' using x, z;
+      execute 'insert into private.business_follow_endings (business_id, profile_id, ended_by, how) values (gen_random_uuid(), $1, $1, ''removed'')' using x;
+    exception when others then problems := problems || ('setup endings: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;

@@ -7,6 +7,7 @@
   --pale:#fdf2f8;       /* a section open for editing, the open message */
   --picked:#fbcfe8;     /* a picked option in a list */
   --grey:#eeeeee;       /* unread rows, and quiet lines between rows */
+  --grey-line:#dddddd;  /* lines between the rows of a person's menu and its pop-ups */
   --red:#b91c1c;        /* only what can't be undone, and a form that needs fixing */
   --muted:#555555;      /* quiet text */
   --scrim:rgba(17,17,17,.4);    /* over the page, behind a menu or a box */
@@ -690,6 +691,40 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 .moremenu .menu-pop>*{display:flex;gap:8px;align-items:center;text-align:left;background:none;border:0;padding:9px 14px;font:500 var(--text) var(--mono);color:var(--ink);text-decoration:none;cursor:pointer}
 .moremenu .menu-pop>*:hover{background:var(--grey)}
 .moremenu .menu-pop .danger{color:var(--red)}
+/* the "…" menu on a person's page (new-look 58): a box under its button on a computer, along the bottom on a phone */
+.moremenu.sheetmenu[open]>summary.iconbtn,.moremenu.sheetmenu[open]>summary.iconbtn:hover{background:var(--white);color:var(--ink)}
+.sheetmenu .menu-pop{display:block;top:calc(100% + 6px);width:340px;max-width:calc(100vw - 32px);padding:8px 18px 14px;box-shadow:6px 6px 0 var(--ink)}
+.sheetmenu .menu-pop>*{display:block;padding:0;cursor:auto}
+.sheetmenu .menu-pop>*:hover{background:none}
+.sheetmenu .menu-pop>.sheettop{display:none}
+.sheetmenu [role=menuitem]{display:flex;gap:12px;align-items:flex-start;width:100%;min-height:44px;padding:12px 0;text-align:left;background:none;border:0;border-bottom:var(--line-thin) solid var(--grey-line);font:400 var(--text)/1.45 var(--mono);color:var(--ink);cursor:pointer}
+.sheetmenu [role=menuitem]:last-child{border-bottom:0}
+.sheetmenu .what{font-weight:500}
+.sheetmenu [role=menuitem]:hover .what{text-decoration:underline}
+.sheetmenu [role=menuitem] .icon{flex:none;margin-top:2px}
+.sheetmenu [role=menuitem] .hint{display:block;font-size:var(--text-small);font-weight:400}
+/* beside other buttons it opens to the right, so it never covers the menu down the side */
+.actions .sheetmenu .menu-pop{left:0;right:auto}
+@media (max-width:699px){
+  .sheetmenu[open]::before{content:'';position:fixed;inset:0;background:var(--scrim);z-index:30}
+  .sheetmenu .menu-pop,.actions .sheetmenu .menu-pop{position:fixed;top:auto;left:0;right:0;bottom:0;z-index:31;width:100%;max-width:100%;max-height:calc(100% - 40px);overflow-y:auto;padding:18px 20px 22px;border-width:var(--line) 0 0;box-shadow:none}
+  .sheetmenu .menu-pop>.sheettop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
+  .sheetmenu .sheettop h2{font:900 var(--text-head)/1.15 var(--head);margin:0;min-width:0;padding:0;border:0;text-transform:none;letter-spacing:0}
+}
+/* its pop-ups: 120px down the page on a computer, a sheet along the bottom at the same width as the menu */
+dialog.setdlg.persondlg{margin:120px auto auto;max-height:calc(100% - 140px)}
+dialog.setdlg.persondlg h2{min-height:40px;display:flex;align-items:center;margin:0 52px 0 0}
+dialog.setdlg.persondlg .dlgx{width:40px;height:40px;border-width:var(--line);top:24px;right:26px}
+dialog.setdlg.persondlg p{margin:14px 0 0}
+dialog.setdlg.persondlg .say{list-style:none;margin:14px 0 0;padding:0}
+dialog.setdlg.persondlg .say li{padding:9px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+dialog.setdlg.persondlg .btns{justify-content:flex-end;border-top:var(--line-small) solid var(--ink);margin-top:18px;padding-top:14px}
+dialog.setdlg.persondlg.ask .btns{border-top:0;margin-top:6px}
+@media (max-width:699px){
+  dialog.setdlg.persondlg{width:100%;max-width:100%;max-height:calc(100% - 40px);margin:auto 0 0;padding:18px 20px 22px;border-width:var(--line) 0 0;box-shadow:none}
+  dialog.setdlg.persondlg .dlgx{top:18px;right:20px}
+  dialog.setdlg.persondlg .btns .btn{font-size:var(--text-note);padding:9px 14px}
+}
 .row.tight{display:flex;gap:16px}.row.tight label.mini{flex:1;max-width:160px}
 .status{display:flex;align-items:center;gap:6px;color:var(--pink-deep);font-weight:500;margin:10px 0 4px}
 .inlineedit{display:flex;gap:8px;align-items:center;flex-wrap:wrap}

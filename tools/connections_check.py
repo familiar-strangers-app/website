@@ -67,11 +67,12 @@ with sync_playwright() as p:
     check('member page: no direct write', not direct(pg), direct(pg))
     ctx.close()
 
-    # 3. a member's page: Remove contact
+    # 3. a member's page: Disconnect
     ctx, pg = open_page(b, mock(), '#/m/bea')
     pg.locator('main details.moremenu summary').first.click(); pg.wait_for_timeout(200)
-    pg.locator('main .menu-pop button', has_text='Remove contact').click(); pg.wait_for_timeout(700)
-    check('member page: Remove sends connection_remove', rpcs(pg, 'connection_remove') == [{'p_connection': 'c1'}], rpcs(pg, 'connection_remove'))
+    pg.locator('main .menu-pop button', has_text='Disconnect').click(); pg.wait_for_timeout(300)
+    pg.locator('dialog.persondlg .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(700)
+    check('member page: Disconnect sends connection_remove', rpcs(pg, 'connection_remove') == [{'p_connection': 'c1'}], rpcs(pg, 'connection_remove'))
     check('member page: the connection is gone', not [c for c in conns(pg) if c['id'] == 'c1'], conns(pg))
     check('member page: no direct write', not direct(pg), direct(pg))
     ctx.close()

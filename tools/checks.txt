@@ -126,6 +126,8 @@ yournetwork_check.py 390
 yournetwork_check.py 1280
 contacts7c_check.py 390
 contacts7c_check.py 1280
+disconnect_check.py 390
+disconnect_check.py 1280
 keepplace_check.py 390
 keepplace_check.py 1280
 lists7c_check.py 390

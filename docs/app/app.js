@@ -1,28 +1,28 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261229210708';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261229210708';
-import { read, temporary } from './db.js?v=20261229210708';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261229210708';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261229210708';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261229210708';
-import { placePicker } from './places.js?v=20261229210708';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261229210708';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261229210708';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261229210708';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261229210708';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261229210708';
-import { businessWireSection } from './wire_biz.js?v=20261229210708';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261229210708';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261229210708';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261229210708';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261229210708';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261229210708';
-import { addPeopleButton } from './bizimport.js?v=20261229210708';
-import { noteDoor } from './doors.js?v=20261229210708';
-import { pubHeader, withNode } from './pubhead.js?v=20261229210708';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230094022';
+import { read, sendSame, temporary } from './db.js?v=20261230094022';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261230094022';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230094022';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261230094022';
+import { placePicker } from './places.js?v=20261230094022';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230094022';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261230094022';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261230094022';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261230094022';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261230094022';
+import { businessWireSection } from './wire_biz.js?v=20261230094022';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261230094022';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261230094022';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261230094022';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261230094022';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261230094022';
+import { addPeopleButton } from './bizimport.js?v=20261230094022';
+import { noteDoor } from './doors.js?v=20261230094022';
+import { pubHeader, withNode } from './pubhead.js?v=20261230094022';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261229210708';
+const STAMP = '20261230094022';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -1458,6 +1458,90 @@ async function conversationsBlock(self) {
   return box;
 }
 
+// ---------- disconnect, and the menu on a person's page (new-look 58) ----------
+// who: { member: id }, plus name (what the lines call them) and title (their whole name).
+const callName = p => p.first_name || fullName(p);
+// Where you stand with a member: saved, and the connection or request between you. null when it couldn't be read.
+async function standing(id) {
+  const got = await Promise.all([
+    read(s => sb.from('saved_contacts').select('member').eq('owner', me.id).eq('member', id).is('removed_at', null).abortSignal(s)),
+    read(s => sb.from('connections').select('*').in('requester', [me.id, id]).in('addressee', [me.id, id]).abortSignal(s))]);
+  if (got.some(r => r.state === 'failed')) return null;
+  return { saved: (got[0].data || []).length > 0, conn: (got[1].data || [])[0] };
+}
+const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, xSize: 18, returnTo: () => document.querySelector('main .sheetmenu > summary'), ...o, cls: 'persondlg ' + cls });
+
+// Asks first, in the app's own pop-up; it stays open if the disconnect didn't go through.
+async function disconnectFrom(who, connection, nav, redraw) {
+  const name = who.name; let ended = false;
+  const yes = await personPop({ cls: 'ask', title: t('member.disconnect_title', { name }), ok: t('member.disconnect'),
+    body: h('ul', { class: 'say' }, ['member.not_told_line', 'member.disconnect_details', 'member.disconnect_stay', 'member.disconnect_again'].map(k => h('li', { text: t(k, { name }) }))),
+    submit: async () => {
+      const r = await sendSame(s => sb.rpc('connection_remove', { p_connection: connection }).abortSignal(s));
+      if (r.state !== 'answered') return dialogError(r.error);
+      ended = (r.data || {}).state === 'removed';
+      track('connect_remove'); return true;
+    } });
+  if (!yes || !nav.live()) return;
+  // 'none': that connection had already ended, by an earlier try or by the other person. If you two are connected again
+  // since, the page just loads again as it is now.
+  if (!ended) { const at = await standing(who.member); if (!nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
+  // by id: someone who isn't listed can stop being found by their handle once you aren't connected
+  history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));
+  redraw(who.member);
+  const done = await personPop({ title: t('member.disconnected_title'), ok: t('common.done'), cancel: false, body: h('p', { text: t('member.disconnected_body', { name }) }) });
+  if (done) nav.go('#/contacts');
+}
+// What you wrote about someone, to read: how you met, your tags, where you met. null when it couldn't be read.
+async function yourWords(id) {
+  const first = await Promise.all([
+    read(s => sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id).abortSignal(s)),
+    read(s => sb.from('contact_tags').select('tag').eq('owner', me.id).eq('contact', id).abortSignal(s)),
+    read(s => sb.from('met_at').select('event_id,log_event_id').eq('owner', me.id).eq('member_id', id).abortSignal(s))]);
+  if (first.some(r => r.state === 'failed')) return null;
+  const [{ data: notes }, { data: tags }, { data: mets }] = first;
+  const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
+  const second = await Promise.all([
+    evIds.length ? read(s => sb.from('events').select('id,title').in('id', evIds).abortSignal(s)) : { data: [] },
+    logIds.length ? read(s => sb.from('my_log_events').select('id,name').in('id', logIds).abortSignal(s)) : { data: [] }]);
+  if (second.some(r => r.state === 'failed')) return null;
+  const met = [...(second[0].data || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(second[1].data || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  return [kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(tags),
+    met.length ? kv('contacts.met_at', met.flatMap((n, i) => i ? [', ', n] : [n])) : null];
+}
+const tagsLine = tags => (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null;
+const unsaveItem = (id, redraw) => ({ label: t('member.unsave'), icon: 'x', onclick: async () => {
+  const { error } = await sb.rpc('contact_unsave', { p_member: id });
+  if (error) return fail(error); track('contact_unsave', 'member_page'); redraw(); } });
+// Connect, or Accept when they asked you; nothing once you're connected or have asked
+const connectButton = (id, conn, redraw) => conn && (conn.status === 'accepted' || conn.requester === me.id) ? null
+  : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+      const { error } = await sb.rpc('connection_accept', { p_connection: conn.id });
+      if (error) return fail(error); track('connect_accept'); redraw(); } })
+  : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
+      const { error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' });
+      if (error) return connectFailed(error); track('connect_request'); redraw(); } });
+
+// Someone in your contacts whose profile you can't read (not listed, and not connected to you): their name and picture,
+// what you wrote, and nothing else of theirs. Answers false when they aren't in your contacts, 'failed' when that
+// couldn't be read.
+async function savedContactView(p, redraw) {
+  const nav = here(), { page } = nav;
+  const at = await standing(p.id); if (!at) return 'failed';
+  const { saved, conn } = at;
+  if (!saved) return false;
+  const words = await yourWords(p.id); if (!words) return 'failed';
+  const status = [t('member.saved'), conn && conn.requester === me.id ? t('contacts.requested') : null].filter(Boolean).join(' · ');
+  page(backLink('#/contacts', t('contacts.heading')),
+    h('section', { class: 'card pinned nameonly' },
+      h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('h1', { text: fullName(p) }))),
+      h('p', { class: 'status' }, icon('check', 16), h('span', { text: status })),
+      h('div', { class: 'btns actions' }, connectButton(p.id, conn, redraw),
+        moreMenu([unsaveItem(p.id, redraw)], null, fullName(p))),
+      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+  return true;
+}
+
 // ---------- a contact who deleted their account (ticket 29) ----------
 // Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
 // they knew them by, marked "No longer on the app", how they met, their tags, where they met and their notes. Nothing
@@ -1468,26 +1552,15 @@ async function keptContactView(id) {
   const fm = await read(s => sb.rpc('former_members', { p_ids: [id] }).abortSignal(s));
   if (fm.state === 'failed') return 'failed';
   if (fm.state !== 'answered' || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
-  const [{ data: kept }, { data: notes }, { data: tags }, { data: mets }] = await Promise.all([
-    sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id),
-    sb.from('contact_notes').select('how_met').eq('owner', me.id).eq('contact', id),
-    sb.from('contact_tags').select('tag').eq('owner', me.id).eq('contact', id),
-    sb.from('met_at').select('event_id,log_event_id').eq('owner', me.id).eq('member_id', id)]);
-  const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
-  const [{ data: evs }, { data: logs }] = await Promise.all([
-    evIds.length ? sb.from('events').select('id,title').in('id', evIds) : { data: [] },
-    logIds.length ? sb.from('my_log_events').select('id,name').in('id', logIds) : { data: [] }]);
-  const name = ((kept || [])[0] || {}).name || t('net.former_member');
-  const howMet = ((notes || [])[0] || {}).how_met;
-  const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
-  const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  const [names, words] = await Promise.all([
+    read(s => sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id).abortSignal(s)), yourWords(id)]);
+  if (names.state === 'failed' || !words) return 'failed';
+  const name = ((names.data || [])[0] || {}).name || t('net.former_member');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned keptcontact' },
       h('div', { class: 'who' }, avatar({ name }, 'lg'), h('div', {}, h('h1', { text: name }),
         h('p', {}, h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' })))),
-      howMet ? kv('contacts.how_met', howMet) : null,
-      (tags || []).length ? kv('ctags.heading', h('span', { class: 'pills' }, tags.map(x => h('span', { class: 'pill', text: x.tag })))) : null,
-      metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
+      words,
       h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   return true;
 }
@@ -1511,8 +1584,13 @@ async function memberView(x) {
       : await read(s => sb.rpc('find_member', { q: '@' + want }).abortSignal(s));
     if (r.state !== 'answered') return failed();
     const named = isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want);
-    if (named) return page(h('section', { class: 'card pinned nameonly' },
-      h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
+    if (named) {
+      const mine = await nav.run(() => savedContactView(named, () => nav.run(() => memberView(x), 'again')));
+      if (mine === 'failed') return failed();
+      if (mine || !nav.live()) return;
+      return page(h('section', { class: 'card pinned nameonly' },
+        h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
+    }
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { nav.go('#/profile'); return; }
@@ -1537,9 +1615,10 @@ async function memberView(x) {
   const second = await Promise.all([
     bizIds.length ? read(s => sb.from('businesses').select('id,name,handle').in('id', bizIds).abortSignal(s)) : { data: [] },
     evIds.length ? read(s => sb.from('events').select('id,title').in('id', evIds).abortSignal(s)) : { data: [] },
-    logIds.length ? read(s => sb.from('my_log_events').select('id,name').in('id', logIds).abortSignal(s)) : { data: [] }]);
+    logIds.length ? read(s => sb.from('my_log_events').select('id,name').in('id', logIds).abortSignal(s)) : { data: [] },
+    connected ? { data: [] } : read(s => sb.from('contact_tags').select('tag').eq('contact', p.id).abortSignal(s))]);
   if (second.some(r => r.state === 'failed')) return failed();
-  const [{ data: bizs }, { data: evs }, { data: logs }] = second;
+  const [{ data: bizs }, { data: evs }, { data: logs }, { data: oldTags }] = second;
   const bizBy = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   const join = nodes => nodes.flatMap((n, i) => i ? [', ', n] : [n]);
 
@@ -1560,26 +1639,16 @@ async function memberView(x) {
     h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
     h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
   const showCard = pass ? h('a', { class: 'btn small ghost withicon', href: mHref + '/card' }, icon('share', 16), h('span', { i18n: 'member.pass_on' })) : null;
+  const redraw = (at = x) => nav.run(() => memberView(at), 'again');
   const doSave = async () => {
-    const { error } = saved ? await sb.rpc('contact_unsave', { p_member: p.id })
-      : await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
-    if (error) return fail(error); track(saved ? 'contact_unsave' : 'contact_save', 'member_page');
-    if (!saved) flash(t('member.saved_now'), 'ok'); nav.run(() => memberView(x), 'again'); };
-  const doRemove = async () => {
-    if (!confirm(t('member.remove_confirm'))) return;
-    const { error } = await sb.rpc('connection_remove', { p_connection: conn.id });
-    if (error) return fail(error); track('connect_remove'); nav.run(() => memberView(x), 'again'); };
+    const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
+    if (error) return fail(error); track('contact_save', 'member_page');
+    flash(t('member.saved_now'), 'ok'); redraw(); };
   // Status as words with a tick; the one main action is Connect when you aren't yet
   const statusLine = connected || conn && conn.requester === uid || saved
     ? h('p', { class: 'status' }, connected || saved ? icon('check', 16) : null,
         h('span', { text: [connected ? t('member.connected') : saved ? t('member.saved') : null, !connected && conn && conn.requester === uid ? t('contacts.requested') : null].filter(Boolean).join(' · ') })) : null;
-  const connectBtn = connected || (conn && conn.requester === uid) ? null
-    : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-        const { error } = await sb.rpc('connection_accept', { p_connection: conn.id });
-        if (error) return fail(error); track('connect_accept'); nav.run(() => memberView(x), 'again'); } })
-    : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
-        const { error } = await sb.rpc('connect_request', { p_member: p.id, p_message: null, p_source: 'app' });
-        if (error) return connectFailed(error); track('connect_request'); nav.run(() => memberView(x), 'again'); } });
+  const connectBtn = connectButton(p.id, conn, () => redraw());
   // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
   let theirNote = null;
   if (conn && !connected && conn.requester === p.id) {
@@ -1588,11 +1657,10 @@ async function memberView(x) {
     theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
   }
   const m = (emails || []).find(e => e.id === p.id) || {};
-  const more = moreMenu([
-    connected ? { label: t('contacts.save_phone'), icon: 'download', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) } : null,
-    saved && !connected ? { label: t('member.unsave'), icon: 'x', onclick: doSave } : null,
-    connected ? { label: t('member.remove_contact'), danger: true, onclick: doRemove } : null]);
-  const hasMore = connected || saved;
+  const who = { member: p.id, name: callName(p), title: fullName(p) };
+  const more = connected || saved ? moreMenu([
+    connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, conn.id, nav, redraw) } : null,
+    saved && !connected ? unsaveItem(p.id, () => redraw()) : null], null, who.title) : null;
 
   let details = null, justYou = null;
   if (connected) {
@@ -1652,10 +1720,11 @@ async function memberView(x) {
     commonRow,
     theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
     h('div', { class: 'btns actions' }, connectBtn,
-      introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
+      introPanel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(introPanel) }) : null,
+      connected ? h('button', { type: 'button', class: 'btn small ghost savephone', i18n: 'contacts.save_phone', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) }) : null,
       showCard,
       saved || connected ? null : h('button', { class: 'btn small ghost withicon savecontact', onclick: doSave }, icon('plus', 16), h('span', { i18n: 'member.save' })),
-      hasMore ? more : null),
+      more),
     introPanel,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
     p.roles || p.company || p.city || (work || []).length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
@@ -1668,7 +1737,7 @@ async function memberView(x) {
     introNodes.length ? kv('net.introductions', join(introNodes)) : null,
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
-    justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+    justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(oldTags), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
 }
 
 // ---------- inviting to events (roadmap step 2) ----------
@@ -2034,11 +2103,11 @@ function wireFiltersBlock(prefs) {
 
 // A pop-up over Settings (new-look 05): an appDialog with a close button in its corner; on a phone it sits along the
 // bottom. `buttons` is handed shut(), which closes it unless a save is running. `after` goes under its buttons.
-function settingsDialog({ cls, body, buttons, opened, after, ...rest }) {
+function settingsDialog({ cls, body, buttons, opened, after, xSize = 14, ...rest }) {
   let isBusy = () => false;
   const shut = e => { if (!isBusy()) e.currentTarget.closest('dialog').close(); };
   return appDialog({ ...rest, cls: 'setdlg ' + cls, buttons: buttons && buttons(shut),
-    body: [h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: shut }, icon('x', 14)), body],
+    body: [h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: shut }, icon('x', xSize)), body],
     opened: o => { isBusy = o.busy; if (after) o.ok.closest('form').append(after); if (opened) opened(o); } });
 }
 // What a pop-up says when its save fails: it stays open. An account deleted on another device signs out, as fail() does.
@@ -5979,9 +6048,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261229210708'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261230094022'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261229210708'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261230094022'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
