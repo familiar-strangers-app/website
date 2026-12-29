@@ -329,8 +329,8 @@ begin
         update public.connection_requests set outcome = 'asked_again', outcome_at = now() where id = rid returning message, event_id into msg, old_ev;
         update public.connections x set created_at = now(), source = 'scan', face_id = face,
           face_owner = case when face is not null then owner_ end, via_share = sh,
-          -- at an event now, that one, or none on the row when it can't be named there; the record below has it
-          event_id = case when ev is null then x.event_id else ev_open end
+          -- only an event that can be named there; the record below has the event either way
+          event_id = ev_open
         where x.id = c.id;
         insert into public.connection_requests (connection_id, requester, addressee, source, message, in_person, face_id, via_share, event_id)
         values (c.id, uid, owner_, 'scan', msg, true, face, sh, coalesce(ev, old_ev));
