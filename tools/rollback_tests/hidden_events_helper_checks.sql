@@ -121,9 +121,9 @@
   update public.signups set welcome_sent_at = now() where id = jsid;
   perform set_config('request.jwt.claims', json_build_object('sub', jg, 'role', 'authenticated', 'email', em_g)::text, true);
   set local role authenticated;
-  insert into public.profiles (id, handle, first_name, last_name, city, roles, company, linkedin, about, locale, interests,
-    host_interest, share_interest, searchable, card_photo, auto_accept)
-  values (jg, 'zzhe_jg_' || substr(md5(random()::text), 1, 6), 'Jill', 'Zzmember', 'Lima', 'Producer', null, null, '{}', 'en', '{}', 'no', 'busy', false, false, false);
+  insert into public.profiles (id, handle, first_name, last_name, city, roles, company, linkedin, locale,
+    searchable, card_photo, auto_accept)
+  values (jg, 'zzhe_jg_' || substr(md5(random()::text), 1, 6), 'Jill', 'Zzmember', 'Lima', 'Producer', null, null, 'en', false, false, false);
   reset role;
   perform set_config('request.jwt.claims', '{}', true);
   -- the recorded link the helper reads: the sign-up that recorded the invite, and the door kept with the member's id

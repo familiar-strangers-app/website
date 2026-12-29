@@ -228,8 +228,8 @@
             '{"provider":"email","providers":["email"]}', '{}', now(), now());
     cl_nu := json_build_object('sub', nu, 'role', 'authenticated', 'email', 'zz44.s12@example.test')::text;
     perform set_config('request.jwt.claims', cl_nu, true); set local role authenticated;
-    insert into public.profiles (id, handle, first_name, last_name, city, roles, about, locale, interests, host_interest, share_interest, searchable, card_photo, auto_accept)
-    values (nu, 'zz44_new_' || substr(md5(random()::text), 1, 6), 'Zz44', 'New', 'Lima', 'Producer', '{}', 'en', '{}', 'no', 'busy', false, false, false);
+    insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable, card_photo, auto_accept)
+    values (nu, 'zz44_new_' || substr(md5(random()::text), 1, 6), 'Zz44', 'New', 'Lima', 'Producer', 'en', false, false, false);
     reset role; perform set_config('request.jwt.claims', '{}', true);
     if (select joined_signup from public.profiles where id = nu) = s12
        and (select count(*) filter (where member_id = nu) from public.signup_doors where signup_id = s12) = 2

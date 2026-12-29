@@ -857,6 +857,18 @@ cant('follow an unlisted member, then read their handle', 'cl_c',
      "select count(*) into n from jsonb_array_elements(public.my_following() -> 'people') x where x ->> 'id' = u::text and x ->> 'handle' is not null;")
 cant('find an unlisted member you saved, by name', 'cl_c',
      "select count(*) into n from jsonb_array_elements(public.search_all('Una') -> 'people') x where x ->> 'id' = u::text;")
+# new-look 78b: the four old answers on profiles are closed to everybody. Una, connected to Bea, reads Bea's row in full, and
+# Bea saves her own; each of the four, named, must be refused by the missing grant itself ("permission denied"), so a
+# row rule's refusal or an empty answer never passes for one
+for what, actor, sql in (('read by a connection', 'cl_u', "'select %1$I from public.profiles where id = %2$L'"),
+                         ('changed by their owner', 'cl_b', "'update public.profiles set %1$I = null where id = %2$L'"),
+                         ('saved in a new row by their owner', 'cl_b', "'insert into public.profiles (id, handle, first_name, last_name, %1$I) values (%2$L, ''zzsmoke_old'', ''Bea'', ''Zzsmoke'', null)'")):
+    step(f'the old answers {what}', f"""{as_(actor)}
+for r in select unnest(array['about', 'interests', 'host_interest', 'share_interest']) as c loop
+  begin execute format({sql}, r.c, b); bad := bad || ' | can''t: {what}: ' || r.c;
+  exception when others then
+    if sqlstate = '42501' and sqlerrm like 'permission denied%' then ok := ok + 1; else bad := bad || ' | {what}: ' || r.c || ': the check broke: ' || {ERR}; end if; end;
+end loop;""")
 cant('write a first link (backdated, tied to an event)', 'cl_c',
      "insert into public.connections (requester, addressee, source, event_id, created_at) values (c, u, 'event', ev_b, '2015-01-01');\nget diagnostics n = row_count;")
 cant('change or delete a first link', 'cl_c',
