@@ -568,7 +568,8 @@
   perform pg_temp.sa_out();
 
   -- 26. asked at one event, then in person at a later one where the asker isn't down by name: the waiting row names neither,
-  --     and the first link and where they met are the later one. With no event on, the ask keeps the one it had
+  --     and the first link and where they met are the later one. With no event on, the waiting row looks the same, and the
+  --     first link has the event the ask had
   begin
     miss := null;
     perform pg_temp.sa_share(rae, rae, 'show', 'zz120raeshow'); x := pg_temp.sa_card(rae)::text;
@@ -583,8 +584,10 @@
     perform pg_temp.sa_as(ned); perform public.ask_by_card('x', x::uuid, null, 'zz120raeshow');
     perform pg_temp.sa_as(ora); perform public.ask_by_card('x', x::uuid, null, 'zz120raeshow'); perform pg_temp.sa_out();
     if (select event_id from public.connections where id = cid) is not null then miss := concat_ws(', ', miss, 'the waiting row names an event'); end if;
-    if (select event_id from public.connections where id = cid2) is distinct from ev then miss := concat_ws(', ', miss, 'no event on: its own went'); end if;
-    perform pg_temp.sa_as(rae); perform public.connection_accept(cid); perform pg_temp.sa_out();
+    if (select event_id from public.connections where id = cid2) is not null then miss := concat_ws(', ', miss, 'no event on: the waiting row differs'); end if;
+    if (select event_id from public.connection_requests where connection_id = cid2 and outcome is null) is distinct from ev then miss := concat_ws(', ', miss, 'no event on: the record lost its own'); end if;
+    perform pg_temp.sa_as(rae); perform public.connection_accept(cid); perform public.connection_accept(cid2); perform pg_temp.sa_out();
+    if (select event_id from public.first_links where connection_id = cid2) is distinct from ev then miss := concat_ws(', ', miss, 'no event on: the first link'); end if;
     if (select event_id from public.first_links where connection_id = cid) is distinct from ev2 then miss := concat_ws(', ', miss, 'the first link'); end if;
     if (select array_agg(distinct event_id) from public.met_at where owner in (ned, rae) and member_id in (ned, rae)) is distinct from array[ev2] then miss := concat_ws(', ', miss, 'where they met'); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('a second event: ' || miss); end if;
