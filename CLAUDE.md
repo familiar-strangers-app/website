@@ -10,7 +10,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 ## Rules that never bend
 1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work. A link always opens a page that helps, even when what it was for is over (Tim, 26 Dec).
    - A scan always reaches the card. Today it connects at once; from new-look 120 part 1 it asks, and both people say yes (Tim, 23 Dec).
-   - Meant to stop: RSVPs that have closed, an RSVP to a full event or from someone the event isn't for, and a named invite's link that has ended. The link still opens a page that says so. So does a printed door code (new-look 119).
+   - Meant to stop: RSVPs that have closed, an uninvited RSVP to a full event, one from someone the event isn't for, and a named invite's link that has ended. The link still opens a page that says so. A printed door code (new-look 119) always opens a page that helps too.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
    - Only "Make a new code" is meant to kill an old card link.
    - A link to a removed business face falls back to the personal card.
@@ -49,7 +49,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 ## Working fast without breaking things
 Agreed with Tim, Dec 2026, while there are few members:
 - **Database changes are live the moment they're applied,** so each one still gets a rolled-back test first (`do $wrap$ … raise exception 'TEST …' $wrap$`). Never skip this.
-- **Agents' working folders sit outside the repo** (the session's scratch folder or `.claude/worktrees/`, which git ignores), so nothing of theirs can be committed. Never `git add -A` while an agent is working in the checkout: add files by name.
+- **Agents' working folders stay out of git** (the session's scratch folder, or `.claude/worktrees/`, ignored on this Mac). Never `git add -A` while an agent is working in the checkout: add files by name.
 - **Every brief for a worker or reviewer subagent** forbids searching or reading outside the repo and its worktrees, the vault folder the brief names, and the session's scratch folder: no `find /`, `find ~`, `mdfind` or home-wide grep (12 Dec: such a search makes macOS ask Tim for access to his private folders).
 - **Simplest thing first (Tim, 13 Dec, after the deletion batch):** before designing for a case, check whether members can do it in the app. If only the API reaches it, close that path instead of building a state for it. Be strict about a person's own information and relaxed about rare cases: do our best, and never write code that searches or rewrites text other people wrote. A choice members will notice goes to the designer (privacy: to Tim) before it's built.
 - **Everything else is tested once per batch** (a roadmap step, or a clear chunk of one), not after every edit: while building, run only the screen test for the part you're touching (`python3 tools/<name>_check.py`); run `stamp.py` and what rule 2 asks for once, just before the push.
