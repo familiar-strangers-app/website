@@ -6,7 +6,7 @@
 -- The before section takes each answer an admin gets, and what a personal event and board answer, ahead of the
 -- migration; the same calls after it must give the same bytes. Every call is made as the member and undone.
 -- A later migration that makes one of the four functions again adds this test to NO_REPLAY in suite.py.
--- declare: ada uuid; tom uuid; tia uuid; fay uuid; stu uuid; hal uuid; lea uuid; sol uuid; ron uuid; biz uuid; ev uuid; ev0 uuid; ev_t uuid; bd uuid; bd_t uuid; l_all uuid; l_stu uuid; l_hal uuid; o_olive uuid; o_ugo uuid; o_gus uuid; tag text; qs text[]; was text[]; pq text[]; pwas text[]; keys_was text; acl_was text; acl_now text; acl_q text; q text; r text; r2 text; j jsonb; ja jsonb; rw jsonb; n int; k int; f record;
+-- declare: ada uuid; tom uuid; tia uuid; fay uuid; stu uuid; hal uuid; lea uuid; sol uuid; ron uuid; biz uuid; ev uuid; ev0 uuid; ev_t uuid; bd uuid; bd_t uuid; l_all uuid; l_stu uuid; l_hal uuid; o_olive uuid; o_ugo uuid; o_gus uuid; o_pat uuid; o_gil uuid; o_guy uuid; o_una uuid; max uuid; fia uuid; eve uuid; tess uuid; tag text; qs text[]; was text[]; pq text[]; pwas text[]; keys_was text; acl_was text; acl_now text; acl_q text; q text; r text; r2 text; j jsonb; ja jsonb; rw jsonb; n int; k int; f record;
 -- before:
   execute $q$
 create or replace function pg_temp.zztr_ask(who uuid, q text) returns text language plpgsql as $h$
@@ -149,7 +149,7 @@ $q$;
   if j = '{"members": 3, "reachable": 1, "skipped": {"stopped": 1, "unavailable": 1}}' then ok := ok + 1; else problems := problems || ('admin reach ' || j::text); end if;
 
   -- 2. the Contacts page, for Tom and for Tia: no row says who stopped or who left, and every member's row says the same
-  for f in select * from (values (tom, 'Tom'), (tia, 'Tia')) v(id, nm) loop
+  for f in select * from (values (tom, 'Tom', '1'), (tia, 'Tia', '2')) v(id, nm, want) loop
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L)', biz))::jsonb;
     select count(*) into n from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'member' and v -> 'left' = 'null' and v -> 'stopped' = 'null'
       and v -> 'can_add' = 'true' and v -> 'invitable' = 'true';
@@ -167,13 +167,14 @@ $q$;
     if j ->> 'total' = '0' and j -> 'rows' = '[]' then ok := ok + 1; else problems := problems || (f.nm || ': the stopped filter lists ' || (j ->> 'total')); end if;
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L, null, %L)', biz, '{"stopped":false}'))::jsonb;
     if j ->> 'total' = j -> 'counts' ->> 'all' then ok := ok + 1; else problems := problems || (f.nm || ': the filter for the others leaves out ' || (j -> 'counts' ->> 'all') || ' less ' || (j ->> 'total')); end if;
-    -- the count: the business's own, the same one whatever is searched or filtered, one person at a time included
+    -- the count: the same one whatever is searched or filtered, one person at a time included. Ugo has no link but
+    -- Tom's, so he is in Tia's and not in Tom's
     for q in select format('select public.business_contacts_table(%L, %L, %L) -> ''counts'' ->> ''stopped''', biz, v.s, v.fl)
              from (values ('', '{}'), ('stu', '{}'), ('fay zztrqa', '{}'), ('nobody at all', '{}'), ('', '{"city":"Lima"}'), ('', '{"city":"Nowhere"}'),
                           ('', '{"link":"follower"}'), ('', '{"link":"not_on_app"}'), ('', '{"role":"Producer"}'), ('', '{"stopped":true}'), ('', '{"stopped":false}'),
                           ('', jsonb_build_object('list', l_stu)::text), ('', jsonb_build_object('list', l_hal)::text), ('stu', '{"stopped":true}')) v(s, fl) loop
       r := pg_temp.zztr_ask(f.id, q);
-      if r = '2' then ok := ok + 1; else problems := problems || format('%s: the count of who stopped is %s in %s', f.nm, r, right(q, 90)); end if;
+      if r = f.want then ok := ok + 1; else problems := problems || format('%s: the count of who stopped is %s in %s', f.nm, r, right(q, 90)); end if;
     end loop;
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L, %L, %L)', biz, 'stu', '{"stopped":true}'))::jsonb;
     if j ->> 'total' = '0' then ok := ok + 1; else problems := problems || (f.nm || ': one name and the stopped filter find someone'); end if;
@@ -229,7 +230,64 @@ $q$;
     else problems := problems || format('%s: Tom can tell them apart: %s and %s', f.nm, r, r2); end if;
   end loop;
 
-  -- 5. everyone else: refused, the person a row is about and a stranger alike; so is Tom once he's off the team
+  -- 5. adding someone never moves the adder's own count, and moves the others' only for someone new to them. Tom adds
+  --    each through the app's call: Max (stopped, no link but his), Fia (stopped, follows), Eve (stopped, came to an
+  --    event), Tess (stopped, Tia added her), then his contacts Pat (stopped, new), Gil (stopped; a row Tia's note made,
+  --    which adding takes over), Guy (stopped, on the guest list of the event Tom runs, and the contact's address has
+  --    changed since) and Una (not stopped by the address on that guest list, stopped by the contact's)
+  max := pg_temp.test_member(tag || '.max', 'Max', 'Zztrqa'); fia := pg_temp.test_member(tag || '.fia', 'Fia', 'Zztrqa');
+  eve := pg_temp.test_member(tag || '.eve', 'Eve', 'Zztrqa'); tess := pg_temp.test_member(tag || '.tess', 'Tess', 'Zztrqa');
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into public.connections (requester, addressee, status, source, accepted_at)
+  select tom, z, 'accepted', 'app', now() from unnest(array[max, fia, eve, tess]) z;
+  insert into public.connections (requester, addressee, status, source, accepted_at) values (tia, tess, 'accepted', 'app', now());
+  insert into public.hear_from (profile_id, sender_kind, sender_id, kind, state, source, updated_at)
+  select z, 'business', biz, 'invites', 'muted', 'settings', now() from unnest(array[max, fia, eve, tess]) z;
+  insert into public.business_follows (business_id, profile_id) values (biz, fia);
+  insert into public.rsvps (event_id, profile_id, status, visibility) values (ev0, eve, 'going', 'public');
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Pat Zztrqa', tag || '.pat@example.test') returning id into o_pat;
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Gil Zztrqa', tag || '.gil@example.test') returning id into o_gil;
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Guy Zztrqa', tag || '.guy@example.test') returning id into o_guy;
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Una Zztrqa', tag || '.una@example.test') returning id into o_una;
+  insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev0, o_guy, tom, biz), (ev0, o_una, tom, biz);
+  update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev0 and offline_id in (o_guy, o_una);
+  update public.offline_contacts set email = tag || '.guynew@example.test' where id = o_guy;
+  update public.offline_contacts set email = tag || '.unanew@example.test' where id = o_una;
+  insert into public.business_contacts (business_id, offline_id, name, how, added_by) values (biz, o_gil, 'Gil Zztrqa', 'guest', tia);
+  insert into public.guest_email_stops (email, sender_kind, sender_id)
+  select tag || z || '@example.test', 'business', biz from unnest(array['.pat', '.gil', '.guy', '.unanew']) z;
+  perform set_config('request.jwt.claims', json_build_object('sub', tia, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  perform public.list_add(l_all, array[tess]);
+  reset role;
+  for f in select * from (values (max, 'Max', 1, 1), (fia, 'Fia', 0, 0), (eve, 'Eve', 0, 0), (tess, 'Tess', 0, 0),
+                                 (o_pat, 'Pat', 1, 1), (o_gil, 'Gil', 0, 0), (o_guy, 'Guy', 0, 0), (o_una, 'Una', 1, 1)) v(id, nm, tias, adas) loop
+    q := format('select public.business_contacts_table(%L) -> ''counts'' ->> ''stopped''', biz);
+    r := pg_temp.zztr_ask(tom, q) || '/' || pg_temp.zztr_ask(tia, q) || '/' || pg_temp.zztr_ask(ada, q);
+    perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    perform public.list_add(l_stu, array[f.id]);
+    reset role;
+    r2 := pg_temp.zztr_ask(tom, q) || '/' || pg_temp.zztr_ask(tia, q) || '/' || pg_temp.zztr_ask(ada, q);
+    if split_part(r, '/', 1) = split_part(r2, '/', 1) then ok := ok + 1;
+    else problems := problems || format('Tom adding %s moves his count from %s to %s', f.nm, split_part(r, '/', 1), split_part(r2, '/', 1)); end if;
+    if f.nm not in ('Gil', 'Una', 'Guy') then
+      if split_part(r2, '/', 2)::int - split_part(r, '/', 2)::int = f.tias and split_part(r2, '/', 3)::int - split_part(r, '/', 3)::int = f.adas then ok := ok + 1;
+      else problems := problems || format('Tom adding %s: Tom/Tia/Ada read %s, then %s', f.nm, r, r2); end if;
+    end if;
+    -- it went in, by Tom, or the row was someone else's and stays theirs
+    if exists (select 1 from public.business_contacts bc where bc.business_id = biz and bc.removed_at is null and bc.how = 'list'
+               and (bc.member_id = f.id or bc.offline_id = f.id) and bc.added_by = case when f.nm = 'Tess' then tia else tom end) then ok := ok + 1;
+    else problems := problems || format('%s has no row, or the wrong adder', f.nm); end if;
+  end loop;
+  -- the count itself: Tom's has Stu, Fia, Eve, Tess and Guy; Ada's has everyone who stopped, by the filter too
+  r := pg_temp.zztr_ask(tom, q);
+  if r = '5' then ok := ok + 1; else problems := problems || ('Tom''s count in the end ' || r); end if;
+  j := pg_temp.zztr_ask(ada, format('select public.business_contacts_table(%L, null, %L)', biz, '{"stopped":true}'))::jsonb;
+  select string_agg(split_part(v ->> 'name', ' ', 1), ',' order by v ->> 'name' collate "C") into r from jsonb_array_elements(j -> 'rows') v;
+  if r = 'Eve,Fia,Gil,Max,Pat,Stu,Tess,Ugo,Una' and j -> 'counts' ->> 'stopped' = '9' then ok := ok + 1; else problems := problems || ('Ada''s who stopped in the end ' || r); end if;
+
+  -- 6. everyone else: refused, the person a row is about and a stranger alike; so is Tom once he's off the team
   delete from public.business_members where business_id = biz and profile_id = tom;
   for f in select * from (values (stu, 'Stu, whose row it is'), (ron, 'Ron'), (null::uuid, 'someone signed out'), (tom, 'Tom, off the team')) v(id, nm) loop
     r := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L)', biz));
