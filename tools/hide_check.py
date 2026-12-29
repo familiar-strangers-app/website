@@ -152,6 +152,14 @@ with sync_playwright() as p:
     check('and gone once it is not', pg.locator('.dt button', has_text='How they’re linked').locator('visible=true').count() == 0)
     check('still in Contacts', 'Ted Bern' in names(pg), names(pg))
 
+    # 5b. the connection on the page had already ended: say so only if you aren't connected again since
+    for again in (True, False):
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 300)
+        pg.evaluate("a => { const T = window.__MOCK.tables, c = T.connections.find(x => x.id === 'c1'); if (a) c.id = 'c7'; else T.connections = T.connections.filter(x => x !== c); }", again)
+        pg.locator(POP + ' .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(1500)
+        if again: check('connected again since: the page loads again and claims nothing', pg.locator(POP).count() == 0 and 'Connected' in text(pg, 'main .status') and pg.evaluate("window.__MOCK.tables.connections.some(c => c.id === 'c7')"), text(pg, 'main')[:200])
+        else: check('already ended: said as usual', pg.locator(POP).count() == 1 and text(pg, POP + ' h2') == 'You’ve disconnected')
+
     # 6. saved, not connected; typed in; no longer on the app; name only
     pg = open_page('#/m/cy'); menu(pg); shot(pg, '1-menu-saved')
     check('saved: hide, and take out of contacts', [r[0] for r in rows(pg)] == ['Hide from my contacts', 'Remove from contacts'], rows(pg))

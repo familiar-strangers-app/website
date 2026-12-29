@@ -112,7 +112,7 @@
     select count(*) into n from public.contact_records;
     if n > 0 then miss := concat_ws(', ', miss, 'read'); end if;
     if exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_limit => 500) -> 'rows') x where x ->> 'id' = ada::text) is not true
-       or (public.my_contacts_table() -> 'facets' ->> 'hidden')::int <> 0 then miss := concat_ws(', ', miss, 'his own table changed'); end if;
+       or (public.my_contacts_table() -> 'facets' ->> 'hidden')::int <> 0 then miss := concat_ws(', ', miss, 'their own table changed'); end if;
     begin insert into public.contact_records (owner, member, hidden_at) values (bob, dee, now()); miss := concat_ws(', ', miss, 'insert'); exception when others then null; end;
     begin update public.contact_records set hidden_at = null; miss := concat_ws(', ', miss, 'update'); exception when others then null; end;
     begin delete from public.contact_records; miss := concat_ws(', ', miss, 'delete'); exception when others then null; end;
@@ -128,7 +128,7 @@
   reset role;
 
   -- 5. Ada disconnects from Bob: one record saying so and how it had started; each in the other's contacts (Bob had
-  --    taken Ada out: back, with his first reason kept); Bob still hidden for Ada; her words still there
+  --    taken Ada out: back, with Bob's first reason kept); Bob still hidden for Ada; her words still there
   begin
     perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
     j := public.connection_remove(p_connection => cid); j2 := public.connection_remove(p_connection => cid);
@@ -156,7 +156,7 @@
     if exists (select 1 from public.my_contact_dates() x where x.id = bob and x.birth_day is not null) then miss := concat_ws(', ', miss, 'birthday'); end if;
     j := (select x from jsonb_array_elements(public.my_contacts_table(p_limit => 500) -> 'rows') x where x ->> 'id' = bob::text);
     if j is null or j::text like '%zz58.bob@example.test%' then miss := concat_ws(', ', miss, 'the table: ' || coalesce(j::text, 'no row')); end if;
-    if exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_status => 'connected', p_limit => 500) -> 'rows') x where x ->> 'id' = bob::text) then miss := concat_ws(', ', miss, 'still under Connected'); end if;
+    if exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_kind => 'connected', p_limit => 500) -> 'rows') x where x ->> 'id' = bob::text) then miss := concat_ws(', ', miss, 'still under Connected'); end if;
     perform set_config('request.jwt.claims', cl_bob, true);
     if exists (select 1 from public.contact_emails() e where to_jsonb(e)::text like '%' || ada::text || '%') then miss := concat_ws(', ', miss, 'contact_emails, the other way'); end if;
     j := (select x from jsonb_array_elements(public.my_contacts_table(p_limit => 500) -> 'rows') x where x ->> 'id' = ada::text);
@@ -225,13 +225,14 @@
     then ok := ok + 1; else problems := problems || 'a business that goes: its follows aren''t recorded as ended by nobody'::text; end if;
   exception when others then problems := problems || ('a business goes: ' || sqlerrm); end;
 
-  -- 10. Eve deletes her account: the deletion goes through; her follow ends as the account's; whom she hid goes; Fay,
+  -- 10. Eve deletes her account: the deletion goes through; her follow leaves no record; whom she hid goes; Fay,
   --     who has her as a former member, can hide her; a connection row that goes later is the account's too
   begin
     insert into public.contact_records (owner, member, hidden_at) values (eve, fay, now());
     delete from auth.users where id = eve;
     if exists (select 1 from public.profiles where id = eve and deleted_at is not null)
-       and (select count(*) from private.business_follow_endings where profile_id = eve and ended_by is null and how = 'account_gone') = 1   -- 0 with keep_when_account_goes false
+       and (select count(*) from private.business_follow_endings where profile_id = eve) = 0
+       and not exists (select 1 from public.business_follows where profile_id = eve)
        and not exists (select 1 from public.contact_records where owner = eve)
     then ok := ok + 1; else problems := problems || 'deleting an account: not done, or its follow or hidden people wrong'::text; end if;
     perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true); set local role authenticated;

@@ -11,7 +11,8 @@
 --     out. Nothing else reads who is hidden.
 --   * private.connection_endings: one row each time an accepted connection ends, written by a trigger on the delete, so
 --     every road is covered: the two people, who ended it, when, how, and how the connection had started.
---   * private.business_follow_endings: the same for a follow of a business. private.business_follow_ended() is the one
+--   * private.business_follow_endings: the same for a follow of a business, but not for the follows that go with a deleted
+--     account: those leave no row. private.business_follow_ended() is the one
 --     trigger on the delete of a follow: anything else that has to happen when a follow ends goes in it.
 --     Rows in both are only added. No member and no business reads either.
 --   * connection_remove() keeps its argument and its answer. When it ends a connection, each of the two is put in the
@@ -55,10 +56,10 @@ begin
     where owner = uid and (member = p_member or offline_id = p_offline) and hidden_at is not null;
     return jsonb_build_object('hidden', false);
   end if;
-  if not case when p_offline is not null
+  if not (case when p_offline is not null
          then exists (select 1 from public.offline_contacts o where o.id = p_offline and o.owner = uid)
          else private.are_connected(uid, p_member)
-              or exists (select 1 from public.saved_contacts s where s.owner = uid and s.member = p_member and s.removed_at is null) end then
+              or exists (select 1 from public.saved_contacts s where s.owner = uid and s.member = p_member and s.removed_at is null) end) then
     raise exception 'not in your contacts' using errcode = 'P0002';
   end if;
   if p_offline is not null then
@@ -108,7 +109,7 @@ create table if not exists private.business_follow_endings (
   profile_id uuid not null references public.profiles(id),
   ended_by uuid references public.profiles(id),            -- null when it wasn't the follower
   ended_at timestamptz not null default now(),
-  how text not null check (how in ('removed', 'account_gone', 'other')),
+  how text not null check (how in ('removed', 'other')),
   followed_at timestamptz,
   constraint business_follow_endings_by check (ended_by = profile_id)
 );
@@ -156,14 +157,12 @@ create trigger connection_ended after delete on public.connections
 create or replace function private.business_follow_ended() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := (select auth.uid()); v_how text;
-  keep_when_account_goes constant boolean := true;   -- false: a deleted account's follows go without a row
 begin
-  if not exists (select 1 from public.profiles p where p.id = old.profile_id)
-     or (private.is_going(old.profile_id) and not keep_when_account_goes) then return null; end if;
-  v_how := case when private.is_going(old.profile_id) then 'account_gone'
-                -- the follower did it, and the business is still there (a business that goes takes its follows with it)
-                when uid = old.profile_id and exists (select 1 from public.businesses b where b.id = old.business_id) then 'removed'
-                else 'other' end;
+  -- the follows of an account being deleted, or already gone, go without a record (Tim, 29 Dec)
+  if private.is_going(old.profile_id) then return null; end if;
+  -- 'removed': the follower did it, and the business is still there (a business that goes takes its follows with it)
+  v_how := case when uid = old.profile_id and exists (select 1 from public.businesses b where b.id = old.business_id)
+                then 'removed' else 'other' end;
   insert into private.business_follow_endings (business_id, profile_id, ended_by, how, followed_at)
   values (old.business_id, old.profile_id, case when v_how = 'removed' then uid end, v_how, old.created_at);
   return null;

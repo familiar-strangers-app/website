@@ -1509,16 +1509,19 @@ function hideItem(who, hidden, nav, redraw) {
 }
 // Asks first, in the app's own pop-up; it stays open if the disconnect didn't go through.
 async function disconnectFrom(who, connection, nav, redraw) {
-  const name = who.name;
+  const name = who.name; let ended = false;
   const yes = await personPop({ cls: 'ask', title: t('member.disconnect_title', { name }), ok: t('member.disconnect'),
     body: h('ul', { class: 'say' }, ['member.not_told_line', 'member.disconnect_details', 'member.disconnect_stay', 'member.disconnect_again'].map(k => h('li', { text: t(k, { name }) }))),
     submit: async () => {
-      // 'none' is an answer too: it had already ended
       const r = await sendSame(s => sb.rpc('connection_remove', { p_connection: connection }).abortSignal(s));
       if (r.state !== 'answered') return dialogError(r.error);
+      ended = (r.data || {}).state === 'removed';
       track('connect_remove'); return true;
     } });
   if (!yes || !nav.live()) return;
+  // 'none': that connection had already ended, by an earlier try or by the other person. If you two are connected again
+  // since, the page just loads again as it is now.
+  if (!ended) { const at = await standing(who.member); if (!nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
   history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));
   redraw(who.member);

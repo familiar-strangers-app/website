@@ -85,7 +85,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - private.connection_endings: one row each time an accepted connection ends (`20261229230500_hide_and_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
-- private.business_follow_endings: the same for a follow of a business. **`private.business_follow_ended()` is the one place
+- private.business_follow_endings: the same for a follow of a business (`how` is `removed` or `other`). The follows that go
+  with a deleted account leave no row; one the member stopped earlier stays. **`private.business_follow_ended()` is the one place
   that acts when a follow ends:** anything else that has to happen then goes in that function, not in a second trigger.
   No member and no business reads either table, and rows are only added.
 - contact_records: a member's own record of one person (`member`, or `offline_id` for someone typed in; never both). Holds
