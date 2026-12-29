@@ -1291,41 +1291,9 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
 .pubqr:empty{display:none}
 .pubqr .qr{margin:0;width:112px!important;height:112px!important;flex:none}
 .pubwrap .pubqr p{margin:0;font-size:var(--text-small);color:var(--muted)}
-/* a card */
-.cardwrap{max-width:852px}
-.pub .avatar.xl{width:88px;height:88px;margin:0 0 14px}
-.pubwrap .pub .handle{margin:4px 0 0;font-weight:700}
-.pubwrap .pub .aka{margin:2px 0 0}
-.pubwrap .pub .faceline{display:flex;margin:0}
-.pub .faceline .logo{width:32px;height:32px}
-.pub .whereline{margin-top:12px}
-.pubwrap .pub .whereline .hint{margin:4px 0 0}
-.pub .chans{display:flex;flex-wrap:wrap;gap:6px}.pub .chans .chip{margin:0;max-width:100%}
-.pub .via{display:inline-block;border-left:var(--line-thick) solid var(--pink-deep);padding:2px 0 2px 12px;font-weight:700}
-.ondesk{display:none}
-@media (max-width:759px){
-  .pubwrap>.card.pub{margin-bottom:64px}
-  .pub .btns .btn{width:100%;text-align:center}
-  .pub .pubmain{text-align:center}
-  .pubwrap .pub .avatar.xl{margin:0 auto 14px}
-  .pubwrap .pub .faceline,.pub .chans{justify-content:center}
-  .pub .joinline{position:absolute;top:100%;left:0;right:0;text-align:center}
-}
 @media (min-width:600px){
   .pubtop{padding:14px 32px;margin-bottom:20px}
   .pubwrap>.card{padding:28px 32px 32px}
-}
-@media (min-width:760px){
-  .onphone{display:none}.ondesk{display:inline}
-  .pubwrap>.card.pub{display:grid;grid-template-columns:minmax(0,1fr) 320px;padding:0}
-  .pub .pubmain{padding:36px 40px}
-  .pub .avatar.xl{width:96px;height:96px}
-  .pubwrap .pub h1{font-size:36px}
-  .pub .whereline{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px}
-  .pubwrap .pub .whereline .hint{margin:0}
-  .pub .whereline .faceline+.hint::before{content:'· '}
-  .pub .pubqr{flex-direction:column;justify-content:center;text-align:center;border-top:0;border-left:var(--line) solid var(--ink);margin:0;padding:32px;background:var(--pale)}
-  .pub .pubqr .qr{width:220px!important;height:220px!important}
 }
 /* a business, and the business a claim is about */
 .bizpub .bizhead,.claimhead{display:flex;gap:16px;align-items:center}
@@ -1493,3 +1461,61 @@ dialog.setdlg .warn{margin-top:10px}
 
 /* Motion stops for anyone who has it turned off on their phone or computer */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+
+/* ---------- a scanned card, and asking to connect (new-look 120; scan.js) ---------- */
+.scancard>:first-child{margin-top:0}
+.scancard p{margin:0}
+.cardhead{display:flex;gap:16px;align-items:center}
+.cardhead>div{min-width:0;overflow-wrap:anywhere}
+.cardhead .avatar.lg{width:68px;height:68px;font-size:22px}
+.scancard h1.name{margin:0;font-size:24px;line-height:1.15}
+.scancard .handle{margin:0}
+.cardhead .hint{font-size:var(--text-small)}
+.scancard .cardrule{border:0;border-top:var(--line) solid var(--ink);margin:20px 0 0}
+.detail{padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line);font-size:var(--text-note);overflow-wrap:anywhere}
+.detail .label{display:block;font-size:var(--text-label)}
+.cardrows{margin-top:14px}
+.scancard .via{margin-top:14px;font-weight:700}
+.scancard .saybox{margin-top:22px}
+.scancard .cardacts{margin-top:22px}
+.scancard .btn.block+.btn.block,.scancard .saybox+.btn.block,.scancard .half+.btn.block{margin-top:10px}
+.cardhead+.saybox+.btn.block{margin-top:14px}
+.scancard .hint.after{margin-top:14px}
+.cardsay{padding-top:14px;font-weight:700}
+.cardsay.red{color:var(--red)}
+.scancard .cardsay{padding-top:14px}
+.cardacts>div:not(:empty)+.hint.after{margin-top:10px}
+.cardyes{display:flex;align-items:center;gap:8px;color:var(--pink-deep);font-weight:700}
+.scancard .cardyes{margin-bottom:18px}
+.cardyes .icon{flex:none;fill:currentColor}
+.half{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:22px}
+.half .btn{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center}
+.cardunder:not(:empty){margin-top:18px}
+.saybox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px}
+.saybox:focus,.cardyes:focus{outline:none}
+.saybox.white{background:var(--white)}
+.saybox.grey{background:var(--grey)}
+.card .saybox h2,.pubwrap .saybox h2{margin:0;font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0}
+.saybox p{margin:4px 0 0}
+.card .saybox h2+p{margin-top:6px;font-size:var(--text-note)}
+.saybox .btns{margin:12px 0 0}
+.askbox{padding:16px;margin:16px 0}
+.askbox>.btn,.askbox .btns .btn{min-height:44px}
+.askbox>.btn,.askbox .btns{margin-top:14px}
+.badged{position:relative;display:inline-flex;flex:none}
+.badge{position:absolute;right:-5px;bottom:-4px;width:26px;height:26px;border-radius:var(--round);display:inline-flex;align-items:center;justify-content:center;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink)}
+.badge.link{background:var(--pink-deep);border-color:var(--white);color:var(--white)}
+.reqacts .btns{margin:10px 0 8px}
+.reqacts .btns .btn{min-height:44px}
+.reqacts .hint{margin:2px 0 0}
+.reqacts .saybox{margin-top:10px}
+.reqacts .saybox+.btn{margin-top:14px;min-height:44px}
+.scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
+/* paper gets its own code */
+.forprint{display:none}
+@media print{.qr.onscreen{display:none}.qr.forprint{display:block}}
+/* Cancel request asks first: up from the bottom on a phone, like the other questions about a person */
+dialog.setdlg.persondlg.cancelask h2{margin:0;min-height:0;font:900 var(--text-name)/1.15 var(--head)}
+dialog.setdlg.persondlg.cancelask .btns{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;border-top:0;margin-top:22px;padding-top:0}
+dialog.setdlg.persondlg.cancelask .btns .btn{min-height:44px;font-size:var(--text)}
+@media (max-width:759px){dialog.setdlg.persondlg.cancelask{padding:20px 18px 24px}}

@@ -1,0 +1,187 @@
+// A scan asks (new-look 120): the card a card link or a scanned code opens, in every state, and the few parts the app's
+// other screens share with it (the pale box, the badge on a picture, what to say when a request couldn't be sent).
+// Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
+// the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
+// nobody is asked by opening a card.
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog } from './lib.js?v=20261230094022';
+import { t, locale } from './i18n.js?v=20261230094022';
+import { avatar } from './media.js?v=20261230094022';
+import { read, sendSame } from './db.js?v=20261230094022';
+import { dayMonth } from './pubhead.js?v=20261230094022';
+
+ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
+const UUID = /^[0-9a-f-]{36}$/i;
+// Which card a link is for. The code alone finds it; `tag` says which share the link came from and is never needed.
+export const cardAt = (handle, token, face, tag) => ({ handle: handle || '', token: token || '', face: UUID.test(face || '') ? face : null,
+  tag: /^[a-z0-9]{8,16}$/.test(tag || '') ? tag : null, ok: !!handle && UUID.test(token || '') });
+export const cardHash = p => '#/scan/' + [encodeURIComponent(p.handle), p.token, p.face || '-', p.tag || '-'].join('/');
+export const cardPage = p => 'card.html?' + new URLSearchParams(Object.entries({ h: p.handle, k: p.token, f: p.face, t: p.tag }).filter(([, v]) => v));
+// The app and the card page send a card to each other by who's signed in. When the app can't take it (signed out, or its
+// first reads can't load) it says so here, and the card page then draws the card itself, so the two never go in circles.
+const HERE = 'fs_card_here';
+export const stayOnCardPage = () => { try { sessionStorage.setItem(HERE, String(Date.now())); } catch (e) {} };
+export const toldToStay = () => { try { const at = Number(sessionStorage.getItem(HERE)); sessionStorage.removeItem(HERE); return Date.now() - at < 60000; } catch (e) { return false; } };
+
+// "3 February", as a date you can ask again from is said
+export function longDay(iso) {
+  const f = new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long' }), d = new Date(iso);
+  if (locale() !== 'en') return f.format(d);
+  const p = Object.fromEntries(f.formatToParts(d).map(x => [x.type, x.value]));
+  return p.day + ' ' + p.month;
+}
+const callName = p => p.first_name || fullName(p) || p.handle || '';
+
+// ---------- the shared parts ----------
+// The box a state is said in: pale, or 'white' or 'grey'. big: its first line is a heading.
+export function sayBox(title, body, { cls, big, live, kids } = {}) {
+  return h('div', { class: 'saybox' + (cls ? ' ' + cls : ''), role: live ? 'status' : null, tabindex: live ? '-1' : null },
+    big ? h('h2', { text: title }) : h('strong', { text: title }), body ? h('p', { text: body }) : null, kids);
+}
+export const sentSay = (name, o) => sayBox(t('scan.sent'), t('scan.sent_body', { name }), { live: true, ...o });
+// A person's picture with where you stand on its corner: 'asked' or 'link' (connected)
+export const badged = (pic, kind) => h('span', { class: 'badged' }, pic, kind ? h('span', { class: 'badge ' + kind, 'aria-hidden': 'true' }, icon(kind, 13)) : null);
+export const detail = (label, value) => h('div', { class: 'detail' }, h('span', { class: 'label', text: label }), h('div', {}, value));
+
+// A request that couldn't be sent: you took the last one back and can't ask again until a day, or it's the day's limit.
+// { state: 'wait', until } is connect_request's and ask_by_card's answer; limit is said for FS429.
+export const REQUEST_LIMIT = 20;
+export const limitSay = name => t('scan.limit', { limit: REQUEST_LIMIT, name });
+const tellOnly = (title, words) => appDialog({ title, body: h('p', { class: 'typed reqlimit', text: words }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+export const waitTitle = (name, until) => t('scan.wait', { name, date: longDay(until) });
+export const waitDialog = (name, until) => tellOnly(waitTitle(name, until), t('scan.wait_body', { name }));
+export const limitDialog = name => tellOnly(t('dir.limit_title'), limitSay(name));
+
+// How two people's connection or request started, for one that came from a card; null for any other
+export function startedBy({ source, you_asked, card, name, on }) {
+  if (source !== 'scan' || !on) return null;
+  const business = card && card.kind === 'work' && card.business;
+  return t(`scan.${you_asked ? 'you' : 'they'}_${business ? 'work' : 'code'}`, { name, business, date: dayMonth(on) });
+}
+
+// ---------- the calls ----------
+// open_card is the card itself, and counts the open. Through db.js, so a slow or dropped connection is tried again and
+// never looks like a dead link: only an answer with no card says the card doesn't work.
+export const openCard = p => read(s => sb.rpc('open_card', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
+const standing = p => read(s => sb.rpc('card_state', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
+// Asking twice makes one ask, so a try that ran out of time is made again. 40001: two answers crossed; once more.
+async function ask(p) {
+  const once = () => sendSame(s => sb.rpc('ask_by_card', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
+  const r = await once();
+  return r.state === 'refused' && r.error.code === '40001' ? once() : r;
+}
+
+// ---------- the card ----------
+const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
+const mail = a => h('a', { href: 'mailto:' + a, text: a });
+const head = (card, kind) => h('div', { class: 'cardhead' }, badged(avatar(card, 'lg'), kind), h('div', {},
+  h('h1', { class: 'name', text: fullName(card) }),
+  card.aka ? h('p', { class: 'hint aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
+  h('p', { class: 'handle', text: '@' + card.handle }),
+  h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
+// What's on the card, exactly as open_card gives it
+function details(card, inApp) {
+  const f = card.face, biz = x => (inApp ? '#/b/' : 'business.html?h=') + encodeURIComponent(x);
+  const works = f && f.name ? [f.handle ? h('a', { href: biz(f.handle), text: f.name }) : f.name, f.description ? h('p', { class: 'hint', text: f.description }) : null] : card.company;
+  return [works ? detail(t('scan.works_with'), works) : null,
+    card.email ? detail(t('signin.email'), mail(card.email)) : null,
+    card.work_email ? detail(f && f.name ? t('scan.work_email', { name: f.name }) : t('profile.work_email'), mail(card.work_email)) : null,
+    CHANNELS.filter(k => card.channels && card.channels[k]).map(k => { const v = card.channels[k], to = channelLink(k, v); return detail(t('channel.' + k), to ? link(to, v) : v); }),
+    safeUrl(card.linkedin) ? detail(t('profile.linkedin'), link(safeUrl(card.linkedin), 'LinkedIn')) : null,
+    card.via ? h('p', { class: 'via', text: t('public.introduced_by', { name: fullName(card.via) }) }) : null];
+}
+
+// Draws the card and where the person looking stands with it. o:
+//   p            cardAt(…)
+//   who          'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account: no Connect)
+//   got          open_card's answer when it's already been read (card.js);   again()  Try again, after a load that failed
+//   draw(node)   puts the page on screen; live() is false once the person has moved on
+//   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
+//   shown(card)  the card is on screen;   gone()  the link has no card any more
+//   asked()      a press asked, or connected;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
+export async function scanCard(o) {
+  const { p, draw, live, who } = o, inApp = !!o.inApp, app = inApp ? '#/' : './#/';
+  const line = (key, retry) => draw(h('section', { class: 'card pinned centred scancard' }, h('p', { class: 'typed', role: retry ? 'alert' : null, i18n: key }),
+    retry ? h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', i18n: 'common.try_again', onclick: o.again })) : null));
+  if (!p.ok) return line('public.not_found');
+  const [at, got] = await Promise.all([who === 'member' ? standing(p) : null, o.got || openCard(p)]);
+  if (!live()) return;
+  if (got.state !== 'answered') return line('public.load_failed', true);
+  const card = got.data;
+  if (!card) { if (o.gone) o.gone(); return line('public.not_found'); }
+  const name = callName(card);
+
+  const save = () => h('button', { type: 'button', class: 'btn ghost block', i18n: 'public.save_phone', onclick: () => downloadVcard(card) });
+  const act = (key, to, main) => h(typeof to === 'string' ? 'a' : 'button', { class: 'btn block' + (main ? '' : ' ghost'), text: t(key, { name }),
+    ...(typeof to === 'string' ? { href: to } : { type: 'button', onclick: to }) });
+  const hint = text => h('p', { class: 'hint after', text });
+  const page = (...kids) => { draw(h('section', { class: 'card pinned centred scancard' }, ...kids)); if (o.shown) o.shown(card); };
+  const face = kind => [head(card, kind), h('hr', { class: 'cardrule' }), details(card, inApp)];
+  const personHref = x => app + 'm/' + encodeURIComponent((x && (x.handle || x.id)) || card.handle);
+  // after a press, the words that answer it take the focus, so they're read out and next in line for the keyboard
+  const focus = () => { const el = document.querySelector('.scancard [role=status]'); if (el) el.focus({ preventScroll: true }); };
+
+  const connect = failure => {
+    const btn = h('button', { type: 'button', class: 'btn block connect', onclick: press }, icon('sax', 18), h('span', { text: t('scan.connect', { name }) }));
+    const said = h('div', {}, failure || null);
+    async function press() {
+      btn.disabled = true; btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
+      const r = await ask(p);
+      if (!live()) return;
+      const now = r.state === 'answered' ? r.data || {} : null;
+      if (now && (now.state === 'sent' || now.state === 'connected_now') && o.asked) o.asked();
+      if (now && now.state === 'connected_now') return done();
+      if (now && now.state === 'already_connected' && asked) return done();
+      if (now && now.state === 'limit') return failed(h('p', { class: 'cardsay', role: 'alert', text: limitSay(name) }));
+      if (now && now.state === 'sent') return show({ state: 'asked' }, true);
+      if (now && now.state === 'no_card') return line('public.not_found');
+      if (now && now.state === 'wait') return show(now, true);
+      // already connected, their own card, or no answer (it may still have landed): how it stands now decides
+      const s = await standing(p);
+      if (!live()) return;
+      if (s.state === 'answered' && s.data && s.data.state !== 'none') return asked && s.data.state === 'connected' ? done(s) : show(s.data, true);
+      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state === 'refused' && r.error.code !== '40001' ? t('common.error') : t('scan.failed', { name }) }));
+    }
+    const failed = words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); btn.focus({ preventScroll: true }); };
+    return [btn, save(), said, hint(t('scan.hint', { name }))];
+  };
+  // They'd asked already, or both asked: connected by this press
+  const done = async s => {
+    s = s || await standing(p);
+    if (!live()) return;
+    const c = (s.state === 'answered' && s.data && s.data.state === 'connected' && s.data) || {}, person = c.person || null;
+    const met = startedBy({ source: c.source, you_asked: c.you_asked, card: c.card, name, on: c.asked_at || c.since });
+    const email = (person && person.email) || card.email, work = c.work_email;
+    const under = h('div', { class: 'cardunder' });
+    const open = (key, run) => person && run ? h('button', { type: 'button', class: 'btn ghost', i18n: key, onclick: async e => {
+      const b = e.currentTarget; b.disabled = true;
+      const panel = await run(person); b.disabled = false;
+      if (live() && panel) { under.replaceChildren(panel); const f = panel.querySelector('textarea,select,[contenteditable],input'); if (f) f.focus(); }
+    } }) : h('a', { class: 'btn ghost', href: personHref(person), i18n: key });
+    page(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
+      head(card, 'link'),
+      h('div', { class: 'cardrows' }, email ? detail(t('signin.email'), mail(email)) : null,
+        work && work.email ? detail(work.business ? t('scan.work_email', { name: work.business }) : t('profile.work_email'), mail(work.email)) : null,
+        met ? detail(t('scan.how_met'), met) : null),
+      h('div', { class: 'half' }, open('notes.add', o.note), open('net.introduce', o.introduce)), save(), under);
+    focus();
+  };
+  function show(s, pressed) {
+    const st = s && s.state;
+    if (st === 'no_card') return line('public.not_found');
+    if (st === 'own_card') page(face(), sayBox(t('scan.own'), t('scan.own_body')), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
+    else if (st === 'connected') page(face(), sayBox(t('scan.connected'), t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
+      act('scan.open_page', personHref(s.person), true), save());
+    else if (st === 'asked') page(head(card, 'asked'), sentSay(name, { big: true }), save());
+    else if (st === 'wait') page(face(), sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
+    else page(face(), h('div', { class: 'cardacts' }, connect()));
+    if (pressed) focus();
+  }
+
+  const asked = !!(at && at.data && at.data.asked_you);
+  if (who === 'out') return page(face(), h('div', { class: 'cardacts' }, act('scan.sign_in', o.signIn, true), h('a', { class: 'btn block ghost', href: o.joinHref(card), i18n: 'scan.join', onclick: o.keep }), save()), hint(t('scan.come_back', { name })));
+  if (who === 'new' || (at && at.state === 'answered' && !at.data)) return page(face(), sayBox(t('scan.name_title', { name }), t('scan.name_body', { name }),
+    { kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', i18n: 'scan.name_button', onclick: o.addName })) }), save());
+  if (who === 'office') return page(face(), h('div', { class: 'cardacts' }, save()));
+  // couldn't read where they stand: the card is there all the same, with Connect, and the press sorts it out
+  show(at.data);
+}

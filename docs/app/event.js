@@ -6,12 +6,13 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, untilLoaded, appDialog } from './lib.js?v=20261230094022';
-import { t, loadLocale, pickLocale, formatDate } from './i18n.js?v=20261230094022';
+import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261230094022';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20261230094022';
 import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230094022';
 import { avatar, logoBox } from './media.js?v=20261230094022';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261230094022';
 import { read } from './db.js?v=20261230094022';
+import { waitDialog, limitDialog } from './scan.js?v=20261230094022';
 import { noteJoinLink } from './doors.js?v=20261230094022';
 
 const root = document.getElementById('app');
@@ -122,26 +123,22 @@ async function answer(v) {
 // in app.js), and the button stays.
 function connectBlock() {
   return h('div', { class: 'guestconnect' }, h('p', { class: 'hint', text: t('guest.connect_hint', { name: connectTo.first_name || '' }) }),
-    requested ? h('span', { class: 'chip', role: 'status', i18n: 'contacts.requested' })
+    requested ? h('span', { class: 'chip', role: 'status', i18n: requested === 'connected' ? 'member.connected' : 'contacts.requested' })
       : h('button', { type: 'button', class: 'btn small', disabled: connecting, i18n: 'contacts.connect', onclick: connect }));
 }
 async function connect() {
   if (connecting) return;
   const to = connectTo;
   connecting = true; show();
-  let error;
-  try { ({ error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
-  connecting = false; requested = !error; show();
-  if (error) connectFailed(error);
+  let data, error;
+  try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
+  connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent'; show();
+  if (error) connectFailed(error, to.first_name || '');
+  else if (!requested) waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
 }
-function connectFailed(error) {
+function connectFailed(error, name) {
   if (isGone(error)) { forgetGoneSession().then(() => location.reload()); return; }
-  if (error.code === 'FS429') {
-    const until = error.details && !isNaN(Date.parse(error.details)) ? error.details : null;
-    appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: 20, when: until ? formatDate(until) : '' }) }),
-      ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
-    return;
-  }
+  if (error.code === 'FS429') return limitDialog(name);
   console.error(error);
   const el = h('p', { class: 'flash bad', role: 'status', text: t('common.error') });
   document.body.append(el); setTimeout(() => el.remove(), 3500);
