@@ -1000,7 +1000,7 @@ const derived = {
     if (typeof a.p_on !== 'boolean') return { __error: { code: '22004', message: 'p_on is null' } };
     let r = all.find(x => x.id === uid); if (!r) all.push(r = { id: uid });
     r.business_lists = a.p_on; return null; },
-  // The date of birth, saved once (20261229230400_birth_year.sql): your own profile_private row; it answers its state only.
+  // The date of birth, saved once (20261229181725_birth_year.sql): your own profile_private row; it answers its state only.
   birthday_save(a) { const uid = S.session && S.session.user.id, T = S.tables, me = (T.profiles || []).find(x => x.id === uid), all = T.profile_private = T.profile_private || [];
     if (!me || me.deleted_at) return { state: 'not_member' };
     if (me.backoffice) return { state: 'office' };
