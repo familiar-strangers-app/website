@@ -2773,16 +2773,7 @@
  "claimpage.not_us_confirm": "¿Retirarlo y dejar de aceptar noticias de esta dirección?",
  "claimpage.not_us_done": "Gracias por avisarnos. Ya lo retiramos y no aceptaremos noticias de esa dirección.",
  "claimpage.sender_help": "El enlace de nuestro correo funciona por 30 días. ¿Preguntas? support@familiarstrangers.org",
- "common.undo": "Deshacer",
  "common.done": "Listo",
- "member.hide": "Ocultar de mis contactos",
- "member.unhide": "Mostrar en mis contactos",
- "member.unhide_hint": "Ocultaste a {name}",
- "member.unhidden": "{name} está de nuevo en tus contactos.",
- "member.hidden_title": "Ocultaste a {name}",
- "member.hidden_connected": "Siguen conectados y {name} no recibe ningún aviso. Para volver a encontrar a {name}, elige «Contactos ocultos» en «Cómo están vinculados», en Contactos.",
- "member.hidden_saved": "{name} no recibe ningún aviso. Para volver a encontrar a {name}, elige «Contactos ocultos» en «Cómo están vinculados», en Contactos.",
- "member.hidden_off_app": "Para volver a encontrar a {name}, elige «Contactos ocultos» en «Cómo están vinculados», en Contactos.",
  "member.disconnect": "Desconectar",
  "member.not_told": "{name} no recibe ningún aviso",
  "member.not_told_line": "{name} no recibe ningún aviso.",
@@ -2791,7 +2782,5 @@
  "member.disconnect_stay": "Cada quien sigue en los contactos de la otra persona, sin conexión, y conservas tus notas.",
  "member.disconnect_again": "Cualquiera de los dos puede volver a pedir conectarse.",
  "member.disconnected_title": "Te desconectaste",
- "member.disconnected_body": "{name} sigue en tus contactos, sin conexión.",
- "ct.f_linked": "Cómo están vinculados",
- "ct.hidden_n": "Contactos ocultos {count}"
+ "member.disconnected_body": "{name} sigue en tus contactos, sin conexión."
 }

@@ -301,7 +301,6 @@ export const ICONS = {
   feedback: 'M4 5h16v11H8l-4 4zM8 9h8M8 12h5', info: 'M12 21a9 9 0 1 1 0-18a9 9 0 0 1 0 18M12 11v6M12 7.5h.01', down: 'M6 9l6 6 6-6',
   sax: 'M17.2 4.4L19 5.7L12.6 18Q9.6 22.6 6 19.2Q4.9 14.6 1.2 13L8 10.4Q7.6 13.4 9.2 15.4ZM18 5.2L19.8 3L22.4 5.4L19.8 3M18.5 12.2a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0M16.6 15.8a.5 .5 0 1 0-1 0a.5 .5 0 1 0 1 0',
   link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1', list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
-  hide: 'M4 4l16 16M10 6a9 9 0 0 1 11 6a10 10 0 0 1-3 4M6 8a10 10 0 0 0-3 4a9 9 0 0 0 12 5', eye: 'M3 12a9.6 9.6 0 0 1 18 0a9.6 9.6 0 0 1-18 0M14.5 12a2.5 2.5 0 1 1-5 0a2.5 2.5 0 1 1 5 0',
   unlink: 'M9 8H7a4 4 0 0 0 0 8h2M15 8h2a4 4 0 0 1 0 8h-2',
   pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v8', play: 'M7 4l13 8-13 8z', wire: 'M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 16h3', calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5M9 15l2 2 4-4', reply: 'M9 7L4 12l5 5M4 12h11a5 5 0 0 1 5 5v1', columns: 'M4 5h16v14H4zM9 5v14M15 5v14'
 };
@@ -373,8 +372,7 @@ export function closeOutside(el, isOpen, close) {
 }
 // A "…" menu for the side actions. items: [{ label, icon, onclick | href, danger }]
 // With a `title` it's the menu of a person's page: along the bottom of a phone under that title, a box under its button
-// on a computer. Its items can carry a `hint` (a small line under the label) and, in place of onclick, `run`: the menu
-// stays open while it works, closes when it answers true, and shows the line it answers (an i18n key) if it didn't.
+// on a computer. Its items can carry a `hint`, a small line under the label.
 export function moreMenu(items, label, title) {
   const d = h('details', { class: 'moremenu' + (title ? ' sheetmenu' : '') });
   const close = () => d.removeAttribute('open');
@@ -387,24 +385,12 @@ export function moreMenu(items, label, title) {
   return d;
 }
 function sheetMenu(d, items, label, title, close) {
-  const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
-  let busy = false;
-  const press = async (it, btn) => {
-    if (busy) return;
-    if (!it.run) { close(); it.onclick(); return; }
-    busy = true; btn.setAttribute('aria-busy', 'true'); msg.hidden = true;
-    let r;
-    try { r = await it.run(); } catch (err) { console.error(err); r = 'common.error'; }
-    busy = false; btn.removeAttribute('aria-busy');
-    if (r === true) close(); else { msg.textContent = t(r); msg.hidden = false; }
-  };
   const summary = h('summary', { class: 'iconbtn sq', 'aria-label': label || t('common.more'), title: label || t('common.more') }, icon('more', 20));
   d.append(summary, h('div', { class: 'menu-pop' },
     h('div', { class: 'sheettop' }, h('h2', { text: title }), h('button', { type: 'button', class: 'iconbtn sq', 'aria-label': t('common.close'), onclick: () => { close(); summary.focus(); } }, icon('x', 18))),
-    h('div', { role: 'menu', 'aria-label': title }, items.map(it => h('button', { type: 'button', role: 'menuitem', onclick: e => press(it, e.currentTarget) },
-      icon(it.icon, 18), h('span', {}, h('span', { class: 'what', text: it.label }), it.hint ? h('span', { class: 'hint', text: it.hint }) : null)))), msg));
+    h('div', { role: 'menu', 'aria-label': title }, items.map(it => h('button', { type: 'button', role: 'menuitem', onclick: () => { close(); it.onclick(); } },
+      icon(it.icon, 18), h('span', {}, h('span', { class: 'what', text: it.label }), it.hint ? h('span', { class: 'hint', text: it.hint }) : null))))));
   d.addEventListener('click', e => { if (e.target === d) close(); });   // the dark part over the page, on a phone
-  d.addEventListener('toggle', () => { if (!d.open) msg.hidden = true; });
   closeOutside(d, () => d.open, close);
   return d;
 }

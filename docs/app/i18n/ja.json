@@ -2773,16 +2773,7 @@
  "claimpage.not_us_confirm": "取り下げて、このアドレスからは受け付けないようにしますか？",
  "claimpage.not_us_done": "お知らせありがとうございます。取り下げました。そのアドレスからは受け付けません。",
  "claimpage.sender_help": "メールのリンクは30日間使えます。ご質問は support@familiarstrangers.org まで。",
- "common.undo": "元に戻す",
  "common.done": "完了",
- "member.hide": "コンタクトに表示しない",
- "member.unhide": "コンタクトに表示する",
- "member.unhide_hint": "{name}さんは非表示になっています",
- "member.unhidden": "{name}さんがコンタクトに戻りました。",
- "member.hidden_title": "{name}さんを非表示にしました",
- "member.hidden_connected": "つながりはそのままで、{name}さんには通知されません。{name}さんをまた見つけるには、コンタクトの「つながり方」で「非表示」を選んでください。",
- "member.hidden_saved": "{name}さんには通知されません。{name}さんをまた見つけるには、コンタクトの「つながり方」で「非表示」を選んでください。",
- "member.hidden_off_app": "{name}さんをまた見つけるには、コンタクトの「つながり方」で「非表示」を選んでください。",
  "member.disconnect": "つながりを解除",
  "member.not_told": "{name}さんには通知されません",
  "member.not_told_line": "{name}さんには通知されません。",
@@ -2791,7 +2782,5 @@
  "member.disconnect_stay": "お互いのコンタクトには「つながっていない」人として残り、あなたのメモも残ります。",
  "member.disconnect_again": "どちらからでも、またつながりを申請できます。",
  "member.disconnected_title": "つながりを解除しました",
- "member.disconnected_body": "{name}さんは「つながっていない」人としてコンタクトに残っています。",
- "ct.f_linked": "つながり方",
- "ct.hidden_n": "非表示 {count}"
+ "member.disconnected_body": "{name}さんは「つながっていない」人としてコンタクトに残っています。"
 }

@@ -1458,55 +1458,19 @@ async function conversationsBlock(self) {
   return box;
 }
 
-// ---------- hide, disconnect, and the menu on a person's page (new-look 58) ----------
-// Hidden is on your own record of a person (contact_records): yours alone, written only through contact_hide(). It takes
-// them out of People and Birthdays in your Contacts and changes nothing else; they aren't told.
-// who: { member: id } or { offline: id }, plus name (what the lines call them), title (their whole name) and connected.
+// ---------- disconnect, and the menu on a person's page (new-look 58) ----------
+// who: { member: id }, plus name (what the lines call them) and title (their whole name).
 const callName = p => p.first_name || fullName(p);
-const readHidden = who => read(s => sb.from('contact_records').select('hidden_at').eq('owner', me.id).eq(who.member ? 'member' : 'offline_id', who.member || who.offline).abortSignal(s));
-const isHidden = r => (r.data || []).some(x => x.hidden_at);
-// Where you stand with a member: saved, hidden, and the connection or request between you. null when it couldn't be read.
+// Where you stand with a member: saved, and the connection or request between you. null when it couldn't be read.
 async function standing(id) {
   const got = await Promise.all([
     read(s => sb.from('saved_contacts').select('member').eq('owner', me.id).eq('member', id).is('removed_at', null).abortSignal(s)),
-    readHidden({ member: id }),
     read(s => sb.from('connections').select('*').in('requester', [me.id, id]).in('addressee', [me.id, id]).abortSignal(s))]);
   if (got.some(r => r.state === 'failed')) return null;
-  return { saved: (got[0].data || []).length > 0, hidden: isHidden(got[1]), conn: (got[2].data || [])[0] };
+  return { saved: (got[0].data || []).length > 0, conn: (got[1].data || [])[0] };
 }
 const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, xSize: 18, returnTo: () => document.querySelector('main .sheetmenu > summary'), ...o, cls: 'persondlg ' + cls });
 
-// The hide row, or the row that brings them back. redraw() draws the page again and answers once it's drawn.
-function hideItem(who, hidden, nav, redraw) {
-  const name = who.name;
-  const set = async on => {
-    const r = await sendSame(s => sb.rpc('contact_hide', { p_member: who.member || null, p_offline: who.offline || null, p_on: on }).abortSignal(s));
-    if (r.state !== 'answered') return dialogError(r.error);
-    track(on ? 'contact_hide' : 'contact_unhide'); return true;
-  };
-  if (hidden) return { label: t('member.unhide'), hint: t('member.unhide_hint', { name }), icon: 'eye', run: async () => {
-    const r = await set(false);
-    if (r === true) { flash(t('member.unhidden', { name }), 'ok'); redraw(); }
-    return r; } };
-  const after = async () => {
-    let undoing = null, undone = false, say = () => {};
-    const undo = h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.undo', onclick: async e => {
-      if (undoing) return;
-      const dlg = e.currentTarget.closest('dialog'); say(); undo.setAttribute('aria-busy', 'true');
-      undoing = set(false); const r = await undoing; undoing = null; undo.removeAttribute('aria-busy');
-      if (r === true) { undone = true; if (dlg.open) dlg.close(); } else say(r); } });
-    const done = await personPop({ title: t('member.hidden_title', { name }), ok: t('common.done'), cancel: false,
-      body: h('p', { text: t(who.connected ? 'member.hidden_connected' : who.member && !who.gone ? 'member.hidden_saved' : 'member.hidden_off_app', { name }) }),
-      buttons: () => [undo], opened: o => { say = o.say; }, submit: () => !undoing });
-    if (undoing) await undoing;   // closed while Undo was still going
-    if (done) return nav.go('#/contacts');
-    await redraw();
-    const menu = undone && nav.live() && document.querySelector('main .sheetmenu');
-    if (menu) menu.open = true;
-  };
-  return { label: t('member.hide'), icon: 'hide', run: async () => {
-    const r = await set(true); if (r === true) after(); return r; } };
-}
 // Asks first, in the app's own pop-up; it stays open if the disconnect didn't go through.
 async function disconnectFrom(who, connection, nav, redraw) {
   const name = who.name; let ended = false;
@@ -1563,18 +1527,17 @@ const connectButton = (id, conn, redraw) => conn && (conn.status === 'accepted' 
 // couldn't be read.
 async function savedContactView(p, redraw) {
   const nav = here(), { page } = nav;
-  const who = { member: p.id, name: callName(p), title: fullName(p) };
   const at = await standing(p.id); if (!at) return 'failed';
-  const { saved, hidden, conn } = at;
-  if (!saved && !hidden) return false;
+  const { saved, conn } = at;
+  if (!saved) return false;
   const words = await yourWords(p.id); if (!words) return 'failed';
-  const status = [saved ? t('member.saved') : null, conn && conn.requester === me.id ? t('contacts.requested') : null].filter(Boolean).join(' · ');
+  const status = [t('member.saved'), conn && conn.requester === me.id ? t('contacts.requested') : null].filter(Boolean).join(' · ');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned nameonly' },
       h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('h1', { text: fullName(p) }))),
-      status ? h('p', { class: 'status' }, saved ? icon('check', 16) : null, h('span', { text: status })) : null,
+      h('p', { class: 'status' }, icon('check', 16), h('span', { text: status })),
       h('div', { class: 'btns actions' }, connectButton(p.id, conn, redraw),
-        moreMenu([hideItem(who, hidden, nav, redraw), saved ? unsaveItem(p.id, redraw) : null], null, who.title)),
+        moreMenu([unsaveItem(p.id, redraw)], null, fullName(p))),
       h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   return true;
 }
@@ -1589,16 +1552,14 @@ async function keptContactView(id) {
   const fm = await read(s => sb.rpc('former_members', { p_ids: [id] }).abortSignal(s));
   if (fm.state === 'failed') return 'failed';
   if (fm.state !== 'answered' || !(fm.data || []).some(x => (typeof x === 'string' ? x : x && (x.former_members || x.id)) === id)) return false;
-  const [names, at, words] = await Promise.all([
-    read(s => sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id).abortSignal(s)), standing(id), yourWords(id)]);
-  if (names.state === 'failed' || !at || !words) return 'failed';
+  const [names, words] = await Promise.all([
+    read(s => sb.from('former_contacts').select('name').eq('owner', me.id).eq('member', id).abortSignal(s)), yourWords(id)]);
+  if (names.state === 'failed' || !words) return 'failed';
   const name = ((names.data || [])[0] || {}).name || t('net.former_member');
-  const redraw = () => nav.run(() => memberView(id), 'again');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned keptcontact' },
       h('div', { class: 'who' }, avatar({ name }, 'lg'), h('div', {}, h('h1', { text: name }),
         h('p', {}, h('span', { class: 'pill small quiet nolonger', i18n: 'ct.kind_no_longer' })))),
-      at.saved || at.hidden || (at.conn && at.conn.status === 'accepted') ? h('div', { class: 'btns actions' }, moreMenu([hideItem({ member: id, name, title: name, gone: true }, at.hidden, nav, redraw)], null, name)) : null,
       words,
       h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   return true;
@@ -1643,14 +1604,12 @@ async function memberView(x) {
     read(s => sb.from('met_at').select('event_id,log_event_id').eq('member_id', p.id).abortSignal(s)),
     read(s => sb.rpc('events_together', { p_other: p.id }).abortSignal(s)),
     read(s => sb.from('business_members').select('business_id,title').eq('profile_id', p.id).abortSignal(s)),
-    read(s => sb.rpc('member_work', { p_profile: p.id }).abortSignal(s)),
-    readHidden({ member: p.id })]);
+    read(s => sb.rpc('member_work', { p_profile: p.id }).abortSignal(s))]);
   if (first.some(r => r.state === 'failed')) return failed();
-  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }, hiddenRow] = first;
+  const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = first;
   const conn = (conns || [])[0];
   const connected = conn && conn.status === 'accepted';
   const saved = (savedRow || []).length > 0;   // in your contacts without a connection (7c: members are contacts, not followed)
-  const hidden = isHidden(hiddenRow);
   const bizIds = (work || []).map(w => w.business_id);
   const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
   const second = await Promise.all([
@@ -1698,9 +1657,8 @@ async function memberView(x) {
     theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
   }
   const m = (emails || []).find(e => e.id === p.id) || {};
-  const who = { member: p.id, name: callName(p), title: fullName(p), connected };
-  const more = connected || saved || hidden ? moreMenu([
-    hideItem(who, hidden, nav, () => redraw()),
+  const who = { member: p.id, name: callName(p), title: fullName(p) };
+  const more = connected || saved ? moreMenu([
     connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, conn.id, nav, redraw) } : null,
     saved && !connected ? unsaveItem(p.id, () => redraw()) : null], null, who.title) : null;
 
@@ -3617,9 +3575,6 @@ async function contactsView(kindArg) {
     statuses: [{ key: 'all', label: t('ct.chip_all') }, ...KINDS.map(k => ({ key: k, label: t('ct.chip_' + k) }))],
     status: KINDS.includes(kindArg) ? kindArg : 'all',
     filters: [
-      // the people you've hidden, who are in none of the other counts: there once you've hidden someone (new-look 58)
-      { key: 'hidden', label: t('ct.f_linked'), options: d => { const n = (d.facets || {}).hidden || 0;
-        return n || (table && table.state.filters.hidden) ? [['true', t('ct.hidden_n', { count: n })]] : []; } },
       { key: 'city', label: t('ct.f_city'), options: d => ((d.facets || {}).cities || []).map(c => [c, c]) },
       { key: 'list', label: t('ct.f_list'), options: d => listsOf(d.facets || {}).map(g => [g.id, g.name]) },
       // ticket 09: roles from profiles, business links and your own contacts; events where you could already see who went
@@ -3817,13 +3772,10 @@ async function contactsWebView(byArg) {
 // Someone who isn't a member: private record
 async function personView(id) {
   const nav = here(), { page } = nav;
-  let o = { name: '', company: '', roles: '', email: '', notes: '', links: [] }, more = null;
+  let o = { name: '', company: '', roles: '', email: '', notes: '', links: [] };
   if (id !== 'new') {
     const { data, error } = await sb.from('offline_contacts').select('*').eq('id', id).single();
     if (error) return fail(error); o = data;
-    const who = { offline: id, name: o.name, title: o.name };
-    const hid = await readHidden(who); if (hid.state === 'failed') return fail(hid.error);
-    more = moreMenu([hideItem(who, isHidden(hid), nav, () => nav.run(() => personView(id), 'again'))], null, who.title);
   }
   const f = {
     name: h('input', { required: true, maxlength: 160, value: o.name }),
@@ -3867,7 +3819,7 @@ async function personView(id) {
     }
   }
   page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned' },
-    more ? h('div', { class: 'pagehead' }, h('h1', { text: o.name }), more) : h('h1', { i18n: 'offline.add' }),
+    h('h1', { text: id === 'new' ? t('offline.add') : o.name }),
     h('p', { class: 'hint', i18n: 'offline.private_note' }),
     metEvents.length ? h('p', {}, h('span', { class: 'hint', i18n: 'contacts.met_at' }), ' ', ...metEvents.flatMap((n, i) => i ? [', ', n] : [n])) : null,
     form, id === 'new' ? null : [h('hr', { class: 'rule' }), await conversationsBlock({ kind: 'offline', id })],
