@@ -52,12 +52,21 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     answers now. `private.make_former_member` still empties the four. Rolled-back test
     `tools/rollback_tests/old_answers_closed_checks.sql`; the smoke test tries each one.
 - profile_private: work email, ways to reach me (usernames only), what shows on
-  your card, your birthday (day and month, no year) and some switches. Only you can read or write your row; what other
+  your card, your birthday (day, month and, once saved, the year) and some switches. Only you can read or write your row; what other
   people see of it comes through functions: `contact_emails()` (the people you're connected to), `my_contacts_table()`,
   a business's contacts table, your card, and `my_contact_dates()`.
   - `birthday_shown` (new-look 104, migration `birthday_switch`) is the switch in Settings, "Show it to people I'm
     connected to". Empty or false is off. `my_contact_dates()`, the Birthdays view in Contacts, gives a connection's
     day and month only while that person's switch is on; nothing else returns a birthday.
+  - `birth_year` (new-look 121 part 1a, migration `birth_year`) is empty until the member saves a full date of birth. Only
+    the member reads it; nothing gives it to anyone else, `my_contact_dates()` and the card included. Members have no write
+    grant on it. The one way in is `birthday_save(p_day, p_month, p_year)`, for the signed-in member's own row: it saves
+    the three together, once, and answers `{state}`: `saved`, or why nothing was stored (`not_member`, `office`,
+    `leaving`, `locked`, `missing`, `not_a_date`, `out_of_range`). It says nothing about age. No screen calls it yet.
+  - The lock: while a year is stored, the trigger `birth_date_lock` keeps the stored day, month and year on any write a
+    member makes to the row, without an error, so the profile form (which always sends day and month) still saves the
+    rest. A function that runs as the table's owner can change a date; none does yet (new-look 126 part 9). The check
+    `birth_date_real` refuses a date that can't be, whoever writes it.
 - profile_story (new-look 82, migration `profile_story`): a member's two optional answers for introductions, at most one
   row each, keyed by their profile (`id`): `good_at` ("What are you really good at?") and `how_got_good` ("How did you get
   good at it?"), 1 to 300 characters or null. Only the member reads or writes the row: not their contacts, not a stranger,
