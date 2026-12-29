@@ -1496,7 +1496,7 @@ function hideItem(who, hidden, nav, redraw) {
       undoing = set(false); const r = await undoing; undoing = null; undo.removeAttribute('aria-busy');
       if (r === true) { undone = true; if (dlg.open) dlg.close(); } else say(r); } });
     const done = await personPop({ title: t('member.hidden_title', { name }), ok: t('common.done'), cancel: false,
-      body: who.member && !who.gone ? h('p', { text: t(who.connected ? 'member.hidden_connected' : 'member.not_told_line', { name }) }) : null,
+      body: h('p', { text: t(who.connected ? 'member.hidden_connected' : who.member && !who.gone ? 'member.hidden_saved' : 'member.hidden_off_app', { name }) }),
       buttons: () => [undo], opened: o => { say = o.say; }, submit: () => !undoing });
     if (undoing) await undoing;   // closed while Undo was still going
     if (done) return nav.go('#/contacts');

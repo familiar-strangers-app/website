@@ -40,6 +40,11 @@ def mock():
         'rpc': {'am_i_admin': False, 'can_i_manage_event': False, 'events_together': [], 'former_members': [GONE], 'my_signup': None, 'intros_for_me': [],
                 'my_contact_tag_names': ['vinyl'], 'find_member': [], 'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
 MENU, POP = 'main details.sheetmenu', 'dialog.persondlg'
+# the line after hiding names the filter and its choice: they must be the words Contacts shows, in every language
+for lang in ('en', 'ja', 'es-419'):
+    d = json.load(open(f'docs/app/i18n/{lang}.json', encoding='utf-8'))
+    want = [d['ct.f_linked'], d['ct.hidden_n'].replace('{count}', '').strip(), d['contacts.heading']]
+    check(f'{lang}: the line after hiding uses the words on the filter', all(w in d[k] for w in want for k in ('member.hidden_connected', 'member.hidden_saved', 'member.hidden_off_app')), want)
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     pages = []
@@ -90,7 +95,7 @@ with sync_playwright() as p:
     check('it was tried again before giving up', pg.evaluate('window.__n') > 1)
     pg.evaluate("window.__n = 0; window.__rpcFailIf = n => n === 'contact_hide' && ++window.__n < 2"); press(pg, 'Hide from', 2500)
     check('hide sends the person and on', rpcs(pg, 'contact_hide')[-1] == hide_args(TED), rpcs(pg, 'contact_hide'))
-    check('after hiding a connection, as drawn', text(pg, POP + ' h2') == 'Ted’s hidden' and 'You’re still connected, and Ted isn’t told.' in text(pg, POP)
+    check('after hiding a connection, as drawn', text(pg, POP + ' h2') == 'Ted’s hidden' and 'You’re still connected, and Ted isn’t told. To find Ted again, pick Hidden under How they’re linked, in Contacts.' in text(pg, POP)
           and pg.locator(POP + ' .btns button').all_inner_texts() == ['Undo', 'Done'], text(pg, POP))
     shot(pg, '2-after-hiding')
     pg.evaluate("window.__n = 0; window.__rpcFailIf = n => n === 'contact_hide' && ++window.__n < 9"); pg.locator(POP + ' button', has_text='Undo').click(); pg.wait_for_timeout(5000)
@@ -153,10 +158,10 @@ with sync_playwright() as p:
     if not PHONE:
         x = pg.locator(MENU + ' .menu-pop').bounding_box()['x']; check('the box starts inside the card', x >= pg.locator('main section').first.bounding_box()['x'], x)
     check('saved: no Save to phone', pg.locator('main .savephone').count() == 0)
-    press(pg, 'Hide from'); check('saved: the words after', 'Cy isn’t told.' in text(pg, POP) and 'connected' not in text(pg, POP), text(pg, POP))
+    press(pg, 'Hide from'); check('saved: the words after', 'Cy isn’t told. To find Cy again, pick Hidden under How they’re linked, in Contacts.' in text(pg, POP) and 'connected' not in text(pg, POP), text(pg, POP))
     pg = open_page('#/person/' + OLI); menu(pg); shot(pg, '1-menu-not-on-app')
     check('not on the app: one row, by their whole name', rows(pg) == [['Hide from my contacts']] and nowide(pg), rows(pg))
-    press(pg, 'Hide from'); check('not on the app: sent and said', rpcs(pg, 'contact_hide') == [hide_args(o=OLI)] and text(pg, POP + ' h2') == 'Olga Petrova’s hidden' and 'told' not in text(pg, POP), text(pg, POP))
+    press(pg, 'Hide from'); check('not on the app: sent and said', rpcs(pg, 'contact_hide') == [hide_args(o=OLI)] and text(pg, POP + ' h2') == 'Olga Petrova’s hidden' and 'To find Olga Petrova again, pick Hidden under How they’re linked, in Contacts.' in text(pg, POP) and 'told' not in text(pg, POP), text(pg, POP))
     pg.locator(POP + ' .dlgx').click(); pg.wait_for_timeout(900); menu(pg)
     check('X: the page again, with the row that brings them back', rows(pg)[0][0] == 'Show in my contacts', rows(pg))
     pg = open_page('#/m/' + GONE); menu(pg)

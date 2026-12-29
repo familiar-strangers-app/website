@@ -236,11 +236,10 @@
     then ok := ok + 1; else problems := problems || 'deleting an account: not done, or its follow or hidden people wrong'::text; end if;
     perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true); set local role authenticated;
     j := public.contact_hide(p_member => eve);
-    reset role;
+    reset role; perform set_config('request.jwt.claims', nobody, true);
     delete from public.connections where requester = eve and addressee = fay;
-    perform set_config('request.jwt.claims', nobody, true);
     if (j ->> 'hidden')::boolean
-       and exists (select 1 from private.connection_endings where member_a = least(eve, fay) and member_b = greatest(eve, fay))
+       and exists (select 1 from private.connection_endings where member_a = least(eve, fay) and member_b = greatest(eve, fay) and ended_by is null and how = 'account_gone')
     then ok := ok + 1; else problems := problems || 'a former member: can''t be hidden, or the end isn''t recorded'::text; end if;
   exception when others then problems := problems || ('account deleted: ' || sqlerrm); end;
   reset role;
