@@ -21,12 +21,13 @@ Deno.serve(async (req) => {
   const url = Deno.env.get("SUPABASE_URL")!;
   const authHeader = req.headers.get("Authorization") ?? "";
 
-  // 1. Is the caller an admin? Ask the database as them.
+  // 1. May the caller answer join requests (an admin whose kind may, with the code entered)? Ask the database as them.
+  // Anything but a plain yes, the database not knowing the question included, reads and sends nothing.
   const asCaller = createClient(url, Deno.env.get("SUPABASE_ANON_KEY")!, {
     global: { headers: { Authorization: authHeader } },
   });
-  const { data: isAdmin, error: adminErr } = await asCaller.rpc("am_i_admin");
-  if (adminErr || !isAdmin) return json({ error: "not allowed" }, 403);
+  const { data: may, error: mayErr } = await asCaller.rpc("may_answer_signups");
+  if (mayErr || may !== true) return json({ error: "not allowed" }, 403);
 
   let signupId = "";
   try { signupId = (await req.json()).signup_id ?? ""; } catch { /* empty */ }
