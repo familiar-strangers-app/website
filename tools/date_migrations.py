@@ -114,6 +114,7 @@ LATER = {
     'old_answers_closed': '20261229074927',
     'birthday_switch': '20261229072220',
     'team_reads': '20261229080642',
+    'sandbox_mark': '20261229230100',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'
