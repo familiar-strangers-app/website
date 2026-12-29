@@ -154,7 +154,7 @@
     if t = 'list not found' then ok := ok + 1; else problems := problems || ('App admin''s publish after a take-down: ' || coalesce(nullif(t, ''), 'it went on')); end if;
     r := public.admin_wire_item(i) -> 'promo';
     reset role;
-    if r ->> 'state' = 'taken_down' and r -> 'held' = 'null'::jsonb then ok := ok + 1; else problems := problems || ('App admin''s read after a take-down: ' || coalesce(r::text, 'null')); end if;
+    if r ->> 'state' = 'taken_down' and r ->> 'held' = 'list' then ok := ok + 1; else problems := problems || ('App admin''s read after a take-down: ' || coalesce(r::text, 'null')); end if;
   exception when others then reset role; problems := problems || ('App admin''s publish: ' || sqlerrm); end;
 
   -- 4. picking a list ends the hold: it goes to that list and nobody else, and the record that it was held stays
@@ -266,6 +266,47 @@
   exception when others then reset role; problems := problems || ('remembered senders: ' || sqlerrm); end;
   update public.wire_settings set auto_publish = false where id;
 
+  -- 7b. the one email that says "your promo is on the News wire" waits while every wire of theirs is held: not handed
+  --     out, no try counted, nothing let go, nothing stuck, still due. It goes once one is really on, with that title.
+  begin
+    insert into public.wire_senders (address, domain, status, business_id) values ('queue@zz124.test', 'zz124.test', 'unknown', biz) returning id into snd;
+    insert into public.wire_senders (address, domain, status, business_id) values ('both@zz124.test', 'zz124.test', 'unknown', biz);
+    insert into public.wire_senders (address, domain, status, approval_email_due_at) values ('nowires@zz124.test', 'zz124.test', 'remembered', now() - interval '1 minute');
+    select * into e from pg_temp.zz124_email('queue', array['send-it-to+zz124-nosuch@in.familiarstrangers.org'], 'queue@zz124.test');
+    select * into c from pg_temp.zz124_email('both_held', array['send-it-to+zz124-nosuch@in.familiarstrangers.org'], 'both@zz124.test');
+    perform set_config('request.jwt.claims', cl_adm, true); set local role authenticated;
+    p2 := (public.admin_wire_decide(e.i, 'approve_remember', null) ->> 'promo')::uuid;
+    perform public.admin_wire_decide(c.i, 'approve_remember', null);
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    update public.wire_senders set approval_email_due_at = now() - interval '3 days' where id = snd;
+    update public.wire_settings set auto_publish = true where id;
+    perform pg_temp.zz124_email('both_on', array['send-it-to@in.familiarstrangers.org'], 'both@zz124.test');
+    update public.wire_settings set auto_publish = false where id;
+    n := (public.job_health() ->> 'stuck_emails')::int;
+    select coalesce(jsonb_object_agg(d.address, d.title), '{}') into r from public.wire_approval_emails_due(1000) d where d.address like '%@zz124.test';
+    if not r ? 'queue@zz124.test' then ok := ok + 1; else problems := problems || 'the approval email goes out for a held wire'::text; end if;
+    if r ->> 'both@zz124.test' = 'Zz124 both_on' then ok := ok + 1; else problems := problems || ('one held and one on: ' || r::text); end if;
+    if r ? 'nowires@zz124.test' then ok := ok + 1; else problems := problems || 'a sender with no wires is not handed out'::text; end if;
+    if (select approval_email_due_at = now() - interval '3 days' and approval_email_at is null and approval_email_held_at is null and claim_token_hash is null from public.wire_senders where id = snd)
+    then ok := ok + 1; else problems := problems || 'a waiting approval email is not left as it was'::text; end if;
+    if not exists (select 1 from private.email_tries where kind = 'wire_approval' and ref = private.email_ref('wire_approval', jsonb_build_object('p_sender', snd)))
+       and (public.job_health() ->> 'stuck_emails')::int = n
+    then ok := ok + 1; else problems := problems || 'a waiting approval email counts as a try, or as stuck'::text; end if;
+    perform set_config('request.jwt.claims', json_build_object('sub', olu, 'role', 'authenticated')::text, true); set local role authenticated;
+    perform public.wire_promo_save(p2, jsonb_build_object('title', 'Zz124 the queue one', 'audience', 'limited', 'lists', jsonb_build_array(l1)));
+    reset role;
+    if not exists (select 1 from public.wire_approval_emails_due(1000) d where d.sender_id = snd) then ok := ok + 1; else problems := problems || 'handed out with a list picked but the wire not on yet'::text; end if;
+    set local role authenticated;
+    perform public.wire_promo_publish(p2);
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    select d.title into t from public.wire_approval_emails_due(1000) d where d.sender_id = snd;
+    if t = 'Zz124 the queue one' and (select tries from private.email_tries where kind = 'wire_approval' and ref = private.email_ref('wire_approval', jsonb_build_object('p_sender', snd))) = 1
+    then ok := ok + 1; else problems := problems || ('the approval email once it is on: ' || coalesce(t, 'not handed out')); end if;
+  exception when others then reset role; problems := problems || ('the approval email: ' || sqlerrm); end;
+  update public.wire_settings set auto_publish = false where id;
+
   -- 8. which address the tag is read from: ours only, whatever comes first
   for c in select * from (values
       ('theirs, then ours plain', array['jo+news@label.example', 'send-it-to@in.familiarstrangers.org'], null),
@@ -338,6 +379,7 @@
   begin
     if not has_function_privilege('authenticated', 'private.wire_make_promo(uuid, text, uuid)', 'execute') and not has_function_privilege('authenticated', 'private.admin_wire_item_inner(uuid)', 'execute')
        and not has_function_privilege('authenticated', 'public.wire_inbound_record(text, text[], text, text, text)', 'execute') and has_function_privilege('service_role', 'public.wire_inbound_record(text, text[], text, text, text)', 'execute')
+       and not has_function_privilege('authenticated', 'public.wire_approval_emails_due(integer)', 'execute') and has_function_privilege('service_role', 'public.wire_approval_emails_due(integer)', 'execute')
        and not has_function_privilege('authenticated', 'public.wire_inbound_parsed(uuid, jsonb)', 'execute') and has_function_privilege('service_role', 'public.wire_inbound_parsed(uuid, jsonb)', 'execute')
        and (select bool_and(has_function_privilege('authenticated', f, 'execute') and not has_function_privilege('anon', f, 'execute'))
             from unnest(array['public.admin_wire_decide(uuid, text, uuid)', 'public.admin_wire_publish(uuid)', 'public.admin_wire_item(uuid)', 'public.wire_promo_edit(uuid)']) f)

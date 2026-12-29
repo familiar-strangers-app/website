@@ -31,13 +31,14 @@ returns boolean language sql stable security definer set search_path = '' as $$
     and not exists (select 1 from public.wire_promo_lists l where l.promo_id = p.id));
 $$;
 
--- Why a draft is held, for the two screens that say it: 'list' (a tag came and matched nothing), 'address' (none of our
--- addresses was in To), or null when it isn't a held draft.
+-- Why a draft, or one since taken down, is held: 'list' (a tag came and matched nothing), 'address' (none of our
+-- addresses was in To), or null when it isn't held. App admin
+-- offers no Publish while it says anything.
 create or replace function private.wire_held_why(p_promo uuid)
 returns text language sql stable security definer set search_path = '' as $$
   select case when w.id is not null and w.plus_tag is null then 'address' else 'list' end
   from public.wire_promos p left join public.wire_inbound w on w.id = p.inbound_id
-  where p.id = p_promo and p.state = 'draft' and private.wire_held(p.id);
+  where p.id = p_promo and p.state in ('draft', 'taken_down') and private.wire_held(p.id);
 $$;
 revoke all on function private.wire_our_address(text), private.wire_held(uuid), private.wire_held_why(uuid) from public, anon, authenticated;
 
@@ -242,7 +243,8 @@ begin
   perform private.wire_audit('publish', 'promo', p_promo, null);
 end $function$;
 
--- The editor's read, and App admin's read of an email: both say why the draft is held, if it is.
+-- The editor's read, and App admin's read of an email: both say why the wire is held, if it is:
+-- the editor's for a draft, App admin's for a taken-down one too.
 CREATE OR REPLACE FUNCTION public.wire_promo_edit(p_promo uuid)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -278,7 +280,7 @@ begin
                             from public.lists g where g.business_id = b.id), '[]'::jsonb))
       from public.businesses b where b.id = p.business_id),
     'tag_values', (select jsonb_object_agg(facet, vals) from (select facet, jsonb_agg(value order by position) vals from public.wire_tag_values group by facet) z),
-    'held', private.wire_held_why(p.id),
+    'held', case when p.state = 'draft' then private.wire_held_why(p.id) end,
     'needs', private.wire_needs(p.id));
 end $function$;
 
@@ -317,3 +319,36 @@ begin
   where w.id = p_id;
   return r;
 end $function$;
+
+-- The approval email says "your promo is on the News wire", so it waits while a sender's wires are all held. A sender left
+-- out here is left as they are: still due, no try counted, nothing let go. It goes once a wire of theirs is on.
+create or replace function public.wire_approval_emails_due(lim integer default 20)
+returns table (sender_id uuid, address text, name text, title text, token text)
+language plpgsql security definer set search_path = '' as $$
+declare r record; tk text;
+begin
+  for r in select s.id, s.address, coalesce(s.display_name, s.domain) as nm,
+             (select p.title from public.wire_promos p where p.sender_id = s.id and p.state in ('published', 'unclaimed') order by p.published_at desc limit 1) as ttl,
+             s.approval_email_held_at as held
+           from public.wire_senders s
+           where s.approval_email_due_at <= now() and s.approval_email_at is null and s.status = 'remembered'
+             and private.email_due_ok('wire_approval', s.id::text)
+             and (not exists (select 1 from public.wire_promos p where p.sender_id = s.id and p.list_missing_at is not null)
+                  or exists (select 1 from public.wire_promos p where p.sender_id = s.id and p.state in ('published', 'unclaimed')))
+           order by s.approval_email_due_at limit lim for update of s skip locked loop
+    if not private.may_send(null, r.address, null, null, 'wire_approval', 'email') then
+      update public.wire_senders set approval_email_held_at = coalesce(r.held, now()),
+        approval_email_due_at = case when r.held < now() - interval '3 days' then null else now() + interval '10 minutes' end
+      where id = r.id;
+      perform private.email_let_go('wire_approval', r.id::text);
+      continue;
+    end if;
+    tk := private.wire_token();
+    update public.wire_senders set approval_email_held_at = null, claim_token_hash = case when business_id is null then private.wire_hash(tk) end,
+      claim_token_expires_at = case when business_id is null then now() + interval '30 days' end,
+      approval_email_due_at = now() + interval '10 minutes' where id = r.id;
+    perform private.email_try('wire_approval', r.id::text);
+    sender_id := r.id; address := r.address; name := r.nm; title := r.ttl; token := tk;
+    return next;
+  end loop;
+end $$;

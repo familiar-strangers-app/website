@@ -165,6 +165,18 @@ with sync_playwright() as p:
         check(f'held ({word}): no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
         pg.screenshot(path=f'/tmp/k/w124pen_{word}_{W}.png', full_page=True)
         errs.extend(pe); ctx.close()
+    # taken down while held: no Publish either (the database refuses it), and no line asking to pick
+    mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo'].update(held='list', state='taken_down', taken_down_reason='Asked by the label')
+    ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wirepromo', timeout=5000)
+    check('held, taken down: why it was taken down, no Publish, no line', 'Asked by the label' in pg.locator('.wirepromo').inner_text()
+          and pg.locator('main button', has_text='Publish').count() == 0 and pg.locator('.wireheld').count() == 0, pg.locator('.wirepromo').inner_text())
+    errs.extend(pe); ctx.close()
+    mh['rpc']['admin_wire_item']['promo']['held'] = None
+    ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wirepromo', timeout=5000)
+    check('taken down, not held: Publish is there', pg.locator('.wirepromo button', has_text='Publish').count() == 1)
+    errs.extend(pe); ctx.close()
     mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo']['held'] = None
     ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
     pg.wait_for_selector('.wirepromo', timeout=5000)

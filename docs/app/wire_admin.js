@@ -168,8 +168,8 @@ function decidePanel(it, reload) {
     c.remember ? h('p', { class: 'hint', i18n: 'wire.remember_hint' }) : null);
 }
 
-// A promo made from this email: publish a draft, or take one down (kept, never deleted). A held one has no Publish: who
-// gets it is the business's to pick, and the database refuses.
+// A promo made from this email: publish a draft, or take one down (kept, never deleted). A held one has no Publish, taken
+// down or not: who gets it is the business's to pick, and the database refuses.
 function promoPanel(it, reload) {
   const p = it.promo;
   if (!p) return null;
@@ -184,7 +184,7 @@ function promoPanel(it, reload) {
   return h('div', { class: 'wirepromo' },
     h('p', {}, h('span', { class: 'pill wirepill', i18n: 'wire.state_' + p.state }), ' ',
       h('span', { class: 'hint', i18n: p.audience === 'limited' ? 'wire.audience_limited' : 'wire.audience_open' })),
-    heldNote(p.held),
+    p.state === 'draft' ? heldNote(p.held) : null,
     p.taken_down_reason ? h('p', { class: 'hint', text: t('wire.taken_down_because', { why: p.taken_down_reason }) }) : null,
     h('p', { class: 'btns' }, !p.held && ['draft', 'taken_down'].includes(p.state) ? publish : null, ['published', 'unclaimed'].includes(p.state) ? down : null));
 }
