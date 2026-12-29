@@ -212,8 +212,8 @@ with sync_playwright() as p:
     check('already, no doors: no repeat call, the same words', not ctx.repeats and pg.locator('#thanks-title').inner_text() == WORDS[0], ctx.repeats)
     ctx.close()
 
-    # 10. A noted door lapses after 30 days (review-fixes 63): both records, fs_doors and fs_first_touch's who-fields. A
-    #     record with no time, or a time in the future, is stamped with now; a door noted again starts a fresh 30 days.
+    # 10. A noted door lapses after 60 days (review-fixes 63; 60 since new-look 121 part 4): both records, fs_doors and fs_first_touch's who-fields. A
+    #     record with no time, or a time in the future, is stamped with now; a door noted again starts a fresh 60 days.
     #     Seeded on the test origin, then the join form (track.js) or an app page (doors.js).
     WHO = ('src_card_code', 'src_tag', 'src_event', 'src_invite', 'invite_code', 'src_wire_sender', 'src_wire_promo', 'invited_by', 'heard_about')
     def ago(days):
@@ -235,17 +235,17 @@ with sync_playwright() as p:
     FIRST = {'source': 'poster', 'landing': '/tim/?src=poster', 'referrer': 'https://example.test/', 'utm': {'utm_source': 'poster'}}
     FULL = dict(FIRST, card=CODE, tag='abcd1234', event=EID, guest_invite=GID, invite='ana', wire_sender=SND, wire_promo=PRM)
 
-    # a door 31 days old, beside a first touch as old holding a card: nothing sent, nobody credited
-    ctx, pg = seeded([{'k': CODE, 'at': ago(31)}], dict(FIRST, card=CODE, at=ago(31)), f'{BASE}/join.html')
+    # a door 61 days old, beside a first touch as old holding a card: nothing sent, nobody credited
+    ctx, pg = seeded([{'k': CODE, 'at': ago(61)}], dict(FIRST, card=CODE, at=ago(61)), f'{BASE}/join.html')
     fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
-    check('lapse: a door 31 days old is not sent', len(ctx.sent) == 1 and 'src_doors' not in s, s.get('src_doors'))
+    check('lapse: a door 61 days old is not sent', len(ctx.sent) == 1 and 'src_doors' not in s, s.get('src_doors'))
     check('lapse: its old first touch sends no card, so nobody is credited', s.get('src_card_code') is None, s.get('src_card_code'))
     ctx.close()
 
-    # 29 days old: sent as before, card included
-    ctx, pg = seeded([{'k': CODE, 'at': ago(29)}], dict(FIRST, card=CODE, at=ago(29)), f'{BASE}/join.html')
+    # 59 days old: sent as before, card included
+    ctx, pg = seeded([{'k': CODE, 'at': ago(59)}], dict(FIRST, card=CODE, at=ago(59)), f'{BASE}/join.html')
     fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
-    check('lapse: a door 29 days old is sent, card included', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
+    check('lapse: a door 59 days old is sent, card included', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
     ctx.close()
 
     # no time on either: stamped with now (kept in storage), and sent
@@ -258,8 +258,8 @@ with sync_playwright() as p:
     ctx.close()
 
     # a lapsed list beside an old first touch holding every who-field: none sent, the first visit kept
-    ctx, pg = seeded([{'k': CODE, 'at': ago(40)}, {'e': EID, 'g': GID, 'at': ago(35)}, {'ws': SND, 'wp': PRM, 'i': 'ana', 'at': ago(31)}],
-                     dict(FULL, at=ago(31)), f'{BASE}/join.html')
+    ctx, pg = seeded([{'k': CODE, 'at': ago(70)}, {'e': EID, 'g': GID, 'at': ago(65)}, {'ws': SND, 'wp': PRM, 'i': 'ana', 'at': ago(61)}],
+                     dict(FULL, at=ago(61)), f'{BASE}/join.html')
     fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
     check('lapse: a lapsed list sends no doors', len(ctx.sent) == 1 and 'src_doors' not in s, s.get('src_doors'))
     check('lapse: the old first touch sends no who-field', all(s.get(k) is None for k in WHO), {k: s.get(k) for k in WHO})
@@ -285,29 +285,103 @@ with sync_playwright() as p:
     check('lapse: a future time, kept, is sent', strip(s.get('src_doors')) == [{'k': CODE}] and s.get('src_card_code') == CODE, s)
     ctx.close()
 
-    # a door noted again starts a fresh 30 days: through track.js (the link reopened) ...
-    ctx, pg = seeded([{'k': CODE, 'at': ago(29)}], dict(FIRST, card=CODE, at=ago(29)), f'{BASE}/join.html?k={CODE}')
+    # a door noted again starts a fresh 60 days: through track.js (the link reopened) ...
+    ctx, pg = seeded([{'k': CODE, 'at': ago(59)}], dict(FIRST, card=CODE, at=ago(59)), f'{BASE}/join.html?k={CODE}')
     ds, ft = doors(pg), touch(pg)
     check('lapse: track.js, a door noted again gets a new time, one row', ds and strip(ds) == [{'k': CODE}] and fresh(ds[0].get('at')), ds)
     check('lapse: track.js, the link reopened gives the first touch a new time', ft and fresh(ft.get('at')), ft)
     ctx.close()
     # ... and through doors.js (a card page in the app)
-    ctx, pg = seeded([{'k': CODE, 'i': 'ana', 'at': ago(29)}], None, f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
+    ctx, pg = seeded([{'k': CODE, 'i': 'ana', 'at': ago(59)}], None, f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
     ds = doors(pg)
     check('lapse: doors.js, a door noted again gets a new time, one row', ds and strip(ds) == [{'k': CODE, 'i': 'ana'}] and fresh(ds[0].get('at')), ds)
     ctx.close()
 
-    # doors.js drops a 31-day-old row when a new door is noted (a business page) ...
-    ctx, pg = seeded([{'b': 'old', 'at': ago(31)}], None, f'{BASE}/app/business.html?h=koze', rpc={'public_business': BIZ}, wait=1000)
-    check('lapse: doors.js drops a 31-day-old row', strip(doors(pg)) == [{'b': 'koze'}], doors(pg))
+    # doors.js drops a 61-day-old row when a new door is noted (a business page) ...
+    ctx, pg = seeded([{'b': 'old', 'at': ago(61)}], None, f'{BASE}/app/business.html?h=koze', rpc={'public_business': BIZ}, wait=1000)
+    check('lapse: doors.js drops a 61-day-old row', strip(doors(pg)) == [{'b': 'koze'}], doors(pg))
     check('lapse: no page errors', not ctx.errs, ctx.errs); ctx.close()
     # ... and noteJoinLink clears an old first touch's who-fields before the card page fills its own
-    ctx, pg = seeded(None, dict(FULL, card='00000000-0000-4000-8000-0000000000c1', invite='bob', at=ago(31)),
+    ctx, pg = seeded(None, dict(FULL, card='00000000-0000-4000-8000-0000000000c1', invite='bob', at=ago(61)),
                      f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
     ft = touch(pg) or {}
     check('lapse: doors.js clears an old first touch, then this visit fills it', ft.get('card') == CODE and ft.get('invite') == 'ana'
           and ft.get('event') is None and ft.get('guest_invite') is None and ft.get('wire_sender') is None and ft.get('wire_promo') is None
           and ft.get('source') == 'poster' and ft.get('landing') == '/tim/?src=poster' and fresh(ft.get('at')), ft)
+    ctx.close()
+
+    # 11. The list is full at 20: the oldest door goes and the newest is kept, through track.js and through doors.js. The
+    #     form sends the twenty, newest last (new-look 121 part 4).
+    full = [{'b': f'biz{n}', 'at': ago(20 - n)} for n in range(20)]
+    ctx, pg = seeded(full, None, f'{BASE}/join.html?k={CODE}')
+    check('full: track.js drops the oldest and keeps the newest', strip(doors(pg)) == strip(full[1:]) + [{'k': CODE}], strip(doors(pg)))
+    fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+    check('full: the form sends twenty, the newest among them', strip(s.get('src_doors')) == strip(full[1:]) + [{'k': CODE}], s.get('src_doors'))
+    ctx.close()
+    ctx, pg = seeded(full, None, f'{BASE}/app/card.html?h=ana&k={CODE}', rpc={'public_card': CARD}, wait=1000)
+    check('full: doors.js drops the oldest and keeps the newest', strip(doors(pg)) == strip(full[1:]) + [{'k': CODE, 'i': 'ana'}], strip(doors(pg)))
+    ctx.close()
+    ctx, pg = seeded(full, None, f'{BASE}/app/business.html?h=biz19', rpc={'public_business': dict(BIZ, handle='biz19')}, wait=1000)
+    check('full: the newest noted again drops nothing', strip(doors(pg)) == strip(full) and fresh((doors(pg) or [{}])[-1].get('at')), strip(doors(pg)))
+    ctx.close()
+
+    # 12. The single credit goes to the last card, event or invite link used, whichever kind came before it
+    def last_used(first, then):
+        """Two join links opened one after the other, then the form: what it sends for the single credit"""
+        ctx, pg = ctx_for()
+        pg.goto(f'{BASE}/join.html?{first}'); pg.wait_for_timeout(300)
+        pg.goto(f'{BASE}/join.html?{then}'); pg.wait_for_timeout(300)
+        fill_and_send(pg); s = ctx.sent[0] if ctx.sent else {}
+        ctx.close()
+        return {k: v for k, v in credit(s).items() if v}, len(s.get('src_doors') or [])
+    K, E = f'k={CODE}&t=abcd1234&i=ana', f'e={EID}&g={GID}'
+    ANA, BOB = {'invite_code': 'ana', 'invited_by': 'Invited by @ana'}, {'invite_code': 'bob', 'invited_by': 'Invited by @bob'}
+    SENT_K = dict(ANA, src_card_code=CODE, src_tag='abcd1234')
+    for name, first, then, want in (
+            ('a card, then an invite', K, 'i=bob', BOB),
+            ('an event invite, then an invite', E, 'i=bob', BOB),
+            ('an invite, then another', 'i=ana', 'i=bob', BOB),
+            ('an invite, then a card', 'i=bob', K, SENT_K),
+            ('an event, then a card', E, K, SENT_K)):
+        got = last_used(first, then)
+        check(f'last used: {name}: the last gets the credit, both are sent as doors', got == (want, 2), got)
+    # an invite with no name in it is no link: the card before it keeps the credit. A long one is cut to what the database takes
+    for name, i in (('empty', 'i='), ('only an @', 'i=@'), ('only a space', 'i=%20')):
+        got = last_used(K, i)
+        check(f'last used: a card, then an invite, {name}: the card keeps the credit', got[0] == SENT_K, got)
+    got = last_used(K, 'i=@' + 'b' * 70)
+    check('last used: an invite is cut to 60 and has no @', got[0].get('invite_code') == 'b' * 60 and 'src_card_code' not in got[0], got)
+    # a reload or Back isn't a link used
+    ctx, pg = ctx_for()
+    pg.goto(f'{BASE}/join.html?i=bob'); pg.wait_for_timeout(300)
+    tab = ctx.new_page(); tab.goto(f'{BASE}/join.html?{K}'); tab.wait_for_timeout(300); tab.close()
+    pg.reload(); pg.wait_for_timeout(300)
+    ft = touch(pg) or {}
+    check('last used: an invite page reloaded after a card: the card keeps the credit', ft.get('card') == CODE and ft.get('invite') == 'ana', ft)
+    # ... but a page that never opened the first time is one, though the browser calls it a reload
+    pg.evaluate("localStorage.setItem('fs_doors', JSON.stringify(JSON.parse(localStorage.getItem('fs_doors')).filter(d => d.i !== 'bob')))")
+    pg.reload(); pg.wait_for_timeout(300); ft = touch(pg) or {}
+    check('last used: an invite page that opens only on a reload gets the credit', ft.get('invite') == 'bob' and ft.get('card') is None, ft)
+    pg.evaluate("localStorage.setItem('fs_doors', '{odd')"); pg.reload(); pg.wait_for_timeout(300)
+    check('last used: a door list that can\'t be read stops nothing', (touch(pg) or {}).get('invite') == 'bob', touch(pg))
+    pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_timeout(300)
+    check('last used: reloaded with nothing noted, the invite is noted', (touch(pg) or {}).get('invite') == 'bob', touch(pg))
+    ctx.close()
+    # doors.js does the same with an invite on its own, though no page of the app sends one today
+    ctx, pg = seeded(None, dict(FIRST, card=CODE, tag='abcd1234', invite='ana', at=ago(1)), f'{BASE}/app/business.html?h=koze', rpc={'public_business': BIZ}, wait=800)
+    note = lambda q: pg.evaluate("async q => { const u = [...performance.getEntriesByType('resource')].map(r => r.name).find(n => n.includes('/doors.js'));"
+                                 " (await import(u)).noteJoinLink('../join.html?' + q); }", q)
+    note('i=@'); ft = touch(pg) or {}
+    check('last used: doors.js, an invite with no name leaves the card', ft.get('card') == CODE and ft.get('invite') == 'ana', ft)
+    note('i=bob'); ft = touch(pg) or {}
+    check('last used: doors.js, an invite on its own takes the credit', ft.get('invite') == 'bob' and ft.get('card') is None and ft.get('tag') is None, ft)
+    ctx.close()
+    # the app's pages do the same: a card page opened after an invite link and an event
+    ctx, pg = seeded(None, dict(FIRST, event=EID, guest_invite=GID, invite='bob', at=ago(1)), f'{BASE}/app/card.html?h=ana&k={CODE}',
+                     rpc={'public_card': CARD}, wait=1000)
+    ft = touch(pg) or {}
+    check('last used: doors.js, a card after an invite and an event', ft.get('card') == CODE and ft.get('invite') == 'ana'
+          and ft.get('event') is None and ft.get('guest_invite') is None and ft.get('source') == 'poster', ft)
     ctx.close()
     b.close()
 print('errors:', fails)
