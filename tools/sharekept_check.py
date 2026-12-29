@@ -84,9 +84,9 @@ with sync_playwright() as p:
     c.close()
 
     # 2. the first open's save hangs for ever (the app closed mid-try)
-    c, pg = first_open(HANG, wait=800)
+    c, pg = first_open(HANG, wait=2300)   # the code waits up to 1.5 s for its share to save, then is drawn anyway (new-look 120)
     tag = tag_of(pg.evaluate('window.__qr') or '')
-    check('hangs: the link is there at once', bool(tag))
+    check('hangs: the code is there all the same', bool(tag))
     check('hangs: kept before the try answers', [e['tag'] for e in kept(pg)] == [tag], kept(pg))
     reopen(pg)
     r = rows(pg)

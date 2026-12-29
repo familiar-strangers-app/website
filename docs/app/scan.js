@@ -92,7 +92,7 @@ function details(card, inApp) {
 
 // Draws the card and where the person looking stands with it. o:
 //   p            cardAt(…)
-//   who          'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account: no Connect)
+//   who          'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account, or a hidden one: no Connect)
 //   got          open_card's answer when it's already been read (card.js);   again()  Try again, after a load that failed
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
@@ -114,7 +114,7 @@ export async function scanCard(o) {
   const act = (key, to, main) => h(typeof to === 'string' ? 'a' : 'button', { class: 'btn block' + (main ? '' : ' ghost'), text: t(key, { name }),
     ...(typeof to === 'string' ? { href: to } : { type: 'button', onclick: to }) });
   const hint = text => h('p', { class: 'hint after', text });
-  const page = (...kids) => { draw(h('section', { class: 'card pinned centred scancard' }, ...kids)); if (o.shown) o.shown(card); };
+  const put = (...kids) => { draw(h('section', { class: 'card pinned centred scancard' }, ...kids)); if (o.shown) o.shown(card); };
   const face = kind => [head(card, kind), h('hr', { class: 'cardrule' }), details(card, inApp)];
   const personHref = x => app + 'm/' + encodeURIComponent((x && (x.handle || x.id)) || card.handle);
   // after a press, the words that answer it take the focus, so they're read out and next in line for the keyboard
@@ -157,7 +157,7 @@ export async function scanCard(o) {
       const panel = await run(person); b.disabled = false;
       if (live() && panel) { under.replaceChildren(panel); const f = panel.querySelector('textarea,select,[contenteditable],input'); if (f) f.focus(); }
     } }) : h('a', { class: 'btn ghost', href: personHref(person), i18n: key });
-    page(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
+    put(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
       head(card, 'link'),
       h('div', { class: 'cardrows' }, email ? detail(t('signin.email'), mail(email)) : null,
         work && work.email ? detail(work.business ? t('scan.work_email', { name: work.business }) : t('profile.work_email'), mail(work.email)) : null,
@@ -168,20 +168,20 @@ export async function scanCard(o) {
   function show(s, pressed) {
     const st = s && s.state;
     if (st === 'no_card') return line('public.not_found');
-    if (st === 'own_card') page(face(), sayBox(t('scan.own'), t('scan.own_body')), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
-    else if (st === 'connected') page(face(), sayBox(t('scan.connected'), t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
+    if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body')), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
+    else if (st === 'connected') put(face(), sayBox(t('scan.connected'), t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
       act('scan.open_page', personHref(s.person), true), save());
-    else if (st === 'asked') page(head(card, 'asked'), sentSay(name, { big: true }), save());
-    else if (st === 'wait') page(face(), sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
-    else page(face(), h('div', { class: 'cardacts' }, connect()));
+    else if (st === 'asked') put(head(card, 'asked'), sentSay(name, { big: true }), save());
+    else if (st === 'wait') put(face(), sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
+    else put(face(), h('div', { class: 'cardacts' }, connect()));
     if (pressed) focus();
   }
 
   const asked = !!(at && at.data && at.data.asked_you);
-  if (who === 'out') return page(face(), h('div', { class: 'cardacts' }, act('scan.sign_in', o.signIn, true), h('a', { class: 'btn block ghost', href: o.joinHref(card), i18n: 'scan.join', onclick: o.keep }), save()), hint(t('scan.come_back', { name })));
-  if (who === 'new' || (at && at.state === 'answered' && !at.data)) return page(face(), sayBox(t('scan.name_title', { name }), t('scan.name_body', { name }),
+  if (who === 'out') return put(face(), h('div', { class: 'cardacts' }, act('scan.sign_in', o.signIn, true), h('a', { class: 'btn block ghost', href: o.joinHref(card), i18n: 'scan.join', onclick: o.keep }), save()), hint(t('scan.come_back', { name })));
+  if (who === 'new' || (at && at.state === 'answered' && !at.data)) return put(face(), sayBox(t('scan.name_title', { name }), t('scan.name_body', { name }),
     { kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn', i18n: 'scan.name_button', onclick: o.addName })) }), save());
-  if (who === 'office') return page(face(), h('div', { class: 'cardacts' }, save()));
+  if (who === 'office') return put(face(), h('div', { class: 'cardacts' }, save()));
   // couldn't read where they stand: the card is there all the same, with Connect, and the press sorts it out
   show(at.data);
 }

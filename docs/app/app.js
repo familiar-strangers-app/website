@@ -1588,22 +1588,22 @@ const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status =
       if (got) redraw(); } })
   : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => { if (await askToConnect(p.id, callName(p))) redraw(); } });
 // While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
-// again. redraw(id, 'late') when they'd already said yes.
+// again. redraw(id, 'late') then says so if they'd already said yes.
 const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, cls: 'askbox',
   kids: at.mine.ask_again_from ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.cancel', onclick: () => cancelAsk(p, at, redraw) }) : null });
 async function cancelAsk(p, at, redraw) {
-  const name = callName(p), id = at.conn.id; let state = null;
+  const name = callName(p), id = at.conn.id;
   const yes = await appDialog({ cls: 'setdlg persondlg cancelask', title: t('ask.cancel_title'), ok: t('ask.cancel'), okLast: true, cancel: false,
     body: [h('p', { text: t('ask.cancel_until', { name, date: longDay(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
     buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'ask.keep', onclick: e => { const d = e.currentTarget.closest('dialog'); if (!d.querySelector('[aria-busy]')) d.close(); } })],
     submit: async () => {
       const r = await sendSame(s => sb.rpc('connection_take_back', { p_connection: id }).abortSignal(s));
-      if (r.state === 'answered') { state = (r.data || {}).state; return true; }
+      if (r.state === 'answered') return true;
       const now = await askBetween(at.conn);   // no answer: it may have landed all the same
       if (now && !now.mine) return true;
       return dialogError(r.error);
     } });
-  if (yes) redraw(undefined, state === 'they_said_yes' ? 'late' : undefined);
+  if (yes) redraw(undefined, 'late');   // the page says so if they turn out to be connected
 }
 // Their yes landed before your Cancel request did
 function lateBox(who, connection, nav, redraw) {
@@ -2962,8 +2962,9 @@ function connectFailed(error, name) {
   if (!error || error.code !== 'FS429') return fail(error);
   track('request_limit_hit'); limitDialog(name);
 }
-// Requests waiting for you, with their message (my_requests, which leaves out the ones you pressed Not now on). A
-// failure is tried again, then answered as { error }.
+// Requests waiting for you, with their message (my_requests, which leaves out the ones you pressed Not now on). Only on
+// a database without the function yet (PostgREST PGRST202, or a 404), which has no Not now either, the list without
+// messages; any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
 async function myRequests() {
@@ -2973,8 +2974,12 @@ async function myRequests() {
 }
 async function requestsForMe() {
   const r = await myRequests();
-  if (r.error) return { error: r.error };
-  return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
+  if (r.error && !noSuchFn(r.error)) return { error: r.error };
+  if (!r.error) return { received: (r.data && r.data.received) || [], requests: (r.data && r.data.requests) || null };
+  const { data: incoming, error } = await sb.from('connections').select('id,requester').eq('status', 'pending').eq('addressee', me.id);
+  if (error) return { error };
+  const by = await profilesById((incoming || []).map(c => c.requester));
+  return { received: (incoming || []).filter(c => by[c.requester]).map(c => Object.assign({}, by[c.requester], { connection_id: c.id, message: null })), requests: null };
 }
 // Ask to connect from the directory: an app dialog with an optional message (up to 200 characters). Resolves the
 // connect_request answer, or null if cancelled.
@@ -2982,10 +2987,10 @@ async function connectDialog(r, requests) {
   let got = null;
   const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
   const left = requestsLeftText(requests);
-  const limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
-  const name = r.first_name || r.name || '@' + r.handle, say = words => { limitLine.textContent = words; limitLine.hidden = false; return null; };
+  const leftLine = left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const name = r.first_name || r.name || '@' + r.handle, say = words => { limitLine.textContent = words; limitLine.hidden = false; if (leftLine) leftLine.hidden = true; return null; };
   const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
-    body: [field('dir.message_label', msg, 'dir.message_hint'), left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine],
+    body: [field('dir.message_label', msg, 'dir.message_hint'), leftLine, limitLine],
     submit: async () => {
       limitLine.hidden = true;
       const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
@@ -3569,7 +3574,7 @@ async function contactsView(kindArg) {
   const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
   let table = null;
-  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(p, () => table));
+  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
@@ -3685,8 +3690,8 @@ async function contactsView(kindArg) {
 // A request waiting for you: Accept and Not now, with what each does. If it has gone by the time you press Accept (they
 // took it back, or it ran out), the row says so and offers to ask them instead. In place (review-fixes 23): an answered
 // request goes, with its heading once it was the last, and the table (table()) reads again.
-function requestRow(p, table) {
-  const nav = here(), name = callName(p);
+function requestRow(nav, p, table) {
+  const name = callName(p);
   const drop = li => { const box = li.closest('ul'); li.remove(); if (box && !box.children.length && box.parentNode) box.parentNode.remove(); };
   const again = () => { if (table()) table().reload(); else nav.run(() => contactsView('everyone'), 'again'); };   // the directory: drawn again
   const gone = li => {
@@ -6004,7 +6009,8 @@ function scanView(x) {
   const isKept = () => { const c = pendingCard(uid); return c && c.k === p.token ? c : null; };
   const letGo = () => { if (isKept()) { dropPendingCard(); try { localStorage.removeItem('fs_return'); } catch (e) {} } };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice ? 'office' : 'member', draw: node => page(node), live: nav.live,
+  return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
+    draw: node => page(node), live: nav.live,
     again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
     shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },

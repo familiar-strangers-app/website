@@ -203,6 +203,20 @@ with sync_playwright() as p:
     pg.evaluate('window.__rpcFailIf = null'); btn(pg, 'Try again').click(); pg.wait_for_selector('.scancard .connect')
     check('Try again opens it', 'Sam Ito' in text(pg)); c.close()
 
+    c, pg = opened(mock(), init="window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 100 }; window.__tableFail = { profiles: true };")
+    check('the app can’t load who they are: the card page draws the card, with Connect', '/app/card.html' in pg.url and 'Sam Ito' in text(pg) and btn(pg, 'Connect with Sam').count() == 1, (pg.url, text(pg)[:200]))
+    btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.saybox')
+    check('and Connect works there', 'We’ve asked Sam.' in text(pg)); c.close()
+    c, pg = opened(mock(conns=[conn(mine=False)]), init="window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 100 }; window.__tableFail = { profiles: true };")
+    btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes')
+    check('there, the two buttons open their page in the app', link(pg, 'Add a note').get_attribute('href') == './#/m/samito' and link(pg, 'Introduce').count() == 1); c.close()
+    c, pg = opened(mock(session=False, profile=False), f'{BASE}/app/#/scan/samito/{CODE}/-/{TAG}')
+    check('the app’s own address, signed out: the public card page', '/app/card.html' in pg.url and btn(pg, 'Sign in to connect').count() == 1 and TAG in pg.url, pg.url); c.close()
+    c, pg = opened(mock(adm={'backoffice': True, 'staff': True}))
+    check('the office account: the card and Save, no Connect', 'Sam Ito' in text(pg) and btn(pg, 'Save to my phone').count() == 1 and pg.locator('.connect').count() == 0, text(pg)); c.close()
+    m = mock(); m['tables']['profiles'][0]['deleting_at'] = ago(days=1); c, pg = opened(m)
+    check('a hidden account: the card opens, no Connect', 'Sam Ito' in text(pg) and pg.locator('.connect').count() == 0, text(pg)); c.close()
+
     # ---------- the kept card ----------
     def boot(m, rec, url='/app/', age=0, wait=1500):
         c, pg = page_for(m, "if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); const r = %s; if (r) { r.at = Date.now() - %d; localStorage.setItem('fs_pending_card', JSON.stringify(r)); } }" % (json.dumps(rec), age))

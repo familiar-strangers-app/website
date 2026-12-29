@@ -170,27 +170,27 @@ with sync_playwright() as p:
     def scan_case(label, signed_in, fail):
         m = copy.deepcopy(mock)
         if not signed_in: m['session'] = None
-        init = keep + ("window.__rpcFailIf = n => n === 'connect_by_card';" if fail else '')
+        m.setdefault('rpc', {})['public_card'] = {'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Zz', 'channels': {}}
+        init = keep + ("window.__rpcFailIf = n => n === 'open_card';" if fail else '')
         ctx, pg, pe = open_ctx(b, m, init)
-        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1500 if not signed_in else 3500)   # a failed connect tries again after 1.5 s
+        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1500 if not signed_in else 4500)   # a failed load tries twice more
         if not signed_in:
             pg.evaluate("window.__MOCK.session = {user: {id: 'u1', email: 'tim@example.com'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)")
-            pg.wait_for_timeout(3500)
-        tried = calls(pg, 'connect_by_card')
-        if fail:   # the connect failed: the address stays, and the screen there is drawn once, not twice or never
-            check(label + ': the address stays', tried >= 1 and pg.evaluate('location.hash') == '#/profile', [tried, pg.evaluate('location.hash')])
-            check(label + ': the profile is drawn', h1(pg) == 'Tim Bern', h1(pg))
-            check(label + ': one view counted', views_of(pg, 'profile') == 1, views_of(pg, 'profile'))
+            pg.wait_for_timeout(4500)
+        tried = calls(pg, 'open_card')
+        check(label + ': the address moves to the card', pg.evaluate('location.hash').startswith('#/scan/sam/'), pg.evaluate('location.hash'))
+        check(label + ': nobody is asked', calls(pg, 'ask_by_card') + calls(pg, 'connect_by_card') == 0)
+        check(label + ': one view of the card counted, none of the profile', views_of(pg, 'scan') == 1 and views_of(pg, 'profile') == 0, [views_of(pg, 'scan'), views_of(pg, 'profile')])
+        if fail:   # the card couldn't load: it says so, drawn once (one load, three tries)
+            check(label + ': says the link is fine, after one load', tried == 3 and pg.locator('main button', has_text='Try again').count() == 1, tried)
         else:
-            check(label + ': connected and moved to Contacts', tried == 1 and pg.evaluate('location.hash') == '#/contacts', [tried, pg.evaluate('location.hash')])
-            check(label + ': Contacts drawn once', calls(pg, 'intros_for_me') == 1, calls(pg, 'intros_for_me'))
-            check(label + ': one Contacts view counted', views_of(pg, 'contacts') == 1, views_of(pg, 'contacts'))
+            check(label + ': the card is drawn once', tried == 1 and calls(pg, 'card_state') == 1 and h1(pg) == 'Sam Zz', [tried, calls(pg, 'card_state'), h1(pg)])
         check(label + ': no page errors', not pe, pe)
         ctx.close()
     scan_case('kept card, at boot', True, False)
     scan_case('kept card, at sign-in', False, False)
-    scan_case('kept card that fails to connect, at boot', True, True)
-    scan_case('kept card that fails to connect, at sign-in', False, True)
+    scan_case('kept card that fails to load, at boot', True, True)
+    scan_case('kept card that fails to load, at sign-in', False, True)
     b.close()
 
 print('errors:', errs if errs else '[]')

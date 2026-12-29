@@ -296,12 +296,12 @@ with sync_playwright() as p:
     check('hidden account sees only the hidden screen', 'Your account is hidden' in pg.locator('main').inner_text())
     c.close()
 
-    # 7. card page: opens with the tag; signing in to add keeps the tag
+    # 7. card page: opens with the tag; signing in to connect keeps the tag
     c, pg = ctx_for(mock(session=None, rpc={'public_card': {'handle':'timbern','first_name':'Tim','last_name':'Bern','channels':{}}}))
     pg.goto(f'{BASE}/app/card.html?h=timbern&k={PERSONAL}&t=abc12345xy'); pg.wait_for_timeout(1500)
     oc = rpcs(pg, 'open_card')
     check('card page opens with open_card and the tag', oc and oc[0]['p_tag'] == 'abc12345xy' and oc[0]['p_token'] == PERSONAL, oc)
-    pg.get_by_role('button', name=re.compile('Sign in to add')).click(); pg.wait_for_timeout(500)
+    pg.get_by_role('button', name='Sign in to connect').click(); pg.wait_for_timeout(500)
     pend = pg.evaluate("JSON.parse(localStorage.getItem('fs_pending_card') || 'null')") if 'card.html' in pg.url or True else None
     check('pending scan keeps the tag', pend and pend.get('t') == 'abc12345xy', pend)
     c.close()
@@ -309,10 +309,14 @@ with sync_playwright() as p:
     pg.goto(f'{BASE}/app/card.html?h=timbern&k={PERSONAL}&t=BAD!'); pg.wait_for_timeout(1200)
     check('a bad tag is dropped, the card still opens', (rpcs(pg, 'open_card') or [{}])[0].get('p_tag') is None and 'Tim' in pg.locator('main').inner_text())
     c.close()
-    c, pg = ctx_for(mock(me={'id':'u2','handle':'sam'}, session={'user':{'id':'u2'}}))
+    m7 = mock(me={'id':'u2','handle':'sam'}, session={'user':{'id':'u2'}}, rpc={'public_card': {'handle':'timbern','first_name':'Tim','channels':{}}})
+    m7['tables']['profiles'].append({'id':'u1','handle':'timbern','first_name':'Tim'})
+    c, pg = ctx_for(m7)
     pg.add_init_script("localStorage.setItem('fs_pending_card', JSON.stringify({h:'timbern',k:'%s',f:null,t:'abc12345xy'}))" % PERSONAL)
     pg.goto(BASE + '/app/'); pg.wait_for_timeout(1500)
-    cb = rpcs(pg, 'connect_by_card')
+    check('nobody is asked by signing in', not rpcs(pg, 'ask_by_card') and not rpcs(pg, 'connect_by_card'))
+    pg.locator('.scancard .connect').click(); pg.wait_for_timeout(500)
+    cb = rpcs(pg, 'ask_by_card')
     check('connecting after sign-in passes the tag', cb and cb[0].get('p_tag') == 'abc12345xy', cb)
     c.close()
 

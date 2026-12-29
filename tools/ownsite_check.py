@@ -27,6 +27,7 @@ APP = {'session': {'user': {'id': 'u1'}},
        'rpc': {'am_i_admin': False, 'am_i_approved': True, 'my_signup': None, 'my_card_token': 't', 'can_i_manage_event': True, 'events_together': [],
                'my_cards': [{'kind': 'personal', 'face_id': None, 'token': 't', 'handle': 'timbern'}]}}
 CARD = {'session': None, 'tables': {}, 'rpc': {'public_card': {'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'channels': {}}}}
+BPAGE = {'session': None, 'tables': {}, 'rpc': {'public_business': {'id': '00000000-0000-4000-8000-0000000000b1', 'name': 'Koze Music', 'handle': 'koze', 'links': [], 'followers': 2}}}
 PUB = {'session': None, 'tables': {}, 'rpc': {'public_event': {
     'id': EID, 'title': 'Northside showcase #12', 'translations': {}, 'starts_at': '2026-12-18T02:00:00Z', 'ends_at': None,
     'timezone': 'America/Mexico_City', 'venue': 'Foro Norte', 'city': 'Mexico City', 'address': None, 'description': 'Three new acts.',
@@ -76,22 +77,27 @@ with sync_playwright() as p:
     c, pg, st = open_ctx(CARD)
     pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(1500)
     check('card page: opens and shows the card', 'Leo Park' in pg.locator('body').inner_text(), pg.locator('body').inner_text()[:200])
-    check('card page: its QR is drawn', pg.evaluate(GREEN + "(document.querySelector('.pubqr canvas'))"))
     no_outside('card page', st); c.close()
 
-    # the card page, when the QR library's first load fails: the next try draws it
-    c, pg, st = open_ctx(CARD, 'fail_once')
-    pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(4000)
-    check('card page: a QR load that fails once still draws the QR', pg.evaluate(GREEN + "(document.querySelector('.pubqr canvas'))"), st)
+    # a business's public page: its QR (the card page has none since new-look 120)
+    c, pg, st = open_ctx(BPAGE)
+    pg.goto(f'{BASE}/app/business.html?h=koze'); pg.wait_for_timeout(1500)
+    check('business page: its QR is drawn', 'Koze Music' in pg.locator('body').inner_text() and pg.evaluate(GREEN + "(document.querySelector('.pubqr canvas'))"))
+    no_outside('business page', st); c.close()
+
+    # the business page, when the QR library's first load fails: the next try draws it
+    c, pg, st = open_ctx(BPAGE, 'fail_once')
+    pg.goto(f'{BASE}/app/business.html?h=koze'); pg.wait_for_timeout(4000)
+    check('business page: a QR load that fails once still draws the QR', pg.evaluate(GREEN + "(document.querySelector('.pubqr canvas'))"), st)
     c.close()
 
-    # the card page with our own copy of the QR library: a real QR, in its dark ink
-    c, pg, st = open_ctx(CARD, 'real')
-    pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(1500)
+    # the business page with our own copy of the QR library: a real QR, in its dark ink
+    c, pg, st = open_ctx(BPAGE, 'real')
+    pg.goto(f'{BASE}/app/business.html?h=koze'); pg.wait_for_timeout(1500)
     dark = pg.evaluate("(() => { const c = document.querySelector('.pubqr canvas'); if (!c || !c.width) return 0; const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; "
                        "let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] === 17 && d[i+1] === 17 && d[i+2] === 17) n++; return n; })()")
-    check('card page: our own copy of the QR library draws the QR', dark > 1000, dark)
-    no_outside('card page, real QR', st); c.close()
+    check('business page: our own copy of the QR library draws the QR', dark > 1000, dark)
+    no_outside('business page, real QR', st); c.close()
 
     # the event page, its poster's QR included
     c, pg, st = open_ctx(PUB)

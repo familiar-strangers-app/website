@@ -271,10 +271,6 @@ UNREAD_CALLS = {
     ('docs/app/admin.js', 'admin_feedback_set'): (1, 'setFb adds p_id to one change at a time (p_status or p_read)'),
     ('docs/app/app.js', 'wire_prefs_set'): (1, "the filters save sets p_types, p_genres or p_territories by name ('p_' + kind)"),
     ('docs/app/app.js', 'business_contacts_table'): (2, 'the bizcRead wrapper: its callers are read through bizcRead('),
-    ('docs/app/app.js', 'connect_by_card'): (2, 'the kept card is sent twice with the same args (a retry), built just before',
-                                             ('p_handle p_token p_face p_tag',)),
-    ('docs/app/card.js', 'connect_by_card'): (2, 'the card page sends the same args twice (a retry), built just before',
-                                              ('p_handle p_token p_face p_tag',)),
     ('docs/app/boards.js', 'notifications_seen'): (1, 'sends { p_all: true } or no arguments', ('p_all', '')),
     ('docs/app/boards.js', 'inviteToBoard'): (1, 'a list or picked people: one of two literals (p_board p_ids p_list p_as_moderator)'),
     ('docs/app/skipped.js', 'invite_people_to_event'): (1, 'the inviteToEvent wrapper: its callers are read through inviteToEvent('),
@@ -384,8 +380,9 @@ for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes
            'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
            'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags',
            'admin_jobs', 'may_start',
-           'ask_by_card', 'card_state', 'asks_for_me', 'connection_take_back'):   # new-look 120: until the screens call them
+           'connect_by_card'):   # new-look 120: only apps opened before a scan asked still call it, with these arguments
     calls.add((fn, None, False))
+calls.add(('connect_by_card', ('p_face', 'p_handle', 'p_tag', 'p_token'), False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
 # runs no inline script); before that, inline in docs/join.html, which an older tree (--from, --diff, SMOKE_SRC) still has.

@@ -113,7 +113,7 @@ with sync_playwright() as p:
             check('connect: still sent after an answer', '1 Queen St' in text(pg) and 'Request sent' in block(pg).inner_text(), text(pg))
         ctx.close()
     for tag, init, more, says in (('a failed request', "window.__rpcFailIf = n => n === 'connect_request';", {}, 'Something went wrong. Try again in a moment.'),
-                                  ('the daily limit', '', {'requests': {'used': 20, 'resets_at': None}}, 'You can send 20 connection requests a day')):
+                                  ('the daily limit', '', {'requests': {'used': 20, 'resets_at': None}}, 'That’s 20 requests today, the most you can send. You can ask')):
         ctx, pg = open_at(own(**more), init=init); btn(pg).click(); pg.wait_for_timeout(500)
         said = pg.locator('.flash.bad, dialog.reqlimitdlg').all_inner_texts()
         check(f'connect, {tag}: says so, and the button stays', len(said) == 1 and says in said[0] and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
