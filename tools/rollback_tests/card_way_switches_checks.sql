@@ -62,7 +62,9 @@
               select k, o from unnest(array['instagram', 'signal', 'whatsapp', 'telegram']) with ordinality u(k, o) where (j -> 'channels') ->> k = 'zzcs-' || k
               union all select 'linkedin', 5 where j ->> 'linkedin' = 'https://example.test/zzcs') s;
           else
-            line := concat_ws(' ', case when jsonb_typeof(j -> 'face') = 'object' then 'work' else 'personal' end,
+            line := concat_ws(' ', case   -- ONE's card has a face, its page's; TWO has no page, so none (ticket 93)
+                when j ->> 'roles' = 'Owner' and jsonb_typeof(j -> 'face') = 'object' or j ->> 'roles' = 'Adviser' and j -> 'face' = 'null'::jsonb then 'work'
+                when j ->> 'roles' = 'Producer' and j -> 'face' = 'null'::jsonb then 'personal' else 'another face' end,
               case j ->> 'email' when 'zzcs.ann@example.test' then 'login' else coalesce(j ->> 'email', '-') end,
               case j ->> 'work_email' when 'zzcs.ann@work.example.test' then 'one' when 'zzcs.two@work.example.test' then 'two' else coalesce(j ->> 'work_email', '-') end);
           end if;
