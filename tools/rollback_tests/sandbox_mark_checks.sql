@@ -486,10 +486,10 @@
     insert into zz133 values ('wires: not one a sandbox built, forwarded or sent from an address of theirs; the office''s by what else is named', (select got from zz133_wires), 'a b e m n o p');
 
     -- an invite to an event: who sent it, who it is to, and the event's own people. The letters are in the message.
-    -- l, n and o are from the office. a and g are to an event of Ann's; d to one Ben made and handed on; e to a demo's; f and h are from or to Ben
+    -- l, n, o and p are from the office, o and p to its own event. a and g are to an event of Ann's; d to one Ben made and handed on; e to a demo's; f and h are from or to Ben
     insert into public.event_invites (event_id, profile_id, invited_by, business_id, message, created_at)
       select e.id, v.invitee, v.inviter, e.business_id, 'Zz133 ' || v.k, t2
-      from (values ('a', 'b', ann, dana), ('d', 'f', ann, dana), ('e', 'd', ann, dana), ('f', 'b', ben, eve), ('h', 'b', ann, ben), ('l', 'k', bo, dana), ('n', 'k', bo, ben)) v (k, event, inviter, invitee)
+      from (values ('a', 'b', ann, dana), ('d', 'f', ann, dana), ('e', 'd', ann, dana), ('f', 'b', ben, eve), ('h', 'b', ann, ben), ('l', 'k', bo, dana), ('n', 'k', bo, ben), ('p', 'j', bo, dana)) v (k, event, inviter, invitee)
       join public.events e on e.title like 'Zz133 ' || v.event || ':%';
     insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message, created_at)
       select e.id, 'Zz133 guest', 'zz133.guest.' || v.k || '@example.test', v.inviter, e.business_id, 'Zz133 ' || v.k, t2
@@ -513,7 +513,7 @@
     left join public.profiles mp on mp.id = i.invited_by and not mp.backoffice left join w m on m.member_id = mp.id left join w g on g.member_id = i.profile_id
     where (mp.id is null or m.member_id is not null) and (i.profile_id is null or g.member_id is not null) and i.created_at >= greatest(m.first_moment, g.first_moment, e.from_at)
       and i.message like 'Zz133 _';
-    insert into zz133 values ('invites to an event, guests'' too', (select got from zz133_event_invites), 'a g l o');
+    insert into zz133 values ('invites to an event, guests'' too', (select got from zz133_event_invites), 'a g l o p');
 
     -- an RSVP: who gave it, and the event's own people. To the office's own event (j), its event for a real business (k) and
     -- for a demo (l), and to a sandbox's (c)
@@ -585,7 +585,7 @@
 
     -- all of them again with no start, when Ann, Dana, Eve and b2 still count, made real by hand. A thing with nobody
     -- named has no moment, so it doesn't count and nor does an RSVP or an invite to it: event j, the RSVP to it and
-    -- invite o; board f and the invite to it; list g; wires e and p. The rest is as above
+    -- invites o and p; board f and the invite to it; list g; wires e and p. The rest is as above
     truncate private.real_start;   -- rolled back
     select string_agg(v.kind || ': ' || coalesce(v.got, 'none'), '; ' order by v.n) into txt
     from (values
