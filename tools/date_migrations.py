@@ -116,6 +116,7 @@ LATER = {
     'team_reads': '20261229080642',
     'birth_year': '20261229230400',
     'card_way_switches': '20261229101249',
+    'sandbox_mark': '20261229230100',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'
