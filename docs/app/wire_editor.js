@@ -9,12 +9,12 @@
 //    "Send download links to the network?" (per business, admins only)
 // The database rebuilds every block from what's allowed (wire_promo_save), so nothing here is trusted. Everything a
 // sender wrote goes on the page with h(), as text.
-import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261228200135';
-import { t, formatDate } from './i18n.js?v=20261228200135';
-import { track } from './activity.js?v=20261228200135';
-import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261228200135';
-import { promoBlocks, colourOf, onColour } from './wire.js?v=20261228200135';
-import { lookSummary, lookEditor } from './wire_biz.js?v=20261228200135';
+import { sb, h, hintFor, icon, backLink } from './lib.js?v=20261229160539';
+import { t, formatDate } from './i18n.js?v=20261229160539';
+import { track } from './activity.js?v=20261229160539';
+import { mediaUrl, fitImage, uploadMedia } from './media.js?v=20261229160539';
+import { promoBlocks, colourOf, onColour, heldNote } from './wire.js?v=20261229160539';
+import { lookSummary, lookEditor } from './wire_biz.js?v=20261229160539';
 
 let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
@@ -490,7 +490,7 @@ function draw(page, d, view) {
       h('span', { class: 'pill' + (published ? ' on' : ''), i18n: published ? 'wedit.state_on' : 'wedit.state_draft' })),
     h('p', { class: 'hint', text: [biz.name, arrived].filter(Boolean).join(' · ') }),
     d.came_in_as === 'builder' && !published ? h('p', { class: 'hint', i18n: 'wedit.or_email' }) : null,
-    tabs, editPart, previewPart, needsBox,
+    heldNote(d.held), tabs, editPart, previewPart, needsBox,
     h('div', { class: 'btns wirefoot' }, pubBtn, published ? null : h('button', { type: 'submit', class: 'btn ghost', i18n: 'wedit.save_draft' })),
     h('p', {}, withdraw),
     published ? h('p', { class: 'hint' }, h('a', { href: '#/wire/p/' + d.id + '/business', i18n: 'wedit.see_on_wire' }), ' · ', h('a', { href: '#/b/' + biz.handle + '/stats/' + d.id, i18n: 'wedit.see_stats' })) : null);

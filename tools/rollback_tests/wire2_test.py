@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
-# Rolled-back test for 20261206021304_wire_2_promos.sql (needs wire_1_inbound applied). Prints SQL for execute_sql.
+# Rolled-back test for 20261206021304_wire_2_promos.sql and wire_list_not_found, which replaces its functions that make
+# and publish a wire (needs wire_1_inbound applied). Prints SQL for execute_sql. Without --no-migration it loads only
+# wire_list_not_found: the December file names tables that lists_old_names_gone has since renamed, so it can't run
+# again on a built database.
 from migfile import migration  # finds the file with or without a date in front
-mig = migration('wire_2_promos')
+mig = migration('wire_list_not_found')
 if '$mig$' in mig: raise SystemExit('the migration uses the tag $mig$, which this test needs for itself')
 tests = r"""
 declare ok int := 0; bad text[] := '{}'; tim uuid; tim_email text; biz uuid; lst uuid; r jsonb; n int; e text;
@@ -86,14 +89,14 @@ begin
   select id into p1 from public.wire_promos where inbound_id = i6;
   if (select audience from public.wire_promos where id = p1) = 'limited' and exists (select 1 from public.wire_promo_lists where promo_id = p1 and list_id = lst)
      and exists (select 1 from public.wire_download_lists where promo_id = p1 and list_id = lst) then ok := ok + 1; else bad := bad || 'audience address'::text; end if;
-  -- someone else's sender using that code gets nothing from it
+  -- someone else's sender using that code gets nothing from it: held as a draft, with nobody picked (wire_list_not_found)
   i7 := public.wire_inbound_record('t2_7', array['send-it-to+' || code || '@in.familiarstrangers.org'], 'other@else.test', 'Sneaky', null); perform public.wire_inbound_due(5);
   perform public.wire_inbound_parsed(i7, jsonb_build_object('from_address', 'other@else.test', 'checks', checks_pass, 'parsed', parsed, 'text_hash', 'h7'));
   perform set_config('request.jwt.claims', json_build_object('sub', tim, 'role', 'authenticated', 'aal', 'aal2', 'amr', json_build_array(json_build_object('method', 'totp', 'timestamp', extract(epoch from now())::bigint)))::text, true);
   set local role authenticated;
   r := public.admin_wire_decide(i7, 'approve_once', null);
   reset role;
-  if (select audience from public.wire_promos where id = (r->>'promo')::uuid) = 'open' and not exists (select 1 from public.wire_promo_lists where promo_id = (r->>'promo')::uuid) then ok := ok + 1; else bad := bad || 'code used by a stranger'::text; end if;
+  if r->>'state' = 'draft' and (select state = 'draft' and audience = 'limited' and not followers and list_missing_at is not null from public.wire_promos where id = (r->>'promo')::uuid) and not exists (select 1 from public.wire_promo_lists where promo_id = (r->>'promo')::uuid) then ok := ok + 1; else bad := bad || 'code used by a stranger'::text; end if;
 
   select id into p1 from public.wire_promos where inbound_id = i4;  -- read before acting as a member, who can't read the table
   select id into i6 from public.wire_senders where address = 'news@northside.test';

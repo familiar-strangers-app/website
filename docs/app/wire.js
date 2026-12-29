@@ -7,9 +7,9 @@
 //    Say more, and a share link for open promos. Download links only arrive for members allowed them.
 // Everything a sender wrote is drawn with h(), so it goes on the page as text, never as HTML.
 // Plays, downloads and link clicks are recorded (wire_event); the database counts each member once per promo.
-import { sb, h, icon, backLink } from './lib.js?v=20261228200135';
-import { t, formatDate, locale } from './i18n.js?v=20261228200135';
-import { mediaUrl } from './media.js?v=20261228200135';
+import { sb, h, icon, backLink } from './lib.js?v=20261229160539';
+import { t, formatDate, locale } from './i18n.js?v=20261229160539';
+import { mediaUrl } from './media.js?v=20261229160539';
 
 let ctx = null;   // { here, fail, flash, me } from app.js. Each screen takes its navigation with ctx.here() and draws
                   // with its page, so a screen that loads after the member has moved on draws nothing (review-fixes 39)
@@ -289,3 +289,8 @@ export async function wirePromoView(id, source, share) {
     h('div', { class: 'wireactions' }, into, notfor, sayBtn, shareBtn || h('span', { class: 'pill wirenoshare', i18n: 'wire.not_for_sharing' })),
     sayBox));
 }
+
+// A draft the database held (wire_list_not_found): why nobody gets it yet. held is 'list' (its email named a list we
+// can't find), 'address' (none of our addresses was in To) or nothing. A word this copy doesn't know reads as 'list'.
+// The editor and App admin's page for the email both show it.
+export const heldNote = held => held ? h('p', { class: 'wirediscnote wireheld', role: 'status', i18n: held === 'address' ? 'wedit.no_address_of_ours' : 'wedit.list_not_found' }) : null;

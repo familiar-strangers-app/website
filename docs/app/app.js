@@ -1,28 +1,28 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261228200135';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261228200135';
-import { read, temporary } from './db.js?v=20261228200135';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261228200135';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261228200135';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261228200135';
-import { placePicker } from './places.js?v=20261228200135';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261228200135';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261228200135';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261228200135';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261228200135';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261228200135';
-import { businessWireSection } from './wire_biz.js?v=20261228200135';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261228200135';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261228200135';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261228200135';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261228200135';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261228200135';
-import { addPeopleButton } from './bizimport.js?v=20261228200135';
-import { noteDoor } from './doors.js?v=20261228200135';
-import { pubHeader, withNode } from './pubhead.js?v=20261228200135';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261229160539';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261229160539';
+import { read, temporary } from './db.js?v=20261229160539';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261229160539';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261229160539';
+import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261229160539';
+import { placePicker } from './places.js?v=20261229160539';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261229160539';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261229160539';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261229160539';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261229160539';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261229160539';
+import { businessWireSection } from './wire_biz.js?v=20261229160539';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261229160539';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261229160539';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261229160539';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261229160539';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261229160539';
+import { addPeopleButton } from './bizimport.js?v=20261229160539';
+import { noteDoor } from './doors.js?v=20261229160539';
+import { pubHeader, withNode } from './pubhead.js?v=20261229160539';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261228200135';
+const STAMP = '20261229160539';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -5964,9 +5964,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261228200135'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261229160539'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261228200135'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261229160539'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

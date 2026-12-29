@@ -3,13 +3,14 @@
 // checks, plus problems (couldn't be processed) and ignored (robots, blocked senders). One email shows the cleaned
 // promo as blocks, its check results as pills, who forwarded it, duplicates, and a one-minute link to the raw email.
 // Everything is drawn from plain values with h(), so nothing a sender wrote is ever put on the page as HTML.
-import './release.js?v=20261228200135';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
-import { h, backLink, icon, isFormer } from './lib.js?v=20261228200135';
-import { t, formatDate, locale } from './i18n.js?v=20261228200135';
-import { track } from './activity.js?v=20261228200135';
-import { mediaUrl, avatar } from './media.js?v=20261228200135';
-import { ROLES } from './boards.js?v=20261228200135';
-import { dataTable, statusPill, kv } from './table.js?v=20261228200135';
+import './release.js?v=20261229160539';   // first: stops here if this file is from a newer release than the app that asked (see release.js)
+import { h, backLink, icon, isFormer } from './lib.js?v=20261229160539';
+import { t, formatDate, locale } from './i18n.js?v=20261229160539';
+import { track } from './activity.js?v=20261229160539';
+import { mediaUrl, avatar } from './media.js?v=20261229160539';
+import { ROLES } from './boards.js?v=20261229160539';
+import { dataTable, statusPill, kv } from './table.js?v=20261229160539';
+import { heldNote } from './wire.js?v=20261229160539';
 
 // sb: the database calls behind the 30-minute idle check (askFirst in admin_lock.js): never import the client here.
 let ctx = null, sb = null;   // { sb, here, fail, flash, isAdmin } from app.js. Each screen takes its navigation with ctx.here() and draws
@@ -167,7 +168,8 @@ function decidePanel(it, reload) {
     c.remember ? h('p', { class: 'hint', i18n: 'wire.remember_hint' }) : null);
 }
 
-// A promo made from this email: publish a draft, or take one down (kept, never deleted).
+// A promo made from this email: publish a draft, or take one down (kept, never deleted). A held one has no Publish, taken
+// down or not: who gets it is the business's to pick, and the database refuses.
 function promoPanel(it, reload) {
   const p = it.promo;
   if (!p) return null;
@@ -182,8 +184,9 @@ function promoPanel(it, reload) {
   return h('div', { class: 'wirepromo' },
     h('p', {}, h('span', { class: 'pill wirepill', i18n: 'wire.state_' + p.state }), ' ',
       h('span', { class: 'hint', i18n: p.audience === 'limited' ? 'wire.audience_limited' : 'wire.audience_open' })),
+    p.state === 'draft' ? heldNote(p.held) : null,
     p.taken_down_reason ? h('p', { class: 'hint', text: t('wire.taken_down_because', { why: p.taken_down_reason }) }) : null,
-    h('p', { class: 'btns' }, ['draft', 'taken_down'].includes(p.state) ? publish : null, ['published', 'unclaimed'].includes(p.state) ? down : null));
+    h('p', { class: 'btns' }, !p.held && ['draft', 'taken_down'].includes(p.state) ? publish : null, ['published', 'unclaimed'].includes(p.state) ? down : null));
 }
 
 function runsOf(runs) {

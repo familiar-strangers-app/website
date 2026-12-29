@@ -5,6 +5,7 @@
 #  - editing: bold from the toolbar, move and remove blocks, a button with no link is caught before saving, and
 #    Save draft sends the whole promo
 #  - Limited: followers off, the screenshot line, Downloads for starts as the lists that get it
+#  - a held draft (new-look 124 part 1) says at the top why nobody gets it yet; picking a list ends it
 #  - Preview shows it as members will, with no fields
 #  - Put it on the wire: the DISCO question (Yes is remembered for the playlist), the downloads question (Keep it off),
 #    and when nothing's missing it goes on the wire
@@ -151,6 +152,34 @@ with sync_playwright() as p:
     check('lists: save sends the lists, and nothing under another name', sorted(p0.get('lists') or []) == sorted([G1, G2]) and p0.get('download_lists') == []
           and set(p0) <= {'title', 'summary', 'blocks', 'sent_as', 'tags', 'audience', 'followers', 'lists', 'download_lists'}, p0)
     errs.extend(pe); ctx.close()
+
+    # new-look 124 part 1: a draft held because its email named a list we can't find, or had none of our addresses in To,
+    # says so at the top, seen without scrolling; a word this copy doesn't know reads as the first; not held, no line
+    held = dict(promo, audience='limited', followers=False, lists=[], needs=[{'kind': 'lists'}])
+    LINES = {'list': 'The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.',
+             'address': 'We couldn’t tell who this email was meant for, so nobody gets this wire yet. Pick who gets it.'}
+    for word, line in (('list', LINES['list']), ('address', LINES['address']), ('later', LINES['list'])):
+        ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(held, held=word), wire_promo_publish={'published': False, 'needs': held['needs']}), f'#/wire/edit/{P1}')
+        note = pg.locator('.wireedit .wireheld')
+        box = note.bounding_box() if note.count() == 1 else None
+        check(f'held ({word}): the line is at the top, seen without scrolling', note.count() == 1 and note.inner_text().strip() == line and box and box['y'] >= 0
+              and box['y'] + box['height'] <= 900 and pg.evaluate('scrollY') == 0, [note.all_inner_texts(), box])
+        check(f'held ({word}): limited, no list picked, and it says to pick one', pg.locator('.wirewho .segbtn.on').inner_text() == 'Limited'
+              and pg.locator('.wirewho input[type=checkbox]:checked').count() == 1 and 'Pick at least one list' in pg.locator('.wireneeds').inner_text(), pg.locator('.wirewho').inner_text()[:400])
+        check(f'held ({word}): fits the screen', nowide(pg))
+        pg.screenshot(path=f'/tmp/k/w124held_{word}_{W}.png')
+        if word == 'list':
+            # a list picked and saved: the database says it's no longer held, and the line goes
+            pg.evaluate("window.__MOCK.rpc.wire_promo_edit = Object.assign({}, window.__MOCK.rpc.wire_promo_edit, { held: null, lists: ['%s'], needs: [] })" % G1)
+            pg.locator('.wirewho label.wirewhorow', has_text='Sync supervisors').first.locator('input').check()
+            pg.locator('.wireedit button[type=submit]', has_text='Save draft').click(); pg.wait_for_timeout(700)
+            p0 = (rpcs(pg, 'wire_promo_save') or [{}])[0].get('p') or {}
+            check('held: picking a list saves it, limited, and the line goes', p0.get('audience') == 'limited' and p0.get('lists') == [G1] and pg.locator('.wireheld').count() == 0, p0)
+        errs.extend(pe); ctx.close()
+    for name, extra in (('says not held', {'held': None}), ("doesn't say (a database from before)", {})):
+        ctx, pg, pe, dl = open_page(b, mk(wire_promo_edit=dict(held, **extra)), f'#/wire/edit/{P1}')
+        check(f'a draft the database {name}: no line', pg.locator('.wireedit').count() == 1 and pg.locator('.wireheld').count() == 0)
+        errs.extend(pe); ctx.close()
 
     # a button with no link is caught before saving
     ctx, pg, pe, dl = open_page(b, mk(), f'#/wire/edit/{P1}')
