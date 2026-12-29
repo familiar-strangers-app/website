@@ -906,7 +906,7 @@ w_insert('profiles', 'cl_n', vals={
     'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
-# joining through a card's link connects the two at once (new-look 120 leaves it so for now)
+# joining through a card's link connects the two at once
 cant('joining through a card connects before its owner says yes', 'cl_n',
      "select count(*) into n from public.connections where requester = nn and addressee = b and status = 'accepted';", known=True)
 # ... and the Settings switch (lists-rename 03: through business_lists_set, no longer a write to profile_private)

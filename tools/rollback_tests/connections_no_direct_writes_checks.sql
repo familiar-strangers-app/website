@@ -134,7 +134,7 @@
   exception when others then problems := problems || ('auto-accept: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 7. Eve asks Fay, Fay declines (connection_decline): no first link, and the request is put off
+  -- 7. Eve asks Fay, Fay declines (connection_decline): the request stays waiting, no first link
   begin
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     cid := (public.connect_request(fay, null, 'app') ->> 'connection_id')::uuid;
@@ -143,9 +143,8 @@
     st := public.connection_decline(cid) ->> 'state';
     reset role; perform set_config('request.jwt.claims', '{}', true);
     if st = 'declined'
-       -- since scan_asks the request stays waiting for the one who asked; before it, the row went, as declined
-       and (select coalesce(outcome, 'waiting') from public.connection_requests where connection_id = cid)
-           = (case when exists (select 1 from public.connections where id = cid) then 'waiting' else 'declined' end)
+       and exists (select 1 from public.connections where id = cid and status = 'pending')
+       and (select count(*) from public.connection_requests where connection_id = cid and outcome is null) = 1
        and not exists (select 1 from public.first_links where member_a = least(eve, fay) and member_b = greatest(eve, fay))
     then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(st, 'null')); end if;
   exception when others then problems := problems || ('decline: ' || sqlerrm); end;

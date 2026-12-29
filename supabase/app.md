@@ -123,8 +123,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card` still
   connects both ways straight away, for screens from before `ask_by_card`, and so does joining through a card's link.
   - **An ask** has source `scan` (its card, share and event on the row) or `app`, `directory`, `event_invite`. Its record is
-    in `connection_requests`, with `in_person`: the link's tag is of a share made by showing the code on its owner's own
-    screen (`private.shown_on_screen`). In person isn't counted in the 20 a day, isn't held by the wait, and on an ask
+    in `connection_requests`, with `in_person`: the link's tag is of a share made by showing that same card's
+    code on its owner's own screen, since the card's latest new code (`private.shown_on_screen`). In person isn't counted in the 20 a day, isn't held by the wait, and on an ask
     already waiting makes it a fresh one. The row names the event only when both are down for it by name; the record has
     it either way, and the connection takes it from there. `auto_accept` never applies to an ask from a card.
   - **Answering.** `connection_accept(p_connection)` connects; gone or past six weeks is P0002, detail `gone`. **Not now**

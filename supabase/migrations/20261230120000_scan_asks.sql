@@ -5,9 +5,10 @@
 -- The words used here
 --   * An ask is a request to connect that waits for the other person: a pending row in public.connections, with its
 --     record in public.connection_requests (which members can't read).
---   * In person: the ask came from a link whose tag is of a share made by showing the card's code on its owner's own
---     screen (card_shares.method 'show', the card and the sharer both the owner's). private.shown_on_screen() decides,
---     when the ask is made, and connection_requests.in_person keeps it.
+--   * In person: the ask came from a link whose tag is of a share made by showing that same card's code on its owner's
+--     own screen (card_shares.method 'show', the sharer the owner) since the card last got a new code. It lasts until
+--     "Make a new code"; with an older tag the ask is an ordinary one. private.shown_on_screen() decides, when the ask is
+--     made, and connection_requests.in_person keeps it.
 --   * Not now: the person asked says no for now. Kept in private.connection_not_nows, by ask. The connections row isn't
 --     touched. The person who pressed it no longer gets that ask; if they ask the other person later, by any call, the
 --     two are connected.
@@ -79,10 +80,14 @@ language sql volatile set search_path = '' as $$
   select pg_advisory_xact_lock(hashtextextended('connection:' || least(a, b) || ':' || greatest(a, b), 0));
 $$;
 
-create or replace function private.shown_on_screen(p_share uuid, p_owner uuid) returns boolean
+-- Is this share the code of the owner's card shown on their own screen? p_face says which card, as on a connections row:
+-- a work card's email, or null for the personal card. A share from before the card's latest new code doesn't count
+create or replace function private.shown_on_screen(p_share uuid, p_owner uuid, p_face uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.card_shares s join public.cards k on k.id = s.card_id
-                 where s.id = p_share and s.method = 'show' and s.sharer_id = p_owner and k.profile_id = p_owner);
+                 where s.id = p_share and s.method = 'show' and s.sharer_id = p_owner and k.profile_id = p_owner
+                   and case when p_face is null then k.kind = 'personal' else k.kind = 'work' and k.work_email_id = p_face end
+                   and (k.code_changed_at is null or s.created_at > k.code_changed_at));
 $$;
 
 -- the event on now that both are going to, or may be
@@ -147,14 +152,19 @@ language sql volatile security definer set search_path = '' as $$
   on conflict do nothing;
 $$;
 
--- a card a contact passed on: they introduced the two
+-- a card a contact passed on: they introduced the two. Not when that contact's account is gone or going; and whatever
+-- stops the introduction, the two are still connected
 create or replace function private.introduced_by_share(p_share uuid, p_owner uuid, p_other uuid) returns void
-language sql volatile security definer set search_path = '' as $$
+language plpgsql volatile security definer set search_path = '' as $$
+begin
   insert into public.introductions (introducer, person_a, person_b)
   select s.sharer_id, p_owner, p_other from public.card_shares s join public.cards k on k.id = s.card_id
+  join public.profiles p on p.id = s.sharer_id and p.deleted_at is null and p.deleting_at is null
   where s.id = p_share and s.method like 'pass_%' and k.profile_id = p_owner and s.sharer_id not in (p_owner, p_other)
   on conflict do nothing;
-$$;
+exception when others then
+  raise warning 'introduced_by_share: introduction not made: %', sqlerrm;
+end $$;
 
 -- ---------- 3. the triggers on connections ----------
 -- the 20 a day: every ask but one in person, whichever call makes it
@@ -174,7 +184,7 @@ declare uid uuid := (select auth.uid()); q jsonb;
 begin
   -- only a member asking for themselves; a card scan that connects at once is no request, and one in person isn't counted
   if uid is null or new.requester is distinct from uid then return new; end if;
-  if new.source = 'scan' and (new.status = 'accepted' or private.shown_on_screen(new.via_share, new.addressee)) then return new; end if;
+  if new.source = 'scan' and (new.status = 'accepted' or private.shown_on_screen(new.via_share, new.addressee, new.face_id)) then return new; end if;
   q := private.request_quota(uid);
   if (q ->> 'left')::int <= 0 then
     raise exception 'daily request limit' using errcode = 'FS429', detail = coalesce(q ->> 'resets_at', '');
@@ -203,7 +213,7 @@ begin
     insert into public.connection_requests (connection_id, requester, addressee, source, outcome, outcome_at, in_person, face_id, via_share, event_id)
     values (new.id, new.requester, new.addressee, coalesce(new.source, 'app'),
             case when new.status = 'accepted' then 'accepted' end, case when new.status = 'accepted' then now() end,
-            coalesce(new.source = 'scan' and private.shown_on_screen(new.via_share, new.addressee), false),
+            coalesce(new.source = 'scan' and private.shown_on_screen(new.via_share, new.addressee, new.face_id), false),
             new.face_id, new.via_share, new.event_id);
   elsif tg_op = 'UPDATE' then
     if old.status = 'pending' and new.status is distinct from 'pending' then
@@ -271,7 +281,7 @@ begin
   if p_tag ~ '^[a-z0-9]{8,16}$' then
     select s.id into sh from public.card_shares s join public.cards x on x.id = s.card_id where s.tag = p_tag and x.profile_id = owner_;
   end if;
-  here := private.shown_on_screen(sh, owner_);
+  here := private.shown_on_screen(sh, owner_, face);
   ev := private.event_on_now(uid, owner_);
   -- a waiting ask's row is read by both people, so it names the event only when both are down for it by name. The record
   -- of the ask has it either way, and the connection gets it from there
@@ -280,7 +290,7 @@ begin
 
   perform private.pair_lock(uid, owner_);
   for attempt in 1..3 loop
-    select x.id, x.status, x.requester, x.created_at, x.event_id into c from public.connections x
+    select x.id, x.status, x.requester, x.created_at, x.source, x.event_id, x.face_id, x.via_share into c from public.connections x
     where least(x.requester, x.addressee) = least(uid, owner_) and greatest(x.requester, x.addressee) = greatest(uid, owner_) for update;
 
     if c.id is not null and c.status = 'pending' and not private.ask_live(c.created_at) then
@@ -294,10 +304,15 @@ begin
     end if;
 
     if c.id is not null and c.requester = owner_ then      -- they asked you: that's both of you
-      update public.connections x set status = 'accepted', accepted_at = now(), event_id = coalesce(x.event_id, ev),
-        face_id = coalesce(face, x.face_id), face_owner = case when face is not null then owner_ else x.face_owner end,
-        via_share = coalesce(x.via_share, sh)
-      where x.id = c.id;
+      -- how it started is their ask's to say: its card, share and event stay. An ask that was no scan and has none of the
+      -- three takes this scan's
+      if c.source is distinct from 'scan' and c.face_id is null and c.via_share is null and c.event_id is null then
+        update public.connections x set status = 'accepted', accepted_at = now(), event_id = ev, face_id = face,
+          face_owner = case when face is not null then owner_ end, via_share = sh
+        where x.id = c.id;
+      else
+        update public.connections x set status = 'accepted', accepted_at = now() where x.id = c.id;
+      end if;
       perform private.met_by_scan(uid, owner_, ev);
       perform private.introduced_by_share(sh, owner_, uid);
       return jsonb_build_object('state', 'connected_now', 'connection_id', c.id);
@@ -306,9 +321,16 @@ begin
     if c.id is not null then                               -- your own ask is still waiting
       if here then                                         -- in person now: a fresh ask in the same row
         rid := private.ask_open(c.id);
+        -- the same scan sent again within a minute (its answer was lost) is the same ask
+        if exists (select 1 from public.connection_requests r where r.id = rid and r.in_person and r.via_share = sh
+                     and r.created_at > now() - interval '1 minute') then
+          return jsonb_build_object('state', 'sent', 'connection_id', c.id, 'sent_at', c.created_at);
+        end if;
         update public.connection_requests set outcome = 'asked_again', outcome_at = now() where id = rid returning message, event_id into msg, old_ev;
         update public.connections x set created_at = now(), source = 'scan', face_id = face,
-          face_owner = case when face is not null then owner_ end, via_share = sh, event_id = coalesce(ev_open, x.event_id)
+          face_owner = case when face is not null then owner_ end, via_share = sh,
+          -- at an event now, that one, or none on the row when it can't be named there; the record below has it
+          event_id = case when ev is null then x.event_id else ev_open end
         where x.id = c.id;
         insert into public.connection_requests (connection_id, requester, addressee, source, message, in_person, face_id, via_share, event_id)
         values (c.id, uid, owner_, 'scan', msg, true, face, sh, coalesce(ev, old_ev));
@@ -338,7 +360,7 @@ begin
   raise exception 'try again' using errcode = '40001';
 end $$;
 
--- as it was, plus: one at a time for a pair, an ask past its six weeks is over, and the wait after taking one back
+-- asks a member by id. One at a time for a pair; an ask past its six weeks is over; the wait after taking one back holds
 create or replace function public.connect_request(p_member uuid, p_message text default null, p_source text default 'app')
 returns jsonb language plpgsql security definer set search_path to '' as $$
 declare uid uuid := (select auth.uid()); msg text := nullif(trim(coalesce(p_message, '')), ''); c record; cid uuid; st text; src text;
@@ -472,7 +494,7 @@ begin
 end $$;
 
 -- ---------- 6. the reads ----------
--- as it was, without an ask past its six weeks, and without one the reader pressed Not now on. On those the reader sent:
+-- the asks waiting, sent and received, but for one past its six weeks or one the reader pressed Not now on. On those sent:
 -- ask_again_from, when they could ask again if they took it back
 create or replace function public.my_requests() returns jsonb
 language sql stable security definer set search_path to '' as $$
@@ -559,7 +581,7 @@ begin
   if p_tag ~ '^[a-z0-9]{8,16}$' then
     select s.id into sh from public.card_shares s join public.cards x on x.id = s.card_id where s.tag = p_tag and x.profile_id = owner_;
   end if;
-  here := private.shown_on_screen(sh, owner_);
+  here := private.shown_on_screen(sh, owner_, case when k.kind = 'work' then k.work_email_id end);
   select x.* into c from public.connections x
   where least(x.requester, x.addressee) = least(uid, owner_) and greatest(x.requester, x.addressee) = greatest(uid, owner_);
   if c.id is not null and c.status = 'accepted' then
@@ -600,7 +622,7 @@ end $$;
 select cron.schedule('asks-run-out', '13 15 * * *', 'select private.asks_run_out()');
 
 -- ---------- 8. who may call what ----------
-revoke all on function private.ask_wait(), private.ask_live(timestamptz), private.pair_lock(uuid, uuid), private.shown_on_screen(uuid, uuid),
+revoke all on function private.ask_wait(), private.ask_live(timestamptz), private.pair_lock(uuid, uuid), private.shown_on_screen(uuid, uuid, uuid),
   private.event_on_now(uuid, uuid), private.ask_open(uuid), private.ask_put_off(uuid), private.ask_run_out(uuid),
   private.ask_wait_until(uuid, uuid), private.met_by_scan(uuid, uuid, uuid), private.introduced_by_share(uuid, uuid, uuid),
   private.request_quota(uuid), private.connection_request_limit(), private.connection_request_log(), private.ask_accepted_event(),
