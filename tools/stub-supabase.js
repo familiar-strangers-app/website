@@ -351,8 +351,16 @@ const derived = {
     if ((T.work_emails || []).some(w => w.profile_id === uid && w.email.toLowerCase() === String(a.p_email).toLowerCase())) return { status: 'confirmed' };
     let r = list.find(x => x.profile_id === uid && x.email === String(a.p_email).toLowerCase() && !x.confirmed_at && !x.withdrawn_at);
     if (!r) list.push(r = { id: 'req-' + list.length, profile_id: uid, email: String(a.p_email).toLowerCase(), business_id: a.p_business, title: a.p_title,
-      position: a.p_position, replaces: a.p_replaces, confirmed_at: null, withdrawn_at: null });
+      position: a.p_position, replaces: a.p_replaces, business_typed: null, confirmed_at: null, withdrawn_at: null });
     return { id: r.id, status: S.workLimit ? 'limit' : 'sent' };
+  },
+  // the business's name as typed, on a waiting address (new-look 93); confirming a new address carries it over
+  work_email_name_set(a) {
+    const r = (S.tables.work_email_requests || []).find(x => x.id === a.p_request);
+    if (!r || r.profile_id !== (S.session && S.session.user.id)) return { __error: { code: '42501', message: 'not allowed' } };
+    if (r.confirmed_at || r.withdrawn_at) return { status: 'gone' };
+    r.business_typed = String(a.p_name || '').trim() || null;
+    return { status: 'saved' };
   },
   work_email_send() { return { status: S.workLimit ? 'limit' : 'sent' }; },
   work_email_withdraw(a) { const r = (S.tables.work_email_requests || []).find(x => x.id === a.p_request); if (r) r.withdrawn_at = new Date().toISOString(); return null; },
@@ -361,7 +369,7 @@ const derived = {
     const r = (S.tables.work_email_requests || []).find(x => !x.confirmed_at && !x.withdrawn_at);
     if (!r) return { status: 'dead' };
     r.confirmed_at = new Date().toISOString();
-    (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, position: r.position });
+    (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, business_typed: r.business_typed || null, position: r.position });
     return { status: 'confirmed', email: r.email, id: 'w-' + r.id };
   },
   my_contacts_page(a) {
