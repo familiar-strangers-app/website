@@ -420,9 +420,11 @@
     update public.rsvps set status = 'going' where event_id = x1 and profile_id = dan;
     select md5(string_agg(m::text, '|' order by m.month, m.kind)) into txt from public.activity_monthly m;
     select count(*) || ' ' || sum(c.times) into txt2 from private.daily_counts c;
-    insert into zz128 values ('nothing set since: counting again changes nothing', private.count_days_again()::text, '0');
+    n := private.count_days_again();
+    insert into zz128 values ('nothing set since: counting again changes nothing', n::text, '0');
     perform pg_temp.zz128_mark(sam, pg_temp.zz128_at('2026-05-04 00:00'));
-    insert into zz128 values ('only the days asked for: one that isn''t there', private.count_days_again('2026-06-01', '2026-06-30')::text, '0');
+    n := private.count_days_again('2026-06-01', '2026-06-30');
+    insert into zz128 values ('only the days asked for: one that isn''t there', n::text, '0');
     n := private.count_days_again('2026-05-21', '2026-05-22');
     insert into zz128 values
       ('two days again: Sam''s and Cat''s rows', n::text, '2'),
@@ -433,10 +435,12 @@
     insert into zz128 values
       ('every day again: the wire Sam forwarded', pg_temp.zz128_day(cat, '2026-05-08'), 'wire_reaction unknown 1/1'), ('... not what came before Sam was real', pg_temp.zz128_day(cat, '2026-05-01'), 'rsvp unknown 1/0'),
       ('no row added, and the first numbers as they were', (select count(*) || ' ' || sum(c.times) from private.daily_counts c), txt2),
-      ('the monthly totals too', (select md5(string_agg(m::text, '|' order by m.month, m.kind)) from public.activity_monthly m), txt),
-      ('counting again twice changes nothing', private.count_days_again()::text, '0');
+      ('the monthly totals too', (select md5(string_agg(m::text, '|' order by m.month, m.kind)) from public.activity_monthly m), txt);
+    n := private.count_days_again();
+    insert into zz128 values ('counting again twice changes nothing', n::text, '0');
     perform pg_temp.zz128_mark(sam, null);
-    insert into zz128 values ('Sam a sandbox again: nothing is lowered', private.count_days_again()::text || ' ' || pg_temp.zz128_day(cat, '2026-05-21'), '0 rsvp unknown 1/1');
+    n := private.count_days_again();   -- on its own: a statement that calls it and reads the rows could see them as they were
+    insert into zz128 values ('Sam a sandbox again: nothing is lowered', n::text || ' ' || pg_temp.zz128_day(cat, '2026-05-21'), '0 rsvp unknown 1/1');
   exception when others then problems := problems || ('10, counted again: ' || sqlerrm); end;
 
   -- ---------- 11. what is stored, and who may read or call any of it ----------

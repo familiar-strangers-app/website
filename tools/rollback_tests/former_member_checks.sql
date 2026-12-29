@@ -281,7 +281,7 @@
       execute 'insert into private.real_start (starts_at, set_by) values (now(), $1)' using x;
     exception when others then problems := problems || ('setup sandbox_marks: ' || sqlerrm); end;
   end if;
-  -- new-look 128: a day of what Xan did (his: it goes with him)
+  -- new-look 128: a day of what Xan did (it goes when Xan does)
   if to_regclass('private.daily_counts') is not null then
     begin execute 'insert into private.daily_counts (member_id, day, activity, device, times, counted) values ($1, current_date, ''card_shared'', ''phone'', 1, 1)' using x;
     exception when others then problems := problems || ('setup daily_counts: ' || sqlerrm); end;
