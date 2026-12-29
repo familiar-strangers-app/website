@@ -1789,6 +1789,8 @@
   "wedit.limited_hint": "Limited: only the lists you pick. It stays out of Everything, search and your business page, and members can't share or forward it in the app.",
   "wedit.screenshot": "Members can still screenshot it or tell people about it.",
   "wedit.via_address": "Arrived through your {group} address, so it starts limited.",
+  "wedit.list_not_found": "The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.",
+  "wedit.no_address_of_ours": "We couldn’t tell who this email was meant for, so nobody gets this wire yet. Pick who gets it.",
   "wedit.followers": "Your followers",
   "wedit.followers_off": "Not available for limited promos",
   "wedit.people_one": "1 person",

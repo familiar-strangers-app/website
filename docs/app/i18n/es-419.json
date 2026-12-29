@@ -1789,6 +1789,8 @@
  "wedit.limited_hint": "Limitada: solo las listas que elijas. No aparece en Todo, la búsqueda ni tu página de empresa, y los miembros no pueden compartirla ni reenviarla en la app.",
  "wedit.screenshot": "Los miembros igual pueden hacer captura o contárselo a otros.",
  "wedit.via_address": "Llegó por tu dirección de {group}, así que empieza como limitada.",
+ "wedit.list_not_found": "El correo nombraba una lista que no pudimos encontrar, así que nadie recibe esta noticia todavía. Elige quién la recibe.",
+ "wedit.no_address_of_ours": "No pudimos saber para quién era este correo, así que nadie recibe esta noticia todavía. Elige quién la recibe.",
  "wedit.followers": "Tus seguidores",
  "wedit.followers_off": "No disponible en promos limitadas",
  "wedit.people_one": "1 persona",

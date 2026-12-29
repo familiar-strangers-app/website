@@ -3,6 +3,7 @@
 #  - a row: title, sender, who forwarded it, the check pills, pictures, duplicates and warnings
 #  - one email: the cleaned promo as blocks (text never becomes HTML), copied pictures from the wire bucket only,
 #    a track with its streaming and download slots, the raw-email button calling wire-admin
+#  - a held draft (new-look 124 part 1) says why nobody gets it, with no Publish
 #  - someone who isn't an admin is sent away
 # python3 tools/wirepen_check.py [width]
 from chrome import CHROME, BASE
@@ -149,6 +150,25 @@ with sync_playwright() as p:
     check('draft: back goes to Drafts', pg.locator('main a[href="#/admin/wire/drafts"]').count() >= 1)
     pg.locator('.wirepromo button', has_text='Publish').click(); pg.wait_for_timeout(400)
     check('draft: publish calls the database', rpcs(pg, 'admin_wire_publish') == [{'p_promo': 'p1'}], rpcs(pg, 'admin_wire_publish'))
+    errs.extend(pe); ctx.close()
+
+    # new-look 124 part 1: a held draft says why, and has no Publish
+    for word, line in (('list', 'The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.'),
+                       ('address', 'We couldn’t tell who this email was meant for, so nobody gets this wire yet. Pick who gets it.'),
+                       ('later', 'The email named a list we couldn’t find, so nobody gets this wire yet. Pick who gets it.')):
+        mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo']['held'] = word
+        ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
+        pg.wait_for_selector('.wirepromo', timeout=5000)
+        box = pg.locator('.wirepromo')
+        check(f'held ({word}): the panel says why, a draft, and no Publish', box.locator('.wireheld').count() == 1 and box.locator('.wireheld').inner_text().strip() == line
+              and 'Draft' in box.inner_text() and 'On the wire' not in box.inner_text() and pg.locator('main button', has_text='Publish').count() == 0, box.inner_text())
+        check(f'held ({word}): no sideways scrolling', pg.evaluate('document.documentElement.scrollWidth') <= W + 1)
+        pg.screenshot(path=f'/tmp/k/w124pen_{word}_{W}.png', full_page=True)
+        errs.extend(pe); ctx.close()
+    mh = copy.deepcopy(m5); mh['rpc']['admin_wire_item']['promo']['held'] = None
+    ctx, pg, pe, dialogs = open_page(b, mh, '#/admin/wire/item/w1')
+    pg.wait_for_selector('.wirepromo', timeout=5000)
+    check('a draft that is not held: no line, and Publish is there', pg.locator('.wireheld').count() == 0 and pg.locator('.wirepromo button', has_text='Publish').count() == 1)
     errs.extend(pe); ctx.close()
 
     # the pen: Drafts tab and the auto-publish switch (asks first; dismissed leaves it off)
