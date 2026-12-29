@@ -107,7 +107,7 @@ $q$;
   foreach q in array pq loop pwas := pwas || pg_temp.zztr_ask(tom, q); end loop;
   keys_was := pg_temp.zztr_ask(tom, format('select (select string_agg(x, '','' order by x) from jsonb_object_keys(t) x) || (select string_agg(x, '','' order by x) from jsonb_object_keys(t -> ''counts'') x)
     || (select string_agg(x, '','' order by x) from jsonb_object_keys(t -> ''rows'' -> 0) x) from public.business_contacts_table(%L) t', biz));
-  acl_q := $q$select string_agg(p.oid::regprocedure || ' ' || pg_get_function_arguments(p.oid) || ' ' || coalesce(p.proacl::text, '-') || ' ' || p.prosecdef || p.provolatile || ' ' || p.proowner, E'\n' order by p.proname)
+  acl_q := $q$select string_agg(p.oid::regprocedure::text || ' ' || pg_get_function_arguments(p.oid) || ' ' || coalesce(p.proacl::text, '-') || ' ' || p.prosecdef::text || p.provolatile::text || ' ' || p.proowner::text, E'\n' order by p.proname)
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname in ('business_contacts_table', 'invite_people_to_event', 'board_invite_people', 'business_list_reach')$q$;
   execute acl_q into acl_was;
 -- end before
