@@ -1463,6 +1463,8 @@ dialog.setdlg .warn{margin-top:10px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
 /* ---------- a scanned card, and asking to connect (new-look 120; scan.js) ---------- */
+.wrap:has(>.scancard){padding-top:20px}
+@media (min-width:600px){.wrap:has(>.scancard){padding-top:32px}}
 .scancard>:first-child{margin-top:0}
 .scancard p{margin:0}
 .cardhead{display:flex;gap:16px;align-items:center}
@@ -1473,14 +1475,14 @@ dialog.setdlg .warn{margin-top:10px}
 .cardhead .hint{font-size:var(--text-small)}
 .scancard .cardrule{border:0;border-top:var(--line) solid var(--ink);margin:20px 0 0}
 .detail{padding:11px 0;border-bottom:var(--line-thin) solid var(--grey-line);font-size:var(--text-note);overflow-wrap:anywhere}
-.detail .label{display:block;font-size:var(--text-label)}
+.detail .label{display:block;font-size:var(--text-label);font-weight:400;margin-bottom:3px}
 .cardrows{margin-top:14px}
 .scancard .via{margin-top:14px;font-weight:700}
 .scancard .saybox{margin-top:22px}
 .scancard .cardacts{margin-top:22px}
 .scancard .btn.block+.btn.block,.scancard .saybox+.btn.block,.scancard .half+.btn.block{margin-top:10px}
 .cardhead+.saybox+.btn.block{margin-top:14px}
-.scancard .hint.after{margin-top:14px}
+.scancard .hint.after{margin-top:14px;font-size:var(--text-small)}
 .cardsay{padding-top:14px;font-weight:700}
 .cardsay.red{color:var(--red)}
 .scancard .cardsay{padding-top:14px}
@@ -1495,12 +1497,13 @@ dialog.setdlg .warn{margin-top:10px}
 .saybox:focus,.cardyes:focus{outline:none}
 .saybox.white{background:var(--white)}
 .saybox.grey{background:var(--grey)}
-.card .saybox h2,.pubwrap .saybox h2{margin:0;font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0}
+.card .saybox h2,.pubwrap .saybox h2{margin:0;font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0;border:0;padding:0}
 .saybox p{margin:4px 0 0}
 .card .saybox h2+p{margin-top:6px;font-size:var(--text-note)}
 .saybox .btns{margin:12px 0 0}
 .askbox{padding:16px;margin:16px 0}
-.askbox>.btn,.askbox .btns .btn{min-height:44px}
+.scancard .saybox .btn,.askbox .btns .btn{min-height:44px}
+.askbox>.btn{min-height:36px}
 .askbox>.btn,.askbox .btns{margin-top:14px}
 .badged{position:relative;display:inline-flex;flex:none}
 .badge{position:absolute;right:-5px;bottom:-4px;width:26px;height:26px;border-radius:var(--round);display:inline-flex;align-items:center;justify-content:center;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink)}
@@ -1517,5 +1520,5 @@ dialog.setdlg .warn{margin-top:10px}
 /* Cancel request asks first: up from the bottom on a phone, like the other questions about a person */
 dialog.setdlg.persondlg.cancelask h2{margin:0;min-height:0;font:900 var(--text-name)/1.15 var(--head)}
 dialog.setdlg.persondlg.cancelask .btns{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;border-top:0;margin-top:22px;padding-top:0}
-dialog.setdlg.persondlg.cancelask .btns .btn{min-height:44px;font-size:var(--text)}
+dialog.setdlg.persondlg.cancelask .btns .btn{min-height:44px;font-size:var(--text);text-align:center}
 @media (max-width:759px){dialog.setdlg.persondlg.cancelask{padding:20px 18px 24px}}

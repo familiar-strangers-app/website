@@ -3696,7 +3696,7 @@ function requestRow(p, table) {
       const got = await askToConnect(p.id, name);
       ask.disabled = false;
       if (got === 'connected') { drop(li); again(); }
-      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); sent.focus(); } } });
+      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); sent.focus(); if (table()) table().reload(); } } });
     acts.replaceChildren(say, ask); say.focus();
   };
   const press = run => async e => {
@@ -5875,7 +5875,7 @@ function newCodesDialog(cards) {
       if (!list.length) return false;   // the button is off with nothing picked; this is the second guard
       const { data, error } = await sb.rpc('new_card_codes', { p_cards: list.map(c => c.id) });
       if (error) return dialogError(error);
-      myCards = data; track('new_codes', String(list.length)); list.forEach(c => { delete profileTags[c.id]; });
+      myCards = data; track('new_codes', String(list.length));
       return true;
     } });
 }
