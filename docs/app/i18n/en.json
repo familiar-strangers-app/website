@@ -2773,16 +2773,7 @@
   "claimpage.not_us_confirm": "Take this down and stop taking news from this address?",
   "claimpage.not_us_done": "Thanks for telling us. It’s down, and we won’t take news from that address.",
   "claimpage.sender_help": "The link in our email works for 30 days. Questions? support@familiarstrangers.org",
-  "common.undo": "Undo",
   "common.done": "Done",
-  "member.hide": "Hide from my contacts",
-  "member.unhide": "Show in my contacts",
-  "member.unhide_hint": "You’ve hidden {name}",
-  "member.unhidden": "{name}’s back in your contacts.",
-  "member.hidden_title": "{name}’s hidden",
-  "member.hidden_connected": "You’re still connected, and {name} isn’t told. To find {name} again, pick Hidden under How they’re linked, in Contacts.",
-  "member.hidden_saved": "{name} isn’t told. To find {name} again, pick Hidden under How they’re linked, in Contacts.",
-  "member.hidden_off_app": "To find {name} again, pick Hidden under How they’re linked, in Contacts.",
   "member.disconnect": "Disconnect",
   "member.not_told": "{name} isn’t told",
   "member.not_told_line": "{name} isn’t told.",
@@ -2791,7 +2782,5 @@
   "member.disconnect_stay": "You stay in each other’s contacts as not connected, and you keep your notes.",
   "member.disconnect_again": "Either of you can ask to connect again.",
   "member.disconnected_title": "You’ve disconnected",
-  "member.disconnected_body": "{name}’s still in your contacts, as not connected.",
-  "ct.f_linked": "How they’re linked",
-  "ct.hidden_n": "Hidden {count}"
+  "member.disconnected_body": "{name}’s still in your contacts, as not connected."
 }

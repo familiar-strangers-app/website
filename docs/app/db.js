@@ -44,7 +44,7 @@ async function once(ask, limitMs) {
   }
 }
 
-// The same, for a write that only says how something stands (hide someone, end a connection): sent twice it leaves
+// The same, for a write that only says how something stands (end a connection): sent twice it leaves
 // what sending it once does, so a try that ran out of time can be made again. No other write comes through here.
 export const sendSame = ask => read(ask);
 

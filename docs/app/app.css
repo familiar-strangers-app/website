@@ -696,16 +696,13 @@ label.mini{display:flex;flex-direction:column;gap:2px}
 .sheetmenu .menu-pop{display:block;top:calc(100% + 6px);width:340px;max-width:calc(100vw - 32px);padding:8px 18px 14px;box-shadow:6px 6px 0 var(--ink)}
 .sheetmenu .menu-pop>*{display:block;padding:0;cursor:auto}
 .sheetmenu .menu-pop>*:hover{background:none}
-.sheetmenu .menu-pop>[hidden]{display:none}
 .sheetmenu .menu-pop>.sheettop{display:none}
 .sheetmenu [role=menuitem]{display:flex;gap:12px;align-items:flex-start;width:100%;min-height:44px;padding:12px 0;text-align:left;background:none;border:0;border-bottom:var(--line-thin) solid var(--grey-line);font:400 var(--text)/1.45 var(--mono);color:var(--ink);cursor:pointer}
 .sheetmenu [role=menuitem]:last-child{border-bottom:0}
 .sheetmenu .what{font-weight:500}
 .sheetmenu [role=menuitem]:hover .what{text-decoration:underline}
-.sheetmenu [role=menuitem][aria-busy]{opacity:.5;cursor:default}
 .sheetmenu [role=menuitem] .icon{flex:none;margin-top:2px}
 .sheetmenu [role=menuitem] .hint{display:block;font-size:var(--text-small);font-weight:400}
-.sheetmenu .menu-pop>.warn{color:var(--pink-deep);font-size:var(--text-small);margin:8px 0 0}
 /* beside other buttons it opens to the right, so it never covers the menu down the side */
 .actions .sheetmenu .menu-pop{left:0;right:auto}
 @media (max-width:699px){
@@ -714,7 +711,6 @@ label.mini{display:flex;flex-direction:column;gap:2px}
   .sheetmenu .menu-pop>.sheettop{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}
   .sheetmenu .sheettop h2{font:900 var(--text-head)/1.15 var(--head);margin:0;min-width:0;padding:0;border:0;text-transform:none;letter-spacing:0}
 }
-.pagehead>.sheetmenu{flex:none}
 /* its pop-ups: 120px down the page on a computer, a sheet along the bottom at the same width as the menu */
 dialog.setdlg.persondlg{margin:120px auto auto;max-height:calc(100% - 140px)}
 dialog.setdlg.persondlg h2{min-height:40px;display:flex;align-items:center;margin:0 52px 0 0}

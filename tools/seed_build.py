@@ -63,7 +63,7 @@ EMPTIED = [
     'public.business_contacts', 'public.business_follows', 'public.business_imports', 'public.business_inbox',
     'public.business_inbox_notes', 'public.business_members', 'public.business_notes', 'public.business_types',
     'public.businesses', 'public.card_opens', 'public.card_shares', 'public.cards', 'public.connection_requests',
-    'public.connections', 'public.contact_notes', 'public.contact_records', 'public.contact_tags', 'public.conversation_links',
+    'public.connections', 'public.contact_notes', 'public.contact_tags', 'public.conversation_links',
     'public.conversations', 'public.email_blocks', 'public.email_confirms', 'public.email_consents', 'public.email_links',
     'public.event_handovers', 'public.event_invites', 'public.event_organizers', 'public.event_series', 'public.events',
     'public.feedback', 'public.feedback_tag_links', 'public.feedback_tags', 'public.first_links', 'public.former_contacts',

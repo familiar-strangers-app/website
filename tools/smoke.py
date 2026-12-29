@@ -630,22 +630,6 @@ if exists (select 1 from public.work_email_links where work_email_id = we and ac
 else bad := bad || ' | a work email removed left no row in work_email_links'; end if;""")
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
 w_update('offline_contacts', 'cl_m', 'id = oc')
-# new-look 58: hide someone in your contacts and bring them back, by the argument names the app sends. Hidden, they are in
-# no count and no list but Hidden's own
-def hide_step(label, who, pid):
-    step(label, f"""{as_('cl_m')}
-j := public.contact_hide({who}, p_on => true);
-if (j ->> 'hidden')::boolean
-   and not exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_limit => 500) -> 'rows') x where x ->> 'id' = {pid}::text)
-   and exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_filters => '{{"hidden":"true"}}', p_limit => 500) -> 'rows') x where x ->> 'id' = {pid}::text)
-   and (public.my_contacts_table() -> 'facets' ->> 'hidden')::int >= 1
-then ok := ok + 1; else bad := bad || ' | {label}: not hidden, or not under Hidden'; end if;
-j := public.contact_hide({who}, p_on => false);
-if not (j ->> 'hidden')::boolean
-   and not exists (select 1 from jsonb_array_elements(public.my_contacts_table(p_filters => '{{"hidden":"true"}}', p_limit => 500) -> 'rows') x where x ->> 'id' = {pid}::text)
-   and not exists (select 1 from public.contact_records where {pid} in (member, offline_id) and hidden_at is not null)
-then ok := ok + 1; else bad := bad || ' | {label}: not brought back'; end if;""")
-hide_step('contact_hide, someone not on the app', 'p_member => null, p_offline => oc', 'oc')
 w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
 w_update('my_log_events', 'cl_m', 'id = le')
 w_insert('met_at', 'cl_m', into='mt', vals={'owner': 'm', 'member_id': 'null', 'offline_id': 'oc', 'event_id': 'null', 'log_event_id': 'le'})
@@ -669,17 +653,14 @@ j := public.connection_accept(cn);
 if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
 w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
-hide_step('contact_hide, a connection', 'p_member => c, p_offline => null', 'c')
-# hidden through the disconnect, which puts each in the other's contacts and is recorded
+# new-look 58: a disconnect puts each in the other's contacts, and is recorded
 step('connection_remove', f"""{as_('cl_m')}
-j := public.contact_hide(p_member => c, p_offline => null, p_on => true);
 j := public.connection_remove(p_connection => cn);
 {BACK}
 if j ->> 'state' = 'removed' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
    and (select count(*) from public.saved_contacts where removed_at is null and ((owner = m and member = c) or (owner = c and member = m))) = 2
-   and exists (select 1 from public.contact_records where owner = m and member = c and hidden_at is not null)
    and exists (select 1 from private.connection_endings where connection_id = cn and ended_by = m and how = 'removed')
-then ok := ok + 1; else bad := bad || ' | connection_remove: not removed, the first link went, or it was not saved, hidden and recorded'; end if;""")
+then ok := ok + 1; else bad := bad || ' | connection_remove: not removed, the first link went, or it was not saved and recorded'; end if;""")
 step('connection_decline', f"""{as_('cl_m')}
 cn := (public.connect_request(d, null, 'event_invite') ->> 'connection_id')::uuid;
 if (select source from public.connections where id = cn) = 'event_invite' then ok := ok + 1; else bad := bad || ' | connect_request: the source event_invite was not kept'; end if;
@@ -937,16 +918,12 @@ cant('write a first link (backdated, tied to an event)', 'cl_c',
 cant('change or delete a first link', 'cl_c',
      "update public.first_links set created_at = '2015-01-01' where c in (member_a, member_b);\nget diagnostics n = row_count;\n"
      "if n = 0 then delete from public.first_links where c in (member_a, member_b); get diagnostics n = row_count; end if;")
-# new-look 58: who hid whom is the owner's alone, nobody writes it directly, and no member reads or writes who ended what
-cant('read who hid you, or anyone else\'s hidden people', 'cl_c', "select count(*) into n from public.contact_records where owner <> c;")
-cant('hide someone without the function', 'cl_c', "insert into public.contact_records (owner, member, hidden_at) values (c, u, now());\nget diagnostics n = row_count;")
-cant('hide someone in another member\'s contacts', 'cl_c', "update public.contact_records set hidden_at = now() where owner = m;\nget diagnostics n = row_count;")
+# new-look 58: no member reads or writes who ended what
 for who, cl in (('the one it ended with', 'cl_c'), ('the one who ended it', 'cl_m')):
     cant(f'read who ended a connection, as {who}', cl, "select count(*) into n from private.connection_endings;")
 cant('write who ended a connection', 'cl_c', "insert into private.connection_endings (member_a, member_b, how, connection_id, requester) values (least(c, u), greatest(c, u), 'removed', gen_random_uuid(), c);\nget diagnostics n = row_count;")
 cant('read who stopped following your business', 'cl_b', "select count(*) into n from private.business_follow_endings;")
 cant('write who stopped following a business', 'cl_c', "insert into private.business_follow_endings (business_id, profile_id, how) values (bb, c, 'removed');\nget diagnostics n = row_count;")
-cant('a stranger reads who hid whom', 'anon', "select count(*) into n from public.contact_records;")
 # the record of a work email's links (new-look 93): Una's own row, made above, which she can't touch and nobody else reads
 cant('write a row in the record of your work email\'s links', 'cl_u',
      "insert into public.work_email_links (profile_id, work_email_id, business_id, action, how) values (u, we, bb, 'linked', 'update');\nget diagnostics n = row_count;")
