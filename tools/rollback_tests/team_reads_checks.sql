@@ -1,4 +1,4 @@
--- Checks for 20261229230500_team_reads.sql (new-look 114 part 1, "Part 1" and the Rule 4 box). Zztr Records: Ada runs it,
+-- Checks for 20261229080642_team_reads.sql (new-look 114 part 1, "Part 1" and the Rule 4 box). Zztr Records: Ada runs it,
 -- Tom and Tia are on its team and aren't admins. On its list: Fay (follows it, connected to Tom, email on her card), Stu
 -- (stopped its emails), Hal (on holiday from it), Lea (took herself out), Sol (came to its event, lists switched off),
 -- and not on the app Olive and Ugo (Tom's contacts, which he added; Ugo stopped its emails), Nora and one address with no

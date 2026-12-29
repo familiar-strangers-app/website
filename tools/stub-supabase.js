@@ -545,7 +545,7 @@ const derived = {
   // rows in the contract's shape without `lists`, which come from the fake list tables (this business's lists only).
   // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
   // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
-  // Someone on the team who isn't an admin (20261229230500_team_reads.sql): no row says who stopped or left, every member
+  // Someone on the team who isn't an admin (20261229080642_team_reads.sql): no row says who stopped or left, every member
   // can be added and invited, counts.stopped is the members who stopped less anyone only they added, the filter for stopped people finds nobody, and the
   // email of someone not on the app is only on a row they added (an `added` link with their by_id), in the search too.
   business_contacts_table(a) {
@@ -687,7 +687,7 @@ const derived = {
     return { invited: S.rpc.board_invite ?? 0, already: 0, skipped: { not_linked: 0, stopped: 0, unavailable: 0 } };
   },
   // Who a promo to a list would reach: S.reach[listId] when a test gives it, else everyone in the list. An admin of the
-  // business is told who stopped apart; anyone else on its team gets them in `unavailable` (20261229230500_team_reads.sql)
+  // business is told who stopped apart; anyone else on its team gets them in `unavailable` (20261229080642_team_reads.sql)
   business_list_reach(a) {
     const r = (S.reach || {})[a.p_list], l = (S.tables.lists || []).find(x => x.id === a.p_list);
     if (r) return l && bizRole(l.business_id) === 'team' ? Object.assign({}, r, { skipped: { stopped: 0, unavailable: r.skipped.stopped + r.skipped.unavailable } }) : r;
