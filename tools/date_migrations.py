@@ -119,6 +119,7 @@ LATER = {
     'birth_year': '20261229230400',
     'sandbox_mark': '20261229104643',
     'card_way_switches': '20261229101249',
+    'daily_counts': '20261229230600',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'
