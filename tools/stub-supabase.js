@@ -977,6 +977,20 @@ const derived = {
     if (typeof a.p_on !== 'boolean') return { __error: { code: '22004', message: 'p_on is null' } };
     let r = all.find(x => x.id === uid); if (!r) all.push(r = { id: uid });
     r.business_lists = a.p_on; return null; },
+  // The date of birth, saved once (20261229230400_birth_year.sql): your own profile_private row; it answers its state only.
+  birthday_save(a) { const uid = S.session && S.session.user.id, T = S.tables, me = (T.profiles || []).find(x => x.id === uid), all = T.profile_private = T.profile_private || [];
+    if (!me || me.deleted_at) return { state: 'not_member' };
+    if (me.backoffice) return { state: 'office' };
+    if (me.deleting_at) return { state: 'leaving' };
+    let r = all.find(x => x.id === uid); if (r && r.birth_year) return { state: 'locked' };
+    const d = a.p_day, m = a.p_month, y = a.p_year, now = new Date();
+    if (d == null || m == null || y == null) return { state: 'missing' };
+    if (y < 1900 || y > now.getUTCFullYear()) return { state: 'out_of_range' };
+    const on = new Date(Date.UTC(y, m - 1, d));
+    if (on.getUTCMonth() !== m - 1 || on.getUTCDate() !== d) return { state: 'not_a_date' };
+    if (on > now) return { state: 'out_of_range' };
+    if (!r) all.push(r = { id: uid });
+    Object.assign(r, { birth_day: d, birth_month: m, birth_year: y }); return { state: 'saved' }; },
   set_hear_from(a) { const l = a.p_sender_kind === 'business' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);
     if (l && ['all', 'invites'].includes(a.p_kind)) l.holiday_until = a.p_state === 'snoozed' ? a.p_until : null; return null; },
   set_sender_email(a) { const l = a.p_sender_kind === 'business' && a.p_kind === 'invites' && (S.bizLinks || []).find(x => x.business_id === a.p_sender_id);

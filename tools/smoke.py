@@ -815,6 +815,13 @@ insert into public.profile_private (id, birthday_shown) values (b, {sw}) on conf
 {as_('cl_u')}
 if exists (select 1 from public.my_contact_dates() x where x.id = b and x.birth_day is not distinct from {'3' if sw == 'true' else 'null'} and x.birth_month is not distinct from {'4' if sw == 'true' else 'null'})
 then ok := ok + 1; else bad := bad || ' | birthday switch {when}: a connection reads something else'; end if;""")
+# the date of birth (new-look 121 part 1a): Bea saves hers once, by the call's argument names; the second save is refused
+step('birthday_save', f"""{as_('cl_b')}
+j := public.birthday_save(p_day => 3, p_month => 4, p_year => 1988);
+if j ->> 'state' = 'saved'
+   and exists (select 1 from public.profile_private where id = b and birth_day = 3 and birth_month = 4 and birth_year = 1988)
+then ok := ok + 1; else bad := bad || ' | birthday_save: not saved'; end if;
+if public.birthday_save(p_day => 5, p_month => 6, p_year => 1989) ->> 'state' = 'locked' then ok := ok + 1; else bad := bad || ' | birthday_save: a second save was taken'; end if;""")
 step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
@@ -956,6 +963,13 @@ cant('set your own work email or snooze straight', 'cl_c',
 cant('read a connection\'s private details', 'cl_u', "select count(*) into n from public.profile_private where id = b;")
 cant('read a stranger\'s private details', 'cl_c', "select count(*) into n from public.profile_private where id = b;")
 cant('set a connection\'s birthday switch', 'cl_u', "update public.profile_private set birthday_shown = true where id = b;\nget diagnostics n = row_count;")
+cant('write your own birth year straight', 'cl_c', "update public.profile_private set birth_year = 1990 where id = c;\nget diagnostics n = row_count;")
+cant('change a locked date of birth', 'cl_b',
+     "update public.profile_private set birth_day = 5, birth_month = 6 where id = b;\n"
+     "select count(*) into n from public.profile_private where id = b and (birth_day, birth_month, birth_year) is distinct from (3, 4, 1988);")
+cant('read a connection\'s birth year', 'cl_u', "select count(*) into n from public.profile_private where birth_year is not null and id = b;")
+cant('read a stranger\'s birth year', 'cl_c', "select count(*) into n from public.profile_private where birth_year is not null and id = b;")
+cant('save a date of birth signed out', 'anon', "perform public.birthday_save(3, 4, 1988);\nn := 1;")
 cant('backdate a team place', 'cl_b', "update public.business_members set added_at = '2015-01-01' where business_id = bb;\nget diagnostics n = row_count;")
 # members hold no direct write on connections (ticket 43's second half, connections_no_direct_writes)
 cant('remove a connection directly', 'cl_b', "delete from public.connections where requester = b and addressee = u;\nget diagnostics n = row_count;")

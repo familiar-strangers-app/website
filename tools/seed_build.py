@@ -53,7 +53,8 @@ KEPT = [
 ]
 EMPTIED = [
     'private.account_delete_failures', 'private.admins', 'private.business_handles', 'private.email_tries',
-    'private.health_runs', 'private.member_plans', 'private.retired_handles', 'private.search_text',
+    'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
+    'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
     'public.board_requests', 'public.board_tag_links', 'public.board_tags', 'public.board_useful', 'public.boards',
