@@ -109,7 +109,7 @@ LATER = {
     'plans_store': '20261227215254',
     'profile_story': '20261228014745',
     'my_issue_for_everyone': '20261228070102',
-    'wire_list_not_found': '20261229200000',
+    'wire_list_not_found': '20261229030515',
 }
 
 MIG = 'supabase/migrations'
