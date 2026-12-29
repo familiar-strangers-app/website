@@ -594,7 +594,8 @@ w_update('profiles', 'cl_m', 'id = m')
 w_insert('profile_private', 'cl_m', kind='upsert', conflict='id', vals={
     'id': 'm', 'channels': "coalesce((select x.channels from public.profile_private x where x.id = m), '{}'::jsonb)",
     'card_shows': "coalesce((select x.card_shows from public.profile_private x where x.id = m), '{\"email\":false,\"work_email\":false,\"channels\":true}'::jsonb)",
-    'birth_day': '(select x.birth_day from public.profile_private x where x.id = m)', 'birth_month': '(select x.birth_month from public.profile_private x where x.id = m)'})
+    'birth_day': '(select x.birth_day from public.profile_private x where x.id = m)', 'birth_month': '(select x.birth_month from public.profile_private x where x.id = m)',
+    'birthday_shown': '(select x.birthday_shown from public.profile_private x where x.id = m)'})   # the Settings switch (new-look 104)
 w_update('profile_private', 'cl_m', 'id = m')
 w_insert('businesses', 'cl_m', into='bm', vals={'name': "'Zzsmoke Records'", 'handle': "'zzsmoke' || substr(md5(random()::text), 1, 8)", 'city': "'Lima'",
                                                'parent_id': 'null', 'created_by': 'm'})
@@ -783,6 +784,15 @@ if n = 1 then ok := ok + 1; else bad := bad || ' | records at a hidden event: th
         step(f'records at a hidden event: {fn}', f"""{as_('cl_u')}
 if {tests[i]}
 then ok := ok + 1; else bad := bad || ' | records at a hidden event, {fn}: {when}'; end if;""")
+# the birthday switch (new-look 104): Una, connected to Bea, reads Bea's day and month only while Bea's switch is on; Bea
+# sets it as Settings does
+for sw, when in (('null', 'never set'), ('true', 'on'), ('false', 'off')):
+    step(f'birthday switch {when}', f"""{as_('cl_b')}
+insert into public.profile_private (id, birth_day, birth_month) values (b, 3, 4) on conflict (id) do update set id = excluded.id, birth_day = excluded.birth_day, birth_month = excluded.birth_month;
+insert into public.profile_private (id, birthday_shown) values (b, {sw}) on conflict (id) do update set id = excluded.id, birthday_shown = excluded.birthday_shown;
+{as_('cl_u')}
+if exists (select 1 from public.my_contact_dates() x where x.id = b and x.birth_day is not distinct from {'3' if sw == 'true' else 'null'} and x.birth_month is not distinct from {'4' if sw == 'true' else 'null'})
+then ok := ok + 1; else bad := bad || ' | birthday switch {when}: a connection reads something else'; end if;""")
 step('guest invite page', f"""{AS_ANON}
 if public.guest_invite_view(gtok) is not null then ok := ok + 1; else bad := bad || ' | guest invite page: empty'; end if;
 if public.invite_clicked(gtok) = ev_b then ok := ok + 1; else bad := bad || ' | guest invite click not counted'; end if;
@@ -902,6 +912,9 @@ cant('backdate a contact who isn\'t a member', 'cl_c',
      "insert into public.offline_contacts (name, created_at) values ('Zzsmoke Old', '2015-01-01');\nget diagnostics n = row_count;")
 cant('set your own work email or snooze straight', 'cl_c',
      "update public.profile_private set work_email = 'zzsmoke.cal@example.test', emails_snoozed_until = now() + interval '1 day' where id = c;\nget diagnostics n = row_count;")
+cant('read a connection\'s private details', 'cl_u', "select count(*) into n from public.profile_private where id = b;")
+cant('read a stranger\'s private details', 'cl_c', "select count(*) into n from public.profile_private where id = b;")
+cant('set a connection\'s birthday switch', 'cl_u', "update public.profile_private set birthday_shown = true where id = b;\nget diagnostics n = row_count;")
 cant('backdate a team place', 'cl_b', "update public.business_members set added_at = '2015-01-01' where business_id = bb;\nget diagnostics n = row_count;")
 # members hold no direct write on connections (ticket 43's second half, connections_no_direct_writes)
 cant('remove a connection directly', 'cl_b', "delete from public.connections where requester = b and addressee = u;\nget diagnostics n = row_count;")

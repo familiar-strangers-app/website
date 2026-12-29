@@ -93,6 +93,8 @@ function q(table) {
     update(r) { r = r && Object.fromEntries(Object.entries(r).filter(([, v]) => v !== undefined));   // as JSON sends it: an undefined value isn't sent
       (window.__writes = window.__writes || []).push({ table, op: 'update', r }); pending = r; if (r && Object.prototype.hasOwnProperty.call(r, 'id')) { window.__badUpdate = table; console.error('update sends id on ' + table); } return api; }, upsert(r) {
       if (table === 'profile_story') return answer(Promise.resolve({ error: storySave(r) }), 'save profile_story');
+      // window.__upsertFail = { table: true } (or a number: the next n) refuses the save: it was sent, and nothing is stored
+      if (hangs(window.__upsertFail, table)) { (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: { message: 'network' } }); }
       const a = Array.isArray(r) ? r : [r], T = (S.tables[table] = S.tables[table] || []);
       a.forEach(x => { const old = x && x.id != null && T.find(y => y.id === x.id); if (old) Object.assign(old, x); else T.push(x); });   // by id, as the database does
       (window.__writes = window.__writes || []).push({ table, op: 'upsert', r }); return Promise.resolve({ error: null }); }, delete() { del = { table, op: 'delete', where: {} }; del.r = del.where; (window.__writes = window.__writes || []).push(del);

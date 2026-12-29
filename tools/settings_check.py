@@ -3,7 +3,7 @@
 # moves privacy out of Edit profile, changes the sign-in email, and hides or deletes the account.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import json, re, sys
+import json, os, re, sys
 size = int(sys.argv[1]) if len(sys.argv) > 1 else 390
 stub = open('tools/stub-supabase.js').read()
 me = {'id':'u1','handle':'timbern','first_name':'Tim','last_name':'Bern','roles':'Connector','city':'Auckland','about':{},'locale':'en','interests':[],
@@ -456,6 +456,66 @@ with sync_playwright() as p:
     pg.locator('dialog.removemedlg[open] button[type=submit]').click(); pg.wait_for_timeout(800)
     check('old database: Remove me calls leave_business_lists', rpcs(pg, 'leave_business_lists') == [{'p_business': BL}])
     c.close()
+
+    # 10. your birthday (new-look 104): one switch under Privacy, after Your card and above the businesses, off until it's
+    # turned on; saved on its own; back as it was, with the error, when the save fails
+    SHOTS = os.environ.get('FS_SHOTS')   # a folder to keep pictures of the switch off and on in
+    BDAY = {'en': ('Your birthday', 'Show it to people I’m connected to', 'Day and month. Nobody sees the year.'),
+            'ja': ('あなたの誕生日', 'つながりのある人に見せる', '月と日だけ。年は誰にも見えません。'),
+            'es-419': ('Tu cumpleaños', 'Mostrarlo a las personas con las que conecto', 'Día y mes. Nadie ve el año.')}
+    def bday_page(row, lang='en'):
+        mb = mock(me={'locale': lang}); mb['tables']['profile_private'] = row
+        c, pg = ctx_for(mb, lang)
+        pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
+        return c, pg, pg.locator('main label.switchrow', has_text=BDAY[lang][1])
+    PV = {'id': 'u1', 'channels': {'instagram': 'timig'}, 'card_shows': {'email': True}, 'birth_day': 3, 'birth_month': 5}
+    bsaves = lambda pg: [(w['op'], w['r']) for w in pg.evaluate('window.__writes || []') if w['table'] == 'profile_private']
+    stored = lambda pg: pg.evaluate('window.__MOCK.tables.profile_private')
+    kinds = lambda pg: pg.evaluate("import('./activity.js' + (document.querySelector('script[src*=\"app.js\"]').src.match(/\\?.*$/) || [''])[0]).then(m => { m.flush(); return (window.__rpcs || []).filter(r => r.fn === 'log_activity').flatMap(r => r.args.p_items.map(i => i.kind)); })")
+    for name, row in (('null', [dict(PV, birthday_shown=None)]), ('missing', [dict(PV)]), ('false', [dict(PV, birthday_shown=False)]),
+                      ('no birthday saved', [{'id': 'u1', 'channels': {}, 'card_shows': {}}]), ('no private row', [])):
+        c, pg, bs = bday_page(row)
+        check(f'birthday switch, {name}: there, and off', bs.count() == 1 and not bs.locator('input').is_checked(), bs.count())
+        if name == 'no private row':
+            bs.click(); pg.wait_for_timeout(500)
+            check('birthday switch, no private row: turning it on makes one with the two fields', bsaves(pg) == [('upsert', {'id': 'u1', 'birthday_shown': True})] and bs.locator('input').is_checked(), bsaves(pg))
+        c.close()
+    c, pg, bs = bday_page([dict(PV, birthday_shown=True)])
+    check('birthday switch: on when it is stored on', bs.count() == 1 and bs.locator('input').is_checked())
+    c.close()
+    c, pg, bs = bday_page([dict(PV)])
+    # where it stands: in the first column, a small heading, then the row, between the card's switches and the businesses
+    order = pg.evaluate("""() => { const col = document.querySelector('main .settwo > div'); return [...col.children].map(e => e.matches('h2,h3') ? e.textContent : e.matches('.switchrow') ? '[' + e.querySelector('.swlabel').firstChild.textContent + ']' : e.matches('.listsettings') ? '(businesses)' : null).filter(Boolean); }""")
+    want = ['Your card', '[Contacts can pass my card on]', '[Photo on my card for non-members]', 'Your birthday', '[Show it to people I’m connected to]', 'Businesses that have you as a contact', '(businesses)']
+    check('birthday switch: after Your card, above the businesses, under Privacy', order[-7:] == want and order.index('Privacy') < order.index('Your birthday'), order)
+    check('birthday switch: its hint', bs.locator('.hint').inner_text() == BDAY['en'][2], bs.all_inner_texts())
+    if SHOTS: pg.screenshot(path=f'{SHOTS}/settings_birthday_off_{size}.png', full_page=True)
+    bs.click(); pg.wait_for_timeout(500)
+    check('birthday switch: on saves the two fields and nothing else', bsaves(pg) == [('upsert', {'id': 'u1', 'birthday_shown': True})] and bs.locator('input').is_checked(), bsaves(pg))
+    check('birthday switch: the rest of the row is as it was', stored(pg) == [dict(PV, birthday_shown=True)], stored(pg))
+    if SHOTS: pg.wait_for_timeout(4000); pg.screenshot(path=f'{SHOTS}/settings_birthday_on_{size}.png', full_page=True)
+    pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(700); pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(1000)
+    check('birthday switch: still on when Settings opens again', bs.count() == 1 and bs.locator('input').is_checked())
+    bs.click(); pg.wait_for_timeout(500)
+    check('birthday switch: off saves the two fields and nothing else', bsaves(pg)[1:] == [('upsert', {'id': 'u1', 'birthday_shown': False})] and not bs.locator('input').is_checked(), bsaves(pg))
+    for start in (False, True):   # a save that fails, each way
+        if start: bs.click(); pg.wait_for_timeout(500)
+        pg.evaluate('window.__upsertFail = { profile_private: 1 }')
+        bs.click(); pg.wait_for_timeout(500)
+        check(f'birthday switch: a save that fails goes back to {"on" if start else "off"} and says so', bs.locator('input').is_checked() == start and bs.locator('input').is_enabled()
+              and pg.locator('.flash.bad').count() >= 1 and stored(pg) == [dict(PV, birthday_shown=start)], (stored(pg), pg.locator('.flash').all_inner_texts()))
+    logged = kinds(pg)
+    check('birthday switch: each change that saved is logged, a failed one isn\'t', [k for k in logged if k.startswith('setting_birthday')] == ['setting_birthday_shown_on', 'setting_birthday_shown_off', 'setting_birthday_shown_on'], logged)
+    check('birthday switch: fits the screen', not pg.evaluate('document.documentElement.scrollWidth > window.innerWidth + 1'))
+    c.close()
+    HINT = {'en': 'Optional. Just the day and month.', 'ja': '任意。月と日だけ。', 'es-419': 'Opcional. Solo día y mes.'}
+    for lang, (head, lab, hint) in BDAY.items():
+        c, pg, bs = bday_page([dict(PV)], lang)
+        check(f'birthday switch in {lang}: heading, label and hint', pg.locator('main h3.label', has_text=head).count() == 1 and bs.count() == 1 and bs.locator('.hint').inner_text() == hint, pg.locator('main').inner_text()[:400])
+        pg.goto(BASE + '/app/#/profile/edit'); pg.wait_for_timeout(1000)
+        said = pg.evaluate("[...document.querySelectorAll('main form p.hint')].map(e => e.textContent)")
+        check(f'the hint under the birthday boxes in {lang} says only what is true', HINT[lang] in said, said)
+        c.close()
 
     # 7b. the new-codes button names the cards picked, as a list in the member's language (new-look 87)
     def codes_page(names, lang='en'):
