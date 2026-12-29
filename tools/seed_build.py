@@ -44,7 +44,8 @@ SEED_ADMIN = '5eed0000-0000-4000-8000-000000000001'
 # guests, admins or the app made, including the copies and indexes built from it.
 KEPT = [
     # filled by the migrations
-    'private.admin_kind_can', 'private.admin_kinds', 'private.former_member_rules', 'private.join_form_settings',
+    'private.admin_kind_can', 'private.admin_kinds', 'private.adoption_settings', 'private.former_member_rules',
+    'private.join_form_settings',
     'private.message_kinds', 'private.plan_limits', 'private.plans', 'public.cities', 'public.wire_tag_values',
     # filled by tools/help_sync.py, not by members
     'public.help_articles',
@@ -52,7 +53,8 @@ KEPT = [
     'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems',
 ]
 EMPTIED = [
-    'private.account_delete_failures', 'private.admins', 'private.business_handles', 'private.email_tries',
+    'private.account_delete_failures', 'private.admins', 'private.business_handles', 'private.daily_count_days',
+    'private.daily_counts', 'private.email_tries',
     'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',

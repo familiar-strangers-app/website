@@ -281,6 +281,11 @@
       execute 'insert into private.real_start (starts_at, set_by) values (now(), $1)' using x;
     exception when others then problems := problems || ('setup sandbox_marks: ' || sqlerrm); end;
   end if;
+  -- new-look 128: a day of what Xan did (his: it goes with him)
+  if to_regclass('private.daily_counts') is not null then
+    begin execute 'insert into private.daily_counts (member_id, day, activity, device, times, counted) values ($1, current_date, ''card_shared'', ''phone'', 1, 1)' using x;
+    exception when others then problems := problems || ('setup daily_counts: ' || sqlerrm); end;
+  end if;
   -- new-look 82: Xan's two answers for introductions, with both ticks (his: they go with him)
   if to_regclass('public.profile_story') is not null then
     begin execute 'insert into public.profile_story (id, good_at, how_got_good, good_at_show, how_got_good_show) values ($1, ''Zqxgood'', ''Zqxhow'', true, true)' using x;
