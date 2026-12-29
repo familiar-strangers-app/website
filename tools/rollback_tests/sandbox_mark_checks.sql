@@ -1,7 +1,7 @@
 -- Checks for the sandbox_mark migration (new look, ticket 133, part 1): who counts as real, and from when.
 --
--- HOW A LATER COUNT COPIES THIS. Section 8 has one check for each kind of thing: a connection, an event, a board, a
--- list, a wire, someone joining, a follow. Copy the one nearest to yours, query and rows both, into your own checks.
+-- HOW A LATER COUNT COPIES THIS. Section 8 has a check for each kind of thing. Copy the one nearest to yours, query and
+-- rows both, into your own checks.
 --   1. Ask private.who_counts() once, in "with w as materialized (select * from private.who_counts())", and join to
 --      it. Never call it, or private.counts_from, once for each row.
 --   2. A plain join for every person and business the thing always has: a sandbox has no row in w, so the thing drops out.
@@ -9,15 +9,34 @@
 --   3. For one it may not have, a left join and a line of its own: (e.business_id is null or b.business_id is not null).
 --      greatest() skips a null, so without that line a sandbox business would vanish from it and the thing would count.
 --   4. The date the number already uses is at or after greatest(…) of the first moments.
---   5. An event's host_id changes when the event is handed on: whoever made it is the from_host of its first row in
---      event_handovers, or host_id when it has none.
+--   5. Who is in each kind of thing. Where more than one person is named, every one of them must count.
+--      * A connection or a request: requester and addressee (face_owner is always one of them). The event, the share and
+--        the introduction it came through say how it came about, like who brought whom in: not compared.
+--      * An introduction: introducer, person_a and person_b.
+--      * An event: whoever made it, and its business. host_id is who runs it now, so it is only the last place to look:
+--          a night of a series: the first from_host of the series in event_handovers (event_id empty, the same series_id).
+--          The series makes its nights in the name of whoever hosts it that day, with no row of their own, so a
+--          night's own rows, where there are any, can start with a later host;
+--          then the first from_host of the event's own rows; then host_id.
+--      * A series: the first from_host of its own rows, then host_id; and its business.
+--      * An event's venue and the partners named on it are NOT compared: neither made it, and it isn't theirs.
+--      * A board: created_by, and its business if it has one. Moderators come and go: not compared.
+--      * A list of people: created_by, its owner or its business.
+--      * A wire: created_by when it was built here. One that came by email has none: forwarded_by, the sender row's
+--        profile_id, and any member whose sign-in or work address is the one it came from (the sender row's address, or
+--        from_address on the email itself). The last matters because profile_id and forwarded_by are filled only when
+--        the email was read and the member was known by then. And its business if it has one. Who published, edited,
+--        approved or claimed it, and who brought the sender in, didn't make it: not compared.
+--      * An invite: invited_by, who it is to (nobody, for a guest who isn't on the app), and everyone in what it is to: the
+--        event's maker and business, the board's, or the business whose team it is.
+--      * Joining: the person who joined, never who brought them. A follow: the follower and the business.
 --   6. In your own checks, empty the two stores first and set the start and the marks yourself, as sections 1 and 2 do.
 --
 -- The cast. Ann joined at nine in the morning in Auckland on the day of the start, an hour after it; Cat joined at the
 -- start exactly; Ben a minute before it; Eve weeks before it; Dana after it, brought in by Ben; Max after it, marked a
 -- sandbox, and deletes his account; Sue a super admin; Stan a staff admin; the office account.
 -- Holds on a database that already has the migration, whatever rows its stores have. Nothing here is kept.
--- declare: ann uuid; ben uuid; cat uuid; eve uuid; dana uuid; max_ uuid; sue uuid; stan uuid; bo uuid; s0 timestamptz := timestamptz '2026-03-02 08:00 Pacific/Auckland'; t1 timestamptz := timestamptz '2026-03-10 12:00 Pacific/Auckland'; t2 timestamptz := timestamptz '2026-04-10 12:00 Pacific/Auckland'; t3 timestamptz := timestamptz '2026-05-10 12:00 Pacific/Auckland'; t0 timestamptz := timestamptz '2026-01-10 12:00 Pacific/Auckland'; b1 uuid; b2 uuid; b3 uuid; b4 uuid; b5 uuid; b6 uuid; b7 uuid; m1 uuid; m2 uuid; o1 uuid; o2 uuid; o3 uuid; o4 uuid; o5 uuid; o6 uuid; o7 uuid; r record; n int; n2 int; txt text; q text;
+-- declare: ann uuid; ben uuid; cat uuid; eve uuid; dana uuid; max_ uuid; sue uuid; stan uuid; bo uuid; s0 timestamptz := timestamptz '2026-03-02 08:00 Pacific/Auckland'; t1 timestamptz := timestamptz '2026-03-10 12:00 Pacific/Auckland'; t2 timestamptz := timestamptz '2026-04-10 12:00 Pacific/Auckland'; t3 timestamptz := timestamptz '2026-05-10 12:00 Pacific/Auckland'; t0 timestamptz := timestamptz '2026-01-10 12:00 Pacific/Auckland'; b1 uuid; b2 uuid; b3 uuid; b4 uuid; b5 uuid; b6 uuid; b7 uuid; m1 uuid; m2 uuid; o1 uuid; o2 uuid; o3 uuid; o4 uuid; o5 uuid; o6 uuid; o7 uuid; r record; n int; n2 int; txt text; q text; sg uuid; sh uuid; si uuid;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -46,7 +65,7 @@
 
   -- ---------- 1. nothing set: letting someone in works, and everyone is a sandbox ----------
   ann := pg_temp.test_member('zz133.ann', 'Ann', 'Zzsandbox');
-  ben := pg_temp.test_member('zz133.ben', 'Ben', 'Zzsandbox');
+  ben := pg_temp.test_member('zz133.ben', 'Ben', 'Zzsandbox', p_work_email => true);
   cat := pg_temp.test_member('zz133.cat', 'Cat', 'Zzsandbox');
   eve := pg_temp.test_member('zz133.eve', 'Eve', 'Zzsandbox');
   dana := pg_temp.test_member('zz133.dana', 'Dana', 'Zzsandbox');
@@ -304,6 +323,15 @@
     where c.status = 'accepted' and c.accepted_at >= greatest(a.first_moment, d.first_moment) and c.requester in (ann, ben, eve, dana);
     insert into zz133 values ('connections: not with a sandbox, for Dana either, and not from before Eve was real', txt, 'Ann and Dana');
 
+    -- an introduction: all three
+    insert into public.introductions (introducer, person_a, person_b, note, created_at) values
+      (ann, dana, eve, 'Zz133 a', t2), (ben, dana, ann, 'Zz133 b', t2), (ann, ben, dana, 'Zz133 c', t2), (ann, dana, ben, 'Zz133 d', t2);
+    with w as materialized (select * from private.who_counts())
+    select string_agg(substr(i.note, 7, 1), ' ' order by i.note) into txt
+    from public.introductions i join w m on m.member_id = i.introducer join w pa on pa.member_id = i.person_a join w pb on pb.member_id = i.person_b
+    where i.created_at >= greatest(m.first_moment, pa.first_moment, pb.first_moment) and i.note like 'Zz133 _';
+    insert into zz133 values ('introductions', txt, 'a');
+
     -- an event: whoever made it, its business if it has one, and the day it is on. One was handed on by the sandbox who
     -- made it
     insert into public.events (host_id, business_id, title, starts_at, visibility) values
@@ -312,15 +340,46 @@
       (eve, b2, 'Zz133 e: before Eve was real', s0 + interval '3 days', 'members'), (ann, b2, 'Zz133 f: handed on to Ann', t2, 'members');
     insert into public.event_handovers (event_id, business_id, from_host, to_host)
       select e.id, b2, ben, ann from public.events e where e.title = 'Zz133 f: handed on to Ann';
+    -- three series, whose nights the app makes (private.fill_series). g: Ben's, handed on to Ann, and its nights made after
+    -- that. h: Ben's, handed on to Ann, its nights made then, and handed on again, nights and all, to Eve. i: Ann's own.
+    insert into public.event_series (host_id, business_id, title, timezone, start_time, starts_on)
+      values (ben, b2, 'Zz133 g: a sandbox''s series', 'Pacific/Auckland', '19:00', current_date + 3) returning id into sg;
+    insert into public.event_series (host_id, business_id, title, timezone, start_time, starts_on)
+      values (ben, b2, 'Zz133 h: a sandbox''s series, twice on', 'Pacific/Auckland', '19:00', current_date + 3) returning id into sh;
+    insert into public.event_series (host_id, business_id, title, timezone, start_time, starts_on)
+      values (ann, b2, 'Zz133 i: Ann''s series', 'Pacific/Auckland', '19:00', current_date + 3) returning id into si;
+    delete from public.events where series_id in (sg, sh);
+    update public.event_series set host_id = ann where id in (sg, sh);
+    insert into public.event_handovers (event_id, series_id, business_id, from_host, to_host, handed_at)
+      values (null, sg, b2, ben, ann, t1), (null, sh, b2, ben, ann, t1), (null, sh, b2, ann, eve, t2);
+    perform private.fill_series(sg); perform private.fill_series(sh);
+    insert into public.event_handovers (event_id, series_id, business_id, from_host, to_host, handed_at)
+      select e.id, sh, b2, ann, eve, t2 from public.events e where e.series_id = sh;
+    update public.events set host_id = eve where series_id = sh;
+    update public.event_series set host_id = eve where id = sh;
+    insert into zz133 values
+      ('nights of g: in Ann''s name, with no hand-over of their own', (select (count(*) > 0 and bool_and(e.host_id = ann) and not exists (select 1 from public.event_handovers h join public.events e2 on e2.id = h.event_id where e2.series_id = sg))::text
+        from public.events e where e.series_id = sg), 'true'),
+      ('nights of h: their own first hand-over is from Ann', (select (count(*) > 0 and bool_and(e.host_id = eve))::text from public.events e where e.series_id = sh), 'true');
     with w as materialized (select * from private.who_counts())
-    select string_agg(substr(e.title, 7, 1), ' ' order by e.title) into txt
+    select string_agg(distinct substr(e.title, 7, 1), ' ') into txt
     from public.events e
-    left join lateral (select h.from_host from public.event_handovers h where h.event_id = e.id order by h.handed_at, h.id limit 1) h on true
-    join w m on m.member_id = coalesce(h.from_host, e.host_id)
+    left join lateral (select h.from_host from public.event_handovers h where h.event_id is null and h.series_id = e.series_id order by h.handed_at, h.id limit 1) ser on true
+    left join lateral (select h.from_host from public.event_handovers h where h.event_id = e.id order by h.handed_at, h.id limit 1) own on true
+    join w m on m.member_id = coalesce(ser.from_host, own.from_host, e.host_id)
     left join w b on b.business_id = e.business_id
     where (e.business_id is null or b.business_id is not null) and e.starts_at >= greatest(m.first_moment, b.first_moment)
       and e.title like 'Zz133 %';
-    insert into zz133 values ('events: not one a sandbox made for a real business, handed on or not, nor a demo''s', txt, 'a b');
+    insert into zz133 values ('events: not one a sandbox made for a real business, handed on or not, nor a night of a series a sandbox made, nor a demo''s', txt, 'a b i');
+
+    -- a series: whoever made it, its business, and the day it was made
+    with w as materialized (select * from private.who_counts())
+    select string_agg(substr(s.title, 7, 1), ' ' order by s.title) into txt
+    from public.event_series s
+    left join lateral (select h.from_host from public.event_handovers h where h.event_id is null and h.series_id = s.id order by h.handed_at, h.id limit 1) ser on true
+    join w m on m.member_id = coalesce(ser.from_host, s.host_id) join w b on b.business_id = s.business_id
+    where s.created_at >= greatest(m.first_moment, b.first_moment) and s.title like 'Zz133 %';
+    insert into zz133 values ('series: not one a sandbox made and handed on', txt, 'i');
 
     -- a board: whoever made it, its business if it has one, and the day it was made
     insert into public.boards (slug, name, created_by, business_id, created_at)
@@ -333,28 +392,99 @@
       and d.name like 'Zz133 _';
     insert into zz133 values ('boards', txt, 'a b');
 
-    -- a list of people, a person's own or a business's: whoever made it, its business if it has one, and the day it was made
+    -- a list of people: whoever made it, its owner or its business, and the day it was made
     insert into public.lists (owner, business_id, name, created_by, created_at) values
-      (ann, null, 'Zz133 a', ann, t2), (null, b2, 'Zz133 b', ann, t2), (null, b2, 'Zz133 c', ben, t2), (null, b1, 'Zz133 d', ann, t2), (null, b2, 'Zz133 e', eve, t0);
+      (ann, null, 'Zz133 a', ann, t2), (null, b2, 'Zz133 b', ann, t2), (null, b2, 'Zz133 c', ben, t2), (null, b1, 'Zz133 d', ann, t2), (null, b2, 'Zz133 e', eve, t0), (ben, null, 'Zz133 f', ann, t2);
     with w as materialized (select * from private.who_counts())
     select string_agg(substr(l.name, 7, 1), ' ' order by l.name) into txt
-    from public.lists l join w m on m.member_id = l.created_by left join w b on b.business_id = l.business_id
-    where (l.business_id is null or b.business_id is not null) and l.created_at >= greatest(m.first_moment, b.first_moment)
+    from public.lists l join w m on m.member_id = l.created_by left join w o on o.member_id = l.owner left join w b on b.business_id = l.business_id
+    where (l.owner is null or o.member_id is not null) and (l.business_id is null or b.business_id is not null)
+      and l.created_at >= greatest(m.first_moment, o.first_moment, b.first_moment)
       and l.name like 'Zz133 _';
     insert into zz133 values ('lists', txt, 'a b');
 
-    -- a wire: the day it was published. It may have a business, a maker, both or neither; with neither, its date
-    -- against the start
+    -- a wire: the day it was published. It may have a business, people who made or sent it, both or neither; with neither,
+    -- its date against the start
     insert into public.wire_promos (business_id, created_by, state, title, published_at) values
       (b2, ann, 'published', 'Zz133 a', t2), (b2, null, 'published', 'Zz133 b', t2), (b2, ben, 'published', 'Zz133 c', t2), (b1, ann, 'published', 'Zz133 d', t2),
       (null, null, 'published', 'Zz133 e', t2), (null, null, 'published', 'Zz133 f', t0), (null, ben, 'published', 'Zz133 g', t2), (b2, null, 'published', 'Zz133 h', s0 + interval '3 days');
-    with w as materialized (select * from private.who_counts())
+    -- ... and by email, for a real business. i: forwarded by Ben. j: from an address the sender row says is Ben's. k: from
+    -- Ben's sign-in address, and l: forwarded from Ben's work address, both before either was known to be Ben's. m:
+    -- forwarded by Ann, from a venue that is nobody's
+    insert into public.wire_senders (address, domain, profile_id) values ('zz133.venue@example.test', 'example.test', null),
+      ('zz133.band@example.test', 'example.test', ben), ('zz133.ben@example.test', 'example.test', null);
+    insert into public.wire_inbound (resend_id, from_address, sender_id, forwarded_by)
+      select 'zz133-' || v.k, v.sent_from, s.id, v.fwd
+      from (values ('i', 'zz133.someone@example.test', 'zz133.venue@example.test', ben), ('j', 'zz133.band@example.test', 'zz133.band@example.test', null),
+                   ('k', 'zz133.ben@example.test', 'zz133.ben@example.test', null), ('l', 'zz133.ben@work.example.test', 'zz133.venue@example.test', null),
+                   ('m', 'zz133.ann@example.test', 'zz133.venue@example.test', ann)) v (k, sent_from, sender, fwd)
+      join public.wire_senders s on s.address = v.sender;
+    insert into public.wire_promos (business_id, sender_id, inbound_id, came_in_as, forwarded_by, state, title, published_at)
+      select b2, i.sender_id, i.id, 'email', i.forwarded_by, 'published', 'Zz133 ' || right(i.resend_id, 1), t2 from public.wire_inbound i where i.resend_id like 'zz133-_';
+    with w as materialized (select * from private.who_counts()),
+    addresses (address, who) as (
+      select lower(u.email), u.id from auth.users u join public.profiles p on p.id = u.id
+      union select lower(we.email), we.profile_id from public.work_emails we),
+    named (wire, who) as (   -- everyone who made it or sent it in
+      select x.id, v.who from public.wire_promos x left join public.wire_senders s on s.id = x.sender_id
+        cross join lateral (values (x.created_by), (x.forwarded_by), (s.profile_id)) v (who) where v.who is not null
+      union
+      select x.id, a.who from public.wire_promos x left join public.wire_senders s on s.id = x.sender_id left join public.wire_inbound i on i.id = x.inbound_id
+        cross join lateral (values (lower(s.address)), (lower(i.from_address))) v (address) join addresses a on a.address = v.address),
+    makers as (
+      select d.wire, bool_and(m.member_id is not null) as all_count, max(m.first_moment) as from_at
+      from named d left join w m on m.member_id = d.who group by d.wire)
     select string_agg(substr(x.title, 7, 1), ' ' order by x.title) into txt
-    from public.wire_promos x left join w m on m.member_id = x.created_by left join w b on b.business_id = x.business_id
-    where (x.created_by is null or m.member_id is not null) and (x.business_id is null or b.business_id is not null)
-      and x.published_at >= coalesce(greatest(m.first_moment, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
+    from public.wire_promos x left join makers k on k.wire = x.id left join w b on b.business_id = x.business_id
+    where (k.wire is null or k.all_count) and (x.business_id is null or b.business_id is not null)
+      and x.published_at >= coalesce(greatest(k.from_at, b.first_moment), (select s.starts_at from private.real_start s order by s.id desc limit 1))
       and x.title like 'Zz133 _';
-    insert into zz133 values ('wires', txt, 'a b e');
+    insert into zz133 values ('wires: not one a sandbox built, forwarded or sent from an address of theirs', txt, 'a b e m');
+
+    -- an invite to an event: who sent it, who it is to, and the event's own people. The letters are in the message.
+    -- a and g are to an event of Ann's; d to one Ben made and handed on; e to a demo's; f and h are from or to Ben
+    insert into public.event_invites (event_id, profile_id, invited_by, business_id, message, created_at)
+      select e.id, v.invitee, v.inviter, e.business_id, 'Zz133 ' || v.k, t2
+      from (values ('a', 'b', ann, dana), ('d', 'f', ann, dana), ('e', 'd', ann, dana), ('f', 'b', ben, eve), ('h', 'b', ann, ben)) v (k, event, inviter, invitee)
+      join public.events e on e.title like 'Zz133 ' || v.event || ':%';
+    insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message, created_at)
+      select e.id, 'Zz133 guest', 'zz133.guest.' || v.k || '@example.test', v.inviter, e.business_id, 'Zz133 ' || v.k, t2
+      from (values ('g', 'b', ann), ('j', 'b', ben), ('k', 'f', ann)) v (k, event, inviter) join public.events e on e.title like 'Zz133 ' || v.event || ':%';
+    with w as materialized (select * from private.who_counts()),
+    real_events as (   -- the event's own people, as above, without its date
+      select e.id, greatest(m.first_moment, b.first_moment) as from_at
+      from public.events e
+      left join lateral (select h.from_host from public.event_handovers h where h.event_id is null and h.series_id = e.series_id order by h.handed_at, h.id limit 1) ser on true
+      left join lateral (select h.from_host from public.event_handovers h where h.event_id = e.id order by h.handed_at, h.id limit 1) own on true
+      join w m on m.member_id = coalesce(ser.from_host, own.from_host, e.host_id)
+      left join w b on b.business_id = e.business_id where e.business_id is null or b.business_id is not null),
+    invites as (
+      select i.event_id, i.invited_by, i.profile_id, i.message, i.created_at from public.event_invites i
+      union all select g.event_id, g.invited_by, null, g.message, g.created_at from public.guest_invites g)
+    select string_agg(substr(i.message, 7, 1), ' ' order by i.message) into txt
+    from invites i join real_events e on e.id = i.event_id join w m on m.member_id = i.invited_by left join w g on g.member_id = i.profile_id
+    where (i.profile_id is null or g.member_id is not null) and i.created_at >= greatest(m.first_moment, g.first_moment, e.from_at)
+      and i.message like 'Zz133 _';
+    insert into zz133 values ('invites to an event, guests'' too', txt, 'a g');
+
+    -- an invite to a board, or to a team: the same, with the board's own people or the business
+    insert into public.board_invites (board_id, profile_id, invited_by, created_at)
+      select d.id, v.invitee, v.inviter, t2 from (values ('b', ann, dana), ('b', ben, eve), ('b', dana, ben), ('c', ann, dana), ('d', ann, dana)) v (board, inviter, invitee)
+      join public.boards d on d.name = 'Zz133 ' || v.board;
+    with w as materialized (select * from private.who_counts())
+    select string_agg(substr(d.name, 7, 1) || ' ' || p.first_name, ', ') into txt
+    from public.board_invites i join public.boards d on d.id = i.board_id join public.profiles p on p.id = i.profile_id
+    join w m on m.member_id = i.invited_by join w g on g.member_id = i.profile_id join w c on c.member_id = d.created_by left join w b on b.business_id = d.business_id
+    where (d.business_id is null or b.business_id is not null) and i.created_at >= greatest(m.first_moment, g.first_moment, c.first_moment, b.first_moment)
+      and d.name like 'Zz133 _';
+    insert into zz133 values ('invites to a board', txt, 'b Dana');
+    insert into public.team_invites (business_id, profile_id, invited_by, title, created_at) values
+      (b2, dana, ann, 'Zz133 a', t2), (b2, cat, ben, 'Zz133 b', t2), (b2, ben, ann, 'Zz133 c', t2), (b1, dana, ann, 'Zz133 d', t2);
+    with w as materialized (select * from private.who_counts())
+    select string_agg(substr(i.title, 7, 1), ' ' order by i.title) into txt
+    from public.team_invites i join w m on m.member_id = i.invited_by join w g on g.member_id = i.profile_id join w b on b.business_id = i.business_id
+    where i.created_at >= greatest(m.first_moment, g.first_moment, b.first_moment) and i.title like 'Zz133 _';
+    insert into zz133 values ('invites to a team', txt, 'a');
 
     -- joining goes by the person who joined, never by who brought them
     update public.profiles set brought_in_by = ben where id = dana;
