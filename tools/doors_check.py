@@ -345,6 +345,31 @@ with sync_playwright() as p:
             ('an event, then a card', E, K, SENT_K)):
         got = last_used(first, then)
         check(f'last used: {name}: the last gets the credit, both are sent as doors', got == (want, 2), got)
+    # an invite with no name in it is no link: the card before it keeps the credit. A long one is cut to what the database takes
+    for name, i in (('empty', 'i='), ('only an @', 'i=@'), ('only a space', 'i=%20')):
+        got = last_used(K, i)
+        check(f'last used: a card, then an invite, {name}: the card keeps the credit', got[0] == SENT_K, got)
+    got = last_used(K, 'i=@' + 'b' * 70)
+    check('last used: an invite is cut to 60 and has no @', got[0].get('invite_code') == 'b' * 60 and 'src_card_code' not in got[0], got)
+    # a reload or Back isn't a link used
+    ctx, pg = ctx_for()
+    pg.goto(f'{BASE}/join.html?i=bob'); pg.wait_for_timeout(300)
+    tab = ctx.new_page(); tab.goto(f'{BASE}/join.html?{K}'); tab.wait_for_timeout(300); tab.close()
+    pg.reload(); pg.wait_for_timeout(300)
+    ft = touch(pg) or {}
+    check('last used: an invite page reloaded after a card: the card keeps the credit', ft.get('card') == CODE and ft.get('invite') == 'ana', ft)
+    pg.evaluate("localStorage.clear()"); pg.reload(); pg.wait_for_timeout(300)
+    check('last used: reloaded with nothing noted, the invite is noted', (touch(pg) or {}).get('invite') == 'bob', touch(pg))
+    ctx.close()
+    # doors.js does the same with an invite on its own, though no page of the app sends one today
+    ctx, pg = seeded(None, dict(FIRST, card=CODE, tag='abcd1234', invite='ana', at=ago(1)), f'{BASE}/app/business.html?h=koze', rpc={'public_business': BIZ}, wait=800)
+    note = lambda q: pg.evaluate("async q => { const u = [...performance.getEntriesByType('resource')].map(r => r.name).find(n => n.includes('/doors.js'));"
+                                 " (await import(u)).noteJoinLink('../join.html?' + q); }", q)
+    note('i=@'); ft = touch(pg) or {}
+    check('last used: doors.js, an invite with no name leaves the card', ft.get('card') == CODE and ft.get('invite') == 'ana', ft)
+    note('i=bob'); ft = touch(pg) or {}
+    check('last used: doors.js, an invite on its own takes the credit', ft.get('invite') == 'bob' and ft.get('card') is None and ft.get('tag') is None, ft)
+    ctx.close()
     # the app's pages do the same: a card page opened after an invite link and an event
     ctx, pg = seeded(None, dict(FIRST, event=EID, guest_invite=GID, invite='bob', at=ago(1)), f'{BASE}/app/card.html?h=ana&k={CODE}',
                      rpc={'public_card': CARD}, wait=1000)
