@@ -11,9 +11,8 @@
   python3 tools/board.py <board file> replace --section <name> --post <words>  < text
       the text takes the place of your own post: the one post in the section whose heading (its bold start, or its first
       line) has those words, as "new-look 104 part 1". None or several is refused; add words from the heading, such as
-      its date. A post recording a "Tim's yes" or a "Tim's decision" is never replaced. A post with a STAGING IS HELD or
-      STAGING IS FREE line is replaced only by a text that has one too; when that line changes, the post moves to the top
-      of the section, or a newer line above it would be read instead. Otherwise it stays where it is.
+      its date. The post stays where it is. Refused: a post that records a yes or a decision of Tim's, and a post, or a
+      new text, with a STAGING IS HELD or STAGING IS FREE line. Those are read newest first, so each goes in with `post`.
 `post` and `replace` refuse a text over LIMIT characters.
 
 The board is a markdown file: a section is a `## ` heading, an entry is a `- ` line at the left edge and the indented
@@ -28,10 +27,10 @@ from deploy_functions import Failed, replace_file, write_record      # importing
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH = 300
 LIMIT = 1200
-TIMS = re.compile(r"\*\*(?:[^*]*[:.] )?Tim['’]s (?:yes|decisions?|answers?)\b", re.I)      # a record, not a mention
-STAGING = re.compile(r'STAGING IS (?:FREE|HELD(?: by [^.*;(\n]+)?)')
 FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
 HASHES = re.compile(r'(?:[0-9a-f]{64}\n)*')
+TIMS = re.compile(r"(?<!for )(?<!needs )\bTim['’]s (?:yes|decisions?|answers?)\b|\bTim decided\b", re.I)
+STAGING = re.compile(r'STAGING IS (?:HELD|FREE)\b')
 
 
 class Refused(Exception):
@@ -233,31 +232,23 @@ def replace(o):
         raise Refused(f'refused: `## {o.section}` is there {names.count(o.section)} times, not once; nothing written')
     words = re.compile(r'(?<!\w)' + re.escape(o.post.strip()) + r'(?!\w)', re.I)
     fits = [(e, i) for at, e, i in entries if at == names.index(o.section) and words.search(heading(e))]
-    own = [(e, i) for e, i in fits if not TIMS.search(e)]
-    if len(own) != 1:
-        kept = f'; {count(len(fits) - len(own))} with a yes or a decision of Tim\'s left alone' if len(fits) > len(own) else ''
-        raise Refused(f'refused: {len(own)} posts in {o.section} have {o.post.strip()!r} in their heading, not one{kept}'
-                      + ''.join(f' | {heading(e)[:70]}' for e, _ in own))
-    old, first = own[0]
-    was, now = set(STAGING.findall(old)), set(STAGING.findall(new))
-    if was and not now:
-        raise Refused(f'refused: that post says "{sorted(was)[0]}"; the new text must say who holds staging, or that it is free')
+    if len(fits) != 1:
+        raise Refused(f'refused: {len(fits)} posts in {o.section} have {o.post.strip()!r} in their heading, not one'
+                      + ''.join(f' | {heading(e)[:70]}' for e, _ in fits))
+    old, first = fits[0]
+    if any(TIMS.search(part) for part in [heading(old)] + re.findall(r'\*\*(.+?)\*\*', old)):
+        raise Refused('refused: that post records a yes or a decision of Tim\'s, which is never replaced')
+    if STAGING.search(old) or STAGING.search(new):
+        raise Refused('refused: who holds staging is posted on its own, with `post`, and never replaced')
     lines = text.split('\n')
     end = '\r' if lines[first].endswith('\r') else ''
     after = first + old.count('\n') + 1
-    last = after == len(lines)                # the board ends with this post and no newline
     fresh = [ln + end for ln in new.split('\n')]
-    if was == now:
-        if last:
-            fresh[-1] = new.split('\n')[-1]
-        lines[first:after] = fresh
-    else:
-        code = code_lines(lines)
-        top = next(i for i, ln in enumerate(lines) if i not in code and ln.startswith('## ') and ln[3:].strip() == o.section) + 1
-        lines[first:after] = [''] if last else []
-        lines[top:top] = fresh
+    if after == len(lines):                   # the board ends with this post and no newline
+        fresh[-1] = fresh[-1].rstrip('\r')
+    lines[first:after] = fresh
     replace_file(os.path.realpath(o.board), '\n'.join(lines))
-    print(f'[{o.section}] replaced{"" if was == now else ", now first"}: ' + ' '.join(new.splitlines())[:80])
+    print(f'[{o.section}] replaced: ' + ' '.join(new.splitlines())[:80])
 
 
 def number(text):

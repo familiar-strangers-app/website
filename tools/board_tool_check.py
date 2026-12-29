@@ -4,7 +4,7 @@ command line, run from another folder. Usage, from anywhere: python3 tools/board
      lines kept inside their entry; the state file holds hashes only; the states it can't use, and the paths it refuses
   2. read: the first entries of a section, by its exact name or a start of it; none or several, and a heading in a fence
   3. post: byte for byte under its heading, whatever the line endings; every refusal leaves the board as it was
-  4. replace: one post, found by words in its heading; Tim's yeses and decisions and the staging lines are never lost
+  4. replace: one post, found by words in its heading; a yes or a decision of Tim's, and a staging line, are never replaced
 Ends 'errors: []'."""
 import os, re, subprocess, sys, tempfile
 
@@ -236,9 +236,9 @@ with tempfile.TemporaryDirectory() as T:
         return run(board, 'replace', '--section', section, '--post', words, stdin=text)
     A = '- **2 May, garden 10 part 1: digging.** On it.\n  - more\n'
     B = '- **2 May, garden 10 part 12: STAGING IS HELD by garden 10 part 12.** Going.\n'
-    C = '- **Tim’s yes (2 May, garden 10 part 1): "Yes".** One action.\n'
+    C = '- **Tim’s yes (2 May, garden 10 part one): "Yes".** One action.\n'
     D = '- **1 May, shed 4: MERGED.** Done. **Tim\'s decision (1 May): "Paint it".**\n'
-    E = '- **1 May, pond 7: built, STAGING IS FREE.** It waits for Tim\'s yes, garden 10 part 1 too.\n'
+    E = '- **1 May, pond 7: built, waits for Tim\'s yes.** Garden 10 part 1 too.\n'
     F = '- Plain pond 9 post\n'
     HEAD = '# Board\n\n## Messages\n- **garden 10 part 1**: a message.\n\n## Backend\nStanding line.\n'
     TAIL = '\n## Design\n- **pond 7**: a drawing.\n'
@@ -253,19 +253,9 @@ with tempfile.TemporaryDirectory() as T:
     want(os.stat(board).st_mode & 0o777 == 0o640, 'replace keeps the permissions')
     put(board, whole)
     swapped('the words in any case, a post with no bold', swap('- x', 'plain POND 9'), HEAD, A, B, C, D, E, '- x\n', TAIL)
-    # the staging lines: kept, and first again when they change
-    put(board, whole)
-    n = '- **3 May, garden 10 part 12: done. STAGING IS FREE.**\n'
-    swapped('held to free goes first', swap(n, 'garden 10 part 12'), HEAD.replace('Standing line.\n', ''), n, 'Standing line.\n', A, C, D, E, F, TAIL)
-    put(board, whole)
-    n = '- **3 May, garden 10 part 12: more. STAGING IS HELD by garden 10 part 12.**\n'
-    swapped('still held stays where it is', swap(n, 'garden 10 part 12'), HEAD, A, n, C, D, E, F, TAIL)
-    put(board, whole)
-    n = '- **3 May, garden 10 part 1: STAGING IS HELD by garden 10 part 1.**\n'
-    swapped('a new claim goes first', swap(n, 'garden 10 part 1'), HEAD.replace('Standing line.\n', ''), n, 'Standing line.\n', B, C, D, E, F, TAIL)
     # a mention of a yes that is awaited is not a record of one
     put(board, whole)
-    n = '- **3 May, pond 7: STAGING IS FREE.**\n'
+    n = '- **3 May, pond 7: done.**\n'
     swapped('a post that only waits for a yes', swap(n, 'pond 7'), HEAD, A, B, C, D, n, F, TAIL)
     # line endings, and a post that ends the file
     put(board, whole.replace('\n', '\r\n'))
@@ -273,8 +263,6 @@ with tempfile.TemporaryDirectory() as T:
     want(get(board) == (HEAD + '- **garden 10 part 1**\n  b\n' + B + C + D + E + F + TAIL).replace('\n', '\r\n').encode(), 'replace on a board with CRLF')
     put(board, '## Backend\n- **a**: 1\n- **b**: 2')
     want(swap('- **b**: 3', 'b')[0] == 0 and get(board) == b'## Backend\n- **a**: 1\n- **b**: 3', f'replace, the last line: {get(board)}')
-    put(board, '## Backend\n- **a**: 1\n- **b**: 2')
-    want(swap('- **b**: STAGING IS FREE', 'b')[0] == 0 and get(board) == b'## Backend\n- **b**: STAGING IS FREE\n- **a**: 1\n', f'replace, the last line goes first: {get(board)}')
     link = os.path.join(T, 'Linked2.md'); os.symlink(board, link); put(board, whole)
     want(run(link, 'replace', '--section', 'Backend', '--post', 'garden 10 part 1', stdin='- x')[0] == 0 and os.path.islink(link), 'replace follows a link')
 
@@ -284,16 +272,22 @@ with tempfile.TemporaryDirectory() as T:
             ('two that fit', '- x', 'garden 10', 'Backend', whole), ('no words', '- x', ' ', 'Backend', whole),
             ('a yes of Tim\'s', '- x', 'Tim’s yes', 'Backend', whole),
             ('a post with a decision of Tim\'s in its body', '- x', 'shed 4', 'Backend', whole),
-            ('the held line left out', '- x', 'garden 10 part 12', 'Backend', whole), ('the free line left out', '- x', 'pond 7', 'Backend', whole),
+            ('a post with a staging line', '- **garden 10 part 12**: STAGING IS FREE', 'garden 10 part 12', 'Backend', whole), ('a staging line in the new text', '- x STAGING IS HELD by x', 'garden 10 part 1', 'Backend', whole),
             ('too long', '- ' + 'x' * 1199, 'garden 10 part 1', 'Backend', whole), ('no "- "', 'x', 'garden 10 part 1', 'Backend', whole),
             ('no text', '', 'garden 10 part 1', 'Backend', whole), ('no such section', '- x', 'garden 10 part 1', 'Cellar', whole),
             ('the section twice', '- x', 'garden 10 part 1', 'Backend', whole + '## Backend\n')):
         put(board, start)
         refused(swap(text, words, section), f'replace, {name}')
         want(get(board) == start.encode('utf-8'), f'replace, {name}: the board is untouched')
-    for h in ('- **28 May, late: Tim\'s answers on ponds, garden 10 part 1.**\n', '- **→ Shed. Tim\'s decision, 2 May, garden 10 part 1:** x\n'):
+    for h in ('- **28 May, late: Tim\'s answers on ponds, garden 10 part 1.**\n', '- **→ Shed. Tim\'s decision, 2 May, garden 10 part 1:** x\n',
+              '- **29 May, Tim’s yes: garden 10 part 1.**\n', '- **Shed → all (7 May, Tim\'s decision): garden 10 part 1.**\n',
+              '- **Tim decided (13 May): garden 10 part 1.**\n', '- Tim\'s yes (3 May), garden 10 part 1\n',
+              '- **garden 10 part 1: done.** x\n  - **Tim\'s decision:** y\n'):
         put(board, HEAD + h)
-        refused(swap('- x', 'garden 10 part 1'), f'replace, {h[:30]}', 'left alone')
+        refused(swap('- x', 'garden 10 part 1'), f'replace, {h[:40]}', 'Tim')
+        want(get(board) == (HEAD + h).encode('utf-8'), f'replace, {h[:40]}: untouched')
+    put(board, HEAD + '- **garden 10 part 1: mine.** **Tim\'s yes:** a\n- **shed 4: waits for garden 10 part 1.**\n')
+    refused(swap('- x', 'garden 10 part 1'), 'replace, a post of Tim\'s counts as one that fits', '2 posts')
     refused(run(gone, 'replace', '--section', 'Backend', '--post', 'x', stdin='- x'), 'replace, no such board', gone)
     want(run(board, 'replace', '--section', 'Backend', stdin='- x')[0] == 2, 'replace without --post')
     want(not [f for f in os.listdir(T) if f.endswith('.tmp')], f'no temporary file left: {os.listdir(T)}')
