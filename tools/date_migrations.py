@@ -110,7 +110,7 @@ LATER = {
     'profile_story': '20261228014745',
     'my_issue_for_everyone': '20261228070102',
     'wire_list_not_found': '20261229030515',
-    'admin_stats_file': '20261229210000',
+    'admin_stats_file': '20261229034314',
 }
 
 MIG = 'supabase/migrations'
