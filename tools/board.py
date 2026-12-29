@@ -8,6 +8,12 @@
   python3 tools/board.py <board file> post --section <name>  < text
       puts the text on standard input directly under that heading, as its first entry. The name is exact here. The
       text starts with `- ` and its other lines are indented.
+  python3 tools/board.py <board file> replace --section <name> --post <words>  < text
+      the text takes the place of your own post: the one post in the section whose heading (its bold start, or its first
+      line) has those words, as "new-look 104 part 1". None or several is refused; add words from the heading, such as
+      its date. The post stays where it is. Refused: a post that records a yes or a decision of Tim's, and a post, or a
+      new text, with a STAGING IS HELD or STAGING IS FREE line. Those are read newest first, so each goes in with `post`.
+`post` and `replace` refuse a text over LIMIT characters.
 
 The board is a markdown file: a section is a `## ` heading, an entry is a `- ` line at the left edge and the indented
 lines under it. Its path is always given; there is no default, and none belongs in this repo, which is public. The state
@@ -16,12 +22,15 @@ Entries print as `[section] text`, cut to 300 characters. Exits 2, with one line
 """
 import argparse, collections, hashlib, os, re, sys, tempfile
 
-from deploy_functions import Failed, write_record      # importing it runs nothing
+from deploy_functions import Failed, replace_file, write_record      # importing it runs nothing
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WIDTH = 300
+LIMIT = 1200
 FENCE = re.compile(r' {0,3}(`{3,}(?=[^`]*$)|~{3,})')
 HASHES = re.compile(r'(?:[0-9a-f]{64}\n)*')
+TIMS = re.compile(r"(?<!for )(?<!needs )\bTim['’]s (?:yes|decisions?|answers?)\b|\bTim (?:decided|answered|said yes)\b", re.I)
+STAGING = re.compile(r'STAGING IS (?:HELD|FREE)\b')
 
 
 class Refused(Exception):
@@ -49,9 +58,9 @@ def code_lines(lines):
     return out
 
 
-def parse(text):
-    """(the headings' names, [(number of the entry's heading or None, the entry's text)]), in the board's order. A `- `
-    line in a code block still counts as an entry, so nothing added goes unsaid."""
+def places(text):
+    """(the headings' names, [(number of the entry's heading or None, the entry's text, its first line's number)]), in
+    the board's order. A `- ` line in a code block still counts as an entry, so nothing added goes unsaid."""
     lines = [ln[:-1] if ln.endswith('\r') else ln for ln in text.split('\n')]
     code, names, entries, entry = code_lines(lines), [], [], None
     for i, ln in enumerate(lines):
@@ -60,15 +69,21 @@ def parse(text):
             entry = None
         elif ln.startswith('- '):
             entry = [ln]
-            entries.append((len(names) - 1 if names else None, entry))
+            entries.append((len(names) - 1 if names else None, entry, i))
         elif entry and (not ln.strip() or ln[0] in ' \t'):
             entry.append(ln)
         else:
             entry = None
-    for _, e in entries:
+    for _, e, _ in entries:
         while not e[-1].strip():
             e.pop()
-    return names, [(at, '\n'.join(e)) for at, e in entries]
+    return names, [(at, '\n'.join(e), i) for at, e, i in entries]
+
+
+def parse(text):
+    """places, without the line numbers"""
+    names, entries = places(text)
+    return names, [(at, e) for at, e, _ in entries]
 
 
 def read_board(path):
@@ -168,7 +183,8 @@ def not_headings(lines):
     return code_lines(lines) | {i for i in range(1, len(lines)) if not lines[i - 1].endswith('\n')}
 
 
-def post(o):
+def new_text(o):
+    """The post on standard input, or Refused."""
     if not os.path.isfile(o.board):
         raise Refused(f'{o.board} is not a file')
     try:
@@ -183,11 +199,56 @@ def post(o):
     if not all(ln[:1] in (' ', '\t') for ln in lines[1:]):
         raise Refused('refused: every line after the first must be indented')
     text = '\n'.join(lines)
+    if len(text) > LIMIT:
+        raise Refused(f'refused: the post is {len(text)} characters and the most is {LIMIT}; put the detail in the '
+                      'ticket, the changelog or a file, and point to it')
+    return text
+
+
+def post(o):
+    text = new_text(o)
     try:
         write_record(os.path.realpath(o.board), text, '## ' + o.section, once=True, skip=not_headings)
     except Failed as e:
         raise Refused(str(e))
     print(f'[{o.section}] ' + ' '.join(text.splitlines())[:80])
+
+
+def heading(entry):
+    """What a post is found by: its bold start, or its first line when it doesn't start in bold."""
+    first = entry.split('\n', 1)[0]
+    m = re.match(r'- \*\*(.+?)\*\*', first)
+    return m[1] if m else first[2:]
+
+
+def replace(o):
+    new = new_text(o)
+    if not o.post.strip():
+        raise Refused('refused: --post needs words from the post\'s heading')
+    with open(o.board, encoding='utf-8', newline='') as f:
+        text = f.read()
+    names, entries = places(text)
+    if names.count(o.section) != 1:
+        raise Refused(f'refused: `## {o.section}` is there {names.count(o.section)} times, not once; nothing written')
+    words = re.compile(r'(?<!\w)' + re.escape(o.post.strip()) + r'(?!\w)', re.I)
+    fits = [(e, i) for at, e, i in entries if at == names.index(o.section) and words.search(heading(e))]
+    if len(fits) != 1:
+        raise Refused(f'refused: {len(fits)} posts in {o.section} have {o.post.strip()!r} in their heading, not one'
+                      + ''.join(f' | {heading(e)[:70]}' for e, _ in fits))
+    old, first = fits[0]
+    if any(TIMS.search(part) for part in [heading(old)] + re.findall(r'\*\*.+?\*\*|\bTim[\'’]s (?:yes|decisions?) \(', old)):
+        raise Refused('refused: that post records a yes or a decision of Tim\'s, which is never replaced')
+    if STAGING.search(old) or STAGING.search(new):
+        raise Refused('refused: who holds staging is posted on its own, with `post`, and never replaced')
+    lines = text.split('\n')
+    end = '\r' if lines[first].endswith('\r') else ''
+    after = first + old.count('\n') + 1
+    fresh = [ln + end for ln in new.split('\n')]
+    if after == len(lines):                   # the board ends with this post and no newline
+        fresh[-1] = fresh[-1].rstrip('\r')
+    lines[first:after] = fresh
+    replace_file(os.path.realpath(o.board), '\n'.join(lines))
+    print(f'[{o.section}] replaced: ' + ' '.join(new.splitlines())[:80])
 
 
 def number(text):
@@ -200,7 +261,7 @@ def number(text):
 def arguments(argv):
     p = argparse.ArgumentParser(prog='board.py', allow_abbrev=False, description='Reads the status board and posts to it.')
     p.add_argument('board', metavar='<board file>')
-    commands = p.add_subparsers(dest='command', required=True, metavar='since|read|post')
+    commands = p.add_subparsers(dest='command', required=True, metavar='since|read|post|replace')
     a = commands.add_parser('since', allow_abbrev=False)
     a.add_argument('--state', required=True, metavar='<file>')
     a.set_defaults(run=since)
@@ -211,6 +272,10 @@ def arguments(argv):
     c = commands.add_parser('post', allow_abbrev=False)
     c.add_argument('--section', required=True, metavar='<name>')
     c.set_defaults(run=post)
+    d = commands.add_parser('replace', allow_abbrev=False)
+    d.add_argument('--section', required=True, metavar='<name>')
+    d.add_argument('--post', required=True, metavar='<words>')
+    d.set_defaults(run=replace)
     for c in (a, b):
         c.add_argument('--width', type=number, default=WIDTH, metavar='<n>')
         c.add_argument('--full', action='store_true')
