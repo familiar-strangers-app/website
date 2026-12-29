@@ -368,6 +368,11 @@ def write_record(path, line, heading='## Backend', once=False, skip=None):
         if text and not text.endswith('\n'):
             text += '\n'
         text += line + '\n'
+    replace_file(path, text)
+
+
+def replace_file(path, text):
+    """The whole of `path` becomes `text`, through a temporary file beside it; the file keeps its permissions."""
     folder = os.path.dirname(os.path.abspath(path))
     fd, tmp = tempfile.mkstemp(prefix='.' + os.path.basename(path) + '.', suffix='.tmp', dir=folder)
     try:

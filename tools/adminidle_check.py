@@ -37,6 +37,7 @@ def item(state=None): return {'id': 'w1', 'received_at': when, 'subject': 'Night
         'can': {} if state else {'reject': True, 'approve': True, 'remember': True}, 'promo': {'id': P1, 'state': state, 'audience': 'open'} if state else None,
         'parsed': {'title': 'Night Bus', 'blocks': []}, 'images': [], 'duplicates': [], 'has_raw': True}
 m = copy.deepcopy(base); R = m['rpc']; R['am_i_admin'] = True
+m['adm'] = {'kind': 'super'}   # the Stats download is the super admin's only
 R['admin_signups'] = [su('s1', 'Ana'), su('s2', 'Ben'), su('s5', 'Eve', approved=True, has_card=False, decided_by='Tim Bern', decided_at=when)] + [su('x%d' % i, 'Zed') for i in range(60)]
 R['admin_email_blocks'] = [{'key': 'k1', 'email': 'a***@x.test', 'reason': 'spam', 'status': 'blocked', 'created_at': when}]
 R['admin_feedback'] = {'unread': 1, 'tags': [{'id': 't1', 'name': 'Export', 'kind': 'feature', 'members': 9}, {'id': 't2', 'name': 'Dark', 'kind': 'feature', 'members': 2}],
@@ -45,6 +46,7 @@ R['admin_feedback'] = {'unread': 1, 'tags': [{'id': 't1', 'name': 'Export', 'kin
 R['admin_member_roles'] = [{'id': 'u2', 'handle': 'ana', 'name': 'Ana Ruiz', 'roles': None, 'city': None, 'avatar_path': None, 'member_roles': []}]
 m['memberPlans'] = [{'profile_id': 'u2', 'plan': 'tier1', 'how': 'comp', 'from': when, 'until': None, 'extra_businesses': 0, 'extra_team_places': 0, 'set_at': when, 'set_by': None}]
 R['admin_stats'] = {'tiles': {k: 1 for k in ('active', 'members', 'new_members', 'new_invited', 'connections', 'by_scan', 'events', 'event_businesses', 'checked_in', 'rsvps')}, 'cities': ['Auckland']}
+R['admin_stats_file'] = {'tiles': {'active': 1}}
 R['admin_wire_counts'] = {'unknown': 1}; R['admin_wire_pen'] = []; R['admin_wire_item'] = item()
 R['admin_wire_cover'] = {'week': '2026-12-07', 'current': None, 'next': None, 'auto_id': P1, 'candidates': [promo(P1, 'Night Bus')], 'results': [], 'weekly': {'on': True}}
 R['admin_wire_covers_past'] = [{'week': '2026-11-%02d' % (i + 1), 'line': None, 'automatic': True, 'picked_by': None, 'promo': promo(P1, 'Winter')} for i in range(20)]
@@ -104,6 +106,7 @@ ACTIONS = [
     ('Jobs: Try again', '#/admin/jobs', None, btn('Try again'), 'admin_jobs', {}, fails('admin_jobs')),
     ('Private events: Try again', '#/admin/private', None, btn('Try again'), 'admin_hidden_events', {}, "window.__MOCK.adm = {backoffice: true, staff: true};" + fails('admin_hidden_events')),
     ('Stats: another period', '#/admin/stats', None, pick('.stats select', 'year'), 'admin_stats'),
+    ('Stats: the download', '#/admin/stats', None, btn('Download CSV'), 'admin_stats_file'),
     ('Feedback: status', '#/admin/feedback', row('f9'), pick('.fbmsg .btns select', 'planned'), 'admin_feedback_set'),
     ('Feedback: mark as read', '#/admin/feedback', row('f9'), btn('Mark as read', '.dt-panel'), 'admin_feedback_set'),
     ('Feedback: mark 1 as read', '#/admin/feedback', tick('f9'), tap('.dt-bar [data-bulk="read"]'), 'admin_feedback_set'),

@@ -141,6 +141,10 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     yes for the admin asking; `admin_signups_page` gives a join request's `event` as null in the same case (the stored
     row keeps its event). `link_health()` opens a hidden test event's link as a stranger: the private answer is healthy;
     no answer, the event itself, an error, or strangers not allowed to ask is a problem each.
+    The Stats download (29 Dec 2026, migration `admin_stats_file`, new-look 126 part 20a): `admin_stats_file(from, to, city)`,
+    for the super admin only (`admin_can('export_all')`), gives `admin_stats`' own answer less what the file doesn't have
+    (`opens`, `feedback`, `cities`, the events' ids), and writes one row in `private.admin_audit` in the same call
+    (`stats_download`, `{"from", "to", "city"}`, the city null for all). Staff admins read the page, with no download.
     The office account's open step (24 Dec 2026, migration `admin_event_open`, ticket 12): two functions for the office
     account (`profiles.backoffice`) with admin unlocked, refused for every other admin, a super included. They don't ask
     the helper, which still says no for that account. `admin_hidden_events()`: every hidden event, past, coming and
