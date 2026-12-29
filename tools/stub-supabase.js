@@ -544,7 +544,7 @@ const derived = {
   // Anyone not on the business's team, or any call while window.__bizcRefuse is set, is refused with 42501. The caller's
   // own row never comes back, and an invite-only guest (`_guest_id`) only for an admin (who can manage its events).
   // Someone on the team who isn't an admin (20261229230500_team_reads.sql): no row says who stopped or left, every member
-  // can be added and invited, counts.stopped is the whole business's less anyone only they added, the filter for stopped people finds nobody, and the
+  // can be added and invited, counts.stopped is the members who stopped less anyone only they added, the filter for stopped people finds nobody, and the
   // email of someone not on the app is only on a row they added (an `added` link with their by_id), in the search too.
   business_contacts_table(a) {
     const uid = S.session && S.session.user.id, T = S.tables;
@@ -558,7 +558,7 @@ const derived = {
     const admin = bizRole(a.p_business) === 'admin';
     let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null },
       counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
-    const stoppedAll = rows.filter(r => r.stopped && (r.links || []).some(l => l.type !== 'not_on_app' && !(l.type === 'added' && l.by_id === uid))).length;
+    const stoppedAll = rows.filter(r => r.stopped && r.kind === 'member' && (r.links || []).some(l => !(l.type === 'added' && l.by_id === uid))).length;
     if (!admin) rows = rows.map(r => {
       const off = r.kind === 'not_on_app', mine = off && r.email && (r.links || []).some(l => l.type === 'added' && l.by_id === uid);
       return Object.assign(r, { left: null, stopped: null, can_add: !off, invitable: off ? !!r.invitable : true },

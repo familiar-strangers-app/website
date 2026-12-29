@@ -149,7 +149,7 @@ $q$;
   if j = '{"members": 3, "reachable": 1, "skipped": {"stopped": 1, "unavailable": 1}}' then ok := ok + 1; else problems := problems || ('admin reach ' || j::text); end if;
 
   -- 2. the Contacts page, for Tom and for Tia: no row says who stopped or who left, and every member's row says the same
-  for f in select * from (values (tom, 'Tom', '1'), (tia, 'Tia', '2')) v(id, nm, want) loop
+  for f in select * from (values (tom, 'Tom'), (tia, 'Tia')) v(id, nm) loop
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L)', biz))::jsonb;
     select count(*) into n from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'member' and v -> 'left' = 'null' and v -> 'stopped' = 'null'
       and v -> 'can_add' = 'true' and v -> 'invitable' = 'true';
@@ -167,14 +167,14 @@ $q$;
     if j ->> 'total' = '0' and j -> 'rows' = '[]' then ok := ok + 1; else problems := problems || (f.nm || ': the stopped filter lists ' || (j ->> 'total')); end if;
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L, null, %L)', biz, '{"stopped":false}'))::jsonb;
     if j ->> 'total' = j -> 'counts' ->> 'all' then ok := ok + 1; else problems := problems || (f.nm || ': the filter for the others leaves out ' || (j -> 'counts' ->> 'all') || ' less ' || (j ->> 'total')); end if;
-    -- the count: the same one whatever is searched or filtered, one person at a time included. Ugo has no link but
-    -- Tom's, so he is in Tia's and not in Tom's
+    -- the count: the same one whatever is searched or filtered, one person at a time included. Stu is in
+    -- it; Ugo isn't on the app, so he isn't, whoever added him
     for q in select format('select public.business_contacts_table(%L, %L, %L) -> ''counts'' ->> ''stopped''', biz, v.s, v.fl)
              from (values ('', '{}'), ('stu', '{}'), ('fay zztrqa', '{}'), ('nobody at all', '{}'), ('', '{"city":"Lima"}'), ('', '{"city":"Nowhere"}'),
                           ('', '{"link":"follower"}'), ('', '{"link":"not_on_app"}'), ('', '{"role":"Producer"}'), ('', '{"stopped":true}'), ('', '{"stopped":false}'),
                           ('', jsonb_build_object('list', l_stu)::text), ('', jsonb_build_object('list', l_hal)::text), ('stu', '{"stopped":true}')) v(s, fl) loop
       r := pg_temp.zztr_ask(f.id, q);
-      if r = f.want then ok := ok + 1; else problems := problems || format('%s: the count of who stopped is %s in %s', f.nm, r, right(q, 90)); end if;
+      if r = '1' then ok := ok + 1; else problems := problems || format('%s: the count of who stopped is %s in %s', f.nm, r, right(q, 90)); end if;
     end loop;
     j := pg_temp.zztr_ask(f.id, format('select public.business_contacts_table(%L, %L, %L)', biz, 'stu', '{"stopped":true}'))::jsonb;
     if j ->> 'total' = '0' then ok := ok + 1; else problems := problems || (f.nm || ': one name and the stopped filter find someone'); end if;
@@ -230,7 +230,8 @@ $q$;
     else problems := problems || format('%s: Tom can tell them apart: %s and %s', f.nm, r, r2); end if;
   end loop;
 
-  -- 5. adding someone never moves the adder's own count, and moves the others' only for someone new to them. Tom adds
+  -- 5. adding someone never moves the adder's own count, and moves the others' only for a member new to them (someone
+  --    not on the app is in nobody's but the admin's, which follows the address the business holds). Tom adds
   --    each through the app's call: Max (stopped, no link but his), Fia (stopped, follows), Eve (stopped, came to an
   --    event), Tess (stopped, Tia added her), then his contacts Pat (stopped, new), Gil (stopped; a row Tia's note made,
   --    which adding takes over), Guy (stopped, on the guest list of the event Tom runs, and the contact's address has
@@ -261,7 +262,7 @@ $q$;
   perform public.list_add(l_all, array[tess]);
   reset role;
   for f in select * from (values (max, 'Max', 1, 1), (fia, 'Fia', 0, 0), (eve, 'Eve', 0, 0), (tess, 'Tess', 0, 0),
-                                 (o_pat, 'Pat', 1, 1), (o_gil, 'Gil', 0, 0), (o_guy, 'Guy', 0, 0), (o_una, 'Una', 1, 1)) v(id, nm, tias, adas) loop
+                                 (o_pat, 'Pat', 0, 1), (o_gil, 'Gil', 0, 0), (o_guy, 'Guy', 0, -1), (o_una, 'Una', 0, 1)) v(id, nm, tias, adas) loop
     q := format('select public.business_contacts_table(%L) -> ''counts'' ->> ''stopped''', biz);
     r := pg_temp.zztr_ask(tom, q) || '/' || pg_temp.zztr_ask(tia, q) || '/' || pg_temp.zztr_ask(ada, q);
     perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
@@ -271,21 +272,65 @@ $q$;
     r2 := pg_temp.zztr_ask(tom, q) || '/' || pg_temp.zztr_ask(tia, q) || '/' || pg_temp.zztr_ask(ada, q);
     if split_part(r, '/', 1) = split_part(r2, '/', 1) then ok := ok + 1;
     else problems := problems || format('Tom adding %s moves his count from %s to %s', f.nm, split_part(r, '/', 1), split_part(r2, '/', 1)); end if;
-    if f.nm not in ('Gil', 'Una', 'Guy') then
-      if split_part(r2, '/', 2)::int - split_part(r, '/', 2)::int = f.tias and split_part(r2, '/', 3)::int - split_part(r, '/', 3)::int = f.adas then ok := ok + 1;
-      else problems := problems || format('Tom adding %s: Tom/Tia/Ada read %s, then %s', f.nm, r, r2); end if;
-    end if;
+    if split_part(r2, '/', 2)::int - split_part(r, '/', 2)::int = f.tias and split_part(r2, '/', 3)::int - split_part(r, '/', 3)::int = f.adas then ok := ok + 1;
+    else problems := problems || format('Tom adding %s: Tom/Tia/Ada read %s, then %s', f.nm, r, r2); end if;
     -- it went in, by Tom, or the row was someone else's and stays theirs
     if exists (select 1 from public.business_contacts bc where bc.business_id = biz and bc.removed_at is null and bc.how = 'list'
                and (bc.member_id = f.id or bc.offline_id = f.id) and bc.added_by = case when f.nm = 'Tess' then tia else tom end) then ok := ok + 1;
     else problems := problems || format('%s has no row, or the wrong adder', f.nm); end if;
   end loop;
-  -- the count itself: Tom's has Stu, Fia, Eve, Tess and Guy; Ada's has everyone who stopped, by the filter too
+  -- the count itself: Tom's has Stu, Fia, Eve and Tess; Ada's has everyone who stopped, by the filter too
   r := pg_temp.zztr_ask(tom, q);
-  if r = '5' then ok := ok + 1; else problems := problems || ('Tom''s count in the end ' || r); end if;
+  if r = '4' then ok := ok + 1; else problems := problems || ('Tom''s count in the end ' || r); end if;
   j := pg_temp.zztr_ask(ada, format('select public.business_contacts_table(%L, null, %L)', biz, '{"stopped":true}'))::jsonb;
   select string_agg(split_part(v ->> 'name', ' ', 1), ',' order by v ->> 'name' collate "C") into r from jsonb_array_elements(j -> 'rows') v;
   if r = 'Eve,Fia,Gil,Max,Pat,Stu,Tess,Ugo,Una' and j -> 'counts' ->> 'stopped' = '9' then ok := ok + 1; else problems := problems || ('Ada''s who stopped in the end ' || r); end if;
+
+  -- nor does anything Tom does with a contact who isn't on the app. Zed said yes to one event; Tom changes the address
+  -- to one that stopped, and invites it to a second
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Zed Zztrqa', tag || '.zed@example.test') returning id into o_pat;
+  insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev0, o_pat, tom, biz);
+  update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev0 and offline_id = o_pat;
+  insert into public.guest_email_stops (email, sender_kind, sender_id)
+  values (tag || '.zednew@example.test', 'business', biz), (tag || '.wim@example.test', 'business', biz);
+  r := pg_temp.zztr_ask(tom, q);
+  perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  update public.offline_contacts set email = tag || '.zednew@example.test' where id = o_pat;
+  get diagnostics n = row_count;
+  reset role;
+  r := r || '/' || pg_temp.zztr_ask(tom, q);
+  perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  j := public.invite_people_to_event(ev, null, array[o_pat]);
+  reset role;
+  r := r || '/' || pg_temp.zztr_ask(tom, q);
+  if n = 1 and j ->> 'guests' = '1' and r = '4/4/4' then ok := ok + 1;
+  else problems := problems || format('Zed, address changed and invited again: Tom''s count %s (%s changed, invite %s)', r, n, j); end if;
+  -- Wim is Tom's contact, a guest of an event Tom doesn't run, with a row Tia's note made; Tom deletes the contact
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city)
+  values (ada, biz, 'Zztr another', now() - interval '3 days', 'Pacific/Auckland', 'Bar', 'Lima') returning id into ev_t;
+  insert into public.offline_contacts (owner, name, email) values (tom, 'Wim Zztrqa', tag || '.wim@example.test') returning id into o_gil;
+  insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev_t, o_gil, tom, biz) returning id into o_una;
+  update public.guest_invites set rsvp = 'going', rsvp_at = now() where id = o_una;
+  insert into public.business_contacts (business_id, offline_id, guest_invite_id, name, how, added_by) values (biz, o_gil, o_una, 'Wim Zztrqa', 'guest', tia);
+  r := pg_temp.zztr_ask(tom, q);
+  perform set_config('request.jwt.claims', json_build_object('sub', tom, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  delete from public.offline_contacts where id = o_gil;
+  get diagnostics n = row_count;
+  reset role;
+  r := r || '/' || pg_temp.zztr_ask(tom, q);
+  if n = 1 and r = '4/4' then ok := ok + 1; else problems := problems || format('Wim, contact deleted: Tom''s count %s (%s deleted)', r, n); end if;
+  -- a former member never counts as stopped, for Tom or for Ada: Max deletes his account
+  r := pg_temp.zztr_ask(ada, q);
+  perform public.prepare_account_delete(max);
+  delete from auth.users where id = max;
+  r := r || '/' || pg_temp.zztr_ask(ada, q);
+  if split_part(r, '/', 2)::int = split_part(r, '/', 1)::int - 1 and pg_temp.zztr_ask(tom, q) = '4'
+     and exists (select 1 from jsonb_array_elements(pg_temp.zztr_ask(tom, format('select public.business_contacts_table(%L)', biz))::jsonb -> 'rows') v
+                 where v -> 'no_longer_on_app' = 'true' and v -> 'stopped' = 'null') then ok := ok + 1;
+  else problems := problems || format('Max deleted: Ada''s count %s, Tom''s %s', r, pg_temp.zztr_ask(tom, q)); end if;
 
   -- 6. everyone else: refused, the person a row is about and a stranger alike; so is Tom once he's off the team
   delete from public.business_members where business_id = biz and profile_id = tom;

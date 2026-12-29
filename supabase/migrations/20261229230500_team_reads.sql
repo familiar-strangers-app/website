@@ -2,9 +2,9 @@
 -- the rest of its team:
 --   1. business_contacts_table: no row says who stopped the business's emails or took themselves out (`left` and
 --      `stopped` are null; `can_add` and `invitable` are true for every member, and the database still leaves out who it
---      must). A filter for stopped people finds nobody. counts.stopped is for the whole business, whatever is searched or
---      filtered, less anyone whose only link to it is that the caller added them, so adding someone never moves the
---      caller's count. The email of someone not on the app comes back, and can be searched, only on a row the caller added.
+--      must). A filter for stopped people finds nobody. counts.stopped is the members who stopped, whatever is searched
+--      or filtered, less anyone whose only link to the business is that the caller added them. Someone not on the app is
+--      never in it. The email of someone not on the app comes back, and can be searched, only on a row the caller added.
 --   2. invite_people_to_event, board_invite_people and business_list_reach: skipped.stopped is 0, and those people are
 --      counted in skipped.unavailable.
 -- Each function is the live one with only that changed: same arguments, same keys in the answer, and create or replace
@@ -31,8 +31,8 @@ declare
   asc_ boolean := lower(coalesce(p_dir, 'asc')) <> 'desc';
   res jsonb;
   -- An admin reads who stopped, who took themselves out and every address. The rest of the team reads one count of who
-  -- stopped, never narrowed and not counting someone linked only because they added them, and an address only on a row
-  -- they added themselves.
+  -- stopped, never narrowed: members only, less anyone linked only because this caller added them. They read an address
+  -- only on a row they added themselves.
   adm boolean;
 begin
   if uid is null or p_business is null or not private.is_business_staff(p_business) then
@@ -53,7 +53,6 @@ begin
       min(l.since) filter (where l.link = 'follower') as follow_since,
       bool_or(l.link = 'guest') as guest,
       count(distinct l.event_id) as guest_events,
-      bool_or(l.link = 'guest' and l.event_id is not null) as came,   -- at an event the caller can see them at
       bool_or(l.link = 'added') as added,
       min(l.since) as since
     from l where l.person <> uid   -- a business's contacts are other people: never the caller
@@ -75,8 +74,8 @@ begin
       case when v.yes then (select s.txt from private.search_text s where s.kind = 'profile' and s.key = p.id)
            else private.search_norm(p.first_name, p.last_name) end as txt,
       false as gone,
-      -- a link other than a row the caller added: who a team member's count of who stopped takes in
-      x.follower or x.came or c.added_by is distinct from uid as linked
+      -- a link other than a row the caller added: who a team member's count of who stopped takes in, members only
+      x.follower or x.guest or c.added_by is distinct from uid as linked
     from per x
     left join public.business_contacts c on c.id = x.contact_id
     join public.profiles p on p.id = x.member_id and p.deleting_at is null and not p.backoffice
@@ -93,15 +92,11 @@ begin
       s.em, s.em is null,
       x.follower, x.follow_since, x.guest, x.guest_events, x.added, x.contact_id, x.offline_id, x.since,
       false, false,
-      -- on a team member's own contact, the address on the guest list first: adding the contact copies its address
-      private.guest_stopped(case when own.yes and not adm then coalesce(gq.guest_email, oc.email, c.email)
-                                 else coalesce(c.email, gq.guest_email, oc.email) end, p_business),
-      '{}'::text[], private.search_norm(s.nm, s.em), false, x.follower or x.came or not own.yes
+      private.guest_stopped(coalesce(c.email, gq.guest_email, oc.email), p_business),
+      '{}'::text[], private.search_norm(s.nm, s.em), false, false
     from per x
     left join public.business_contacts c on c.id = x.contact_id
     left join public.offline_contacts oc on oc.id = x.offline_id
-    -- the caller added this row, or would take it over by adding it: a row made for a note about their own contact
-    cross join lateral (select coalesce(c.added_by = uid, false) or coalesce(oc.owner = uid, false) as yes) own
     left join lateral (
       select gi.guest_name, gi.guest_email from public.guest_invites gi join public.events ge on ge.id = gi.event_id
       where ge.business_id = p_business
@@ -123,7 +118,7 @@ begin
       null, false,
       -- their RSVPs to its events are theirs (counted on the event without a name, ticket 27): not shown here
       x.follower, x.follow_since, false, 0::bigint, x.added, x.contact_id, x.offline_id, x.since,
-      false, false, false, '{}'::text[], private.search_norm(fc.name), true, true
+      false, false, false, '{}'::text[], private.search_norm(fc.name), true, false
     from per x
     join public.profiles p on p.id = x.member_id and p.deleted_at is not null
     join public.former_contacts fc on fc.business_id = p_business and fc.member = p.id),

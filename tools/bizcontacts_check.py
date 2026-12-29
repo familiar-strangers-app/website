@@ -406,12 +406,12 @@ with sync_playwright() as p:
     check('team: the list opens', hsh(pg) == '#/b/northside/contacts' and names(pg) == NAMES, [hsh(pg), names(pg)])
     ctx.close()
 
-    # 5b. What the team isn't told (new-look 114 part 1). Rua stopped its emails and Kai took himself out; Una is
-    #     someone the caller added, who has stopped too and has no other link; one row was imported by Sam with no name
+    # 5b. What the team isn't told (new-look 114 part 1). Rua and Ola (not on the app) stopped its emails and Kai took himself out; Una is
+    #     someone the caller added, who isn't on the app and has stopped too; one row was imported by Sam with no name
     def team(role='team'):
         m = mock(role=role); P = m['bizContacts'][BIZ]
         for r in P:
-            r['stopped'] = r['id'] == 'p3'; r['invitable'] = r['id'] == 'p1'
+            r['stopped'] = r['id'] in ('p3', OLA); r['invitable'] = r['id'] == 'p1'
         m['tables']['event_organizers'] = [{'event_id': E1, 'profile_id': 'u1'}]   # someone who isn't an admin invites to an event they organize
         off = {'type': 'not_on_app'}
         P += [dict(row(U(63), 'not_on_app', 'Una Vale', [dict(ADDED_BY_SAM, by_id='u1', by_name='Tim Bern'), off], email='una@example.com', can_add=False), stopped=True, invitable=False),
@@ -419,9 +419,9 @@ with sync_playwright() as p:
         m['rpc']['invite_people_to_event'] = {'invited': 1, 'guests': 0, 'total': 1, 'already': 0, 'skipped': {'not_linked': 0, 'stopped': 0, 'unavailable': 3, 'daily_limit': 0}}
         return m
     ctx, pg = open_page(b, team('admin'), '#/b/northside/contacts')
-    check('admin: the marks and every email', pg.locator('.bizc-stopped').count() == 2 and pg.locator('.bizc-left').count() == 1 and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 4,
+    check('admin: the marks and every email', pg.locator('.bizc-stopped').count() == 3 and pg.locator('.bizc-left').count() == 1 and pg.locator(f'{TBL} a[href^="mailto:"]').count() == 4,
           [pg.locator('.bizc-stopped').count(), pg.locator('.bizc-left').count(), pg.locator(f'{TBL} a[href^="mailto:"]').count()])
-    check('admin: the Stopped emails chip is a button, counting everyone', ' '.join(pg.locator('button.dt-chip[data-status="stopped"]').inner_text().split()) == 'Stopped emails 2')
+    check('admin: the Stopped emails chip is a button, counting everyone', ' '.join(pg.locator('button.dt-chip[data-status="stopped"]').inner_text().split()) == 'Stopped emails 3')
     pg.screenshot(path=f'/tmp/k/bizcontacts_admin_{W}.png', full_page=True)
     pg.locator('button.dt-chip[data-status="stopped"]').click(); pg.wait_for_timeout(600)
     # they stop being an admin while the page's choice is kept: back to everyone, never an empty list with nothing lit
@@ -434,7 +434,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, team(), '#/b/northside/contacts')
     check('team: no row says who stopped or who left', pg.locator('.bizc-stopped, .bizc-left').count() == 0 and 'Took themselves out' not in pg.locator('main').inner_text())
     still = pg.locator('.dt-chip[data-status="stopped"]')
-    check('team: how many stopped, less who only they added, as words', still.count() == 1 and ' '.join(still.inner_text().split()) == 'Stopped emails 1' and still.evaluate('n => n.tagName') == 'SPAN'
+    check('team: how many members stopped, as words', still.count() == 1 and ' '.join(still.inner_text().split()) == 'Stopped emails 1' and still.evaluate('n => n.tagName') == 'SPAN'
           and still.get_attribute('aria-pressed') is None and still.get_attribute('tabindex') is None and still.get_attribute('role') is None, still.evaluate('n => n.outerHTML'))
     n0 = len(rpcs(pg, 'business_contacts_table')); still.click(); pg.wait_for_timeout(500)
     check('team: it opens nothing', len(rpcs(pg, 'business_contacts_table')) == n0 and len(names(pg)) == 8, names(pg))
