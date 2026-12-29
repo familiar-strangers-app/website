@@ -126,7 +126,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   write rules (`20261214023337_connections_no_direct_writes.sql`); members read their own rows.
   Ending an accepted one leaves each in the other's `saved_contacts` (source `disconnected`, or put back with its first
   source if they had taken the person out); taking back a waiting request saves nobody.
-- private.connection_endings: one row each time an accepted connection ends (`20261229230500_connection_endings.sql`), written
+- private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
 - private.business_follow_endings: the same for a follow of a business (`how` is `removed` or `other`). The follows that go
