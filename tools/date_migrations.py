@@ -111,6 +111,7 @@ LATER = {
     'my_issue_for_everyone': '20261228070102',
     'wire_list_not_found': '20261229030515',
     'admin_stats_file': '20261229034314',
+    'birthday_switch': '20261229220000',
 }
 
 MIG = 'supabase/migrations'
