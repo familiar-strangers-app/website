@@ -292,5 +292,5 @@ export async function wirePromoView(id, source, share) {
 
 // A draft the database held (wire_list_not_found): why nobody gets it yet. held is 'list' (its email named a list we
 // can't find), 'address' (none of our addresses was in To) or nothing. A word this copy doesn't know reads as 'list'.
-// The editor and App admin's page for the email both show it.
+// The editor shows it; App admin's page for the email has its own words (wire_admin.js).
 export const heldNote = held => held ? h('p', { class: 'wirediscnote wireheld', role: 'status', i18n: held === 'address' ? 'wedit.no_address_of_ours' : 'wedit.list_not_found' }) : null;
