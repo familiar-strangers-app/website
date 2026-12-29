@@ -290,7 +290,8 @@ $q$;
   -- to one that stopped, and invites it to a second
   insert into public.offline_contacts (owner, name, email) values (tom, 'Zed Zztrqa', tag || '.zed@example.test') returning id into o_pat;
   insert into public.guest_invites (event_id, offline_id, invited_by, business_id) values (ev0, o_pat, tom, biz);
-  update public.guest_invites set rsvp = 'going', rsvp_at = now() where event_id = ev0 and offline_id = o_pat;
+  -- yesterday, so the second invite is the newer one: the table reads a guest's address from the newest
+  update public.guest_invites set rsvp = 'going', rsvp_at = now(), created_at = now() - interval '1 day' where event_id = ev0 and offline_id = o_pat;
   insert into public.guest_email_stops (email, sender_kind, sender_id)
   values (tag || '.zednew@example.test', 'business', biz), (tag || '.wim@example.test', 'business', biz);
   r := pg_temp.zztr_ask(tom, q);
