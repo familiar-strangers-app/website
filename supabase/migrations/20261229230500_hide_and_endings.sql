@@ -6,8 +6,8 @@
 --     person back, through a disconnect, a new connection or a save.
 --   * contact_hide(p_member, p_offline, p_on): hides someone in the caller's contacts (connected, saved, or typed in by
 --     them), or brings them back. Answers { hidden }. Bringing back works whoever the person is to the caller now.
---   * my_contacts_table() leaves hidden people out of its rows, counts and choices. With hidden: true in p_filters it
---     gives only them. facets.hidden is how many the search finds. my_contact_dates() (the Birthdays view) leaves them
+--   * my_contacts_table() leaves hidden people out of its rows, counts and choices. With hidden: true in p_filters its
+--     rows and choices are theirs alone; the counts stay those of everyone else. facets.hidden is how many the search finds. my_contact_dates() (the Birthdays view) leaves them
 --     out. Nothing else reads who is hidden.
 --   * private.connection_endings: one row each time an accepted connection ends, written by a trigger on the delete, so
 --     every road is covered: the two people, who ended it, when, how, and how the connection had started.
@@ -156,8 +156,10 @@ create trigger connection_ended after delete on public.connections
 create or replace function private.business_follow_ended() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare uid uuid := (select auth.uid()); v_how text;
+  keep_when_account_goes constant boolean := true;   -- false: a deleted account's follows go without a row
 begin
-  if not exists (select 1 from public.profiles p where p.id = old.profile_id) then return null; end if;
+  if not exists (select 1 from public.profiles p where p.id = old.profile_id)
+     or (private.is_going(old.profile_id) and not keep_when_account_goes) then return null; end if;
   v_how := case when private.is_going(old.profile_id) then 'account_gone'
                 -- the follower did it, and the business is still there (a business that goes takes its follows with it)
                 when uid = old.profile_id and exists (select 1 from public.businesses b where b.id = old.business_id) then 'removed'
@@ -316,8 +318,8 @@ begin
     union
     select coalesce(m.member_id, m.offline_id), m.event_id from met_at m join events e on e.id = m.event_id and private.can_see_event(e.id) and not coalesce(e.cancelled, false)
     where m.owner = uid and coalesce(m.member_id, m.offline_id) is not null),
-  -- who the search finds, each with whether the caller has hidden them; every list, count and choice after this is of
-  -- one side only, but for the count of hidden people itself
+  -- who the search finds, each with whether the caller has hidden them; the rows and the choices are of one side or the
+  -- other; the counts are always of the people who aren't hidden
   found as (
     select x.*, exists (select 1 from contact_records cr where cr.owner = uid and cr.hidden_at is not null and (cr.member = x.id or cr.offline_id = x.id)) as hidden
     from people x
@@ -332,7 +334,7 @@ begin
            else (select s.txt from private.search_text s where s.kind = 'offline' and s.key = x.id and s.owner = uid) end) like all (words)),
   searched as (select * from found where hidden = f_hidden),
   filtered as (
-    select * from searched x
+    select * from found x
     where (f_city is null or lower(x.city) = lower(f_city))
       and (f_list is null or exists (select 1 from list_members gm join lists g on g.id = gm.list_id
                                       where gm.list_id = f_list and (gm.profile_id = x.id or gm.offline_id = x.id)
@@ -343,7 +345,7 @@ begin
       and (f_role is null or exists (select 1 from unnest(x.role_terms) as rt(t) where lower(rt.t) = lower(f_role)))
       and (f_attended is null or exists (select 1 from attended a where a.pid = x.id and a.event_id = f_attended))),
   shown as (
-    select * from filtered x where p_kind not in ('connected', 'on_app', 'not_on_app') or x.kind = p_kind),
+    select * from filtered x where x.hidden = f_hidden and (p_kind not in ('connected', 'on_app', 'not_on_app') or x.kind = p_kind)),
   ranked as (
     select x.*, row_number() over (order by
       case when asc_ then case srt when 'kind' then case x.kind when 'connected' then '1' when 'on_app' then '2' else '3' end
@@ -358,10 +360,10 @@ begin
   page as (select * from ranked where rn > o and rn <= o + n)
   select jsonb_build_object(
     'counts', jsonb_build_object(
-      'all', (select count(*) from filtered),
-      'connected', (select count(*) from filtered where kind = 'connected'),
-      'on_app', (select count(*) from filtered where kind = 'on_app'),
-      'not_on_app', (select count(*) from filtered where kind = 'not_on_app')),
+      'all', (select count(*) from filtered where not hidden),
+      'connected', (select count(*) from filtered where not hidden and kind = 'connected'),
+      'on_app', (select count(*) from filtered where not hidden and kind = 'on_app'),
+      'not_on_app', (select count(*) from filtered where not hidden and kind = 'not_on_app')),
     'total', (select count(*) from shown),
     'rows', coalesce((select jsonb_agg(jsonb_build_object(
         'kind', x.kind, 'id', x.id, 'handle', x.handle, 'first_name', x.first_name, 'last_name', x.last_name, 'name', x.name,

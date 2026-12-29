@@ -65,13 +65,13 @@
     perform public.contact_hide(p_member => bob); perform public.contact_hide(p_member => cy);
     j2 := public.contact_hide(p_offline => oli); perform public.contact_hide(p_offline => oli);
     j := public.my_contacts_table(p_limit => 500);
-    if (j2 ->> 'hidden')::boolean and (j ->> 'total')::int = n - 3 and (j -> 'facets' ->> 'hidden')::int = 3
+    if (j2 ->> 'hidden')::boolean and (j ->> 'total')::int = n - 3 and (j -> 'counts' ->> 'all')::int = n - 3 and (j -> 'facets' ->> 'hidden')::int = 3
        and not exists (select 1 from jsonb_array_elements(j -> 'rows') x where x ->> 'id' in (bob::text, cy::text, oli::text))
        and not exists (select 1 from public.my_contact_dates() x where x.id = bob)
     then ok := ok + 1; else problems := problems || ('hidden people still counted or listed: ' || (j - 'rows')::text); end if;
     j := public.my_contacts_table(p_filters => '{"hidden":"true"}', p_limit => 500);
     j2 := public.my_contacts_table(p_q => 'oli zz58', p_filters => '{"hidden":"true"}');
-    if (j ->> 'total')::int = 3 and jsonb_array_length(j -> 'rows') = 3 and (j -> 'facets' ->> 'hidden')::int = 3
+    if (j ->> 'total')::int = 3 and jsonb_array_length(j -> 'rows') = 3 and (j -> 'counts' ->> 'all')::int = n - 3 and (j -> 'facets' ->> 'hidden')::int = 3
        and (j2 ->> 'total')::int = 1 and (j2 -> 'facets' ->> 'hidden')::int = 1
     then ok := ok + 1; else problems := problems || ('the Hidden choice: ' || (j - 'rows')::text); end if;
     perform public.contact_hide(p_member => cy, p_on => false); perform public.contact_hide(p_offline => oli, p_on => false);
@@ -231,7 +231,7 @@
     insert into public.contact_records (owner, member, hidden_at) values (eve, fay, now());
     delete from auth.users where id = eve;
     if exists (select 1 from public.profiles where id = eve and deleted_at is not null)
-       and (select count(*) from private.business_follow_endings where profile_id = eve and ended_by is null and how = 'account_gone') = 1
+       and (select count(*) from private.business_follow_endings where profile_id = eve and ended_by is null and how = 'account_gone') = 1   -- 0 with keep_when_account_goes false
        and not exists (select 1 from public.contact_records where owner = eve)
     then ok := ok + 1; else problems := problems || 'deleting an account: not done, or its follow or hidden people wrong'::text; end if;
     perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true); set local role authenticated;

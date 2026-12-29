@@ -437,19 +437,21 @@ const derived = {
     const allCities = () => [...new Set(rows.map(r => r.city).filter(Boolean))].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const q = (a.p_q || '').toLowerCase().trim();
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.roles, r.city, r.business, r.aka].join(' ').toLowerCase().includes(w)));
-    // hidden people are in nothing but their own count, or alone with the filter on (new-look 58)
-    const hiddenN = rows.filter(r => hid(r.id)).length; rows = rows.filter(r => hid(r.id) === (f.hidden === 'true'));
+    // hidden people are in nothing but their own count, or alone in the rows with the filter on (new-look 58)
+    const hiddenN = rows.filter(r => hid(r.id)).length; const all = rows; rows = rows.filter(r => hid(r.id) === (f.hidden === 'true'));
     // facets from everyone the search found, before the filters (as the database does)
     const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
     const roles = Object.keys(roleMap).sort().map(k => roleMap[k]), cities = allCities();
     const attended = [...new Set(rows.flatMap(r => r._went))].map(id => ev[id]).filter(Boolean).sort((x, y) => (y.starts_at || '').localeCompare(x.starts_at || ''))
       .map(e => ({ id: e.id, title: e.title, translations: e.translations || null, starts_at: e.starts_at, timezone: e.timezone || null }));
+    rows = all;
     if (f.city) rows = rows.filter(r => (r.city || '').toLowerCase() === f.city.toLowerCase());
     if (f.list) rows = rows.filter(r => r.lists.some(g => g.id === f.list));
     if (f.event) rows = rows.filter(r => r.met.some(x => x.id === f.event));
     if (f.role) rows = rows.filter(r => r._roles.some(t => t.toLowerCase() === String(f.role).toLowerCase()));
     if (f.attended) rows = rows.filter(r => r._went.includes(f.attended));
-    const counts = { all: rows.length }; ['connected', 'on_app', 'not_on_app'].forEach(k => { counts[k] = rows.filter(r => r.kind === k).length; });
+    const open = rows.filter(r => !hid(r.id)), counts = { all: open.length }; ['connected', 'on_app', 'not_on_app'].forEach(k => { counts[k] = open.filter(r => r.kind === k).length; });
+    rows = rows.filter(r => hid(r.id) === (f.hidden === 'true'));
     const kind = a.p_kind || 'all', list = kind === 'all' ? rows : rows.filter(r => r.kind === kind);
     const order = { connected: '1', on_app: '2', not_on_app: '3' }, key = { kind: r => order[r.kind], role: r => (r.roles || '').toLowerCase(), business: r => (r.business || '').toLowerCase(),
       city: r => (r.city || '').toLowerCase(), added: r => r.added || '', name: r => r.name.toLowerCase() }[a.p_sort] || (r => r.name.toLowerCase());

@@ -1474,7 +1474,7 @@ async function standing(id) {
   if (got.some(r => r.state === 'failed')) return null;
   return { saved: (got[0].data || []).length > 0, hidden: isHidden(got[1]), conn: (got[2].data || [])[0] };
 }
-const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, returnTo: () => document.querySelector('main .sheetmenu > summary'), ...o, cls: 'persondlg ' + cls });
+const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, xSize: 18, returnTo: () => document.querySelector('main .sheetmenu > summary'), ...o, cls: 'persondlg ' + cls });
 
 // The hide row, or the row that brings them back. redraw() draws the page again and answers once it's drawn.
 function hideItem(who, hidden, nav, redraw) {
@@ -1496,7 +1496,7 @@ function hideItem(who, hidden, nav, redraw) {
       undoing = set(false); const r = await undoing; undoing = null; undo.removeAttribute('aria-busy');
       if (r === true) { undone = true; if (dlg.open) dlg.close(); } else say(r); } });
     const done = await personPop({ title: t('member.hidden_title', { name }), ok: t('common.done'), cancel: false,
-      body: h('p', { text: t(who.connected ? 'member.hidden_connected' : who.member && !who.gone ? 'member.hidden_saved' : 'member.hidden_off_app', { name }) }),
+      body: who.member && !who.gone ? h('p', { text: t(who.connected ? 'member.hidden_connected' : 'member.not_told_line', { name }) }) : null,
       buttons: () => [undo], opened: o => { say = o.say; }, submit: () => !undoing });
     if (undoing) await undoing;   // closed while Undo was still going
     if (done) return nav.go('#/contacts');
@@ -1504,13 +1504,13 @@ function hideItem(who, hidden, nav, redraw) {
     const menu = undone && nav.live() && document.querySelector('main .sheetmenu');
     if (menu) menu.open = true;
   };
-  return { label: t('member.hide'), hint: t('member.hide_hint', { name }), icon: 'hide', run: async () => {
+  return { label: t('member.hide'), icon: 'hide', run: async () => {
     const r = await set(true); if (r === true) after(); return r; } };
 }
 // Asks first, in the app's own pop-up; it stays open if the disconnect didn't go through.
 async function disconnectFrom(who, connection, nav, redraw) {
   const name = who.name;
-  const yes = await personPop({ title: t('member.disconnect_title', { name }), ok: t('member.disconnect'),
+  const yes = await personPop({ cls: 'ask', title: t('member.disconnect_title', { name }), ok: t('member.disconnect'),
     body: h('ul', { class: 'say' }, ['member.not_told_line', 'member.disconnect_details', 'member.disconnect_stay', 'member.disconnect_again'].map(k => h('li', { text: t(k, { name }) }))),
     submit: async () => {
       // 'none' is an answer too: it had already ended
@@ -1572,8 +1572,7 @@ async function savedContactView(p, redraw) {
       status ? h('p', { class: 'status' }, saved ? icon('check', 16) : null, h('span', { text: status })) : null,
       h('div', { class: 'btns actions' }, connectButton(p.id, conn, redraw),
         moreMenu([hideItem(who, hidden, nav, redraw), saved ? unsaveItem(p.id, redraw) : null], null, who.title)),
-      words,
-      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   return true;
 }
 
@@ -1760,7 +1759,7 @@ async function memberView(x) {
     commonRow,
     theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
     h('div', { class: 'btns actions' }, connectBtn,
-      introPanel ? h('button', { type: 'button', class: 'btn small ghost withicon', onclick: toggle(introPanel) }, icon('contacts', 16), h('span', { i18n: 'net.introduce' })) : null,
+      introPanel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(introPanel) }) : null,
       connected ? h('button', { type: 'button', class: 'btn small ghost savephone', i18n: 'contacts.save_phone', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) }) : null,
       showCard,
       saved || connected ? null : h('button', { class: 'btn small ghost withicon savecontact', onclick: doSave }, icon('plus', 16), h('span', { i18n: 'member.save' })),
@@ -2143,11 +2142,11 @@ function wireFiltersBlock(prefs) {
 
 // A pop-up over Settings (new-look 05): an appDialog with a close button in its corner; on a phone it sits along the
 // bottom. `buttons` is handed shut(), which closes it unless a save is running. `after` goes under its buttons.
-function settingsDialog({ cls, body, buttons, opened, after, ...rest }) {
+function settingsDialog({ cls, body, buttons, opened, after, xSize = 14, ...rest }) {
   let isBusy = () => false;
   const shut = e => { if (!isBusy()) e.currentTarget.closest('dialog').close(); };
   return appDialog({ ...rest, cls: 'setdlg ' + cls, buttons: buttons && buttons(shut),
-    body: [h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: shut }, icon('x', 14)), body],
+    body: [h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: shut }, icon('x', xSize)), body],
     opened: o => { isBusy = o.busy; if (after) o.ok.closest('form').append(after); if (opened) opened(o); } });
 }
 // What a pop-up says when its save fails: it stays open. An account deleted on another device signs out, as fail() does.

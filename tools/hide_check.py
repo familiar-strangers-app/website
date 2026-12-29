@@ -69,7 +69,7 @@ with sync_playwright() as p:
     # 1. a connection's menu, as drawn
     pg = open_page('#/m/ted')
     menu(pg); shot(pg, '1-menu-connected')
-    check('connected: the two rows and their lines', rows(pg) == [['Hide from my contacts', 'Find Ted again under Hidden, in Filter'], ['Disconnect', 'Ted isn’t told']], rows(pg))
+    check('connected: the two rows and their lines', rows(pg) == [['Hide from my contacts'], ['Disconnect', 'Ted isn’t told']], rows(pg))
     box = pg.locator(MENU + ' .menu-pop').bounding_box()
     if PHONE: check('phone: along the bottom, full width, headed by the name', abs(box['y'] + box['height'] - 844) < 2 and box['width'] == W and 'Ted Bern' in text(pg, MENU + ' .menu-pop'), box)
     else: check('computer: a 340 box under its button, no heading', box['width'] == 340 and not pg.locator(MENU + ' .sheettop').is_visible(), box)
@@ -90,7 +90,7 @@ with sync_playwright() as p:
     check('it was tried again before giving up', pg.evaluate('window.__n') > 1)
     pg.evaluate("window.__n = 0; window.__rpcFailIf = n => n === 'contact_hide' && ++window.__n < 2"); press(pg, 'Hide from', 2500)
     check('hide sends the person and on', rpcs(pg, 'contact_hide')[-1] == hide_args(TED), rpcs(pg, 'contact_hide'))
-    check('after hiding a connection, as drawn', text(pg, POP + ' h2') == 'Ted’s hidden' and 'You’re still connected, and Ted isn’t told. Find Ted under Hidden, in Filter.' in text(pg, POP)
+    check('after hiding a connection, as drawn', text(pg, POP + ' h2') == 'Ted’s hidden' and 'You’re still connected, and Ted isn’t told.' in text(pg, POP)
           and pg.locator(POP + ' .btns button').all_inner_texts() == ['Undo', 'Done'], text(pg, POP))
     shot(pg, '2-after-hiding')
     pg.evaluate("window.__n = 0; window.__rpcFailIf = n => n === 'contact_hide' && ++window.__n < 9"); pg.locator(POP + ' button', has_text='Undo').click(); pg.wait_for_timeout(5000)
@@ -108,6 +108,7 @@ with sync_playwright() as p:
     check('the Hidden choice has its count', opt.is_visible())
     opt.click(); pg.wait_for_timeout(900); shot(pg, '5-hidden-result')
     check('picked: only hidden people', names(pg) == ['Ted Bern'], names(pg))
+    check('picked: the counts above stay those of the whole list', pg.locator('.dt-chip').all_inner_texts()[:4] == ['All 3', 'Connected 0', 'On the app 1', 'Not on the app 2'], pg.locator('.dt-chip').all_inner_texts())
     pg.locator('.dt .ct-who a', has_text='Ted Bern').first.click(); pg.wait_for_timeout(1200)
 
     # 4. a hidden person's page still opens, and its menu brings them back
@@ -118,7 +119,10 @@ with sync_playwright() as p:
     menu(pg); check('and the menu hides again', rows(pg)[0][0] == 'Hide from my contacts'); pg.keyboard.press('Escape')
 
     # 5. disconnect: Cancel does nothing; a failure keeps it open; then the page after
-    menu(pg); press(pg, 'Disconnect', 300); shot(pg, '6-disconnect')
+    menu(pg); press(pg, 'Disconnect', 300); pg.mouse.move(2, 2); pg.wait_for_timeout(200); shot(pg, '6-disconnect')
+    dl, xb, hb = [pg.locator(POP + s).bounding_box() for s in ('', ' .dlgx', ' h2')]
+    check('the pop-up sits as the menu does: a sheet on a phone, 120 down on a computer', abs(dl['y'] + dl['height'] - 844) < 2 and dl['width'] == W if PHONE else dl['y'] == 120, dl)
+    check('its title is level with the X', xb['height'] == 40 and abs(xb['y'] + 20 - hb['y'] - hb['height'] / 2) < 1, (xb, hb))
     lines = ['Ted isn’t told.', 'You won’t see each other’s contact details any more.', 'You stay in each other’s contacts as not connected, and you keep your notes.', 'Either of you can ask to connect again.']
     check('the pop-up, as drawn', text(pg, POP + ' h2') == 'Disconnect from Ted?' and pg.locator(POP + ' .say li').all_inner_texts() == lines
           and pg.locator(POP + ' .btns button').all_inner_texts() == ['Cancel', 'Disconnect'], text(pg, POP))
@@ -149,17 +153,18 @@ with sync_playwright() as p:
     if not PHONE:
         x = pg.locator(MENU + ' .menu-pop').bounding_box()['x']; check('the box starts inside the card', x >= pg.locator('main section').first.bounding_box()['x'], x)
     check('saved: no Save to phone', pg.locator('main .savephone').count() == 0)
-    press(pg, 'Hide from'); check('saved: the words after', 'Cy isn’t told. Find Cy under Hidden, in Filter.' in text(pg, POP) and 'connected' not in text(pg, POP), text(pg, POP))
+    press(pg, 'Hide from'); check('saved: the words after', 'Cy isn’t told.' in text(pg, POP) and 'connected' not in text(pg, POP), text(pg, POP))
     pg = open_page('#/person/' + OLI); menu(pg); shot(pg, '1-menu-not-on-app')
-    check('not on the app: one row, by their whole name', rows(pg) == [['Hide from my contacts', 'Find Olga Petrova again under Hidden, in Filter']] and nowide(pg), rows(pg))
-    press(pg, 'Hide from'); check('not on the app: sent and said', rpcs(pg, 'contact_hide') == [hide_args(o=OLI)] and 'Find Olga Petrova under Hidden, in Filter.' in text(pg, POP) and 'told' not in text(pg, POP), text(pg, POP))
+    check('not on the app: one row, by their whole name', rows(pg) == [['Hide from my contacts']] and nowide(pg), rows(pg))
+    press(pg, 'Hide from'); check('not on the app: sent and said', rpcs(pg, 'contact_hide') == [hide_args(o=OLI)] and text(pg, POP + ' h2') == 'Olga Petrova’s hidden' and 'told' not in text(pg, POP), text(pg, POP))
     pg.locator(POP + ' .dlgx').click(); pg.wait_for_timeout(900); menu(pg)
     check('X: the page again, with the row that brings them back', rows(pg)[0][0] == 'Show in my contacts', rows(pg))
     pg = open_page('#/m/' + GONE); menu(pg)
-    check('no longer on the app: only hide', rows(pg) == [['Hide from my contacts', 'Find Zed Former again under Hidden, in Filter']], rows(pg))
+    check('no longer on the app: only hide', rows(pg) == [['Hide from my contacts']], rows(pg))
     press(pg, 'Hide from'); check('no longer on the app: sent', rpcs(pg, 'contact_hide') == [hide_args(GONE)] and 'told' not in text(pg, POP), text(pg, POP))
     pg = open_page('#/m/' + NIA); main = text(pg, 'main'); shot(pg, '8-page-name-only')
     check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair', 'vinyl', 'Listening night')) and 'Lima' not in main, main)
+    check('your words are under Just for you', main.upper().index('JUST FOR YOU') < main.index('At the record fair'), main)
     menu(pg); check('and the same menu', [r[0] for r in rows(pg)] == ['Hide from my contacts', 'Remove from contacts'], rows(pg)); pg.keyboard.press('Escape')
     pg.locator('main .actions button', has_text='Connect').click(); pg.wait_for_timeout(900)
     check('and Connect', rpcs(pg, 'connect_request')[-1:] and rpcs(pg, 'connect_request')[-1]['p_member'] == NIA, rpcs(pg, 'connect_request'))
