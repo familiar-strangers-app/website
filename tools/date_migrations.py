@@ -112,6 +112,7 @@ LATER = {
     'wire_list_not_found': '20261229030515',
     'admin_stats_file': '20261229034314',
     'old_answers_closed': '20261229230000',
+    'birthday_switch': '20261229072220',
 }
 
 MIG = 'supabase/migrations'
