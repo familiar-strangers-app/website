@@ -3,11 +3,11 @@
 // browser only. The join form sends it along with their signup.
 (function () {
   var KEY = 'fs_first_touch';
-  // A noted door is forgotten 30 days after it was last noted, so a browser that changes hands doesn't credit the next
+  // A noted door is forgotten 60 days after it was last noted, so a browser that changes hands doesn't credit the next
   // person to join to a card they never opened (review-fixes 63). Both records lapse: with no door on the list the
   // database rebuilds one from the first touch's card, event, invite and News wire. A record with no time, or a time in
   // the future, is stamped with now and counted from there.
-  var MAX_AGE = 30 * 864e5;
+  var MAX_AGE = 60 * 864e5;
   var now = Date.now(), nowIso = new Date(now).toISOString();
   try {
     var params = new URLSearchParams(window.location.search);
@@ -18,7 +18,7 @@
     });
     var src = params.get('src');       // set by /go/<name>/ short links
     var invite = params.get('i');      // personal invite code, e.g. ?i=tim
-    // The card, share and event a visitor arrived from. The latest one wins, since that's the one that
+    // The card, share, event or invite a visitor arrived from. The latest one wins, since that's the one that
     // led to the sign-up. The database checks them and works out who brought the person in.
     var uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     var card = uuid.test(params.get('k') || '') ? params.get('k') : null;
@@ -43,7 +43,7 @@
       };
       save = true;
     } else {
-      // 30 days on, who brought them in is forgotten; where the first visit came from (source, landing, referrer,
+      // 60 days on, who brought them in is forgotten; where the first visit came from (source, landing, referrer,
       // utm) is kept, since it names no one
       var t = typeof stored.at === 'string' ? Date.parse(stored.at) : NaN;
       if (isNaN(t) || t > now) {
@@ -52,7 +52,10 @@
         ['card', 'tag', 'event', 'guest_invite', 'invite', 'wire_sender', 'wire_promo'].forEach(function (f) { stored[f] = null; });
         stored.at = nowIso; save = true;
       }
-      if (invite && !stored.invite) { stored.invite = invite; save = true; }
+    }
+    if (invite) {   // the last link used gets the credit: an invite on its own takes the place of a card or event before it
+      stored.invite = invite;
+      if (!card && !ev) stored.card = stored.tag = stored.event = stored.guest_invite = null;
     }
     if (card || ev) {
       stored.card = card; stored.tag = card ? tag : null; stored.event = ev; stored.guest_invite = gi;
@@ -62,7 +65,7 @@
       stored.wire_sender = ws; stored.wire_promo = wp;
       save = true;
     }
-    // the link reopened starts a fresh 30 days
+    // the link reopened starts a fresh 60 days
     if (card || ev || ws || invite) { stored.at = nowIso; save = true; }
     if (save) localStorage.setItem(KEY, JSON.stringify(stored));
     window.FS_FIRST_TOUCH = stored;
@@ -70,9 +73,9 @@
     window.FS_FIRST_TOUCH = null; // storage blocked: the form still works
   }
   // Every door, in the order they came: a card or share, an event (and its guest invite), a personal invite, the
-  // News wire. An earlier door is never overwritten; one 30 days old is dropped; at most 20 are kept, and an arrival
-  // the same as the last one isn't added twice but starts its 30 days again. The join form sends the list; the database
-  // works out who each one credits.
+  // News wire. An earlier door is never overwritten; one 60 days old is dropped; at most 20 are kept, the oldest going
+  // to make room, and an arrival the same as the last one isn't added twice but starts its 60 days again. The join
+  // form sends the list; the database works out who each one credits.
   try {
     var DOORS = 'fs_doors';
     var q = new URLSearchParams(window.location.search);
@@ -109,9 +112,10 @@
     if (Object.keys(door).length) {
       if (same(last, door)) {
         last.at = nowIso; changed = true;
-      } else if (doors.length < 20) {
+      } else {
         door.at = nowIso;
         doors.push(door);
+        doors = doors.slice(-20);
         changed = true;
       }
     }

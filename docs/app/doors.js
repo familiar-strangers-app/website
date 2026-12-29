@@ -6,15 +6,15 @@
 // visitor who joins by any route (Sign in to add, then Join; the home page days later) is credited the same. A business
 // page has no single credit: it adds its door to the list only (noteDoor). Nothing leaves the browser until the join
 // form is sent. Callers note only when nobody is signed in. Storage blocked: nothing is noted, nothing breaks.
-// Both records are forgotten 30 days after they were last noted, as in track.js (review-fixes 63).
+// Both records are forgotten 60 days after they were last noted, as in track.js (review-fixes 63; new-look 121 part 4).
 // Keep in step with docs/track.js: tools/doors_check.py compares what the form sends both ways.
 const KEY = 'fs_doors';
-const MAX_AGE = 30 * 864e5;
+const MAX_AGE = 60 * 864e5;
 const FIELDS = ['k', 't', 'e', 'g', 'i', 'ws', 'wp', 'b'];
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// One door on the list (track.js's rules): one 30 days old is dropped first; at most 20; an arrival the same as the last
-// row isn't added twice but starts its 30 days again
+// One door on the list (track.js's rules): one 60 days old is dropped first; at most 20, the
+// oldest going to make room; an arrival the same as the last row isn't added twice but starts its 60 days again
 export function noteDoor(door) {
   try {
     const d = {};
@@ -36,9 +36,10 @@ export function noteDoor(door) {
     const last = list[list.length - 1];
     if (last && typeof last === 'object' && FIELDS.every(f => last[f] === d[f])) {
       last.at = nowIso; changed = true;
-    } else if (list.length < 20) {
+    } else {
       d.at = nowIso;
       list.push(d);
+      list = list.slice(-20);
       changed = true;
     }
     if (changed) localStorage.setItem(KEY, JSON.stringify(list));
@@ -68,8 +69,8 @@ export function noteJoinLink(href) {
   noteDoor(door);
 }
 
-// track.js's first touch, line for line: made once (first wins), the invite filled once, the latest card or event and
-// the latest News wire win; 30 days on, who brought them in is forgotten and the first visit kept
+// track.js's first touch, line for line: made once (first wins), the latest card, event or invite wins, and
+// the latest News wire; 60 days on, who brought them in is forgotten and the first visit kept
 function firstTouch(params, landing) {
   try {
     const KEY1 = 'fs_first_touch';
@@ -96,7 +97,10 @@ function firstTouch(params, landing) {
         for (const f of ['card', 'tag', 'event', 'guest_invite', 'invite', 'wire_sender', 'wire_promo']) stored[f] = null;
         stored.at = nowIso; save = true;
       }
-      if (invite && !stored.invite) { stored.invite = invite; save = true; }
+    }
+    if (invite) {   // the last link used gets the credit: an invite on its own takes the place of a card or event before it
+      stored.invite = invite;
+      if (!card && !ev) stored.card = stored.tag = stored.event = stored.guest_invite = null;
     }
     if (card || ev) {
       stored.card = card; stored.tag = card ? tag : null; stored.event = ev; stored.guest_invite = gi;
@@ -106,7 +110,7 @@ function firstTouch(params, landing) {
       stored.wire_sender = ws; stored.wire_promo = wp;
       save = true;
     }
-    if (card || ev || ws || invite) { stored.at = nowIso; save = true; }   // the link reopened starts a fresh 30 days
+    if (card || ev || ws || invite) { stored.at = nowIso; save = true; }   // the link reopened starts a fresh 60 days
     if (save) localStorage.setItem(KEY1, JSON.stringify(stored));
   } catch (e) {}
 }
