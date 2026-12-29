@@ -275,8 +275,8 @@
   if (select v ->> 'state' from jsonb_array_elements(public.directory_table('zzdsqa') -> 'rows') v where v ->> 'id' = n::text) = 'connected'
   then ok := ok + 1; else problems := problems || 'directory state after accepting'::text; end if;
   reset role;
-  -- Cora withdraws her request to Quin; Sid asks Cora and Cora declines; a card scan is never a request; a waiting
-  -- request can't call itself a scan
+  -- Cora withdraws her request to Quin; Sid asks Cora and Cora declines; a scan that connects at once is never a
+  -- request; a waiting one is recorded, as a scan (scan_asks)
   delete from public.connections where requester = c and addressee = q;
   if (select outcome from public.connection_requests where requester = c and addressee = q) = 'withdrawn' then ok := ok + 1;
   else problems := problems || 'withdrawing wasn''t recorded'::text; end if;
@@ -292,9 +292,9 @@
   if not exists (select 1 from public.connection_requests where requester = c and addressee = f) then ok := ok + 1;
   else problems := problems || 'a card scan was counted as a request'::text; end if;
   insert into public.connections (requester, addressee, status, source) values (c, g, 'pending', 'scan');
-  if (select source from public.connections where requester = c and addressee = g) = 'app'
-     and exists (select 1 from public.connection_requests where requester = c and addressee = g)
-  then ok := ok + 1; else problems := problems || 'a waiting request kept the source scan, or wasn''t recorded'::text; end if;
+  if (select source from public.connections where requester = c and addressee = g) = 'scan'
+     and exists (select 1 from public.connection_requests where requester = c and addressee = g and source = 'scan')
+  then ok := ok + 1; else problems := problems || 'a waiting scan lost its source, or wasn''t recorded'::text; end if;
 
   -- 6. the daily limit: Rex has sent 20 in the last hour
   perform set_config('request.jwt.claims', cl_r, true);

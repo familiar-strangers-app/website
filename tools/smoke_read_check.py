@@ -181,6 +181,12 @@ try:
     r = smoke(tree('arropts', {'a.js': "await sb.from('contact_notes').upsert([{ owner: 1 }], { onConflict: 'owner' });\n"}))
     check('an array followed by an options argument: still builds', r.returncode == 0, [r.returncode, r.stderr])
 
+    # new-look 120: the new calls of a scan are in the smoke test before a screen calls them, and a screen's call is read
+    r = smoke(tree('scanask', {'a.js': "await sb.rpc('ask_by_card', { p_handle: h, p_token: k, p_face: f, p_tag: t });\n"}))
+    check('ask_by_card: its arguments are read, and the other calls of a scan are checked without a screen',
+          r.returncode == 0 and "('ask_by_card',array['p_face','p_handle','p_tag','p_token']::text[],false)" in r.stdout
+          and all(f"('{fn}',null::text[],false)" in r.stdout for fn in ('ask_by_card', 'card_state', 'asks_for_me', 'connection_take_back')), [r.returncode, r.stderr])
+
     # working-notes 16: the three calls whose argument names went unchecked
     r = smoke(tree('bizc', {'a.js': "await bizcRead({ p_business: 1, p_q: 2 });\n"}))
     check('bizcRead(…): read as a call to business_contacts_table with its arguments',

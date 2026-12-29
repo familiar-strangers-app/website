@@ -407,6 +407,15 @@ begin
   perform pg_temp.alpha_as(m[28]);
   r := public.connect_request(m[2], 'Saw your open studio post.', 'directory');
   reset role;
+  -- and a scan still waiting: Jonah shows his code on his phone, and Zane scans it
+  select k.id into x from public.cards k where k.code = code2;
+  perform pg_temp.alpha_as(m[2]);
+  perform public.record_share(x, 'show', 'alphashow01');
+  reset role;
+  perform pg_temp.alpha_as(m[30]);
+  r := public.ask_by_card('alpha_jonah', code2, null, 'alphashow01');
+  reset role;
+  if r ->> 'state' <> 'sent' then raise exception 'alpha seed: Zane scans Jonah: %', r; end if;
 
   -- ---------- team members, with confirmed work emails ----------
   -- the business's admin invites (Team, Invite), the member accepts (in-app notice), then adds their work email at the

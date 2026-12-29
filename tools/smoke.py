@@ -383,7 +383,8 @@ def ops(t, kind):   # privileges a write needs: an upsert needs update too, unle
 for fn in ('business_contacts_table', 'business_contact_remove', 'business_notes_list', 'business_note_add', 'business_note_delete',
            'directory_table', 'connect_request', 'connection_decline', 'my_requests', 'invite_people_to_event', 'board_invite_people', 'business_list_reach',
            'business_contacts_import', 'business_contact_add', 'business_imports_list', 'my_business_links', 'admin_request_flags',
-           'admin_jobs', 'may_start'):
+           'admin_jobs', 'may_start',
+           'ask_by_card', 'card_state', 'asks_for_me', 'connection_take_back'):   # new-look 120: until the screens call them
     calls.add((fn, None, False))
 
 # the join form: one insert into signups, signed out. Its code is in docs/join.js since review-fixes 37 (the page's policy
@@ -667,6 +668,29 @@ if (select source from public.connections where id = cn) = 'event_invite' then o
 {as_('cl_d')}
 j := public.connection_decline(cn);
 if j ->> 'state' = 'declined' then ok := ok + 1; else bad := bad || ' | connection_decline: not declined'; end if;""")
+# new-look 120: a scan asks. Dov, who pressed Not now, shows his code; the member scans it; Dov is asked again and accepts
+step('ask_by_card', f"""select k.id, k.code into we, tk from public.cards k where k.profile_id = d and k.kind = 'personal';
+{as_('cl_d')}
+if public.asks_for_me(cn) = '[]'::jsonb then ok := ok + 1; else bad := bad || ' | asks_for_me: an ask put off is still there'; end if;
+perform public.record_share(we, 'show', 'zzsmokeshow1');
+{as_('cl_m')}
+if public.card_state('zzsmoke', tk, null, 'zzsmokeshow1') ->> 'state' = 'asked' then ok := ok + 1; else bad := bad || ' | card_state: not asked'; end if;
+j := public.ask_by_card(p_handle => 'zzsmoke', p_token => tk, p_face => null, p_tag => 'zzsmokeshow1');
+if j ->> 'state' = 'sent' and (j ->> 'connection_id')::uuid = cn then ok := ok + 1; else bad := bad || ' | ask_by_card: not sent'; end if;
+{as_('cl_d')}
+if (public.asks_for_me() -> 0 ->> 'in_person')::boolean then ok := ok + 1; else bad := bad || ' | asks_for_me: the scan is not there, or not in person'; end if;
+j := public.connection_accept(cn);
+{BACK}
+if exists (select 1 from public.connections where id = cn and status = 'accepted')
+   and exists (select 1 from public.first_links where connection_id = cn and source = 'scan' and via_share is not null)
+then ok := ok + 1; else bad := bad || ' | an accepted scan: not connected, or no first link'; end if;
+{as_('cl_m')}
+if public.card_state('zzsmoke', tk) ->> 'state' = 'connected' then ok := ok + 1; else bad := bad || ' | card_state: not connected'; end if;
+perform public.connection_remove(cn);""")
+step('connection_take_back', f"""{as_('cl_m')}
+cn := (public.connect_request(c, null, 'app') ->> 'connection_id')::uuid;
+if public.connection_take_back(cn) ->> 'state' = 'taken_back' and public.connect_request(c, null, 'app') ->> 'state' = 'wait' then ok := ok + 1;
+else bad := bad || ' | connection_take_back: not taken back, or the wait does not hold'; end if;""")
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
@@ -874,13 +898,17 @@ cant('no profile: reads profiles', 'cl_n', "select count(*) into n from public.p
 cant('no profile: reads events or their addresses', 'cl_n', "select count(*) into n from public.events where id in (ev_b, ev_d);")
 cant('no profile: reads RSVPs', 'cl_n', "select count(*) into n from public.rsvps where event_id = ev_b;")
 cant('no profile: reads a team', 'cl_n', "select count(*) into n from public.business_members where business_id = bb;")
-add("  -- ... and then she saves her profile, the way the app's profile form does")
+add("  -- ... and then she saves her profile, the way the app's profile form does. Bea's card was a door of her sign-up too")
+add("  insert into public.signup_doors (signup_id, position, kind, proof, src_card_code, credited_profile) values (sid, 5, 'card', 'proven', bcode, b);")
 w_insert('profiles', 'cl_n', vals={
     'id': 'nn', 'handle': "'zzsmoke_n_' || substr(md5(random()::text), 1, 6)", 'first_name': "'Nell'", 'last_name': "'Zzsmoke'", 'aka': 'null',
     'city': "'Lima'", 'roles': "'Producer'", 'company': 'null', 'linkedin': 'null', 'locale': "'en'",
     'avatar_path': 'null', 'searchable': 'false', 'card_photo': 'false',
     'find_level': "'exact'", 'find_by_handle': 'true', 'find_by_email': 'false',
     'auto_accept': 'false', 'onboard_started_at': 'null'})
+# joining through a card's link connects the two at once (new-look 120 leaves it so for now)
+cant('joining through a card connects before its owner says yes', 'cl_n',
+     "select count(*) into n from public.connections where requester = nn and addressee = b and status = 'accepted';", known=True)
 # ... and the Settings switch (lists-rename 03: through business_lists_set, no longer a write to profile_private)
 step('business_lists_set', f"""{as_('cl_n')}
 perform public.business_lists_set(false);
@@ -922,6 +950,13 @@ cant('change or delete a first link', 'cl_c',
 for who, cl in (('the one it ended with', 'cl_c'), ('the one who ended it', 'cl_m')):
     cant(f'read who ended a connection, as {who}', cl, "select count(*) into n from private.connection_endings;")
 cant('write who ended a connection', 'cl_c', "insert into private.connection_endings (member_a, member_b, how, connection_id, requester) values (least(c, u), greatest(c, u), 'removed', gen_random_uuid(), c);\nget diagnostics n = row_count;")
+# new-look 120: no member reads or writes a Not now, the one it was pressed on included
+for who, cl in (('the one who asked', 'cl_m'), ('the one who pressed it', 'cl_d'), ('a stranger', 'anon')):
+    cant(f'read a Not now, as {who}', cl, "select count(*) into n from private.connection_not_nows;\nn := 1;")
+cant('write a Not now', 'cl_c', "insert into private.connection_not_nows (request_id, member) values (gen_random_uuid(), c);\nget diagnostics n = row_count;")
+for fn, call in (('ask_by_card', "public.ask_by_card('zzsmoke', bcode)"), ('card_state', "public.card_state('zzsmoke', bcode)"),
+                 ('asks_for_me', 'public.asks_for_me()'), ('connection_take_back', 'public.connection_take_back(gen_random_uuid())')):
+    cant(f'call {fn} (a stranger)', 'anon', f"perform {call};\nn := 1;")
 cant('read who stopped following your business', 'cl_b', "select count(*) into n from private.business_follow_endings;")
 cant('write who stopped following a business', 'cl_c', "insert into private.business_follow_endings (business_id, profile_id, how) values (bb, c, 'removed');\nget diagnostics n = row_count;")
 # the record of a work email's links (new-look 93): Una's own row, made above, which she can't touch and nobody else reads

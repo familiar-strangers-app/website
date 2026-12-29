@@ -211,7 +211,7 @@
   exception when others then problems := problems || ('own pairs: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 9. declining: Eve asks Ada, Ada declines; the request is ended as declined, no first link
+  -- 9. declining: Eve asks Ada, Ada declines; no first link, and the request is put off
   begin
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     cid := (public.connect_request(ada, null, 'app') ->> 'connection_id')::uuid;
@@ -219,8 +219,10 @@
     perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
     st := public.connection_decline(cid) ->> 'state';
     reset role; perform set_config('request.jwt.claims', '{}', true);
-    if st = 'declined' and not exists (select 1 from public.connections where id = cid)
-       and (select outcome from public.connection_requests where connection_id = cid) = 'declined'
+    if st = 'declined'
+       -- since scan_asks the request stays waiting for the one who asked; before it, the row went, as declined
+       and (select coalesce(outcome, 'waiting') from public.connection_requests where connection_id = cid)
+           = case when exists (select 1 from public.connections where id = cid) then 'waiting' else 'declined' end
        and not exists (select 1 from public.first_links where member_a = least(eve, ada) and member_b = greatest(eve, ada))
     then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(st, 'null')); end if;
   exception when others then problems := problems || ('decline: ' || sqlerrm); end;
