@@ -311,7 +311,7 @@ const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the 
 // misspelled or missing function fails a screen test. Add a name here only once its migration exists.
 const KNOWN = new Set([
   'admin_clear_photo', 'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
-  'admin_set_role', 'admin_stats', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
+  'admin_set_role', 'admin_stats', 'admin_stats_file', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
   'admin_wire_cover', 'admin_wire_cover_set', 'admin_wire_covers_past', 'admin_wire_decide', 'admin_wire_item', 'admin_wire_publish',
   'admin_wire_set_auto_publish', 'admin_wire_set_weekly', 'admin_wire_take_down', 'am_i_approved', 'board_bell', 'board_bell_person', 'board_create',
   'board_decide', 'board_fav', 'board_hide', 'board_invite', 'board_invite_answer', 'board_leave', 'board_library', 'board_mark_answer',

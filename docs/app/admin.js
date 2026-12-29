@@ -1,13 +1,13 @@
 // The admin screens: the join list, blocked addresses, directory requests, Tim's stats and the feedback inbox. Moved out
 // of app.js (ticket 10) so only an admin's browser loads them: app.js imports this file with import() once Admin opens,
 // after the code check. The News wire's admin screens are loaded the same way, from wire_admin.js.
-import './release.js?v=20261229160539';   // first: stops here if this file is from a newer release than the app that asked
-import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261229160539';
-import { track } from './activity.js?v=20261229160539';
-import { t, locale, formatDate } from './i18n.js?v=20261229160539';
-import { avatar } from './media.js?v=20261229160539';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261229160539';
-import { ROLES } from './boards.js?v=20261229160539';
+import './release.js?v=20261229165321';   // first: stops here if this file is from a newer release than the app that asked
+import { h, field, fullName, isFormer, icon, noSuchFn, backLink, appDialog, planName, planLine, planUntil } from './lib.js?v=20261229165321';
+import { track } from './activity.js?v=20261229165321';
+import { t, locale, formatDate } from './i18n.js?v=20261229165321';
+import { avatar } from './media.js?v=20261229165321';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261229165321';
+import { ROLES } from './boards.js?v=20261229165321';
 
 // From app.js: { sb, rpc, here, fail, flash, isAdmin, isOffice, adminKind, user, shortDay, decidedLine, isoDay }. The
 // date helpers stay in app.js, which the News wire's admin screens and a business's inbox share.
@@ -359,7 +359,8 @@ export async function statsView() {
   };
   const [from, to] = ranges[st.period];
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
-  const { data: d, error } = await sb.rpc('admin_stats', { p_from: iso(from), p_to: iso(to), p_city: st.city || null });
+  const pFrom = iso(from), pTo = iso(to), pCity = st.city || null;   // kept, so the file asks for just what this page shows
+  const { data: d, error } = await sb.rpc('admin_stats', { p_from: pFrom, p_to: pTo, p_city: pCity });
   if (error) return fail(error);
   const nf = new Intl.NumberFormat(locale());
   const pct = (a, b) => b ? Math.round(a / b * 100) + '%' : '—';
@@ -403,19 +404,27 @@ export async function statsView() {
     if (i % 2 === mm.length % 2 || i === mm.length - 1) svg.append(svgEl('text', { x: X(i), y: 162, 'font-size': 11, fill: '#555', 'text-anchor': 'middle' }, label));
   });
   const fbk = d.feedback || {};
-  // CSV of what's on screen
-  const csv = () => {
+  // The file, for the super admin only (new-look 126 part 20a). It's made from admin_stats_file's own answer, never from
+  // the numbers on screen: that call writes the download in the admin log, so no answer means no file.
+  // A cell a spreadsheet would run (= + - @, a tab or a line break first) gets a ' before it, as wire_sender.js
+  // does; a real number is left alone.
+  const cell = v => { const s = String(v ?? ''); return '"' + (typeof v !== 'number' && /^[=+\-@\t\r\n]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"'; };
+  const download = async e => {
+    const btn = e.currentTarget; btn.disabled = true;
+    const { data: f, error } = await sb.rpc('admin_stats_file', { p_from: pFrom, p_to: pTo, p_city: pCity });
+    btn.disabled = false;
+    if (error) return fail(error);
     const rows = [['section', 'item', 'value', 'value 2', 'value 3', 'value 4']];
-    Object.entries(tl).forEach(([k, v]) => rows.push(['tiles', k, v]));
-    Object.entries(af).forEach(([k, v]) => rows.push(['after signing in', k, v]));
-    weeks.forEach(w => rows.push(['connections by week', w.week, w.scan, w.request, w.intro]));
-    shares.forEach(s => rows.push(['shares', s.method, s.shares, s.opened, s.connected, s.joined]));
-    (d.events || []).forEach(e => rows.push(['events', e.title, e.rsvps, e.checked_in, e.connections, e.business || '']));
-    mm.forEach(m => rows.push(['members by month', m.month, m.total]));
-    (d.help || []).forEach(x => rows.push(['help', x.slug, x.readers, x.did_after, x.not_helpful, x.anon_reads]));
-    (d.missed || []).forEach(x => rows.push(['help searches with no results', x.q, x.n]));
-    const text = rows.map(r => r.map(v => '"' + String(v ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
-    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: `familiar-strangers-stats-${iso(from)}-${iso(to)}.csv` });
+    Object.entries(f.tiles).forEach(([k, v]) => rows.push(['tiles', k, v]));
+    Object.entries(f.after || {}).forEach(([k, v]) => rows.push(['after signing in', k, v]));
+    (f.weeks || []).forEach(w => rows.push(['connections by week', w.week, w.scan, w.request, w.intro]));
+    (f.shares || []).forEach(s => rows.push(['shares', s.method, s.shares, s.opened, s.connected, s.joined]));
+    (f.events || []).forEach(e => rows.push(['events', e.title, e.rsvps, e.checked_in, e.connections, e.business || '']));
+    (f.members_by_month || []).forEach(m => rows.push(['members by month', m.month, m.total]));
+    (f.help || []).forEach(x => rows.push(['help', x.slug, x.readers, x.did_after, x.not_helpful, x.anon_reads]));
+    (f.missed || []).forEach(x => rows.push(['help searches with no results', x.q, x.n]));
+    const text = rows.map(r => r.map(cell).join(',')).join('\n');
+    const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv' })), download: `familiar-strangers-stats-${pFrom}-${pTo}.csv` });
     document.body.append(a); a.click(); a.remove();
   };
   page(h('section', { class: 'card pinned stats' },
@@ -424,7 +433,7 @@ export async function statsView() {
       h('div', { class: 'btns' },
         sel('stats.period', [['month', t('stats.p_month')], ['last_month', t('stats.p_last_month')], ['year', t('stats.p_year')], ['all', t('stats.p_all')]], st.period, v => { st.period = v; nav.run(statsView); }),
         sel('stats.city', [['', t('stats.all_cities')], ...(d.cities || []).map(c => [c, c])], st.city, v => { st.city = v; nav.run(statsView); }),
-        h('button', { type: 'button', class: 'btn small ghost', i18n: 'stats.csv', onclick: csv }))),
+        adminKind() === 'super' ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'stats.csv', onclick: download }) : null)),
     h('div', { class: 'stiles' },
       tile('stats.active', tl.active, t('stats.of_members', { n: nf.format(tl.members), pct: pct(tl.active, tl.members) })),
       tile('stats.new_members', tl.new_members, t('stats.invited', { n: tl.new_invited })),
