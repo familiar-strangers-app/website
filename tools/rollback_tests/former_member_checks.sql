@@ -331,6 +331,13 @@
       end if;
     exception when others then problems := problems || ('setup account_holds: ' || sqlerrm); end;
   end if;
+  -- a report Xan sent, in the hold kept from an account deleted earlier (new-look 58 part 4): it stays, by id
+  if to_regclass('private.kept_hold_reports') is not null then
+    begin
+      execute 'with k as (insert into private.kept_holds (email, started_at, deleted_at, ends_at) values (''zzfm.held@example.test'', now(), now(), now() + interval ''1 month'') returning id)
+        insert into private.kept_hold_reports (kept, reporter, reason, sent_at) select k.id, $1, ''other'', now() from k' using x;
+    exception when others then problems := problems || ('setup kept_hold_reports: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;

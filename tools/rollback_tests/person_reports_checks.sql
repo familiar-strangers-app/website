@@ -159,7 +159,7 @@
     j := pg_temp.pr_call(cl_own, 'public.admin_reports_page(p_limit => 200)');
     select jsonb_agg(e -> 'id' order by o) into x from jsonb_array_elements(j -> 'rows') with ordinality t(e, o) where e ->> 'id' in (r1::text, r2::text, r3::text);
     if x = jsonb_build_array(r1, r2, r3) then ok := ok + 1; else problems := problems || format('newest first: %s', x); end if;
-    select e - 'sent_at' - 'on_hold' - 'hold_message' into x from jsonb_array_elements(j -> 'rows') e where e ->> 'id' = r1::text;   -- on_hold: account_holds_checks.sql
+    select e - 'sent_at' - 'on_hold' - 'hold_message' - 'kind' into x from jsonb_array_elements(j -> 'rows') e where e ->> 'id' = r1::text;   -- on_hold: account_holds_checks.sql; kind: kept_holds_checks.sql
     if x = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', true) then ok := ok + 1; else problems := problems || format('a row: %s', x); end if;
     foreach k in array array['about', 'reason', 'from', 'sent_at', 'status'] loop
       foreach st in array array['asc', 'desc'] loop
@@ -186,7 +186,7 @@
     else problems := problems || 'a made-up status or sort is taken'::text; end if;
     -- opening it
     j := pg_temp.pr_call(cl_own, format('public.admin_report_open(%L)', r1));
-    if j - 'sent_at' - 'hold_since' - 'deleting_at' - 'hold_email' - 'can_reply' - 'replies' = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', false, 'note', 'Zz58rnote two rude replies',
+    if j - 'sent_at' - 'hold_since' - 'deleting_at' - 'hold_email' - 'can_reply' - 'replies' - 'kind' - 'hold_until' - 'kept_months' = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', false, 'note', 'Zz58rnote two rude replies',
         'about_id', kit, 'about_line', 'DJ · Auckland', 'avatar_path', 'u/' || kit || '/zz58r.jpg', 'from_first', 'Zz58rana', 'about_first', 'Zz58rkit', 'reported', 3, 'blocked_by', 3) and j ? 'sent_at'
     then ok := ok + 1; else problems := problems || format('opened: %s', j); end if;
     select to_jsonb(p) into x from private.person_reports p where id = r1;

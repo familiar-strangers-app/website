@@ -126,6 +126,7 @@
     ('public.admin_hold_put(uuid,uuid,text)', 'reports', 'api', 'public.admin_hold_put($N, null, null)', 'err P0001 admins only', '^err P0002 no such member$', false),
     ('public.admin_hold_end(uuid)', 'reports', 'api', 'public.admin_hold_end($N)', 'err P0001 admins only', '^err P0002 no such member$', false),
     ('public.admin_report_reply(uuid,uuid,text)', 'reports', 'api', 'public.admin_report_reply($N, $N, ''x'')', 'err P0001 admins only', '^err P0002 no such report$', false),
+    ('public.admin_kept_hold_end(uuid)', 'reports', 'api', 'public.admin_kept_hold_end($N)', 'err P0001 admins only', '^ok .*"off_hold"', false),
     ('public.admin_reports_open_count()', 'reports', 'api', 'public.admin_reports_open_count()', 'ok null', '^ok [0-9]+$', false);
   update zz126_case set stmt = 'select (' || replace(replace(replace(replace(replace(stmt, '$M', quote_literal(mem)), '$B', quote_literal(biz)),
     '$P', quote_literal(promo)), '$F', quote_literal(fb)), '$N', quote_literal(gen_random_uuid())) || ')::text';

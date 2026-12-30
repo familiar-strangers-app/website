@@ -261,7 +261,7 @@
     ['a report made up', 'own', 'public.admin_hold_put($kit, $made, null)', 'j ->> ''error'' = ''no such report'''],
     ['none of that made a hold', 'db', '(select count(*) from private.account_holds where member in ($kit, $own, $office, $gho))', 'j = ''0'''],
     ['taking it off someone not on hold', 'own', 'public.admin_hold_end($leo)', 'j = ''{"state": "off_hold"}'''],
-    ['my_hold, not on hold', 'kit', 'public.my_hold()', 'j = ''{"on_hold": false, "deleting_at": null}''']]) loop
+    ['my_hold, not on hold', 'kit', 'public.my_hold()', 'j - ''until'' - ''kept_months'' = ''{"on_hold": false, "deleting_at": null}''']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
 
@@ -272,10 +272,10 @@
       'j ->> ''message'' = ''Zz58hmessage why'' and (j ->> ''report'')::uuid = $rep and (j ->> ''started_by'')::uuid = $own and j ->> ''email'' = ''zz58h.kit@example.test'' and j ->> ''ended_at'' is null'],
     ['put on again', 'own', 'public.admin_hold_put($kit, null, ''Zz58hother'')', 'j ->> ''state'' = ''on_hold'''],
     ['still the first', 'db', '(select jsonb_agg(h.message) from private.account_holds h where h.member = $kit)', 'j = ''["Zz58hmessage why"]'''],
-    ['my_hold', 'kit', 'public.my_hold()', 'j = ''{"on_hold": true, "deleting_at": null}'''],
-    ['another member''s my_hold', 'ana', 'public.my_hold()', 'j = ''{"on_hold": false, "deleting_at": null}'''],
+    ['my_hold', 'kit', 'public.my_hold()', 'j - ''until'' - ''kept_months'' = ''{"on_hold": true, "deleting_at": null}'''],
+    ['another member''s my_hold', 'ana', 'public.my_hold()', 'j - ''until'' - ''kept_months'' = ''{"on_hold": false, "deleting_at": null}'''],
     ['someone with no profile', 'own', 'public.admin_hold_put($nop, null, null)', 'j = ''{"state": "on_hold"}'''],
-    ['their my_hold', 'nop', 'public.my_hold()', 'j = ''{"on_hold": true, "deleting_at": null}''']]) loop
+    ['their my_hold', 'nop', 'public.my_hold()', 'j - ''until'' - ''kept_months'' = ''{"on_hold": true, "deleting_at": null}''']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
 
@@ -525,7 +525,7 @@
     ['taken off', 'own', 'public.admin_hold_end($kit)', 'j = ''{"state": "off_hold"}'''],
     ['taken off again', 'own', 'public.admin_hold_end($kit)', 'j = ''{"state": "off_hold"}'''],
     ['the row stays, with who and when', 'db', '(select to_jsonb(h) from private.account_holds h where h.member = $kit)', 'j ->> ''ended_at'' is not null and (j ->> ''ended_by'')::uuid = $own and j ->> ''message'' is not null'],
-    ['my_hold', 'kit', 'public.my_hold()', 'j = ''{"on_hold": false, "deleting_at": null}'''],
+    ['my_hold', 'kit', 'public.my_hold()', 'j - ''until'' - ''kept_months'' = ''{"on_hold": false, "deleting_at": null}'''],
     ['the report', 'own', 'public.admin_report_open($rep)', 'j -> ''hold_since'' = ''null''']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;

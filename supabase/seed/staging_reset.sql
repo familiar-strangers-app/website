@@ -36,7 +36,8 @@ declare
     'private.account_delete_failures', 'private.account_deletes_asked', 'private.account_emails', 'private.admins',
     'private.block_attempts', 'private.business_follow_endings', 'private.business_handles', 'private.connection_endings',
     'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
-    'private.account_holds', 'private.health_runs', 'private.member_plans', 'private.person_blocks',
+    'private.account_holds', 'private.health_runs', 'private.kept_hold_reports',
+    'private.kept_holds', 'private.member_plans', 'private.person_blocks',
     'private.person_report_replies', 'private.person_reports', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text', 'public.activity', 'public.activity_monthly',
     'public.board_bells', 'public.board_favs', 'public.board_invites', 'public.board_members',
@@ -67,9 +68,10 @@ declare
     'public.work_email_requests', 'public.work_emails'];
   kept text[] := array[
     'private.admin_kind_can', 'private.admin_kinds', 'private.adoption_settings', 'private.former_member_rules',
-    'private.join_form_settings', 'private.message_kinds', 'private.plan_limits', 'private.plans',
-    'public.cities', 'public.wire_tag_values', 'public.help_articles', 'private.admin_audit',
-    'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems'];
+    'private.join_form_settings', 'private.kept_hold_settings', 'private.message_kinds', 'private.plan_limits',
+    'private.plans', 'public.cities', 'public.wire_tag_values', 'public.help_articles',
+    'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest',
+    'private.job_problems'];
   stray text; missing text;
 begin
   if private.is_production() then
