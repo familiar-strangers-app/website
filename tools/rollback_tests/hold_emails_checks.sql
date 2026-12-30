@@ -217,15 +217,17 @@
     exception when others then if sqlerrm = 'he_undo sent [] 0' then ok := ok + 1; else problems := problems || format('%s goes first: %s', r.what, sqlerrm); end if; end;
   end loop;
 
-  -- 6b. what became of it, whatever goes first; the queue's row takes nothing with it ----------------------------------
+  -- 6b. what became of it; then Ana deletes her account: the reply goes, her report stays, and so does the reply to someone else (Tim, 31 Dec) --
   for r in select * from (values
-      ('never tried', '', 'not_sent'),
+      ('never tried', '', 'waiting'),
       ('refused for good', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500'')', 'not_sent'),
       ('sent', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent'),
       ('sent, then bounced', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9''); select public.record_email_event(''zz58e-re-9'', ''email.bounced'', ''zz58e.ana@example.test'', ''{}'')', 'not_sent'),
       ('sent after a last try that failed', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500''); select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent')) v(what, does, told) loop
     begin
       j := pg_temp.he_reply(cl_own, s2, rep, 'x');
+      insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), sta, kit, 'other') returning id into h2;
+      perform pg_temp.he_reply(cl_own, gen_random_uuid(), h2, 'for Sta');
       select e.id, e.reply into q, h from private.account_emails e join private.person_report_replies a on a.id = e.reply where a.send_id = s2;
       st := pg_temp.he_told(q);
       if r.does <> '' then
@@ -236,8 +238,9 @@
       end if;
       delete from auth.users where id = ana;
       j := pg_temp.he_call(cl_own, format('public.admin_report_open(%L)', rep));
-      raise exception 'he_undo % % %', st, (select count(*) from private.account_emails where id = q), (select x ->> 'email' from jsonb_array_elements(j -> 'replies') x where x ->> 'message' = 'x');
-    exception when others then if sqlerrm = 'he_undo ' || (case when r.does = '' then 'waiting' else 'waiting waiting ' || r.told end) || ' 0 ' || r.told then ok := ok + 1; else problems := problems || format('%s, then Ana leaves: %s', r.what, sqlerrm); end if; end;
+      raise exception 'he_undo % % % % % % %', st, (select count(*) from private.account_emails where id = q), (select count(*) from private.person_report_replies where send_id = s2 or member = ana),
+        j -> 'replies', j -> 'can_reply', (select count(*) from private.person_reports where id = rep and reporter = ana), (select count(*) from private.person_report_replies where report = h2 and message = 'for Sta') || ' ' || (pg_temp.he_reply(cl_own, s2, rep, 'x') ->> 'error');
+    exception when others then if sqlerrm = 'he_undo ' || (case when r.does = '' then 'waiting' else 'waiting waiting ' || r.told end) || ' 0 0 [] false 1 1 no address' then ok := ok + 1; else problems := problems || format('%s, then Ana leaves: %s', r.what, sqlerrm); end if; end;
   end loop;
   begin   -- tried, never answered for, and three days old
     j := pg_temp.he_reply(cl_own, s2, rep, 'x'); perform pg_temp.he_due('zz58e.ana@example.test');
@@ -284,6 +287,25 @@
       perform private.tell_off_hold(h); perform private.tell_off_hold(h); perform private.tell_hold_ended(h);
       j := pg_temp.he_due('zz58e.kit@example.test');
       if jsonb_array_length(j) = 1 and j #>> '{0,kind}' = 'account_off_hold' and j #> '{0,message}' = 'null' and (select told_on || told_off from private.account_holds where id = h) = 'not_sentwaiting' then ok := ok + 1; else problems := problems || format('off hold: %s', j); end if;
+      -- ended before its email was tried: that one is dropped, and there is none for the end, however often it's asked
+      insert into private.account_holds (member, message, ended_at) values (kit, 'x', now()) returning id into h2;
+      perform private.tell_on_hold(h2); perform private.tell_off_hold(h2); perform private.tell_off_hold(h2);
+      if (select string_agg(e.kind || '=' || coalesce(e.stopped, '-'), ',') from private.account_emails e where e.hold = h2) = 'account_on_hold=not_needed' and (select told_on || coalesce(told_off, '-') from private.account_holds where id = h2) = 'not_sent-'
+        and pg_temp.he_due('zz58e.kit@example.test') = '[]' then ok := ok + 1; else problems := problems || format('off before the email was tried: %s', (select string_agg(e.kind || '=' || coalesce(e.stopped, '-'), ',') from private.account_emails e where e.hold = h2)); end if;
+      -- tried, however that went, and a hold with no message: the end is told
+      for r in select * from (values ('no answer yet', 'x', ''), ('the try failed', 'x', 'select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500'')'),
+          ('sent', 'x', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-7'')'), ('refused', 'x', 'update private.account_emails set stopped = ''refused'' where id = $1'),
+          ('the address was dead', 'x', 'update private.account_emails set stopped = ''blocked'', claimed_at = null where id = $1; delete from private.email_tries where ref = $1::text'), ('no message', null, '')) v(what, words, does) loop
+        begin
+          insert into private.account_holds (member, message) values (kit, r.words) returning id into h2;
+          perform private.tell_on_hold(h2); perform pg_temp.he_due('zz58e.kit@example.test');
+          select e.id into q from private.account_emails e where e.hold = h2;
+          if r.does <> '' then foreach k in array string_to_array(r.does, '; ') loop execute replace(k, '$1', quote_literal(q) || '::uuid'); end loop; end if;
+          update private.account_holds set ended_at = clock_timestamp() where id = h2;
+          perform private.tell_off_hold(h2);
+          raise exception 'he_undo %', (select count(*) from private.account_emails e where e.hold = h2 and e.kind = 'account_off_hold' and e.stopped is null);
+        exception when others then if sqlerrm = 'he_undo 1' then ok := ok + 1; else problems := problems || format('off hold, %s: %s', r.what, sqlerrm); end if; end;
+      end loop;
       -- ended by itself, and on hold again before that email went
       insert into private.account_holds (member, message, ended_at) values (kit, 'x', now()) returning id into h;
       perform private.tell_hold_ended(h);
@@ -315,8 +337,11 @@
   begin
     d := pg_get_functiondef('private.send_verdict(uuid,text,text,uuid,text,text)'::regprocedure);
     k := 'where p.id = pid and p.deleting_at is null) then return ''gone''; end if;';
-    if d ~ 'k\.class = ''account''' and (length(d) - length(replace(d, k, ''))) / length(k) = 1 then ok := ok + 1; else problems := problems || 'what the hold''s migration looks for isn''t there once'::text; end if;
-    if to_regclass('private.account_holds') is not null then
+    -- run without the migration (the suite does), nothing put that part back, so there is nothing to look at
+    if d !~ 'k\.class = ''account''' then skipped := skipped || '8 production''s order (this migration isn''t run again here)'::text;
+    elsif (length(d) - length(replace(d, k, ''))) / length(k) = 1 then ok := ok + 1; else problems := problems || 'what the hold''s migration looks for isn''t there once'::text; end if;
+    if d !~ 'k\.class = ''account''' then null;
+    elsif to_regclass('private.account_holds') is not null then
       execute replace(d, k, k || E'\n  if private.on_hold(coalesce(pid, (select u.id from auth.users u where lower(u.email) = em limit 1))) then return ''on_hold''; end if;');
       if pg_temp.he_five(kit, null, null, 'email') = 'ok' and pg_temp.he_five(kit, null, null, 'app') = 'ok' and private.send_verdict(kit, null, null, null, 'signup_thanks', 'email') = 'on_hold' and private.send_verdict(kit, null, null, null, 'board_reply', 'app') = 'on_hold'
       then ok := ok + 1; else problems := problems || 'both parts together'::text; end if;

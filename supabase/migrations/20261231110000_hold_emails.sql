@@ -9,12 +9,14 @@
 --
 -- Queueing one: these five functions, for the database's own use, each once for one act however often it is called
 --   * private.tell_on_hold(hold)       nothing when the hold has no message: the email is the message
---   * private.tell_off_hold(hold)      the app owner took it off
+--   * private.tell_off_hold(hold)      the app owner took it off; nothing when the email that it started was never tried: that
+--                                      one is dropped too, so nobody hears of a hold's end who wasn't told of the hold
 --   * private.tell_hold_ended(hold)    it ended by itself; one hold ends once, so it gets one of these two
 --   * private.tell_account_closed(member)   call it BEFORE the account goes, in the same transaction: it keeps the address
 --   * private.tell_report_reply(reply)
 -- The words the app owner typed stay on the hold (private.account_holds.message) or the reply
--- (private.person_report_replies.message). The queue, private.account_emails, holds ids only. An address is there only for
+-- (private.person_report_replies.message), which goes with the account of whoever it was written to: it may name them,
+-- and their report stays without their name (Tim, 31 Dec). The queue, private.account_emails, holds ids only. An address is there only for
 -- a closed account, until its email is sent or given up, three days at most.
 --
 -- Sending: the `emails` function calls account_emails_due every minute; tries and results are the ledger's (private.email_tries,
@@ -56,15 +58,17 @@ create table if not exists private.person_report_replies (
   id uuid primary key default gen_random_uuid(),
   send_id uuid not null unique,                                     -- made by the app, one for each send
   report uuid not null references private.person_reports(id) on delete cascade,
+  member uuid not null references auth.users(id) on delete cascade,  -- who it was written to: it goes when they do
   message text not null check (char_length(message) between 1 and 2000),
   email text not null default 'waiting' check (email in ('waiting', 'sent', 'not_sent')),   -- what became of the email
   sent_by uuid references public.profiles(id) on delete set null,
   sent_at timestamptz not null default clock_timestamp()
 );
 create index if not exists person_report_replies_report_idx on private.person_report_replies (report);
+create index if not exists person_report_replies_member_idx on private.person_report_replies (member);
 create index if not exists person_report_replies_sent_by_idx on private.person_report_replies (sent_by);
 revoke all on private.person_report_replies from public, anon, authenticated;
-comment on table private.person_report_replies is 'What the app owner wrote back to whoever sent a report. For the app owner only, through admin_report_open. It goes with the report.';
+comment on table private.person_report_replies is 'What the app owner wrote back to whoever sent a report. For the app owner only, through admin_report_open. It goes with the report, and with the account of whoever it was written to.';
 
 create table if not exists private.account_emails (
   id uuid primary key default gen_random_uuid(),
@@ -123,6 +127,7 @@ create or replace trigger account_email_told after insert or update or delete on
 
 insert into private.former_member_rules (tbl, col, action, why) values
   ('private.account_emails', 'member', 'delete', 'the emails to them about a hold or a report'),
+  ('private.person_report_replies', 'member', 'delete', 'what the app owner wrote to them, which may name them'),
   ('private.person_report_replies', 'sent_by', 'keep', 'that an app owner wrote it; the name is gone from the profile')
 on conflict (tbl, col) do update set action = excluded.action, why = excluded.why;
 
@@ -153,8 +158,15 @@ end $$;
 create or replace function private.tell_off_hold(p_hold uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
+  if not exists (select 1 from private.account_holds h where h.id = p_hold and h.ended_at is not null) then return; end if;
+  -- the email that it started, still waiting and never handed out: dropped. One being handed out now is waited for, then counts as tried
+  update private.account_emails e set stopped = 'not_needed'
+  where e.hold = p_hold and e.kind = 'account_on_hold' and e.sent_at is null and e.stopped is null and e.claimed_at is null
+    and not exists (select 1 from private.email_tries t where t.kind = 'account' and t.ref = e.id::text);
+  if exists (select 1 from private.account_emails e where e.hold = p_hold and e.kind = 'account_on_hold' and e.stopped = 'not_needed'
+    and not exists (select 1 from private.email_tries t where t.kind = 'account' and t.ref = e.id::text)) then return; end if;
   insert into private.account_emails (kind, member, hold)
-  select 'account_off_hold', h.member, h.id from private.account_holds h where h.id = p_hold and h.ended_at is not null
+  select 'account_off_hold', h.member, h.id from private.account_holds h where h.id = p_hold
   on conflict do nothing;
 end $$;
 create or replace function private.tell_hold_ended(p_hold uuid) returns void
@@ -267,7 +279,7 @@ begin
   -- the same send tried again is answered as before, whatever has happened to the address since
   if not exists (select 1 from private.person_report_replies a where a.send_id = p_id) then
     if not private.may_send(ana, null, null, null, 'report_reply', 'email') then raise exception 'no address' using errcode = '22023'; end if;
-    insert into private.person_report_replies (send_id, report, message, sent_by) values (p_id, p_report, words, (select auth.uid()))
+    insert into private.person_report_replies (send_id, report, member, message, sent_by) values (p_id, p_report, ana, words, (select auth.uid()))
     on conflict (send_id) do nothing returning id into mine;
   end if;
   if mine is null then
