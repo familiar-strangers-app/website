@@ -54,12 +54,17 @@
       ['card_state, in person', 'public.card_state(''zz'', %3$L, null, ''zz58bleeshow'')'],
       ['open_card', '(select jsonb_agg(to_jsonb(t)) from public.open_card(null::text, %3$L::uuid, null::uuid, null::text) t)'],
       ['directory_table', 'public.directory_table(''zz58b'', p_limit => 200)'],
+      ['directory_table, browsing', 'public.directory_table(p_limit => 500)'],
+      ['directory_table, by name', 'public.directory_table(''Lee Zzmember'')'],
       ['my_contacts_table', 'public.my_contacts_table(p_limit => 500)'],
       ['my_contacts_page', '(select jsonb_agg(to_jsonb(t)) from public.my_contacts_page(lim => 200) t)'],
       ['find_member', '(select jsonb_agg(to_jsonb(t)) from public.find_member((select ''@'' || handle from public.profiles where id = %1$L)) t)'],
       ['find_member, by email', '(select jsonb_agg(to_jsonb(t)) from public.find_member(''zz58b.lee@example.test'') t)'],
       ['search_all', 'public.search_all(''zz58b'')'],
       ['search_v2', 'public.search_v2(''zz58b'')'],
+      ['search_v2, browsing', 'public.search_v2('''', ''people'')'],
+      ['search_v2, by name', 'public.search_v2(''Lee Zzmember'', ''people'')'],
+      ['find_member, by business', '(select jsonb_agg(to_jsonb(t) order by t.id) from public.find_member(''Zz58b'') t)'],
       ['intros_for_me', 'public.intros_for_me()'],
       ['the introductions', '(select jsonb_agg(to_jsonb(t) order by t.id) from public.introductions t)'],
       ['intro_stories', '(select jsonb_agg(to_jsonb(t)) from public.intro_stories(%1$L, auth.uid()) t)'],
@@ -160,7 +165,7 @@
         if has_table_privilege(st, k, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') or has_any_column_privilege(st, k, 'SELECT, INSERT, UPDATE')
         then miss := concat_ws(', ', miss, st || ' on ' || k); end if;
       end loop;
-      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)', 'private.shared_places(uuid,uuid)'] loop
+      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)', 'private.shared_places(uuid,uuid)', 'private.ask_wait_why(uuid,uuid)', 'private.name_words(uuid)', 'private.unblocked_or_named(uuid,uuid,text[])'] loop
         if has_function_privilege(st, k, 'EXECUTE') then miss := concat_ws(', ', miss, st || ' calls ' || k); end if;
       end loop;
       foreach k in array array['public.block_question(uuid)', 'public.member_block(uuid)', 'public.member_unblock(uuid)', 'public.my_blocks()'] loop
@@ -172,8 +177,8 @@
   begin
     -- the store is read in these places and no other
     select string_agg(f, ', ' order by f collate "C") into st from (select z.nspname || '.' || p.proname as f from pg_proc p join pg_namespace z on z.oid = p.pronamespace
-      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts') q;
-    if st = 'private.block_attempt, private.person_blocked, public.member_block, public.member_unblock, public.my_blocks' then ok := ok + 1;
+      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts' and p.proname <> 'note_held_back') q;   -- that one is the next migration's, and in its test
+    if st = 'private.ask_wait_why, private.block_attempt, private.person_blocked, public.member_block, public.member_unblock, public.my_blocks' then ok := ok + 1;
     else problems := problems || ('who reads the store: ' || coalesce(st, 'nobody')); end if;
     miss := null;
     if has_table_privilege('authenticated', 'public.person_follows', 'INSERT') or has_any_column_privilege('authenticated', 'public.person_follows', 'INSERT') then miss := 'a member can still follow a person'; end if;
@@ -193,8 +198,15 @@
     miss := null; x := private.request_quota(ben);
     -- the question before it: the same places, by the same names, whoever asks; nothing of a place only one is on
     j2 := pg_temp.pb_call(lee, format('public.block_question(%L)', ben));
-    if j2 is distinct from '{"shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' or pg_temp.pb_call(ben, format('public.block_question(%L)', lee)) is distinct from j2 then miss := 'the question ' || j2::text; end if;
-    if pg_temp.pb_call(lee, format('public.block_question(%L)', lee)) <> '{"shared": []}' or pg_temp.pb_call(lee, 'public.block_question(gen_random_uuid())') <> '{"shared": []}' or pg_temp.pb_call(lee, 'public.block_question(null)') <> '{"shared": []}' then miss := concat_ws(', ', miss, 'the question about nobody'); end if;
+    if j2 -> 'shared' is distinct from '[{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]' or pg_temp.pb_call(ben, format('public.block_question(%L)', lee)) -> 'shared' is distinct from j2 -> 'shared'
+       or (select string_agg(v ->> 'name', ', ' order by i) from jsonb_array_elements(j2 -> 'businesses') with ordinality b(v, i)) is distinct from 'Zz58b Records, Zz58b Team'
+       or (select string_agg(v ->> 'name', ', ' order by i) from jsonb_array_elements(pg_temp.pb_call(ben, format('public.block_question(%L)', lee)) -> 'businesses') with ordinality b(v, i)) is distinct from 'Zz58b Lee Works, Zz58b Team'
+       or not j2 -> 'businesses' -> 0 ?& array['id', 'handle'] then miss := 'the question ' || j2::text; end if;
+    if pg_temp.pb_call(lee, format('public.block_question(%L)', lee)) <> '{"shared": [], "businesses": []}' or pg_temp.pb_call(lee, 'public.block_question(gen_random_uuid())') <> '{"shared": [], "businesses": []}' or pg_temp.pb_call(lee, 'public.block_question(null)') <> '{"shared": [], "businesses": []}' then miss := concat_ws(', ', miss, 'the question about nobody'); end if;
+    -- Ana, not connected to Ben: with a name to go by and no more, no business is named
+    update public.profiles set find_level = 'exact' where id = ben;
+    if pg_temp.pb_call(ana, format('public.block_question(%L)', ben)) -> 'businesses' is distinct from '[]' or not exists (select 1 from public.profiles where id = ben and find_level = 'exact') then miss := concat_ws(', ', miss, 'businesses of someone seen by name only'); end if;
+    update public.profiles set find_level = 'anyone' where id = ben;
     if private.person_blocked(lee, ben) or not exists (select 1 from public.connections where id = cid and status = 'accepted') then miss := concat_ws(', ', miss, 'the question did something'); end if;
     j := pg_temp.pb_call(lee, format('public.member_block(%L)', ben));
     if j is distinct from '{"state": "blocked", "shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' then miss := concat_ws(', ', miss, 'the answer ' || j::text); end if;
@@ -265,6 +277,53 @@
       perform pg_temp.pb_out();
     end loop;
     if miss is null then ok := ok + 1; else problems := problems || ('whom you block, in your contacts: ' || left(miss, 900)); end if;
+
+    -- finding members. Browsing leaves Ben out of the rows, the numbers and the filters; so do words that are only his
+    -- city, his role or a business of his; his name, what he is also known as and his handle find him, marked. Ana, beside
+    -- him in every way, is always there and never marked. Unblocked, all of it finds him, unmarked
+    miss := null; x := '{}';
+    foreach st in array array['blocked', 'unblocked'] loop
+      begin
+        update public.profiles set city = 'Zz58b Benville', roles = 'Zzfiddler', aka = case id when ben then 'Zzqorvath' end where id in (ben, ana);
+        update public.profiles set city = 'Zz58b Anaville' where id = ana;
+        if st = 'unblocked' then perform pg_temp.pb_call(lee, format('public.member_unblock(%L)', ben)); end if;
+        for r in select * from (values
+            ('browse the directory', 'public.directory_table(p_limit => 500)', 'browse', true), ('the directory, a city', 'public.directory_table(p_filters => ''{"city": "Zz58b Benville"}'')', 'browse', false),
+            ('the directory, a role', 'public.directory_table(p_filters => ''{"role": "Zzfiddler"}'')', 'browse', true), ('the directory, only spaces', 'public.directory_table(''  '', p_limit => 500)', 'browse', true),
+            ('the directory, words of a city', 'public.directory_table(''Benville'')', 'browse', false), ('the directory, words of a role', 'public.directory_table(''Zzfiddler'')', 'browse', true),
+            ('the directory, a name and a role', 'public.directory_table(''Ben Zzfiddler'')', 'browse', false),
+            ('the directory, a name', 'public.directory_table(''ben zzmember'')', 'name', false), ('the directory, a first name', 'public.directory_table(''Ben'', p_limit => 500)', 'name', false), ('the directory, also known as', 'public.directory_table(''Zzqorvath'')', 'name', false),
+            ('the directory, a handle', 'public.directory_table(''zz58b_ben'')', 'name', false),
+            ('browse people', 'public.search_v2('''', ''people'', lim => 50)', 'browse', null), ('people, a role', 'public.search_v2(''Zzfiddler'', ''people'')', 'browse', true), ('people, a city', 'public.search_v2(''Benville'', ''people'')', 'browse', false),
+            ('everything, a role', 'public.search_v2(''Zzfiddler'')', 'browse', true), ('people, a name', 'public.search_v2(''Ben Zzmember'', ''people'')', 'name', false), ('everything, a name', 'public.search_v2(''Zzqorvath'')', 'name', false),
+            ('the older search, a role', 'public.search_all(''Zzfiddler'')', 'browse', true), ('the older search, a name', 'public.search_all(''Ben Zzmember'')', 'name', false),
+            ('the older search, close to a name', 'public.search_all(''Zzqorvoth'')', 'name', false), ('the older search, close to a role', 'public.search_all(''Zzfiddlar'')', 'browse', true),
+            ('a business', '(select jsonb_build_object(''rows'', jsonb_agg(to_jsonb(t))) from public.find_member(''Zz58b Records'') t)', 'browse', true),
+            ('an exact handle', format('(select jsonb_build_object(''rows'', jsonb_agg(to_jsonb(t))) from public.find_member(%L) t)', (select '@' || handle from public.profiles where id = ben)), 'name', false)) v(what, call, how, ana_too) loop
+          j := pg_temp.pb_call(lee, r.call);
+          j2 := coalesce(nullif(j -> 'rows', 'null'), j -> 'results' -> 'people', nullif(j -> 'people', '[]'), j -> 'close' -> 'people', '[]');
+          select count(*) filter (where v ->> 'id' = ben::text), count(*) filter (where v ->> 'id' = ben::text and v -> 'blocked' = 'true') into n, m from jsonb_array_elements(j2) v;
+          if j ? 'error' then miss := concat_ws(', ', miss, r.what || ': ' || left(j::text, 200)); end if;
+          if r.what <> 'browse people' and n <> (case when st = 'unblocked' or r.how = 'name' then 1 else 0 end) or r.what = 'browse people' and st = 'blocked' and n <> 0
+             or m <> (case when st = 'blocked' and r.how = 'name' and r.what not like 'an exact%' then 1 else 0 end) then miss := concat_ws(', ', miss, st || ', ' || r.what || ': ' || n || ' found, ' || m || ' marked'); end if;
+          if r.ana_too is not null and exists (select 1 from jsonb_array_elements(j2) v where v ->> 'id' = ana::text) is distinct from r.ana_too then miss := concat_ws(', ', miss, st || ', ' || r.what || ': Ana'); end if;
+          if exists (select 1 from jsonb_array_elements(j2) v where v ->> 'id' <> ben::text and v -> 'blocked' = 'true') then miss := concat_ws(', ', miss, r.what || ': someone else is marked'); end if;
+          if r.how = 'browse' and st = 'blocked' and (j -> 'facets')::text like '%Benville%' then miss := concat_ws(', ', miss, r.what || ': the filters name the city'); end if;
+          x := x || jsonb_build_object(st || r.what, coalesce(j -> 'counts' ->> 'people', j ->> 'total'));
+          if j ? 'rows' and j ? 'counts' then
+            if (j -> 'counts' ->> 'all')::int <> (select sum(v.value::int) from jsonb_each_text(j -> 'counts') v where v.key <> 'all') then miss := concat_ws(', ', miss, st || ', ' || r.what || ': the numbers ' || (j ->> 'counts')); end if;
+            if m = 1 and (select v from jsonb_array_elements(j2) v where v ->> 'id' = ben::text) @> '{"state": "none", "saved": false, "request": null}' is not true then miss := concat_ws(', ', miss, r.what || ': the row'); end if;
+          end if;
+        end loop;
+        raise exception 'pb_undo';
+      exception when others then if sqlerrm <> 'pb_undo' then miss := concat_ws(', ', miss, sqlerrm); end if; end;
+      perform pg_temp.pb_out();
+    end loop;
+    -- one fewer, wherever he is left out
+    foreach k in array array['browse the directory', 'the directory, a role', 'browse people', 'people, a role', 'everything, a role'] loop
+      if (x ->> ('unblocked' || k))::int is distinct from (x ->> ('blocked' || k))::int + 1 then miss := concat_ws(', ', miss, k || ': ' || coalesce(x ->> ('blocked' || k), 'none') || ' of ' || coalesce(x ->> ('unblocked' || k), 'none')); end if;
+    end loop;
+    if miss is null then ok := ok + 1; else problems := problems || ('finding someone you block: ' || left(miss, 1500)); end if;
 
     -- saving, and lists: not for Ben's own; a business's list is the business's, whoever presses; Lee can
     miss := null;
@@ -432,6 +491,30 @@
     raise exception 'pb_undo';
   exception when others then if sqlerrm <> 'pb_undo' then problems := problems || ('Lee''s waiting ask: ' || sqlerrm); end if; end;
   perform pg_temp.pb_out();
+
+  -- ... and why Lee has to wait: the block, when it took the ask back; nothing when Lee took it back. Ben never hears it
+  miss := null;
+  foreach st in array array['the block', 'Lee', 'Lee, then a block', 'the block, met since, then Lee', 'Ben, then a block'] loop
+    begin
+      if st = 'Ben, then a block' then
+        cid := (pg_temp.pb_call(ben, format('public.connect_request(%L)', lee)) ->> 'connection_id')::uuid; perform pg_temp.pb_age(cid, '3 days'); perform pg_temp.pb_call(ben, format('public.connection_take_back(%L)', cid));
+      else
+        cid := (pg_temp.pb_call(lee, format('public.connect_request(%L)', ben)) ->> 'connection_id')::uuid; perform pg_temp.pb_age(cid, '3 days');
+        if st like 'Lee%' then perform pg_temp.pb_call(lee, format('public.connection_take_back(%L)', cid)); end if;
+      end if;
+      if st <> 'Lee' then perform pg_temp.pb_call(lee, format('public.member_block(%L)', ben)); perform pg_temp.pb_call(lee, format('public.member_unblock(%L)', ben)); end if;
+      if st like '%met since%' then
+        cid := (pg_temp.pb_call(lee, format('public.ask_by_card(''zz'', %L, null, ''zz58bbenshow'')', bcode)) ->> 'connection_id')::uuid; perform pg_temp.pb_age(cid, '1 day'); perform pg_temp.pb_call(lee, format('public.connection_take_back(%L)', cid));
+      end if;
+      foreach k in array array['public.connect_request(%1$L)', 'public.ask_by_card(''zz'', %2$L)', 'public.card_state(''zz'', %2$L)'] loop
+        j := case when st like 'Ben%' then pg_temp.pb_call(ben, format(k, lee, lcode)) else pg_temp.pb_call(lee, format(k, ben, bcode)) end;
+        if j ->> 'state' is distinct from 'wait' or j ->> 'because' is distinct from (case when st = 'the block' then 'block' end) or (st <> 'the block' and j ? 'because') then miss := concat_ws(', ', miss, st || ', ' || k || ': ' || j::text); end if;
+      end loop;
+      raise exception 'pb_undo';
+    exception when others then if sqlerrm <> 'pb_undo' then miss := concat_ws(', ', miss, st || ': ' || sqlerrm); end if; end;
+    perform pg_temp.pb_out();
+  end loop;
+  if miss is null then ok := ok + 1; else problems := problems || ('why Lee waits: ' || left(miss, 1200)); end if;
 
   -- ... and Lee can't tell what Ben had done with that ask. Ben does nothing, presses Not now, blocks Lee, or blocks and
   -- unblocks, with accepting automatically off, then on; Lee blocks, unblocks and asks, by a request, by a card's link, by a

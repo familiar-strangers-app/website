@@ -25,26 +25,52 @@
 -- Adds nothing to a table and drops nothing. Safe to run twice.
 -- Test: tools/rollback_tests/person_blocks_notices_checks.sql.
 
--- Each text must be there once, or this stops; every other line of each function stays as it is.
+-- The note on an invite is one member talking to another, so it is the one part of a business's invite a block touches
+-- (Tim, 30 Dec). For the one who blocks its sender it reads as if none was written: in my_invites, in the emails, and on
+-- a guest's page when the guest's address is that member's. The invite and the sender's name stay. Held back while the
+-- block holds, and for good on an invite sent while it did. Each email reads it as it is made. The note is read
+-- through these four only: members have no read of the column.
+create or replace function private.note_held_back(p_to uuid, p_from uuid, p_sent timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.person_blocks b where b.blocker = p_to and b.blocked = p_from
+                   and (b.ended_at is null or (b.blocked_at <= p_sent and b.ended_at > p_sent)));
+$$;
+revoke all on function private.note_held_back(uuid, uuid, timestamptz) from public, anon, authenticated;
+revoke select (message) on public.event_invites from anon, authenticated;
+
+-- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there
+-- once, or this stops; every other line of each function stays as it is.
 do $patch$
 declare p text[]; d text;
 begin
   foreach p slice 1 in array array[
+    array['public.my_invites()',
+      '''message'', i.message,',
+      '''message'', case when not private.note_held_back(i.profile_id, i.invited_by, i.created_at) then i.message end,'],
+    array['public.invite_emails_due(integer)',
+      'i.business_id, i.message, i.link_token,',
+      'i.business_id, i.link_token,
+           case when not private.note_held_back(i.profile_id, i.invited_by, i.created_at) then i.message end as message,'],
+    array['public.guest_invite_emails_due(integer)',
+      'gi.business_id, gi.message, gi.link_token,',
+      'gi.business_id, gi.link_token,
+           case when not private.note_held_back(private.address_member(gi.guest_email), gi.invited_by, gi.created_at) then gi.message end as message,'],
+    array['public.guest_invite_view(uuid)',
+      '''message'', gi.message,',
+      '''message'', case when (select auth.uid()) <> private.address_member(gi.guest_email)
+                      or not private.note_held_back(private.address_member(gi.guest_email), gi.invited_by, gi.created_at) then gi.message end,'],
     array['private.send_verdict(uuid,text,text,uuid,text,text)',
-      '  if k.class = ''transactional'' then return ''ok''; end if;
-',
-      '  -- member to member: someone the receiver blocks. A role offer is the business''s, so not that
+      'if k.class = ''transactional'' then return ''ok''; end if;',
+      '-- member to member: someone the receiver blocks. A role offer is the business''s, so not that
   if p_sender_kind = ''person'' and p_kind <> ''team_invite'' and private.person_blocked(pid, p_sender_id) then return ''stopped''; end if;
-  if k.class = ''transactional'' then return ''ok''; end if;
-'],
+  if k.class = ''transactional'' then return ''ok''; end if;'],
     array['private.notify(uuid,text,uuid,uuid,uuid)',
-      '  -- ticket 58: the one check, in the app (only an account being deleted is refused)
-  if not private.may_send(p_to, null, null, null, p_kind, ''app'') then return; end if;
-',
-      '  -- ticket 58: the one check, in the app (an account being deleted is refused, and someone p_to blocks). What is
-  -- the board''s business (a request to join, the yes to one, a report) names nobody: it reaches whoever it is for
-  if not private.may_send(p_to, null, ''person'', case when p_kind not in (''board_request'', ''board_approved'', ''board_report'') then auth.uid() end, p_kind, ''app'') then return; end if;
-']
+      '(only an account being deleted is refused)',
+      '(an account being deleted is refused, and someone p_to blocks)'],
+    array['private.notify(uuid,text,uuid,uuid,uuid)',
+      'if not private.may_send(p_to, null, null, null, p_kind, ''app'') then return; end if;',
+      '-- what is the board''s business (a request to join, the yes to one, a report) names nobody: it reaches whoever it is for
+  if not private.may_send(p_to, null, ''person'', case when p_kind not in (''board_request'', ''board_approved'', ''board_report'') then auth.uid() end, p_kind, ''app'') then return; end if;']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);
     if position(p[3] in d) > 0 then continue; end if;

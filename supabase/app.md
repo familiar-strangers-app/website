@@ -121,7 +121,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
   asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
   request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card`,
-  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230120500_scan_old_call_asks.sql`): it
+  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230034819_scan_old_call_asks.sql`): it
   answers the id of the pair's row, or null when the wait or the day's limit holds the ask. `not signed in`, `card not
   found` and `own card` are its own errors; any other fault goes up as it is. Joining through a card's link
   still connects both ways straight away.
@@ -159,13 +159,20 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
     `private.connection_not_nows`; they still see it as sent) and takes your own waiting ask back through
     `connection_take_back`, so after an unblock its ordinary six-week wait holds; it names the boards and teams you share
-    (`private.shared_places`), and `block_question(p_member)` gives the same for the question before it.
+    (`private.shared_places`). `block_question(p_member)` gives the same for the question before it, and `businesses`:
+    where they work or are on the team, when you see them in full.
     `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
   - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
     `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, with `member`, for the one who blocked only),
-    `my_contacts_table` (leaves out whom you block, counts too),
+    `my_contacts_table` (leaves out whom you block, counts too), `directory_table`, `search_v2`, `search_all` and
+    `find_member` (leave them out, counts and filters too, unless every word typed is in their name, their "also known
+    as" or their handle: `private.unblocked_or_named`; then `blocked` is true on the row, except in `find_member`),
     `contact_save` (false), `private.list_pool` (a member's own lists only). Who introduced whom is recorded and
     shown as ever, block or no block: a missing row would tell the one blocked.
+  - `wait` has `because: 'block'` when your own block took your last ask back (`person_blocks.took_back`,
+    `private.ask_wait_why`), in `connect_request`, `ask_by_card` and `card_state`.
+  - The note on an event invite (`message`) is null for someone who blocks its sender: `my_invites`, `invite_emails_due`,
+    `guest_invite_emails_due` and `guest_invite_view` ask `private.note_held_back`. No member reads the column itself.
   - `private.send_verdict` answers `stopped` for a person as sender whom the receiver blocks, for every kind but
     `team_invite`, transactional ones included (`20261230130500_person_blocks_notices.sql`). A new caller that names a
     person as sender gets this; one acting for a business names the business.
