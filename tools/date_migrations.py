@@ -115,7 +115,7 @@ LATER = {
     'birthday_switch': '20261229072220',
     'team_reads': '20261229080642',
     'connection_endings': '20261229204007',
-    'admin_own_ability': '20261230230100',   # a placeholder until production has it
+    'admin_own_ability': '20261230001458',
     'own_pictures_removed': '20261230230200',   # a placeholder until production has it
     'work_email_typed_name': '20261229182508',
     'birth_year': '20261229181725',
