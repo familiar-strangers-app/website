@@ -335,7 +335,7 @@
 
   -- 4. the card, joining, lists and wires ------------------------------------------------------------------------------
   for r in select * from pg_temp.ah_list('4 the card', array[
-    ['open_card, signed out', 'anon', 'public.open_card(''zz58hkit'', $code)', 'j = ''{"error": "card on hold", "code": "FS002"}'''],
+    ['open_card, signed out', 'anon', 'public.open_card(''zz58hkit'', $code)', 'j ->> ''code'' = ''FS002'''],
     ['open_card, a member', 'ana', 'public.open_card(''zz58hkit'', $code)', 'j ->> ''code'' = ''FS002'''],
     ['open_card, a work card', 'anon', 'public.open_card(''x'', $wcode)', 'j ->> ''code'' = ''FS002'''],
     ['open_card, an old code', 'anon', 'public.open_card(''x'', $token)', 'j ->> ''code'' = ''FS002'''],

@@ -264,7 +264,7 @@ with sync_playwright() as p:
             ('a guest invite', (H(public_event=EV, guest_invite_view=dict(INV, connect_to={'id': KIT, 'first_name': 'Ana'}), invite_clicked=None),), CAN('RSVP'), 'Boxing Day', dict(page=f'event.html?id={CODE}&g={CODE}')),
             ('a business', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(page='business.html?h=loudcousins')), ('a business, from the app', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(hsh='#/b/loudcousins'))):
         ctx, pg, pe = look(name, *args, says, has, **kw)
-        check(name + ': no address of the street', '1 Street' not in pg.content()); closes(pg, name, pe, ctx)
+        check(name + ': the street address only when Kit is going', ('1 Street' in pg.content()) == (name == 'an event, going'), words(pg, 'main')); closes(pg, name, pe, ctx)
     ctx, pg, pe = open_page(b, mock(rpc={'public_event': dict(EV, member=False, signed_in=True), 'guest_invite_view': INV, 'invite_clicked': None}), page=f'event.html?id={CODE}&g={CODE}', wait='[data-rsvp=going]')
     check('not on hold: nothing of it', pg.locator('.youonhold').count() == 0); pg.evaluate("window.__MOCK.onHold = { deleting_at: null }"); pg.locator('[data-rsvp=going]').click(); pg.wait_for_selector('.youonhold')
     check('put on hold while it’s open: the answer turns it to the box, asked once', words(pg, '.youonhold') == CAN('RSVP') and len(rpcs(pg, 'guest_rsvp')) == 1 and pg.locator('[data-rsvp]').count() == 0, words(pg, 'main')); closes(pg, 'an answer refused', pe, ctx)

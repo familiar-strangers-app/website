@@ -984,7 +984,7 @@ const derived = {
     S.cards.forEach(c => { if ((a.p_cards || []).includes(c.id)) { c.code = '00000000-0000-4000-8000-' + String(Math.floor(Math.random() * 1e12)).padStart(12, '0'); c.code_changed_at = new Date().toISOString(); } });
     return S.cards;
   },
-  open_card() { return S.cardHeld && !S.noHolds ? raised('card on hold', 'FS002') : S.rpc.public_card ?? null; },
+  open_card() { return S.cardHeld && !S.noHolds ? raised('card not available', 'FS002') : S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
   set_account_deleting(a) { if (!S.onHold) return a.p_on ? new Date().toISOString() : null;
     return S.onHold.deleting_at = a.p_on ? S.onHold.deleting_at || new Date().toISOString() : null; },   // on hold, the first date stays
@@ -1456,7 +1456,7 @@ function lookOnly(name, data) {
   if (!S.session || !S.onHold || S.noHolds) return data;
   if (name === 'guest_rsvp') return raised(HOLD.message, HOLD.code);
   if (!data || data.__error || !['open_card', 'public_business', 'public_event'].includes(name)) return data;
-  return Object.assign({}, data, { on_hold: true }, name !== 'public_event' ? {} : { my_rsvp: S.onHold.rsvp || data.my_rsvp || null }, name !== 'public_event' || data.private ? {} : { member: false, address: null });
+  return Object.assign({}, data, { on_hold: true }, name !== 'public_event' ? {} : { my_rsvp: S.onHold.rsvp || data.my_rsvp || null }, name !== 'public_event' || data.private ? {} : { member: false, address: (S.onHold.rsvp || data.my_rsvp) === 'going' ? data.address || null : null });
 }
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });

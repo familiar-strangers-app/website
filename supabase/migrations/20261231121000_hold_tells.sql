@@ -15,7 +15,7 @@
 --     they aren't on hold. The page tells its own press, whose answer was lost, from somebody else's hold by it.
 --   * admin_report_open: "hold_email", told_on of the hold Kit is on now; null for someone not on hold.
 --
--- No new grant. Adds only. Safe to run twice. Test: tools/rollback_tests/hold_tells_checks.sql.
+-- No new grant. Adds only. Runs once: again after 20261231122000_hold_answers.sql it would undo part of it. Test: tools/rollback_tests/hold_tells_checks.sql.
 
 alter table private.account_holds add column if not exists told_on text check (told_on in ('waiting', 'sent', 'not_sent')),
   add column if not exists told_off text check (told_off in ('waiting', 'sent', 'not_sent'));

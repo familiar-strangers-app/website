@@ -4,7 +4,9 @@
 --
 -- Kit, signed in, opening a link: the page a signed-out visitor sees, and one more key that only Kit's own answer has
 --   * open_card, public_business and public_event: "on_hold": true. An event has "my_rsvp" too, as it had: an RSVP Kit made
---     before stays, and check_in takes it at the door. The street address, and what only members read, are left out.
+--     before stays, and check_in takes it at the door. The street address shows only while they're going (the designer, 31 Dec);
+--     what only members read is left out.
+--   * open_card, for anyone else: FS002, 'card not available'. The words don't say why.
 --   * guest_rsvp is refused with FS001, 'account on hold', and a guest invite offers Kit nobody to connect with.
 --   * my_hold: "email_failed": true, only when the email that told Kit why couldn't be sent.
 --
@@ -85,8 +87,8 @@ begin
     array['private.event_page_json(uuid)', '1', 'member boolean := false;', 'member boolean := false; held boolean := false;'],
     array['private.event_page_json(uuid)', '1', 'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);',
       'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);
-    -- someone on hold: what a signed-out visitor sees
-    if private.on_hold(me) then held := true; member := false; can_see := false; end if;'],
+    -- someone on hold: what a signed-out visitor sees, and the street address of an event this member is still going to
+    if private.on_hold(me) then held := true; member := false; can_see := coalesce(my_status = ''going'', false); end if;'],
     array['private.event_page_json(uuid)', '1', '''member'', member, ''my_rsvp'', my_status);',
       '''member'', member, ''my_rsvp'', my_status) || case when held then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end;']
   ] loop
@@ -108,6 +110,8 @@ begin
     then ''{"email_failed": true}''::jsonb else ''{}''::jsonb end || jsonb_build_object(''on_hold'','],
     array['public.open_card(text,uuid,uuid,text)', '1', '|| jsonb_build_object(''member'', member);',
       '|| jsonb_build_object(''member'', member) || case when private.on_hold(me) then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end;'],
+    -- a stranger reads this answer too: it says the card isn't there to see, never why
+    array['public.open_card(text,uuid,uuid,text)', '1', 'raise exception ''card on hold'' using', 'raise exception ''card not available'' using'],
     array['public.public_business(text)', '1', 'select jsonb_build_object(''id'', b.id, ''name'', b.name, ''handle'', b.handle, ''city'', b.city,',
       'select case when ' || held || ' then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end || jsonb_build_object(''id'', b.id, ''name'', b.name, ''handle'', b.handle, ''city'', b.city,'],
     array['public.guest_rsvp(uuid,text)', '1', 'select g.id, e.rsvp_open, e.cancelled, e.starts_at, e.ends_at into gi',
