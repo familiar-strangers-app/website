@@ -8,8 +8,8 @@
 //   * clicking a row opens a side panel (desktop) or a full-screen sheet (phone); on a phone rows stack with their buttons.
 // Sorting, filtering, search and paging happen on the server: `fetch` gets { status, q, filters, sort, dir, limit, offset }
 // and returns { counts, total, rows }. Everything is drawn with h(), so nothing from the database is put on the page as HTML.
-import { h, icon } from './lib.js?v=20261230155117';
-import { t } from './i18n.js?v=20261230155117';
+import { h, icon } from './lib.js?v=20261230192614';
+import { t } from './i18n.js?v=20261230192614';
 
 const memory = {};    // per table id: status, search, filters, sort, dir (kept while the app is open)
 const PHONE = '(max-width: 700px)';
@@ -29,7 +29,7 @@ function savedPrefs(key, cols) {
 // opts: { id, user, prefsId (the name column choices are kept under on this device, if not the id), statuses: [{ key, label, still (a count to read, not a button) }], filters: [{ key, label, options: data => [[value, label]] }], searchLabel,
 //   columns: [{ key, label, sort, cell: row => node, hidden, always, width }], sort: { key, dir }, pageSize,
 //   fetch: async state => ({ counts, total, rows }), rowId, rowName, actions: row => [nodes], phone: row => node,
-//   panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
+//   filterLink: a link after the filters, panel: (row, ctx) => node, bulk: [{ key, label: n => text, primary, applies: row => bool, run: async (rows, picked) => {} }]
 //   (run gets the rows it applies to, then everyone ticked;
 //   run answers 'cancel' when nothing was done: the selection is kept; change the array later, then call
 //   table.bulkChanged()),
@@ -134,7 +134,7 @@ export function dataTable(o) {
       btn.addEventListener('click', toggle(btn, menu));
       return h('span', { class: 'dt-menuwrap' }, btn, menu);
     });
-    chips.replaceChildren(...list, ...filters.filter(Boolean));
+    chips.replaceChildren(...list, ...filters.filter(Boolean), o.filterLink || null);
   }
 
   const idOf = r => o.rowId ? o.rowId(r) : r.id;

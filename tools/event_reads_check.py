@@ -68,6 +68,7 @@ LISTED = {
     'function private.guest_invite_own(uuid,uuid)': 'a yes or no: was this invite sent to an address of that member; no event is read',
     'function private.invite_check_known(uuid,uuid[],uuid[])': "a verdict per person, on guests of the caller's own events or, for the team, the business's",
     'function private.list_pool(uuid)': "people the caller may put on a list, from their own events or, for the team, the business's; no event is named",
+    'function private.block_before_account_goes(uuid)': "part of deleting an account: clears notes on invites and answers nothing",
     'function private.make_former_member(uuid)': 'deletes an account: writes only',
     'function private.met_by_scan(uuid,uuid,uuid)': 'notes for both that they met at an event both were at: writes only',
     'function private.may_remove_organizer(uuid,uuid)': "a yes or no about the caller's own rights",

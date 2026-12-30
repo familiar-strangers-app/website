@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land } from './lib.js?v=20261230155117';
-import { t, locale } from './i18n.js?v=20261230155117';
-import { avatar } from './media.js?v=20261230155117';
-import { read, sendSame } from './db.js?v=20261230155117';
-import { dayMonth } from './pubhead.js?v=20261230155117';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261230192614';
+import { t, locale } from './i18n.js?v=20261230192614';
+import { avatar } from './media.js?v=20261230192614';
+import { read, sendSame } from './db.js?v=20261230192614';
+import { dayMonth } from './pubhead.js?v=20261230192614';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -46,8 +46,90 @@ export const REQUEST_LIMIT = 20;
 export const limitSay = name => t('scan.limit', { limit: REQUEST_LIMIT, name });
 const tellOnly = (title, words) => appDialog({ title, body: h('p', { class: 'typed reqlimit', text: words }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
 export const waitTitle = (name, until) => t('scan.wait', { name, date: longDay(until) });
-export const waitDialog = (name, until) => tellOnly(waitTitle(name, until), t('scan.wait_body', { name }));
+export const waitDialog = (name, data) => tellOnly(waitTitle(name, data.until), waitBody(name, data));
 export const limitDialog = name => tellOnly(t('dir.limit_title'), limitSay(name));
+
+// ---------- blocks (new-look 58 part 2) ----------
+// Blocking or unblocking someone a second time changes nothing, so a try that ran out of time is made again.
+const blockMember = id => sendSame(s => sb.rpc('member_block', { p_member: id }).abortSignal(s));
+const unblockMember = id => sendSame(s => sb.rpc('member_unblock', { p_member: id }).abortSignal(s));
+// A database that doesn't have it yet (the moment between deploys) has no blocks
+export const myBlocks = async () => {
+  const r = await read(s => sb.rpc('my_blocks').abortSignal(s));
+  return r.state === 'refused' && noSuchFn(r.error) ? { state: 'answered', data: [] } : r;
+};
+// Blocks someone (on), or unblocks them. A try with no answer may have gone through, so then whom you block now says which
+// it was. { state: 'done' | 'not' | 'unsure' (that couldn't be read either), refused: the database's no, when it was one }
+export async function setBlocked(id, on) {
+  const r = await (on ? blockMember(id) : unblockMember(id));
+  if (r.state === 'answered') return { state: 'done' };
+  console.error(r.error);
+  if (r.state === 'refused') return { state: 'not', refused: r.error };
+  const now = await myBlocks();
+  if (now.state !== 'answered' || !Array.isArray(now.data)) return { state: 'unsure' };
+  return { state: now.data.some(b => b.id === id) === on ? 'done' : 'not' };
+}
+// What "Unblock and connect" says when the unblock isn't done
+const notUnblocked = r => r.state === 'unsure' ? 'block.unsure' : r.refused ? 'common.error' : 'block.failed';
+// They can't be asked. Said only once Connect has been pressed, and the same whatever the reason
+export const unavailableBox = (name, cls) => sayBox(t('block.unavailable', { name }), null, { cls: 'white' + (cls ? ' ' + cls : ''), live: true });
+// Why you can't ask again yet: you cancelled your last request, or blocking them did
+export const waitBody = (name, data) => t(waitedByBlock(data) ? 'block.wait_body' : 'scan.wait_body', { name });
+const waitedByBlock = data => !!data && data.because === 'block';
+// connect_request, tried again when there's no answer: asking twice makes one request. When there's still none, how the
+// two stand says whether it landed. Answers what connect_request does; { state: 'failed' } when nothing was sent, and
+// { state: 'unsure' } when that couldn't be read either; { state: 'refused', error } for the database's no.
+async function askMember(id, source, message) {
+  const r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
+  if (r.state === 'answered') return r.data || {};
+  console.error(r.error);
+  if (r.state === 'refused') return { state: 'refused', error: r.error };
+  const now = await Promise.all(['requester', 'addressee'].map(side => read(s => sb.from('connections').select('requester,status').eq(side, id).abortSignal(s))));
+  if (now.some(x => x.state !== 'answered')) return { state: 'unsure' };
+  const c = now.flatMap(x => x.data || [])[0];   // only your own come back, so it's the one between you two
+  return { state: !c ? 'failed' : c.status === 'accepted' ? 'connected' : c.requester === id ? 'failed' : 'request_sent' };
+}
+// Connect was pressed for someone you've blocked: what their card says, and its one press. source, and message
+// if there was one: connect_request's, so what goes is the request that Connect would have sent.
+// Once they're unblocked the pop-up says so, and what became of the request; if that didn't go, its button is Connect.
+// It can be left at any time: a request that hasn't gone by then doesn't go, and one that has is waited for.
+// Answers 'sent', 'connected' or 'unavailable'; null when nothing was sent.
+export async function unblockDialog(id, name, source, message) {
+  let got = null, ui = null, free = false, finished = false, left = false, running = null;
+  const said = h('div', {}, h('p', { text: t('block.card_body', { name }) }));
+  // what's true now: a heading, a line or two, and Connect to try again or Done
+  const now = (title, words, again) => {
+    if (left) return null;
+    const form = ui.ok.closest('form'), cancel = ui.ok.parentNode.querySelector('.ghost');
+    form.querySelector('h2').textContent = title;
+    said.replaceChildren(h('div', { role: 'alert' }, words.map(x => h('p', { text: x }))));
+    ui.ok.textContent = t(again ? 'scan.connect' : 'common.done', { name });
+    if (cancel) cancel.hidden = !again;
+    finished = !again;
+    return null;
+  };
+  const run = async () => {
+    if (finished) return true;
+    if (!free) {
+      const r = await setBlocked(id, false);
+      if (r.state !== 'done') return notUnblocked(r);
+      free = true;
+      now(t('block.unblocked'), [t('block.unblocked_body', { name })], true);
+    }
+    if (left) return null;
+    const a = await askMember(id, source, message), title = t('block.unblocked');
+    if (a.state === 'connected' || a.state === 'request_sent') { got = a.state === 'connected' ? a.state : 'sent'; return true; }
+    if (a.state === 'unavailable') { got = a.state; return now(title, [t('block.unavailable', { name })]); }
+    if (a.state === 'wait') return now(waitTitle(name, a.until), [t('block.is_unblocked', { name }), waitBody(name, a)]);
+    if (a.state === 'refused' && a.error.code === 'FS429') return now(title, [limitSay(name)]);
+    return now(title, [t({ failed: 'scan.failed', unsure: 'scan.unsure' }[a.state] || 'common.error', { name })], true);
+  };
+  await appDialog({ title: t('block.you_blocked', { name }), ok: t('block.unblock_connect'), cls: 'setdlg persondlg cancelask', okLast: true, leave: true,
+    body: said, opened: x => { ui = x; }, submit: () => running = run() });
+  left = true;
+  await running;
+  return got;
+}
 
 // How two people's connection or request started, for one that came from a card; null for any other
 export function startedBy({ source, you_asked, card, name, on }) {
@@ -67,6 +149,13 @@ async function ask(p) {
   const r = await once();
   return r.state === 'refused' && r.error.code === '40001' ? once() : r;
 }
+
+// The scan this tab last asked with. The database says "in person" to that same address for as long as its code is good,
+// so the card opened again in this tab, with that request out, is Sent; a new scan is another tab or another code. A tab
+// that can't keep it (private mode) shows the button, and the press works the same.
+const ASKED = 'fs_asked_scan', scanOf = p => p.token + ' ' + p.tag;
+const askedHere = p => { try { return sessionStorage.getItem(ASKED) === scanOf(p); } catch (e) { return false; } };
+const keepAsked = p => { if (p.tag) try { sessionStorage.setItem(ASKED, scanOf(p)); } catch (e) {} };
 
 // ---------- the card ----------
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
@@ -124,28 +213,70 @@ export async function scanCard(o) {
     async function press() {
       btn.disabled = true; btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
       const r = await ask(p);
-      if (!live()) return;
+      if (live()) await answered(r, words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); land(btn, btn); });
+    }
+    return [btn, save(), said, hint(t('scan.hint', { name }))];
+  };
+  // Scanned on their phone with a request of yours still out: ask again. sent is when that request went, and the words are
+  // the same whether they never answered or pressed Not now (card_state answers the two alike).
+  const again = sent => {
+    const said = h('div', {}), btn = h('button', { type: 'button', class: 'btn block', text: t('scan.again', { name }), onclick: async () => {
+      if (btn.hasAttribute('aria-busy')) return;
+      btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
+      const r = await ask(p);
+      if (live()) await answered(r, words => { btn.removeAttribute('aria-busy'); said.replaceChildren(words); land(btn, btn); }, null, sent);
+    } });
+    return [sayBox(t('scan.again_title', { name }), t('scan.again_body', { name, date: dayMonth(sent) }), { big: true, live: true }), btn, save(), said];
+  };
+  // What a press that asked says. failed(words): nothing was sent, or that isn't known. was: said above it all, when
+  // the same press unblocked them first. before: when the request already out was sent, on a press that asks again
+  async function answered(r, failed, was, before) {
       const now = r.state === 'answered' ? r.data || {} : null;
       if (now && (now.state === 'sent' || now.state === 'connected_now') && o.asked) o.asked();
       if (now && now.state === 'connected_now') return done();
       if (now && now.state === 'already_connected' && asked) return done();
       if (now && now.state === 'limit' && o.limited) o.limited();
       if (now && now.state === 'limit') return failed(h('p', { class: 'cardsay', role: 'alert', text: limitSay(name) }));
-      if (now && now.state === 'sent') return show({ state: 'asked' }, true);
+      if (now && now.state === 'sent') return show({ state: was ? 'asked_again' : 'asked' }, true);
       if (now && now.state === 'no_card') return line('public.not_found');
-      if (now && now.state === 'wait') return show(now, true);
+      if (now && now.state === 'unavailable') return show(now, true, was);
+      if (now && now.state === 'blocked') return show(now, true);
+      if (now && now.state === 'wait') return show(now, true, was);
       if (now && now.state === 'own_card') return show(now, true);
       // connected already (since when is read), or no answer (it may still have landed): how it stands now
       const s = await standing(p), stood = s.state === 'answered' && s.data && s.data.state !== 'none' ? s.data : null;
       if (!live()) return;
-      if (stood) return asked && stood.state === 'connected' ? done(s) : show(stood, true);
+      const same = before && stood && stood.state === 'asked' && stood.sent_at === before;   // only the earlier request is there
+      if (stood && !same) return asked && stood.state === 'connected' ? done(s) : show(was && stood.state === 'asked' ? { state: 'asked_again' } : stood, true, was);
       if (now && now.state === 'already_connected') return show({ state: 'connected' }, true);
       // any answer, a refusal too, means nothing was sent, and it wasn't the connection. With no answer, "didn't send" is
       // said only once the database has said there's no request; with no word from it at all, that isn't known
-      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state !== 'failed' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name }) }));
-    }
-    const failed = words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); land(btn, btn); };
-    return [btn, save(), said, hint(t('scan.hint', { name }))];
+      const words = r.state !== 'failed' ? t('common.error') : t((before ? 'scan.again_' : 'scan.') + (s.state === 'answered' ? 'failed' : 'unsure'), { name });
+      failed(was ? h('div', { class: 'saybox white', role: 'alert' }, h('strong', { text: words })) : h('p', { class: 'cardsay red', role: 'alert', text: words }));
+  }
+  // Someone you've blocked, and only you see it: unblock, then the same request Connect sends. If only the first went
+  // through, the card is Connect again and says so. member: whom, from card_state; an answer to a press doesn't say, so
+  // it's read when the button is pressed.
+  const blocked = (pressed, member) => {
+    const said = h('div', {});
+    const btn = h('button', { type: 'button', class: 'btn block', i18n: 'block.unblock_connect', onclick: async () => {
+      if (btn.hasAttribute('aria-busy')) return;
+      btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
+      const failed = key => { btn.removeAttribute('aria-busy'); said.replaceChildren(h('p', { class: 'cardsay red', role: 'alert', i18n: key })); land(btn, btn); };
+      if (!member) {
+        const s = await standing(p);
+        if (!live()) return;
+        if (s.state !== 'answered') return failed(s.state === 'failed' ? 'block.failed' : 'common.error');
+        member = s.data && s.data.member;
+      }
+      const r = member ? await setBlocked(member, false) : { state: 'done' };   // none: unblocked already, on another device
+      if (!live()) return;
+      if (r.state !== 'done') return failed(notUnblocked(r));
+      if (o.unblocked) o.unblocked();
+      const sent = await ask(p), was = h('p', { class: 'cardsay', text: t('block.is_unblocked', { name }) });
+      if (live()) await answered(sent, words => { put(face(), was, h('div', { class: 'cardacts' }, connect(words))); land(document.querySelector('.scancard .connect')); }, was);
+    } });
+    return [sayBox(t('block.you_blocked', { name }), t('block.card_body', { name }), { live: pressed }), btn, save(), said];
   };
   // They'd asked already, or both asked: connected by this press
   const done = async s => {
@@ -181,14 +312,19 @@ export async function scanCard(o) {
       h('div', { class: 'half' }, open('notes.add', o.note), open('net.introduce', o.introduce)), save(), under);
     focus();
   };
-  function show(s, pressed) {
+  function show(s, pressed, was) {
     const st = s && s.state;
+    if (pressed && (st === 'asked' || st === 'asked_again')) keepAsked(p);
     if (st === 'no_card') return line('public.not_found');
     if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body'), { live: pressed }), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
     else if (st === 'connected') put(face(), sayBox(t('scan.connected'), s.since && t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
       act('scan.open_page', personHref(s.person), true), save());
+    else if (st === 'asked' && s.in_person && s.sent_at && !pressed && !askedHere(p)) put(head(card, 'asked'), again(s.sent_at));
     else if (st === 'asked') put(head(card, 'asked'), sentSay(name, { big: true }), save());
-    else if (st === 'wait') put(face(), sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
+    else if (st === 'asked_again') put(face(), sayBox(t('scan.sent'), t('block.sent_body', { name }), { live: true }), save());
+    else if (st === 'blocked') put(face(), blocked(pressed, s.member));
+    else if (st === 'unavailable') put(face(), was, unavailableBox(name), save());
+    else if (st === 'wait') put(face(), was, sayBox(waitTitle(name, s.until), waitBody(name, s), { cls: 'white', live: true }), save());
     else put(face(), h('div', { class: 'cardacts' }, connect()));
     if (pressed) focus();
   }

@@ -210,12 +210,13 @@
      and not pg_temp.zzgl(jo, format('select public.guest_invite_view(%L)', tok_j))::jsonb ? 'connect_to' then ok := ok + 1;
   else problems := problems || ('asked the other way, or a source nobody knows: ' || coalesce(st, 'nothing')); end if;
 
-  -- 4. the column and who may touch it: members read event_invites by its column list as before, and nothing more
+  -- 4. the column and who may touch it: members read event_invites by its column list, without the note (new-look 58 part 2:
+  --    it comes through my_invites, which leaves out a note from someone you block), and nothing more
   select string_agg(v.c, ' ') into bad from unnest(array['event_id', 'profile_id', 'invited_by', 'business_id', 'created_at', 'seen_at', 'message']) v(c)
-  where not has_column_privilege('authenticated', 'public.event_invites', v.c, 'SELECT');
-  if bad is null and pg_temp.zzgl(ma, 'select count(*) from (select event_id, profile_id, invited_by, business_id, created_at, seen_at, message from public.event_invites) x') ~ '^\d+$'
+  where has_column_privilege('authenticated', 'public.event_invites', v.c, 'SELECT') = (v.c = 'message');
+  if bad is null and pg_temp.zzgl(ma, 'select count(*) from (select event_id, profile_id, invited_by, business_id, created_at, seen_at from public.event_invites) x') ~ '^\d+$'
      and pg_temp.zzgl(ivy, 'select count(event_id) from public.event_invites') = '1'
-  then ok := ok + 1; else problems := problems || ('members can no longer read event_invites: ' || coalesce(bad, 'the select failed')); end if;
+  then ok := ok + 1; else problems := problems || ('who reads event_invites'' columns: ' || coalesce(bad, 'the select failed')); end if;
   select string_agg(v.rl || ' ' || v.c || ' ' || v.op, ', ') into bad
   from (select rl, c, op from unnest(array['anon', 'authenticated']) rl, unnest(array['offline_id', 'by_address', 'list_id']) c, unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) op) v
   where has_column_privilege(v.rl, 'public.event_invites', v.c, v.op);

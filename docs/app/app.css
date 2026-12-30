@@ -1483,6 +1483,7 @@ dialog.setdlg .warn{margin-top:10px}
 .scancard .cardacts{margin-top:22px}
 .scancard .btn.block+.btn.block,.scancard .saybox+.btn.block,.scancard .half+.btn.block{margin-top:10px}
 .cardhead+.saybox+.btn.block{margin-top:14px}
+.scancard .cardhead+.saybox+.btn.block+.btn.block{margin-top:14px}
 .scancard .hint.after{margin-top:14px;font-size:var(--text-small)}
 .cardsay{padding-top:14px;font-weight:700}
 .cardsay.red{color:var(--red)}
@@ -1502,6 +1503,11 @@ dialog.setdlg .warn{margin-top:10px}
 .saybox p{margin:4px 0 0}
 .card .saybox h2+p{margin-top:6px;font-size:var(--text-note)}
 .saybox .btns{margin:12px 0 0}
+.photospot:empty{display:none}
+.mycard .photospot{margin-bottom:8px}
+.oldphoto p{font-size:var(--text-note)}
+.oldphoto p.hint{margin-top:10px;font-size:var(--text-small)}
+.saybox.oldphotogone{padding:12px 16px}
 .askbox{padding:16px;margin:16px 0}
 .scancard .saybox .btn,.askbox .btns .btn{min-height:44px}
 .askbox>.btn{min-height:36px}
@@ -1511,11 +1517,27 @@ dialog.setdlg .warn{margin-top:10px}
 .badge.link{background:var(--pink-deep);border-color:var(--white);color:var(--white)}
 .reqacts .btns{margin:10px 0 8px}
 .reqacts .btns .btn{min-height:44px}
+.reqacts .btns a.btn{display:inline-flex;align-items:center}
 .reqacts .hint{margin:2px 0 0}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
 .findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
 .scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
+/* blocking a person (new-look 58 part 2) */
+.blockbox .btns{gap:10px}
+.wrap:has(>.blockslist){max-width:792px}
+.blockslist li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
+.blockslist li>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.blockslist li .hint{display:block;margin:0;font-size:var(--text-small)}
+.blockslist li .btn{flex:none}
+.blockslist li .avatar{width:40px;height:40px}
+.btns>.dirstate{align-self:center}
+.blockslist h1{font-size:26px}
+@media (min-width:600px){.blockslist h1{font-size:32px}}
+.reqacts .saybox .btns{margin:12px 0 0}
+.settings .setlink{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey);color:inherit;text-decoration:none}
+.settings .setlink:hover span{text-decoration:underline}
+.dt-filterlink{align-self:center;font-size:var(--text-small);padding:5px 4px}
 /* paper gets its own code */
 .forprint{display:none}
 @media print{.qr.onscreen{display:none}.qr.forprint{display:block}}

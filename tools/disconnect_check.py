@@ -38,6 +38,8 @@ def mock():
         'rpc': {'am_i_admin': False, 'can_i_manage_event': False, 'events_together': [], 'former_members': [GONE], 'my_signup': None, 'intros_for_me': [],
                 'my_contact_tag_names': ['vinyl'], 'find_member': [], 'my_network': {'me': 'u1', 'people': [], 'contacts': [], 'events': [], 'met': [], 'intros': []}}}
 MENU, POP = 'main details.sheetmenu', 'dialog.persondlg'
+# Block is in everyone's menu (new-look 58 part 2; Personmenu and Notconnected_phoneblocked)
+BLOCK = lambda name: ['Block ' + name, name + ' can’t connect with you']
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     pages = []
@@ -66,7 +68,7 @@ with sync_playwright() as p:
     # 1. a connection's menu, as drawn
     pg = open_page('#/m/ted')
     menu(pg); shot(pg, '1-menu-connected')
-    check('connected: Disconnect and its line', rows(pg) == [['Disconnect', 'Ted isn’t told']], rows(pg))
+    check('connected: Disconnect and its line, then Block', rows(pg) == [['Disconnect', 'Ted isn’t told'], BLOCK('Ted')], rows(pg))
     box = pg.locator(MENU + ' .menu-pop').bounding_box()
     if PHONE: check('phone: along the bottom, full width, headed by the name', abs(box['y'] + box['height'] - 844) < 2 and box['width'] == W and 'Ted Bern' in text(pg, MENU + ' .menu-pop'), box)
     else: check('computer: a 340 box under its button, no heading', box['width'] == 340 and not pg.locator(MENU + ' .sheettop').is_visible(), box)
@@ -101,8 +103,8 @@ with sync_playwright() as p:
     shot(pg, '7-after-disconnect')
     pg.locator(POP + ' .dlgx').click(); pg.wait_for_timeout(300); main = text(pg, 'main')
     shot(pg, '8-page-after-disconnect')
-    check('the page after: saved, what you wrote, Connect, no details', 'In your contacts' in main and 'At the record fair' in main and 'vinyl' in main and pg.locator('main button', has_text='Connect').count() >= 1 and '310 555' not in main, main)
-    pg.locator('main button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
+    check('the page after: saved, what you wrote, Connect, no details', 'In your contacts' in main and 'At the record fair' in main and 'vinyl' in main and pg.locator('main').get_by_role('button', name='Connect', exact=True).count() >= 1 and '310 555' not in main, main)
+    pg.locator('main').get_by_role('button', name='Connect', exact=True).first.click(); pg.wait_for_timeout(700)
     check('asking again works straight away', rpcs(pg, 'connect_request') and rpcs(pg, 'connect_request')[-1]['p_member'] == TED, rpcs(pg, 'connect_request'))
     pg.goto(BASE + '/app/#/contacts'); pg.wait_for_timeout(1200)
     check('still in Contacts', 'Ted Bern' in names(pg), names(pg))
@@ -117,21 +119,21 @@ with sync_playwright() as p:
 
     # 4. saved, not connected; typed in; no longer on the app; name only
     pg = open_page('#/m/cy'); menu(pg); shot(pg, '1-menu-saved')
-    check('saved: take out of contacts', rows(pg) == [['Remove from contacts']], rows(pg))
+    check('saved: take out of contacts, then Block', rows(pg) == [['Remove from contacts'], BLOCK('Cy')], rows(pg))
     if not PHONE:
         x = pg.locator(MENU + ' .menu-pop').bounding_box()['x']; check('the box starts inside the card', x >= pg.locator('main section').first.bounding_box()['x'], x)
     check('saved: no Save to phone', pg.locator('main .savephone').count() == 0)
-    press(pg, 'Remove from'); check('saved: taken out, and the menu goes', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and pg.locator(MENU).count() == 0, rpcs(pg, 'contact_unsave'))
+    press(pg, 'Remove from'); menu(pg); check('saved: taken out, and only Block is left in the menu', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and rows(pg) == [BLOCK('Cy')], rpcs(pg, 'contact_unsave'))
     pg = open_page('#/person/' + OLI); check('not on the app: no menu', 'Olga Petrova' in text(pg, 'main h1') and pg.locator(MENU).count() == 0 and nowide(pg))
     pg = open_page('#/m/' + GONE); check('no longer on the app: no menu', 'Zed Former' in text(pg, 'main h1') and pg.locator(MENU).count() == 0)
     pg = open_page('#/m/' + NIA); main = text(pg, 'main'); shot(pg, '8-page-name-only')
     check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair', 'vinyl', 'Listening night')) and 'Lima' not in main, main)
     check('your words are under Just for you', main.upper().index('JUST FOR YOU') < main.index('At the record fair'), main)
-    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts']], rows(pg)); pg.keyboard.press('Escape')
-    pg.locator('main .actions button', has_text='Connect').click(); pg.wait_for_timeout(900)
+    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts'], BLOCK('Nia')], rows(pg)); pg.keyboard.press('Escape')
+    pg.locator('main .actions').get_by_role('button', name='Connect', exact=True).click(); pg.wait_for_timeout(900)
     check('and Connect', rpcs(pg, 'connect_request')[-1:] and rpcs(pg, 'connect_request')[-1]['p_member'] == NIA, rpcs(pg, 'connect_request'))
     pg = open_page('#/m/' + NIA, lambda m: m['tables'].update(saved_contacts=[]))
-    check('not in your contacts: the name only, no menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and pg.locator(MENU).count() == 0)
+    menu(pg); check('not in your contacts: the name only, and only Block in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia')], rows(pg))
 
     b.close()
 print('errors:', errs)

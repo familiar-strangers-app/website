@@ -6,14 +6,14 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261230155117';
-import { t, loadLocale, pickLocale } from './i18n.js?v=20261230155117';
-import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230155117';
-import { avatar, logoBox } from './media.js?v=20261230155117';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261230155117';
-import { read } from './db.js?v=20261230155117';
-import { waitDialog, limitDialog } from './scan.js?v=20261230155117';
-import { noteJoinLink } from './doors.js?v=20261230155117';
+import { sb, h, isGone, forgetGoneSession, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261230192614';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20261230192614';
+import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230192614';
+import { avatar, logoBox } from './media.js?v=20261230192614';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261230192614';
+import { read } from './db.js?v=20261230192614';
+import { waitDialog, unblockDialog, limitDialog } from './scan.js?v=20261230192614';
+import { noteJoinLink } from './doors.js?v=20261230192614';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -127,7 +127,7 @@ async function answer(v) {
 // in app.js), and the button stays.
 function connectBlock() {
   return h('div', { class: 'guestconnect' }, h('p', { class: 'hint', text: t('guest.connect_hint', { name: connectTo.first_name || '' }) }),
-    requested ? h('span', { class: 'chip asksaid', role: 'status', tabindex: '-1', i18n: requested === 'connected' ? 'member.connected' : 'contacts.requested' })
+    requested ? h('span', { class: 'chip asksaid', role: 'status', tabindex: '-1', text: requested === 'unavailable' ? t('block.unavailable', { name: connectTo.first_name || '' }) : t(requested === 'connected' ? 'member.connected' : 'contacts.requested') })
       : h('button', { type: 'button', class: 'btn small', disabled: connecting, i18n: 'contacts.connect', onclick: connect }));
 }
 async function connect() {
@@ -137,12 +137,17 @@ async function connect() {
   connecting = true; if (btn) btn.setAttribute('aria-busy', 'true');
   let data, error;
   try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
-  connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent';
+  connecting = false;
+  const st = data && data.state;
+  if (!error && st === 'blocked') {   // you've blocked them: asked about first, and the button stays unless a request went
+    if (btn) btn.removeAttribute('aria-busy');
+    requested = await unblockDialog(to.id, to.first_name || '', 'event_invite') || false;
+  } else requested = error || st === 'wait' ? false : st === 'connected' || st === 'unavailable' ? st : 'sent';
   // only this block is drawn again: on to the words that answer the press, or back to the button
   const block = document.querySelector('.guestconnect');
   if (block) { block.replaceWith(connectBlock()); land(document.querySelector('.guestconnect :is(.asksaid,button)')); }
   if (error) connectFailed(error, to.first_name || '');
-  else if (!requested) waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
+  else if (!requested && st === 'wait') waitDialog(to.first_name || '', data);   // nothing was sent: they took their last request back
 }
 function connectFailed(error, name) {
   if (isGone(error)) { forgetGoneSession().then(() => location.reload()); return; }
