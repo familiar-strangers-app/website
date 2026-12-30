@@ -439,8 +439,9 @@ with sync_playwright() as p:
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Cancel request').click(); pg.wait_for_timeout(900)
     check('taken back, never removed', len(calls(pg, 'connection_take_back')) == 1 and not calls(pg, 'connection_remove'))
     lands(pg, 'after Cancel request: the focus is on Connect, in its place', 'BUTTON Connect')
-    btn(pg, 'Connect').click(); pg.wait_for_selector('dialog[open]'); d = text(pg, 'dialog[open]')
-    check('Connect in the wait: from when, never “requested”', from_ and f'you can’t ask sam again until {from_[1]}'.lower() in d.lower() and 'Request sent' not in text(pg) and btn(pg, 'Connect').count() == 1, d); shot(pg, 'wait_dialog'); c.close()
+    btn(pg, 'Connect').click(); pg.wait_for_selector('.askbox.white'); d = text(pg, '.askbox')
+    check('Connect in the wait: from when, in the button’s place, never “requested”', from_ and f'You can’t ask Sam again until {from_[1]}' in d and 'You cancelled your last request.' in d and 'Request sent' not in text(pg) and btn(pg, 'Connect').count() == 0 and pg.locator('dialog[open]').count() == 0, d)
+    check('Add to contacts stays, and no badge', pg.locator('.savecontact').count() == 1 and pg.locator('.badged .badge').count() == 0); lands(pg, 'the box has the focus', 'You can’t ask Sam'); shot(pg, 'Scancard_phonewait_onpage'); fits(pg, 'the wait, on a page'); c.close()
     c, pg = member('samito', mock(conns=[conn(at=sent)]))
     btn(pg, 'Cancel request').click(); pg.wait_for_selector('dialog[open]')
     pg.evaluate("const c = window.__MOCK.tables.connections[0]; c.status = 'accepted'; c.accepted_at = new Date().toISOString();")
@@ -561,16 +562,23 @@ with sync_playwright() as p:
     for what, (more, words) in BUSY.items():
         def said(name, pg, box, button):
             d = text(pg, 'dialog[open]'); rest = text(pg, 'main')
+            if what == 'the wait': check(f'{what}, {name}: one button, Done', pg.locator('dialog[open] .btn').all_inner_texts() == ['Done'])
+            if what == 'the wait' and name == 'the directory': shot(pg, 'wait_dialog')
             check(f'{what}, {name}: said in full', all(w.lower() in d.lower() for w in words), d)
             check(f'{what}, {name}: not called sent, and Connect stays', len(calls(pg, 'connect_request')) == 1 and not SENT.search(d) and not SENT.search(pg.locator(box).inner_text()) and pg.locator(box).locator(button).count() == 1 and pg.evaluate('window.__MOCK.tables.connections.length') == 0, (d, rest[:300]))
-        c, pg = member('samito', mock(**more)); btn(pg, 'Connect').click(); pg.wait_for_timeout(700); said('their page', pg, 'main .actions', 'button:text-is("Connect")'); c.close()
+        c, pg = member('samito', mock(**more)); btn(pg, 'Connect').click(); pg.wait_for_timeout(700)
+        if what == 'the limit': said('their page', pg, 'main .actions', 'button:text-is("Connect")')   # the wait there is a box: above
+        c.close()
         c, pg = page_for(mock(**more)); pg.goto(BASE + '/app/#/contacts/everyone'); pg.wait_for_timeout(1500)
         pg.locator('.dt [data-id=u2] [data-act=connect]').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open] button[type=submit]').click(); pg.wait_for_timeout(500)
         said('the directory', pg, '.dt [data-id=u2]', '[data-act=connect]'); c.close()
         c, pg = contacts(mock(rpc={'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}]}, **more)); pg.locator('.dt-searchwrap input').fill('sam'); pg.wait_for_selector('.found button:text-is("Connect")', timeout=8000)
         pg.locator('.found button:text-is("Connect")').click(); pg.wait_for_timeout(700); said('contacts search', pg, '.found', 'button:text-is("Connect")'); c.close()
         x = mock(**more); x['tables']['introductions'] = [{'id': 'i1', 'introducer': LEE, 'person_a': ME, 'person_b': SAM, 'note': None}]
-        c, pg = contacts(x); pg.locator('li:has-text("introduced you to") button:text-is("Connect")').click(); pg.wait_for_timeout(700); said('an introduction', pg, 'li:has-text("introduced you to")', 'button:text-is("Connect")'); c.close()
+        c, pg = contacts(x); pg.locator('li:has-text("introduced you to") button:text-is("Connect")').click(); pg.wait_for_timeout(700)
+        if what == 'the limit': said('an introduction', pg, 'li:has-text("introduced you to")', 'button:text-is("Connect")')
+        else: check('the wait, an introduction: the box, in the button’s place', all(w in text(pg, '.introacts') for w in words) and pg.locator('.introacts button,dialog[open]').count() == 0, text(pg, '.introacts'))
+        c.close()
 
     # ---------- an answer is an answer, and the focus stays with the person ----------
     # the database answered the press, but where they stand can't be read: what it said is said, never "we don't know"
@@ -619,10 +627,10 @@ with sync_playwright() as p:
     until9 = {SAM: ahead(days=9)}
     for name, m, url, wait, label, fn, pops in [
             ('a person’s page, Connect', mock(), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
-            ('a person’s page, Connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 1),
+            ('a person’s page, Connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
             ('a person’s page, Accept', mock(conns=[ask()]), '#/m/leepark', 'main .actions .btn', 'Accept', 'connection_accept', 0),
             ('an introduction, Connect', mock(rpc=INTRO), '#/contacts', 'main .result', 'Connect', 'connect_request', 0),
-            ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .result', 'Connect', 'connect_request', 1)]:
+            ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .result', 'Connect', 'connect_request', 0)]:
         c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
         x = btn(pg, label).first; x.click(); x.click(); pg.wait_for_timeout(150); pg.evaluate(f"window.__release('{fn}')"); pg.wait_for_timeout(1200)
         n = (len(calls(pg, fn)), pg.locator('dialog[open]').count()); check(f'{name}, pressed twice: one call', n == (1, pops), n); c.close()

@@ -40,6 +40,7 @@ def mock():
 MENU, POP = 'main details.sheetmenu', 'dialog.persondlg'
 # Block is in everyone's menu (new-look 58 part 2; Personmenu and Notconnected_phoneblocked)
 BLOCK = lambda name: ['Block ' + name, name + ' can’t connect with you']
+REPORT = lambda name: ['Report ' + name, 'Tell Familiar Strangers about a problem']
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     pages = []
@@ -68,7 +69,7 @@ with sync_playwright() as p:
     # 1. a connection's menu, as drawn
     pg = open_page('#/m/ted')
     menu(pg); shot(pg, '1-menu-connected')
-    check('connected: Disconnect and its line, then Block', rows(pg) == [['Disconnect', 'Ted isn’t told'], BLOCK('Ted')], rows(pg))
+    check('connected: Disconnect and its line, then Block and Report', rows(pg) == [['Disconnect', 'Ted isn’t told'], BLOCK('Ted'), REPORT('Ted')], rows(pg))
     box = pg.locator(MENU + ' .menu-pop').bounding_box()
     if PHONE: check('phone: along the bottom, full width, headed by the name', abs(box['y'] + box['height'] - 844) < 2 and box['width'] == W and 'Ted Bern' in text(pg, MENU + ' .menu-pop'), box)
     else: check('computer: a 340 box under its button, no heading', box['width'] == 340 and not pg.locator(MENU + ' .sheettop').is_visible(), box)
@@ -119,21 +120,21 @@ with sync_playwright() as p:
 
     # 4. saved, not connected; typed in; no longer on the app; name only
     pg = open_page('#/m/cy'); menu(pg); shot(pg, '1-menu-saved')
-    check('saved: take out of contacts, then Block', rows(pg) == [['Remove from contacts'], BLOCK('Cy')], rows(pg))
+    check('saved: take out of contacts, then Block and Report', rows(pg) == [['Remove from contacts'], BLOCK('Cy'), REPORT('Cy')], rows(pg))
     if not PHONE:
         x = pg.locator(MENU + ' .menu-pop').bounding_box()['x']; check('the box starts inside the card', x >= pg.locator('main section').first.bounding_box()['x'], x)
     check('saved: no Save to phone', pg.locator('main .savephone').count() == 0)
-    press(pg, 'Remove from'); menu(pg); check('saved: taken out, and only Block is left in the menu', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and rows(pg) == [BLOCK('Cy')], rpcs(pg, 'contact_unsave'))
+    press(pg, 'Remove from'); menu(pg); check('saved: taken out, and only Block and Report are left in the menu', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and rows(pg) == [BLOCK('Cy'), REPORT('Cy')], rpcs(pg, 'contact_unsave'))
     pg = open_page('#/person/' + OLI); check('not on the app: no menu', 'Olga Petrova' in text(pg, 'main h1') and pg.locator(MENU).count() == 0 and nowide(pg))
     pg = open_page('#/m/' + GONE); check('no longer on the app: no menu', 'Zed Former' in text(pg, 'main h1') and pg.locator(MENU).count() == 0)
     pg = open_page('#/m/' + NIA); main = text(pg, 'main'); shot(pg, '8-page-name-only')
     check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair', 'vinyl', 'Listening night')) and 'Lima' not in main, main)
     check('your words are under Just for you', main.upper().index('JUST FOR YOU') < main.index('At the record fair'), main)
-    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts'], BLOCK('Nia')], rows(pg)); pg.keyboard.press('Escape')
+    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts'], BLOCK('Nia'), REPORT('Nia')], rows(pg)); pg.keyboard.press('Escape')
     pg.locator('main .actions').get_by_role('button', name='Connect', exact=True).click(); pg.wait_for_timeout(900)
     check('and Connect', rpcs(pg, 'connect_request')[-1:] and rpcs(pg, 'connect_request')[-1]['p_member'] == NIA, rpcs(pg, 'connect_request'))
     pg = open_page('#/m/' + NIA, lambda m: m['tables'].update(saved_contacts=[]))
-    menu(pg); check('not in your contacts: the name only, and only Block in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia')], rows(pg))
+    menu(pg); check('not in your contacts: the name only, and only Block and Report in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia'), REPORT('Nia')], rows(pg))
 
     b.close()
 print('errors:', errs)
