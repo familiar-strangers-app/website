@@ -69,6 +69,7 @@ with sync_playwright() as p:
         if SHOTS: pg.wait_for_timeout(200); pg.screenshot(path=f'{SHOTS}/{name}_{size}.png', full_page=pg.locator('dialog[open]').count() == 0)
         w = pg.evaluate('document.documentElement.scrollWidth'); check(name + ': nothing runs off the side', w <= size, w)
     def menu(pg): pg.locator('main .sheetmenu > summary').last.click(); pg.wait_for_timeout(200)
+    def agree(pg): pg.wait_for_timeout(500); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()   # on a computer it's where the menu's line was, and a double tap there does nothing
     def item(pg, label): return pg.locator('main .sheetmenu[open] button', has_text=label)
     def lands(pg, name, want): pg.wait_for_timeout(250); check(name, want in at(pg), at(pg))
     def intro(init='', **kw):   # an introduction, read before you blocked them on another device: Connect is there, and the press says so
@@ -118,9 +119,9 @@ with sync_playwright() as p:
     check('the list can’t be read: Back all the same', back.inner_text().strip() == 'Back' and back.get_attribute('href') == '#/m/' + SAM, back.inner_text()); c.close()
     c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
     says(pg, 'not connected: no word of disconnecting, no business', 'Sam isn’t told.', sel='dialog[open]', no=['disconnected', 'Remove me', 'You’re both on'])
-    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+    agree(pg)
     says(pg, 'nothing shared: the same after it', BLOCKED, 'Change your mind', sel='dialog[open]', no=['You’re both on'])
-    btn(pg, 'Done').click(); check('Done opens Contacts', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
+    pg.wait_for_timeout(500); btn(pg, 'Done').click(); check('Done opens Contacts', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
     # the places can't be read, or are slow: the question is there without them, and blocks all the same
     SYNC = [{'kind': 'board', 'name': 'SYNC'}]
     for init, name in ((fails('block_question'), 'the places can’t be read'), ('window.__hold={block_question:true};', 'the places are slow')):
@@ -130,15 +131,15 @@ with sync_playwright() as p:
             check('nothing has come yet', len(calls(pg, 'block_question')) == 1); pg.evaluate("window.__release('block_question')")
             says(pg, 'they go in when they come', 'You’re both on the SYNC board.', sel='dialog[open]')
             pg.keyboard.press('Escape'); pg.wait_for_timeout(300); pg.evaluate('window.__hold={block_question:true}'); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-        pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+        agree(pg)
         says(pg, name + ': blocked', BLOCKED, 'Change your mind', sel='dialog[open]')
         if 'slow' in name:
             pg.evaluate("window.__release('block_question')"); pg.wait_for_timeout(300); check('one that comes too late changes nothing', 'You’re both on' not in text(pg, 'dialog[open]') and BLOCKED in text(pg, 'dialog[open]'))
         c.close()
     c, pg = member(mock(), init=fails('member_block')); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); pg.wait_for_selector('dialog[open] [role=alert]:not([hidden])', timeout=9000)
+    agree(pg); pg.wait_for_selector('dialog[open] [role=alert]:not([hidden])', timeout=9000)
     check('a block that didn’t go through says so, and keeps the question', 'Block Sam?' in text(pg, 'dialog[open]') and BLOCKED not in text(pg, 'dialog[open]'), text(pg, 'dialog[open]'))
-    pg.evaluate('window.__mend=true'); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+    pg.evaluate('window.__mend=true'); agree(pg)
     says(pg, 'pressed again: blocked', BLOCKED, sel='dialog[open]'); c.close()
 
     # the businesses they work with, as the database gives them: two by name, more without, none at all
@@ -151,11 +152,11 @@ with sync_playwright() as p:
     # ---------- a call that never answers: the pop-ups can always be left ----------
     STALL = "window.__dbTiming={pauseMs:5,limitMs:700,tries:2};"
     c, pg = member(mock(conns=[conn(status='accepted')]), init=STALL); pg.evaluate("window.__hold={member_block:true}"); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    agree(pg); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     check('the question can be left while it waits: Escape', pg.locator('dialog[open]').count() == 0); pg.evaluate("window.__release('member_block')")
     says(pg, 'it had gone through: their page says so', BLOCKED, 'Since'); check('and nothing opens over it', pg.locator('dialog[open]').count() == 0); c.close()
     c, pg = member(mock(conns=[conn(status='accepted')]), init=STALL); pg.evaluate("window.__hold={member_block:true}"); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); says(pg, 'and a wait has an end: no answer came, but it had gone through', BLOCKED, 'Change your mind', sel='dialog[open]'); c.close()
+    agree(pg); says(pg, 'and a wait has an end: no answer came, but it had gone through', BLOCKED, 'Change your mind', sel='dialog[open]'); c.close()
     for how in ('Escape', 'Cancel'):
         c, pg = intro(STALL)
         pg.evaluate("window.__hold={member_unblock:true}"); pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click(); pg.wait_for_timeout(100)
@@ -306,7 +307,7 @@ with sync_playwright() as p:
     # not available, in Contacts' search: Save, which could only say no, goes
     c, pg = opened(mock(rpc=FOUND, blockedBy=[SAM]), '#/contacts', '.dt', QUICK); search(pg); check('Contacts’ search offers both', pg.locator('.found .btn').all_inner_texts() == ['Connect', 'Save to contacts'], pg.locator('.found .btn').all_inner_texts())
     found(pg, 'Connect').click(); says(pg, 'not available', BUSY, sel='.found', no=['Save to contacts']); check('and no button', pg.locator('.found .btn').count() == 0); shot(pg, 'Contacts_search-unavailable'); c.close()
-    c, pg = member(mock(conns=[conn()])); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+    c, pg = member(mock(conns=[conn()])); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); agree(pg)
     says(pg, 'blocked with your request waiting', BLOCKED, sel='dialog[open]'); check('the request was taken back', pg.evaluate('window.__MOCK.tables.connections.length') == 0)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300); btn(pg, 'Unblock').click(); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('.askbox.white')
     check('then Ask to connect says from when, never sent', 'You can’t ask Sam again until' in text(pg, '.askbox') and WAIT[1] in text(pg, '.askbox') and 'You asked to connect' not in text(pg), text(pg)); lands(pg, 'and it has the focus', 'You can’t ask Sam'); c.close()
@@ -377,7 +378,7 @@ with sync_playwright() as p:
                 pg.evaluate("window.__off = []; window.__rpcError = {}"); press(pg); says(pg, 'pressed again, it works', after); check('and the line has gone', pg.locator('.notdone').count() == 0)
             c.close()
     for how in ('no', 'unsure', 'refused', 'lost'):   # Block itself, in its pop-up
-        c, pg = member(mock(), init=OFF); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); yes = pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True)
+        c, pg = member(mock(), init=OFF); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.wait_for_timeout(500); yes = pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True)
         pg.evaluate({'no': "window.__off = ['member_block']", 'unsure': "window.__off = ['member_block', 'my_blocks']", 'refused': "window.__rpcError = { member_block: { code: 'P0001', message: 'no', status: 400 } }", 'lost': "window.__lost = 'member_block'"}[how]); yes.click()
         if how == 'lost': says(pg, 'Block: no answer, but it had landed', BLOCKED, sel='dialog[open]', no=['didn’t work'])
         else:
@@ -424,7 +425,7 @@ with sync_playwright() as p:
     SAMFOUND = {'intros_for_me': [INTRO], 'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, {'id': LEE, 'handle': 'leepark', 'first_name': 'Lee', 'last_name': 'Park'}]}
     c, pg = member(mock(), init=NOFN); says(pg, 'no such calls: a person’s page opens', 'Sam Ito', no=['Couldn’t connect', 'Try again', BLOCKED]); check('no such calls: with Connect', btn(pg, 'Connect').count() == 1, text(pg)[:200])
     if pg.locator('main .sheetmenu').count():
-        menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+        menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); agree(pg)
         says(pg, 'no such calls: Block says it didn’t happen', LINES['block'], sel='dialog[open]', no=[BLOCKED])
     c.close()
     c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.dt', NOFN); check('no such calls: an introduction has Connect', until(pg, "!!document.querySelector('.introacts button')"), text(pg, '.introacts'))
@@ -463,6 +464,27 @@ with sync_playwright() as p:
         if want == BLOCKED:
             btn(pg, 'Unblock and connect').click(); pg.wait_for_timeout(700); a = calls(pg, 'connect_request'); check('the message goes with it', len(a) == 2 and a[1]['args']['p_message'] == 'Hello there', a)
         c.close()
+
+    # ---------- the member who opened a pop-up goes: it closes, nothing more is sent or said ----------
+    OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
+    IN = "window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session);"
+    LEAVES = (('signed out in another tab', OUT), ('another member signed in', IN), ('signed out, then another member signed in', OUT + IN))
+    quiet = lambda pg: pg.locator('dialog[open], .flash').count() == 0
+    for how, js in LEAVES:
+        c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': the question goes', quiet(pg) and not calls(pg, 'member_block'), text(pg, 'dialog[open]')); c.close()
+        c, pg = member(mock(), init="window.__dbTiming={pauseMs:700,limitMs:1500};window.__rpcFailIf=n=>n==='member_block';"); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_timeout(600); btn(pg, 'Block Sam').click(); pg.wait_for_timeout(100); pg.evaluate(js + 'window.__rpcFailIf=null;'); pg.wait_for_timeout(1500)
+        check(how + ' between two tries: not tried again, and nothing said', quiet(pg) and len(calls(pg, 'member_block')) == 1 and not pg.evaluate('(window.__MOCK.blocks || []).length'), (len(calls(pg, 'member_block')), text(pg, 'dialog[open]'))); c.close()
+        c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_timeout(600); btn(pg, 'Block Sam').click(); says(pg, 'blocked', BLOCKED, sel='dialog[open]'); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': what’s said after a block goes', quiet(pg), text(pg, 'dialog[open]')); c.close()
+        c, pg = intro(); pg.locator('.introacts button').first.click(); says(pg, 'the unblock question', BLOCKED, sel='dialog[open]'); pg.wait_for_timeout(600); n = len(calls(pg, 'connect_request')); pg.evaluate('window.__hold = { member_unblock: true }'); btn(pg, 'Unblock and connect').click(); pg.wait_for_timeout(150)
+        pg.evaluate(js); pg.wait_for_timeout(200); pg.evaluate("window.__release('member_unblock')"); pg.wait_for_timeout(500); check(how + ' while an unblock is on its way: closed, no request goes, nothing said', quiet(pg) and len(calls(pg, 'connect_request')) == n, (text(pg, '.flash'), text(pg, 'dialog[open]'))); c.close()
+    # whom you've blocked isn't in the way back that's kept for whoever signs in next
+    c, pg = opened(mock(blocks=[blocked()]), '#/contacts/blocked/' + SAM, '.blockslist'); pg.evaluate(OUT); pg.wait_for_timeout(500); check('signed out on the list: their id isn’t kept', SAM not in pg.url and SAM not in (pg.evaluate("localStorage.getItem('fs_return')") or ''), (pg.url, pg.evaluate("localStorage.getItem('fs_return')"))); c.close()
+
+    # ---------- a double tap on Block ----------
+    for across in (.3, .4, .5, .6, .75, .95):
+        c, pg = member(mock(conns=[conn(status='accepted')])); menu(pg); box = item(pg, 'Block Sam').bounding_box(); x, y = box['x'] + box['width'] * across, box['y'] + box['height'] / 2
+        pg.mouse.click(x, y); pg.wait_for_timeout(120); pg.mouse.click(x, y); pg.wait_for_timeout(500); check(f'a double tap {across} across: the question is open and nobody’s blocked', not calls(pg, 'member_block') and 'Block Sam?' in text(pg, 'dialog[open]'), text(pg, 'dialog[open]')); c.close()
+    c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').press('Enter'); btn(pg, 'Block Sam').press('Enter'); says(pg, 'the keyboard works at once', BLOCKED, sel='dialog[open]'); c.close()
 
     # ---------- the words ----------
     W = {f: {k: v for k, v in json.load(open(f'docs/app/i18n/{f}.json')).items() if k.startswith('block.')} for f in ('en', 'ja', 'es-419')}
