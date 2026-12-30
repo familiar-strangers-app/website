@@ -39,6 +39,8 @@ block_check.py 390
 block_check.py 1280
 report_check.py 390
 report_check.py 1280
+hold_check.py 390
+hold_check.py 1280
 cardlink_check.py 390
 cardlink_check.py 1280
 noprofile_card_check.py 390

@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
 import { t, locale } from './i18n.js?v=20261231004456';
-import { nextMember } from './db.js?v=20261231004456';
+import { nextMember, sameMember } from './db.js?v=20261231004456';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -41,17 +41,26 @@ export async function forgetGoneSession() {
   try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
 }
+// Someone whose account is on hold gets this instead (new-look 58 part 4), for everything but the few calls their one page
+// makes. They stay signed in: the app shows that page (app.js, holdView).
+export const isOnHold = e => !!e && e.code === 'FS001';
 // The app's own screens (admin, business) read a 42501 as "admins only". So that a dead sign-in never shows that,
-// every database answer passes this check first: on the gate's refusal, cb runs once. Installed on the client's
+// every database answer passes this check first: on the gate's refusal, cb runs once. onHold runs on each answer that says
+// on hold, unless whoever asked has signed out since. Installed on the client's
 // query builder, which both from() and rpc() use; does nothing where there is no such builder (the test stub).
-export function onGoneRefusal(cb) {
+export function onGoneRefusal(cb, onHold) {
   try {
     let o = Object.getPrototypeOf(sb.from('profiles').select('id'));
     while (o && o !== Object.prototype && !Object.prototype.hasOwnProperty.call(o, 'then')) o = Object.getPrototypeOf(o);
     if (!o || o === Object.prototype || o === Promise.prototype || o.__fsGone) return;
     const orig = o.then; let fired = false; o.__fsGone = true;
     o.then = function (ok, bad) {
-      return orig.call(this, r => { if (!fired && r && isGone(r.error)) { fired = true; cb(); } return r; }).then(ok, bad);
+      const mine = sameMember();
+      return orig.call(this, r => {
+        if (!fired && r && isGone(r.error)) { fired = true; cb(); }
+        if (onHold && r && isOnHold(r.error) && mine()) onHold();
+        return r;
+      }).then(ok, bad);
     };
   } catch (e) {}
 }
@@ -387,11 +396,11 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
 const PERSON_POP = 'dialog.persondlg';
 // They open under the finger, so the second half of a double tap would press a button nobody has read. For as long as a
 // double tap lasts, a press where the last one was does nothing. A press anywhere else, a key and a screen reader's
-// press (detail 0) work at once.
+// press (detail 0) work at once. The same goes for a box redrawn by a press.
 const DOUBLE_TAP = 500, SAME_PLACE = 48;   // ms, px
 let tapped = null;
 addEventListener('pointerdown', e => { tapped = e; }, true);
-function skipDoubleTap(dlg) {
+export function skipDoubleTap(dlg) {
   const at = performance.now(), first = tapped;
   if (first) dlg.addEventListener('click', e => {
     if (e.detail && e.timeStamp - at < DOUBLE_TAP && Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) < SAME_PLACE) { e.preventDefault(); e.stopPropagation(); }
