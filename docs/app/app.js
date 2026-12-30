@@ -3818,7 +3818,7 @@ function introActs(i, blocked) {
   const btns = (...b) => h('div', { class: 'btns' }, b);
   const connect = drawn => h('button', { type: 'button', class: 'btn small' + (drawn ? ' withicon' : ''), onclick: once(async btn => {
     const got = await askToConnect(p.id, name);
-    if (got === 'unavailable') put(unavailableBox(name)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) }, drawn ? icon('sax', 16) : null, h('span', { i18n: 'contacts.connect' }));
+    if (got === 'unavailable') put(unavailableBox(name)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) }, drawn ? [icon('sax', 16), h('span', { i18n: 'contacts.connect' })] : t('contacts.connect'));
   const shut = live => [sayBox(t('block.you_blocked', { name }), t(by ? 'block.only_you' : 'block.only_you_one', { by, name }), { live }),
     btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, false)) put(...open()); }) }))];
   const open = () => [sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true,
