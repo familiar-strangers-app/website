@@ -417,7 +417,9 @@ with sync_playwright() as p:
         go(pg, '#/help'); check(what + ': nothing asked after', len(asked) == n, asked); closes(pg, what, pe, ctx)
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Half a message')
     pg.locator(DLG + ':not(.holdask) .dlgx').evaluate("e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + 9, r.top + 9); if (t) t.click(); }"); check('the report’s own Close is out of reach', stays(pg) and asked == [])
-    check('a reload asks', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")); closes(pg, 'reload', pe, ctx)
+    check('a reload asks', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
+    pg.evaluate('window.__rpcSlow = { admin_report_reply: 900 }'); send(pg).click(); pg.wait_for_timeout(150); check('a reload while it’s being sent asks too', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
+    pg.wait_for_selector(ASK, state='detached'); check('sent: a reload asks nothing', not pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")); closes(pg, 'reload', pe, ctx)
     # the idle lock takes the page without asking: the words are there after it
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Half a message'); pg.evaluate("window.__MOCK.mfa = { ageSec: 31 * 60 }; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 31 * 60e3))")
     send(pg).click(); pg.wait_for_selector('#lock-code'); check('idle: nothing sent, nothing of it behind the lock', sent(pg) == [] and 'Half a' not in words(pg, 'body') and pg.locator(ASK).count() == 0)

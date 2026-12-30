@@ -181,6 +181,7 @@ export async function reportsView() {
     on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('.appdialog')) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
+    on(window, 'beforeunload', e => { if (replying) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
       if (asks) asks.shut();
