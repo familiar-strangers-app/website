@@ -74,7 +74,8 @@
   x := pg_temp.zz69_call(cl_kit, format('with d as (delete from storage.objects where bucket_id = ''media'' and name = %L returning 1) select count(*) from d', f_oth));
   if x = 'ok 1' then ok := ok + 1; else problems := problems || ('a kind with photos: ' || left(x, 90)); end if;
   begin
-    update public.profiles set deleted_at = now() where id = mem;
+    delete from auth.users where id = mem;   -- as account-delete does; the profile stays as a former member's
+    if not exists (select 1 from public.profiles where id = mem and deleted_at is not null) then raise exception 'no former member was made'; end if;
     x := pg_temp.zz69_call(cl_mem, 'select count(*) from storage.objects');
     raise exception 'zz69 undo';
   exception when others then
