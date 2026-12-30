@@ -3,7 +3,7 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land } from './lib.js?v=20261230155117';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261230155117';
 import { t, locale } from './i18n.js?v=20261230155117';
 import { avatar } from './media.js?v=20261230155117';
 import { read, sendSame } from './db.js?v=20261230155117';
@@ -53,7 +53,11 @@ export const limitDialog = name => tellOnly(t('dir.limit_title'), limitSay(name)
 // Blocking or unblocking someone a second time changes nothing, so a try that ran out of time is made again.
 const blockMember = id => sendSame(s => sb.rpc('member_block', { p_member: id }).abortSignal(s));
 const unblockMember = id => sendSame(s => sb.rpc('member_unblock', { p_member: id }).abortSignal(s));
-export const myBlocks = () => read(s => sb.rpc('my_blocks').abortSignal(s));
+// A database that doesn't have it yet (the moment between deploys) has no blocks
+export const myBlocks = async () => {
+  const r = await read(s => sb.rpc('my_blocks').abortSignal(s));
+  return r.state === 'refused' && noSuchFn(r.error) ? { state: 'answered', data: [] } : r;
+};
 // Blocks someone (on), or unblocks them. A try with no answer may have gone through, so then whom you block now says which
 // it was. { state: 'done' | 'not' | 'unsure' (that couldn't be read either), refused: the database's no, when it was one }
 export async function setBlocked(id, on) {
