@@ -11,6 +11,18 @@ case "$#:$1" in
   1:quick) MODE=quick;;
   *) echo "usage: sh tools/check.sh [quick]" >&2; exit 2;;
 esac
+# FS_SHARD=2/5 runs the second of five parts, so GitHub can run the parts side by side (pr-check.yml). Every fifth
+# line of the list goes to a part, counted from its number, and the email and wire checks to part 1, so the parts
+# together are exactly the whole run. Unset or empty: everything. Anything else that isn't a part is refused, since a
+# part that ran nothing would look like a pass.
+PART=1; PARTS=1
+if [ -n "$FS_SHARD" ]; then
+  PART=${FS_SHARD%%/*}; PARTS=${FS_SHARD#*/}
+  case "$PART/$PARTS" in "$FS_SHARD") ;; *) PART=x;; esac
+  case "$PART" in ''|0*|*[!0-9]*) PART=0;; esac
+  case "$PARTS" in ''|0*|*[!0-9]*) PARTS=0;; esac
+  { [ "$PART" -ge 1 ] && [ "$PART" -le "$PARTS" ]; } || { echo "check.sh: FS_SHARD must be a part, like 2/5, got '$FS_SHARD'" >&2; exit 2; }
+fi
 cd "$(dirname "$0")/.."
 # Test pictures used by media_check.py; made fresh so a new machine has them.
 [ "$MODE" = quick ] || { mkdir -p /tmp/k && python3 -c "
@@ -93,7 +105,11 @@ grep -v '^#' tools/checks.txt | grep . > "$OUT/lines"
 [ "$MODE" = quick ] && { cut -d' ' -f1 "$OUT/lines" | sort -u | sed 's#^#tools/#' | tr '\n' '\0' | xargs -0 python3 tools/opens_browser.py > "$OUT/browser" || exit 2; }
 while IFS= read -r c; do
   grep -qxF "tools/${c%% *}" "$OUT/browser" && continue
-  i=$((i+1)); echo "$i|$c"; done < "$OUT/lines" > "$OUT/list"
+  i=$((i+1)); [ $((i % PARTS)) -eq $((PART % PARTS)) ] || continue
+  echo "$i|$c"; done < "$OUT/lines" > "$OUT/list"
+# GNU xargs runs its command once on an empty list, so a part with nothing in it stops here
+[ -s "$OUT/list" ] || { echo "check.sh: no check to run${FS_SHARD:+ in part $FS_SHARD}" >&2; exit 2; }
+[ -z "$FS_SHARD" ] || echo "check.sh: part $PART of $PARTS, $(($(wc -l < "$OUT/list"))) checks"
 cut -d'|' -f1,2 "$OUT/list" | tr '|' '\0' | tr '\n' '\0' | xargs -0 -n 2 -P "${JOBS:-3}" sh -c 'exec python3 tools/$1 > "'"$OUT"'/$0.log" 2>&1' & RUNNER=$!
 # waited for in the background, so a signal stops the run at once and not after the checks end
 wait "$RUNNER"; RUNNER=
@@ -118,6 +134,7 @@ while IFS='|' read -r n c; do
   out=$(cat "$OUT/$n.log"); last=$(echo "$out" | tail -1)
   verdict "$c" "$last" || { fail=1; echo "$out" | tail -15; }
 done < "$OUT/list"
+[ "$PART" = 1 ] || exit $fail   # the email and wire checks run once, in part 1
 # the emails themselves: rendered in every language, nothing sent
 out=$(node --experimental-strip-types --no-warnings tools/emails_check.mjs 2>&1); last=$(echo "$out" | tail -1)
 verdict emails_check.mjs "$last" node || { fail=1; echo "$out" | tail -15; }
