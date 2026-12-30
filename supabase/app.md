@@ -195,7 +195,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
     (`private.former_member_rules`, the one place to change it).
   - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
-- **An account on hold** (`20261231120000_account_holds.sql`, whose header has every answer; new-look 58 part 4). The app owner
+- **An account on hold** (`20261230225317_account_holds.sql`, whose header has every answer; new-look 58 part 4). The app owner
   puts it on and takes it off. The person can sign in and sees only that; everyone else sees their name. Nothing of theirs is
   ended or changed: connections, posts, RSVPs, events, businesses, and what others wrote about them.
   - private.account_holds: a row for each hold (`member`, the sign-in's id, since there may be no profile; `started_at`,
@@ -211,7 +211,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
     `admin_hold_end(member)`, never on an app owner or the office account. Each queues its email in the same transaction, once
     for a press that changed something, none when a hold with no message starts, and none at
-    all for a hold that ends before its first email was tried (`20261231121000_hold_tells.sql`). `admin_hold_put` adds
+    all for a hold that ends before its first email was tried (`20261230225324_hold_tells.sql`). `admin_hold_put` adds
     `already: true` when they were on hold with another message: the new one is neither kept nor sent. `admin_reports_page` takes the
     status `hold` and gives `on_hold`, `hold_message` (what was written to them for the hold they're on) and `counts.hold`; `admin_report_open` gives `hold_since`, `hold_email` (what became of that hold's email:
     `waiting`, `sent`, `not_sent`, or null when it had none), and `deleting_at`, the day they asked for the account to be deleted, only while they're on hold.
@@ -219,7 +219,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
     one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`
     is that and not on hold).
-  - `member_away(member, handle)`, members only, one of the two (`20261231122000_hold_answers.sql`, whose header has every answer): what the
+  - `member_away(member, handle)`, members only, one of the two (`20261230225344_hold_answers.sql`, whose header has every answer): what the
     app asks for the page of someone it can't read. null unless they're on hold; else `state`: `details` (connected or saved), `request`
     (they asked the caller), `asked` (the caller asked them), or `card`, never why. `member_unavailable` stays for an app opened before it.
   - **A function that gives other members a photo beside a name asks `private.photo_of(member, path)`**, null while they're on hold,

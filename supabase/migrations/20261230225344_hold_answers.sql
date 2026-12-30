@@ -1,4 +1,4 @@
--- On hold, as the designer answered (new look, ticket 58 part 4). It comes after 20261231121000_hold_tells.sql.
+-- On hold, as the designer answered (new look, ticket 58 part 4). It comes after 20261230225324_hold_tells.sql.
 --
 -- The words used here: Kit is on hold. Ana is connected to Kit, Leo saved Kit. The app owner is the only one told of a hold but Kit.
 --

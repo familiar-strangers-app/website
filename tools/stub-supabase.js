@@ -4,7 +4,7 @@ const GONE = { code: '42501', message: 'this account was deleted' };
 // window.__goneFor(fn) is true for the calls a dead sign-in is refused on (the token died after the app opened): the
 // gate's answer for those only, so the screen's own 42501 handling would see it if nothing caught it first
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
-// New-look 58 part 4, as 20261231120000_account_holds.sql answers.
+// New-look 58 part 4, as 20261230225317_account_holds.sql answers.
 //  S.onHold = { deleting_at } (null when no date): the signed-in member's account is on hold. The gate refuses every table and
 //    function with FS001 but those below; a test can set it on window.__MOCK while the app is open, and take it away.
 //    S.onHold.rsvp is what they'd answered the event a test gives as S.rpc.public_event; S.onHold.email_failed, that the email why didn't go.
@@ -934,7 +934,7 @@ const derived = {
     if (a.p_message && [...a.p_message].length > 2000) return raised('message too long', '22023');
     if (a.p_report && !(S.reports || []).some(r => r.id === a.p_report && r.about_id === a.p_member)) return raised('no such report', 'P0002');
     S.holds = S.holds || {};
-    const was = S.holds[a.p_member];   // as 20261231121000_hold_tells.sql answers: other words on someone on hold are left out
+    const was = S.holds[a.p_member];   // as 20261230225324_hold_tells.sql answers: other words on someone on hold are left out
     if (!was) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null, email: !a.p_message ? null : S.deadEmail ? 'not_sent' : 'waiting' };
     if (!was && S.deadEmail && a.p_message) return { state: 'on_hold', email: 'not_sent' };
     return was && a.p_message && was.message !== a.p_message ? { state: 'on_hold', already: true } : { state: 'on_hold' };
@@ -954,7 +954,7 @@ const derived = {
     return !(T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(p.id))
       && !(T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at);
   },
-  // As 20261231122000_hold_answers.sql answers: null for anyone not on hold, and with a block either way
+  // As 20261230225344_hold_answers.sql answers: null for anyone not on hold, and with a block either way
   member_away(a) {
     const uid = S.session && S.session.user.id, T = S.tables, two = x => [x.requester, x.addressee];
     const p = (T.profiles || []).concat(S.names || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
@@ -1450,7 +1450,7 @@ function hiddenEvent(name, data) {
   if ((name === 'guest_invite_view' || name === 'guest_rsvp') && data.event_id === e.id) return Object.assign({}, data, { event: Object.assign(full, { address: null }) });
   return data;
 }
-// What someone on hold gets from the calls a signed-out visitor may make (20261231122000_hold_answers.sql): on_hold beside what
+// What someone on hold gets from the calls a signed-out visitor may make (20261230225344_hold_answers.sql): on_hold beside what
 // a visitor sees, and no answer to an event
 function lookOnly(name, data) {
   if (!S.session || !S.onHold || S.noHolds) return data;
