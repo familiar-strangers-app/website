@@ -1004,6 +1004,29 @@ for who, cl in (('the one who sent it', 'cl_c'), ('the one reported', 'cl_d'), (
     cant(f'read the count of reports, as {who}', cl, "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 cant('write a report straight', 'cl_c', "insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), u, d, 'other');\nget diagnostics n = row_count;")
 cant('call member_report (a stranger)', 'anon', "perform public.member_report(gen_random_uuid(), d, 'other', null);\nn := 1;")
+# new-look 58 part 4: a hold. Dov is put on hold by the app owner, and it is taken off again; nobody else can do either
+for who, cl in (('the one put on hold', 'cl_d'), ('a member', 'cl_c'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
+    cant(f'read a hold, as {who}', cl, "select count(*) into n from private.account_holds;\nn := 1;")
+    for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
+        cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
+cant('call my_hold (a stranger)', 'anon', "perform public.my_hold();\nn := 1;")
+cant('write a hold', 'cl_c', "insert into private.account_holds (member) values (d);\nget diagnostics n = row_count;")
+step('admin_hold_put', f"""{as_('cl_adm')}
+if public.admin_hold_put(d, null, 'Zzsmoke why') = '{{"state": "on_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_put: not on hold'; end if;
+{as_('cl_d')}
+if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
+perform set_config('request.path', '/rpc/my_hold', true); perform public.api_request_gate(); ok := ok + 1;
+begin perform set_config('request.path', '/profiles', true); perform public.api_request_gate(); bad := bad || ' | the gate lets someone on hold read profiles';
+exception when sqlstate 'FS001' then ok := ok + 1; end;
+perform set_config('request.path', '', true);
+{BACK}
+if (select public.public_card('x', k.code, null) is null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a hold left a card open'; end if;
+{as_('cl_adm')}
+if public.admin_hold_end(d) = '{{"state": "off_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_end: still on hold'; end if;
+{as_('cl_d')}
+if public.my_hold() = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
+{BACK}
+if (select public.public_card('x', k.code, null) is not null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a card still shut after a hold'; end if;""")
 step('member_unblock', f"""{as_('cl_c')}
 if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;
 j := public.member_unblock(d);
@@ -1272,7 +1295,8 @@ for what, sql in OFFICE:
     cant(f'{what} (a staff admin)', 'cl_s', sql)
 # the reports about people are the app owner's alone too
 cant('read a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_reports;\nn := 1;")
-for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())'):
+for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())',
+             'admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
     cant(f'call {call.split("(")[0]} (a staff admin)', 'cl_s', f"perform public.{call};\nn := 1;")
 cant('read the count of reports (a staff admin)', 'cl_s', "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 add("  delete from private.admins where user_id = c;")

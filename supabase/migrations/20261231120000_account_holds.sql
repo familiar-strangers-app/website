@@ -118,7 +118,7 @@ begin
     raise exception 'no such member' using errcode = 'P0002';
   end if;
   if p_member = (select auth.uid()) or private.is_backoffice(p_member)
-     or exists (select 1 from private.admins a where a.user_id = p_member and a.kind = 'super') then
+     or private.admin_kind_has(p_member, 'reports') then   -- an app owner: who may do this to others
     raise exception 'not this account' using errcode = '22023';
   end if;
   if char_length(words) > 2000 then raise exception 'message too long' using errcode = '22023'; end if;
@@ -264,10 +264,6 @@ begin
     end if;
   end if;
   if gone then'],
-    array['private.is_admin()',
-      'and (a ->> ''timestamp'')::bigint > extract(epoch from now())::bigint - 12 * 3600);',
-      'and (a ->> ''timestamp'')::bigint > extract(epoch from now())::bigint - 12 * 3600)
-     and not private.on_hold((select auth.uid()));'],
     array['private.can_write_media(text)',
       'if exists (select 1 from public.profiles p where p.id = auth.uid() and p.deleted_at is not null) then return false; end if;',
       'if exists (select 1 from public.profiles p where p.id = auth.uid() and p.deleted_at is not null) then return false; end if;
@@ -369,7 +365,7 @@ begin
       'where c.removed_at is null and p.deleting_at is null and p.id <> all ((select private.held_ids())::uuid[]) and (not big or'],
     array['public.link_health()',
       'n := n + 1; if public_card(''x'', gen_random_uuid(), null) is not null then',
-      'n := n + 1; if exists (select 1 from cards ch where ch.profile_id = any ((select private.held_ids())::uuid[]) and ch.removed_at is null and (private.resolve_card(ch.code, null)).id is not null) then problems := problems || text ''the card of someone on hold opens''; end if;
+      'n := n + 1; if exists (select 1 from cards ch where ch.profile_id = any ((select private.held_ids())::uuid[]) and ch.removed_at is null and public_card(''x'', ch.code, null) is not null) then problems := problems || text ''the card of someone on hold opens''; end if;
   n := n + 1; if public_card(''x'', gen_random_uuid(), null) is not null then'],
     array['public.link_health()',
       'if public_card(ha, pcode, null) is null then problems := problems || text ''keeping a hidden account did not bring its card back''; end if;',
@@ -410,3 +406,15 @@ begin
     execute replace(d, p[2], p[3]);
   end loop;
 end $patch$;
+
+-- an admin on hold is no admin, pictures included (storage doesn't pass the gate). Made again whole, its text as it was
+-- with the last line added: tools/admin_ability_check.py reads no patch of this one
+create or replace function private.is_admin() returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from private.admins where user_id = (select auth.uid()))
+     and coalesce((select auth.jwt()) ->> 'aal', '') = 'aal2'
+     and exists (select 1 from jsonb_array_elements(coalesce((select auth.jwt()) -> 'amr', '[]'::jsonb)) a
+                 where a ->> 'method' = 'totp'
+                   and (a ->> 'timestamp')::bigint > extract(epoch from now())::bigint - 12 * 3600)
+     and not private.on_hold((select auth.uid()));
+$$;

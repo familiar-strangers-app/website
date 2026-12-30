@@ -195,6 +195,29 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
     (`private.former_member_rules`, the one place to change it).
   - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
+- **An account on hold** (`20261231120000_account_holds.sql`, whose header has every answer; new-look 58 part 4). The app owner
+  puts it on and takes it off. The person can sign in and sees only that; everyone else sees their name. Nothing of theirs is
+  ended or changed: connections, posts, RSVPs, events, businesses, and what others wrote about them.
+  - private.account_holds: a row for each hold (`member`, the sign-in's id, since there may be no profile; `started_at`,
+    `started_by`, `message`, `report`, `email`, `ended_at`, `ended_by`, and `deleting_at` for someone with no profile). One open
+    row at most each. No grants. A row goes when the account is deleted.
+  - **`private.on_hold(id)` is the one question**, and `private.held_ids()` is the same as a set, for a list. A new function
+    that shows a member's details gets this from `private.sees_in_full`; one that gives details to a connection without it
+    (an email, a phone, a birthday, a card) asks `on_hold` itself.
+  - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
+    `admin_hold_end(member)`, never on an app owner or the office account. They send nothing. `admin_reports_page` takes the
+    status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`.
+  - The gate refuses their calls with `FS001`, but for what a signed-out visitor may run and `my_hold`, `set_account_deleting`,
+    `my_delete_check` and `am_i_approved`. **A function anyone signed out may run is open to someone on hold too.** Storage
+    doesn't pass the gate: `private.can_write_media` and `private.is_admin` ask for themselves.
+  - Their cards are shut (`private.resolve_card`); `open_card` raises `FS002`. `private.card_by_link` says whose card it is all the
+    same. Someone who joins through one is connected to nobody, and who brought them in is recorded.
+  - `private.profile_view` answers `name`. `business_contacts_table` alone asks `private.profile_view_off_hold`: a business's
+    contacts show as they did.
+  - `private.send_verdict` answers `on_hold` for every kind but sign-in. A wire they email waits for a yes, always.
+  - Deleting: the 30-day way only, its first date kept. `private.delete_waits` stops anything sooner in the trigger on
+    auth.users, and such a refusal isn't recorded as a failure.
+  - Rolled-back test `tools/rollback_tests/account_holds_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
