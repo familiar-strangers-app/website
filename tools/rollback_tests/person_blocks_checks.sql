@@ -256,12 +256,12 @@
        or pg_temp.pb_call(kit, format('public.connect_request(%L)', lee), false) ->> 'state' <> 'connected' then miss := concat_ws(', ', miss, 'a third person is stopped'); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('whose block it is: ' || miss); end if;
 
-    -- a link Ben passed on while they were connected still connects, and introduces nobody
+    -- a link Ben passed on while they were connected still connects, and the introduction is recorded
     miss := null;
     cid2 := (pg_temp.pb_call(ana, format('public.ask_by_card(''zz'', %L, null, ''zz58bbenpass'')', lcode)) ->> 'connection_id')::uuid;
     j := pg_temp.pb_call(lee, format('public.connection_accept(%L)', cid2));
     if j ->> 'state' is distinct from 'connected' then miss := 'the passed-on link doesn''t connect ' || j::text; end if;
-    if exists (select 1 from public.introductions where introducer = ben) then miss := concat_ws(', ', miss, 'Ben introduced someone to Lee'); end if;
+    if (select count(*) from public.introductions where introducer = ben and person_a = lee and person_b = ana) <> 1 then miss := concat_ws(', ', miss, 'the introduction isn''t recorded'); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('a card passed on: ' || miss); end if;
 
     -- unblock: nothing comes back, nothing is lost, and Ben can ask; block again is a new row
@@ -283,7 +283,7 @@
   perform pg_temp.pb_out();
 
   -- 3. what Ben can read and press after a block, beside the same after what happens to anyone
-  foreach st in array array['connected', 'his ask waits', 'his ask waits, put off', 'her ask waits', 'nothing between them'] loop
+  foreach st in array array['connected', 'his ask waits', 'his ask waits, put off', 'her ask waits', 'her ask waits, put off', 'nothing between them'] loop
     begin
       cid := gen_random_uuid();
       if st = 'connected' then
@@ -292,10 +292,11 @@
         cid := (pg_temp.pb_call(ben, format('public.connect_request(%L, ''zz58b hello'')', lee)) ->> 'connection_id')::uuid;
         perform pg_temp.pb_age(cid, '3 days');
         if st like '%put off' then perform pg_temp.pb_call(lee, format('public.connection_decline(%L)', cid)); end if;
-      elsif st = 'her ask waits' then
+      elsif st like 'her ask%' then
         cid := (pg_temp.pb_call(lee, format('public.connect_request(%L)', ben)) ->> 'connection_id')::uuid;
+        if st like '%put off' then perform pg_temp.pb_call(ben, format('public.connection_decline(%L)', cid)); end if;
       end if;
-      -- while his ask waits, the other side of the comparison is nothing done at all
+      -- while an ask waits that a block leaves as it is, the other side of the comparison is nothing done at all
       x := pg_temp.pb_after(case st when 'connected' then 'public.connection_remove(%2$L)' when 'her ask waits' then 'public.connection_take_back(%2$L)' else '' end,
                             lee, ben, kit, cid, lcode, st like 'his ask%');
       y := pg_temp.pb_after('public.member_block(%1$L)', lee, ben, kit, cid, lcode, st like 'his ask%');
@@ -305,9 +306,14 @@
         n := n + 1;
         if k not like 'public.%' and jsonb_typeof(x -> k) = 'object' and x -> k ? 'error' then miss := concat_ws(', ', miss, k || ' broke: ' || (x ->> k)); end if;
         if k = 'public.member_block(%1$L)' and x -> k ->> 'state' is distinct from 'blocked' then miss := concat_ws(', ', miss, 'Ben can''t block: ' || (x ->> k)); end if;
+        -- an ask he pressed Not now on is on no screen of his; accepting it by its id is a press, and answers 'gone'
+        if st = 'her ask waits, put off' and k like 'public.connection_accept(%' then
+          if k not like '%then what they read' and y -> k ->> 'detail' is distinct from 'gone' then miss := concat_ws(', ', miss, 'accepting it: ' || (y ->> k)); end if;
+          continue;
+        end if;
         if x -> k is distinct from y -> k then
           if k like '%then what they read' then
-            select string_agg(e.key || ' ' || left(e.value::text, 300) || ' / ' || left((y -> k -> e.key)::text, 300), '; ') into k from jsonb_each(x -> k) e where e.value is distinct from y -> k -> e.key;
+            select k || ': ' || string_agg(e.key || ' ' || left(e.value::text, 60) || ' / ' || left((y -> k -> e.key)::text, 60), '; ') into k from jsonb_each(x -> k) e where e.value is distinct from y -> k -> e.key;
           else k := k || ' ' || left(x ->> k, 300) || ' / ' || left(y ->> k, 300); end if;
           miss := concat_ws(', ', miss, 'differs: ' || k);
         end if;
@@ -385,6 +391,34 @@
   exception when others then if sqlerrm <> 'pb_undo' then problems := problems || ('Lee''s waiting ask: ' || sqlerrm); end if; end;
   perform pg_temp.pb_out();
 
+  -- ... but one Ben pressed Not now on stays as it is, ten rounds of block and unblock over: asking says sent, nothing new
+  -- is in front of Ben, and no ask is counted again
+  begin
+    miss := null;
+    cid := (pg_temp.pb_call(lee, format('public.connect_request(%L, ''zz58b hello'')', ben)) ->> 'connection_id')::uuid;
+    perform pg_temp.pb_call(ben, format('public.connection_decline(%L)', cid));
+    x := private.request_quota(lee);
+    select jsonb_agg(to_jsonb(c)) || (select jsonb_agg(to_jsonb(q)) from public.connection_requests q where q.requester = lee) into y from public.connections c where c.id = cid;
+    if y is null or pg_temp.pb_call(ben, 'public.asks_for_me()') <> '[]' then miss := 'Not now didn''t hold at the start'; end if;
+    for n in 1..10 loop
+      j := pg_temp.pb_call(lee, format('public.member_block(%L)', ben));
+      if j ->> 'state' is distinct from 'blocked' then miss := concat_ws(', ', miss, 'no block: ' || j::text); end if;
+      if pg_temp.pb_call(ben, 'public.asks_for_me()') <> '[]' then miss := concat_ws(', ', miss, 'round ' || n || ', blocked: in front of Ben'); end if;
+      perform pg_temp.pb_call(lee, format('public.member_unblock(%L)', ben));
+      foreach k in array array['public.connect_request(%1$L)', 'public.ask_by_card(''zz'', %2$L)'] loop
+        j := pg_temp.pb_call(lee, format(k, ben, bcode));
+        if j ->> 'state' not in ('request_sent', 'sent') or (j ->> 'connection_id')::uuid is distinct from cid then miss := concat_ws(', ', miss, 'round ' || n || ': ' || j::text); end if;
+      end loop;
+      if pg_temp.pb_call(ben, 'public.asks_for_me()') <> '[]' or pg_temp.pb_call(ben, 'public.my_requests()') -> 'received' <> '[]' then miss := concat_ws(', ', miss, 'round ' || n || ': in front of Ben again'); end if;
+    end loop;
+    if private.request_quota(lee) is distinct from x then miss := concat_ws(', ', miss, 'it counted again'); end if;
+    select jsonb_agg(to_jsonb(c)) || (select jsonb_agg(to_jsonb(q)) from public.connection_requests q where q.requester = lee) into j2 from public.connections c where c.id = cid;
+    if j2 is distinct from y then miss := concat_ws(', ', miss, 'the ask or its record changed'); end if;
+    if miss is null then ok := ok + 1; else problems := problems || ('Not now, then a block: ' || left(miss, 900)); end if;
+    raise exception 'pb_undo';
+  exception when others then if sqlerrm <> 'pb_undo' then problems := problems || ('Not now, then a block: ' || sqlerrm); end if; end;
+  perform pg_temp.pb_out();
+
   -- 6. each has blocked the other: each hears their own block first, then the other's; unblocking lifts only your own
   begin
     miss := null;
@@ -426,21 +460,42 @@
   exception when others then if sqlerrm <> 'pb_undo' then problems := problems || ('a block and an accept: ' || sqlerrm); end if; end;
   perform pg_temp.pb_out();
 
-  -- 8. a card Kit passed on still introduces, unless one of the two has blocked Kit: here Ana, who scans it
-  begin
-    miss := null;
-    foreach st in array array['no block', 'blocked'] loop
-      begin
-        if st = 'blocked' then perform pg_temp.pb_call(ana, format('public.member_block(%L)', kit)); end if;
-        cid := (pg_temp.pb_call(ana, format('public.ask_by_card(''zz'', %L, null, ''zz58bkitpass'')', lcode)) ->> 'connection_id')::uuid;
-        if pg_temp.pb_call(lee, format('public.connection_accept(%L)', cid)) ->> 'state' is distinct from 'connected' then miss := concat_ws(', ', miss, st || ': not connected'); end if;
-        if exists (select 1 from public.introductions where introducer = kit and ana in (person_a, person_b)) <> (st = 'no block') then miss := concat_ws(', ', miss, st || ': the introduction'); end if;
-        raise exception 'pb_undo';
-      exception when others then if sqlerrm <> 'pb_undo' then miss := concat_ws(', ', miss, sqlerrm); end if; end;
-    end loop;
-    if miss is null then ok := ok + 1; else problems := problems || ('a card Kit passed on: ' || miss); end if;
-  exception when others then problems := problems || ('a card Kit passed on: ' || sqlerrm); end;
-  perform pg_temp.pb_out();
+  -- 8. a card passed on introduces the same after a block as after a disconnect, as read by the one who passed it on, by the
+  --    friend who scans it and by the owner: Ben passes Lee's card and Lee blocks him; Kit passes it and Ana, who scans it,
+  --    blocks Kit
+  foreach st in array array['Lee blocks Ben', 'Ana blocks Kit'] loop
+    begin
+      miss := null; x := null;
+      insert into public.connections (requester, addressee, status, source, accepted_at) values (ben, lee, 'accepted', 'app', now()), (kit, ana, 'accepted', 'app', now());
+      perform pg_temp.pb_share(ben, lcode, 'pass_copy', 'zz58bbenpass');
+      foreach k in array array['public.connection_remove((select c.id from public.connections c where %1$L in (c.requester, c.addressee)))', 'public.member_block(%1$L)'] loop
+        begin
+          j := pg_temp.pb_call(case st when 'Lee blocks Ben' then lee else ana end, format(k, case st when 'Lee blocks Ben' then ben else kit end));
+          if j ->> 'state' is distinct from (case when k like '%member_block%' then 'blocked' else 'removed' end) then miss := concat_ws(', ', miss, 'the act: ' || j::text); end if;
+          cid := (pg_temp.pb_call(ana, format('public.ask_by_card(''zz'', %L, null, %L)', lcode, case st when 'Lee blocks Ben' then 'zz58bbenpass' else 'zz58bkitpass' end)) ->> 'connection_id')::uuid;
+          if pg_temp.pb_call(lee, format('public.connection_accept(%L)', cid)) ->> 'state' is distinct from 'connected' then miss := concat_ws(', ', miss, 'not connected'); end if;
+          y := '{}';
+          for r in select * from (values ('Ben', ben), ('Kit', kit), ('Ana', ana), ('Lee', lee)) v(who, id) loop
+            y := y || jsonb_build_object(
+              r.who || ', introductions', pg_temp.pb_call(r.id, '(select jsonb_agg(to_jsonb(t) - ''id'' order by to_jsonb(t) - ''id'') from public.introductions t)'),
+              r.who || ', my_network', pg_temp.pb_call(r.id, '(select jsonb_agg(jsonb_build_array(e.key, v.value - ''id'', case when e.key <> ''intros'' then v.value end) order by e.key, v.value - ''id'', v.value)
+                from public.my_network() t, jsonb_each(to_jsonb(t)) e, jsonb_array_elements(case when jsonb_typeof(e.value) = ''array'' and e.key <> ''contacts'' then e.value else ''[]'' end) v)'));
+          end loop;
+          if (select count(*) from public.introductions where person_a = lee and person_b = ana and introducer = case st when 'Lee blocks Ben' then ben else kit end) <> 1 then miss := concat_ws(', ', miss, 'not recorded once'); end if;
+          raise exception 'pb_undo';
+        exception when others then if sqlerrm <> 'pb_undo' then miss := concat_ws(', ', miss, sqlerrm); y := null; end if; end;
+        perform pg_temp.pb_out();
+        if x is null then x := y;
+        elsif x is distinct from y then
+          select concat_ws(', ', miss, string_agg('differs: ' || e.key || ' ' || left(e.value::text, 300) || ' / ' || left((y -> e.key)::text, 300), '; ')) into miss from jsonb_each(x) e where e.value is distinct from y -> e.key;
+        end if;
+      end loop;
+      if x::text like '%"error"%' or jsonb_typeof(x -> 'Ben, my_network') is distinct from 'array' then miss := concat_ws(', ', miss, 'nothing read: ' || left(x::text, 300)); end if;
+      if miss is null then ok := ok + 1; else problems := problems || ('a card passed on (' || st || '): ' || left(miss, 1200)); end if;
+      raise exception 'pb_undo';
+    exception when others then if sqlerrm <> 'pb_undo' then problems := problems || ('a card passed on (' || st || '): ' || sqlerrm); end if; end;
+    perform pg_temp.pb_out();
+  end loop;
 
   -- 9. an account is deleted. Lee's: her block stays, with its dates, against a profile with no name. Ben's: all of his goes
   foreach st in array array['Lee', 'Ben'] loop

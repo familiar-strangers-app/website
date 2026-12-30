@@ -6,8 +6,8 @@
 -- comes after "gone" and "blocked" (the address) and before the line that lets a transactional kind through.
 --
 -- Who names a person as the sender, so what this reaches (every caller on staging, 30 Dec):
---   - private.notify, which names the actor from here on: board_reply, board_mention, board_answer, board_invite and
---     board_request. Not board_approved (a moderator's decision) and not board_report, which name nobody as before.
+--   - private.notify, which names the actor from here on: board_reply, board_mention, board_answer and
+--     board_invite. Not board_request, board_approved and board_report: those are the board's business, and name nobody.
 --   - private.invite_check_known for an invite with no business behind it: a board's. After a block the two are not
 --     linked, and that answer comes first, so the one who invites is told what they are told after a disconnect.
 --   - public.invite_emails_due and public.guest_invite_emails_due only for an event with no business. There are none:
@@ -21,9 +21,6 @@
 -- Naming the actor brings no mute or holiday with it: every kind private.notify passes is transactional, and a
 -- transactional kind is let through before the check reads who a member hears from. The rolled-back test holds that.
 -- private.board_record_mentions is not made again: its person half goes through private.notify, its business half stays.
---
--- private.signup_doors_connect: someone who joins through a card is connected to its owner as before; no introduction
--- is made by a sharer whom either of the two blocks, as in private.introduced_by_share.
 --
 -- Adds nothing to a table and drops nothing. Safe to run twice.
 -- Test: tools/rollback_tests/person_blocks_notices_checks.sql.
@@ -44,15 +41,9 @@ begin
       '  -- ticket 58: the one check, in the app (only an account being deleted is refused)
   if not private.may_send(p_to, null, null, null, p_kind, ''app'') then return; end if;
 ',
-      '  -- ticket 58: the one check, in the app (an account being deleted is refused, and someone p_to blocks). A moderator''s
-  -- decision and a report name nobody: they reach whoever they are for
-  if not private.may_send(p_to, null, ''person'', case when p_kind not in (''board_approved'', ''board_report'') then auth.uid() end, p_kind, ''app'') then return; end if;
-'],
-    array['private.signup_doors_connect()',
-      'sh.sharer_id not in (new.id, c.profile_id) then
-',
-      'sh.sharer_id not in (new.id, c.profile_id)
-         and not private.person_blocked(c.profile_id, sh.sharer_id) and not private.person_blocked(new.id, sh.sharer_id) then
+      '  -- ticket 58: the one check, in the app (an account being deleted is refused, and someone p_to blocks). What is
+  -- the board''s business (a request to join, the yes to one, a report) names nobody: it reaches whoever it is for
+  if not private.may_send(p_to, null, ''person'', case when p_kind not in (''board_request'', ''board_approved'', ''board_report'') then auth.uid() end, p_kind, ''app'') then return; end if;
 ']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);

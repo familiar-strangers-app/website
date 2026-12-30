@@ -6,7 +6,7 @@
 -- answered and can read must be the same; what reaches Lee must differ by Ben's notices alone.
 -- Each part undoes itself by raising 'pn_undo'. Every check catches its own error, so run without the migration it lists
 -- what fails instead of stopping.
--- declare: lee uuid; ben uuid; kit uuid; new1 uuid; brd uuid; brd2 uuid; brd3 uuid; post uuid; bpost uuid; lrep uuid; lrep2 uuid; bbiz uuid; lbiz uuid; ev uuid; lcard uuid; lcode uuid; j jsonb; b jsonb; x jsonb; miss text; k text; who uuid; n int; r record;
+-- declare: lee uuid; ben uuid; kit uuid; new1 uuid; brd uuid; brd2 uuid; brd3 uuid; post uuid; bpost uuid; lrep uuid; lrep2 uuid; bbiz uuid; lbiz uuid; ev uuid; lcard uuid; lcode uuid; j jsonb; b jsonb; x jsonb; miss text; k text; n int; r record;
 
   perform set_config('request.jwt.claims', '{}', true);
   update private.join_form_settings set per_minute = 10000 where id;
@@ -169,13 +169,14 @@
     if miss is null then ok := ok + 1; else problems := problems || ('Ben can tell: ' || miss); end if;
   exception when others then problems := problems || ('Ben can tell: ' || sqlerrm); end;
 
-  -- 4. what reaches Lee: after a disconnect Ben's replies, mentions, answer and ask to join; after a block none of them.
-  --    The report and the mention of Lee's business reach Lee both times; the posts, the mentions, the ask to join and the
+  -- 4. what reaches Lee: after a disconnect Ben's replies, mentions and answer; after a block none of them.
+  --    The ask to join, the report and the mention of Lee's business reach Lee both times; the posts, the mentions, the ask to join and the
   --    business's inbox are kept both times; a board invite is made neither time
   begin
     miss := null;
     if not (j -> 'reached') ?& array['board_reply', 'board_mention', 'board_answer', 'board_request', 'board_report', 'business_mention'] then miss := 'after a disconnect: ' || (j ->> 'reached'); end if;
-    if (select string_agg(q, ',' order by q) from jsonb_object_keys(b -> 'reached') q) is distinct from 'board_report,business_mention'
+    if (select string_agg(q, ',' order by q) from jsonb_object_keys(b -> 'reached') q) is distinct from 'board_report,board_request,business_mention'
+       or b -> 'reached' -> 'board_request' is distinct from j -> 'reached' -> 'board_request'
        or b -> 'reached' -> 'board_report' is distinct from j -> 'reached' -> 'board_report' or b -> 'reached' -> 'business_mention' is distinct from j -> 'reached' -> 'business_mention'
     then miss := concat_ws(', ', miss, 'after a block: ' || (b ->> 'reached')); end if;
     foreach k in array array['inbox', 'mentions', 'request', 'invites', 'lee reads'] loop
@@ -226,32 +227,42 @@
     raise exception 'pn_undo';
   exception when others then perform pg_temp.pn_out(); if sqlerrm <> 'pn_undo' then problems := problems || ('a business and a moderator: ' || sqlerrm); end if; end;
 
-  -- 7. someone joins through Lee's card, passed on by Kit, then by Ben: connected to Lee both times, introduced by Kit
-  --    only; and by Ben too when nobody is blocked
-  foreach k in array array['blocked, Kit passes', 'blocked, Ben passes', 'not blocked, Ben passes'] loop
+  -- 7. someone joins through Lee's card, passed on by Ben: the same after a block as after a disconnect, as read by Ben, by
+  --    the one who joined and by Lee: connected to Lee, introduced by Ben
+  miss := null; j := null; new1 := gen_random_uuid();
+  foreach k in array array['public.connection_remove((select c.id from public.connections c where %1$L in (c.requester, c.addressee)))', 'public.member_block(%1$L)'] loop
     begin
-      who := case when k like '%Kit%' then kit else ben end;
-      if k like 'blocked%' then perform pg_temp.pn_call(lee, format('public.member_block(%L)', ben)); end if;
-      insert into public.card_shares (tag, card_id, sharer_id, method) values ('zz58npass', lcard, who, 'pass_copy');
+      x := pg_temp.pn_call(lee, format(k, ben));
+      if x ->> 'state' is distinct from (case when k like '%member_block%' then 'blocked' else 'removed' end) then miss := concat_ws(', ', miss, 'the act: ' || x::text); end if;
+      insert into public.card_shares (tag, card_id, sharer_id, method) values ('zz58npass', lcard, ben, 'pass_copy');
       perform set_config('request.jwt.claims', '{"role":"anon"}', true);
       set local role anon;
       insert into public.signups (first_name, last_name, email, city, consent, consent_text, src_card_code, src_tag, first_landing, utm, language, src_doors)
       values ('Zz58n', 'Joiner', 'zz58n.new@example.test', 'Lima', true, 'Yes', lcode, 'zz58npass', '/join.html', '{}', 'en', jsonb_build_array(jsonb_build_object('k', lcode, 't', 'zz58npass')));
       perform pg_temp.pn_out();
       update public.signups set approved = true, welcome_sent_at = now() where email = 'zz58n.new@example.test';
-      new1 := gen_random_uuid();
       insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, invited_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
       values ('00000000-0000-0000-0000-000000000000', new1, 'authenticated', 'authenticated', 'zz58n.new@example.test', now(), now(), '{"provider":"email","providers":["email"]}', '{}', now(), now());
       perform set_config('request.jwt.claims', json_build_object('sub', new1, 'role', 'authenticated', 'email', 'zz58n.new@example.test')::text, true);
       set local role authenticated;
       insert into public.profiles (id, handle, first_name, last_name, city, roles, locale, searchable, card_photo, auto_accept)
-      values (new1, 'zz58n_' || substr(md5(random()::text), 1, 8), 'Zz58n', 'New', 'Lima', 'Producer', 'en', false, false, false);
+      values (new1, 'zz58n_joiner', 'Zz58n', 'New', 'Lima', 'Producer', 'en', false, false, false);
       perform pg_temp.pn_out();
-      if not private.are_connected(new1, lee) then raise exception 'not connected'; end if;
-      if (select via_share is null from public.connections where requester = new1 and addressee = lee) then raise exception 'the share is not kept'; end if;
-      select count(*) into n from public.introductions where person_a = lee and person_b = new1 and introducer = who;
-      if n <> (case when k = 'blocked, Ben passes' then 0 else 1 end) then raise exception 'introductions: %', n; end if;
-      ok := ok + 1;
+      if not private.are_connected(new1, lee) or (select via_share is null from public.connections where requester = new1 and addressee = lee) then miss := concat_ws(', ', miss, 'not connected through the share'); end if;
+      if (select count(*) from public.introductions where person_a = lee and person_b = new1 and introducer = ben) <> 1 then miss := concat_ws(', ', miss, 'not recorded once'); end if;
+      b := '{}';
+      for r in select * from (values ('Ben', ben), ('the one who joined', new1), ('Lee', lee)) v(who, id) loop
+        b := b || jsonb_build_object(
+          r.who || ', introductions', pg_temp.pn_call(r.id, '(select jsonb_agg(to_jsonb(t) - ''id'' order by to_jsonb(t) - ''id'') from public.introductions t)'),
+          r.who || ', my_network', pg_temp.pn_call(r.id, '(select jsonb_agg(jsonb_build_array(e.key, v.value - ''id'', case when e.key <> ''intros'' then v.value end) order by e.key, v.value - ''id'', v.value)
+            from public.my_network() t, jsonb_each(to_jsonb(t)) e, jsonb_array_elements(case when jsonb_typeof(e.value) = ''array'' and e.key <> ''contacts'' then e.value else ''[]'' end) v)'));
+      end loop;
       raise exception 'pn_undo';
-    exception when others then perform pg_temp.pn_out(); if sqlerrm <> 'pn_undo' then problems := problems || ('joining, ' || k || ': ' || sqlerrm); end if; end;
+    exception when others then perform pg_temp.pn_out(); if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, sqlerrm); b := null; end if; end;
+    if j is null then j := b;
+    elsif j is distinct from b then
+      select concat_ws(', ', miss, string_agg('differs: ' || e.key || ' ' || left(e.value::text, 300) || ' / ' || left((b -> e.key)::text, 300), '; ')) into miss from jsonb_each(j) e where e.value is distinct from b -> e.key;
+    end if;
   end loop;
+  if j::text like '%"error"%' or jsonb_typeof(j -> 'Ben, my_network') is distinct from 'array' then miss := concat_ws(', ', miss, 'nothing read: ' || left(j::text, 300)); end if;
+  if miss is null then ok := ok + 1; else problems := problems || ('joining through a card Ben passed on: ' || left(miss, 1200)); end if;
