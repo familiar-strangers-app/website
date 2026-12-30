@@ -1,12 +1,12 @@
 // App admin → Reports (new-look 58 part 3): what members report about each other. The app owner's account only: a staff
 // admin has no line in the menu and is sent to Join requests, as from Private events. app.js loads this file with
 // import() once the page opens, after the code check.
-import './release.js?v=20261231035110';   // first: stops here if this file is from a newer release than the app that asked
-import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231035110';
-import { t } from './i18n.js?v=20261231035110';
-import { avatar } from './media.js?v=20261231035110';
-import { read, sameMember, sendSame } from './db.js?v=20261231035110';
-import { dayMonth, shortTime } from './pubhead.js?v=20261231035110';
+import './release.js?v=20261231103841';   // first: stops here if this file is from a newer release than the app that asked
+import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231103841';
+import { t } from './i18n.js?v=20261231103841';
+import { avatar } from './media.js?v=20261231103841';
+import { read, sameMember, sendSame } from './db.js?v=20261231103841';
+import { dayMonth, shortTime } from './pubhead.js?v=20261231103841';
 
 // From app.js: { rpc, here, flash, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
 // behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu

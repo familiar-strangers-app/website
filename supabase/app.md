@@ -195,7 +195,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
     (`private.former_member_rules`, the one place to change it).
   - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
-- **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
+- **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261230213716_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000
     characters), `member` (who it was written to), `sent_by`, `sent_at`. It goes with the report, and with the account of

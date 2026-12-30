@@ -888,7 +888,7 @@ const derived = {
       from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by },
       'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
   },
-  // As 20261231110000_hold_emails.sql answers
+  // As 20261230213716_hold_emails.sql answers
   admin_report_reply(a) {
     if (!readsReports()) return raised('admins only');
     const words = String(a.p_message || '').trim(), x = (S.reports || []).find(r => r.id === a.p_report);
