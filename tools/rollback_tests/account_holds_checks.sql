@@ -584,6 +584,15 @@
     raise exception using errcode = 'P0099';
   exception when sqlstate 'P0099' then null;
   when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('8b a profile made after the hold: ' || sqlerrm); end;
+  begin   -- on hold with no profile: an invite sent to the address stops too, and starts again off hold
+    g := pg_temp.ah_days('nop', 'P');
+    k := private.send_verdict(null, 'ZZ58h.nop@example.test', 'person', kit, 'invites', 'email');
+    g := pg_temp.ah_days('nop', 'E');
+    raise exception using errcode = 'P0099', message = k || ' ' || private.send_verdict(null, 'zz58h.nop@example.test', 'person', kit, 'invites', 'email')
+      || ' ' || private.send_verdict(null, 'zz58h.nobody@example.test', 'person', kit, 'invites', 'email');
+  exception when sqlstate 'P0099' then
+    if sqlerrm = 'on_hold ok ok' then ok := ok + 1; else problems := problems || ('8b an invite to an address on hold, off hold, and a stranger''s: ' || sqlerrm); end if;
+  when others then problems := problems || ('8b an invite to an address on hold: ' || sqlerrm); end;
   begin   -- if the day can't be read at all, everyone can still make a profile
     update public.signups set approved = true where email = 'zz58h.nop@example.test';
     execute 'alter table private.account_deletes_asked rename to zz58h_away';

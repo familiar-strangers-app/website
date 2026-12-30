@@ -423,7 +423,8 @@ begin
       'where p.id = pid and p.deleting_at is null) then return ''gone''; end if;',
       'where p.id = pid and p.deleting_at is null) then return ''gone''; end if;
   -- someone on hold: nothing. The emails about the hold, and a message to everyone, each get a kind that passes before this
-  if private.on_hold(pid) then return ''on_hold''; end if;'],
+  -- (an address whose sign-in has no profile yet is found by the sign-in)
+  if private.on_hold(coalesce(pid, (select u.id from auth.users u where lower(u.email) = em limit 1))) then return ''on_hold''; end if;'],
     -- mail they send waits for a yes, whatever their address's standing
     array['public.wire_inbound_parsed(uuid,jsonb)',
       'when v_sender.status = ''remembered'' then null',
