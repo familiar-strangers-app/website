@@ -225,7 +225,7 @@ export async function reportsView() {
     // Those sent before: what was written, and when. The one sent just now is the box over the buttons instead, until the report is opened again
     const repliesOf = d => (d.replies || []).slice(0, fresh && d.status !== 'done' ? -1 : undefined).map(r => h('div', { class: 'reportreply', 'data-email': r.email },
       h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
-      h('div', { class: 'hint small reportfrom', text: (NOT_SENT.includes(r.email) ? '' : t('reports.reply_sent', { name: fromFirst(d) }) + ' ') + timeOf(r.sent_at) })));
+      h('div', { class: 'hint small reportfrom', text: (NOT_SENT.includes(r.email) ? '' : t('reports.reply_sent', { name: fromFirst(d) }) + ' · ') + timeOf(r.sent_at) })));
     const saidSent = d => fresh ? h('div', { class: 'reportsaid', role: 'status', tabindex: '-1', text: t('reports.reply_sent', { name: fromFirst(d) }) }) : '';
     // It's written over the report. Nothing closes it while it's being sent. A try with no answer is made again under the
     // same id, so it's one reply and one email; pressing Send again with the same words is still that one
@@ -246,7 +246,7 @@ export async function reportsView() {
       } });
       const ready = () => send.setAttribute('aria-disabled', String(!box.value.trim()));
       const ask = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'reply-title' }, h('h2', { id: 'reply-title', text: t('reports.reply', { name }) }),
-        h('p', { i18n: 'reports.reply_body' }), h('label', { class: 'lbl', for: 'reply-message', i18n: 'feedback.col_message' }), box,
+        h('p', { class: 'hint small', i18n: 'reports.reply_body' }), h('label', { class: 'lbl', for: 'reply-message', i18n: 'feedback.col_message' }), box,
         h('p', { class: 'hint small', id: 'reply-hint', text: t('reports.reply_hint', { name, about: d.about_first || nameOf(d.about) }) }),
         h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), send));
       asks = { nodes: [shade, ask], typed: () => replying || !!box.value.trim(),

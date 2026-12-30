@@ -364,7 +364,7 @@ with sync_playwright() as p:
     write(pg, THANKS); send(pg).click(); pg.wait_for_selector(ASK, state='detached')
     check('the same words written again are another reply', sends(pg) == 2 and kept(pg) == [THANKS, THANKS] and pg.locator(DLG + ' .reportreply').count() == 1, kept(pg))
     pg.keyboard.press('Escape'); opened(pg, 'r1')
-    check('opened again: what was sent, and when', pg.locator(DLG + ' .reportreply').count() == 2 and words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” Sent to Ana. today, ') and pg.locator(DLG + ' .reportsaid').count() == 0, words(pg, DLG)); shot(pg, 'replied-before')
+    check('opened again: what was sent, and when', pg.locator(DLG + ' .reportreply').count() == 2 and words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” Sent to Ana. · today, ') and pg.locator(DLG + ' .reportsaid').count() == 0, words(pg, DLG)); shot(pg, 'replied-before')
     pg.keyboard.press('Escape'); pg.evaluate("window.__MOCK.reports[0].replies = [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: 'bounced' }]"); opened(pg, 'r1')
     check('one that didn’t arrive isn’t said to be sent', 'Hello' in words(pg, DLG) and 'Sent to' not in words(pg, DLG) and pg.locator(DLG + ' .reportreply[data-email=bounced]').count() == 1, words(pg, DLG))
     closes(pg, 'reply', pe, ctx)
