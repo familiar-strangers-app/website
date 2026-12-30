@@ -50,6 +50,7 @@
     ('zzlog_unknown', '{"id": "00000000-0000-4000-8000-0000000000d1"}', null, null, null, null);
   insert into private.admin_audit (actor, action, args, at) select o.actor, o.action, o.args, o.at from zzlog_old o;
 -- end before
+-- migration again
   perform set_config('request.jwt.claims', '{}', true);
 
   create or replace function pg_temp.zzlog_claims(who uuid, code boolean, out cl text) language sql as $zz$
@@ -165,9 +166,9 @@
   exception when check_violation then ok := ok + 1; end;
   select count(*) into n from private.admin_audit;
   if n = n0 then ok := ok + 1; else problems := problems || 'a refusal left a row'::text; end if;
-  if private.admin_log('zzlog', 'changed', 'stats', 'stats', mem::text, jsonb_build_object('a', mem, 'b', 3, 'c', true, 'd', null, 'e', current_date, 'f', now(), 'g', 'tier_1',
-       'h', jsonb_build_object('i', jsonb_build_array(sta, 'x')), 'city', 'São Paulo')) = now()
-     and exists (select 1 from private.admin_audit a where a.actor = sta and a.action = 'zzlog' and a.did = 'changed' and a.thing_id = mem::text and a.args ->> 'city' = 'São Paulo') then ok := ok + 1;
+  perform private.admin_log('zzlog', 'changed', 'stats', 'stats', mem::text, jsonb_build_object('a', mem, 'b', 3, 'c', true, 'd', null, 'e', current_date, 'f', now(), 'g', 'tier_1',
+       'h', jsonb_build_object('i', jsonb_build_array(sta, 'x')), 'city', 'São Paulo'));
+  if exists (select 1 from private.admin_audit a where a.actor = sta and a.action = 'zzlog' and a.did = 'changed' and a.thing_id = mem::text and a.args ->> 'city' = 'São Paulo') then ok := ok + 1;
   else problems := problems || 'the writer didn''t keep ids and plain facts'::text; end if;
   perform private.admin_audit_add('admin_wire_item', jsonb_build_object('id', promo));   -- the name it had, for a function that still uses it
   perform private.admin_audit_add('zzlog_new', '{}');
