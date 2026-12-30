@@ -783,7 +783,7 @@ function adminPhotoSpot(p, face) {
       }
       const { state, now } = await clearPictures(p.id, old);
       show(now); const spot = photoSpotOf(p.id); if (spot) spot.draw();
-      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : state === 'unsure' ? 'admin.photo_unsure' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : 'bad');
+      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : state === 'unsure' ? 'admin.photo_unsure' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : state === 'unsure' ? 'bad long' : 'bad', state === 'unsure' ? 6000 : undefined);
     } }) : null]);
 }
 
@@ -1705,7 +1705,7 @@ const notDone = (r, key, name) => t(r.state === 'unsure' ? 'block.unsure' : key,
 // Unblock, or Undo (blocks again, without asking). Answers true once it's done; else it has said how things stand.
 async function setBlock(id, name, on) {
   const r = await setBlocked(id, on);
-  if (r.state !== 'done') { if (isGone(r.refused)) fail(r.refused); else flash(notDone(r, on ? 'block.not_undone' : 'block.not_unblocked', name), 'bad', 6000); return false; }
+  if (r.state !== 'done') { if (isGone(r.refused)) fail(r.refused); else flash(notDone(r, on ? 'block.not_undone' : 'block.not_unblocked', name), 'bad long', 6000); return false; }
   track(on ? 'member_block' : 'member_unblock'); return true;
 }
 const unblockHere = (who, redraw) => once(async b => { if (await setBlock(who.member, who.name, false)) await redraw(who.member, 'unblocked', b); });
