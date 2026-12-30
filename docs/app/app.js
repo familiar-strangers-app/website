@@ -1,29 +1,29 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231115422';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231115422';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231115422';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231115422';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231115422';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231115422';
-import { placePicker } from './places.js?v=20261231115422';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231115422';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231115422';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231115422';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231115422';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231115422';
-import { businessWireSection } from './wire_biz.js?v=20261231115422';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231115422';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231115422';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231115422';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231115422';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231115422';
-import { addPeopleButton } from './bizimport.js?v=20261231115422';
-import { noteDoor } from './doors.js?v=20261231115422';
-import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231115422';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231115422';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231123531';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231123531';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231123531';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231123531';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231123531';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231123531';
+import { placePicker } from './places.js?v=20261231123531';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231123531';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231123531';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231123531';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231123531';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231123531';
+import { businessWireSection } from './wire_biz.js?v=20261231123531';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231123531';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231123531';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231123531';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231123531';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231123531';
+import { addPeopleButton } from './bizimport.js?v=20261231123531';
+import { noteDoor } from './doors.js?v=20261231123531';
+import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231123531';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231123531';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231115422';
+const STAMP = '20261231123531';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -60,7 +60,7 @@ const bareShow = card => here().whole(card ? h('main', { class: 'wrap' }, card) 
 
 function fail(err) {
   // the account was deleted on another device while this one was signed in: sign this one out and start again
-  if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
+  if (isGone(err)) { signInGone(err); return; }
   if (held && isOnHold(err)) return;   // their one page is up, and says so
   console.error(err); flash(t('common.error'), 'bad');
 }
@@ -6550,6 +6550,34 @@ async function setDeleting(on) {
   return press !== deletePress ? false : on ? 'hold.not_deleting' : 'hold.not_kept';
 }
 
+// ---------- an account the app owner closed (new-look 58 part 4) ----------
+// The database refuses this sign-in's every call, as for a deleted account, and says it was closed. This device forgets the
+// sign-in, and this page stands where the sign-in page would be until the app is loaded again. Nothing is kept here. A card,
+// an event or a help page still opens, as for anyone signed out.
+let closed = false;
+function letGoClosed() {
+  memberLeft(); notHeld(); dropSignedInPendingCard();
+  session = me = priv = null; privLoaded = false; moreReads = null;
+}
+// A sign-in whose account has gone, wherever the refusal turned up
+async function signInGone(error) {
+  if (!isClosed(error)) { await forgetGoneSession(); location.reload(); return; }
+  if (closed) return;
+  closed = true; stopTracking(); leaveGuard = null;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  await forgetGoneSession();
+  if (!listening) return;   // the app is still opening, and draws it at the end
+  if (session) letGoClosed();
+  holdTurned = true; render();
+}
+function closedView() {
+  closeDrawer();
+  document.title = t('closed.title') + ' · ' + t('app.title');
+  here().whole(pubHeader(changeLang), h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card holdcard' }, h('h1', { i18n: 'closed.title' }),
+    h('p', { i18n: 'closed.mistake' }), h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' })))));
+  headFocus();
+}
+
 // ---------- boot ----------
 // Your profile and your private details, through db.js (ticket 38): tried again, with a time limit. Only an answer with
 // no profile means "no profile yet". A read that fails or is refused replaces nothing: me and priv keep the last good
@@ -6563,6 +6591,7 @@ async function loadMe() {
     read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s)),
     read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s))]);
   // a sign-in left from a deleted account: forget it on this device and carry on signed out (before any failure)
+  if (isClosed(r1.error) || isClosed(r2.error)) closed = true;
   if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; privLoaded = false; return; }
   if (isOnHold(r1.error) || isOnHold(r2.error)) { putOnHold(); return; }
   askHold(asked);
@@ -6821,11 +6850,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231115422'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231123531'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231115422'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231123531'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231115422'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231123531'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -6862,6 +6891,7 @@ async function render() {
   const parts = route(), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
+  if (!session && closed) return nav.run(() => closedView());
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return nav.run(() => signInView(n)); }
   // on hold: their one page, whatever the address. A card, an event and a business still open, on their public pages
   if (held) return row.card ? toCardPage(hit.p) : row.held && row.held(hit.p) || nav.run(() => holdView());
@@ -6900,7 +6930,7 @@ async function render() {
 (async function boot() {
   // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
   // an account put on hold: the app turns to the page that says so
-  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()), () => putOnHold());
+  onGoneRefusal(signInGone, () => putOnHold());
   await untilLoaded(() => loadLocale(pickLocale()), bareShow);
   let linkProblem = null, moved = false;   // moved: the address was changed here, and its hashchange draws the screen
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
@@ -6921,17 +6951,19 @@ async function render() {
     if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
     if (me) { startTracking(); flushShares(); const notice = loadFeedbackNotice(); if (!cardNext()) await notice; syncTimezone(me.id); }
-    moved = !held && goNext();
+    moved = !held && !closed && goNext();
   }
+  if (closed && session) letGoClosed();   // closed while the app was still opening
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
     if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
+    if (s) closed = false;   // somebody has signed in here since
     if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (closed || !goNext()) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;

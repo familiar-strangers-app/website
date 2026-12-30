@@ -2954,6 +2954,8 @@
   "report.thanks": "お知らせいただきありがとうございます",
   "report.thanks_body": "報告はFamiliar Strangersに届きました。詳しくうかがう必要があれば、ご連絡することがあります。",
   "report.block_too": "{name}さんをブロックして、つながれないようにすることもできます。",
+  "closed.title": "アカウントは閉鎖されました",
+  "closed.mistake": "間違いだと思われる場合は、ご連絡ください。",
   "hold.title": "アカウントは一時停止中です",
   "hold.cant_use_kept": "今はFamiliar Strangersを使えません。何も削除されていません。",
   "hold.cant_use": "今はFamiliar Strangersを使えません。",
@@ -3009,5 +3011,17 @@
   "reports.hold_off": "{name}さんのアカウントの一時停止を解除しました。",
   "reports.hold_failed": "{name}さんを一時停止にできたかどうか分かりません。接続を確認して、もう一度お試しください。",
   "reports.hold_end_failed": "{name}さんの一時停止を解除できたかどうか分かりません。接続を確認して、もう一度お試しください。",
-  "reports.hold_never": "このアカウントは一時停止にできません。"
+  "reports.hold_never": "このアカウントは一時停止にできません。",
+  "reports.close": "アカウントを閉鎖する",
+  "reports.close_ask": "{name}さんのアカウントを完全に閉鎖しますか？",
+  "reports.close_body": "元に戻すことはできません。{name}さんには「アカウントは閉鎖されました」とお知らせします。アカウントの削除と同じ扱いになり、{name}さんの投稿は退会したメンバーの投稿として残ります。",
+  "reports.close_type": "確認のため「{name}」と入力してください",
+  "reports.close_hint": "{name}さんがビジネスのオーナーの場合は、ほかの管理者に引き継ぎをお願いします。",
+  "reports.closed": "{name}さんのアカウントを閉鎖しました",
+  "reports.closed_told": "{name}さんにメールでお知らせしています。管理ログに記録されています。",
+  "reports.close_alone": "先に{names}の管理者がもう1人必要です",
+  "reports.close_alone_two": "先に{names}の管理者がもう1人ずつ必要です",
+  "reports.close_alone_more": "先に{count}件のビジネスの管理者がもう1人ずつ必要です",
+  "reports.close_alone_body": "管理者は{name}さんだけです。ほかの管理者が決まるまで、アカウントは一時停止のままにできます。",
+  "reports.ok": "OK"
 }

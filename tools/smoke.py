@@ -467,7 +467,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text; cl_s text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; cl_v text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid; drep uuid; dcode uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid; drep uuid; dcode uuid; zword text;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -1028,7 +1028,7 @@ cant('call member_report (a stranger)', 'anon', "perform public.member_report(ge
 for who, cl in (('the one put on hold', 'cl_d'), ('a member', 'cl_c'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
     cant(f'read a hold, as {who}', cl, "select count(*) into n from private.account_holds;\nn := 1;")
     cant(f'read when someone asked to be deleted, as {who}', cl, "select count(*) into n from private.account_deletes_asked;\nn := 1;")
-    for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
+    for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)', "admin_account_close(d, 'x')"):
         cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
 cant('call my_hold (a stranger)', 'anon', "perform public.my_hold();\nn := 1;")
 cant('call member_unavailable (a stranger)', 'anon', "perform public.member_unavailable(d, null);\nn := 1;")
@@ -1103,6 +1103,32 @@ update public.profiles set searchable = false where id = d;
 if public.admin_report_open(drep) -> 'hold_since' = 'null' then ok := ok + 1; else bad := bad || ' | admin_report_open: hold_since after the hold'; end if;
 {BACK}
 if (select public.public_card('x', k.code, null) is not null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a card still shut after a hold'; end if;""")
+# closing it for good: Dov once more on hold, closed, and all of it undone, so the steps after this still have Dov
+step('admin_account_close', f"""select trim(concat_ws(' ', p.first_name, p.last_name)) into zword from public.profiles p where p.id = d;
+{as_('cl_adm')}
+begin perform public.admin_account_close(d, zword); bad := bad || ' | admin_account_close: went on for someone not on hold';
+exception when sqlstate '22023' then ok := ok + 1; end;
+begin
+  perform public.admin_hold_put(d, null, 'Zzsmoke why');
+  j := public.admin_account_close(d, zword);   -- Dov's own business has no other admin
+  if j ->> 'state' = 'only_admin' and (j ->> 'count')::int = 1 then ok := ok + 1; else bad := bad || ' | admin_account_close: not stopped by a business with no other admin'; end if;
+  {BACK}
+  update public.business_members set role = 'admin' where business_id = bd and profile_id = b;
+  {as_('cl_adm')}
+  begin perform public.admin_account_close(d, zword || ' x'); bad := bad || ' | admin_account_close: a wrong name closed it';
+  exception when sqlstate '22023' then ok := ok + 1; end;
+  if public.admin_account_close(d, zword) = '{{"state": "closed"}}' then ok := ok + 1; else bad := bad || ' | admin_account_close: not closed'; end if;
+  if public.admin_account_close(d, zword) = '{{"state": "closed", "already": true}}' then ok := ok + 1; else bad := bad || ' | admin_account_close: again is not already'; end if;
+  {BACK}
+  if not exists (select 1 from auth.users where id = d) and exists (select 1 from public.profiles where id = d and deleted_at is not null)
+     and not exists (select 1 from private.person_reports where about = d) then ok := ok + 1; else bad := bad || ' | admin_account_close: something is left'; end if;
+  {as_('cl_d')}
+  begin perform set_config('request.path', '/profiles', true); perform public.api_request_gate(); bad := bad || ' | the gate lets a closed account in';
+  exception when insufficient_privilege then ok := ok + 1; end;
+  raise exception 'zzsmoke undo';
+exception when others then if sqlerrm <> 'zzsmoke undo' then bad := bad || ' | admin_account_close: ' || sqlerrm; end if; end;
+{BACK}
+perform set_config('request.path', '', true);""")
 step('member_unblock', f"""{as_('cl_c')}
 if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;
 j := public.member_unblock(d);
@@ -1373,7 +1399,7 @@ for what, sql in OFFICE:
 cant('read a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_reports;\nn := 1;")
 cant('read a reply to a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_report_replies;\nn := 1;")
 for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())', "admin_report_reply(gen_random_uuid(), gen_random_uuid(), 'x')",
-             'admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
+             'admin_hold_put(d, null, null)', 'admin_hold_end(d)', "admin_account_close(d, 'x')"):
     cant(f'call {call.split("(")[0]} (a staff admin)', 'cl_s', f"perform public.{call};\nn := 1;")
 cant('read the count of reports (a staff admin)', 'cl_s', "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 add("  delete from private.admins where user_id = c;")

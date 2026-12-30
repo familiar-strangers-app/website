@@ -1,6 +1,8 @@
 const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
 // what the database's request gate answers a sign-in left from a deleted account (ticket 27)
 const GONE = { code: '42501', message: 'this account was deleted' };
+// S.closed: with S.gone or __goneFor, the app owner closed it (20261230233501_account_closing.sql)
+Object.defineProperty(GONE, 'details', { enumerable: true, get: () => S.closed ? 'closed' : undefined });
 // window.__goneFor(fn) is true for the calls a dead sign-in is refused on (the token died after the app opened): the
 // gate's answer for those only, so the screen's own 42501 handling would see it if nothing caught it first
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
@@ -16,7 +18,7 @@ const HOLD_CALLS = new Set(['my_hold', 'set_account_deleting', 'my_delete_check'
   'email_confirm', 'email_choices', 'email_choice_set', 'email_stop', 'invite_clicked', 'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed',
   'open_card', 'public_card', 'public_business', 'public_event', 'signup_repeat_doors', 'wire_claim_confirm', 'wire_claim_not_us', 'wire_claim_preview']);
 const holdRefuses = name => !!S.session && !!S.onHold && !S.noHolds && !HOLD_CALLS.has(name);
-const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'member_unavailable', 'member_away'];
+const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'admin_account_close', 'member_unavailable', 'member_away'];
 const isHeldMember = id => !S.noHolds && (S.heldMembers || []).includes(id);
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
@@ -944,6 +946,19 @@ const derived = {
     if (!(S.reports || []).some(r => r.about_id === a.p_member)) return raised('no such member', 'P0002');
     if (S.holds) delete S.holds[a.p_member];
     return { state: 'off_hold' };
+  },
+  // As 20261230233501_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
+  admin_account_close(a) {
+    if (!readsReports()) return raised('admins only');
+    if ((S.accountsClosed = S.accountsClosed || []).includes(a.p_member)) return { state: 'closed', already: true };
+    const x = (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
+    if (!holdOn(a.p_member)) return raised('not on hold', '22023');
+    if ((x.only_admin || []).length) return { state: 'only_admin', count: x.only_admin.length, businesses: x.only_admin };
+    const plain = s => String(s || '').replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
+    if (plain(a.p_name) !== plain(x.about)) return raised('wrong name', '22023');
+    S.accountsClosed.push(a.p_member); delete S.holds[a.p_member];
+    S.reports = S.reports.filter(r => r.about_id !== a.p_member);
+    return { state: 'closed' };
   },
   my_hold() { if (S.onHold && S.onHold.email_failed) return { on_hold: true, email_failed: true, deleting_at: S.onHold.deleting_at || null }; const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null }; },
   // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them

@@ -4,6 +4,7 @@
 #  - slow, stalled, failed, refused and doubled presses; a database with none of these calls; someone not let in yet
 #  - a card on hold, signed out and in; the same box on the page of someone you have nothing to do with; a failed
 #    connection and a dead link still say what they say
+#  - the app owner closed the account: the page that says so, in place of the sign-in page (S.closed)
 # python3 tools/hold_check.py [width]     SHOTS=<folder> keeps a picture of each state
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -337,5 +338,45 @@ with sync_playwright() as p:
     check('the heading and the gap at their drawn sizes', got == ['28px' if PHONE else '32px', 8], got)
     btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); sh = pg.evaluate("getComputedStyle(document.querySelector('dialog.holddlg')).boxShadow")
     check('the pop-up’s shadow', sh == 'rgba(17, 17, 17, 0.35) 6px 6px 0px 0px', sh); closes(pg, 'sizes', pe, ctx)
+    # 15. The app owner closed the account: the page for a phone that's still signed in, once
+    SEED = 'try{if(!sessionStorage.getItem("seeded")){localStorage.setItem("sb-test-auth-token","{}");sessionStorage.setItem("seeded","1")}if(!localStorage.getItem("sb-test-auth-token"))window.__MOCK.session=null}catch(e){}'
+    CLOSED = 'Your account has been closed If you think that’s a mistake, write to us. Write to us'
+    kept = lambda pg: pg.evaluate("Object.keys(localStorage).concat(Object.keys(sessionStorage)).filter(k => /auth-token|clos/.test(k)).join()")
+    for h in ('#/profile', '#/settings', '#/admin'):
+        ctx, pg, pe = open_page(b, mock(gone=True, closed=True), h, init=SEED)
+        check(f'closed, opened at {h}: the page, as drawn', words(pg, HOLD) == CLOSED and pg.locator('header a, header button').count() == 1 and pg.locator('header select').count() == 1 and pg.locator('#side, .mbar, input').count() == 0, words(pg, 'body'))
+        check('and the sign-in is forgotten, with nothing kept', not signed_in(pg) and kept(pg) == '', kept(pg))
+        if h == '#/profile':
+            shot(pg, 'Acctclosed_' + SIZE)
+            at = pg.evaluate("(r => [Math.round(r.left), Math.round(r.width)])(document.querySelector('main .holdcard').getBoundingClientRect())")
+            check('where it’s drawn', at == ([16, 358] if PHONE else [340, 600]) and nowide(pg), at)
+            got = pg.evaluate("(() => { const q = s => document.querySelector('main .holdcard ' + s), r = e => e.getBoundingClientRect(), a = q('a'); return [getComputedStyle(q('h1')).fontSize, Math.round(r(q('p')).top - r(q('h1')).bottom), Math.round(r(a).top - r(q('p')).bottom), r(a).height >= 43, a.getAttribute('href')]; })()")
+            check('its sizes, and where Write to us writes', got == ['28px' if PHONE else '32px', 12, 20, True, 'mailto:support@familiarstrangers.org'], got)
+            check('the tab says so', 'Your account has been closed' in pg.title(), pg.title())
+            for lang, w in (('ja', 'アカウントは閉鎖されました'), ('es-419', 'Cerramos tu cuenta')):
+                pg.locator('header select').select_option(lang); pg.wait_for_timeout(400)
+                check(f'in {lang}', w in words(pg, HOLD), words(pg, HOLD)); shot(pg, f'Acctclosed_{SIZE}_{lang}')
+            pg.evaluate("location.hash = '#/m/kit'"); pg.wait_for_timeout(300); check('another address: the same page', 'Cerramos tu cuenta' in words(pg, HOLD))
+            pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(500); check('help still opens', 'Cerramos tu cuenta' not in words(pg, 'main'), words(pg, 'main')[:200])
+            pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(300); pg.reload(); pg.wait_for_selector('main input[type=email]')
+            check('loaded again: the sign-in page, for whoever is next', pg.locator(HOLD).count() == 0)
+        closes(pg, 'closed ' + h, pe, ctx)
+    ctx, pg, pe = open_page(b, mock(gone=True), init=SEED, wait='main input[type=email]')
+    check('an account its owner deleted: the sign-in page, as before', pg.locator(HOLD).count() == 0 and kept(pg) == '', words(pg, 'body')[:200]); closes(pg, 'deleted, not closed', pe, ctx)
+    # an app that's open when it's closed: on any screen, and on the hold page
+    ctx, pg, pe = open_page(b, mock(), '#/settings', init=SEED, wait='main section')
+    pg.evaluate("window.__MOCK.closed = true; window.__goneFor = () => true"); pg.evaluate("location.hash = '#/m/kit'"); pg.wait_for_selector(HOLD); pg.wait_for_timeout(300)
+    check('an open app turns to it, and says it', words(pg, HOLD) == CLOSED and 'closed' in focused(pg) and pg.locator('dialog[open], #side').count() == 0 and not signed_in(pg), [words(pg, 'body')[:200], focused(pg)])
+    pg.evaluate("window.__goneFor = null; window.__MOCK.session = " + json.dumps(base['session']) + "; window.__authCb('SIGNED_IN', window.__MOCK.session);"); pg.wait_for_timeout(900)
+    check('somebody signs in from another tab: the app', pg.locator(HOLD).count() == 0 and pg.locator('#side').count() == 1, words(pg, 'body')[:200]); closes(pg, 'closed while open', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True), init=SEED + FAST)
+    pg.evaluate("window.__MOCK.closed = true; window.__goneFor = () => true"); btn(pg, 'Delete my account').click(); pg.locator(HOLD, has_text='has been closed').wait_for(); pg.wait_for_timeout(400)
+    check('from the hold page, at the next press', words(pg, HOLD) == CLOSED and pg.locator('dialog[open]').count() == 0, words(pg, 'body')[:300]); closes(pg, 'closed on the hold page', pe, ctx)
+    # rule 1: a link opens all the same
+    for what, page in (('a card', f'card.html?h=kit&k={CODE}'), ('a card, inside the app', f'#/scan/kit/{CODE}')):
+        ctx, pg, pe = open_page(b, mock(gone=True, closed=True), init=SEED + FAST, page=page, wait='main', settle=2500)
+        check(f'{what} opens as for a stranger', 'Kit Marlow' in words(pg, 'main') and 'closed' not in words(pg, 'main') and 'card.html' in pg.url, [pg.url, words(pg, 'main')[:200]]); closes(pg, what, pe, ctx)
+    ctx, pg, pe = open_page(b, mock(gone=True, closed=True), '#/event/' + CODE, init=SEED + FAST, wait='main', settle=1500)
+    check('an event’s old link goes to its page', 'event.html' in pg.url and 'has been closed' not in words(pg, 'body'), [pg.url, words(pg, 'body')[:200]]); ctx.close()
     b.close()
 print('errors:', errs)
