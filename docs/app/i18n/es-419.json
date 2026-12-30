@@ -2993,7 +2993,7 @@
   "reports.kept_nobody": "Nadie reportó esta cuenta.",
   "reports.kept_why": "Por qué se puso en pausa",
   "reports.kept_until": "Pausa vigente hasta el {date}",
-  "reports.kept_body": "En pausa desde el {date}. Si alguien se une con este correo antes de esa fecha, su cuenta empieza en pausa. Después, todo esto se borra.",
+  "reports.kept_body": "En pausa desde el {date}. Si alguien se une con este correo antes de que termine, su cuenta empieza en pausa. Después, todo esto se borra.",
   "reports.kept_end": "Quitar la pausa",
   "reports.kept_ask": "¿Quitar la pausa ahora?",
   "reports.kept_ask_body": "Esto borra el correo, el motivo y los reportes. No se puede deshacer.",
