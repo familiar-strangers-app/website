@@ -1,4 +1,4 @@
--- A hold and its emails, joined (new look, ticket 58 part 4). It comes after 20261231110000_hold_emails.sql and
+-- A hold and its emails, joined (new look, ticket 58 part 4). It comes after 20261230213716_hold_emails.sql and
 -- 20261231120000_account_holds.sql, whichever of the two a database got first, and leaves the same behind either way.
 --
 -- The words used here: Kit is put on hold, or taken off it.

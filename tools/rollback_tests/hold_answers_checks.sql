@@ -3,7 +3,7 @@
 -- Rob and Kit were introduced by Ana, and Rob and Leo by Kit. Blo blocked Kit, Kid is blocked by Kit. Own is an app owner. Hst runs events.
 --   1. Kit, signed in, opens a card, an event, a private event, a guest invite and a business's page, and answers a guest invite
 --   2. member_away: which page each person gets, and nobody learns anything of anyone else
---   3. the photo: in no answer that gives a name
+--   3. the photo: in no answer that gives a name, and every function that reads one is known here
 --   4. requests, introductions, Connect and Save, during the hold and after it
 --   5. the door: an RSVP made before the hold is there, and is checked in
 --   6. the app owner: an address that doesn't work, how many people reported, the only admin
@@ -53,7 +53,8 @@
       ['network', 'ana', 'public.my_network()'], ['blocked', 'blo', 'public.my_blocks()'], ['requests sent', 'ned', 'public.my_requests()'],
       ['a board''s people', 'ana', 'public.board_members_list($brd)'], ['a post', 'ana', 'public.board_post($pst)'], ['a board''s posts', 'ana', '(select private.post_card(p) from public.board_posts p where p.id = $pst)'],
       ['asked to join a board', 'hst', 'public.board_requests($brd2)'], ['asked to join a board, paged', 'hst', 'public.board_requests_page($brd2)'],
-      ['invited to an event', 'hst', 'public.event_invite_people($ev)'], ['invited to a team', 'hst', 'public.team_invites_waiting($bus)'], ['followed', 'mia', 'public.my_following()'],
+      ['invited to an event', 'hst', 'public.event_invite_people($ev)'], ['a business''s contacts', 'hst', 'public.business_contacts_table($bus)'], ['a business''s network', 'hst', 'public.business_network($bus)'], ['a business''s messages', 'hst', 'public.business_inbox($bus)'],
+      ['invited to a team', 'hst', 'public.team_invites_waiting($bus)'], ['followed', 'mia', 'public.my_following()'],
       ['followed, the wire', 'mia', 'public.my_wire_following()'], ['a card', 'anon', 'public.public_card(''x'', $kcode)']] loop
       if c[1] = 'a board''s posts' then
         perform set_config('request.jwt.claims', (select json_build_object('sub', x.id, 'role', 'authenticated')::text from an_who x where x.k = 'ana'), true);
@@ -82,6 +83,7 @@
   insert into public.boards (slug, name, created_by) values ('zz58a-board', 'Zz58a board', hst) returning id into brd;
   insert into public.board_members (board_id, profile_id, role, joined_via) select brd, x, 'member', 'created' from unnest(array[ana, kit]) x on conflict do nothing;
   insert into public.board_posts (board_id, author, kind, title, body) values (brd, kit, 'discussion', 'Zz58a post', 'Zz58a words') returning id into pst;
+  insert into public.business_inbox (business_id, kind, from_profile, board_id, post_id, excerpt) values (bus, 'board_mention', kit, brd, pst, 'Zz58a words');
   insert into public.person_follows (follower, followed) values (mia, kit);
   insert into public.team_invites (business_id, profile_id, invited_by, title) values (bus, kit, hst, 'Zz58a job');
   insert into public.events (host_id, business_id, title, starts_at, timezone, visibility, address, description) values (hst, bus, 'Zz58a gig', now() + interval '5 days', 'Pacific/Auckland', 'public', 'Zz58a street', 'Zz58a about') returning id into ev;
@@ -162,6 +164,16 @@
   end loop;
 
   -- 3. the photo ----------------------------------------------------------------------------------------------------
+  -- every function that reads a photo's path: one that asks nothing about a hold is on this list, with why
+  select string_agg(q.f, ', ' order by q.f) into k from (
+    select n.nspname || '.' || p.proname as f, regexp_replace(p.prosrc, '--[^\n]*', '', 'g') as src from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname in ('public', 'private') and p.prokind = 'f') q
+  where q.src ~ 'avatar_path' and q.src !~ 'photo_of\(|held_ids\(|on_hold\(' and q.f <> all (array[
+    'private.admin_feedback_inner', 'private.admin_member_roles_inner', 'private.admin_taste_makers_inner', 'public.admin_feedback_page', 'public.admin_clear_photo',   -- App admin's
+    'private.make_former_member', 'private.own_avatar',   -- they write it, or check it's the member's own
+    'private.card_json',   -- only for a card private.resolve_card gave, and it gives none of someone on hold
+    'private.sv_people', 'public.search_all']);   -- only people the caller sees in full, and nobody on hold is
+  if k is null then ok := ok + 1; else problems := problems || ('3 reads a photo and asks nothing of a hold: ' || k); end if;
   b1 := pg_temp.an_photos();
   for r in select * from jsonb_each(b1) loop
     if position('zz58aphoto' in r.value::text) = 0 and not (r.value ? 'error') and (r.key = 'a card' or position('Zz58akit' in r.value::text) > 0) then ok := ok + 1;

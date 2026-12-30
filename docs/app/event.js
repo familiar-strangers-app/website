@@ -6,14 +6,14 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20261231035110';
-import { t, loadLocale, pickLocale } from './i18n.js?v=20261231035110';
-import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261231035110';
-import { avatar, logoBox } from './media.js?v=20261231035110';
-import { posterBlock, titleOf, descOf } from './poster.js?v=20261231035110';
-import { read } from './db.js?v=20261231035110';
-import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20261231035110';
-import { noteJoinLink } from './doors.js?v=20261231035110';
+import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20261231103841';
+import { t, loadLocale, pickLocale } from './i18n.js?v=20261231103841';
+import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261231103841';
+import { avatar, logoBox } from './media.js?v=20261231103841';
+import { posterBlock, titleOf, descOf } from './poster.js?v=20261231103841';
+import { read } from './db.js?v=20261231103841';
+import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20261231103841';
+import { noteJoinLink } from './doors.js?v=20261231103841';
 
 const root = document.getElementById('app');
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

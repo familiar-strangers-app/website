@@ -14,7 +14,8 @@
 --     'asked' (the caller asked them), each with "id", "first_name" and "last_name"; else 'card', and nothing more. By handle,
 --     only one the caller would find, as member_unavailable. It never says why.
 --   * private.photo_of(member, path): the path of a member's photo, null while they're on hold. Every function that gives other members
---     a photo beside a name asks it. A business's own contacts and network stay as they were, as account_holds left them; so do App admin's.
+--     a photo beside a name asks it, a business's own contacts and network with them (the contacts table reads the same set once, as my_contacts_table does).
+--     What only App admin reads shows it as it did.
 --   * a request Kit sent waits out of sight: not in my_requests, asks_for_me, my_contacts_table or their counts, and there again when the hold ends, if its
 --     six weeks aren't up. connection_accept on it: 'not available', P0002, detail 'away'. A request to Kit stays as it is.
 --   * an introduction with Kit as one of the two isn't in intros_for_me meanwhile. One that Kit made is.
@@ -169,6 +170,9 @@ begin
     array['public.my_requests()', '1', '''avatar_path'', p.avatar_path,', '''avatar_path'', private.photo_of(p.id, p.avatar_path),'],
     array['public.my_wire_following()', '1', '''picture'', pr.avatar_path,', '''picture'', private.photo_of(pr.id, pr.avatar_path),'],
     array['public.team_invites_waiting(uuid)', '1', '''avatar_path'', p.avatar_path,', '''avatar_path'', private.photo_of(p.id, p.avatar_path),'],
+    array['public.business_contacts_table(uuid,text,jsonb,text,text,integer,integer)', '1', 'end as city, p.avatar_path,',
+      'end as city, case when p.id <> all ((select private.held_ids())::uuid[]) then p.avatar_path end as avatar_path,'],
+    array['public.business_network(uuid)', '1', '''avatar_path'', p.avatar_path,', '''avatar_path'', private.photo_of(p.id, p.avatar_path),'],
     array['private.wire_promo_people_inner', '2', '''avatar_path'', f.avatar_path,', '''avatar_path'', private.photo_of(f.id, f.avatar_path),']
   ] loop
     d := pg_get_functiondef(case when position('(' in p[1]) > 0 then p[1]::regprocedure else p[1]::regproc::regprocedure end);

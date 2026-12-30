@@ -613,7 +613,7 @@ const derived = {
     // test-only fields start with _ and never go out
     const counted = !!(S.bizNotes || {})[a.p_business];   // notes counted from S.bizNotes when a test keeps notes there
     const admin = bizRole(a.p_business) === 'admin';
-    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null },
+    let rows = ((S.bizContacts || {})[a.p_business] || []).filter(r => r.id !== uid && (admin || !r._guest_id)).map(r => Object.assign(Object.fromEntries(Object.entries(r).filter(([k]) => k[0] !== '_')), { lists: r.kind === 'member' ? listsOf(r.id) : null }, isHeldMember(r.id) ? { avatar_path: null } : {},
       counted ? { notes: bizNotes(a.p_business).filter(n => n.person === r.id).length } : {}));
     const stoppedAll = rows.filter(r => r.stopped && r.kind === 'member' && (r.links || []).some(l => !(l.type === 'added' && l.by_id === uid))).length;
     if (!admin) rows = rows.map(r => {
@@ -907,7 +907,7 @@ const derived = {
       'reporters' in x ? { reporters: x.reporters } : {}, 'only_admin' in x ? { only_admin: x.only_admin } : {},
       'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
   },
-  // As 20261231110000_hold_emails.sql answers
+  // As 20261230213716_hold_emails.sql answers
   admin_report_reply(a) {
     if (!readsReports()) return raised('admins only');
     const words = String(a.p_message || '').trim(), x = (S.reports || []).find(r => r.id === a.p_report);
