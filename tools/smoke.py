@@ -1042,6 +1042,15 @@ for who in ('anon', 'cl_c'):
                      ('admin_plan_extra_set', 'public.admin_plan_extra_set(c, 1, 1)'),
                      ('admin_plan_limit_set', "public.admin_plan_limit_set('free', 'boards', 9, null, null)")):
         cant(f"call {fn} ({whom})", who, f"perform {call};\nn := 1;")
+# the admin log (new-look 126 part 2): nobody touches a line through the API, and only the super admin's reader hands it over
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_adm', 'an admin')):
+    cant(f'read private.admin_audit ({whom})', who, 'select count(*) into n from private.admin_audit;\nn := 1;')
+    cant(f'change a line in the admin log ({whom})', who, "update private.admin_audit set action = 'zz' where true;\nn := 1;")
+    cant(f'delete a line in the admin log ({whom})', who, 'delete from private.admin_audit where true;\nn := 1;')
+    cant(f'write a line in the admin log ({whom})', who, "perform private.admin_log('zz', 'opened', 'stats', 'stats');\nn := 1;")
+    cant(f'run the log\'s nightly delete ({whom})', who, 'perform private.admin_log_prune();\nn := 1;')
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+    cant(f'call admin_audit ({whom})', who, 'perform public.admin_audit();\nn := 1;')
 cant('give yourself a plan straight', 'cl_c', "insert into private.member_plans (profile_id, plan_key, how) values (c, 'tier3', 'comp');\nget diagnostics n = row_count;")
 
 # two answers for introductions (new-look 82): the member's own row, which nobody else reads or writes, and the read for

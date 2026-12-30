@@ -27,7 +27,7 @@
   perform set_config('request.jwt.claims', c_ok, true); set local role authenticated;
   if public.am_i_admin() and (public.admin_status()->>'unlocked')::boolean then ok := ok + 1; else problems := problems || 'admin with a fresh code is not admin'::text; end if;
 
-  -- 2. Every wrapped function still answers, and the readers write the audit log.
+  -- 2. Every wrapped function still answers, and the readers write the audit log, its own reader too.
   begin
     perform public.admin_signups();
     perform public.admin_feedback();
@@ -41,7 +41,7 @@
   exception when others then problems := problems || ('wrapped admin function failed: ' || sqlerrm); end;
   reset role;
   select count(*) into n2 from private.admin_audit;
-  if n2 - n = 7 then ok := ok + 1; else problems := problems || ('audit rows written: ' || (n2 - n)); end if;
+  if n2 - n = 8 then ok := ok + 1; else problems := problems || ('audit rows written: ' || (n2 - n)); end if;
   if exists (select 1 from private.admin_audit where actor = tim and action = 'admin_member_roles' and args = '{}'::jsonb) then ok := ok + 1;
   else problems := problems || 'member roles search words logged, or no row'::text; end if;
 

@@ -59,7 +59,7 @@ LISTED = {
     'function private.admin_can(text)': ('built on it: asks for one ability', 'admin_kind_can'),
     'function private.admin_kind_has(uuid,text)': ('built on the list: whether one person\'s kind has an ability', 'admin_kind_can'),
     'function private.is_super_admin()': ('built on it: the super kind', "'super'"),
-    'function private.admin_audit_add(text,jsonb)': ('the admin log\'s writer: hands nothing back', None),
+    'function private.admin_log(text,text,text,text,text,jsonb)': ('the admin log\'s writer: hands back only when it wrote', None),
     'function private.make_backoffice_admin(uuid,uuid)': ('not a gate: writes the list, run by hand', None),
     'function public.admin_status()': ('answers about the caller only', None),
     'function public.am_i_admin()': ('answers about the caller only; stays until the new welcome function is live', None),

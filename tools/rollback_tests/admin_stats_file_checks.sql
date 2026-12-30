@@ -94,7 +94,7 @@
   if jsonb_array_length(x -> 'events') >= 2 and not exists (select 1 from jsonb_array_elements(x -> 'events') v
        where array(select jsonb_object_keys(v) order by 1) <> array['business', 'checked_in', 'connections', 'rsvps', 'starts_at', 'timezone', 'title'])
   then ok := ok + 1; else problems := problems || ('the events'' parts: ' || coalesce(x -> 'events' -> 0, 'null')::text); end if;
-  select count(*) into n1 from private.admin_audit t where t.id > id0 and (t.action = 'stats_download' or t.actor = su);
+  select count(*) into n1 from private.admin_audit t where t.id > id0 and (t.action = 'stats_download' or t.actor = su) and t.action <> 'admin_stats';   -- the page's own read is a row too
   if n1 = 1 and exists (select 1 from private.admin_audit t where t.id > id0 and t.actor = su and t.action = 'stats_download'
        and t.args = jsonb_build_object('from', d0, 'to', d2, 'city', null) and t.at = now())
   then ok := ok + 1; else problems := problems || format('one download wrote %s rows, or not the right one', n1); end if;
@@ -102,7 +102,7 @@
   select count(*) into n1 from private.admin_audit t where t.id > id0 and t.actor = su and t.action = 'stats_download' and t.args = jsonb_build_object('from', d0, 'to', d2, 'city', null);
   if x ? 'tiles' and n1 = 2 then ok := ok + 1; else problems := problems || format('two downloads left %s rows', n1); end if;
 
-  -- 4. a city, a city with spaces round it, a blank one: the answer, and the city in the row
+  -- 4. a city, a city with spaces round it, a blank one: the answer, and in the row only that there was one
   for r in select * from (values ('a city', 'Zzsf Town', 'Zzsf Town'), ('a city with spaces', '  Zzsf Town ', 'Zzsf Town'), ('a blank city', '   ', null), ('an empty city', '', null)) v(label, city, logged) loop
     select coalesce(max(id), 0) into n0 from private.admin_audit;
     s := pg_temp.zzsf_call(cl_su, 'page', d1, d2, r.logged);
@@ -110,8 +110,8 @@
     if x = pg_temp.zzsf_want(s) and x -> 'events' @> '[{"title": "Zzsf Members dinner"}]'::jsonb
        and (x -> 'events' @> '[{"title": "Zzsf Public night"}]'::jsonb) = (r.logged is null)
     then ok := ok + 1; else problems := problems || format('%s: the answer is wrong: %s', r.label, coalesce(left((x -> 'events')::text, 200), 'null')); end if;
-    if (select count(*) from private.admin_audit t where t.id > n0 and t.actor = su) = 1
-       and exists (select 1 from private.admin_audit t where t.id > n0 and t.actor = su and t.action = 'stats_download' and t.args = jsonb_build_object('from', d1, 'to', d2, 'city', r.logged))
+    if (select count(*) from private.admin_audit t where t.id > n0 and t.actor = su and t.action <> 'admin_stats') = 1
+       and exists (select 1 from private.admin_audit t where t.id > n0 and t.actor = su and t.action = 'stats_download' and t.args = jsonb_build_object('from', d1, 'to', d2, 'city', case when r.logged is not null then true end))
     then ok := ok + 1; else problems := problems || format('%s: the row is wrong', r.label); end if;
   end loop;
 

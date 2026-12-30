@@ -229,7 +229,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     The Stats download (29 Dec 2026, migration `admin_stats_file`, new-look 126 part 20a): `admin_stats_file(from, to, city)`,
     for the super admin only (`admin_can('export_all')`), gives `admin_stats`' own answer less what the file doesn't have
     (`opens`, `feedback`, `cities`, the events' ids), and writes one row in `private.admin_audit` in the same call
-    (`stats_download`, `{"from", "to", "city"}`, the city null for all). Staff admins read the page, with no download.
+    (`stats_download`, `{"from", "to", "city"}`, the city `true` when one was picked, null for all). Staff admins read the page, with no download.
     The office account's open step (24 Dec 2026, migration `admin_event_open`, ticket 12): two functions for the office
     account (`profiles.backoffice`) with admin unlocked, refused for every other admin, a super included. They don't ask
     the helper, which still says no for that account. `admin_hidden_events()`: every hidden event, past, coming and
@@ -237,7 +237,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     not logged. `admin_event_open(event)`: `status` is `not_found`, `not_hidden`, or `ok` with the event, its organizers,
     `people` (members invited or who answered; `invited` when there's no answer; an anonymous answer has no name and
     `anonymous: true`) and `guests` (the name the host typed, and the answer). No email address, link token or handle.
-    Each `ok` writes one row in `private.admin_audit` before it returns (`event_open`, `{"event": id}`), read with `admin_audit()`.
+    Each `ok` writes one row in the admin log before it returns (`event_open`, `{"event": id}`), and so does the list.
     `tools/event_reads_check.py` (in the quick check) fails when a function, view or policy names an events table
     without asking the helper, unless its list says in one line why it needn't; its header says what it can't check.
   - A hidden series (22 Dec 2026, migration `hidden_series`, ticket 05): `event_series.visibility` allows `hidden`, and
@@ -378,7 +378,7 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 | `roles` | staff, super | `admin_member_roles_inner`, `admin_set_role` and its inner function |
 | `staff_level` | super | `admin_set_role`, for the `staff` role |
 | `feedback` | staff, super | `admin_feedback_page`, `admin_feedback_set`, `admin_feedback_tag`, `admin_feedback_tag_edit`, `admin_feedback_inner` |
-| `stats` | staff, super | `admin_stats` |
+| `stats` | staff, super | `admin_stats` and its inner function |
 | `export_all` | super | `admin_stats_file` |
 | `photos` | staff, super | `admin_clear_photo`; `private.may_remove_photos()` for the storage rule on `media` |
 | `boards` | staff, super | `private.is_staff()` (every board function goes through it; the member role `staff` counts too), `can_create_board` (or the member role `moderator` or `staff`) |
@@ -394,6 +394,31 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 - `private.admin_kind_has(person, ability)` asks whether the person's kind has the ability, and nobody may run it: `private.wire_downloads_ok` (an admin whose kind has `wire` gets a wire's download links) and `private.wire_cover_tick` (who is reminded to pick the cover).
 - Members may not run `admin_can`. What a rule or an edge function asks as the caller is a small function about the caller only: `private.may_remove_photos()`, `public.may_answer_signups()`. `am_i_admin()` stays until the `welcome` that no longer asks it is live.
 - Rolled-back test: `tools/rollback_tests/admin_own_ability_checks.sql`, run again when a kind is added.
+
+## The admin log (new-look 126 part 2, 30 Dec 2026)
+Migration `admin_log_store`. `private.admin_audit`: one row each time someone who runs the app opens, changes or downloads something in App admin. No link to the person's account, so a row outlives it. No grants: nobody reads or changes a row through the API.
+- Columns: `actor`, `at`, `action` (the function's own name for it), `did` (`opened`, `changed`, `downloaded`), `page`, `thing` (the kind of thing), `thing_id`, and `args` (a few plain facts).
+- **One writer: `private.admin_log(action, did, page, thing, id, facts)`.** The function that hands people or businesses over, or makes the change, calls it in the same call. It raises, and so stops its caller, when the caller isn't an admin with the code entered, when an id or a fact isn't plain (ids, numbers, dates, yes or no, single lower-case words), and when the row can't be written. Never a name, an address, a title or what somebody typed: a search is `"q": true`, the city Stats was read for is `"city": true`. A choice or a number the caller sent goes through `private.admin_log_one_of` or `private.admin_log_count`: one that isn't the function's own is stored as `other`, and the call answers as it would without the log. It gives back when the row was written. A function that calls it is `volatile`.
+- `private.admin_audit_add(action, args)` is the writer's old name, a call to it. New functions use `admin_log`. `private.admin_log_names(action, args)` says what each action name from before 30 Dec has in `did`, `page`, `thing` and `thing_id`; an action it doesn't know keeps its row, with those empty.
+
+| Page (`page`) | Opened, downloaded | Changed |
+|---|---|---|
+| `join_requests` | `admin_signups_page`, `admin_signups` | `admin_signup_decide` (one row; the ids in `args`), `admin_set_approved` |
+| `directory_requests` | `admin_request_flags` | |
+| `blocked_addresses` | `admin_email_blocks_page`, `admin_email_blocks` | `admin_email_block_clear` (the id is the row's key, as the page has it) |
+| `private_events` | `admin_hidden_events`, `event_open` | |
+| `member_roles` | `admin_member_roles`, `admin_plans` | `admin_set_role`, `admin_plan_set`, `admin_plan_extra_set` |
+| `plan_limits` | | `admin_plan_limit_set` |
+| `member`, `business` | | `admin_clear_photo`; `admin_rename_business` (without the handle) |
+| `support` | `admin_feedback_page`, `admin_feedback` | `admin_feedback_set`, `admin_feedback_tag`, `admin_feedback_tag_edit` |
+| `wires_in`, `claims`, `cover`, `taste_makers` | `admin_wire_pen_page`, `admin_wire_pen`, `admin_wire_item`, `admin_wire_raw_path`, `admin_wire_business_suggest`; `admin_wire_claims_page`, `admin_wire_claims`; `admin_wire_cover`, `admin_wire_covers_past`; `admin_taste_makers` | in `public.wire_audit`, not here |
+| `business_wires` | `wire_sender_stats`, `wire_promo_stats`, `wire_promo_people`; downloaded: `wire_stats_export`. Only when the admin isn't on the business's team | |
+| `stats` | `admin_stats`; downloaded: `stats_download` (`admin_stats_file`). Both read `private.admin_stats_inner`, so a file is one row | |
+| `admin_log` | `admin_audit` | |
+
+- A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. No row either: Jobs and emails, the wire's counts and settings, opening or looking after a board.
+- **Thirteen months.** `private.admin_log_prune()` deletes older rows here, and older lines of `public.wire_audit` that are an FS app owner's (`private.wire_line_by_owner`: by what was done; lines by the app, a claimant or a business's own team stay). Each run is on Jobs and emails as `admin-log-prune`. The migration doesn't schedule it: turning it on is Tim's own yes, by the line at the top of its file.
+- `tools/admin_log_check.py` (in `check.sh`) stops a function that asks an admin question and writes no line. Rolled-back test: `tools/rollback_tests/admin_log_store_checks.sql`.
 
 ## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
 Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
@@ -437,7 +462,7 @@ Migration `plans_store`. Nothing is limited or charged, and there is no trial: t
 - `private.member_plans`: a person's plan as set by hand, one full snapshot per change (`plan_key`, `how`, `starts_at`, `until`, `extra_businesses`, `extra_team_places`, `set_by`, `set_at`). Rows are only added, never changed; the newest (`set_at`, then `id`) is how things stand. One exception: when a person deletes their account, `make_former_member` deletes their own rows (`private.former_member_rules`); rows they set for others stay, `set_by` unchanged. A null `plan_key` means no plan set by hand any more. `how` is `comp` (given at no cost); `trial` and `paid` are room for later.
 - `private.plan_of(profile)`: the plan a person counts as on; no row, a cleared one or one that has ended is the default. Nothing calls it yet. `my_plan()`: the signed-in member's own `{plan, how, from, until}`, or null unless one was set by hand and hasn't ended; never who set it.
 - `may_start(what, business)`: may the signed-in member start this? `{"ok": true}` for all twelve words (`business`, `office`, `event`, `series`, `board`, `group`, `team_invite`, `event_invite`, `list`, `contact`, `wire`, `organizer`), an error for any other. A no will be `{"ok": false, "reason": <a key the app translates>}`. The logic is in `private.may_start(profile, what, business)`, the one place 47 changes. Only `private.may_make_business` asks it. Never ask it on a card read, `connect_by_card`, an RSVP, `guest_rsvp`, an event link or following.
-- Admin, with the authenticator code, each logged in `private.admin_audit`: `admin_plans(profiles)` (`plans`, the keys in order; `people`, the newest row of each person asked for who has one; `none`, those asked for who can't have one: former members and the office account), `admin_plan_set(profile, plan, until)` and `admin_plan_extra_set(profile, businesses, team_places)` ask `admin_can('plans')` (staff and super); `admin_plan_limit_set(plan, limit, n, yes, period)` is super only and has no screen.
+- Admin, with the authenticator code, each logged in the admin log: `admin_plans(profiles)` (`plans`, the keys in order; `people`, the newest row of each person asked for who has one; `none`, those asked for who can't have one: former members and the office account), `admin_plan_set(profile, plan, until)` and `admin_plan_extra_set(profile, businesses, team_places)` ask `admin_can('plans')` (staff and super); `admin_plan_limit_set(plan, limit, n, yes, period)` is super only and has no screen.
 - Rolled-back test `tools/rollback_tests/plans_store_checks.sql`; screens `tools/plans_check.py`; the smoke test has a pass through the functions.
 
 ### What starts something, for plans (47 part 3)

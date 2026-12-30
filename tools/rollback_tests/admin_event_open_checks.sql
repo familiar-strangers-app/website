@@ -185,7 +185,8 @@
        from jsonb_array_elements(l) with ordinality z(v, nr)) s where s.at > s.before)
   then ok := ok + 1; else problems := problems || 'the list isn''t newest date first'::text; end if;
   select count(*) into n1 from private.admin_audit;
-  if n1 = n0 then ok := ok + 1; else problems := problems || 'the list wrote to the log'::text; end if;
+  if n1 = n0 + 1 and exists (select 1 from private.admin_audit t where t.actor = bo and t.action = 'admin_hidden_events' and t.args = '{}') then ok := ok + 1;
+  else problems := problems || format('the list wrote %s rows, or not the right one', n1 - n0); end if;
 
   -- 6. nothing else changed for the office account
   perform set_config('request.jwt.claims', cl_bo, true);
