@@ -136,19 +136,18 @@ async function connect() {
   const btn = document.querySelector('.guestconnect button');
   connecting = true; if (btn) btn.setAttribute('aria-busy', 'true');
   let data, error;
-  const ask = () => sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' });
-  try { ({ data, error } = await ask()); } catch (e) { error = e; }
+  try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
   connecting = false;
   const st = data && data.state;
   if (!error && st === 'blocked') {   // you've blocked them: asked about first, and the button stays unless a request went
     if (btn) btn.removeAttribute('aria-busy');
-    requested = await unblockDialog(to.id, to.first_name || '', ask) || false;
+    requested = await unblockDialog(to.id, to.first_name || '', 'event_invite') || false;
   } else requested = error || st === 'wait' ? false : st === 'connected' || st === 'unavailable' ? st : 'sent';
   // only this block is drawn again: on to the words that answer the press, or back to the button
   const block = document.querySelector('.guestconnect');
   if (block) { block.replaceWith(connectBlock()); land(document.querySelector('.guestconnect :is(.asksaid,button)')); }
   if (error) connectFailed(error, to.first_name || '');
-  else if (!requested && st === 'wait') waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
+  else if (!requested && st === 'wait') waitDialog(to.first_name || '', data);   // nothing was sent: they took their last request back
 }
 function connectFailed(error, name) {
   if (isGone(error)) { forgetGoneSession().then(() => location.reload()); return; }

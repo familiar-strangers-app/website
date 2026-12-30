@@ -343,10 +343,11 @@ let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.
 export const noSuchFn = e => !!e && (e.code === 'PGRST202' || e.status === 404 || e.code === '404' || /could not find the function/i.test(e.message || ''));
-export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, okLast, cancel = true }) {
+export function appDialog({ title, body, ok, danger, submit, cls, returnTo, buttons, opened, okLast, cancel = true, leave = false }) {
   const opener = document.activeElement, id = 'appdlg' + (++dlgSeq);
   return new Promise(done => {
     let okd = false, busy = false;
+    const held = () => busy && !leave;   // leave: it can be closed while OK is still running; the caller says what became of it
     const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
     const say = key => { msg.textContent = key ? t(key) : ''; msg.hidden = !key; };
     const okBtn = h('button', { type: 'submit', class: 'btn small ' + (danger ? 'danger' : 'pink'), text: ok });
@@ -357,14 +358,15 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       let r;
       try { r = submit ? await submit() : true; } catch (err) { console.error(err); r = 'common.error'; }
       busy = false; okBtn.removeAttribute('aria-busy');
+      if (!dlg.isConnected) return;   // left while it ran
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!busy) dlg.close(); } }) : null, okLast ? okBtn : null));
+      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused
-    dlg.addEventListener('keydown', e => { if (busy && e.key === 'Escape') e.preventDefault(); });
-    dlg.addEventListener('cancel', e => { if (busy) e.preventDefault(); });
+    dlg.addEventListener('keydown', e => { if (held() && e.key === 'Escape') e.preventDefault(); });
+    dlg.addEventListener('cancel', e => { if (held()) e.preventDefault(); });
     dlg.addEventListener('close', () => {
       dlg.remove();
       const to = typeof returnTo === 'function' ? returnTo() : returnTo;   // after OK, returnTo (the opener may be redrawn away)
@@ -376,7 +378,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
     document.body.append(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
     ([...dlg.querySelectorAll('input:not([type=hidden]),select,textarea')].find(el => el.getClientRects().length) || okBtn).focus();
-    if (opened) opened({ ok: okBtn, say, busy: () => busy });
+    if (opened) opened({ ok: okBtn, say, busy: held });
   });
 }
 // Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go
