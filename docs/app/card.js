@@ -1,11 +1,11 @@
 // What a card link or a scanned code opens. Signed out, the card is drawn here, under the public header, with ways to sign
 // in, join or save it. Signed in, the app draws it inside its frame (scan.js draws both; new-look 120). If the app
 // couldn't (the address says stay=1), the card is drawn here for them too, so the link always opens the card (rule 1).
-import { h, savePendingCard, isGone, forgetGoneSession, untilLoaded, sessionSoon, asStranger } from './lib.js?v=20261230094022';
-import { loadLocale, pickLocale } from './i18n.js?v=20261230094022';
-import { pubHeader } from './pubhead.js?v=20261230094022';
-import { noteJoinLink } from './doors.js?v=20261230094022';
-import { cardAt, cardHash, openCard, scanCard } from './scan.js?v=20261230094022';
+import { h, savePendingCard, isGone, forgetGoneSession, untilLoaded, sessionSoon, asStranger } from './lib.js?v=20261230150906';
+import { loadLocale, pickLocale } from './i18n.js?v=20261230150906';
+import { pubHeader } from './pubhead.js?v=20261230150906';
+import { noteJoinLink } from './doors.js?v=20261230150906';
+import { cardAt, cardHash, openCard, scanCard } from './scan.js?v=20261230150906';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
