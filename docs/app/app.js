@@ -105,7 +105,7 @@ const closeDrawer = () => document.body.classList.remove('drawer');
 Object.assign(ICONS, { building: 'M4 20V8l8-4 8 4v12M9 20v-6h6v6', key: 'M8 19a4 4 0 1 0 0-8a4 4 0 0 0 0 8M11 12l9-9M17 6l3 3',
   inbox: 'M4 5h16v14H4zM4 13h5l1 2h4l1-2h5', next: 'M9 5l7 7-7 7', flag: 'M5 21V4h12l-2 4 2 4H5', blocked: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M6 6l12 12',
   lock: 'M6 11h12v10H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3', claim: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12l2 2 4-4', cover: 'M4 4h16v16H4zM4 15l5-5 4 4 3-3 4 4',
-  taste: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z', stats: 'M4 20V10M10 20V4M16 20v-7M21 20H3', clock: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 7v5l3 2' });
+  taste: 'M4 14v-2a8 8 0 0 1 16 0v2M4 14h3v6H4zM17 14h3v6h-3z', stats: 'M4 20V10M10 20V4M16 20v-7M21 20H3', reports: 'M12 4l9 16H3zM12 10v4M12 17h.01', clock: 'M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18M12 7v5l3 2' });
 const menuKind = () => adm.backoffice || (adm.listed && route()[0] === 'admin') ? 'admin' : openBiz() ? 'biz' : 'member';
 // What the drawn menu depends on besides the member's own businesses: when it changes, the frame is drawn again
 let frameDrawn = '';
@@ -169,18 +169,35 @@ function bizMenu({ b, mode }) {
     h('div', { class: 'side-foot' }, navHelp(), item('lists', 'dash.lists', 'lists'), item('edit', 'biz.edit', 'pen'))];
 }
 
+// The number of open reports, beside Reports in the app owner's account's menu (new-look 58 part 3): none when there are
+// none, when it couldn't be read, and while the lock is up. Read as an App admin page opens, after the lock, at most twice
+// a minute; the Reports page says the number itself, and a read that was already on its way then changes nothing.
+let openReports = null, reportsAt = 0;
+const reportCount = () => openReports ? h('span', { class: 'navcount', text: String(openReports), 'aria-label': t('reports.open_count', { count: openReports }) }) : null;
+function setOpenReports(n) {
+  openReports = n || null; reportsAt = Date.now();
+  const a = document.querySelector('#side a[href="#/admin/reports"]');
+  if (a) { a.querySelectorAll('.navcount').forEach(x => x.remove()); a.append(reportCount() || ''); }
+}
+async function readOpenReports() {
+  const at = reportsAt = Date.now();
+  const r = await read(s => sb.rpc('admin_reports_open_count').abortSignal(s));
+  if (reportsAt === at) setOpenReports(r.state === 'answered' ? r.data : null);
+}
+
 // The App admin menu. An item is black on its own address and everything under it.
 function adminMenu() {
   const [r, a, b] = route();
   const cur = r !== 'admin' ? '' : a === 'wire' ? ({ claims: 'claims', cover: 'cover', covers: 'cover', tastemakers: 'taste' }[b] || 'pen')
-    : ['flags', 'roles', 'blocked', 'private', 'feedback', 'stats', 'jobs'].includes(a) ? a : 'join';
-  const item = (id, to, key, ic) => navItem('#/admin' + to, key, ic, cur === id);
+    : ['flags', 'roles', 'blocked', 'private', 'feedback', 'reports', 'stats', 'jobs'].includes(a) ? a : 'join';
+  const item = (id, to, key, ic, extra) => navItem('#/admin' + to, key, ic, cur === id, extra);
   return [adm.backoffice ? null : navBack(), h('p', { class: 'side-label', i18n: 'nav.admin' }),
     navNav(...navGroup('nav.g_people', item('join', '', 'admin.heading', 'contacts'), item('flags', '/flags', 'aflags.heading', 'flag'), item('roles', '/roles', 'roles.heading', 'star'),
         item('blocked', '/blocked', 'blocked.heading', 'blocked'), adm.backoffice ? item('private', '/private', 'admin.private_heading', 'lock') : null),
       ...navGroup('nav.wire', item('pen', '/wire', 'wire.pen', 'wire'), item('claims', '/wire/claims', 'aclaims.heading', 'claim'), item('cover', '/wire/cover', 'cover.heading', 'cover'),
         item('taste', '/wire/tastemakers', 'tm.heading', 'taste')),
-      ...navGroup('nav.g_app', item('feedback', '/feedback', 'feedback.inbox', 'boards'), item('stats', '/stats', 'stats.heading', 'stats'), item('jobs', '/jobs', 'admin.jobs_nav', 'clock'))),
+      ...navGroup('nav.g_app', item('feedback', '/feedback', 'feedback.inbox', 'boards'),
+        adm.backoffice ? item('reports', '/reports', 'reports.heading', 'reports', reportCount()) : null, item('stats', '/stats', 'stats.heading', 'stats'), item('jobs', '/jobs', 'admin.jobs_nav', 'clock'))),
     h('div', { class: 'side-foot' }, navHelp(), ...(adm.backoffice ? navEnd() : []))];
 }
 
@@ -6502,6 +6519,7 @@ const ROUTES = [
   { path: 'profile', view: () => profileReadView() },
   // Admin: the screens in admin.js and wire_admin.js load only now, after the code check (laterScreen)
   { path: 'admin/feedback', admin: true, office: true, view: () => adminScreen('feedbackInboxView') },
+  { path: 'admin/reports', admin: true, office: true, view: () => laterScreen('areports', 'reportsView') },   // the office account only, as Private events
   { path: 'admin/stats', admin: true, office: true, view: () => adminScreen('statsView') },
   { path: 'admin/roles', admin: true, office: true, view: () => adminScreen('adminRolesView') },
   { path: 'admin/blocked', admin: true, office: true, view: () => adminScreen('adminBlockedView') },
@@ -6547,11 +6565,14 @@ function matchRoute(parts) {
 const adminAwake = async () => { if (await adminIdle()) { render(); return false; } adminTouched(); return true; };
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
+function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
   admin: { load: () => import('./admin.js?v=20261230192614'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
   wire_admin: { load: () => import('./wire_admin.js?v=20261230192614'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
+  areports: { load: () => import('./areports.js?v=20261230192614'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin),
+    here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports }) },
 };
 async function laterScreen(file, name, ...args) {
   const nav = here(), f = LATER[file];
@@ -6606,10 +6627,12 @@ async function render() {
     if (!adm.listed) { nav.go('#/profile'); return; }
     const locked = !adm.unlocked || await adminIdle();
     if (!nav.live()) return;
+    if (locked) { setOpenReports(null); reportsAt = 0; }   // read again once it's open
     // a lock that can't load (no connection) never leaves the old Admin screen up: its blocked calls don't answer (askFirst)
     if (locked) return lockView(nav.page, async () => { adm = await adminStatus(); isAdmin = !!adm.unlocked; render(); })
       .catch(e => { console.error(e); nav.page(loadFailedCard(() => render())); });
     adminTouched();
+    if (adm.backoffice && Date.now() - reportsAt > 30000) readOpenReports();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
   if (me) refreshNoteCount();

@@ -1,0 +1,281 @@
+# New-look 58 part 3: App admin → Reports, #/admin/reports, the app owner's account only. Uses ui_check's mock; the reports
+# are the stub's S.reports.
+#  - the list as drawn: All on first, the three filters with their counts, the columns at 1280 and the rows at 390, "No reports."
+#  - one report over the list: what's drawn and nothing in place of what isn't built; New goes once it has been opened;
+#    each press asks once; Mark as done changes the row, the filters and the menu's number, and says when it didn't work
+#  - the number of open reports in the menu: none at 0, none when it couldn't be read, none while the lock is up
+#  - slow, stalled, failed and refused calls; a report that has gone; more than a page of them
+#  - keyboard and focus; the idle lock over an open report; a staff admin has no line, no page and sends no call
+# python3 tools/adminreports_check.py [width]     SHOTS=<folder> keeps a picture of each state
+from chrome import CHROME, BASE
+from playwright.sync_api import sync_playwright
+import json, os, sys, copy
+from datetime import datetime, timedelta
+src = open('tools/ui_check.py').read().split('W=int')[0]
+ns = {}; exec(src, ns); base = ns['mock']
+W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+PHONE = W <= 700
+SIZE = 'phone' if PHONE else 'desktop'
+stub = open('tools/stub-supabase.js').read()
+errs = []
+def check(name, ok, info=''):
+    print(('ok   ' if ok else 'FAIL ') + f'{W}: ' + name + ('' if ok else '  ' + str(info)[:400]))
+    if not ok: errs.append(f'{W}: ' + name)
+OWNER = {'listed': True, 'unlocked': True, 'staff': True, 'backoffice': True, 'kind': 'super'}
+STAFF = {'listed': True, 'unlocked': True, 'staff': True, 'backoffice': False, 'kind': 'staff'}
+now = datetime.now().replace(hour=9, minute=40, second=0, microsecond=0)
+iso = lambda d: d.astimezone().isoformat()
+def rep(i, about, frm, reason, at, **kw):
+    return dict({'id': i, 'about': about, 'about_first': about.split(' ')[0], 'about_id': 'p-' + i, 'about_line': 'DJ · Auckland', 'avatar_path': None,
+                 'from': frm, 'from_first': frm.split(' ')[0], 'reason': reason, 'note': None, 'sent_at': iso(at), 'opened': False, 'done': False, 'reported': 1, 'blocked_by': 0}, **kw)
+NOTE = 'Two rude replies to me on the SYNC board this week, after I’d asked Kit to stop.'
+KIT = rep('r1', 'Kit Marlow', 'Ana Ruiz', 'unsafe', now, note=NOTE, reported=2, blocked_by=3)
+MAX = rep('r2', 'Max Webb', 'Leo Park', 'pretending', now - timedelta(days=12), opened=True, done=True, about_line='Booker')
+DEE = rep('r3', 'Dee Hart', 'Ray Cole', 'unwanted', now - timedelta(days=21), opened=True, done=True, about_line='', reported=4, blocked_by=1)
+def mock(reports=(KIT, MAX, DEE), adm=OWNER, lang='en'):
+    m = copy.deepcopy(base); m['rpc']['am_i_admin'] = True; m['adm'] = dict(adm); m['reports'] = copy.deepcopy(list(reports))
+    for p in m['tables'].get('profiles', []): p['locale'] = lang
+    return m
+LIST = 'main .reportlist'
+DONE_LOADING = LIST + ' [data-id], ' + LIST + ' .reportnone, ' + LIST + ' [role=alert]'
+FAST = 'window.__dbTiming = { tries: 2, limitMs: 500, pauseMs: 50 };'
+def open_page(b, m, hsh='#/admin/reports', init='', wait=DONE_LOADING):
+    ctx = b.new_context(viewport={'width': W, 'height': 844 if PHONE else 900})
+    ctx.add_init_script('window.__MOCK=' + json.dumps(m) + ';' + init)
+    ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
+    ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
+    ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
+    pg = ctx.new_page(); pg.set_default_timeout(6000); pe = []; pg.on('pageerror', lambda e: pe.append(str(e)))
+    pg.goto(BASE + '/app/' + hsh); pg.wait_for_selector('main section', timeout=8000)
+    if wait: pg.wait_for_selector(wait)
+    pg.wait_for_timeout(300)
+    return ctx, pg, pe
+def shot(pg, state, name='Adminreports'):
+    if os.environ.get('SHOTS'): pg.wait_for_timeout(150); pg.screenshot(path=os.path.join(os.environ['SHOTS'], f'{name}_{SIZE}{"-" + state if state else ""}.png'))
+def closes(pg, name, pe, ctx): check(name + ': no page errors', not pe, pe); ctx.close()
+rpcs = lambda pg, fn: [r.get('args') for r in pg.evaluate('window.__rpcs || []') if r['fn'] == fn]
+words = lambda pg, sel: ' '.join(pg.locator(sel).first.inner_text().split())
+ids = lambda pg: pg.evaluate("[...document.querySelectorAll('main .reportlist [data-id]')].map(e => e.dataset.id)")
+row = lambda pg, i: words(pg, f'{LIST} [data-id="{i}"]')
+chips = lambda pg: pg.locator('main .dt-chip').all_inner_texts()
+on = lambda pg: pg.locator('main .dt-chip[aria-pressed=true]').all_inner_texts()
+chip = lambda pg, k: pg.locator(f'main .dt-chip[data-status="{k}"]')
+name = lambda pg, i: pg.locator(f'{LIST} [data-id="{i}"] .reportname')
+number = lambda pg: pg.evaluate("[...document.querySelectorAll('#side a[href=\"#/admin/reports\"] .navcount')].map(e => e.textContent).join()")
+nowide = lambda pg: pg.evaluate('document.documentElement.scrollWidth') <= W + 1
+focus = lambda pg: pg.evaluate("(e => e.dataset.status || e.dataset.sort || (e.closest('[data-id]') || {dataset: {}}).dataset.id || e.getAttribute('aria-label') || e.textContent)(document.activeElement)")
+DLG = 'dialog.reportdlg'
+def opened(pg, i, wait='.reportfrom'): name(pg, i).click(); pg.wait_for_selector(DLG + ' ' + wait)
+done = lambda pg: pg.locator(DLG + ' button', has_text='Mark as done')
+def go(pg, to): pg.evaluate('h => { location.hash = h; }', to); pg.wait_for_timeout(600)
+
+with sync_playwright() as p:
+    b = p.chromium.launch(**CHROME)
+
+    # 1. The menu line and the list
+    ctx, pg, pe = open_page(b, mock(), '#/admin', wait='.dt [data-id], .dt-empty')
+    side = pg.locator('#side .side-nav a').evaluate_all("l => l.map(a => a.getAttribute('href'))")
+    check('the line sits after Support', side.index('#/admin/reports') == side.index('#/admin/feedback') + 1, side)
+    line = pg.locator('#side a[href="#/admin/reports"]')
+    check('its name, icon and number', line.locator('span').first.text_content() == 'Reports' and line.locator('svg').count() == 1 and number(pg) == '1', line.inner_html())
+    check('the number is said in words', line.locator('.navcount').get_attribute('aria-label') == '1 open')
+    check('no report is read before the page opens', rpcs(pg, 'admin_reports_page') == [])
+    if PHONE: pg.locator('.mbar button.menu').click(); pg.wait_for_timeout(300)
+    shot(pg, '', 'Menuadminowner')
+    line.click(); pg.wait_for_selector(LIST + ' [data-id]'); pg.wait_for_timeout(200)
+    check('it opens Reports, lit', words(pg, 'main h1') == 'Reports' and line.get_attribute('aria-current') == 'page')
+    check('the line under the title', 'When a member reports someone. Only you see these.' in words(pg, 'main'))
+    check('the filters, with All on first', chips(pg) == ['Open 1', 'Done 2', 'All 3'] and on(pg) == ['All 3'], [chips(pg), on(pg)])
+    check('asked once, for all of them, newest first', rpcs(pg, 'admin_reports_page') == [{'p_status': 'all', 'p_sort': 'sent_at', 'p_dir': 'desc', 'p_limit': 50, 'p_offset': 0}], rpcs(pg, 'admin_reports_page'))
+    day = pg.evaluate("d => { d = new Date(d); return d.getDate() + ' ' + d.toLocaleString('en', { month: 'short' }) + (d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()); }", MAX['sent_at'])
+    if PHONE:
+        check('phone: rows, no table', pg.locator(LIST + ' li').count() == 3 and pg.locator(LIST + ' table').count() == 0)
+        check('phone: an open one', row(pg, 'r1') == 'Kit Marlow Rude, threatening or unsafe From Ana Ruiz · Today Open New', row(pg, 'r1'))
+        check('phone: a done one', row(pg, 'r2') == f'Max Webb Pretending to be someone else From Leo Park · {day} Done', row(pg, 'r2'))
+    else:
+        check('desktop: the columns', [x.lower() for x in pg.locator(LIST + ' th').all_inner_texts()] == ['about', 'what’s wrong', 'from', 'sent ↓', 'status'], pg.locator(LIST + ' th').all_inner_texts())
+        check('desktop: an open one', row(pg, 'r1') == 'Kit Marlow Rude, threatening or unsafe Ana Ruiz Today Open New', row(pg, 'r1'))
+        check('desktop: a done one', row(pg, 'r2') == f'Max Webb Pretending to be someone else Leo Park {day} Done', row(pg, 'r2'))
+    check('newest first', ids(pg) == ['r1', 'r2', 'r3'], ids(pg))
+    check('nothing sideways', nowide(pg)); shot(pg, 'list')
+    check('no search and no table menu, as drawn', pg.locator('main input, main select, main .dt-colsbtn').count() == 0)
+    # filters
+    chip(pg, 'open').click(); pg.wait_for_timeout(250)
+    check('Open shows the open ones', ids(pg) == ['r1'] and on(pg) == ['Open 1'] and rpcs(pg, 'admin_reports_page')[-1]['p_status'] == 'open', [ids(pg), on(pg)])
+    check('the filter keeps the focus', focus(pg) == 'open', focus(pg)); shot(pg, 'open')
+    chip(pg, 'done').click(); pg.wait_for_timeout(250); check('Done shows the done ones', ids(pg) == ['r2', 'r3'], ids(pg))
+    if not PHONE:
+        chip(pg, 'all').click(); pg.wait_for_timeout(250)
+        pg.locator('main [data-sort=sent_at]').click(); pg.wait_for_timeout(250)
+        check('Sent turns round', ids(pg) == ['r3', 'r2', 'r1'] and pg.locator('main th[aria-sort=ascending]').inner_text().lower() == 'sent ↑' and focus(pg) == 'sent_at', [ids(pg), focus(pg)])
+        pg.locator('main [data-sort=about]').press('Enter'); pg.wait_for_timeout(250)
+        check('another heading sorts by it', ids(pg) == ['r3', 'r1', 'r2'] and rpcs(pg, 'admin_reports_page')[-1]['p_sort'] == 'about', ids(pg))
+    check('looking at the list opened nothing', rpcs(pg, 'admin_report_open') == [])
+    go(pg, '#/admin/jobs'); go(pg, '#/admin/reports')
+    check('coming back starts on All again', on(pg) == ['All 3'], on(pg))
+    closes(pg, 'the list', pe, ctx)
+
+    # 2. One report
+    ctx, pg, pe = open_page(b, mock())
+    opened(pg, 'r1'); text = words(pg, DLG)
+    check('the report, as drawn', text.lower() == ('KM Kit Marlow DJ · Auckland What’s wrong Rude, threatening or unsafe “' + NOTE + '” From Ana Ruiz · today, 9:40am About Kit '
+          'Reported twice · blocked by 3 people Neither of them is told when you mark it as done. Mark as done').lower(), text)
+    check('nothing in place of what isn’t built', pg.locator(DLG + ' button').count() == 2 and pg.locator(DLG + ' a').count() == 0, pg.locator(DLG).inner_html())
+    check('asked once', rpcs(pg, 'admin_report_open') == [{'p_id': 'r1'}])
+    check('Close has the focus, and the box its name', focus(pg) == 'Close' and pg.get_by_role('dialog', name='Kit Marlow').count() == 1, focus(pg))
+    check('New goes once it has been opened', 'New' not in row(pg, 'r1') and 'Open' in row(pg, 'r1'), row(pg, 'r1'))
+    check('it fits the screen', pg.evaluate("(r => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight)(document.querySelector('dialog.reportdlg').getBoundingClientRect())") and nowide(pg)); shot(pg, '')
+    check('opening it isn’t doing it', number(pg) == '1' and chips(pg)[0] == 'Open 1')
+    check('nothing of it in the address or the browser', pg.evaluate('location.hash') == '#/admin/reports' and 'Kit' not in pg.evaluate('JSON.stringify([{...localStorage}, {...sessionStorage}])'))
+    pg.keyboard.press('Tab'); check('Tab goes to Mark as done', focus(pg) == 'Mark as done', focus(pg))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    check('Escape closes it, back on its row', pg.locator(DLG).count() == 0 and focus(pg) == 'r1', focus(pg))
+    pg.keyboard.press('Enter'); pg.wait_for_selector(DLG + ' .reportfrom'); pg.locator(DLG + ' .dlgx').click(); pg.wait_for_timeout(150)
+    check('Enter opens it, Close closes it, back on its row', pg.locator(DLG).count() == 0 and focus(pg) == 'r1', focus(pg))
+    # done, from Open, where it leaves the list
+    chip(pg, 'open').click(); pg.wait_for_timeout(250); opened(pg, 'r1'); reads = len(rpcs(pg, 'admin_reports_page'))
+    done(pg).evaluate('x => { x.click(); x.click(); }'); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(200)
+    check('Mark as done: one call for a double press', rpcs(pg, 'admin_report_done') == [{'p_id': 'r1'}], rpcs(pg, 'admin_report_done'))
+    check('Mark as done: it leaves Open, and the counts follow', chips(pg) == ['Open 0', 'Done 3', 'All 3'] and words(pg, LIST) == 'No reports.', [chips(pg), words(pg, LIST)])
+    check('Mark as done: the menu’s number goes', number(pg) == '', number(pg))
+    check('Mark as done: the focus goes to the filter', focus(pg) == 'open', focus(pg))
+    check('Mark as done: the list isn’t read again', len(rpcs(pg, 'admin_reports_page')) == reads)
+    chip(pg, 'all').click(); pg.wait_for_timeout(250); check('it is Done under All', row(pg, 'r1').endswith('Done'), row(pg, 'r1'))
+    # a done one
+    opened(pg, 'r2'); text = words(pg, DLG)
+    check('a done one: says Done, nothing to press', text.endswith('Reported once · blocked by nobody Done') and pg.locator(DLG + ' button').count() == 1, text); shot(pg, 'done')
+    check('no note: no line for it, and an earlier day', pg.locator(DLG + ' .reportnote').count() == 0 and f'From Leo Park · {day}, 9:40am' in text, text)
+    pg.keyboard.press('Escape'); opened(pg, 'r3'); text = words(pg, DLG)
+    check('many reports, one block, no roles or city', 'Reported 4 times · blocked by 1 person' in text and pg.locator(DLG + ' .reportwho .hint').count() == 0, text); shot(pg, 'many')
+    closes(pg, 'one report', pe, ctx)
+
+    # 3. From All, the row stays; the number counts down
+    ctx, pg, pe = open_page(b, mock([KIT, rep('r4', 'Ivy Stone', '', 'other', now - timedelta(hours=1)), MAX]))
+    check('two open: the number', number(pg) == '2', number(pg))
+    check('someone who has left, and Something else', 'a former member' in row(pg, 'r4') and 'Something else' in row(pg, 'r4'), row(pg, 'r4'))
+    opened(pg, 'r1'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(150)
+    check('done from All: the row says so and has the focus', row(pg, 'r1').endswith('Done') and focus(pg) == 'r1' and number(pg) == '1', [row(pg, 'r1'), focus(pg), number(pg)])
+    go(pg, '#/help'); check('the number stays on Help', number(pg) == '1', number(pg))
+    closes(pg, 'from All', pe, ctx)
+    # former members ('' from the database), and one marked done without being opened
+    ctx, pg, pe = open_page(b, mock([rep('g1', 'Ivy Stone', '', 'other', now, from_first=''), rep('g2', '', 'Ana Ruiz', 'unsafe', now - timedelta(hours=1), about_first='', about_line=''),
+                                     rep('g3', 'Dee Hart', 'Ray Cole', 'unwanted', now - timedelta(hours=2), done=True)]))
+    check('a former member, in the list', 'a former member' in row(pg, 'g1') and row(pg, 'g2').startswith('a former member'), [row(pg, 'g1'), row(pg, 'g2')]); shot(pg, 'list-former')
+    check('done without being opened isn’t New', row(pg, 'g3').endswith('Done') and 'New' in row(pg, 'g1'), row(pg, 'g3'))
+    opened(pg, 'g1'); check('sent by a former member', 'From a former member · today' in words(pg, DLG), words(pg, DLG)); shot(pg, 'former-from'); pg.keyboard.press('Escape')
+    opened(pg, 'g2'); text = words(pg, DLG)
+    check('about a former member', 'a former member' in text and 'about a former member' in text.lower() and pg.get_by_role('dialog', name='a former member').count() == 1, text); shot(pg, 'former-about')
+    closes(pg, 'former members', pe, ctx)
+
+    # 4. None
+    ctx, pg, pe = open_page(b, mock([]))
+    check('none', words(pg, LIST) == 'No reports.' and chips(pg) == ['Open 0', 'Done 0', 'All 0'] and number(pg) == '', [words(pg, LIST), chips(pg)]); shot(pg, 'none')
+    closes(pg, 'none', pe, ctx)
+
+    # 5. More than a page
+    ctx, pg, pe = open_page(b, mock([rep('n%02d' % i, 'Person %02d' % i, 'Ana Ruiz', 'other', now - timedelta(days=1, minutes=i)) for i in range(60)]))
+    more = pg.locator(LIST + ' .dt-more')
+    check('fifty at a time', len(ids(pg)) == 50 and words(pg, LIST + ' .dt-more') == '50 of 60 Show more', words(pg, LIST + ' .dt-more')); more.scroll_into_view_if_needed(); shot(pg, 'more')
+    pg.evaluate("window.__rpcError = { admin_reports_page: { code: 'XX000', message: 'no', status: 400 } }"); more.locator('button').click(); pg.wait_for_timeout(300)
+    check('more that didn’t load says so, and keeps the list', 'Couldn’t load the reports.' in more.inner_text() and len(ids(pg)) == 50, more.inner_text()); shot(pg, 'more-failed')
+    pg.evaluate('window.__rpcError = null'); more.locator('button').click(); pg.wait_for_timeout(400)
+    check('the rest, after them', len(set(ids(pg))) == 60 and more.count() == 0 and focus(pg) == 'n50', [len(ids(pg)), focus(pg)])
+    closes(pg, 'more', pe, ctx)
+
+    # 6. The list: slow, then stalled, failed, refused
+    ctx, pg, pe = open_page(b, mock(), init='window.__hold = { admin_reports_page: true };', wait=LIST + ' [role=status]')
+    check('slow: Loading, and never No reports', words(pg, LIST) == 'Loading…' and chips(pg) == ['Open', 'Done', 'All'], [words(pg, LIST), chips(pg)]); shot(pg, 'loading')
+    chip(pg, 'done').click(); pg.wait_for_timeout(100); pg.evaluate("window.__release('admin_reports_page')"); pg.wait_for_timeout(300)
+    check('slow: the filter pressed last wins', ids(pg) == ['r2', 'r3'] and on(pg) == ['Done 2'], [ids(pg), on(pg)])
+    closes(pg, 'slow', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(), init=FAST + 'window.__rpcHang = { admin_reports_page: true, admin_reports_open_count: true };')
+    check('stalled: it gives up, says so, with Try again', 'Couldn’t load the reports. It’s probably your connection.' in words(pg, LIST) and 'No reports' not in words(pg, 'main'), words(pg, LIST)); shot(pg, 'failed')
+    pg.wait_for_timeout(800); check('a number that couldn’t be read isn’t there', number(pg) == '', number(pg))
+    pg.evaluate('window.__rpcHang = null'); pg.locator(LIST + ' button').click(); pg.wait_for_selector(LIST + ' [data-id]'); pg.wait_for_timeout(150)
+    check('Try again loads it, and the number with it', len(ids(pg)) == 3 and number(pg) == '1' and focus(pg) == 'all', [ids(pg), number(pg), focus(pg)])
+    closes(pg, 'stalled', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(), init=FAST + "window.__rpcFailIf = f => f === 'admin_reports_open_count';")
+    check('only the number failed: the list still gives it', number(pg) == '1' and len(ids(pg)) == 3, number(pg)); closes(pg, 'number failed', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(), init="window.__rpcError = { admin_reports_page: { code: 'P0001', message: 'admins only', status: 400 }, admin_reports_open_count: { code: '42501', message: 'no', status: 403 } };")
+    check('refused: says so, asked once, nothing to press', words(pg, LIST) == 'Only admins can see this.' and len(rpcs(pg, 'admin_reports_page')) == 1 and number(pg) == '', words(pg, LIST)); shot(pg, 'refused')
+    closes(pg, 'refused', pe, ctx)
+
+    # 7. Opening one: slow, failed, refused, gone
+    ctx, pg, pe = open_page(b, mock(), init=FAST)
+    pg.evaluate('window.__hold = { admin_report_open: true }'); name(pg, 'r1').click(); pg.wait_for_selector(DLG)
+    check('slow to open: the name, and Loading', 'Kit Marlow' in words(pg, DLG) and 'Loading…' in words(pg, DLG) and done(pg).count() == 0, words(pg, DLG)); shot(pg, 'opening')
+    pg.wait_for_timeout(700)
+    check('it gives up, says so, and wasn’t asked again', 'Couldn’t load this report. It’s probably your connection.' in words(pg, DLG) and len(rpcs(pg, 'admin_report_open')) == 1, words(pg, DLG)); shot(pg, 'openfailed')
+    check('one that wasn’t opened is still New', 'New' in row(pg, 'r1'))
+    pg.evaluate('window.__hold = null'); pg.locator(DLG + ' button', has_text='Try again').click(); pg.wait_for_selector(DLG + ' .reportfrom')
+    check('Try again opens it, the focus still in the box', focus(pg) == 'Close' and done(pg).count() == 1, focus(pg)); pg.keyboard.press('Escape')
+    pg.evaluate("window.__rpcError = { admin_report_open: { code: 'P0001', message: 'admins only', status: 400 } }"); name(pg, 'r1').click(); pg.wait_for_selector(DLG + ' [role=alert]')
+    check('refused: says so', 'Only admins can see this.' in words(pg, DLG) and pg.locator(DLG + ' button').count() == 1, words(pg, DLG)); pg.keyboard.press('Escape')
+    pg.evaluate("window.__rpcError = null; window.__MOCK.reports = window.__MOCK.reports.filter(r => r.id !== 'r1')"); name(pg, 'r1').click(); pg.wait_for_selector(DLG + ' [role=alert]')
+    check('gone: says so', 'That report’s gone.' in words(pg, DLG), words(pg, DLG)); shot(pg, 'gone'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    check('gone: the list is read again', ids(pg) == ['r2', 'r3'] and number(pg) == '' and focus(pg) == 'all', [ids(pg), number(pg), focus(pg)])
+    closes(pg, 'opening', pe, ctx)
+
+    # 8. Mark as done: slow, failed, refused, closed meanwhile; done somewhere else already
+    ctx, pg, pe = open_page(b, mock(), init=FAST)
+    opened(pg, 'r1'); pg.evaluate("window.__rpcFailIf = f => f === 'admin_report_done'"); done(pg).click(); pg.wait_for_selector(DLG + ' .reportend [role=alert]:visible')
+    said = 'Couldn’t mark the report about Kit Marlow as done. Check your connection and try again.'
+    check('failed: says so beside the button', words(pg, DLG + ' .reportend') == said + ' Mark as done', words(pg, DLG + ' .reportend')); shot(pg, 'donefailed')
+    check('failed: never as done', 'Open' in row(pg, 'r1') and chips(pg)[0] == 'Open 1' and number(pg) == '1' and focus(pg) == 'Mark as done', [row(pg, 'r1'), focus(pg)])
+    pg.evaluate("window.__rpcFailIf = null; window.__rpcError = { admin_report_done: { code: 'P0001', message: 'admins only', status: 400 } }"); done(pg).click(); pg.wait_for_timeout(200)
+    check('refused: says so', 'Only admins can see this.' in words(pg, DLG + ' .reportend') and number(pg) == '1')
+    pg.evaluate("window.__rpcError = null; window.__rpcHang = { admin_report_done: true }"); done(pg).click(); pg.wait_for_timeout(100)
+    check('slow: busy, the old words gone', done(pg).get_attribute('aria-busy') == 'true' and not pg.locator(DLG + ' .reportend [role=alert]').is_visible())
+    pg.keyboard.press('Escape'); pg.wait_for_selector('.flash')
+    check('closed while it ran, and it failed: still said', words(pg, '.flash') == said and 'Open' in row(pg, 'r1'), words(pg, '.flash'))
+    pg.evaluate('window.__rpcHang = { admin_report_done: 1 }'); opened(pg, 'r1'); done(pg).click(); pg.wait_for_selector(DLG, state='detached')
+    check('a try with no answer is made again', row(pg, 'r1').endswith('Done') and number(pg) == '', row(pg, 'r1'))
+    closes(pg, 'marking', pe, ctx)
+    ctx, pg, pe = open_page(b, mock())
+    pg.evaluate("window.__MOCK.reports.find(r => r.id === 'r1').done = true"); opened(pg, 'r1')
+    check('done on another device: opening it says so everywhere', done(pg).count() == 0 and row(pg, 'r1').endswith('Done') and number(pg) == '' and chips(pg)[0] == 'Open 0', [row(pg, 'r1'), number(pg)])
+    closes(pg, 'elsewhere', pe, ctx)
+
+    # 9. Idle for 30 minutes with a report open: the lock, no report behind or over it, no number, and the code typed stays
+    ctx, pg, pe = open_page(b, mock(), init=FAST)
+    opened(pg, 'r1'); pg.evaluate("window.__MOCK.mfa = { ageSec: 31 * 60 }; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 31 * 60e3))")
+    done(pg).click(); pg.wait_for_selector('#lock-code'); pg.fill('#lock-code', '1234'); pg.wait_for_timeout(1500)
+    check('idle: the lock, nothing sent, no error', rpcs(pg, 'admin_report_done') == [] and pg.locator(DLG).count() == 0 and pg.locator('.flash').count() == 0 and 'Kit' not in words(pg, 'main'))
+    check('idle: what was typed stays', pg.input_value('#lock-code') == '1234', pg.input_value('#lock-code'))
+    check('idle: no number while locked', number(pg) == '' and pg.locator('#side a[href="#/admin/reports"]').count() == 1, number(pg))
+    pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]'); pg.wait_for_selector(LIST + ' [data-id]'); pg.wait_for_timeout(200)
+    check('idle: after the code, the list and the number', ids(pg) == ['r1', 'r2', 'r3'] and number(pg) == '1', [ids(pg), number(pg)])
+    opened(pg, 'r1'); pg.evaluate("location.hash = '#/admin/jobs'"); pg.wait_for_timeout(600)
+    check('another page takes an open report with it', pg.locator('dialog').count() == 0)
+    closes(pg, 'idle', pe, ctx)
+
+    # 10. Anyone else
+    for who, adm in (('a staff admin', STAFF), ('a super admin who is not the app owner’s account', dict(STAFF, kind='super'))):
+        ctx, pg, pe = open_page(b, mock(adm=adm), '#/admin', wait='.dt [data-id], .dt-empty')
+        check(who + ': no line', pg.locator('a[href="#/admin/reports"]').count() == 0)
+        go(pg, '#/admin/reports')
+        check(who + ': the address leads to Join requests', pg.evaluate('location.hash') == '#/admin' and words(pg, 'main h1') == 'Join requests', pg.evaluate('location.hash'))
+        check(who + ': nothing asked', not any(rpcs(pg, f) for f in ('admin_reports_page', 'admin_report_open', 'admin_reports_open_count')))
+        if adm is STAFF:   # the database's own answer
+            got = pg.evaluate("import('./vendor/supabase-js-2.49.4.js').then(m => m.createClient().rpc('admin_reports_open_count')).then(r => [r.data, r.error])")
+            check(who + ': the count is nothing, not an error', got == [None, None], got)
+        closes(pg, who, pe, ctx)
+    m = mock(adm={'listed': False, 'unlocked': False}); m['rpc']['am_i_admin'] = False
+    ctx, pg, pe = open_page(b, m, wait=None); pg.wait_for_timeout(600)
+    check('a member goes to their profile', pg.evaluate('location.hash') == '#/profile' and rpcs(pg, 'admin_reports_page') == []); closes(pg, 'a member', pe, ctx)
+
+    # 11. Long, unbroken words, and the other two languages
+    long = rep('r9', 'K' * 60 + ' Marlow', 'A' * 60, 'unsafe', now, note='first line\n' + 'x' * 1900, about_line='D' * 80)
+    ctx, pg, pe = open_page(b, mock([long]))
+    check('long: the list fits', nowide(pg)); opened(pg, 'r9')
+    box = pg.evaluate("(d => [d.scrollWidth <= d.clientWidth + 1, d.getBoundingClientRect().bottom <= innerHeight])(document.querySelector('dialog.reportdlg'))")
+    check('long: the box fits and scrolls', box == [True, True], box); done(pg).scroll_into_view_if_needed(); check('long: Mark as done can be reached', done(pg).is_visible()); shot(pg, 'long')
+    closes(pg, 'long', pe, ctx)
+    for lang, title, press in (('ja', '報告', '対応済みにする'), ('es-419', 'Reportes', 'Marcar como hecho')):
+        ctx, pg, pe = open_page(b, mock(lang=lang))
+        check(lang + ': the list, in its words', words(pg, 'main h1') == title and nowide(pg) and 'reports.' not in words(pg, 'main'), words(pg, 'main')); shot(pg, 'list-' + lang)
+        opened(pg, 'r1'); text = words(pg, DLG)
+        check(lang + ': the report, in its words', press in text and 'reports.' not in text and '{' not in text, text); shot(pg, lang)
+        closes(pg, lang, pe, ctx)
+    b.close()
+print('errors:', errs)
