@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261231103841';
-import { nextMember } from './db.js?v=20261231103841';
+import { t, locale } from './i18n.js?v=20261231115422';
+import { nextMember, sameMember } from './db.js?v=20261231115422';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -41,17 +41,26 @@ export async function forgetGoneSession() {
   try { for (const k of Object.keys(localStorage)) if (/^sb-.+-auth-token/.test(k)) localStorage.removeItem(k); } catch (e) {}
   try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
 }
+// Someone whose account is on hold gets this instead (new-look 58 part 4), for everything but the few calls their one page
+// makes. They stay signed in: the app shows that page (app.js, holdView).
+export const isOnHold = e => !!e && e.code === 'FS001';
 // The app's own screens (admin, business) read a 42501 as "admins only". So that a dead sign-in never shows that,
-// every database answer passes this check first: on the gate's refusal, cb runs once. Installed on the client's
+// every database answer passes this check first: on the gate's refusal, cb runs once. onHold runs on each answer that says
+// on hold, unless whoever asked has signed out since. Installed on the client's
 // query builder, which both from() and rpc() use; does nothing where there is no such builder (the test stub).
-export function onGoneRefusal(cb) {
+export function onGoneRefusal(cb, onHold) {
   try {
     let o = Object.getPrototypeOf(sb.from('profiles').select('id'));
     while (o && o !== Object.prototype && !Object.prototype.hasOwnProperty.call(o, 'then')) o = Object.getPrototypeOf(o);
     if (!o || o === Object.prototype || o === Promise.prototype || o.__fsGone) return;
     const orig = o.then; let fired = false; o.__fsGone = true;
     o.then = function (ok, bad) {
-      return orig.call(this, r => { if (!fired && r && isGone(r.error)) { fired = true; cb(); } return r; }).then(ok, bad);
+      const mine = sameMember();
+      return orig.call(this, r => {
+        if (!fired && r && isGone(r.error)) { fired = true; cb(); }
+        if (onHold && r && isOnHold(r.error) && mine()) onHold();
+        return r;
+      }).then(ok, bad);
     };
   } catch (e) {}
 }
@@ -339,7 +348,7 @@ export function backLink(href, label) {
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 // For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
 // showing, with the OK button (to relabel it), say(key) (show a line, or hide it with no key) and busy() (true while
-// OK is running). `okLast` puts OK after the others. `cancel: false` leaves Cancel out, for a dialog that only tells you something (Escape still closes it).
+// OK is running). `okLast` puts OK after the others. `cancel`: other words for Cancel; false leaves it out, for a dialog that only tells you something (Escape still closes it).
 let dlgSeq = 0;
 // The database doesn't have this function, or not with these arguments (PostgREST's PGRST202, a 404): a screen
 // deployed before its migration asks the old way instead, or says it isn't ready yet (batch 3). The one test for it.

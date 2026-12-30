@@ -1,20 +1,20 @@
 // App admin → Reports (new-look 58 part 3): what members report about each other. The app owner's account only: a staff
 // admin has no line in the menu and is sent to Join requests, as from Private events. app.js loads this file with
 // import() once the page opens, after the code check.
-import './release.js?v=20261231103841';   // first: stops here if this file is from a newer release than the app that asked
-import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231103841';
-import { t } from './i18n.js?v=20261231103841';
-import { avatar } from './media.js?v=20261231103841';
-import { read, sameMember, sendSame } from './db.js?v=20261231103841';
-import { dayMonth, shortTime } from './pubhead.js?v=20261231103841';
+import './release.js?v=20261231115422';   // first: stops here if this file is from a newer release than the app that asked
+import { appDialog, h, icon, land, skipDoubleTap } from './lib.js?v=20261231115422';
+import { t, locale } from './i18n.js?v=20261231115422';
+import { avatar } from './media.js?v=20261231115422';
+import { read, sameMember, sendSame } from './db.js?v=20261231115422';
+import { dayMonth, shortTime, deletedOn } from './pubhead.js?v=20261231115422';
 
-// From app.js: { rpc, here, flash, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
+// From app.js: { rpc, here, flash, andList, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
 // behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu
 // (null: not known), recount() reads it again. guard(f): leaving the page asks first while f() is true; guard(null, f) stops that.
 let ctx = null, rpc = null;
 export function initReports(c) { ctx = c; rpc = c.rpc; }
 
-const SIZE = 50, MOST = 200, STATUSES = ['open', 'done', 'all'], MESSAGE_MOST = 2000, REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
+const SIZE = 50, MOST = 200, STATUSES = ['open', 'hold', 'done', 'all'], MESSAGE_MOST = 2000, REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
 const PHONE = '(max-width: 700px)', MENU = '(min-width: 900px)';   // MENU: the menu is beside the page
 const nameOf = n => n || t('net.former_member');
 const reasonOf = r => t('reports.reason_' + (REASONS.includes(r) ? r : 'other'));
@@ -22,15 +22,18 @@ const isToday = d => new Date(d).toDateString() === new Date().toDateString();
 const dayOf = d => isToday(d) ? t('cal.today') : dayMonth(d);
 const timeOf = d => isToday(d) ? t('reports.today_at', { time: shortTime(d) }) : t('reports.day_at', { date: dayMonth(d), time: shortTime(d) });
 const statusOf = r => h('span', { class: 'pill small', 'data-st': r.status, i18n: 'reports.st_' + r.status });
-const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.new ? [' ', h('span', { class: 'bdg', i18n: 'feedback.new' })] : null);
+const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.on_hold ? [' ', h('span', { class: 'pill small', 'data-st': 'hold', i18n: 'reports.st_hold' })] : null, r.new ? [' ', h('span', { class: 'bdg', i18n: 'feedback.new' })] : null);
+// "28 December", with the year when it isn't this one: when a hold started
+const sinceDay = d => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long',
+  ...(new Date(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).format(new Date(d));
 const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i.test(e.message || ''));
 
 // The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
 // page or pop-up asked for it.
 let up = null;
-// What's being written in a box over a report, { box, report, words, mine }, kept until it's sent or let go: the idle lock takes the
-// page without asking. id and sent: the last send's own id, and its words
-let draft = null;
+// What's being written in the boxes over the reports, one { words, mine } for each box and report, kept until it's sent or let go:
+// the idle lock takes the page without asking. sent: the words last sent; id: a reply's own id for them
+const drafts = new Map();
 const upNow = () => up && up.live() ? up : null;
 
 export async function reportsView() {
@@ -40,7 +43,7 @@ export async function reportsView() {
   const st = { status: 'all', sort: 'sent_at', dir: 'desc' };
   // rows, total and counts are always one answer from the database, never counted by hand. `asking` is the read on its way:
   // { want: how many rows, more: from Show more, must: what's on screen is known to be old }
-  let rows = [], total = 0, counts = {}, turn = 0, ready = false, asking = null, moreSaid = '';
+  let rows = [], total = 0, counts = {}, turn = 0, ready = false, asking = null, moreSaid = '', someHeld = false;
   const heard = h('p', { class: 'sr-only', role: 'status' });   // read out, not shown
   const body = h('div', { class: 'reportlist' });
   // Asked only while this page is up: the idle lock takes its place without an answer, and another try would draw the lock again
@@ -49,10 +52,11 @@ export async function reportsView() {
 
   const chip = Object.fromEntries(STATUSES.map(k => [k, h('button', { type: 'button', class: 'dt-chip', 'data-status': k,
     onclick: () => { if (st.status !== k) { st.status = k; load(); } } })]));
-  const drawChips = () => STATUSES.forEach(k => {
+  const drawChips = () => { if (counts.all != null) someHeld = !!counts.hold; STATUSES.forEach(k => {
     chip[k].textContent = t(k === 'all' ? 'admin.all' : 'reports.st_' + k) + (counts[k] == null ? '' : ' ' + counts[k]);
+    chip[k].hidden = k === 'hold' && !someHeld && st.status !== k;   // only while somebody is on hold; it stays while it's the one showing
     chip[k].classList.toggle('on', st.status === k); chip[k].setAttribute('aria-pressed', String(st.status === k));
-  });
+  }); };
 
   const COLS = [['about', 'reports.col_about'], ['reason', 'reports.whats_wrong'], ['from', 'reports.col_from'], ['sent_at', 'feedback.col_sent'], ['status', 'table.status']];
   const head = ([key, label]) => {
@@ -129,6 +133,7 @@ export async function reportsView() {
     ({ rows, total, counts } = d); ready = true;
     if (counts.open != null) ctx.openReports(counts.open);
     draw();
+    if (self.pop) self.pop.listed(rowNow(self.pop.id));
     if (document.querySelector('dialog[open]')) return;
     const to = more ? rows.length > last && body.querySelectorAll('.reportname')[last] : focus && body.querySelector(focus);
     if (to) to.focus({ preventScroll: true });
@@ -150,6 +155,14 @@ export async function reportsView() {
       if (now) { now.status = 'done'; now.new = false; }
       again(true);
     },
+    // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again.
+    // by: the pop-up that asked. unsent: the email to them is known not to be going. message: what was written to them for the hold, null when that isn't known
+    isHeld(id, on, by, message, unsent) {
+      const now = rowNow(id);
+      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by, message, unsent);
+      if (now) now.on_hold = on;
+      again(true);
+    },
     isGone(id) { rows = rows.filter(x => x.id !== id); again(true); },
     isOpened(row) {   // only a New one changes anything
       const now = rowNow(row.id);
@@ -162,7 +175,8 @@ export async function reportsView() {
   // address) takes it too. Opening is asked once per press and never tried again by itself: each is a line in the admin log.
   function openReport(row) {
     let marking = false, known = null, isDone = false;   // known: the report as it was read
-    let asks = null, replying = false;   // the reply being written, over the report; on its way
+    let holding = false, ended = false, asks = null;   // a hold being put on or taken off; just taken off; the question over the report
+    let replying = false;   // the reply being written is on its way
     const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
@@ -181,7 +195,7 @@ export async function reportsView() {
     on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('.appdialog')) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
-    on(window, 'beforeunload', e => { if (replying) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
+    on(window, 'beforeunload', e => { if (replying || (holding && asks && asks.kind === 'hold')) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
       if (asks) asks.shut();
@@ -209,7 +223,9 @@ export async function reportsView() {
     }
 
     function show(d) {
-      const times = d.reported === 2 ? t('reports.twice') : t('reports.times', { count: d.reported });
+      const by = d.reporters, some = by && by < d.reported;   // fewer people than reports: how many it was. A database from before has no such key
+      const times = some ? (d.reported === 2 ? t('reports.twice_by') : t('reports.times_by', { times: d.reported, count: by }))
+        : d.reported === 2 ? t('reports.twice') : t('reports.times', { count: d.reported });
       const blocks = d.blocked_by ? t('reports.blocked_by', { count: d.blocked_by }) : t('reports.blocked_none');
       const said = h('p', { class: 'warn', role: 'alert', hidden: true });
       const done = h('button', { type: 'button', class: 'btn withsax', onclick: () => markDone(done, said) }, icon('sax', 20), h('span', { i18n: 'reports.mark_done' }));
@@ -218,8 +234,100 @@ export async function reportsView() {
         h('div', { class: 'hint small reportfrom', text: t('reports.from', { name: nameOf(d.from), when: timeOf(d.sent_at) }) }),
         h('div', { class: 'lbl', text: t('reports.about_person', { name: d.about_first || nameOf(d.about) }) }), h('div', { text: times + ' · ' + blocks }),
         ...repliesOf(d),
-        ...(d.status === 'done' ? [h('p', { class: 'reportstate' }, statusOf(d))]
-          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), h('div', { class: 'reportend' }, said, replyTo(d), done)]));
+        d.status === 'done' ? h('p', { class: 'reportstate' }, statusOf(d)) : h('p', { class: 'hint small', i18n: 'reports.not_told' }),
+        d.hold_since ? holdBox(d) : ended ? h('div', { class: 'reportsaid', role: 'status', tabindex: '-1', text: t('reports.hold_off', { name: firstOf(d) }) }) : '',
+        d.status === 'done' && !canHold(d) ? '' : h('div', { class: 'reportend' }, said, canHold(d) ? h('button', { type: 'button', class: 'btn ghost puthold', text: t('reports.hold_put', { name: firstOf(d) }), onclick: () => askHold(d) }) : null,
+          d.status !== 'done' ? replyTo(d) : null,
+          d.status === 'done' ? null : done));
+    }
+
+    // ---- on hold (new-look 58 part 4) ----
+    // hold_since: when, or null. A database from before holds has no such key, and then nothing here offers one
+    const firstOf = d => d.about_first || nameOf(d.about);
+    const canHold = d => d.hold_since === null && !!d.about;
+    const EMAILED = { waiting: 'reports.hold_emailing', sent: 'reports.hold_told' }, gap = () => locale() === 'ja' ? '' : ' ';
+    const boxOf = () => inside.querySelector('.reporthold, .reportsaid');
+    function holdBox(d) {
+      const name = firstOf(d), said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const off = h('button', { type: 'button', class: 'btn small ghost', i18n: 'reports.hold_end', onclick: async () => {
+        if (holding) return;
+        holding = true; off.setAttribute('aria-busy', 'true'); said.hidden = true;
+        const r = await sendSame(asked(s => rpc('admin_hold_end', { p_member: d.about_id }, s)));
+        holding = false; off.removeAttribute('aria-busy');
+        const words = holdSaid(r, false, d);
+        if (words) { said.textContent = words; said.hidden = false; }
+      } });
+      return h('div', { class: 'saybox reporthold', role: 'status', tabindex: '-1' }, h('strong', { text: t('reports.hold_is', { name }) }),
+        // the email is said to have gone only once it has. With none (no message), nothing is said of one
+        h('p', { text: (isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }))
+          + (EMAILED[d.hold_email] ? gap() + t(EMAILED[d.hold_email], { name }) : '') }),
+        d.hold_email === 'not_sent' ? h('p', { class: 'warn notemailed', text: t(d.just_unsent ? 'reports.hold_no_email' : 'reports.hold_not_emailed', { name }) }) : null,
+        d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
+    }
+    // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
+    // went wrong come back to be shown where the press was, or are said over the page when that has closed; null when it worked.
+    function holdSaid(r, on, d, sent) {
+      const name = firstOf(d), pg = upNow(), ok = r.state === 'answered' && r.data && r.data.state === (on ? 'on_hold' : 'off_hold');
+      if (!pg) return null;
+      if (ok) {
+        const there = dlg.isConnected;
+        const unsent = on && r.data.email === 'not_sent';   // on hold all the same
+        pg.isHeld(row.id, on, r.data.already ? null : pop, r.data.already ? null : sent, unsent);   // already: somebody else's hold, and what was written here wasn't sent
+        if (unsent && !there) ctx.flash(t('reports.hold_no_email', { name }), 'bad long', 6000);   // else the report says it
+        else if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
+        return null;
+      }
+      if (known && !!known.hold_since === on) { if (on) pop.isHeld(true, false, known.hold_message); return null; }   // the list has said so since, and whose hold it is
+      console.error(r.error);
+      const e = r.error || {}, gone = e.code === 'P0002';
+      const words = gone ? t('reports.gone') : notAllowed(e) ? t('aflags.not_allowed') : /not this account/.test(e.message || '') ? t('reports.hold_never')
+        : r.state !== 'failed' ? t('bimp.save_failed') : t(on ? 'reports.hold_failed' : 'reports.hold_end_failed', { name });
+      if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();   // no answer: it may have been saved all the same
+      if (dlg.isConnected) return words;
+      ctx.flash(words, 'bad'); return null;
+    }
+    // What becomes of the businesses they run: with no other admin, nobody can run those meanwhile (only_admin: their names)
+    function whoRuns(d) {
+      const name = firstOf(d), alone = d.only_admin || [];
+      return !alone.length ? t('reports.hold_admins', { name }) : alone.length === 1 ? t('reports.hold_alone', { name, business: alone[0] })
+        : t('reports.hold_alone_more', { name, businesses: alone.length === 2 ? ctx.andList(alone) : t('reports.hold_businesses', { count: alone.length }) });
+    }
+    // "Put Kit on hold" asks first, over the report. There has to be a message, and it's guarded as a reply is (typing, below).
+    // Nothing closes it while it's being sent, and no late answer closes it but its own: what changes meanwhile changes the
+    // report behind it
+    function askHold(d) {
+      if (asks) return;
+      const name = firstOf(d), shade = h('div', { class: 'reportscrim over' });
+      const said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const box = h('textarea', { id: 'hold-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'hold-hint', oninput: () => ready() });
+      const put = h('button', { type: 'button', class: 'btn', i18n: 'reports.hold_yes', onclick: async () => {
+        const words = box.value.trim();
+        if (holding || !words || over) return;
+        const last = keep.draft;
+        last.sent = words; holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        const r = await sendSame(asked(s => rpc('admin_hold_put', { p_member: d.about_id, p_report: d.id, p_message: words }, s)));
+        holding = false; put.removeAttribute('aria-busy'); box.readOnly = false;
+        if (r.state === 'answered' && r.data && r.data.already) last.sent = null; else if (r.state === 'answered') keep.over();
+        const wrong = holdSaid(r, true, d, words);
+        if (wrong) { said.textContent = wrong; said.hidden = false; }
+      } });
+      let over = false;   // on hold already, by another press
+      const ready = () => put.setAttribute('aria-disabled', String(over || !box.value.trim()));
+      const pop = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'hold-title' }, h('h2', { id: 'hold-title', text: t('reports.hold_ask', { name }) }),
+        h('p', { text: t('reports.hold_body', { name }) + gap() + whoRuns(d) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
+        h('p', { class: 'hint small', id: 'hold-hint', i18n: 'reports.hold_hint' }),
+        h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
+      asks = { nodes: [shade, pop], kind: 'hold', typed: () => holding || !!box.value.trim(),
+        // on hold now, with this message: is it this question's own press, landed after all? Only when it's what was sent, word
+        // for word, and still what's in the box. Anything else is somebody else's hold, and the words stay
+        landed: message => !holding && !!keep.draft.sent && keep.draft.sent === message && message === box.value.trim(), sent: () => keep.over(),
+        stands(on) { over = on; ready(); said.hidden = !on; said.textContent = on ? t('reports.hold_is', { name }) : ''; },
+        shut() { asks = null; pop.remove(); shade.remove(); dlg.inert = false; },
+        async leave() { if (holding || !await keep.letGo()) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
+      const keep = typing('hold', box, () => holding);
+      ready();
+      dlg.after(shade, pop); dlg.inert = true;
+      pop.show(); skipDoubleTap(pop); box.focus();
     }
 
     // ---- the reply to whoever sent it (new-look 58 part 4) ----
@@ -235,16 +343,17 @@ export async function reportsView() {
         h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
         h('div', { class: 'hint small reportfrom' }, TOLD[r.email] ? [h('span', { class: r.email === 'not_sent' ? 'warn' : null, text: t(TOLD[r.email], { name: fromFirst(d) }) }), ' · '] : null, timeOf(r.sent_at))))];
     // A box over the report with words typed in it (el): they're never lost without asking. typed(): there are some, and they
-    // aren't being sent. Every way out goes through letGo(), or through the page's own question (ctx.guard); draft covers the rest.
+    // aren't being sent. Every way out goes through letGo(), or through the page's own question (ctx.guard); drafts cover the rest.
     const typing = (kind, el, busy) => {
-      const typed = () => !busy() && !!el.value.trim();
-      if (!draft || draft.box !== kind || draft.report !== row.id || !draft.mine()) draft = { box: kind, report: row.id, words: '', mine: sameMember() };
-      const mine = draft;
+      const typed = () => !busy() && !!el.value.trim(), key = kind + ' ' + row.id;
+      drafts.forEach((d, k) => { if (!d.mine()) drafts.delete(k); });
+      const mine = drafts.get(key) || { words: '', mine: sameMember() };
+      drafts.set(key, mine);
       let asking = false;
       el.value = mine.words;
       el.addEventListener('input', () => { mine.words = el.value; });
       ctx.guard(typed);
-      return { typed, draft: mine, over() { ctx.guard(null, typed); if (draft === mine) draft = null; },
+      return { typed, draft: mine, over() { ctx.guard(null, typed); if (drafts.get(key) === mine) drafts.delete(key); },
         async letGo() {
           if (asking) return false;
           asking = true;
@@ -285,7 +394,7 @@ export async function reportsView() {
         h('p', { class: 'hint small', i18n: 'reports.reply_body' }), h('label', { class: 'lbl', for: 'reply-message', i18n: 'feedback.col_message' }), box,
         h('p', { class: 'hint small', id: 'reply-hint', text: t('reports.reply_hint', { name, about: d.about_first || nameOf(d.about) }) }),
         h('div', { class: 'reportend' }, said, stop, send));
-      asks = { nodes: [shade, ask], typed: () => replying || !!box.value.trim(),
+      asks = { nodes: [shade, ask], kind: 'reply', typed: () => replying || !!box.value.trim(),
         shut() { asks = null; ask.remove(); shade.remove(); dlg.inert = false; },
         async leave() { if (replying || !await keep.letGo()) return; this.shut(); if (look) { x.focus(); fill(); } else land(inside.querySelector('.replyto') || x); } };
       const keep = typing('reply', box, () => replying);
@@ -338,6 +447,21 @@ export async function reportsView() {
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
     },
+    isHeld(on, own, message, unsent) {   // own: this report's own press said so
+      if (!known) return;
+      const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(message)), said = !!known.hold_since === on;   // said: the list has said so since
+      known = { ...known, hold_message: on && message || null, just_unsent: !!(on && unsent) };   // just_unsent: this press said so
+      if (said && !mine) return;
+      const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
+      if (mine) { asks.sent(); asks.shut(); }
+      if (!said) { known = { ...known, hold_since: on ? new Date().toISOString() : null, hold_email: mine ? unsent ? 'not_sent' : 'waiting' : null }; ended = !on; }
+      show(known); skipDoubleTap(dlg);
+      if (open) return open.kind === 'hold' ? open.stands(on) : undefined;
+      if (at) boxOf().focus({ preventScroll: true });
+      boxOf().scrollIntoView({ block: 'nearest' });
+    },
+    // the list was read again: if it says otherwise about the hold, the report follows (a press that had no answer had landed)
+    listed(now) { if (now && typeof now.on_hold === 'boolean' && known && known.hold_since !== undefined) pop.isHeld(now.on_hold, false, now.hold_message); },
     // own: this report's own press. Another's leaves what's being written here alone
     isReplied(message, own) {
       if (!known || (!own && (known.replies || []).some(r => r.message === message))) return;   // opened again since, and it was there

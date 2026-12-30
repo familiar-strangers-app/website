@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231103841';
-import { t, locale } from './i18n.js?v=20261231103841';
-import { avatar } from './media.js?v=20261231103841';
-import { read, sendSame, sameMember } from './db.js?v=20261231103841';
-import { dayMonth } from './pubhead.js?v=20261231103841';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231115422';
+import { t, locale } from './i18n.js?v=20261231115422';
+import { avatar } from './media.js?v=20261231115422';
+import { read, sendSame, sameMember } from './db.js?v=20261231115422';
+import { dayMonth } from './pubhead.js?v=20261231115422';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -158,6 +158,17 @@ export function startedBy({ source, you_asked, card, name, on }) {
   return t(`scan.${you_asked ? 'you' : 'they'}_${business ? 'work' : 'code'}`, { name, business, date: dayMonth(on) });
 }
 
+// ---------- a card on hold (new-look 58 part 4) ----------
+// Every card of someone whose account is on hold, and their page for a member who has nothing to do with them. It never
+// says whose it is, or why. Only the database's own answer shows it: a failed connection never does. home: where its button goes
+// (label: its words, inside the app)
+export const cardOnHold = (home, label = t('cardhold.go')) => h('section', { class: 'card scancard holdcard' }, h('h1', { i18n: 'cardhold.title' }), h('p', { i18n: 'cardhold.body' }),
+  h('div', { class: 'btns' }, h('a', { class: 'btn ghost', href: home, text: label })));
+// For someone whose own account is on hold, at the top of a page they may look at: what they can't do, and the way to why.
+// Drawn from the database's own answer about them (on_hold), and never anything a signed-out visitor or another member sees
+export const youOnHold = key => h('div', { class: 'saybox youonhold', role: 'status' }, h('strong', { i18n: key }), h('p', {}, h('a', { href: './#/profile', i18n: 'hold.about' })));
+const heldCard = r => r.state === 'refused' && !!r.error && r.error.code === 'FS002';
+
 // ---------- the calls ----------
 // open_card is the card itself, and counts the open. Through db.js, so a slow or dropped connection is tried again and
 // never looks like a dead link: only an answer with no card says the card doesn't work. db: asStranger(), from card.js.
@@ -199,11 +210,11 @@ function details(card, inApp) {
 
 // Draws the card and where the person looking stands with it. o:
 //   p            cardAt(…)
-//   who          'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account, or a hidden one: no Connect)
+//   who          'held' (their own account is on hold: they only look), 'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account, or a hidden one: no Connect)
 //   got          open_card's answer when it's already been read (card.js);   again()  Try again, after a load that failed
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
-//   shown(card)  the card is on screen;   gone()  the link has no card any more
+//   shown(card)  the card is on screen;   gone()  the link has no card any more;   held()  the card is on hold: the link works again after
 //   asked()      a press asked, or connected;   limited()  the day's limit was reached;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
 export async function scanCard(o) {
   const { p, draw, live, who } = o, inApp = !!o.inApp, app = inApp ? '#/' : './#/';
@@ -212,10 +223,21 @@ export async function scanCard(o) {
   if (!p.ok) return line('public.not_found');
   const [at, got] = await Promise.all([who === 'member' ? standing(p) : null, o.got || openCard(p)]);
   if (!live()) return;
+  const onHold = () => { if (o.held) o.held(); return draw(inApp ? cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') })) : cardOnHold('./')); };
+  if (heldCard(got)) return onHold();
   if (got.state !== 'answered') return line('public.load_failed', true);
   const card = got.data;
   if (!card) { if (o.gone) o.gone(); return line('public.not_found'); }
   const name = callName(card);
+  // The card was there when it opened and a press found none: a dead link, or one on hold since. Only open_card says which,
+  // and only its own answer of no card is a dead link
+  const noCard = async () => {
+    const r = await openCard(p);
+    if (!live()) return;
+    if (heldCard(r)) return onHold();
+    if (r.state === 'answered' && !r.data) return line('public.not_found');
+    line('public.load_failed', true); land(document.querySelector('.scancard .btn'));
+  };
 
   const save = () => h('button', { type: 'button', class: 'btn ghost block', i18n: 'public.save_phone', onclick: () => downloadVcard(card) });
   const act = (key, to, main) => h(typeof to === 'string' ? 'a' : 'button', { class: 'btn block' + (main ? '' : ' ghost'), text: t(key, { name }),
@@ -258,7 +280,7 @@ export async function scanCard(o) {
       if (now && now.state === 'limit' && o.limited) o.limited();
       if (now && now.state === 'limit') return failed(h('p', { class: 'cardsay', role: 'alert', text: limitSay(name) }));
       if (now && now.state === 'sent') return show({ state: was ? 'asked_again' : 'asked' }, true);
-      if (now && now.state === 'no_card') return line('public.not_found');
+      if (now && now.state === 'no_card') return noCard();
       if (now && now.state === 'unavailable') return show(now, true, was);
       if (now && now.state === 'blocked') return show(now, true);
       if (now && now.state === 'wait') return show(now, true, was);
@@ -335,7 +357,7 @@ export async function scanCard(o) {
   function show(s, pressed, was) {
     const st = s && s.state;
     if (pressed && (st === 'asked' || st === 'asked_again')) keepAsked(p);
-    if (st === 'no_card') return line('public.not_found');
+    if (st === 'no_card') return noCard();
     if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body'), { live: pressed }), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
     else if (st === 'connected') put(face(), sayBox(t('scan.connected'), s.since && t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
       act('scan.open_page', personHref(s.person), true), save());
@@ -349,6 +371,8 @@ export async function scanCard(o) {
     if (pressed) focus();
   }
 
+  // on hold themselves: the card, to look at
+  if (card.on_hold) return draw(h('div', { class: 'heldlook' }, youOnHold('youhold.card'), h('section', { class: 'card pinned centred scancard' }, face())));
   const asked = !!(at && at.data && at.data.asked_you);
   if (who === 'out') return put(face(), h('div', { class: 'cardacts' }, act('scan.sign_in', o.signIn, true), h('a', { class: 'btn block ghost', href: o.joinHref(card), i18n: 'scan.join', onclick: o.keep }), save()), hint(t('scan.come_back', { name })));
   if (who === 'new' || (at && at.state === 'answered' && !at.data)) return put(face(), sayBox(t('scan.name_title', { name }), t('scan.name_body', { name }),

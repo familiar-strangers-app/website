@@ -265,12 +265,12 @@
                where lower(s.email) = ''zzfm.yan@example.test'' and k.id = $3' using y, x, card_x;
     end if;
   exception when others then problems := problems || ('setup the rest: ' || sqlerrm); end;
-  -- ticket 29: a name Xan kept for a contact of his who deleted before him (his own row: it goes with him)
+  -- ticket 29: a name Xan kept for a contact of his who deleted before him (his own row: it goes with the account)
   if to_regclass('public.former_contacts') is not null then
     begin execute 'insert into public.former_contacts (owner, member, name) values ($1, $2, ''Zqxkept'')' using x, z;
     exception when others then problems := problems || ('setup former_contacts: ' || sqlerrm); end;
   end if;
-  -- new-look 81: the plan Xan was given (his: it goes with him), and one he set for Yan (hers: it stays)
+  -- new-look 81: the plan Xan was given (his: it goes with the account), and one he set for Yan (hers: it stays)
   if to_regclass('private.member_plans') is not null then
     begin execute 'insert into private.member_plans (profile_id, plan_key, how, set_by) values ($1, ''tier1'', ''comp'', $2), ($2, ''tier2'', ''comp'', $1)' using x, y;
     exception when others then problems := problems || ('setup member_plans: ' || sqlerrm); end;
@@ -319,6 +319,17 @@
         execute 'insert into private.account_emails (kind, member, reply) select ''report_reply'', r.reporter, a.id from private.person_report_replies a join private.person_reports r on r.id = a.report where $1 in (r.reporter, r.about)' using x;
       exception when others then problems := problems || ('setup person_report_replies: ' || sqlerrm); end;
     end if;
+  end if;
+  -- a hold on Xan that ended, about that report (new-look 58 part 4): it goes with the account
+  if to_regclass('private.account_holds') is not null then
+    begin
+      execute 'insert into private.account_holds (member, started_by, message, report, email, ended_at, ended_by)
+        select $1, $2, ''zqxheld'', r.id, ''zqx@example.test'', now(), $2 from private.person_reports r where r.about = $1' using x, y;
+      execute 'insert into private.account_holds (member, started_by, ended_at, ended_by) values ($2, $1, now(), $1)' using x, y;   -- and one Xan started, which stays
+      if to_regclass('private.account_emails') is not null then   -- the email about each of the two, still waiting: Xan's goes, Yan's stays
+        execute 'insert into private.account_emails (kind, member, hold) select ''account_off_hold'', h.member, h.id from private.account_holds h where $1 in (h.member, h.started_by)' using x;
+      end if;
+    exception when others then problems := problems || ('setup account_holds: ' || sqlerrm); end;
   end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)

@@ -1,7 +1,7 @@
 // What the five pages that open without the app share (card, event, business, email, claim): the header with the logo and
 // the language menu, two small icons, a sentence with a link or a name inside it, and short dates and times.
-import { h } from './lib.js?v=20261231103841';
-import { t, LOCALES, locale } from './i18n.js?v=20261231103841';
+import { h } from './lib.js?v=20261231115422';
+import { t, LOCALES, locale } from './i18n.js?v=20261231115422';
 
 // onLang(code): the page loads that language and draws itself again
 export function pubHeader(onLang) {
@@ -52,6 +52,9 @@ export function timeSpan(start, end, tz) {
   return t('evpage.from_to', { start: from, end: shortTime(end, tz) });
 }
 // "28 Dec", with the year when it isn't this one
+// "27 January 2027": the day an account goes, 30 days from when deleting was asked for. Day first in English, as drawn
+export const deletedOn = from => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long', year: 'numeric' })
+  .format(new Date(new Date(from).getTime() + 30 * 864e5));
 export function dayMonth(iso) {
   const year = new Date(iso).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }, o = { day: 'numeric', month: 'short', ...year };
   if (locale() !== 'en') return fmt(iso, null, o).format(new Date(iso));

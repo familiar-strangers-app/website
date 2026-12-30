@@ -1,29 +1,29 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261231103841';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231103841';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231103841';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231103841';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231103841';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231103841';
-import { placePicker } from './places.js?v=20261231103841';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231103841';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231103841';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231103841';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231103841';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231103841';
-import { businessWireSection } from './wire_biz.js?v=20261231103841';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231103841';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231103841';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231103841';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231103841';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231103841';
-import { addPeopleButton } from './bizimport.js?v=20261231103841';
-import { noteDoor } from './doors.js?v=20261231103841';
-import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261231103841';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog } from './scan.js?v=20261231103841';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231115422';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231115422';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231115422';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231115422';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231115422';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231115422';
+import { placePicker } from './places.js?v=20261231115422';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231115422';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231115422';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231115422';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231115422';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231115422';
+import { businessWireSection } from './wire_biz.js?v=20261231115422';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231115422';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231115422';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231115422';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231115422';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231115422';
+import { addPeopleButton } from './bizimport.js?v=20261231115422';
+import { noteDoor } from './doors.js?v=20261231115422';
+import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231115422';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231115422';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231103841';
+const STAMP = '20261231115422';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -61,13 +61,14 @@ const bareShow = card => here().whole(card ? h('main', { class: 'wrap' }, card) 
 function fail(err) {
   // the account was deleted on another device while this one was signed in: sign this one out and start again
   if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
+  if (held && isOnHold(err)) return;   // their one page is up, and says so
   console.error(err); flash(t('common.error'), 'bad');
 }
 
 // ---------- header ----------
 async function changeLang(code) {
   await untilLoaded(() => loadLocale(code), bareShow);
-  if (me) await sb.from('profiles').update({ locale: code }).eq('id', me.id);
+  if (me && !held) await sb.from('profiles').update({ locale: code }).eq('id', me.id);
   if (me) me.locale = code;
   render();
 }
@@ -1871,13 +1872,15 @@ async function askToConnect(id, name, { box, look } = {}) {
 // Connect on a person's page, which is drawn again with the answer
 const pressConnect = (p, redraw) => once(async b => {
   const got = await askToConnect(p.id, callName(p), { box: true, look: () => redraw(undefined, undefined, b) });
-  if (got) await redraw(undefined, got === 'unavailable' || got.until ? got : undefined, b); });
+  // by id: their handle may find nobody now, and the page still says whose it is
+  if (got) await redraw(got === 'unavailable' ? p.id : undefined, got === 'unavailable' || got.until ? got : undefined, b); });
 // Accept, given the request's id (null when it wasn't among the ones waiting) and who asked. Answers 'connected';
 // 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
-// took it back, or it ran out; or null when it couldn't be sent or read (it has said so). A try with no answer may have
+// took it back, or it ran out; 'away' when it can't be answered for now, though it may be there again; or null when it couldn't be sent or read (it has said so). A try with no answer may have
 // landed, so the connection is read before saying it didn't.
 async function acceptAsk(connection, who) {
   const r = connection ? await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s)) : null;
+  if (r && r.state === 'refused' && r.error.code === 'P0002' && r.error.details === 'away') return 'away';
   if (!r || (r.state === 'refused' && r.error.code === 'P0002')) {   // how you two stand now
     const at = await standing(who);
     if (!at) { fail(new Error('how you stand could not be read')); return null; }
@@ -1906,6 +1909,7 @@ const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status =
   : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: once(async b => {
       const got = await acceptAsk(at.conn.id, p.id);
       const wait = got === 'gone' ? await goneDialog(p.id, callName(p), true) : undefined;
+      if (got === 'away') flash(t('ask.away'));
       if (got) await redraw(undefined, wait, b); }) })
   : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: pressConnect(p, redraw) });
 // While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
@@ -1935,13 +1939,26 @@ function lateBox(who, connection, nav, redraw) {
   return box;
 }
 
+// What a member sees of someone who isn't available for now, asked only where the page would be "not found" or a bare name.
+// { state }: 'details' (connected or saved), 'request' (they asked you), 'asked' (you asked them), each with id, first_name
+// and last_name; or 'card'. null is no, and so is no answer, or a database without it: the page is what it would have been.
+async function awayNow({ id = null, handle = null }) {
+  const r = await read(s => sb.rpc('member_away', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
+  return r.state === 'answered' && r.data || null;
+}
+const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
 // theirs. With none of those, their name and picture and the menu. Answers 'failed' when that couldn't be read.
-async function savedContactView(p, redraw, block, say) {
+// away: awayNow()'s answer, when it's been read
+async function savedContactView(p, redraw, block, say, away) {
   const nav = here(), { page } = nav;
-  const at = await standing(p.id); if (!at) return 'failed';
+  const [at, off] = await Promise.all([standing(p.id), away || awayNow({ id: p.id })]); if (!at) return 'failed';
   const box = blockBox(p, block, say, redraw), wait = waitHere(p, at, box, say), known = at.saved || at.conn || box || wait;
+  const state = !block && off && off.state;
+  if (state === 'details') return nav.run(() => awayView(p, at, redraw));
+  if (state === 'request' && !box && !wait) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
+  if (state === 'card' && !box && !wait) return page(awayCard()) || true;
   const words = known && await yourWords(p.id); if (known && !words) return 'failed';
   const who = { member: p.id, name: callName(p), connected: !!at.conn && at.conn.status === 'accepted' };
   page(backLink('#/contacts', t('contacts.heading')),
@@ -1954,6 +1971,25 @@ async function savedContactView(p, redraw, block, say) {
       box || wait || (at.mine ? sentBox(p, at, redraw) : null),
       box ? h('p', { class: 'hint blocklater', i18n: 'block.later' }) : null,
       at.saved || block ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
+  return true;
+}
+// Someone you're connected to, or saved, whose details aren't available for now: their name and initials, and what you wrote.
+// The same page for either; the menu can take them out of your contacts, block or report them. Never why.
+async function awayView(p, at, redraw) {
+  const nav = here(), { page } = nav, connected = !!at.conn && at.conn.status === 'accepted';
+  const [words, notes] = await Promise.all([yourWords(p.id), conversationsBlock({ kind: 'member', id: p.id })]);
+  if (!words) return 'failed';
+  const some = words.some(Boolean) || !!notes.querySelector('.conv');
+  const who = { member: p.id, name: callName(p), title: fullName(p), connected };
+  page(backLink('#/contacts', t('contacts.heading')),
+    h('section', { class: 'card pinned nameonly awayperson' },
+      h('div', { class: 'who' }, badged(avatar({ ...p, avatar_path: null }, 'lg'), at.mine ? 'asked' : null), h('div', {}, h('h1', { text: fullName(p) }))),
+      h('p', { text: t('away.details', { name: who.name }) }), some ? h('p', { i18n: 'away.notes' }) : null,
+      h('div', { class: 'btns actions' }, moreMenu([
+        connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, at.conn.id, nav, redraw) } : at.saved ? unsaveItem(p.id, redraw) : null,
+        blockItem(who, null, nav, redraw), reportItem(who, null, nav, redraw)], null, who.title)),
+      at.mine ? sentBox(p, at, redraw) : null,
+      some ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, notes, h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
   return true;
 }
 // The message that came with their request (ticket 16), as text
@@ -2013,6 +2049,9 @@ async function memberView(x, say, typing) {
     if (r.state !== 'answered') return failed();
     const named = (isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want)) || blocks.get(x);
     if (named) return await nav.run(() => savedContactView(named, redraw, blocks.get(named.id), say)) === 'failed' ? failed() : putBack();
+    const away = await awayNow(isUuid(x) ? { id: x } : { handle: want });
+    if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away)) === 'failed' ? failed() : putBack();
+    if (away) return page(awayCard());
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { nav.go('#/profile'); return; }
@@ -2811,7 +2850,7 @@ async function searchView(raw, kindArg, fArg) {
   // One row per kind of thing
   const row = {
     people: p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
-      h('a', { href: p.kind === 'member' ? '#/m/' + p.handle : '#/person/' + p.id }, h('strong', {}, mark(p.title))),
+      h('a', { href: p.kind === 'member' ? memberHref(p) : '#/person/' + p.id }, h('strong', {}, mark(p.title))),
       p.kind === 'offline' ? [' ', h('span', { class: 'pill', i18n: 'offline.not_member' })] : p.blocked ? [' ', blockedPill()] : p.connected ? [' ', h('span', { class: 'pill', i18n: 'member.connected' })] : null,
       p.sub ? h('div', { class: 'hint' }, mark(p.sub)) : null,
       p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null,
@@ -3181,13 +3220,13 @@ async function contactDatesView(monthArg) {
     .sort((a, b) => a.on - b.on);
   const row = (mo, on) => h('li', { class: 'result withpic' }, avatar(mo.c), h('div', {},
     h('span', { class: 'when', text: (ymd(on) === ymd(today) ? t('cal.today') + ' · ' : '') + new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short' }).format(on) }), ' ',
-    h('a', { href: '#/m/' + mo.c.handle }, h('strong', { text: fullName(mo.c) })),
+    h('a', { href: memberHref(mo.c) }, h('strong', { text: fullName(mo.c) })),
     h('div', { class: 'hint', text: label(mo, on.getFullYear()) })));
   const byDay = {};
   for (const mo of moments) {
     const on = new Date(base.getFullYear(), mo.m - 1, mo.d);
     if (on.getMonth() !== base.getMonth() || (mo.kind !== 'birthday' && base.getFullYear() - mo.year < 1)) continue;
-    (byDay[ymd(on)] = byDay[ymd(on)] || []).push(h('a', { href: '#/m/' + mo.c.handle, class: 'cal-ev' + (mo.kind === 'birthday' ? ' bday' : ''), title: fullName(mo.c) + ' · ' + label(mo, base.getFullYear()), text: mo.c.first_name || mo.c.handle }));
+    (byDay[ymd(on)] = byDay[ymd(on)] || []).push(h('a', { href: memberHref(mo.c), class: 'cal-ev' + (mo.kind === 'birthday' ? ' bday' : ''), title: fullName(mo.c) + ' · ' + label(mo, base.getFullYear()), text: mo.c.first_name || mo.c.handle }));
   }
   const go = n => { const d = new Date(base.getFullYear(), base.getMonth() + n, 1); location.hash = '#/contacts/dates/' + d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0'); };
   page(h('section', { class: 'card pinned' },
@@ -4111,6 +4150,7 @@ function requestRow(nav, p, table) {
     btns.forEach(b => { b.disabled = true; });
     const got = await run();
     if (got === 'gone') return gone(li);
+    if (got === 'away') { const say = sayBox(t('ask.away'), null, { cls: 'grey', live: true }); acts.replaceChildren(say); land(say); return again(); }
     if (got === 'already') sayConnected(name);
     if (!got) { btns.forEach(x => { x.disabled = false; }); return land(b); }
     drop(li);
@@ -4181,6 +4221,7 @@ function directoryView(waiting, requests0, ready) {
     if (!got) land(btn);
     if (!got || !stillOn()) return;
     if (got === 'gone') await goneDialog(r.id, name);
+    if (got === 'away') flash(t('ask.away'));
     if (got === 'already') sayConnected(name);
     if (stillOn()) reloadAt(r);
   };
@@ -6320,7 +6361,7 @@ async function deleteAccountDialog(chk) {
         lost ? h('p', { text: t('settings.delete_events', { count: lost }) }) : null) : null,
       h('div', { class: 'setopts', role: 'radiogroup', 'aria-label': t('settings.delete_heading') }, hideRow, nowRow)],
     submit: async () => {
-      if (!hide.checked) { const error = await deleteAccountNow(); return error ? dialogError(error) : true; }
+      if (!hide.checked) { const error = await deleteAccountNow(); if (error) askHold(); return error ? dialogError(error) : true; }
       const { data, error } = await sb.rpc('set_account_deleting', { p_on: true });
       if (error) return dialogError(error);
       hiddenAt = data || new Date().toISOString(); return true;
@@ -6328,6 +6369,7 @@ async function deleteAccountDialog(chk) {
   if (!ok) return;
   if (!hiddenAt) return accountDeleted();
   me.deleting_at = hiddenAt; track('account_hide'); flush(); render();
+  askHold();
 }
 
 // Answers what went wrong, or null once the account is deleted. Then accountDeleted() says so and signs out.
@@ -6350,7 +6392,7 @@ function deletingView() {
   const yes = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_sure_yes', onclick: async () => {
     yes.disabled = true;
     const error = await deleteAccountNow();
-    if (error) { yes.disabled = false; return fail(error); }
+    if (error) { yes.disabled = false; askHold(); return fail(error); }
     accountDeleted(); } });
   const sure = h('div', { class: 'confirmbox', hidden: true }, h('strong', { i18n: 'settings.delete_sure' }), h('p', { i18n: 'settings.delete_sure_body' }),
     h('div', { class: 'btns' }, yes, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { sure.hidden = true; now.focus(); } })));
@@ -6367,6 +6409,147 @@ function deletingView() {
     h('p', { class: 'hint', i18n: 'settings.deleting_hint' }), sure)));
 }
 
+// ---------- an account on hold (new-look 58 part 4) ----------
+// Someone whose account is on hold stays signed in and sees one page, whatever the address: this one. The database refuses
+// everything else they ask for (isOnHold), and that refusal, on any answer, turns an open app to it. my_hold() is read
+// beside the first reads too, and nothing waits for it there: with no answer, or a database without it, the app goes on.
+// Off hold, the next load is the app again.
+let held = false;      // the database says this account is on hold
+let hold = null;       // my_hold's answer, once it's read: { on_hold, deleting_at }
+let holdAsked = null;  // that read, while it's on its way
+const myHold = () => read(s => sb.rpc('my_hold').abortSignal(s));
+const notHeld = () => { held = holdTurned = false; hold = holdAsked = holdUp = holdSays = null; document.title = appTitle; };   // whoever was signed in has gone
+function putOnHold(answer) {
+  if (held || !session) return;
+  holdTurned = listening;
+  held = true; hold = answer || null; stopTracking(); leaveGuard = null;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  if (listening) render();   // before that, the app is still opening, and draws it at the end
+}
+// Asked where nothing would be refused: beside the first reads, and once an account is being deleted
+async function askHold(asked = myHold()) {
+  const mine = sameMember(), r = await asked;
+  if (!mine()) return;
+  if (holdAsked === asked) holdAsked = null;   // a hold made later is asked about again
+  if (r.state === 'answered' && r.data && r.data.on_hold) putOnHold(r.data);
+}
+const WRITE_TO_US = 'mailto:support@familiarstrangers.org';
+const REFUSED = 'bimp.save_failed';   // the database said no: nothing changed, and it wasn't the connection
+const lineWith = (key, name, value) => withNode(key, name, h('strong', { text: value }));
+
+// The hold page that is up now: { live, draw, say }. An answer that comes late goes to this one, whichever page asked for it
+// (a new language or another address draws the page again), and what it shows is how the account stands.
+let holdUp = null, holdSays = null;   // holdSays: what the last press couldn't do, until the next press
+const holdPage = () => holdUp && holdUp.live() ? holdUp : null;
+// What a press came to: true, and the page is drawn as things stand; or what to say on it
+function holdTell(r, pressed) {
+  if (!r) return;
+  holdSays = r === true ? null : r;
+  const pg = holdPage();
+  if (pg) { if (r === true) pg.draw(pressed); else pg.say(); }
+}
+const appTitle = document.title;
+let holdTurned = false;   // an open app has just turned to this page: the focus goes to its heading, so it's read out
+function headFocus() {
+  if (!holdTurned) return;
+  holdTurned = false;
+  const head = document.querySelector('main h1'); if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); scrollTo(0, 0); }
+}
+
+async function holdView() {
+  const nav = here();
+  closeDrawer();
+  if (!hold) {
+    nav.whole(h('p', { class: 'boot' }, '…'));
+    const asked = holdAsked || myHold(); holdAsked = null;
+    const [r, letIn] = await Promise.all([asked, read(s => sb.rpc('am_i_approved').abortSignal(s))]);
+    if (!nav.live()) return;
+    if (letIn.state === 'answered' && !letIn.data) { nav.run(() => waitingView()); return headFocus(); }   // being let in comes first
+    // not read, or off hold since the refusal: loading again settles both
+    if (letIn.state !== 'answered' || r.state !== 'answered' || !r.data || !r.data.on_hold) {
+      nav.whole(pubHeader(changeLang), h('main', { class: 'wrap pubwrap' }, loadFailedCard(() => location.reload())));
+      return headFocus();
+    }
+    hold = r.data;
+  }
+  const main = h('main', { class: 'wrap pubwrap' });
+  const said = h('p', { class: 'warn', role: 'alert', hidden: true });
+  const say = () => { said.hidden = !holdSays; said.textContent = holdSays ? t(holdSays) : ''; };
+  // one press at a time, and what it couldn't do is said under it
+  const press = run => async e => {
+    const b = e.currentTarget;
+    if (b.hasAttribute('aria-busy')) return;
+    b.setAttribute('aria-busy', 'true'); holdSays = null; say();
+    const r = await run();
+    b.removeAttribute('aria-busy');
+    holdTell(r, b);
+  };
+  const draw = pressed => {
+    const going = !!hold.deleting_at;
+    const foot = going ? h('div', { class: 'saybox holdgoing', role: 'status', tabindex: '-1' }, h('strong', { text: t('hold.deleted_on', { date: deletedOn(hold.deleting_at) }) }),
+      h('p', { i18n: 'hold.changed_mind' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(() => setDeleting(false)) }))
+      : h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
+    main.replaceChildren(h('section', { class: 'card holdcard' }, h('h1', { i18n: 'hold.title' }),
+      h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: hold.email_failed ? 'hold.why_unsent' : 'hold.why' }),
+      h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'nav.signout', onclick: signOut })),
+      foot, going ? null : said));
+    if (going) foot.append(said);
+    say();
+    if (pressed) { skipDoubleTap(main); land(foot, pressed); }
+  };
+  holdUp = { live: nav.live, draw, say };
+  document.title = t('hold.title') + ' · ' + t('app.title');
+  nav.whole(pubHeader(changeLang), main);
+  draw(); headFocus();
+}
+// "Delete my account": the only admin of a business can't yet; anyone else is asked first. Answers what to say if it couldn't
+async function askDelete() {
+  const chk = await read(s => sb.rpc('my_delete_check').abortSignal(s));
+  if (!holdPage() || hold.deleting_at || document.querySelector('dialog.holddlg')) return;   // a press on a page drawn since got here first
+  if (chk.state !== 'answered' || !chk.data) { console.error(chk.error); return chk.state === 'failed' ? 'hold.not_checked' : REFUSED; }
+  const names = (chk.data.only_admin || []).map(b => b.name);
+  if (names.length) { ownerFirst(names); return; }
+  let done = false, shut = false;
+  appDialog({ title: t('hold.sure'), cls: 'setdlg persondlg holddlg', ok: t('settings.delete_confirm'), danger: true, okLast: true,
+    body: h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))),
+    submit: async () => {
+      const r = await setDeleting(true);
+      done = r === true;
+      if (shut) holdTell(r);
+      return r;
+    } }).then(() => { shut = true; if (done) holdTell(true, document.activeElement); });
+}
+// "Owns" is being the only admin, until a business has an owner (new-look 113 part 4)
+function ownerFirst(names) {
+  const many = names.length > 1, list = andList(names);
+  const shut = e => e.currentTarget.closest('dialog').close();
+  appDialog({ title: names.length > 2 ? t('hold.owner_count', { count: names.length }) : t(many ? 'hold.owner_two' : 'hold.owner_one', { names: list }),
+    cls: 'setdlg persondlg holddlg owner', ok: t('hold.write'), cancel: false, okLast: true,
+    body: [h('p', { text: names.length > 2 ? t('hold.owner_body_count', { names: list }) : t(many ? 'hold.owner_body_two' : 'hold.owner_body_one') }), h('p', { i18n: 'hold.owner_write' })],
+    buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'hold.not_now', onclick: shut })],
+    submit: () => { location.href = WRITE_TO_US; return true; } });
+}
+// Starts the 30 days, or keeps the account. Twice leaves what once does, so a try with no answer is made again; when there's
+// still none, how it stands says whether it landed. Answers true, or what to say
+let deletePress = 0, deleteMoved = 0;   // moved: a press was made or one was saved, so a look at how it stands that left before is old
+async function setDeleting(on) {
+  const press = ++deletePress, mine = sameMember();
+  deleteMoved++;
+  const r = await sendSame(s => sb.rpc('set_account_deleting', { p_on: on }).abortSignal(s));
+  if (!mine()) return false;
+  const saved = r.state === 'answered' && (!on || r.data);
+  if (press === deletePress && saved) { deleteMoved++; hold = { ...hold, deleting_at: on ? r.data : null }; return true; }
+  if (saved) deleteMoved++; else console.error(r.error);
+  if (press === deletePress && r.state !== 'failed') return REFUSED;
+  // no answer, or pressed again since on a page drawn after this one: only the database knows how it stands. A look that
+  // is old by the time it's back says nothing: what came after it has spoken, or will
+  const at = deleteMoved, now = await myHold();
+  if (!mine() || at !== deleteMoved) return false;
+  const seen = now.state === 'answered' && now.data;
+  if (seen && (press !== deletePress || !!now.data.deleting_at === on)) { hold = { ...hold, deleting_at: now.data.deleting_at }; return true; }
+  return press !== deletePress ? false : on ? 'hold.not_deleting' : 'hold.not_kept';
+}
+
 // ---------- boot ----------
 // Your profile and your private details, through db.js (ticket 38): tried again, with a time limit. Only an answer with
 // no profile means "no profile yet". A read that fails or is refused replaces nothing: me and priv keep the last good
@@ -6375,12 +6558,14 @@ function deletingView() {
 // firstReads), or with no profile copy at all (as a failed profile read always did).
 let moreReads = null;   // admin_status and your work emails, while they're still being read
 async function loadMe() {
-  const uid = session.user.id, hadCopy = privLoaded || !!me;
+  const uid = session.user.id, hadCopy = privLoaded || !!me, asked = holdAsked = myHold();
   const [r1, r2] = await Promise.all([
     read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s)),
     read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s))]);
   // a sign-in left from a deleted account: forget it on this device and carry on signed out (before any failure)
   if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; privLoaded = false; return; }
+  if (isOnHold(r1.error) || isOnHold(r2.error)) { putOnHold(); return; }
+  askHold(asked);
   const ok1 = r1.state === 'answered', ok2 = r2.state === 'answered';
   if (!ok2) privLoaded = false;
   if (!(ok1 && ok2) && (!hadCopy || (!ok1 && !me))) throw Object.assign(new Error('first reads: ' + ((r1.error || r2.error || {}).message || 'failed')), { fsFailed: true });
@@ -6451,13 +6636,14 @@ function scanView(x) {
   const nav = here(), { page } = nav, uid = session.user.id, p = cardAt(decodeOr(x.h), x.k, x.f, x.t);
   const isKept = () => { const c = pendingCard(uid); return c && c.k === p.token ? c : null; };
   const letGo = () => { if (isKept()) dropPendingCard(); };   // only the card: a way back to something else stays
+  const theirs = () => { const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
     draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
-    again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
+    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (me) letGo(); else theirs(); }, asked: () => track('connect_scan'),
     limited: () => track('request_limit_hit'),
-    shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },
+    shown: () => { if (me) letGo(); else theirs(); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },
     note: person => conversationsBlock({ kind: 'member', id: person.id }, true),
     introduce: async person => { const box = await introducePanel(person.id, () => box.remove()); box.hidden = false; return box; } });
@@ -6573,13 +6759,15 @@ const ROUTES = [
   { path: 'events/map', view: () => eventsMapView() },
   { path: 'events/by/:handle', view: p => eventsByView(p.handle) },
   { path: 'events', view: () => eventsView() },
-  { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true) },
+  { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true),
+    held: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase() + '&stay=1'), true) },
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
-    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
+    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; },
+    held: p => !p.sub && (location.replace('business.html?h=' + encodeURIComponent((decodeOr(p.handle) || '').replace(/^@/, ''))), true) },
   // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
   { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
   { path: 'profile', view: () => profileReadView() },
@@ -6633,11 +6821,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231103841'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231115422'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231103841'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231115422'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231103841'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin),
+  areports: { load: () => import('./areports.js?v=20261231115422'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -6675,6 +6863,8 @@ async function render() {
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return nav.run(() => signInView(n)); }
+  // on hold: their one page, whatever the address. A card, an event and a business still open, on their public pages
+  if (held) return row.card ? toCardPage(hit.p) : row.held && row.held(hit.p) || nav.run(() => holdView());
   // the first reads haven't worked (boot or sign-in shows this screen and waits on it; a redraw, say a new language,
   // shows it again, its Try again starting over): never the first-profile form (ticket 38)
   if (!me && !privLoaded) return row.card ? toCardPage(hit.p) : nav.page(loadFailedCard(() => location.reload()));
@@ -6709,7 +6899,8 @@ async function render() {
 
 (async function boot() {
   // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
-  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()));
+  // an account put on hold: the app turns to the page that says so
+  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()), () => putOnHold());
   await untilLoaded(() => loadLocale(pickLocale()), bareShow);
   let linkProblem = null, moved = false;   // moved: the address was changed here, and its hashchange draws the screen
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
@@ -6730,17 +6921,17 @@ async function render() {
     if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
     if (me) { startTracking(); flushShares(); const notice = loadFeedbackNotice(); if (!cardNext()) await notice; syncTimezone(me.id); }
-    moved = goNext();
+    moved = !held && goNext();
   }
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
-    if (session && !(s && s.user.id === session.user.id)) memberLeft();
+    if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
     if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;
@@ -6748,7 +6939,7 @@ async function render() {
     if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
     const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     leaveGuard = null; lastHash = location.hash;
-    if ((session && me) || !session || leftCard || onCard()) render();   // signed out: help pages and sign-in
+    if ((session && me) || !session || held || leftCard || onCard()) render();   // signed out: help pages and sign-in
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });
   window.__fsNotice = linkProblem;
