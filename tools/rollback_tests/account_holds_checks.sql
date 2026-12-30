@@ -584,6 +584,15 @@
     raise exception using errcode = 'P0099';
   exception when sqlstate 'P0099' then null;
   when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('8b a profile made after the hold: ' || sqlerrm); end;
+  begin   -- if the day can't be read at all, everyone can still make a profile
+    update public.signups set approved = true where email = 'zz58h.nop@example.test';
+    execute 'alter table private.account_deletes_asked rename to zz58h_away';
+    perform set_config('request.jwt.claims', pg_temp.ah_claims('nop'), true); set local role authenticated;
+    insert into public.profiles (id, handle, first_name, last_name, city, locale) values (nop, 'zz58hnop', 'Zz58hnop', 'Zzmember', 'Lima', 'en');
+    reset role; perform set_config('request.jwt.claims', '{}', true);
+    raise exception using errcode = 'P0099';
+  exception when sqlstate 'P0099' then ok := ok + 1;
+  when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('8b a profile while the day can''t be read: ' || sqlerrm); end;
   begin   -- someone never on hold, with no profile: there is nothing to press it on, so nothing is kept
     delete from private.account_holds where member = nop;
     g := pg_temp.ah_days('nop', 'D');

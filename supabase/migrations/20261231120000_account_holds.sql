@@ -201,8 +201,12 @@ create or replace function private.profile_takes_delete_date() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare at_ timestamptz;
 begin
-  delete from private.account_deletes_asked a where a.member = new.id returning a.asked_at into at_;
-  if found then new.deleting_at := at_; end if;
+  -- on the way everyone joins, so a fault here never stops a new profile
+  begin
+    delete from private.account_deletes_asked a where a.member = new.id returning a.asked_at into at_;
+    if found then new.deleting_at := at_; end if;
+  exception when others then raise warning 'profile_takes_delete_date: %', sqlerrm;
+  end;
   return new;
 end $$;
 revoke all on function private.profile_takes_delete_date() from public, anon, authenticated;
