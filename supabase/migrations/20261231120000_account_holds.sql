@@ -6,6 +6,9 @@
 --
 --   * private.account_holds: a row for each hold, by sign-in id (someone may have no profile). One open hold at most each.
 --     A row stays when the hold ends, and goes when the account is deleted. No grants.
+--   * private.account_deletes_asked: when someone with no profile asked for their account to be deleted, one row each. It is
+--     by person, not by hold, so a hold that ends or starts again never touches the date. For everyone else the date is
+--     profiles.deleting_at, which no hold touches either. A profile made later takes the date with it. No grants.
 --   * private.on_hold(id) is the one question. private.held_ids() is the same as a set, for lists.
 --
 -- For someone signed in
@@ -31,7 +34,8 @@
 -- Their card is shut everywhere (private.resolve_card). open_card says so with FS002, 'card on hold'; every other call
 -- answers as it does when there is no card.
 --
--- Deleting while on hold: the 30-day way only. Pressed again, the first date stays. Before the 30 days are up the
+-- Deleting while on hold: the 30-day way only. Pressed again, the first date stays. A hold that ends leaves the date as it
+-- is: the deletion carries on as an ordinary one, they can keep the account, and a new hold finds the same date. Before the 30 days are up the
 -- account can't be deleted from anywhere (FS001, in the trigger on auth.users), and that is not counted as a failure.
 --
 -- private.send_verdict answers 'on_hold' for every kind but sign-in. TWO THINGS TO COME have to be let through there, each
@@ -53,8 +57,7 @@ create table if not exists private.account_holds (
   report uuid references private.person_reports(id) on delete set null,
   email text,                                                              -- their sign-in address when it started
   ended_at timestamptz,                                                    -- null while it lasts
-  ended_by uuid references public.profiles(id) on delete set null,
-  deleting_at timestamptz                                                  -- only for someone with no profile: profiles.deleting_at otherwise
+  ended_by uuid references public.profiles(id) on delete set null
 );
 create unique index if not exists account_holds_open_idx on private.account_holds (member) where ended_at is null;
 create index if not exists account_holds_member_idx on private.account_holds (member);
@@ -64,9 +67,17 @@ create index if not exists account_holds_report_idx on private.account_holds (re
 revoke all on private.account_holds from public, anon, authenticated;
 comment on table private.account_holds is 'Accounts the app owner put on hold: who, when, by whom, what was written to them, about which report, and when it ended. Whether someone is on hold is asked through private.on_hold, or as a set through private.held_ids. Every signed-in API call reads it, so keep it small and never lock it in busy hours.';
 
+create table if not exists private.account_deletes_asked (
+  member uuid primary key references auth.users(id) on delete cascade,     -- the sign-in: they have no profile
+  asked_at timestamptz not null
+);
+revoke all on private.account_deletes_asked from public, anon, authenticated;
+comment on table private.account_deletes_asked is 'When someone with no profile, who is or was on hold, asked for their account to be deleted. Anyone with a profile has the date in profiles.deleting_at, and a profile made later takes it from here. Read it through private.delete_asked_at.';
+
 -- When an account is deleted. These rows are the one place that says it.
 insert into private.former_member_rules (tbl, col, action, why) values
   ('private.account_holds', 'member', 'delete', 'the holds on them, with what was written to them and their address'),
+  ('private.account_deletes_asked', 'member', 'delete', 'when they asked for the account to be deleted, with no profile to keep it on'),
   ('private.account_holds', 'started_by', 'keep', 'that an app owner started it; the name is gone from the profile'),
   ('private.account_holds', 'ended_by', 'keep', 'that an app owner ended it; the name is gone from the profile')
 on conflict (tbl, col) do update set action = excluded.action, why = excluded.why;
@@ -83,12 +94,12 @@ create or replace function private.held_ids() returns uuid[]
 language sql stable security definer set search_path = '' as $$
   select coalesce(array_agg(h.member), '{}') from private.account_holds h where h.ended_at is null;
 $$;
--- when they asked for the account to be deleted: on their profile, or on their newest hold when they have none
+-- when they asked for the account to be deleted: on their profile, or in account_deletes_asked when they have none
 create or replace function private.delete_asked_at(p_uid uuid) returns timestamptz
 language sql stable security definer set search_path = '' as $$
   select case when exists (select 1 from public.profiles p where p.id = p_uid)
     then (select p.deleting_at from public.profiles p where p.id = p_uid)
-    else (select h.deleting_at from private.account_holds h where h.member = p_uid order by h.started_at desc, h.id limit 1) end;
+    else (select a.asked_at from private.account_deletes_asked a where a.member = p_uid) end;
 $$;
 -- someone on hold whose 30 days aren't up: the account can't be deleted yet
 create or replace function private.delete_waits(p_uid uuid) returns boolean
@@ -161,13 +172,18 @@ create or replace function public.set_account_deleting(p_on boolean) returns tim
 language plpgsql volatile security definer set search_path = '' as $$
 declare uid uuid := (select auth.uid()); at_ timestamptz;
 begin
-  -- on hold, the first date stays however often it is pressed
+  -- on hold, the first date stays however often it is pressed; otherwise the 30 days start from the last time
   update public.profiles p set deleting_at = case when p_on then case when private.on_hold(uid) then coalesce(p.deleting_at, now()) else now() end end
   where p.id = uid returning p.deleting_at into at_;
-  if not found then   -- no profile: a hold keeps them from making one, so the date goes on the hold
-    update private.account_holds h set deleting_at = case when p_on then coalesce(h.deleting_at, now()) end
-    where h.id = (select x.id from private.account_holds x where x.member = uid order by x.started_at desc, x.id limit 1)
-    returning h.deleting_at into at_;
+  if found then return at_; end if;
+  -- no profile: only someone who is or was on hold has a page to press it on
+  if p_on then
+    insert into private.account_deletes_asked as a (member, asked_at)
+    select uid, now() where exists (select 1 from private.account_holds h where h.member = uid)
+    on conflict (member) do update set asked_at = case when private.on_hold(uid) then a.asked_at else excluded.asked_at end
+    returning a.asked_at into at_;
+  else
+    delete from private.account_deletes_asked a where a.member = uid;
   end if;
   return at_;
 end $$;
@@ -176,10 +192,22 @@ create or replace function public.accounts_due_for_delete() returns setof uuid
 language sql stable security definer set search_path = '' as $$
   select id from public.profiles where deleting_at < now() - interval '30 days' and deleted_at is null
   union
-  select h.member from private.account_holds h
-  where h.deleting_at is not null and not exists (select 1 from public.profiles p where p.id = h.member)
-    and private.delete_asked_at(h.member) < now() - interval '30 days';
+  select a.member from private.account_deletes_asked a
+  where a.asked_at < now() - interval '30 days' and not exists (select 1 from public.profiles p where p.id = a.member);
 $$;
+
+-- a profile made after a hold ended takes the date with it, so the app's own page for it, with Keep, is what they see
+create or replace function private.profile_takes_delete_date() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare at_ timestamptz;
+begin
+  delete from private.account_deletes_asked a where a.member = new.id returning a.asked_at into at_;
+  if found then new.deleting_at := at_; end if;
+  return new;
+end $$;
+revoke all on function private.profile_takes_delete_date() from public, anon, authenticated;
+create or replace trigger profile_takes_delete_date before insert on public.profiles
+  for each row execute function private.profile_takes_delete_date();
 
 -- a refusal because the 30 days aren't up is no failure
 create or replace function public.account_delete_failed(p_uid uuid, p_via text, p_step text, p_error text) returns void

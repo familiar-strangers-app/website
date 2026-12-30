@@ -467,7 +467,7 @@ add("do $smoke$",
     "declare ok int := 0; bad text := ''; known text := ''; r record; n int; j jsonb;",
     "  m uuid := '@M@'; cl_m text; adm uuid; cl_adm text; cl_s text;",
     "  b uuid; c uuid; d uuid; u uuid; v uuid; nn uuid; cl_b text; cl_c text; cl_d text; cl_n text; cl_u text; cl_v text; sid uuid; nemail text;",
-    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid;",
+    "  bb uuid; bd uuid; bm uuid; ev_b uuid; ev_h uuid; ev_n uuid; sr_b uuid; sr_h uuid; ev_ho uuid; hn1 uuid; hn2 uuid; hn3 uuid; ev_d uuid; ev_dd uuid; sr_d uuid; oc_b uuid; tk uuid; gtok uuid; etok uuid; ctok uuid; drep uuid; dcode uuid;",
     "  bh text; bbh text; bcode uuid; we uuid; oc uuid; le uuid; mt uuid; cv uuid; cn uuid; sm uuid; em uuid;",
     "begin",
     "  -- smoke: loops (smoke_compact.py passes this form through as it is)",
@@ -920,6 +920,22 @@ cant('a stranger reads profiles', 'anon', "select count(*) into n from public.pr
 cant('a stranger reads an event\'s street address', 'anon', "select count(*) into n from public.events where id = ev_b and address is not null;")
 cant('a stranger reads RSVPs', 'anon', "select count(*) into n from public.rsvps where event_id = ev_b;")
 add("  -- (b) a sign-in with no profile (Nell, approved, between the welcome email and saving her profile)")
+# new-look 58 part 4: someone with no profile keeps the day they asked to be deleted when a hold ends and starts again
+step('a hold on someone with no profile', f"""{as_('cl_adm')}
+perform public.admin_hold_put(nn, null, null);
+{as_('cl_n')}
+if public.set_account_deleting(true) = now() then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: no day'; end if;
+{BACK}
+update private.account_deletes_asked set asked_at = now() - interval '25 days' where member = nn;
+{as_('cl_adm')}
+perform public.admin_hold_end(nn); perform public.admin_hold_put(nn, null, null);
+{as_('cl_n')}
+if (public.my_hold() ->> 'deleting_at')::timestamptz = now() - interval '25 days' and public.set_account_deleting(true) = now() - interval '25 days' then ok := ok + 1;
+else bad := bad || ' | a hold put on again moved the day they asked'; end if;
+perform public.set_account_deleting(false);
+if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: not kept'; end if;
+{as_('cl_adm')}
+perform public.admin_hold_end(nn);""")
 cant('no profile: reads profiles', 'cl_n', "select count(*) into n from public.profiles where id in (b, c, u);")
 cant('no profile: reads events or their addresses', 'cl_n', "select count(*) into n from public.events where id in (ev_b, ev_d);")
 cant('no profile: reads RSVPs', 'cl_n', "select count(*) into n from public.rsvps where event_id = ev_b;")
@@ -1007,11 +1023,16 @@ cant('call member_report (a stranger)', 'anon', "perform public.member_report(ge
 # new-look 58 part 4: a hold. Dov is put on hold by the app owner, and it is taken off again; nobody else can do either
 for who, cl in (('the one put on hold', 'cl_d'), ('a member', 'cl_c'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
     cant(f'read a hold, as {who}', cl, "select count(*) into n from private.account_holds;\nn := 1;")
+    cant(f'read when someone asked to be deleted, as {who}', cl, "select count(*) into n from private.account_deletes_asked;\nn := 1;")
     for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
         cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
 cant('call my_hold (a stranger)', 'anon', "perform public.my_hold();\nn := 1;")
+cant('call member_unavailable (a stranger)', 'anon', "perform public.member_unavailable(d, null);\nn := 1;")
+cant('write when you asked to be deleted', 'cl_c', "insert into private.account_deletes_asked (member, asked_at) values (c, now());\nget diagnostics n = row_count;")
 cant('write a hold', 'cl_c', "insert into private.account_holds (member) values (d);\nget diagnostics n = row_count;")
-step('admin_hold_put', f"""{as_('cl_adm')}
+step('admin_hold_put', f"""select id into drep from private.person_reports where reporter = c and about = d;
+select k.code into dcode from public.cards k where k.profile_id = d and k.kind = 'personal';
+{as_('cl_adm')}
 if public.admin_hold_put(d, null, 'Zzsmoke why') = '{{"state": "on_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_put: not on hold'; end if;
 {as_('cl_d')}
 if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
@@ -1019,12 +1040,49 @@ perform set_config('request.path', '/rpc/my_hold', true); perform public.api_req
 begin perform set_config('request.path', '/profiles', true); perform public.api_request_gate(); bad := bad || ' | the gate lets someone on hold read profiles';
 exception when sqlstate 'FS001' then ok := ok + 1; end;
 perform set_config('request.path', '', true);
+-- the 30-day way: the first day stays, they can keep the account, and nothing sooner deletes it
+if public.set_account_deleting(true) = now() then ok := ok + 1; else bad := bad || ' | set_account_deleting on hold: no day'; end if;
 {BACK}
+update public.profiles set deleting_at = now() - interval '5 days', searchable = true where id = d;   -- findable, for the directory below
+{as_('cl_d')}
+if public.set_account_deleting(true) = now() - interval '5 days' and (public.my_hold() ->> 'deleting_at')::timestamptz = now() - interval '5 days' then ok := ok + 1;
+else bad := bad || ' | set_account_deleting on hold: the first day did not stay'; end if;
+{BACK}
+begin delete from auth.users where id = d; bad := bad || ' | someone on hold was deleted before their 30 days';
+exception when sqlstate 'FS001' then ok := ok + 1; end;
+if not exists (select 1 from public.accounts_due_for_delete() x where x = d) then ok := ok + 1; else bad := bad || ' | accounts_due_for_delete: due at 5 days'; end if;
+{as_('cl_d')}
+if public.set_account_deleting(false) is null then ok := ok + 1; else bad := bad || ' | set_account_deleting on hold: not kept'; end if;
+-- what others are told
+{as_('cl_u')}
+if public.member_unavailable(d, null) and not public.member_unavailable(v, null) and not public.member_unavailable(null, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: wrong for a member with no tie'; end if;
+if public.directory_table('zzsmoke', p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: has someone on hold'; end if;
+{as_('cl_c')}
+if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true for the one who blocked them'; end if;
+{as_('cl_d')}
+if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true for themselves'; end if;
+{AS_ANON}
+begin perform public.open_card('x', dcode); bad := bad || ' | open_card: opened a card on hold';
+exception when sqlstate 'FS002' then ok := ok + 1; end;
+{as_('cl_adm')}
+j := public.admin_reports_page('hold');
+select (x ->> 'id')::uuid into tk from jsonb_array_elements(j -> 'rows') x where x ->> 'id' = drep::text and (x ->> 'on_hold')::boolean;
+if tk = drep and (j -> 'counts' ->> 'hold')::int >= 1 then ok := ok + 1; else bad := bad || ' | admin_reports_page: the report about someone on hold is not under hold'; end if;
+if public.admin_report_open(drep) ->> 'hold_since' is not null then ok := ok + 1; else bad := bad || ' | admin_report_open: no hold_since'; end if;
+{BACK}
+if private.send_verdict(d, null, 'business', bb, 'invites', 'email') = 'on_hold' then ok := ok + 1; else bad := bad || ' | send_verdict: not on_hold'; end if;
 if (select public.public_card('x', k.code, null) is null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a hold left a card open'; end if;
 {as_('cl_adm')}
 if public.admin_hold_end(d) = '{{"state": "off_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_end: still on hold'; end if;
 {as_('cl_d')}
 if public.my_hold() = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
+{as_('cl_u')}
+if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true after the hold'; end if;
+if public.directory_table('zzsmoke', p_limit => 500)::text like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: still without someone after a hold'; end if;
+{BACK}
+update public.profiles set searchable = false where id = d;
+{as_('cl_adm')}
+if public.admin_report_open(drep) -> 'hold_since' = 'null' then ok := ok + 1; else bad := bad || ' | admin_report_open: hold_since after the hold'; end if;
 {BACK}
 if (select public.public_card('x', k.code, null) is not null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a card still shut after a hold'; end if;""")
 step('member_unblock', f"""{as_('cl_c')}

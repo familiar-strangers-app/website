@@ -9,11 +9,11 @@
 --   5. the gate every API call passes, a fault in it too
 --   6. what Kit can still do: admin, pictures, messages
 --   7. the reports, and the log
---   8. deleting while on hold, with a profile and without
+--   8. deleting while on hold, with a profile and without; 8b. the day asked for, when a hold ends or starts again
 --   9. the live link check
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- Each line of a list below: who asks (or db), the call, and what has to be true of its answer, j.
--- declare: ana uuid; kit uuid; dan uuid; leo uuid; mia uuid; bea uuid; sta uuid; own uuid; nop uuid := gen_random_uuid(); gho uuid; bus uuid; brd uuid; ev uuid; pst uuid; rep uuid; rep2 uuid; lst uuid; tag_ text; j jsonb; j2_ jsonb; b0 jsonb; b1 jsonb; b2 jsonb; k0 jsonb; k1 jsonb; k2 jsonb; w0 jsonb; w1 jsonb; w2 jsonb; k text; st text; n int; m int; n0 int; r record; i0 bigint;
+-- declare: ana uuid; kit uuid; dan uuid; leo uuid; mia uuid; bea uuid; sta uuid; own uuid; nop uuid := gen_random_uuid(); gho uuid; bus uuid; brd uuid; ev uuid; pst uuid; rep uuid; rep2 uuid; lst uuid; tag_ text; j jsonb; j2_ jsonb; b0 jsonb; b1 jsonb; b2 jsonb; k0 jsonb; k1 jsonb; k2 jsonb; w0 jsonb; w1 jsonb; w2 jsonb; k text; st text; n int; m int; n0 int; r record; i0 bigint; c2 text[]; g text;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -163,6 +163,33 @@
     o := public.wire_inbound_parsed(i, jsonb_build_object('from_address', p_from, 'from_name', 'Zz58h', 'subject', 'Zz58h ' || p_key,
       'to', '["wire@example.test"]'::jsonb, 'checks', '{"result":"pass"}'::jsonb, 'text_hash', 'zz58h_' || p_key, 'images', '[]'::jsonb,
       'parsed', jsonb_build_object('title', 'Zz58h ' || p_key, 'blocks', '[{"type":"text","runs":[{"text":"hi"}]}]'::jsonb, 'links', '[]'::jsonb)));
+  end $f$;
+
+  -- the day someone asked for their account to be deleted, moved back: on the profile, or where it is kept with none
+  create or replace function pg_temp.ah_back(p_who uuid, p_ago interval, out o int) language plpgsql as $f$
+  begin
+    if exists (select 1 from public.profiles where id = p_who) then update public.profiles set deleting_at = now() - p_ago where id = p_who;
+    elsif to_regclass('private.account_deletes_asked') is not null then execute 'update private.account_deletes_asked set asked_at = now() - $2 where member = $1' using p_who, p_ago;
+    else execute 'update private.account_holds set deleting_at = now() - $2 where id = (select id from private.account_holds where member = $1 order by started_at desc limit 1)' using p_who, p_ago; end if;
+    get diagnostics o = row_count;
+    if o <> 1 then raise exception 'no day to move back'; end if;
+  end $f$;
+  -- a string of steps for someone, then: days since they asked, due or not, whether a deletion has to wait
+  create or replace function pg_temp.ah_days(p_who text, p_steps text, out o text) language plpgsql as $f$
+  declare s text; a jsonb; who uuid := (select id from ah_who where k = p_who);
+  begin
+    foreach s in array string_to_array(p_steps, ' ') loop
+      if s = 'P' then a := pg_temp.ah_call('own', 'public.admin_hold_put($' || p_who || ', null, null)');
+      elsif s = 'E' then a := pg_temp.ah_call('own', 'public.admin_hold_end($' || p_who || ')');
+      elsif s = 'D' then a := pg_temp.ah_call(p_who, 'to_jsonb(public.set_account_deleting(true))');
+      elsif s = 'K' then a := pg_temp.ah_call(p_who, 'to_jsonb(public.set_account_deleting(false))');
+      else perform pg_temp.ah_back(who, substr(s, 2)::int * interval '1 day'); a := null; end if;
+      if a ? 'error' then raise exception '%: %', s, a; end if;
+    end loop;
+    a := pg_temp.ah_call(p_who, 'public.my_hold()');
+    o := coalesce(extract(epoch from now() - (a ->> 'deleting_at')::timestamptz)::bigint / 86400 || '', 'none')
+      || case when exists (select 1 from public.accounts_due_for_delete() d where d = who) then ' due' else ' no' end
+      || case when private.delete_waits(who) then ' waits' else ' free' end;
   end $f$;
 
   -- the people --------------------------------------------------------------------------------------------------
@@ -509,6 +536,65 @@
   if k is null then ok := ok + 1; else problems := problems || ('Kit''s own rows after the hold: ' || k); end if;
   if pg_temp.ah_gate('kit', '/profiles') = 'null' and position('Zz58hkit' in pg_temp.ah_call('anon', 'public.open_card(''x'', $code)')::text) > 0 then ok := ok + 1; else problems := problems || 'after the hold: the gate or the card is still shut'::text; end if;
 
+  -- 8b. the day asked for, when a hold ends or starts again: with a profile (kit) and without one (nop) -----------------------------
+  -- P put on hold, E taken off, D asked to be deleted, K kept after all, B<n> the day asked for set n days back.
+  -- Then: how many days ago my_hold says it was, whether the nightly job has them, and whether a deletion has to wait
+  foreach c2 slice 1 in array array[
+    ['P D B25', '25', 'no', 'waits'],              ['P D B25 D', '25', 'no', 'waits'],          ['P D B35', '35', 'due', 'free'],
+    ['P D B25 E', '25', 'no', 'free'],             ['P D B35 E', '35', 'due', 'free'],          ['P D B25 E D', '0', 'no', 'free'],
+    ['P D B25 E P', '25', 'no', 'waits'],          ['P D B25 E P D', '25', 'no', 'waits'],      ['P D B25 E P B35', '35', 'due', 'free'],
+    ['P D B35 E P', '35', 'due', 'free'],          ['P D B25 E P E', '25', 'no', 'free'],       ['P D B25 E P E P', '25', 'no', 'waits'],
+    ['P D B25 K', 'none', 'no', 'waits'],          ['P D B25 K D', '0', 'no', 'waits'],         ['P D B25 E K', 'none', 'no', 'free'],
+    ['P D B25 E K P', 'none', 'no', 'waits'],      ['P D B25 E P K', 'none', 'no', 'waits'],    ['P D B25 E P K E', 'none', 'no', 'free'],
+    ['P D B25 E K D', '0', 'no', 'free'],          ['P D B25 K E P D', '0', 'no', 'waits'],     ['P E D B10 P', '10', 'no', 'waits'],
+    ['P E D B10 P D E P', '10', 'no', 'waits'],    ['P E P', 'none', 'no', 'waits']] loop
+    foreach k in array array['kit', 'nop'] loop
+      begin
+        g := pg_temp.ah_days(k, c2[1]);
+        raise exception using errcode = 'P0099', message = g;
+      exception when sqlstate 'P0099' then
+        if sqlerrm = c2[2] || ' ' || c2[3] || ' ' || c2[4] then ok := ok + 1; else problems := problems || format('8b %s, %s: %s, expected %s %s %s', k, c2[1], sqlerrm, c2[2], c2[3], c2[4]); end if;
+      when others then problems := problems || format('8b %s, %s: %s', k, c2[1], sqlerrm); end;
+    end loop;
+  end loop;
+  begin   -- lifted, no profile: an ordinary deletion, at once or by the nightly job, and the sign-up and the day go with it
+    g := pg_temp.ah_days('nop', 'P D B25 E');
+    delete from auth.users where id = nop;
+    raise exception using errcode = 'P0099', message = (not exists (select 1 from private.account_holds where member = nop)
+      and not exists (select 1 from public.signups where email = 'zz58h.nop@example.test' or first_name = 'Zz58hnop')
+      and not exists (select 1 from private.account_deletes_asked where member = nop))::text;
+  exception when sqlstate 'P0099' then
+    if sqlerrm = 'true' then ok := ok + 1; else problems := problems || '8b lifted, no profile: something is left after the deletion'::text; end if;
+  when others then problems := problems || ('8b lifted, no profile, deleted: ' || sqlerrm); end;
+  begin   -- lifted, then a profile made: the same day, on the profile, and the rest as for anyone with one
+    g := pg_temp.ah_days('nop', 'P D B25 E');
+    update public.signups set approved = true where email = 'zz58h.nop@example.test';
+    perform set_config('request.jwt.claims', pg_temp.ah_claims('nop'), true); set local role authenticated;
+    insert into public.profiles (id, handle, first_name, last_name, city, locale) values (nop, 'zz58hnop', 'Zz58hnop', 'Zzmember', 'Lima', 'en');
+    reset role; perform set_config('request.jwt.claims', '{}', true);
+    if (select deleting_at from public.profiles where id = nop) = now() - interval '25 days' then ok := ok + 1; else problems := problems || '8b a profile made after the hold: the day isn''t on it'::text; end if;
+    foreach c2 slice 1 in array array[['', '25 no free'], ['P', '25 no waits'], ['D', '25 no waits'], ['E', '25 no free'], ['B35', '35 due free'], ['K', 'none no free'], ['P', 'none no waits']] loop
+      g := pg_temp.ah_days('nop', c2[1]);
+      if g = c2[2] then ok := ok + 1; else problems := problems || format('8b a profile made after the hold, %s: %s, expected %s', c2[1], g, c2[2]); end if;
+    end loop;
+    if to_regclass('private.account_deletes_asked') is not null then
+      execute 'select count(*) from private.account_deletes_asked where member = $1' into n using nop;
+      if n = 0 then ok := ok + 1; else problems := problems || '8b a profile made after the hold: the day is kept twice'::text; end if;
+    else problems := problems || '8b there is no account_deletes_asked'::text; end if;
+    raise exception using errcode = 'P0099';
+  exception when sqlstate 'P0099' then null;
+  when others then reset role; perform set_config('request.jwt.claims', '{}', true); problems := problems || ('8b a profile made after the hold: ' || sqlerrm); end;
+  begin   -- someone never on hold, with no profile: there is nothing to press it on, so nothing is kept
+    delete from private.account_holds where member = nop;
+    g := pg_temp.ah_days('nop', 'D');
+    raise exception using errcode = 'P0099', message = g;
+  exception when sqlstate 'P0099' then
+    if sqlerrm = 'none no free' then ok := ok + 1; else problems := problems || ('8b never on hold, no profile: ' || sqlerrm); end if;
+  when others then problems := problems || ('8b never on hold, no profile: ' || sqlerrm); end;
+  if to_regclass('private.account_deletes_asked') is not null and not has_table_privilege('anon', 'private.account_deletes_asked', 'select, insert, update, delete, truncate, references, trigger')
+     and not has_table_privilege('authenticated', 'private.account_deletes_asked', 'select, insert, update, delete, truncate, references, trigger')
+  then ok := ok + 1; else problems := problems || '8b the days asked for: no table, or a grant on it'::text; end if;
+
   -- 8. deleting while on hold --------------------------------------------------------------------------------------------------------
   select count(*) into n0 from private.account_delete_failures;
   for r in select * from pg_temp.ah_list('8 deleting', array[
@@ -553,15 +639,15 @@
     if pg_temp.ah_gate('kit', '/rpc/my_hold') ->> 'error' = 'this account was deleted' then ok := ok + 1; else problems := problems || 'deleted at 30 days: the gate doesn''t say so'::text; end if;
     if pg_temp.ah_call('anon', 'public.open_card(''x'', $code)') = 'null' then ok := ok + 1; else problems := problems || 'the card of a deleted account isn''t simply gone'::text; end if;
   exception when others then problems := problems || ('at 30 days: ' || sqlerrm); end;
-  -- someone with no profile: the day is kept on the hold
+  -- someone with no profile: the day is kept apart from the hold
   begin
     j := pg_temp.ah_call('nop', 'to_jsonb(public.set_account_deleting(true))');
     if (j #>> '{}')::timestamptz = now() and (pg_temp.ah_call('nop', 'public.my_hold()') ->> 'deleting_at')::timestamptz = now() then ok := ok + 1; else problems := problems || ('no profile, asked: ' || j::text); end if;
     begin delete from auth.users where id = nop; problems := problems || 'no profile: deleted at once'::text;
     exception when sqlstate 'FS001' then ok := ok + 1; end;
-    update private.account_holds set deleting_at = now() - interval '29 days' where member = nop;
+    perform pg_temp.ah_back(nop, interval '29 days');
     if not exists (select 1 from public.accounts_due_for_delete() d where d = nop) then ok := ok + 1; else problems := problems || 'no profile: due at 29 days'::text; end if;
-    update private.account_holds set deleting_at = now() - interval '30 days 1 minute' where member = nop;
+    perform pg_temp.ah_back(nop, interval '30 days 1 minute');
     if (select count(*) from public.accounts_due_for_delete() d where d = nop) = 1 then ok := ok + 1; else problems := problems || 'no profile: not due once at 30 days'::text; end if;
     delete from auth.users where id = nop;
     if not exists (select 1 from private.account_holds where member = nop) and not exists (select 1 from public.signups where email = 'zz58h.nop@example.test' or first_name = 'Zz58hnop')

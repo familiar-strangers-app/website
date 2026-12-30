@@ -199,23 +199,36 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   puts it on and takes it off. The person can sign in and sees only that; everyone else sees their name. Nothing of theirs is
   ended or changed: connections, posts, RSVPs, events, businesses, and what others wrote about them.
   - private.account_holds: a row for each hold (`member`, the sign-in's id, since there may be no profile; `started_at`,
-    `started_by`, `message`, `report`, `email`, `ended_at`, `ended_by`, and `deleting_at` for someone with no profile). One open
-    row at most each. No grants. A row goes when the account is deleted.
+    `started_by`, `message`, `report`, `email`, `ended_at`, `ended_by`). One open row at most each. No grants. A row goes when
+    the account is deleted.
+  - private.account_deletes_asked: when someone with no profile, on hold now or before, asked for their account to be deleted
+    (`member`, the sign-in's id, and `asked_at`). By person, not by hold, so a hold that ends or starts again never touches the
+    date. Anyone with a profile has it in `profiles.deleting_at`, which no hold touches either; a profile made later takes the
+    date with it (trigger `profile_takes_delete_date`). No grants. **Read either through `private.delete_asked_at(id)`.**
   - **`private.on_hold(id)` is the one question**, and `private.held_ids()` is the same as a set, for a list. A new function
     that shows a member's details gets this from `private.sees_in_full`; one that gives details to a connection without it
     (an email, a phone, a birthday, a card) asks `on_hold` itself.
   - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
     `admin_hold_end(member)`, never on an app owner or the office account. They send nothing. `admin_reports_page` takes the
     status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`.
-  - The gate refuses their calls with `FS001`, but for what a signed-out visitor may run and `my_hold`, `set_account_deleting`,
-    `my_delete_check` and `am_i_approved`. **A function anyone signed out may run is open to someone on hold too.** Storage
+  - `member_unavailable(member, handle)`, members only, one of the two: true only for someone on hold whom the caller isn't
+    connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
+    one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`
+    is that and not on hold).
+  - The gate, `api_request_gate`, asks `private.hold_lets_through(path)`. It refuses their calls with
+    `FS001`, but for what a signed-out visitor may run and `my_hold`, `set_account_deleting`, `my_delete_check` and `am_i_approved`. **A function anyone signed out may run is open to someone on hold too.** Storage
     doesn't pass the gate: `private.can_write_media` and `private.is_admin` ask for themselves.
   - Their cards are shut (`private.resolve_card`); `open_card` raises `FS002`. `private.card_by_link` says whose card it is all the
     same. Someone who joins through one is connected to nobody, and who brought them in is recorded.
   - `private.profile_view` answers `name`. `business_contacts_table` alone asks `private.profile_view_off_hold`: a business's
     contacts show as they did.
   - `private.send_verdict` answers `on_hold` for every kind but sign-in. A wire they email waits for a yes, always.
-  - Deleting: the 30-day way only, its first date kept. `private.delete_waits` stops anything sooner in the trigger on
+  - What lists people leaves them out, or gives the name only: the directory, `search_v2`, `find_member`, contacts, dates, emails,
+    `member_work`, `pass_on_card`, `common_connections`, `intro_stories`, `board_mention_search` and `private.list_pool`. The live
+    link check, `link_health`, doesn't count their cards as broken.
+  - Deleting: the 30-day way only. `set_account_deleting` keeps the first date while they are on hold. A hold that ends leaves the
+    date: the deletion carries on as an ordinary one, they can keep the account, and a new hold finds the same date.
+    `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
   - Rolled-back test `tools/rollback_tests/account_holds_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written

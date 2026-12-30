@@ -30,12 +30,12 @@
     if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to profiles not in former_member_rules: ' || miss); end if;
   exception when others then problems := problems || ('the rules list: ' || sqlerrm); end;
   -- 0b. the only foreign keys to the sign-in itself, outside Supabase's own auth tables, are private.admins
-  --     (an admin's rights go with their sign-in) and private.account_holds (someone on hold may have no profile); the profile no longer hangs off it
+  --     (an admin's rights go with their sign-in) and private.account_holds and private.account_deletes_asked (someone on hold may have no profile); the profile no longer hangs off it
   select string_agg(k.conrelid::regclass::text || ' ' || k.conname, ', ') into miss from pg_constraint k
   where k.contype = 'f' and k.confrelid = 'auth.users'::regclass
     and (select n.nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.oid = k.conrelid) not in ('auth', 'storage')
-    and k.conname not in ('admins_user_id_fkey', 'account_holds_member_fkey');
-  if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to auth.users besides private.admins and private.account_holds: ' || miss); end if;
+    and k.conname not in ('admins_user_id_fkey', 'account_holds_member_fkey', 'account_deletes_asked_member_fkey');
+  if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to auth.users besides private.admins and the two for a hold: ' || miss); end if;
 
   -- ---------- set up ----------
   x := pg_temp.test_member('zzfm.xan', 'Zqxfirst', 'Zqxlast', 'Zqxcity', p_business => 'Zzfm Xan Business', p_work_email => true);
