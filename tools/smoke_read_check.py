@@ -8,8 +8,8 @@
 #    are not comments; line numbers are the file's own
 #  - --diff <ref> prints what a tree adds and drops against a commit: writes, their columns, calls, their arguments
 #  - SMOKE_SRC set to a missing folder fails with a plain line; an unknown ref too
-#  - (working-notes 16) bizcRead(…) is read as business_contacts_table; connect_by_card's and notifications_seen's
-#    argument names, kept by hand, are checked; sb.from (t) and sb['from'](t) are read; a select from a table the call
+#  - (working-notes 16) bizcRead(…) is read as business_contacts_table; notifications_seen's argument names, kept by hand,
+#    are checked, and so are connect_by_card's, which only apps already open still call; sb.from (t) and sb['from'](t) are read; a select from a table the call
 #    doesn't name stops the build; a count of one is singular ("1 select")
 # No browser, no database. python3 tools/smoke_read_check.py     The last line is `errors: []` when all is well.
 import os, shutil, subprocess, sys, tempfile
@@ -129,15 +129,16 @@ try:
     check('an array of literals: the second literal\'s keys are read', r.returncode == 0 and "'zz_second'" in r.stdout, [r.returncode, r.stderr])
     r = smoke(tree('array2', {'a.js': "await sb.from('zz_arr').insert([{ owner: 1 }, row]);\n"}))
     check('an array holding a non-literal: fails', fails(r) and 'docs/app/a.js:1' in r.stderr and 'zz_arr' in r.stderr, r.stderr)
-    # fix 4: an entry excuses exactly the sites it was written for (card.js's connect_by_card entry covers 2)
-    call = "await sb.rpc('connect_by_card', args);\n"
-    r = smoke(tree('count2', {'card.js': call * 2}))
+    # fix 4: an entry excuses exactly the sites it was written for (app.js's business_contacts_table entry covers 2)
+    call = "await sb.rpc('business_contacts_table', args);\n"
+    rest = "await sb.from(table).update(upd).eq('id', 1);\nawait sb.rpc('wire_prefs_set', args);\n"   # app.js's other entries, one site each
+    r = smoke(tree('count2', {'app.js': rest + call * 2}))
     check('UNREAD_CALLS: as many sites as the entry says: builds', r.returncode == 0, [r.returncode, r.stderr])
-    r = smoke(tree('count3', {'card.js': call * 3}))
+    r = smoke(tree('count3', {'app.js': rest + call * 3}))
     check('UNREAD_CALLS: one site more than the entry says: fails, naming the sites',
-          fails(r) and all(f'docs/app/card.js:{n}' in r.stderr for n in (1, 2, 3)) and 'connect_by_card' in r.stderr, r.stderr)
-    r = smoke(tree('count1', {'card.js': call}))
-    check('UNREAD_CALLS: fewer sites than the entry says: fails, saying to lower the count', fails(r) and 'connect_by_card' in r.stderr and 'lower' in r.stderr, r.stderr)
+          fails(r) and all(f'docs/app/app.js:{n}' in r.stderr for n in (3, 4, 5)) and 'business_contacts_table' in r.stderr, r.stderr)
+    r = smoke(tree('count1', {'app.js': rest + call}))
+    check('UNREAD_CALLS: fewer sites than the entry says: fails, saying to lower the count', fails(r) and 'business_contacts_table' in r.stderr and 'lower' in r.stderr, r.stderr)
     r = smoke(tree('vartable2', {'app.js': "await sb.from(table).update(upd).eq('id', 1);\nawait sb.from(other).update(x).eq('id', 1);\n"}))
     check('UNREAD_TABLES: a second such site in the same file is not excused by the first',
           fails(r) and 'docs/app/app.js:1' in r.stderr and 'docs/app/app.js:2' in r.stderr and 'UNREAD_TABLES' in r.stderr, r.stderr)
@@ -181,12 +182,18 @@ try:
     r = smoke(tree('arropts', {'a.js': "await sb.from('contact_notes').upsert([{ owner: 1 }], { onConflict: 'owner' });\n"}))
     check('an array followed by an options argument: still builds', r.returncode == 0, [r.returncode, r.stderr])
 
+    # new-look 120: a screen's calls of a scan are read, with their arguments
+    r = smoke(tree('scanask', {'a.js': "await sb.rpc('ask_by_card', { p_handle: h, p_token: k, p_face: f, p_tag: t });\nawait sb.rpc('connection_take_back', { p_connection: c });\n"}))
+    check('ask_by_card and connection_take_back: their arguments are read',
+          r.returncode == 0 and "('ask_by_card',array['p_face','p_handle','p_tag','p_token']::text[],false)" in r.stdout
+          and "('connection_take_back',array['p_connection']::text[],false)" in r.stdout, [r.returncode, r.stderr])
+
     # working-notes 16: the three calls whose argument names went unchecked
     r = smoke(tree('bizc', {'a.js': "await bizcRead({ p_business: 1, p_q: 2 });\n"}))
     check('bizcRead(…): read as a call to business_contacts_table with its arguments',
           r.returncode == 0 and "('business_contacts_table',array['p_business','p_q']::text[],false)" in r.stdout, [r.returncode, r.stderr])
-    r = smoke(tree('cards', {'card.js': call * 2}))
-    check("connect_by_card: the argument names kept by hand are checked",
+    r = smoke(tree('cards', {'a.js': "const x = 1;\n"}))
+    check("connect_by_card: checked with its arguments though no screen calls it now",
           r.returncode == 0 and "('connect_by_card',array['p_face','p_handle','p_tag','p_token']::text[],false)" in r.stdout, [r.returncode, r.stderr])
     r = smoke(tree('seen', {'boards.js': "await sb.rpc('notifications_seen', all ? { p_all: true } : undefined);\n"
                                      "await inviteToBoard(x ? { p_board: 1 } : { p_board: 2 });\n"}))

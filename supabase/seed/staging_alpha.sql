@@ -171,7 +171,7 @@ declare
   harbour uuid; kiln uuid; nightbus uuid; lantern uuid;
   e1 uuid; e2 uuid; e3 uuid; e4 uuid; e5 uuid; e6 uuid; e7 uuid; e8 uuid;
   card1 uuid; code1 uuid; card2w uuid; code2w uuid; code2 uuid; code3 uuid; code4 uuid; code1w uuid;
-  passed jsonb; r jsonb; cid uuid; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
+  passed jsonb; r jsonb; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
   o_nina uuid; o_omar uuid; o_pita uuid; o_quinn uuid; g_nina uuid; g_omar uuid; g_pita uuid; g_quinn uuid;
 begin
   if private.is_production() then
@@ -382,12 +382,17 @@ begin
 
   -- ---------- connections ----------
   -- scans (the card's QR code, docs/app/card.js): Ines scans Jonah; Tess scans Priya; Uma scans Mara's work card;
-  -- Mara and Priya, and Lev and Mara, met in person
-  perform pg_temp.alpha_as(m[5]);  cid := public.connect_by_card('alpha_jonah', code2, null, null);  reset role;
-  perform pg_temp.alpha_as(m[24]); cid := public.connect_by_card('alpha_priya', code3, null, null);  reset role;
-  perform pg_temp.alpha_as(m[25]); cid := public.connect_by_card('alpha_mara', code1w, null, null);  reset role;
-  perform pg_temp.alpha_as(m[3]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
-  perform pg_temp.alpha_as(m[4]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
+  -- Mara and Priya, and Lev and Mara, met in person. Each scan asks, and the card's owner accepts
+  perform pg_temp.alpha_as(m[5]);  r := public.ask_by_card('alpha_jonah', code2, null, null);  reset role;
+  perform pg_temp.alpha_as(m[2]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[24]);  r := public.ask_by_card('alpha_priya', code3, null, null);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[25]);  r := public.ask_by_card('alpha_mara', code1w, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[4]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
   -- requests, then the other one accepts (member page, Connect; Requests, Accept)
   foreach i in array array[2, 26, 27] loop
     perform pg_temp.alpha_as(m[i]);
@@ -407,6 +412,15 @@ begin
   perform pg_temp.alpha_as(m[28]);
   r := public.connect_request(m[2], 'Saw your open studio post.', 'directory');
   reset role;
+  -- and a scan still waiting: Jonah shows his code on his phone, and Zane scans it
+  select k.id into x from public.cards k where k.code = code2;
+  perform pg_temp.alpha_as(m[2]);
+  perform public.record_share(x, 'show', 'alphashow01');
+  reset role;
+  perform pg_temp.alpha_as(m[30]);
+  r := public.ask_by_card('alpha_jonah', code2, null, 'alphashow01');
+  reset role;
+  if r ->> 'state' <> 'sent' then raise exception 'alpha seed: Zane scans Jonah: %', r; end if;
 
   -- ---------- team members, with confirmed work emails ----------
   -- the business's admin invites (Team, Invite), the member accepts (in-app notice), then adds their work email at the

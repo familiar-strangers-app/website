@@ -55,7 +55,7 @@ with sync_playwright() as p:
     pg.locator('main button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
     check('member page: Connect sends connect_request', rpcs(pg, 'connect_request') == [{'p_member': ANA['id'], 'p_message': None, 'p_source': 'app'}], rpcs(pg, 'connect_request'))
     check('member page: the request is made, as from the app', any(c.get('addressee') == ANA['id'] and c.get('status') == 'pending' and c.get('source') == 'app' for c in conns(pg)), conns(pg))
-    check('member page: shows Request sent', 'Request sent' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
+    check('member page: shows the request as sent', 'You asked to connect on' in pg.locator('main').inner_text(), pg.locator('main').inner_text()[:300])
     check('member page: no direct write', not direct(pg), direct(pg))
     ctx.close()
 

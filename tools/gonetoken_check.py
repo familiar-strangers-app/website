@@ -55,10 +55,11 @@ with sync_playwright() as p:
     pg.goto(f'{BASE}/app/card.html?h=leo&k={CODE}'); pg.wait_for_timeout(6000)
     txt = pg.locator('main').inner_text() if pg.locator('main').count() else pg.locator('body').inner_text()
     check('card: the card shows', 'Leo Park' in txt, txt[:200])
-    check('card: as to a stranger (join line)', 'Not a member yet?' in txt, txt[:300])
+    check('card: as to a stranger (sign in, or join)', 'Sign in to connect' in txt and 'Join Familiar Strangers' in txt, txt[:300])
     check('card: no "couldn\'t load"', "couldn" not in txt.lower() and not pe, (txt[:200], pe))
     calls = [r for r in (pg.evaluate('window.__rpcs || []') or []) if r['fn'] == 'open_card']
-    check('card: one refused call, then one as a stranger', len(calls) == 2, len(calls))
+    # signed in, the app is asked first (new-look 120), and it's its own first read that's refused; the card is then opened once, as a stranger
+    check('card: opened once, as a stranger, on the public page', len(calls) == 1 and '/app/card.html' in pg.url and pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None, (len(calls), pg.url))
     check('card: the stored sign-in is forgotten', pg.evaluate("localStorage.getItem('sb-test-auth-token')") is None)
     c.close()
 

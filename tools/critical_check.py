@@ -87,14 +87,16 @@ with sync_playwright() as p:
     check('after sign-in you land on the event', pg.url.endswith('#/event/e1') and 'Drinks' in pg.locator('main').inner_text(), pg.url)
     c.close()
 
-    # scanned a card while signed out, then signed in: the contact is added, and kept for later if it can't be yet
+    # scanned a card while signed out, then signed in: the card opens (nobody is asked by it), and is kept for later if it can't yet
     for fail_n, want_kept in ((1, False), (9, True)):
-        c, pg, errs = ctx_for(mock())
-        pg.add_init_script("localStorage.setItem('fs_pending_card', JSON.stringify({h:'sam',k:'00000000-0000-4000-8000-000000000002',f:null})); window.__rpcFail = %d" % fail_n)
+        c, pg, errs = ctx_for(mock(rpc={'am_i_admin': False, 'contact_emails': [], 'public_card': {'handle': 'sam', 'first_name': 'Sam', 'channels': {}}, 'card_state': {'state': 'none', 'in_person': False, 'asked_you': False}}))
+        pg.add_init_script("localStorage.setItem('fs_pending_card', JSON.stringify({h:'sam',k:'00000000-0000-4000-8000-000000000002',f:null})); let n = %d; window.__rpcFailIf = f => f === 'open_card' && n-- > 0;" % fail_n)
         pg.goto(BASE + '/app/'); pg.wait_for_timeout(5000)
         kept = pg.evaluate("localStorage.getItem('fs_pending_card')") is not None
-        tried = sum(1 for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'connect_by_card')
-        check(f'pending scan with {fail_n} failure(s): ' + ('kept for next time' if want_kept else 'added'), kept == want_kept and tried >= (2 if want_kept else 1), f'kept={kept} tries={tried}')
+        tried = sum(1 for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'open_card')
+        asked = [r for r in pg.evaluate('window.__rpcs || []') if r['fn'] in ('ask_by_card', 'connect_by_card')]
+        opened = 'Connect with Sam' in pg.locator('main').inner_text()
+        check(f'pending scan with {fail_n} failure(s): ' + ('kept for next time' if want_kept else 'the card opens, nobody asked'), kept == want_kept and tried >= 2 and opened == (not want_kept) and not asked, f'kept={kept} tries={tried} opened={opened} asked={asked}')
         c.close()
 
     # card page: a connection blip is retried, never shown as a dead link

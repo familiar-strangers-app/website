@@ -110,15 +110,19 @@
   exception when others then problems := problems || ('remove: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 5. Ada scans Cy's card (connect_by_card): connected at once, first link source scan
+  -- 5. Ada scans Cy's card (the old call, connect_by_card): asked, and connected when Cy accepts; first link source scan
   begin
     perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
     cid := public.connect_by_card(ch, cc, null, null);
+    reset role;
+    st := (select status from public.connections where id = cid);
+    perform set_config('request.jwt.claims', json_build_object('sub', cy, 'role', 'authenticated')::text, true); set local role authenticated;
+    perform public.connection_accept(cid);
     reset role; perform set_config('request.jwt.claims', '{}', true);
-    if (select status from public.connections where id = cid) = 'accepted'
+    if st = 'pending' and (select status from public.connections where id = cid) = 'accepted'
        and exists (select 1 from public.first_links f where f.member_a = least(ada, cy) and f.member_b = greatest(ada, cy)
                    and f.requester = ada and f.source = 'scan' and f.created_at = now())
-    then ok := ok + 1; else problems := problems || 'a scan didn''t connect at once or write its first link'::text; end if;
+    then ok := ok + 1; else problems := problems || 'a scan didn''t ask, connect on Accept, or write its first link'::text; end if;
   exception when others then problems := problems || ('scan: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
@@ -134,7 +138,7 @@
   exception when others then problems := problems || ('auto-accept: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 7. Eve asks Fay, Fay declines (connection_decline): the request ends as declined, no first link
+  -- 7. Eve asks Fay, Fay declines (connection_decline): the request stays waiting, no first link
   begin
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     cid := (public.connect_request(fay, null, 'app') ->> 'connection_id')::uuid;
@@ -142,8 +146,9 @@
     perform set_config('request.jwt.claims', json_build_object('sub', fay, 'role', 'authenticated')::text, true); set local role authenticated;
     st := public.connection_decline(cid) ->> 'state';
     reset role; perform set_config('request.jwt.claims', '{}', true);
-    if st = 'declined' and not exists (select 1 from public.connections where id = cid)
-       and (select outcome from public.connection_requests where connection_id = cid) = 'declined'
+    if st = 'declined'
+       and exists (select 1 from public.connections where id = cid and status = 'pending')
+       and (select count(*) from public.connection_requests where connection_id = cid and outcome is null) = 1
        and not exists (select 1 from public.first_links where member_a = least(eve, fay) and member_b = greatest(eve, fay))
     then ok := ok + 1; else problems := problems || ('decline: ' || coalesce(st, 'null')); end if;
   exception when others then problems := problems || ('decline: ' || sqlerrm); end;

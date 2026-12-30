@@ -40,8 +40,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   the first sign-up, `signup_id` that attempt's own id (no sign-up row has it), `member_id` set when a profile already
   exists. Repeats never change the sign-up's credit, `brought_in_by` or any first door, and connect nobody.
   When a profile is made (`private.signup_doors_connect`, after insert on profiles), each `proven` `card` or `share`
-  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row a scan makes
-  (`connect_by_card`: source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
+  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row an accepted
+  scan leaves (source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
   the office account, the member's own card, a pair already connected. Never stops the profile being made.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   language, auto-accept setting. The card token
@@ -118,14 +118,52 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     them, a pending connection, a null, or anyone of the three whose account is being deleted or is gone. It never gives
     the ticks or their times. Nothing calls it yet (new-look 83 will).
   - Rolled-back test `tools/rollback_tests/profile_story_checks.sql`; the smoke test has a pass through both.
-- connections: who's connected. A card scan connects both ways straight away;
-  an in-app request waits unless the other person auto-accepts. The app asks,
-  accepts and removes through `connect_request`, `connection_accept(p_connection)`
-  and `connection_remove(p_connection)` (`connection_decline` has no button yet).
+- connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
+  asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
+  request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card`,
+  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230120500_scan_old_call_asks.sql`): it
+  answers the id of the pair's row, or null when the wait or the day's limit holds the ask. `not signed in`, `card not
+  found` and `own card` are its own errors; any other fault goes up as it is. Joining through a card's link
+  still connects both ways straight away.
+  - **An ask** has source `scan` (its card, share and event on the row) or `app`, `directory`, `event_invite`. Its record is
+    in `connection_requests`, with `in_person`: the link's tag is of a share made by showing that same card's
+    code on its owner's own screen, since the card's latest new code (`private.shown_on_screen`). In person isn't counted in the 20 a day, isn't held by the wait, and on an ask
+    already waiting makes it a fresh one. The row names the event only when both are down for it by name; the record has
+    it either way, and the connection takes it from there. `auto_accept` never applies to an ask from a card.
+  - **Answering.** `connection_accept(p_connection)` connects; gone or past six weeks is P0002, detail `gone`. **Not now**
+    is `connection_decline(p_connection)`, or `connection_remove` from the person asked: a row in
+    `private.connection_not_nows`, and the `connections` row isn't touched or locked. Only functions that answer the member
+    who pressed it look there (and the admin's flags): a new read of a waiting ask leaves it out for them with
+    `private.ask_put_off(connection)`, and never lets the one who asked tell. Asking them later connects the two.
+  - **Taking back** is `connection_take_back(p_connection)` (or `connection_remove` from the one who asked, which also ends a
+    connection). The next ordinary ask waits until six weeks after that ask was made (`private.ask_wait_until`).
+  - **Six weeks** is `private.ask_wait()`. The nightly job `asks-run-out` (15:13 UTC, `private.asks_run_out`) ends older asks,
+    outcome `ran_out`.
+  - Every call takes `private.pair_lock(a, b)` first, then reads the row again, so whichever lands first counts.
+  - On Accept, by whichever call, triggers write the first link, `met_at` for both when the ask had an event, and the
+    introduction when a contact had passed the card on.
+  - Reads: `asks_for_me(p_connection)` (asks waiting for you, or one of them), `card_state(...)` (where you stand with a
+    card), `my_requests()`.
   Members and strangers hold no direct insert, update or delete on it, and it has no
   write rules (`20261214023337_connections_no_direct_writes.sql`); members read their own rows.
   Ending an accepted one leaves each in the other's `saved_contacts` (source `disconnected`, or put back with its first
   source if they had taken the person out); taking back a waiting request saves nobody.
+- **A block between two members** (`20261230130000_person_blocks.sql`, whose header has every answer; new-look 58 part 2).
+  It is member to member: a block never changes what a business does, its lists included.
+  - private.person_blocks: a row for each block (`blocker`, `blocked`, `blocked_at`, `ended_at`), one open row at most per
+    pair and direction. private.block_attempts: each time a blocked person asked to connect (`member`, `to_member`, `at`,
+    `through`: `request` or `card`), once a minute at most. Neither is ever in `connection_requests` or the 20 a day, no
+    member or business reads either, and nothing a member can read may say there is a block on them.
+  - **`private.person_blocked(by, who)` is the one read.** Anything new that one member does to another as themselves asks it,
+    and answers a state, never an error (an error would undo the attempt's record).
+  - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
+    `private.connection_not_nows`; they still see it as sent) and ends your own waiting ask as `ran_out`; it names the
+    boards and teams you share. `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
+  - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
+    `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, for the one who blocked only),
+    `contact_save` (false), `private.list_pool` (a member's own lists only) and `private.introduced_by_share`.
+  - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
+    attempts (`private.former_member_rules`, the one place to change it).
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -297,10 +335,10 @@ docs/app/i18n.js.
 - businesses (one level of offices via parent_id), business_members (admin/team + title), business_follows (event_invites, news, jobs, creative).
 - Events belong to a business; only its admins can post. event_organizers adds co-hosts. can_i_manage_event(p_event) tells the app.
 - Personal, private: my_log_events, offline_contacts (non-members), met_at (who you met where; source scan or manual).
-- connect_by_card records met_at automatically when both people RSVP'd to an event happening now.
+- An accepted ask from a card, whichever call made it, records met_at automatically when both people RSVP'd to an event happening at the scan.
 
 ## Follows, conversations, search, recurring events (Dec 2026)
-- person_follows: one-way follows. my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
+- person_follows: one-way follows; members can end one but no longer make one (`person_blocks` took the insert away). my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
 - conversations + conversation_links: private dated notes (one word for them in the app: "notes"). `conversation_links.pinned_at` marks the main note for that person, business or event; at most one per thing, set only through `note_pin(conversation, kind, target, on)` (batch B, 6 Dec 2026). The old single boxes (`contact_notes.note`, `offline_contacts.notes`) were folded into pinned notes and the app no longer writes them. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
 - search_all(q): every word must match (substring, so Japanese works). Searches people (incl. your notes, conversations, where you met, where they work), your non-members, your conversations, events, your log, businesses.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights with no RSVP, no invite and no reminder sent (`reminders_sent`, ticket 59); the others are updated in place and keep their id; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
@@ -393,8 +431,8 @@ Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.
   - Before a few thousand contacts per business: `business_contacts_table` builds role terms and search text for every person before filtering; revisit when a business passes a few thousand contacts.
   - `business_notes_list(business, person)`, `business_note_add(business, person, body, noted_on)`, `business_note_delete(note)` (the author or an admin): staff of that business only. Notes about yourself are refused for reading, writing and deleting (42501), even on the team or as an admin. A note can't be dated after today (22023, 'note date'). Rolled-back test `tools/rollback_tests/business_contacts_notes_checks.sql`.
 - The directory, no spam and import (batch 3 of "Contacts, lists, businesses", tickets 15-21, migration `directory_no_spam`). The contract for the screens (arguments, exact JSON, every error) is the comment at the top of the migration. New tables have RLS on, no policies and no grants; everything goes through functions.
-  - `connection_requests`: one row per connection request a member makes (`requester`, `addressee`, `source`, optional `message` up to 200, `created_at`, `outcome` accepted / declined / withdrawn with `outcome_at`; none = waiting, "ignored" after 7 days). `connection_id` points at the `connections` row without a foreign key, because that row is deleted on withdraw or decline. Written by triggers on `connections` (`aa_connection_request_limit` before insert, `connection_requests_log` after) and `connect_request`. Card scans (source 'scan', connected at once) and rows written without a signed-in member are never requests; a waiting request's source 'scan' becomes 'app'. Either person's account going deletes the rows.
-  - The daily limit: 20 requests in any 24 hours, through `connect_request` or a direct insert alike: SQLSTATE `FS429`, 'daily request limit', detail = when the next frees up. `private.request_quota(member)` gives `{limit, used, left, resets_at}`.
+  - `connection_requests`: one row per connection request a member makes (`requester`, `addressee`, `source`, optional `message` up to 200, `created_at`, `outcome` accepted / declined / withdrawn / ran_out / asked_again with `outcome_at`; none = waiting, "ignored" after 7 days). `connection_id` points at the `connections` row without a foreign key, because that row is deleted when an ask is taken back or runs out. Written by triggers on `connections` (`aa_connection_request_limit` before insert, `connection_requests_log` after) and `connect_request`. Scans that connect at once and rows written without a signed-in member are never requests; a waiting scan is one, with `in_person`, `face_id`, `via_share` and `event_id` (new-look 120). Either person's account going deletes the rows.
+  - The daily limit: 20 requests in any 24 hours, asks in person not counted: SQLSTATE `FS429`, 'daily request limit', detail = when the next frees up. `private.request_quota(member)` gives `{limit, used, left, resets_at}`.
   - `connections.source` and `saved_contacts.source` gain 'directory' (`saved_contacts.source` also takes 'disconnected', new-look 58); accepting keeps the source. `connections.source` also takes 'event_invite' (hidden events 11).
   - Functions: `directory_table(q, filters, sort, dir, limit, offset)` (findable members only; the public card's details; `state` none / saved / request_sent / request_received / connected), `connect_request(member, message, source)`, `my_requests()`.
   - Invites need a real link: `private.invite_check(business, ids)` gives each person `ok`, `not_linked`, `stopped` or `unavailable`. A business's followers, guests and stored contacts count as links only when the inviter is its staff; anyone else (a host or board moderator who isn't staff) goes by personal links (connected, or a guest at their own personal events). The business's own team always counts as linked for its events and boards. `invite_people_to_event` and `board_invite_people` return the counts; `invite_to_event` and `board_invite` wrap them and still return a number. Someone only saved, or with a request waiting, is `not_linked`. `skipped.stopped` is for an admin of the business the event or board belongs to; anyone else gets 0 there and those people in `skipped.unavailable` (migration `team_reads`). An event or board with no business has no `stopped`.

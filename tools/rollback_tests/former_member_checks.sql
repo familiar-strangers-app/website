@@ -298,6 +298,13 @@
       execute 'insert into private.business_follow_endings (business_id, profile_id, ended_by, how) values (gen_random_uuid(), $1, $1, ''removed'')' using x;
     exception when others then problems := problems || ('setup endings: ' || sqlerrm); end;
   end if;
+  -- new-look 58 part 2: Xan's block on Zed and Zed's try to ask him (they stay); Yan's block on Xan and his try (they go)
+  if to_regclass('private.person_blocks') is not null then
+    begin
+      execute 'insert into private.person_blocks (blocker, blocked, ended_at) values ($1, $3, now()), ($2, $1, now())' using x, y, z;
+      execute 'insert into private.block_attempts (member, to_member, through) values ($3, $1, ''card''), ($1, $2, ''request'')' using x, y, z;
+    exception when others then problems := problems || ('setup person_blocks: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;
@@ -305,6 +312,11 @@
     insert into public.connections (requester, addressee, status, source) values (vic, x, 'pending', 'app') returning id into cr_vx;
     insert into public.connection_requests (connection_id, requester, addressee, source) values (cr_vx, vic, x, 'app');
   exception when others then problems := problems || ('setup pending requests: ' || sqlerrm); end;
+  -- new-look 120: Xan pressed Not now on Vic's request (the record stays, like the request)
+  if to_regclass('private.connection_not_nows') is not null then
+    begin execute 'insert into private.connection_not_nows (request_id, member) select id, $1 from public.connection_requests where connection_id = $2' using x, cr_vx;
+    exception when others then problems := problems || ('setup connection_not_nows: ' || sqlerrm); end;
+  end if;
   begin
     -- a venue's newsletter Xan forwarded from his sign-in address, and one that came from his work address; each has
     -- his note above it, and the subject and parsed copy name him (a forward not cut cleanly): the email's own text,
@@ -793,7 +805,7 @@
       perform public.api_request_gate();
       if not exists (select 1 from public.profiles where id = z) then miss := coalesce(miss || '; ', '') || 'Yan can''t read Zed'; end if;
       perform public.api_request_gate();
-      insert into public.person_follows (follower, followed) values (y, z);
+      insert into public.contact_notes (owner, contact, note) values (y, z, 'zzfm') on conflict (owner, contact) do update set note = excluded.note;
     exception when others then miss := coalesce(miss || '; ', '') || 'Yan: ' || sqlerrm; end;
     reset role;
     if miss is null then ok := ok + 1; else problems := problems || ('the gate stopped someone it shouldn''t: ' || miss); end if;

@@ -87,14 +87,14 @@ with sync_playwright() as p:
         return {k: s.get(k) for k in CREDIT}
     credit = lambda s: {k: s.get(k) for k in CREDIT}
 
-    # 1. a card, then Sign in to add, then the sign-in page's Join: the card goes with the form
+    # 1. a card, then Sign in to connect, then the sign-in page's Join: the card goes with the form
     ctx, pg = ctx_for(rpc={'public_card': CARD})
     pg.goto(f'{BASE}/app/card.html?h=ana&k={CODE}'); pg.wait_for_timeout(900)
     check('card: noted on open', strip(doors(pg)) == [{'k': CODE, 'i': 'ana'}], doors(pg))
-    pg.locator('button', has_text='Ana').first.click(); pg.wait_for_timeout(1200)
+    pg.locator('button', has_text='Sign in to connect').first.click(); pg.wait_for_timeout(1200)
     on_join = join_from_signin(pg)
     s = ctx.sent[0] if ctx.sent else {}
-    check('card: Sign in to add, then Join, reaches the form', on_join and len(ctx.sent) == 1, pg.url)
+    check('card: Sign in to connect, then Join, reaches the form', on_join and len(ctx.sent) == 1, pg.url)
     check('card: the form sends the card door', strip(s.get('src_doors')) == [{'k': CODE, 'i': 'ana'}], s.get('src_doors'))
     own = own_join(f'{BASE}/app/card.html?h=ana&k={CODE}', {'public_card': CARD})
     check('card: the single credit as through its own Join link', credit(s) == own and own['src_card_code'] == CODE, (credit(s), own))
@@ -103,7 +103,7 @@ with sync_playwright() as p:
     # 2. a share link the same way
     ctx, pg = ctx_for(rpc={'public_card': CARD})
     pg.goto(f'{BASE}/app/card.html?h=ana&k={CODE}&t=abcd1234'); pg.wait_for_timeout(900)
-    pg.locator('button', has_text='Ana').first.click(); pg.wait_for_timeout(1200)
+    pg.locator('button', has_text='Sign in to connect').first.click(); pg.wait_for_timeout(1200)
     join_from_signin(pg)
     s = ctx.sent[0] if ctx.sent else {}
     check('share: the form sends the share door', strip(s.get('src_doors')) == [{'k': CODE, 't': 'abcd1234', 'i': 'ana'}], s.get('src_doors'))

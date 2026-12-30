@@ -1,28 +1,29 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230150414';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230150414';
-import { read, sendSame, temporary } from './db.js?v=20261230150414';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261230150414';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230150414';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, partnersEditor, partnersStrip } from './media.js?v=20261230150414';
-import { placePicker } from './places.js?v=20261230150414';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230150414';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261230150414';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261230150414';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261230150414';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261230150414';
-import { businessWireSection } from './wire_biz.js?v=20261230150414';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261230150414';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261230150414';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261230150414';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261230150414';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261230150414';
-import { addPeopleButton } from './bizimport.js?v=20261230150414';
-import { noteDoor } from './doors.js?v=20261230150414';
-import { pubHeader, withNode } from './pubhead.js?v=20261230150414';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230150906';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230150906';
+import { read, sendSame, temporary } from './db.js?v=20261230150906';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261230150906';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230150906';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, partnersEditor, partnersStrip } from './media.js?v=20261230150906';
+import { placePicker } from './places.js?v=20261230150906';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230150906';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261230150906';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261230150906';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261230150906';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261230150906';
+import { businessWireSection } from './wire_biz.js?v=20261230150906';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261230150906';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261230150906';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261230150906';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261230150906';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261230150906';
+import { addPeopleButton } from './bizimport.js?v=20261230150906';
+import { noteDoor } from './doors.js?v=20261230150906';
+import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261230150906';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, limitDialog, limitSay, REQUEST_LIMIT } from './scan.js?v=20261230150906';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261230150414';
+const STAMP = '20261230150906';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -31,7 +32,8 @@ let priv = null;    // my private details
 // first read answers, and again after a read that failed (priv keeps the last good copy; privReady() reads again).
 let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
-let adm = { listed: false, unlocked: false, staff: false, backoffice: false };   // admin_status(): on the list, code entered, staff, office account
+const NOT_ADMIN = { listed: false, unlocked: false, staff: false, backoffice: false };
+let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, office account
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
@@ -388,10 +390,12 @@ function startNav() {
 const here = () => navIn || navNow;
 startNav();   // the screens boot draws before the first render() (the words or the first reads couldn't load)
 
+let leftAt = null;   // where the focus was, and the caret, when the page was last drawn over (settle)
 function drawPage(...kids) {
+  const caret = getSelection(); leftAt = { el: document.activeElement, node: caret && caret.focusNode, offset: caret && caret.focusOffset };
   closeDrawer();
   leaveGuard = null;
-  if (!me) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
+  if (!me && !onCard()) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
   app.replaceChildren(h('div', { class: 'shell' }, sidebar(), h('div', { class: 'scrim', onclick: closeDrawer }),
     h('div', { class: 'content' }, phoneBar(), h('main', { class: 'wrap' }, feedbackBanner(), ...kids))));
   app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard)));
@@ -552,11 +556,11 @@ function findControl(p, onChange) {
   };
   [...radios, byHandle, byEmail].forEach(x => x.addEventListener('change', changed));
   sync();
-  const choice = (box, key, cls) => h('label', { class: 'ch' + (cls ? ' ' + cls : '') }, box, h('span', { i18n: key }));
+  const choice = (box, key, cls, hint) => h('label', { class: 'ch' + (cls ? ' ' + cls : '') }, box, hint ? h('span', {}, h('span', { i18n: key }), h('span', { class: 'hint', i18n: hint })) : h('span', { i18n: key }));
   const el = h('div', { class: 'findctl', role: 'radiogroup', 'aria-label': t('profile.find_heading') },
     choice(radios[0], 'profile.find_anyone'), choice(radios[1], 'profile.find_exact'),
     choice(byHandle, 'profile.find_by_handle', 'findtick'), choice(byEmail, 'profile.find_by_email', 'findtick'),
-    choice(radios[2], 'profile.find_nobody'));
+    choice(radios[2], 'profile.find_nobody', '', 'profile.find_nobody_hint'));
   el.value = value;
   return el;
 }
@@ -886,8 +890,8 @@ function profileView(first) {
     await loadMe();
     if (first) {
       startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
-      nav.run(doneView);
-      return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
+      if (!toKeptCard()) nav.run(doneView);   // back to the card they opened before they had a profile, or the welcome
+      return;
     }
     flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
     if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
@@ -963,10 +967,12 @@ function cardLines(face) {
 function drawQR(canvas, url) {
   return loadQR().then(QR => QR.toCanvas(canvas, url, { width: +canvas.dataset.size, margin: 1, color: { dark: '#111111', light: '#ffffff' } }));
 }
-function qrCanvas(url, size) {
-  const canvas = h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR', width: size, height: size, 'data-size': size });
+// after: a promise to wait for before drawing (a share being saved; it always settles).
+const blankQR = size => h('canvas', { class: 'qr', role: 'img', 'aria-label': 'QR', width: size, height: size, 'data-size': size });
+function qrCanvas(url, size, after) {
+  const canvas = blankQR(size);
   const draw = () => drawQR(canvas, url).catch(() => setTimeout(() => { if (canvas.isConnected) draw(); }, 4000));
-  draw();
+  if (after) after.then(draw); else draw();
   return canvas;
 }
 // Keep the screen on while a card is being shown
@@ -981,24 +987,36 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 window.addEventListener('hashchange', () => { if (!/^#\/(card|[bm]\/[^/]+\/card|event\/[^/]+\/card)/.test(location.hash)) { document.body.classList.remove('showing'); keepAwake(false); } });
 
 // The share tools under a shown card: copy link, send, save the QR (or an image), print
-// linkFor(method), when given, makes a fresh tagged link for each copy, send, saved QR and print.
+// linkFor(method), when given, makes that button's own tagged link (ownLink), a share only once it's used. The code on
+// screen is never changed or repeated by them: its tag says "seen on this screen" (new-look 120), so the link written
+// under it is Copy's, Save QR draws its own picture, and paper gets Print's code (however the page is printed).
 // saveAs { key, fn, print } swaps Save QR for another save button (an event's Save image), and print for its own Print poster.
 function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what, saveAs) {
   acts = acts || ['send', 'save_qr', 'print'];
-  const link = method => { track('share_' + method, what); return linkFor ? linkFor(method) : url; };
-  const shown = h('span', { class: 'url', text: url });
+  const make = method => linkFor ? linkFor(method) : { url, use: () => url };
+  const link = method => { track('share_' + method, what); return make(method).use(); };
+  let written = make('copy');
+  const shown = h('span', { class: 'url', text: written.url, oncopy: () => { written.use(); } });   // copied by hand: the same share
   const copy = h('button', { type: 'button', class: 'act' }, icon('copy', 20), h('span', { i18n: 'card.copy_link' }));
-  copy.onclick = async () => { const u = link('copy'); shown.textContent = u; try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
-  // the QR as it will be saved or printed: its own tagged link when there is one; the QR library may still be on its way
-  const redraw = u => drawQR(canvas, u);
+  copy.onclick = async () => { track('share_copy', what); if (written.used) written = make('copy'); const u = written.use(); shown.textContent = u;
+    try { await navigator.clipboard.writeText(u); copy.lastChild.textContent = t('card.copied'); } catch (x) { prompt('', u); } };
   const act = (ic, key, fn) => h('button', { type: 'button', class: 'act', onclick: fn }, icon(ic, 20), h('span', { i18n: key }));
+  let paper = null;
+  if (linkFor && acts.includes('print')) {
+    paper = linkFor('print');
+    const sheet = qrCanvas(paper.url, canvas.dataset.size); sheet.classList.add('forprint'); canvas.classList.add('onscreen'); canvas.after(sheet);
+    const printed = () => { if (sheet.isConnected) paper.use(); else window.removeEventListener('beforeprint', printed); };
+    window.addEventListener('beforeprint', printed);
+  }
   return [
     h('div', { class: 'linkbox' }, shown),
     h('div', { class: 'acts four' }, copy,
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
-        : act('download', 'card.save_qr', async () => { try { await redraw(link('save_qr')); } catch (e) { return fail(e); } canvas.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
-      acts.includes('print') ? act('print', printKey, async () => { if (saveAs && saveAs.print) { track('share_print', what); return saveAs.print(); } try { await redraw(link('print')); } catch (e) { return fail(e); } window.print(); }) : null)];
+        : act('download', 'card.save_qr', async () => { const picture = blankQR(canvas.dataset.size);
+          try { await drawQR(picture, link('save_qr')); } catch (e) { return fail(e); }
+          picture.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
+      acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null)];
 }
 // label says what is shown (an event, a business, a card passed on); your own card passes none and has no tag line.
 function drawShow(closeHref, label, ...kids) {
@@ -1017,8 +1035,11 @@ async function cardView() {
   const nav = here(), { page } = nav;
   const face = cardFace();
   const card = await cardOrRetry(page, face, () => nav.run(cardView)); if (!card || !nav.live()) return;
-  const url = shareLink(card, 'show'); track('share_show', card.kind);
-  const canvas = qrCanvas(url, 240);
+  // This tag, saved as a "show" by the card's owner, is what makes a scan count as in person (new-look 120). So it's in
+  // this code and nowhere else, and the share is saved before the code is drawn; if that's slow, the code is drawn anyway
+  // and the save keeps trying (recordShare).
+  const tag = newTag(), saved = recordShare(card, 'show', tag); track('share_show', card.kind);
+  const canvas = qrCanvas(cardUrl(me.handle, card.code, null, tag), 240, Promise.race([saved, new Promise(ok => setTimeout(ok, SHARE_WAIT))]));
   nav.show('#/profile', null,
     faceTabs(face, () => nav.run(cardView)),
     h('section', { class: 'card pinned center showcard' },
@@ -1027,8 +1048,8 @@ async function cardView() {
           me.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: me.aka }) }) : null,
           h('p', { class: 'handle', text: '@' + me.handle }), cardLines(face))),
       canvas,
-      h('p', { class: 'typed small', i18n: 'card.scan' })),
-    shareTools(url, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => shareLink(card, method), null, card.kind));
+      h('p', { class: 'scanline', i18n: 'card.scan' })),
+    shareTools(null, fullName(me), canvas, (me.handle || 'card') + '-card.png', 'card.print', method => ownLink(me.handle, card, method), null, card.kind));
 }
 
 // Your cards: personal, plus one per work email. Each has its own code; making a new one only stops that card's old link.
@@ -1080,15 +1101,20 @@ function saveShare(s, signal) {
   const call = sb.rpc('record_share', { p_card: s.card, p_method: s.method, p_tag: s.tag });
   return signal ? call.abortSignal(signal) : call;
 }
+// Answers once the first try has settled, either way.
+const SHARE_WAIT = 1500;
 function recordShare(card, method, tag) {
+  let settled; const first = new Promise(ok => { settled = ok; });
   const s = { card: card.id, method, tag, who: me && me.id, at: new Date().toISOString() };
   editKept(l => l.concat([s]));
-  const go = n => { if (!asSharer(s)) return; Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
+  const go = n => { if (!asSharer(s)) return settled(); Promise.resolve().then(() => saveShare(s)).then(({ error, status }) => {
+    settled();
     if (error && n) return setTimeout(() => go(n - 1), 1500);
     const v = shareAnswer(error, status);
     if (v === 'saved' || (v === 'never' && asSharer(s))) unkeep(tag);
-  }, () => { if (n) setTimeout(() => go(n - 1), 1500); }); };
+  }, () => { settled(); if (n) setTimeout(() => go(n - 1), 1500); }); };
   go(1);
+  return first;
 }
 // On an open with a member signed in, in the background: that member's kept shares, oldest first. Writes don't
 // usually go through read(); this one may, as a retried save of the same tag is refused (23505) and never doubles.
@@ -1111,12 +1137,10 @@ async function flushShares() {
     }
   } catch (e) {} finally { flushing = false; }
 }
-function shareLink(card, method) { const tag = newTag(); recordShare(card, method, tag); return cardUrl(me.handle, card.code, null, tag); }
-// The QR on your profile page keeps one tag per card while the app is open
-const profileTags = {};
-function profileQrLink(card) {
-  if (!profileTags[card.id]) { profileTags[card.id] = newTag(); recordShare(card, 'show', profileTags[card.id]); }
-  return cardUrl(me.handle, card.code, null, profileTags[card.id]);
+// One share button's link, with its own tag. use() saves it as a share, once, and answers the address.
+function ownLink(handle, card, method) {
+  const tag = newTag(), url = cardUrl(handle, card.code, null, tag);
+  return { url, used: false, use() { if (!this.used) { this.used = true; recordShare(card, method, tag); } return url; } };
 }
 
 // Line icons, drawn in the text colour
@@ -1163,10 +1187,10 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 let myWork = [], myWaiting = [];
 async function loadMyWork() {
   const [{ data: rows }, { data: waiting }] = await Promise.all([
-    sb.from('work_emails').select('id,email,title,business_id,position').order('position'),
-    sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at')]);
+    read(s => sb.from('work_emails').select('id,email,title,business_id,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
   const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
-  const { data: bizs } = ids.length ? await sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids) : { data: [] };
+  const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
   const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
   myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
@@ -1477,7 +1501,8 @@ async function whenPicker(c, self) {
 }
 
 // Your notes about a person, business or event. Private to you.
-async function conversationsBlock(self) {
+// open: with its form already open (Add a note, on the screen after a scan)
+async function conversationsBlock(self, open) {
   const box = h('div', { class: 'convs' });
   const { data: links } = await sb.from('conversation_links').select('conversation_id,pinned_at').eq('kind', self.kind).eq('target', self.id);
   const ids = [...new Set((links || []).map(l => l.conversation_id))];
@@ -1534,7 +1559,7 @@ async function conversationsBlock(self) {
         c ? h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
           if (!confirm(t('notes.delete_confirm'))) return;
           const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }) : null));
-    setTimeout(() => ed.focus(), 0);
+    setTimeout(() => land(ed), 0);
     return form;
   };
 
@@ -1561,7 +1586,7 @@ async function conversationsBlock(self) {
     return el;
   };
   const add = h('button', { class: 'btn small ghost withicon', onclick: async e => e.currentTarget.replaceWith(await convForm(null)) }, icon('plus', 16), h('span', { i18n: 'notes.add' }));
-  box.append(h('h2', { i18n: 'notes.heading' }), h('p', { class: 'hint', i18n: 'notes.private' }), ...convs.map(entry), add);
+  box.append(h('h2', { i18n: 'notes.heading' }), h('p', { class: 'hint', i18n: 'notes.private' }), ...convs.map(entry), open ? await convForm(null) : add);
   return box;
 }
 
@@ -1574,7 +1599,26 @@ async function standing(id) {
     read(s => sb.from('saved_contacts').select('member').eq('owner', me.id).eq('member', id).is('removed_at', null).abortSignal(s)),
     read(s => sb.from('connections').select('*').in('requester', [me.id, id]).in('addressee', [me.id, id]).abortSignal(s))]);
   if (got.some(r => r.state === 'failed')) return null;
-  return { saved: (got[0].data || []).length > 0, conn: (got[1].data || [])[0] };
+  const between = await askBetween((got[1].data || [])[0]);
+  return between && { saved: (got[0].data || []).length > 0, ...between };
+}
+// The connection or the live request between you and a member, from their `connections` row: { conn }, with `mine` (you
+// asked: when, and the day you could ask again) or `theirs` (they asked you, as asks_for_me gives it). The row alone
+// can't say: it stays when you pressed Not now, or when a request has run out, and then this answers {}, so they're
+// someone you can press Connect for (after a Not now that connects you). null when it couldn't be read.
+async function askBetween(conn) {
+  if (!conn || conn.status === 'accepted') return { conn };
+  if (conn.requester === me.id) {
+    const r = await read(s => sb.rpc('my_requests').abortSignal(s));
+    if (r.state === 'failed') return null;
+    if (r.state === 'refused') return { conn, mine: { sent_at: conn.created_at } };
+    const mine = ((r.data || {}).sent || []).find(x => x.connection_id === conn.id);
+    return mine ? { conn, mine } : {};
+  }
+  const r = await read(s => sb.rpc('asks_for_me', { p_connection: conn.id }).abortSignal(s));
+  if (r.state === 'failed') return null;
+  const theirs = (r.data || [])[0];
+  return theirs ? { conn, theirs } : {};
 }
 const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, xSize: 18, returnTo: () => document.querySelector('main .sheetmenu > summary'), ...o, cls: 'persondlg ' + cls });
 
@@ -1620,34 +1664,128 @@ const tagsLine = tags => (tags || []).length ? kv('ctags.heading', h('span', { c
 const unsaveItem = (id, redraw) => ({ label: t('member.unsave'), icon: 'x', onclick: async () => {
   const { error } = await sb.rpc('contact_unsave', { p_member: id });
   if (error) return fail(error); track('contact_unsave', 'member_page'); redraw(); } });
-// Connect, or Accept when they asked you; nothing once you're connected or have asked
-const connectButton = (id, conn, redraw) => conn && (conn.status === 'accepted' || conn.requester === me.id) ? null
-  : conn ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-      const { error } = await sb.rpc('connection_accept', { p_connection: conn.id });
-      if (error) return fail(error); track('connect_accept'); redraw(); } })
-  : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => {
-      const { error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' });
-      if (error) return connectFailed(error); track('connect_request'); redraw(); } });
+// ---------- asking to connect, and answering (new-look 120) ----------
+// A press that's answered by drawing the page or the list again takes its own button away. Once drawn, the focus goes to
+// what `find` answers: what took the button's place, or the next thing (land(): never away from where the person is now).
+async function focusAfter(nav, drawn, find) { await drawn; if (nav.live()) land(find()); }
+// The same when the whole page was drawn again, which takes the focus from wherever it was. `pressed` had it, or nothing:
+// it goes to what answers the press. Else the person had moved: it's put back in the same place, caret and words too
+// (the note they're writing, the menu's search, the same button on the new page), or left alone.
+function settle(pressed, find) {
+  const { el: was, node, offset } = leftAt || {}; leftAt = null;
+  if (!was || was === document.body || was === pressed || document.activeElement !== document.body) return land(find());
+  const twin = was.isConnected ? was : was.matches('#side input') ? document.querySelector('#side input[type=search]')
+    : was.matches('a,button,summary') ? [...app.querySelectorAll(was.tagName)].find(x => x.textContent === was.textContent && x.getAttribute('aria-label') === was.getAttribute('aria-label')) : null;
+  if (!twin) return was.matches('a,button,summary') ? land(find()) : undefined;   // that button went too
+  if (twin !== was && was.matches('input')) twin.value = was.value;
+  twin.focus({ preventScroll: true });
+  if (twin.matches('input[type=search]')) twin.setSelectionRange(was.selectionStart, was.selectionEnd);
+  else if (node && twin.contains(node) && twin.isContentEditable) getSelection().collapse(node, offset);
+}
+// A press already on its way does nothing the second time
+const once = run => async e => {
+  const b = e.currentTarget;
+  if (b.hasAttribute('aria-busy')) return;
+  b.setAttribute('aria-busy', 'true');
+  try { await run(b); } finally { b.removeAttribute('aria-busy'); }
+};
+const firstIn = box => [...box.querySelectorAll('a[href],button')].find(el => el.getClientRects().length);
+// on a person's page: the box about your request, else "Connected", else the first button (Connect)
+const personLands = () => document.querySelector('main .askbox') || document.querySelector('main .status.linked') || document.querySelector('main .actions .btn') || document.querySelector('main [role=alert] .btn');
+// The words that take a Connect or Save button's place where it stood
+function saidInstead(btn, cls, got) {
+  const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', i18n: { connected: 'member.connected', saved: 'member.saved' }[got] || 'contacts.requested' });
+  btn.replaceWith(said); land(said);
+}
+// Every plain Connect button. Answers 'sent' or 'connected'; null when nothing was sent, and then it has said why.
+async function askToConnect(id, name) {
+  const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' });
+  if (error) { connectFailed(error, name); return null; }
+  if (data && data.state === 'wait') { waitDialog(name, data.until); return null; }
+  track('connect_request');
+  return data && data.state === 'connected' ? 'connected' : 'sent';
+}
+// Accept, given the request's id (null when it wasn't among the ones waiting) and who asked. Answers 'connected';
+// 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
+// took it back, or it ran out; or null when it couldn't be sent or read (it has said so). A try with no answer may have
+// landed, so the connection is read before saying it didn't.
+async function acceptAsk(connection, who) {
+  const r = connection ? await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s)) : null;
+  if (!r || (r.state === 'refused' && r.error.code === 'P0002')) {   // how you two stand now
+    const at = await standing(who);
+    if (!at) { fail(new Error('how you stand could not be read')); return null; }
+    if (at.conn && at.conn.status === 'accepted') return 'already';
+    return at.theirs && at.conn.id !== connection ? acceptAsk(at.conn.id, who) : 'gone';   // they've asked again since
+  }
+  if (r.state !== 'answered') {
+    const now = await read(s => sb.from('connections').select('status').eq('id', connection).abortSignal(s));
+    if (((now.data || [])[0] || {}).status !== 'accepted') { fail(r.error); return null; }
+  }
+  track('connect_accept');
+  return 'connected';
+}
+const sayConnected = name => flash(t('dir.connected_now', { name }), 'ok');
+// The request you pressed Accept on isn't there any more: says so, and offers to ask them instead
+async function goneDialog(id, name) {
+  const yes = await appDialog({ title: t('ask.gone'), body: h('p', { class: 'typed', text: t('ask.gone_body', { name }) }), ok: t('ask.ask') });
+  const got = yes && await askToConnect(id, name);
+  if (got === 'sent') flash(t('dir.request_sent', { name }), 'ok');
+  if (got === 'connected') sayConnected(name);
+}
+// Connect, or Accept when they asked you; nothing once you're connected or have asked. at: standing()
+const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status === 'accepted') ? null
+  : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: once(async b => {
+      const got = await acceptAsk(at.conn.id, p.id);
+      if (got === 'gone') await goneDialog(p.id, callName(p));
+      if (got) await redraw(undefined, undefined, b); }) })
+  : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async b => { if (await askToConnect(p.id, callName(p))) await redraw(undefined, undefined, b); }) });
+// While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
+// again. redraw(id, 'late') then says so if they'd already said yes.
+const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, live: true, cls: 'askbox',
+  kids: at.mine.ask_again_from ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.cancel', onclick: () => cancelAsk(p, at, redraw) }) : null });
+async function cancelAsk(p, at, redraw) {
+  const name = callName(p), id = at.conn.id;
+  const yes = await appDialog({ cls: 'setdlg persondlg cancelask', title: t('ask.cancel_title'), ok: t('ask.cancel'), okLast: true, cancel: false,
+    body: [h('p', { text: t('ask.cancel_until', { name, date: longDay(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
+    buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'ask.keep', onclick: e => { const d = e.currentTarget.closest('dialog'); if (!d.querySelector('[aria-busy]')) d.close(); } })],
+    submit: async () => {
+      const r = await sendSame(s => sb.rpc('connection_take_back', { p_connection: id }).abortSignal(s));
+      if (r.state === 'answered') return true;
+      const now = await askBetween(at.conn);   // no answer: it may have landed all the same
+      if (now && !now.mine) return true;
+      return dialogError(r.error);
+    } });
+  if (yes) redraw(undefined, 'late');   // the page says so if they turn out to be connected
+}
+// Their yes landed before your Cancel request did
+function lateBox(who, connection, nav, redraw) {
+  const box = sayBox(t('ask.late', { name: who.name }), t('ask.late_body', { name: who.name }), { big: true, live: true, cls: 'askbox',
+    kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'ask.stay', onclick: () => { box.remove(); land(personLands()); } }),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'member.disconnect', onclick: () => disconnectFrom(who, connection, nav, redraw) })) });
+  return box;
+}
 
-// Someone in your contacts whose profile you can't read (not listed, and not connected to you): their name and picture,
-// what you wrote, and nothing else of theirs. Answers false when they aren't in your contacts, 'failed' when that
-// couldn't be read.
+// Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
+// between you: their name and picture, where you stand, what you wrote, and nothing else of theirs. Answers false when
+// there's neither, 'failed' when that couldn't be read.
 async function savedContactView(p, redraw) {
   const nav = here(), { page } = nav;
   const at = await standing(p.id); if (!at) return 'failed';
-  const { saved, conn } = at;
-  if (!saved) return false;
+  if (!at.saved && !at.conn) return false;
   const words = await yourWords(p.id); if (!words) return 'failed';
-  const status = [t('member.saved'), conn && conn.requester === me.id ? t('contacts.requested') : null].filter(Boolean).join(' · ');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned nameonly' },
-      h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('h1', { text: fullName(p) }))),
-      h('p', { class: 'status' }, icon('check', 16), h('span', { text: status })),
-      h('div', { class: 'btns actions' }, connectButton(p.id, conn, redraw),
-        moreMenu([unsaveItem(p.id, redraw)], null, fullName(p))),
-      h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+      h('div', { class: 'who' }, badged(avatar(p, 'lg'), at.mine ? 'asked' : null), h('div', {}, h('h1', { text: fullName(p) }))),
+      at.saved ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t('member.saved') })) : null,
+      theirWords(at),
+      h('div', { class: 'btns actions' }, connectButton(p, at, redraw),
+        at.saved ? moreMenu([unsaveItem(p.id, redraw)], null, fullName(p)) : null),
+      at.mine ? sentBox(p, at, redraw) : null,
+      at.saved ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
   return true;
 }
+// The message that came with their request (ticket 16), as text
+const theirWords = at => at.theirs && typeof at.theirs.message === 'string' && at.theirs.message.trim() ? h('p', { class: 'reqmsg memberreq', text: '“' + at.theirs.message + '”' }) : null;
 
 // ---------- a contact who deleted their account (ticket 29) ----------
 // Their profile can't be read any more. If they were someone's contact, what that person wrote stays theirs: the name
@@ -1675,16 +1813,27 @@ async function keptContactView(id) {
 // ---------- a member's page ----------
 // Its reads go through db.js (ticket 09): tried again, with a time limit. One that fails shows "Couldn't connect" with
 // Try again; only an answer with no such member says the member doesn't exist.
-async function memberView(x) {
+// say: 'late' when they'd said yes before your Cancel request landed
+// typing: the notes block as it stood, with a note being typed, to put back in the page, by Try again too if it fails
+async function memberView(x, say, typing) {
   const nav = here(), { page } = nav;
+  // Drawn again after a press here: a note being typed is put back as it was, and the focus goes to what answers the press
+  // pressed: the button, given by a press whose answer can take a while; without it, the button the focus is on
+  const redraw = async (to = x, what, pressed = document.activeElement.closest('a,button,summary')) => {
+    const notes = document.querySelector('main .convs');
+    leftAt = null;
+    try { await nav.run(() => memberView(to, what, notes && notes.querySelector('form') ? notes : null), 'again'); } catch (e) { return; }   // said by nav.run
+    if (nav.live()) settle(pressed, personLands);
+  };
+  const putBack = () => { const now = typing && nav.live() && document.querySelector('main .convs'); if (now && now !== typing) now.replaceWith(typing); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
-    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x)) }))));
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing)) }))));
   const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
     return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); });
   if (got.state !== 'answered') return failed();
   const p = (got.data || [])[0];
-  if (!p && isUuid(x)) { const kept = await nav.run(() => keptContactView(x)); if (kept === 'failed') return failed(); if (kept) return; }
+  if (!p && isUuid(x)) { const kept = await nav.run(() => keptContactView(x)); if (kept === 'failed') return failed(); if (kept) return putBack(); }
   if (!p) {   // not listed and not connected (ticket 32): their name and picture where they chose to appear, nothing more
     const want = cleanHandle(x).toLowerCase();
     const r = isUuid(x) ? await read(s => sb.rpc('member_names', { p_ids: [x] }).abortSignal(s))
@@ -1692,9 +1841,9 @@ async function memberView(x) {
     if (r.state !== 'answered') return failed();
     const named = isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want);
     if (named) {
-      const mine = await nav.run(() => savedContactView(named, () => nav.run(() => memberView(x), 'again')));
+      const mine = await nav.run(() => savedContactView(named, redraw));
       if (mine === 'failed') return failed();
-      if (mine || !nav.live()) return;
+      if (mine || !nav.live()) return putBack();
       return page(h('section', { class: 'card pinned nameonly' },
         h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
     }
@@ -1714,8 +1863,8 @@ async function memberView(x) {
     read(s => sb.rpc('member_work', { p_profile: p.id }).abortSignal(s))]);
   if (first.some(r => r.state === 'failed')) return failed();
   const [{ data: conns }, { data: savedRow }, { data: emails }, { data: notes }, { data: mets }, { data: together }, { data: work }, { data: theirWork }] = first;
-  const conn = (conns || [])[0];
-  const connected = conn && conn.status === 'accepted';
+  const at = await askBetween((conns || [])[0]); if (!at) return failed();
+  const conn = at.conn, connected = conn && conn.status === 'accepted', mine = at.mine;
   const saved = (savedRow || []).length > 0;   // in your contacts without a connection (7c: members are contacts, not followed)
   const bizIds = (work || []).map(w => w.business_id);
   const evIds = (mets || []).map(m => m.event_id).filter(Boolean), logIds = (mets || []).map(m => m.log_event_id).filter(Boolean);
@@ -1738,7 +1887,7 @@ async function memberView(x) {
     if (i.introducer === uid) return h('span', { text: t('net.you_introduced_to', { name: nameOf(i.person_a === p.id ? i.person_b : i.person_a) }) });
     return h('span', { text: t('net.they_introduced_you', { name: nameOf([i.person_a, i.person_b].find(z => z !== uid)) }) });
   });
-  const introPanel = connected ? await introducePanel(p.id, () => nav.run(() => memberView(x), 'again')) : null;
+  const introPanel = connected ? await introducePanel(p.id, () => redraw()) : null;
   const [{ data: common }, { data: pass }] = connected
     ? await Promise.all([sb.rpc('common_connections', { p_other: p.id, p_lim: 5 }), sb.rpc('pass_on_card', { p_other: p.id })]) : [{}, {}];
   const mHref = '#/m/' + encodeURIComponent(p.handle);
@@ -1746,23 +1895,12 @@ async function memberView(x) {
     h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
     h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
   const showCard = pass ? h('a', { class: 'btn small ghost withicon', href: mHref + '/card' }, icon('share', 16), h('span', { i18n: 'member.pass_on' })) : null;
-  const redraw = (at = x) => nav.run(() => memberView(at), 'again');
-  const doSave = async () => {
+  const doSave = once(async b => {
     const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
     if (error) return fail(error); track('contact_save', 'member_page');
-    flash(t('member.saved_now'), 'ok'); redraw(); };
+    flash(t('member.saved_now'), 'ok'); await redraw(undefined, undefined, b); });
   // Status as words with a tick; the one main action is Connect when you aren't yet
-  const statusLine = connected || conn && conn.requester === uid || saved
-    ? h('p', { class: 'status' }, connected || saved ? icon('check', 16) : null,
-        h('span', { text: [connected ? t('member.connected') : saved ? t('member.saved') : null, !connected && conn && conn.requester === uid ? t('contacts.requested') : null].filter(Boolean).join(' · ') })) : null;
-  const connectBtn = connectButton(p.id, conn, () => redraw());
-  // They asked you (ticket 16): the message that came with it, as text. Only extra: if it can't be had, Accept still works.
-  let theirNote = null;
-  if (conn && !connected && conn.requester === p.id) {
-    const r = await myRequests();
-    const mine = !r.error && r.data && (r.data.received || []).find(q => q.id === p.id || q.connection_id === conn.id);
-    theirNote = mine && typeof mine.message === 'string' && mine.message.trim() ? mine.message : null;
-  }
+  const statusLine = connected || saved ? h('p', { class: 'status' + (connected ? ' linked' : ''), tabindex: connected ? '-1' : null }, icon('check', 16), h('span', { text: t(connected ? 'member.connected' : 'member.saved') })) : null;
   const m = (emails || []).find(e => e.id === p.id) || {};
   const who = { member: p.id, name: callName(p), title: fullName(p) };
   const more = connected || saved ? moreMenu([
@@ -1809,40 +1947,52 @@ async function memberView(x) {
   const linked = new Set((theirWork || []).map(w => w.business_id).filter(Boolean));
   const teamOnly = (work || []).filter(w => bizBy[w.business_id] && !linked.has(w.business_id));
   let sharedFace = null;
-  if (conn && conn.face_id) {
-    const mine = conn.face_owner === uid;
-    const f = mine ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
-    if (f) sharedFace = { mine, name: mine ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
+  if (connected && conn.face_id) {   // nothing is shared until you've both said yes
+    const ours = conn.face_owner === uid;
+    const f = ours ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
+    if (f) sharedFace = { mine: ours, name: ours ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
   }
+  // How it started, while your request is out and once you're connected, when that was a scan: the card was the other
+  // person's if you asked, yours if they did. A work card is named by its business.
+  const iAsked = !!conn && conn.requester === uid, scannedFace = conn && conn.face_id && (conn.face_owner === uid) !== iAsked
+    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : (myWork.find(w => w.id === conn.face_id) || {}).biz || {}).name : null;
+  const started = mine || connected ? startedBy({ source: (mine && mine.source) || conn.source, you_asked: iAsked, card: scannedFace ? { kind: 'work', business: scannedFace } : null,
+    name: who.name, on: mine ? mine.sent_at : conn.created_at }) : null;
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
   const face = avatar(p, 'lg');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned' },
-    h('div', { class: 'who' }, face, h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+    h('div', { class: 'who' }, badged(face, mine ? 'asked' : connected ? 'link' : null), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
       h('p', { class: 'hint', text: ['@' + p.handle, [p.roles, p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
     isAdmin ? adminPhotoSpot(p, face) : null,
+    connected && say === 'late' ? lateBox(who, conn.id, nav, redraw) : null,
     statusLine,
     commonRow,
-    theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
-    h('div', { class: 'btns actions' }, connectBtn,
+    theirWords(at),
+    h('div', { class: 'btns actions' }, connectButton(p, at, redraw),
       introPanel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(introPanel) }) : null,
       connected ? h('button', { type: 'button', class: 'btn small ghost savephone', i18n: 'contacts.save_phone', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) }) : null,
       showCard,
       saved || connected ? null : h('button', { class: 'btn small ghost withicon savecontact', onclick: doSave }, icon('plus', 16), h('span', { i18n: 'member.save' })),
       more),
     introPanel,
+    mine ? sentBox(p, at, redraw) : null,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
-    p.roles || p.company || p.city || (work || []).length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
+    p.roles || p.company || p.city || teamOnly.length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
     workRows.map(workLine),
     kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
     teamOnly.length ? kv('member.works_at', join(teamOnly.map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
     safeUrl(p.linkedin) ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
-    metNodes.length || (together || []).length || introNodes.length || sharedFace ? h('h2', { i18n: 'sec.how_known' }) : null,
+    started || metNodes.length || (together || []).length || introNodes.length || sharedFace ? h('h2', { i18n: mine ? 'ask.might' : 'sec.how_known' }) : null,
+    started ? (mine ? kv('ask.how_started', started) : h('div', { class: 'kv' },
+      h('span', { class: 'label', text: t('ask.connected_since', { date: dayMonth(conn.accepted_at || conn.created_at) }) }), h('span', { class: 'value', text: started }))) : null,
     sharedFace ? kv(sharedFace.mine ? 'member.you_shared' : 'member.they_shared', sharedFace.name) : null,
     introNodes.length ? kv('net.introductions', join(introNodes)) : null,
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
+    mine ? h('p', { class: 'hint', i18n: 'ask.later' }) : null,
     justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(oldTags), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+  putBack();
 }
 
 // ---------- inviting to events (roadmap step 2) ----------
@@ -2966,21 +3116,19 @@ async function rpcTry(fn, args) {
 }
 // ---------- the directory and connection requests (tickets 15 and 16) ----------
 // Each member may send 20 connection requests in any 24 hours; the database refuses the 21st with SQLSTATE FS429 and
-// says in its detail when the next one frees up. Card scans are never requests and never reach any of this.
-const REQUEST_LIMIT = 20;
+// says in its detail when the next one frees up. A scan of the code on someone's screen is never counted.
 const limitText = until => t(until ? 'dir.limit_body' : 'dir.limit_body_soon', { limit: REQUEST_LIMIT, when: until ? formatDate(until) : '' });
-const limitUntil = error => { const d = error && (error.details || error.detail); return d && !isNaN(Date.parse(d)) ? d : null; };
 // "N requests left today", only once it's getting low (5 or fewer); '' otherwise. r: the "requests" object.
 const requestsLeftText = r => !r || typeof r.left !== 'number' || r.left > 5 ? ''
   : r.left <= 0 ? limitText(r.resets_at) : t('dir.left', { count: r.left, limit: r.limit || REQUEST_LIMIT });
 // Every Connect button: the daily limit gets a plain explanation in an app dialog, anything else the usual error
-function connectFailed(error) {
+function connectFailed(error, name) {
   if (!error || error.code !== 'FS429') return fail(error);
-  track('request_limit_hit');
-  appDialog({ title: t('dir.limit_title'), body: h('p', { class: 'typed reqlimit', text: limitText(limitUntil(error)) }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
+  track('request_limit_hit'); limitDialog(name);
 }
-// Requests waiting for you, with their message (my_requests). Only on a database without the function yet (PostgREST
-// PGRST202, or a 404), today's list (no message); any other failure is tried again, then answered as { error }.
+// Requests waiting for you, with their message (my_requests, which leaves out the ones you pressed Not now on). Only on
+// a database without the function yet (PostgREST PGRST202, or a 404), which has no Not now either, the list without
+// messages; any other failure is tried again, then answered as { error }.
 // { received: [{ connection_id, id, handle, first_name, last_name, name, avatar_path, message, ... }], requests } or
 // { error }.
 async function myRequests() {
@@ -3003,15 +3151,17 @@ async function connectDialog(r, requests) {
   let got = null;
   const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
   const left = requestsLeftText(requests);
-  const limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const leftLine = left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
+  const name = r.first_name || r.name || '@' + r.handle, say = words => { limitLine.textContent = words; limitLine.hidden = false; if (leftLine) leftLine.hidden = true; return null; };
   const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
-    body: [field('dir.message_label', msg, 'dir.message_hint'), left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine],
+    body: [field('dir.message_label', msg, 'dir.message_hint'), leftLine, limitLine],
     submit: async () => {
       limitLine.hidden = true;
       const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
-      if (error && error.code === 'FS429') { track('request_limit_hit'); limitLine.textContent = limitText(limitUntil(error)); limitLine.hidden = false; return null; }
+      if (error && error.code === 'FS429') { track('request_limit_hit'); return say(limitSay(name)); }
       if (error && error.code === '22023') return 'dir.message_too_long';
       if (error) { console.error(error); return 'common.error'; }
+      if (data && data.state === 'wait') return say(t('ask.cancel_until', { name, date: longDay(data.until) }) + ' ' + t('scan.wait_body', { name }));   // nothing was sent
       got = data || {}; return true;
     } });
   return ok ? got : null;
@@ -3587,30 +3737,18 @@ async function contactsView(kindArg) {
   // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
   const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
-  let table = null;
-  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
-    h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
-    p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null,
-    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async e => {
-      const btn = e.currentTarget; btn.disabled = true;
-      const { error } = await sb.rpc('connection_accept', { p_connection: p.connection_id });
-      if (error) { btn.disabled = false; return fail(error); }
-      track('connect_accept');
-      // in place (review-fixes 23): the request goes, with its heading once it was the last, and the table reads again
-      const li = btn.closest('li'), box = li && li.closest('ul');
-      if (li) li.remove();
-      if (box && !box.children.length && box.parentNode) box.parentNode.remove();
-      if (table) table.reload(); else nav.run(() => contactsView(kindArg), 'again'); } })))));   // the directory: drawn again
+  let table = null, everyone = null;   // everyone: the directory's table, when that's the one shown
+  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table || everyone));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
-    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-      const { error } = await sb.rpc('connect_request', { p_member: i.other.id, p_message: null, p_source: 'app' });
-      if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'chip', i18n: 'contacts.requested' })); } })))));
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+      const got = await askToConnect(i.other.id, callName(i.other));
+      if (got) saidInstead(btn, 'chip', got); }) })))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
   // the requests came back after the member left the directory: draw nothing
-  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting, reqs.requests)) : undefined;
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting, reqs.requests, x => { everyone = x; })) : undefined;
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -3624,7 +3762,8 @@ async function contactsView(kindArg) {
     const [{ data: out }, { data: inn }] = ids.length ? await Promise.all([
       sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
       sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids)]) : [{ data: [] }, { data: [] }];
-    const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).map(c => [c.requester, c.status])]);
+    // someone who asked you is Connect too: pressing it connects you, whether or not you'd pressed Not now
+    const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).filter(c => c.status === 'accepted').map(c => [c.requester, c.status])]);
     const fresh = rows.filter(p => status[p.id] !== 'accepted');
     others.append(h('h2', { i18n: 'contacts.other_members' }));
     if (!fresh.length) { others.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
@@ -3633,12 +3772,12 @@ async function contactsView(kindArg) {
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
       h('div', { class: 'btns' },
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-            const { error } = await sb.rpc('connect_request', { p_member: p.id, p_message: null, p_source: 'app' });
-            if (error) return connectFailed(error); track('connect_request'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'contacts.requested' })); if (table) table.reload(); } }),
-        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
+          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+            const got = await askToConnect(p.id, callName(p));
+            if (got) { saidInstead(btn, 'hint', got); if (table) table.reload(); } }) }),
+        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: once(async btn => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
-          if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
+          if (error) return fail(error); track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })))))));
   };
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
@@ -3712,6 +3851,59 @@ async function contactsView(kindArg) {
   boardsAsk.then(x => x, () => null).then(x => { modBoards = x; setBulk(); });
 }
 
+// A request waiting for you: Accept and Not now, with what each does. If it has gone by the time you press Accept (they
+// took it back, or it ran out), the row says so and offers to ask them instead. In place (review-fixes 23): an answered
+// request goes, with its heading once it was the last, and the table (table()) reads again. The focus goes on to the
+// next request, else the one before, else what comes after the list.
+function requestRow(nav, p, table) {
+  const name = callName(p);
+  const drop = li => {
+    const list = li.closest('ul'), near = li.nextElementSibling || li.previousElementSibling, box = list && list.parentNode;
+    let to = near && firstIn(near);
+    for (let x = box && box.nextElementSibling; !to && x; x = x.nextElementSibling) to = firstIn(x);
+    li.remove(); if (list && !list.children.length && box) box.remove();
+    land(to);
+    focusAfter(nav, again(), () => firstIn(table()));   // the table draws its own buttons afresh
+  };
+  const again = () => table().reload();
+  const gone = li => {
+    const say = sayBox(t('ask.gone'), t('ask.gone_body', { name }), { cls: 'grey', live: true });
+    const ask = h('button', { type: 'button', class: 'btn', i18n: 'ask.ask', onclick: async () => {
+      if (ask.getAttribute('aria-busy')) return;
+      ask.setAttribute('aria-busy', 'true');
+      const got = await askToConnect(p.id, name);
+      ask.removeAttribute('aria-busy');
+      if (got === 'connected') drop(li);
+      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); land(sent); again(); } } });
+    acts.replaceChildren(say, ask); land(say); again();
+  };
+  const press = run => async e => {
+    const b = e.currentTarget, li = b.closest('li'), btns = [...li.querySelectorAll('.btns button')];
+    btns.forEach(b => { b.disabled = true; });
+    const got = await run();
+    if (got === 'gone') return gone(li);
+    if (got === 'already') sayConnected(name);
+    if (!got) { btns.forEach(x => { x.disabled = false; }); return land(b); }
+    drop(li);
+  };
+  const accept = () => acceptAsk(p.connection_id, p.id);
+  const notNow = async () => {   // gone already: nothing left to say no to
+    const r = await sendSame(s => sb.rpc('connection_decline', { p_connection: p.connection_id }).abortSignal(s));
+    if (r.state !== 'answered') {   // no answer: it may have landed all the same
+      const now = await read(s => sb.rpc('asks_for_me', { p_connection: p.connection_id }).abortSignal(s));
+      if (now.state !== 'answered' || (now.data || []).length) { fail(r.error); return null; }
+    }
+    track('connect_not_now'); return 'done';
+  };
+  const acts = h('div', { class: 'reqacts' }, h('div', { class: 'btns' },
+      h('button', { type: 'button', class: 'btn small', i18n: 'contacts.accept', onclick: press(accept) }),
+      h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.not_now', onclick: press(notNow) })),
+    h('p', { class: 'hint', i18n: 'ask.both_see' }), h('p', { class: 'hint', text: t('ask.not_told', { name }) }));
+  return h('li', { class: 'result withpic reqrow' }, avatar(p), h('div', {},
+    h('a', { href: memberHref(p) }, h('strong', { text: p.name || fullName(p) })), p.handle ? [' ', h('span', { class: 'hint', text: '@' + p.handle })] : null,
+    p.message ? h('div', { class: 'reqmsg', text: '“' + p.message + '”' }) : null, acts));
+}
+
 // People's switch (ticket 15): My contacts, or Everyone findable (the directory, #/contacts/everyone)
 function peopleScope(current) {
   return h('nav', { class: 'seg small peoplescope', 'aria-label': t('dir.scope') }, [['', 'dir.mine'], ['everyone', 'dir.everyone']].map(([key, label]) =>
@@ -3723,7 +3915,7 @@ function peopleScope(current) {
 // (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
 // there are no bulk actions (no business lists or invites); search never falls back to the old member search.
 const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
-function directoryView(waiting, requests0) {
+function directoryView(waiting, requests0, ready) {
   const nav = here(), { page } = nav;
   let table = null, requests = requests0, filtersSeen = null, notYet = false;
   const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
@@ -3732,7 +3924,13 @@ function directoryView(waiting, requests0) {
   // An answer that lands after the member has left the directory draws nothing and opens nothing; a failure is still
   // said, as a line that goes by itself
   const stillOn = () => table.isConnected;
-  const failedAway = error => flash(error && error.code === 'FS429' ? limitText(limitUntil(error)) : t('common.error'), 'bad');
+  const failedAway = () => flash(t('common.error'), 'bad');
+  // read again after a press in a row; the row's buttons are drawn afresh, so the focus goes to what the row now offers or
+  // says, or to the first person listed when the row has gone
+  const reloadAt = r => focusAfter(nav, table.reload(), () => {
+    const row = [...table.querySelectorAll('[data-id]')].find(x => x.getAttribute('data-id') === r.id);
+    return row ? row.querySelector('.dt-actions .btn') || row.querySelector('.dirstate') : table.querySelector('[data-id] a[href]') || firstIn(table);
+  });
   const connect = async r => {
     const got = await connectDialog(r, requests);
     if (!got) return;
@@ -3740,31 +3938,34 @@ function directoryView(waiting, requests0) {
     if (!stillOn()) return;
     if (got.requests) showLeft(got.requests);
     flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
-    table.reload();
+    reloadAt(r);
   };
-  // They asked you: connect_request accepts their request (a directory row carries no connection id)
+  // They asked you. A directory row carries no request id, so it's looked up; with none waiting, how you two stand
+  // decides (acceptAsk)
   const accept = async (r, btn) => {
     btn.disabled = true;
-    const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: null, p_source: 'directory' });
+    const name = callName(r), asks = await read(s => sb.rpc('asks_for_me', { p_connection: null }).abortSignal(s));
+    const ask = (asks.data || []).find(a => a.person && a.person.id === r.id);
+    const got = asks.state !== 'answered' ? (stillOn() ? fail(asks.error) : failedAway(), null) : await acceptAsk(ask ? ask.connection_id : null, r.id);
     btn.disabled = false;
-    if (error) return stillOn() ? connectFailed(error) : failedAway(error);
-    track('connect_accept', 'directory');
-    if (!stillOn()) return;
-    if (data && data.requests) showLeft(data.requests);
-    table.reload();
+    if (!got) land(btn);
+    if (!got || !stillOn()) return;
+    if (got === 'gone') await goneDialog(r.id, name);
+    if (got === 'already') sayConnected(name);
+    if (stillOn()) reloadAt(r);
   };
   const save = async (r, btn) => {
     btn.disabled = true;
     const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
     btn.disabled = false;
-    if (error) return stillOn() ? fail(error) : failedAway(error);
+    if (error) { land(btn); return stillOn() ? fail(error) : failedAway(); }
     track('contact_save', 'directory');
     if (!stillOn()) return;
-    flash(t('member.saved_now'), 'ok'); table.reload();
+    flash(t('member.saved_now'), 'ok'); reloadAt(r);
   };
   const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
   const actions = r => {
-    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate', 'data-state': st, i18n: key });
+    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate asksaid', tabindex: '-1', 'data-state': st, i18n: key });
     const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
     if (st === 'connected') return [pill('member.connected')];
     if (st === 'request_sent') return [pill('contacts.requested')];
@@ -3812,6 +4013,7 @@ function directoryView(waiting, requests0) {
   });
   const head = contactsHead('');
   head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  if (ready) ready(table);
   page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
   track('directory_open');
 }
@@ -5518,8 +5720,8 @@ async function passCardView(x) {
   if (!pass) return page(h('section', { class: 'card pinned' }, h('p', { class: 'typed', text: t('member.no_pass', { name }) }), h('p', {}, h('a', { href: back, i18n: 'common.back' }))));
   const card = { id: pass.card_id, code: pass.code };
   // Each show, send and copy gets its own tag, so whoever connects through it sees you introduced them
-  const link = method => { const tag = newTag(); recordShare(card, 'pass_' + method, tag); return cardUrl(pass.handle, pass.code, null, tag); };
-  const url = link('show'); track('share_show', 'pass');
+  const link = method => ownLink(pass.handle, card, 'pass_' + method);
+  const url = link('show').use(); track('share_show', 'pass');
   const canvas = qrCanvas(url, 240);
   nav.show(back, t('member.showing_card', { name }),
     h('section', { class: 'card pinned center showcard' },
@@ -5653,7 +5855,7 @@ async function helpArticleView(slug, anchor) {
 // ---------- feedback: members send it, Tim reads it. Not a chat: replies go by email. ----------
 let fbNotice = null;   // read-by-Tim notices still to show, loaded once per visit
 async function loadFeedbackNotice() {
-  const { data } = await sb.rpc('feedback_notices');
+  const { data } = await read(s => sb.rpc('feedback_notices').abortSignal(s), { tries: 1, limitMs: 3000 });   // the first screen waits for it
   fbNotice = data && data.length ? data : null;
 }
 function feedbackBanner() {
@@ -5787,7 +5989,7 @@ async function settingsView() {
             if (error) { fail(error); return false; }
             Object.assign(me, v, { searchable: v.find_level === 'anyone' }); track('find_level_' + v.find_level); flash(t('common.saved')); return true;
           }),
-          switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on)),
+          switchRow(t('profile.auto_accept'), me.auto_accept, on => saveCol('auto_accept', on), t('profile.auto_accept_hint')),
           label('settings.your_card'),
           switchRow(t('settings.pass_on'), me.pass_on, on => saveCol('pass_on', on)),
           switchRow(t('settings.card_photo'), me.card_photo, on => saveCol('card_photo', on), me.avatar_path ? null : t('settings.no_photo_yet')),
@@ -5862,7 +6064,7 @@ function newCodesDialog(cards) {
       if (!list.length) return false;   // the button is off with nothing picked; this is the second guard
       const { data, error } = await sb.rpc('new_card_codes', { p_cards: list.map(c => c.id) });
       if (error) return dialogError(error);
-      myCards = data; track('new_codes', String(list.length)); list.forEach(c => { delete profileTags[c.id]; });
+      myCards = data; track('new_codes', String(list.length));
       return true;
     } });
 }
@@ -5938,6 +6140,7 @@ function deletingView() {
 // copy, and saves of private details wait until they're read again (privLoaded false; privReady). It throws an error
 // marked fsFailed when there's nothing to go on: at boot and sign-in (no copy yet: "Couldn't connect" with Try again,
 // firstReads), or with no profile copy at all (as a failed profile read always did).
+let moreReads = null;   // admin_status and your work emails, while they're still being read
 async function loadMe() {
   const uid = session.user.id, hadCopy = privLoaded || !!me;
   const [r1, r2] = await Promise.all([
@@ -5951,7 +6154,13 @@ async function loadMe() {
   if (ok1) me = r1.data;
   if (ok2) { priv = r2.data; privLoaded = true; }
   myCards = null; myBiz = undefined; myBizAt = 0;
-  if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
+  if (!me) return;
+  const rest = moreReads = Promise.all([adminStatus(), loadMyWork()]).then(([a]) => { if (moreReads !== rest) return; moreReads = null; adm = a; isAdmin = !!a.unlocked; });
+  if (!cardNext()) return rest;
+  // a card is opening and needs neither: it isn't held up. If this turns out to be the office account, the card is drawn
+  // again as it shows there; any other screen waits for them (render)
+  adm = NOT_ADMIN; isAdmin = false;
+  rest.then(() => { if (adm.backoffice && onCard()) render(); });
 }
 
 // loadMe for boot and sign-in: true once it has read, false (the failure screen) if it couldn't.
@@ -5973,34 +6182,66 @@ async function privReady() {
   return true;
 }
 
-// A card someone chose to add before they could (signed out, or signed in before saving a profile): connect now.
-// stay: after first-time setup, connect and say so, but leave the welcome screen where it is. Answers true when it
-// moved the address (to Contacts): the move draws the screen, so the caller doesn't draw it again.
-async function finishPendingScan(stay) {
-  if (!me) return;   // no profile yet: kept for when it's saved
-  const pending = pendingCard(me.id);   // too old, or kept by someone else: dropped
-  if (!pending) return;
-  const args = { p_handle: pending.h, p_token: pending.k, p_face: pending.f || null, p_tag: pending.t || null };
-  let res = await sb.rpc('connect_by_card', args);
-  if (res.error && !/own card|card not found/.test(res.error.message || '')) {   // a blip: wait and try again
-    await new Promise(r => setTimeout(r, 1500));
-    res = await sb.rpc('connect_by_card', args);
-  }
-  if (!res.error) { track('connect_scan'); dropPendingCard(); try { localStorage.removeItem('fs_return'); } catch (e) {} flash(t('public.added')); return !stay && goTo('#/contacts'); }
-  if (/own card|card not found/.test(res.error.message || '')) { dropPendingCard(); return; }
-  flash(t('public.add_retry'), 'bad');   // kept: we try again next time the app opens
+// Where the app goes when it opens, or someone signs in, with no address of its own: the newest of the card they opened
+// before they could connect (signed out, or with no profile yet; lib.js keeps it) and the way back to a link opened
+// signed out. An address of its own always stays. The one not opened now is kept for the next time.
+// A kept card opens with its share tag, and nobody is asked by it: Connect is there to press. It's let go once it has been
+// on screen (scanView), so a load that fails keeps it. Someone with no profile yet is brought to it once: from then it's
+// theirs (`by`), and waits for the profile to be saved.
+const ownAddress = () => !/^#?\/?$|^#[^/]*(access_token|error)/.test(location.hash);
+function keptCard() {
+  if (!session || onCard() || (me && me.deleting_at)) return null;
+  const kept = pendingCard(session.user.id);   // too old, or kept by someone else: dropped
+  if (!kept || (!me && kept.by)) return null;
+  const p = cardAt(kept.h || '-', kept.k, kept.f, kept.t);
+  if (!p.ok) { dropPendingCard(); return null; }
+  return { to: cardHash(p), at: kept.at };
 }
-
-// A link opened while signed out (an event, a person) opens again once you're in
-function rememberReturn() {
-  const hsh = location.hash;
-  if (hsh && hsh !== '#/' && hsh !== '#' && !/access_token|error/.test(hsh)) { try { localStorage.setItem('fs_return', JSON.stringify({ to: hsh, at: Date.now() })); } catch (e) {} }
+function nextStop() {
+  if (ownAddress()) return null;
+  const card = keptCard(), back = savedReturn();
+  if (card && !(back && back.at > card.at)) return card.to;
+  return me && back ? back.to : null;   // no profile yet: the profile form first
 }
 // Answers true when it moved the address: the move draws that screen (hashchange), so the caller mustn't draw it as
 // well, or the screen would load twice and count two views (review-fixes 39).
-function takeReturn() {
-  let r = null; try { r = JSON.parse(localStorage.getItem('fs_return') || 'null'); localStorage.removeItem('fs_return'); } catch (e) {}
-  return !!(r && r.to && Date.now() - r.at < 7 * 864e5) && goTo(r.to);
+function goNext() {
+  const back = savedReturn(), to = nextStop();
+  if (me && back && back.to === (to || location.hash)) { try { localStorage.removeItem('fs_return'); } catch (e) {} }   // there now
+  return !!to && goTo(to);
+}
+const toKeptCard = () => { const c = keptCard(); return !!c && goTo(c.to); };   // the profile is saved: back to the card
+// a card is what's opening: nothing else is waited for (its own address, or a kept one)
+const cardNext = () => !!onCard() || /^#\/scan\//.test(nextStop() || '');
+// The card a link or a scanned code opened, for someone signed in (scan.js draws it)
+function scanView(x) {
+  const nav = here(), { page } = nav, uid = session.user.id, p = cardAt(decodeOr(x.h), x.k, x.f, x.t);
+  const isKept = () => { const c = pendingCard(uid); return c && c.k === p.token ? c : null; };
+  const letGo = () => { if (isKept()) dropPendingCard(); };   // only the card: a way back to something else stays
+  page(h('p', { class: 'hint', i18n: 'common.loading' }));
+  return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
+    // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
+    draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
+    again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
+    limited: () => track('request_limit_hit'),
+    shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },
+    addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },
+    note: person => conversationsBlock({ kind: 'member', id: person.id }, true),
+    introduce: async person => { const box = await introducePanel(person.id, () => box.remove()); box.hidden = false; return box; } });
+}
+// The address, when it's a card's: { h, k, f, t }
+const onCard = () => { const hit = matchRoute(route()); return hit && hit.row.card ? hit.p : null; };
+// The card page draws it instead: signed out, or the app can't load who's signed in. The link still opens the card (rule 1).
+function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.f, x.t))); return true; }
+
+// A link opened while signed out (an event, a person) opens again once you're in
+function rememberReturn() {
+  if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
+}
+// The way back, { to, at }, if there's one and it's no more than a week old
+function savedReturn() {
+  let r = null; try { r = JSON.parse(localStorage.getItem('fs_return') || 'null'); } catch (e) {}
+  return r && r.to && Date.now() - r.at < 7 * 864e5 ? r : null;
 }
 // Sets the address; true if that changed it (a hashchange, and so a render, follows)
 function goTo(to) {
@@ -6043,6 +6284,7 @@ const appAdmin = () => isAdmin;   // businessView has its own isAdmin (admin of 
 //                     showing the profile form) when it answers true (a real event link goes to the public event
 //                     page, CLAUDE.md rule 1)
 //   admin: true       Admin: on the admin list, with the authenticator code entered in the last 30 minutes
+//   card: true        a card: it opens for anyone signed in, with no profile yet too, before any other screen
 //   office: true      the office account may open it (it's sent to Admin from anywhere else)
 // Old addresses stay as rows that send you on with location.replace (rule 1: links never fail).
 const decodeOr = s => { try { return s ? decodeURIComponent(s) : null; } catch (e) { return null; } };
@@ -6122,6 +6364,7 @@ const ROUTES = [
   { path: 'admin/wire/:tab?/:q?', admin: true, office: true, view: p => wireAdminScreen('wirePenView', p.tab, decodeOr(p.q)) },
   { path: 'admin/:status?', admin: true, office: true, view: p => adminScreen('adminView', p.status) },   // the join list
   { path: 'card', view: () => cardView() },
+  { path: 'scan/:h/:k/:f?/:t?', card: true, office: true, view: p => scanView(p), signedOut: p => !session && toCardPage(p) },
   { path: 'work-email/:token', view: p => workEmailConfirmView(p.token) },
   { path: 'feedback', view: () => yourFeedbackView() },
   { path: 'settings/feedback', view: () => yourFeedbackView() },
@@ -6153,9 +6396,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261230150414'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261230150906'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261230150414'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261230150906'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -6195,8 +6438,8 @@ async function render() {
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return nav.run(() => signInView(n)); }
   // the first reads haven't worked (boot or sign-in shows this screen and waits on it; a redraw, say a new language,
   // shows it again, its Try again starting over): never the first-profile form (ticket 38)
-  if (!me && !privLoaded) return nav.page(loadFailedCard(() => location.reload()));
-  if (!me) {
+  if (!me && !privLoaded) return row.card ? toCardPage(hit.p) : nav.page(loadFailedCard(() => location.reload()));
+  if (!me && !row.card) {
     // signed in with no profile yet (loadMe read the row and found none; a failed read never gets here): an
     // event link opens the public page, so the event isn't lost behind the profile form. The public page sends people
     // back here only when the database says member: true, so this can't bounce.
@@ -6204,7 +6447,8 @@ async function render() {
     const { data: ok } = await sb.rpc('am_i_approved');
     return nav.run(() => ok ? profileView(true) : waitingView());
   }
-  if (me.deleting_at) return nav.run(() => deletingView());
+  if (me && moreReads && !row.card) { await moreReads; if (!nav.live()) return; }   // left over from opening on a card
+  if (me && me.deleting_at && !row.card) return nav.run(() => deletingView());
   if (adm.backoffice && !row.office) { nav.go('#/admin'); return; }   // the office account is back office only
   if (row.admin) {   // Admin needs the authenticator code, and asks again after 30 minutes idle
     if (!adm.listed) { nav.go('#/profile'); return; }
@@ -6216,8 +6460,8 @@ async function render() {
     adminTouched();
   }
   track('view', r === 'event' || r === 'b' ? arg : null);   // event and business pages say which; member pages never do
-  refreshNoteCount();
-  if (!adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
+  if (me) refreshNoteCount();
+  if (me && !adm.backoffice && (myBiz === null || Date.now() - myBizAt > 60000)) refreshMyBiz();   // My businesses in the menu, never blocking the page
   if (!(r === 'contacts' && arg === 'businesses')) dropDetour();   // left the make-a-business form: the way back to a new event or promo goes (ticket 11)
   return nav.run(() => hit ? row.view(hit.p) : notFoundView());
 }
@@ -6232,14 +6476,20 @@ async function render() {
     linkProblem = t('signin.link_expired');
     history.replaceState(null, '', location.pathname);
   }
+  // A card or event link never waits on a sign-in that can't be renewed on this connection: its public page opens it
+  const linked = () => { const m = location.hash.match(/^#\/event\/([^/?]+)\/?$/); return m && isEventId(m[1]) ? 'event.html?id=' + m[1].toLowerCase() + '&stay=1' : null; };
+  if ((onCard() || linked()) && await sessionSoon(6000) === undefined) {
+    if (onCard()) return toCardPage(onCard());
+    if (linked()) return location.replace(linked());
+  }
   const { data } = await sb.auth.getSession();
   session = data.session;
   if (session) {
-    await untilLoaded(firstReads, readsShow);
+    const card = onCard();
+    if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
-    if (me) { startTracking(); flushShares(); await loadFeedbackNotice(); syncTimezone(me.id); }
-    moved = await finishPendingScan();
-    if (me && takeReturn()) moved = true;
+    if (me) { startTracking(); flushShares(); const notice = loadFeedbackNotice(); if (!cardNext()) await notice; syncTimezone(me.id); }
+    moved = goNext();
   }
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
@@ -6248,14 +6498,15 @@ async function render() {
     const was = !!session; session = s;
     if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } const went = await finishPendingScan(); if (!(me && takeReturn()) && !went) render(); }
-    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
+    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;
   window.addEventListener('hashchange', () => {
     if (leaveGuard && leaveGuard() && !confirm(t('edit.leave'))) { history.replaceState(null, '', lastHash || '#/'); return; }
+    const leftCard = lastHash.startsWith('#/scan/');   // no profile yet: from the card to the profile form, and back
     leaveGuard = null; lastHash = location.hash;
-    if ((session && me) || !session) render();   // signed out: help pages and sign-in
+    if ((session && me) || !session || leftCard || onCard()) render();   // signed out: help pages and sign-in
   });
   window.addEventListener('beforeunload', e => { if (leaveGuard && leaveGuard()) { e.preventDefault(); e.returnValue = ''; } });
   window.__fsNotice = linkProblem;

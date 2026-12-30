@@ -88,7 +88,7 @@
   reset role;
 
   -- 4. asking again works at once, both ways; ending a waiting request saves nobody and is no ending;
-  --    a new connection by card works too
+  --    a scan of the code on the other's screen asks too, and Accept connects
   begin
     miss := null;
     delete from public.saved_contacts where (owner, member) in ((ada, bob), (bob, ada));
@@ -104,8 +104,12 @@
       if j ->> 'state' is distinct from 'removed' or exists (select 1 from private.connection_endings where connection_id = cid2)
          or exists (select 1 from public.saved_contacts where (owner, member) in ((ada, bob), (bob, ada))) then miss := concat_ws(', ', miss, 'taking a request back'); end if;
     end loop;
-    perform set_config('request.jwt.claims', cl_bob, true); set local role authenticated;
-    perform public.connect_by_card(ah, acode, null, null);
+    perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
+    perform public.record_share((select id from public.cards where code = acode), 'show', 'zz58adashow');
+    perform set_config('request.jwt.claims', cl_bob, true);
+    cid2 := public.connect_by_card(ah, acode, null, 'zz58adashow');
+    perform set_config('request.jwt.claims', cl_ada, true);
+    perform public.connection_accept(cid2);
     reset role; perform set_config('request.jwt.claims', nobody, true);
     if not exists (select 1 from public.connections where ada in (requester, addressee) and bob in (requester, addressee) and status = 'accepted') then miss := concat_ws(', ', miss, 'by card'); end if;
     reset role; perform set_config('request.jwt.claims', nobody, true);

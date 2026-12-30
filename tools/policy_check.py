@@ -117,8 +117,8 @@ with sync_playwright() as p:
                   and any(u.startswith(TILES) for u in st['out']), st['out'][:5])
         if path.startswith('app/card') or path.startswith('app/business') or path.startswith('app/event'):
             check(f'(a) {path}: its picture comes from the database\'s storage', any('/storage/v1/object/public/media/' in u for u in st['out']), st['out'])
-        if path == 'app/card.html?h=leo&k=' + CODE:
-            check('(a) card page: its QR is drawn', pg.evaluate("(() => { const c = document.querySelector('.pubqr canvas'); return !!c && c.width > 0; })()"))
+        if path == 'app/business.html?h=northside':   # the card page has none since new-look 120
+            check('(a) business page: its QR is drawn', pg.evaluate("(() => { const c = document.querySelector('.pubqr canvas'); return !!c && c.width > 0; })()"))
         c.close()
 
     # (a) the addresses a page may reach, tried from the page itself: what each page lists works, the rest is refused

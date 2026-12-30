@@ -3,7 +3,7 @@
 -- People (all through pg_temp.test_member): Ada asks Bob, who accepts; Cy scans Dee's card; Eve tries what members
 -- mustn't, against Fay; Fay and Gil were connected before the migration (carried over), then Gil deletes his account.
 -- Covered: the record and who may touch it; a request and its acceptance through the functions write one first link
--- on the database's clock; removing and reconnecting (by scan) leave it as it was; scan connects at once; the old
+-- on the database's clock; removing and reconnecting (by scan) leave it as it was; a scan asks and Accept connects; the old
 -- app's direct writes still work but take the database's clock and only source 'app'; the "can't" list; existing
 -- connections carried over; a former member's first links stay; declining.
 -- Where connections_no_direct_writes is there (the door function is gone: members hold no direct write on
@@ -83,7 +83,7 @@
   exception when others then problems := problems || ('request and accept: ' || sqlerrm); end;
   reset role;
 
-  -- 3. Bob removes the connection (connection_remove), then Ada scans Bob's card: the first link is exactly as it was
+  -- 3. Bob removes the connection (connection_remove), then Ada scans Bob's card and Bob accepts: the first link is exactly as it was
   begin
     perform set_config('request.jwt.claims', cl_bob, true); set local role authenticated;
     st := public.connection_remove(cid) ->> 'state';
@@ -93,6 +93,7 @@
     then ok := ok + 1; else problems := problems || ('remove: ' || coalesce(st, 'null') || ', rows left ' || n); end if;
     perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
     cid2 := public.connect_by_card(bh, bcode, null, null);
+    perform set_config('request.jwt.claims', cl_bob, true); perform public.connection_accept(cid2);
     reset role; perform set_config('request.jwt.claims', '{}', true);
     if (select status from public.connections where id = cid2) = 'accepted'
        and (select count(*) from public.first_links f where f.member_a = least(ada, bob) and f.member_b = greatest(ada, bob)) = 1
@@ -101,15 +102,19 @@
   exception when others then problems := problems || ('remove and reconnect: ' || sqlerrm); end;
   reset role;
 
-  -- 4. Cy scans Dee's card: connected at once, first link source scan
+  -- 4. Cy scans Dee's card: asked, and connected when Dee accepts; first link source scan
   begin
     perform set_config('request.jwt.claims', cl_cy, true); set local role authenticated;
     cid := public.connect_by_card(dh, dcode, null, null);
+    reset role;
+    st := (select status from public.connections where id = cid);
+    perform set_config('request.jwt.claims', json_build_object('sub', dee, 'role', 'authenticated')::text, true); set local role authenticated;
+    perform public.connection_accept(cid);
     reset role; perform set_config('request.jwt.claims', '{}', true);
-    if (select status from public.connections where id = cid) = 'accepted'
+    if st = 'pending' and (select status from public.connections where id = cid) = 'accepted'
        and exists (select 1 from public.first_links f where f.member_a = least(cy, dee) and f.member_b = greatest(cy, dee)
                    and f.requester = cy and f.source = 'scan' and f.connection_id = cid and f.created_at = now())
-    then ok := ok + 1; else problems := problems || 'a scan didn''t connect at once or write its first link'::text; end if;
+    then ok := ok + 1; else problems := problems || 'a scan didn''t ask, connect on Accept, or write its first link'::text; end if;
   exception when others then problems := problems || ('scan: ' || sqlerrm); end;
   reset role;
 
@@ -211,7 +216,8 @@
   exception when others then problems := problems || ('own pairs: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 9. declining: Eve asks Ada, Ada declines; the request is ended as declined, no first link
+  -- 9. declining: Eve asks Ada, Ada declines; the request is ended as declined, no first link. This tests the
+  --    connection_decline in this test's own migration, which the block runs; today's is tested by scan_asks_checks.sql
   begin
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     cid := (public.connect_request(ada, null, 'app') ->> 'connection_id')::uuid;

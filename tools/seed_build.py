@@ -53,9 +53,9 @@ KEPT = [
     'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems',
 ]
 EMPTIED = [
-    'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
-    'private.connection_endings', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
-    'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
+    'private.account_delete_failures', 'private.admins', 'private.block_attempts', 'private.business_follow_endings', 'private.business_handles',
+    'private.connection_endings', 'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
+    'private.health_runs', 'private.member_plans', 'private.person_blocks', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
@@ -318,7 +318,7 @@ declare
   harbour uuid; kiln uuid; nightbus uuid; lantern uuid;
   e1 uuid; e2 uuid; e3 uuid; e4 uuid; e5 uuid; e6 uuid; e7 uuid; e8 uuid;
   card1 uuid; code1 uuid; card2w uuid; code2w uuid; code2 uuid; code3 uuid; code4 uuid; code1w uuid;
-  passed jsonb; r jsonb; cid uuid; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
+  passed jsonb; r jsonb; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
   o_nina uuid; o_omar uuid; o_pita uuid; o_quinn uuid; g_nina uuid; g_omar uuid; g_pita uuid; g_quinn uuid;
 begin
   if private.is_production() then
@@ -529,12 +529,17 @@ begin
 
   -- ---------- connections ----------
   -- scans (the card's QR code, docs/app/card.js): Ines scans Jonah; Tess scans Priya; Uma scans Mara's work card;
-  -- Mara and Priya, and Lev and Mara, met in person
-  perform pg_temp.alpha_as(m[5]);  cid := public.connect_by_card('alpha_jonah', code2, null, null);  reset role;
-  perform pg_temp.alpha_as(m[24]); cid := public.connect_by_card('alpha_priya', code3, null, null);  reset role;
-  perform pg_temp.alpha_as(m[25]); cid := public.connect_by_card('alpha_mara', code1w, null, null);  reset role;
-  perform pg_temp.alpha_as(m[3]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
-  perform pg_temp.alpha_as(m[4]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
+  -- Mara and Priya, and Lev and Mara, met in person. Each scan asks, and the card's owner accepts
+  perform pg_temp.alpha_as(m[5]);  r := public.ask_by_card('alpha_jonah', code2, null, null);  reset role;
+  perform pg_temp.alpha_as(m[2]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[24]);  r := public.ask_by_card('alpha_priya', code3, null, null);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[25]);  r := public.ask_by_card('alpha_mara', code1w, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[4]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
   -- requests, then the other one accepts (member page, Connect; Requests, Accept)
   foreach i in array array[2, 26, 27] loop
     perform pg_temp.alpha_as(m[i]);
@@ -554,6 +559,15 @@ begin
   perform pg_temp.alpha_as(m[28]);
   r := public.connect_request(m[2], 'Saw your open studio post.', 'directory');
   reset role;
+  -- and a scan still waiting: Jonah shows his code on his phone, and Zane scans it
+  select k.id into x from public.cards k where k.code = code2;
+  perform pg_temp.alpha_as(m[2]);
+  perform public.record_share(x, 'show', 'alphashow01');
+  reset role;
+  perform pg_temp.alpha_as(m[30]);
+  r := public.ask_by_card('alpha_jonah', code2, null, 'alphashow01');
+  reset role;
+  if r ->> 'state' <> 'sent' then raise exception 'alpha seed: Zane scans Jonah: %', r; end if;
 
   -- ---------- team members, with confirmed work emails ----------
   -- the business's admin invites (Team, Invite), the member accepts (in-app notice), then adds their work email at the
@@ -789,6 +803,8 @@ ALPHA_CHECKS = [
     ('3 lists with members', "(select count(*) from public.lists l where exists (select 1 from public.list_members x where x.list_id = l.id) "
      "and (l.owner::text like '__ALPHA_PREFIX__%' or l.business_id in (select id from public.businesses where handle like 'alpha\\_%'))) = 3"),
     ('one connection still waiting', "(select count(*) from public.connections where status = 'pending' and requester = pg_temp.alpha_id(28)) = 1"),
+    ('a scan in person still waiting', "(select count(*) from public.connections c join public.connection_requests r on r.connection_id = c.id "
+     "where c.status = 'pending' and c.source = 'scan' and c.requester = pg_temp.alpha_id(30) and r.in_person and r.outcome is null) = 1"),
     ('2 team members with confirmed work emails', "(select count(*) from public.business_members m join public.work_emails w "
      "on w.profile_id = m.profile_id and w.business_id = m.business_id where m.role = 'team' and m.profile_id::text like '__ALPHA_PREFIX__%') = 2"),
     ('invites to members and to email guests', "(select count(*) from public.event_invites i where i.invited_by::text like '__ALPHA_PREFIX__%') > 0 "
