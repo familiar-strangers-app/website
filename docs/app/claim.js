@@ -6,11 +6,11 @@
 // needs an account, so Sign in to claim brings them back to the claim page afterwards. Create your profile goes to the
 // join form with the sender and newest promo (?ws=&wp=), so the sign-up records that the News wire brought them in.
 // Joining is vetted, so someone new opens the email's link again once they're in (it lasts 30 days).
-import { sb, h } from './lib.js?v=20261230155117';
-import { t, setLocale, pickLocale } from './i18n.js?v=20261230155117';
-import { pubHeader, dayMonth } from './pubhead.js?v=20261230155117';
-import { logoBox } from './media.js?v=20261230155117';
-import { noteJoinLink } from './doors.js?v=20261230155117';
+import { sb, h } from './lib.js?v=20261230192243';
+import { t, setLocale, pickLocale } from './i18n.js?v=20261230192243';
+import { pubHeader, dayMonth } from './pubhead.js?v=20261230192243';
+import { logoBox } from './media.js?v=20261230192243';
+import { noteJoinLink } from './doors.js?v=20261230192243';
 
 const root = document.getElementById('app');
 const raw = (new URLSearchParams(location.search).get('t') || '').trim().toLowerCase();
