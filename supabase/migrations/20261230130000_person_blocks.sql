@@ -13,7 +13,8 @@
 -- Calls for the app, for signed-in members only
 --   * member_block(member): {"state": "blocked", "shared": [{"kind": "board" | "team", "name"}]}. The connection ends as
 --     connection_remove ends it. Ben's waiting ask stays as it is for Ben and is put off for Lee; Lee's own waiting ask
---     ends as one that ran out. Again on someone blocked already: the same answer, and nothing changes.
+--     is taken back by connection_take_back itself, so after an unblock the ordinary wait from that ask holds. Again on
+--     someone blocked already: the same answer, and nothing changes.
 --     A third kind of place joins the two when it is built (new-look 115).
 --   * member_unblock(member): {"state": "unblocked"}. Nothing that ended comes back, and an ask that was put off stays so.
 --   * my_blocks(): [{"id", "first_name", "last_name", "name", "avatar_path", "blocked_at"}], the caller's own, newest first.
@@ -26,7 +27,7 @@
 --   * card_state: {"state": "blocked", "in_person"} to the one who blocked. The other's answer doesn't change.
 --   * contact_save: false to the one who is blocked. list_add leaves out whoever has blocked the caller,
 --     in the caller's own lists.
---   * A card passed on makes no introduction by someone whom either of the two has blocked.
+--   * Who introduced whom is recorded and shown as ever: a card passed on is not touched by a block.
 --
 -- Members can no longer insert into public.person_follows; no screen does. Safe to run twice.
 
@@ -102,7 +103,7 @@ begin
     if c.id is not null and c.status = 'accepted' then
       perform public.connection_remove(c.id);
     elsif c.id is not null and c.requester = uid then
-      perform private.ask_run_out(c.id);          -- not 'withdrawn', which would hold the next ask for six weeks
+      perform public.connection_take_back(c.id);  -- the same whatever they had done with it
     elsif c.id is not null then
       perform private.ask_not_now(c.id, uid);
     end if;
@@ -219,12 +220,6 @@ begin
       'where r.pid <> me.uid
 ',
       'where r.pid <> me.uid and not (b is null and private.person_blocked(r.pid, me.uid))   -- member to member: a business''s list is as it was
-'],
-    array['private.introduced_by_share(uuid,uuid,uuid)',
-      'and s.sharer_id not in (p_owner, p_other)
-',
-      'and s.sharer_id not in (p_owner, p_other)
-    and not private.person_blocked(p_owner, s.sharer_id) and not private.person_blocked(p_other, s.sharer_id)
 ']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);
