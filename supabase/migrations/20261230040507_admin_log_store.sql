@@ -145,13 +145,13 @@ do $log$
 declare d text := pg_get_functiondef('public.admin_set_approved(uuid, boolean)'::regprocedure);
 begin
   if position('private.admin_log(' in d) > 0 then null;   -- changed already
-  elsif position('  where id = p_signup;
-' in d) = 0 then
+  elsif position('where id = p_signup;
+' in d) = 0 then   -- from "where" on: the line is indented on staging and not on production
     raise exception 'admin_log_store: public.admin_set_approved is not as expected';
   else execute replace(d,
-      '  where id = p_signup;
+      'where id = p_signup;
 ',
-      '  where id = p_signup;
+      'where id = p_signup;
   if found then perform private.admin_log(''admin_set_approved'', ''changed'', ''join_requests'', ''signup'', p_signup::text, jsonb_build_object(''decision'', case when p_approved then ''approve'' else ''undo'' end)); end if;
 ');
   end if;
