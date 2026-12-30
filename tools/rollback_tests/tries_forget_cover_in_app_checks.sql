@@ -211,6 +211,7 @@
         ('cover_reminder', array['public.wire_cover_reminders_due(integer)'], true),
         ('wire_approval', array['public.wire_approval_emails_due(integer)'], false),
         ('wire_claim', array['public.wire_claim_emails_due(integer)'], false),
+        ('account', array['public.account_emails_due(integer)'], false),
         ('reminder', array['public.reminder_emails_due(integer)', 'public.reminders_due()'], false)) l(kind, fns, retired) on l.kind = k.kind
       order by k.kind
     loop

@@ -77,6 +77,9 @@ with sync_playwright() as p:
     check('emails that didn\'t send: kind, tries, last try, reason', items(pg, 'stuck') == 2 and 'Event invite' in st and 'News wire claim' in st
           and ('Tries: 5 · last tried ' + day(pg, '2026-12-13T22:10:00Z')) in st and '500 internal server error' in st, st)
     check('never who it was for', '@' not in st, st)
+    for lang, name in (('en', 'About an account or a report'), ('ja', 'アカウントまたは報告について'), ('es-419', 'Sobre una cuenta o un reporte')):
+        c2, p2, _ = open_page(b, mock(dict(EMPTY, stuck=[{'kind': 'account', 'tries': 5, 'last_try_at': '2026-12-14T09:00:00Z', 'reason': '500'}]), lang=lang), '#/admin/jobs')
+        check('the emails about an account have a name: ' + lang, name in part(p2, 'stuck'), part(p2, 'stuck')); c2.close()
     # the deletions
     de = part(pg, 'deletions')
     check('deletions that failed: step, when, reason', items(pg, 'deletions') == 1 and 'Removing their pictures' in de and day(pg, '2026-12-14T03:00:19Z') in de and 'storage: timed out' in de, de)

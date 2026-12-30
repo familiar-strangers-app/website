@@ -133,7 +133,7 @@ export async function adminFlagsView() {
 // deletions, in one call. Nothing in it names a member; the problem and reason texts are the database's own English.
 // Nothing here changes anything: no send again, no clear.
 const JOB_NAMES = ['emails', 'reminders', 'account-delete', 'wire-process'];
-const EMAIL_KINDS = ['invite', 'guest_invite', 'confirm', 'work_confirm', 'thanks', 'cover_reminder', 'wire_approval', 'wire_claim', 'reminder'];
+const EMAIL_KINDS = ['invite', 'guest_invite', 'confirm', 'work_confirm', 'thanks', 'cover_reminder', 'wire_approval', 'wire_claim', 'reminder', 'account'];
 const DELETE_STEPS = ['database', 'pictures'];
 export async function adminJobsView() {
   const nav = ctx.here(), { page } = nav;

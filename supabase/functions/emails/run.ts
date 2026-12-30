@@ -2,15 +2,20 @@
 // tools/emails_run_check.mjs can run it with fakes. index.ts keeps only the Deno wiring.
 import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEmail } from './template.ts';
 import { approvalEmail, claimEmail } from './wire_template.ts';
+import { accountEmail } from './account_template.ts';
 import { call, md5, reportingOn, scrub, sendRow, sendingTo, type Ctx, type Fetch, type Rpc } from '../_shared/mail/send.ts';
 
 type Queue = {
   due: string; lim: number; label: string; count: string; kind: string;
   ref: (r: any) => string; key: (r: any) => Record<string, unknown>; build: (r: any, wireFrom: string) => Record<string, unknown>;
-  sent: string; retry: string;
+  sent?: string; retry?: string;   // the queue's old calls; a queue made since has none
+  // The email holds words somebody typed, and only the app owner may know there is one. What went wrong is kept without the
+  // answer's own text, and the run's answer, which other admins see problems from, counts none and lists no failure: the
+  // database's own list of what's stuck has them
+  quiet?: boolean;
 };
 
-// The nine queues' kinds and refs are design Part 1's table; the key names are the old _sent / _retry arguments.
+// The kinds and refs are design Part 1's table; the key names are the old _sent / _retry arguments.
 const QUEUES: Queue[] = [
   { due: 'invite_emails_due', lim: 40, label: 'invites', count: 'invites', kind: 'invite',
     ref: r => `${r.event_id}:${r.profile_id}`, key: r => ({ p_event: r.event_id, p_profile: r.profile_id }), build: r => inviteEmail(r),
@@ -30,6 +35,9 @@ const QUEUES: Queue[] = [
   { due: 'signup_thanks_due', lim: 20, label: 'thanks', count: 'thanks', kind: 'thanks',
     ref: r => `${r.signup_id}`, key: r => ({ p_signup: r.signup_id }), build: r => thanksEmail(r),
     sent: 'signup_thanks_sent', retry: 'signup_thanks_retry' },
+  // new-look 58 part 4: a hold, a closed account, and the app owner's reply to a report
+  { due: 'account_emails_due', lim: 20, label: 'emails', count: '', kind: 'account',
+    ref: r => `${r.id}`, key: r => ({ p_id: r.id }), build: r => accountEmail(r), quiet: true },
 ];
 // News wire W5a: only once WIRE_FROM is set (the wire's own subdomain). A row is handed out with a new token each time,
 // so a second try differs in body: if an earlier try reached Resend, Resend answers 409, which is a failure, so a row
@@ -49,9 +57,10 @@ async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wire
   for (const r of (Array.isArray(data) ? data : [])) {
     // a row whose ref or key can't be read is a failure of that row, never of the run
     let row;
-    try { row = { kind: q.kind, ref: q.ref(r), key: q.key(r), build: () => q.build(r, wireFrom), label: q.label, oldSent: q.sent, oldRetry: q.retry }; }
-    catch (e) { counts[q.count + '_failed']++; ctx.errors.push(`${q.label}: ${scrub((e as Error)?.message ?? e)}`); continue; }
+    try { row = { kind: q.kind, ref: q.ref(r), key: q.key(r), build: () => q.build(r, wireFrom), label: q.label, oldSent: q.sent, oldRetry: q.retry, quiet: q.quiet }; }
+    catch (e) { if (q.quiet) ctx.errors.push(`${q.label}: a row that can't be read`); else { counts[q.count + '_failed']++; ctx.errors.push(`${q.label}: ${scrub((e as Error)?.message ?? e)}`); } continue; }
     const out = await sendRow(ctx, row);
+    if (q.quiet) continue;
     if (out.ok && out.skipped) skipped.n++;
     else if (out.ok) counts[q.count]++;
     else { counts[q.count + '_failed']++; ctx.errors.push(out.error); }

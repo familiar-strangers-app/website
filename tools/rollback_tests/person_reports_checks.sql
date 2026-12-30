@@ -186,7 +186,7 @@
     else problems := problems || 'a made-up status or sort is taken'::text; end if;
     -- opening it
     j := pg_temp.pr_call(cl_own, format('public.admin_report_open(%L)', r1));
-    if j - 'sent_at' - 'hold_since' - 'deleting_at' = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', false, 'note', 'Zz58rnote two rude replies',
+    if j - 'sent_at' - 'hold_since' - 'deleting_at' - 'hold_email' - 'can_reply' - 'replies' = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', false, 'note', 'Zz58rnote two rude replies',
         'about_id', kit, 'about_line', 'DJ · Auckland', 'avatar_path', 'u/' || kit || '/zz58r.jpg', 'from_first', 'Zz58rana', 'about_first', 'Zz58rkit', 'reported', 3, 'blocked_by', 3) and j ? 'sent_at'
     then ok := ok + 1; else problems := problems || format('opened: %s', j); end if;
     select to_jsonb(p) into x from private.person_reports p where id = r1;
