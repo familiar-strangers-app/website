@@ -469,7 +469,7 @@
     where s.nspname in ('public', 'private') and p.prosrc ~ 'connection_not_nows|ask_put_off|ask_not_now';
     if st is null and n = (case when to_regprocedure('public.member_block(uuid)') is null then 13 else 15 end) then ok := ok + 1; else problems := problems || ('who knows of a Not now: ' || n || ' functions, new: ' || coalesce(st, 'none')); end if;
     -- a waiting scan is no connection in the admin's figures
-    st := pg_get_functiondef('public.admin_stats(date,date,text)'::regprocedure);
+    st := pg_get_functiondef(coalesce(to_regprocedure('private.admin_stats_inner(date,date,text)'), to_regprocedure('public.admin_stats(date,date,text)')));
     if st !~ 'from public\.connections c where c\.via_share' and st ~ 'where c\.status = ''accepted'' and c\.via_share in' then ok := ok + 1;
     else problems := problems || 'admin_stats counts a waiting scan as a connection'::text; end if;
   exception when others then problems := problems || ('who knows of a Not now: ' || sqlerrm); end;

@@ -77,6 +77,7 @@
     ('public.admin_wire_covers_past(date)', 'wire', 'api', 'public.admin_wire_covers_past()', 'err P0001 admins only', '^ok \['),
     ('public.admin_wire_settings()', 'wire', 'api', 'public.admin_wire_settings()', 'err P0001 admins only', '^ok .*"auto_publish"'),
     -- inner functions, each through the public one in front of it, then by itself
+    ('private.admin_stats_inner(date,date,text)', 'stats', 'in', 'private.admin_stats_inner(current_date - 7, current_date)', 'err P0001 admins only', '^ok .*"tiles"'),
     ('private.admin_signups_inner()', 'signups', 'api', '(select count(*) from public.admin_signups())', 'err P0001 not allowed', '^ok [1-9]'),
     ('private.admin_signups_inner()', 'signups', 'in', '(select count(*) from private.admin_signups_inner())', 'err P0001 not allowed', '^ok [1-9]'),
     ('private.admin_feedback_inner(text,text,uuid)', 'feedback', 'api', 'public.admin_feedback()', 'err P0001 admins only', '^ok .*Zz126 message'),
@@ -154,7 +155,7 @@
     elsif position('private.admin_can(''' || c.can || ''')' in src) > 0 and src !~ '\mis_admin\s*\(' then ok := ok + 1;
     else problems := problems || (c.fn || ' does not ask ' || c.can || ', or asks is_admin too'); end if;
   end loop;
-  keep := array['private.is_admin', 'private.admin_can', 'private.admin_kind_has', 'private.is_super_admin', 'private.admin_audit_add',
+  keep := array['private.is_admin', 'private.admin_can', 'private.admin_kind_has', 'private.is_super_admin', 'private.admin_audit_add', 'private.admin_log',
     'private.make_backoffice_admin', 'public.admin_status', 'public.am_i_admin', 'public.admin_hidden_events', 'public.admin_event_open'];
   select string_agg(p.name, ', ' order by p.name) into x from (
     select n.nspname || '.' || q.proname as name, regexp_replace(regexp_replace(q.prosrc, '--[^\n]*', '', 'g'), '/\*.*?\*/', '', 'g') as body

@@ -119,6 +119,7 @@ LATER = {
     'scan_old_call_asks': '20261230120500',
     'person_blocks': '20261230130000',
     'person_blocks_notices': '20261230130500',
+    'admin_log_store': '20261230140000',
     'admin_own_ability': '20261230001458',
     'own_pictures_removed': '20261230020354',
     'work_email_typed_name': '20261229182508',
