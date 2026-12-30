@@ -51,8 +51,9 @@ language sql volatile security definer set search_path = '' as $$
   update public.event_invites i set message = null
   where i.message is not null and p_uid in (i.profile_id, i.invited_by) and private.note_held_back(i.profile_id, i.invited_by, i.created_at);
   update public.guest_invites gi set message = null
-  where gi.message is not null and private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at)
-    and (gi.invited_by = p_uid or private.address_member(gi.guest_email) = p_uid);
+  where gi.message is not null   -- whose invite it is comes first (case keeps the order): the rest is a lookup a row
+    and case when gi.invited_by = p_uid or ((select exists (select 1 from private.person_blocks b where b.blocker = p_uid)) and private.address_member(gi.guest_email) = p_uid)
+             then private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at) else false end;
 $$;
 revoke all on function private.note_held_back(uuid, uuid, timestamptz), private.note_held_back_at(text, uuid, timestamptz),
   private.block_before_account_goes(uuid) from public, anon, authenticated;
