@@ -71,7 +71,7 @@ with sync_playwright() as p:
     says(pg, 'the form', 'Report Sam', 'This goes to Familiar Strangers. Sam isn’t told.', 'If someone’s in danger, call your local emergency number first.')
     check('the four reasons, in the order drawn', pg.locator(DLG + ' .radiorow').all_inner_texts() == ['Messages or invites I don’t want', 'Rude, threatening or unsafe', 'Pretending to be someone else', 'Something else'])
     check('the first is picked', pg.locator(DLG + ' input:checked').evaluate_all('l => l.map(x => x.value)') == ['unwanted'])
-    check('the reasons and the box have names', pg.locator(DLG).get_by_role('radiogroup', name='What’s wrong?').count() == 1 and pg.locator(DLG).get_by_role('textbox', name='What happened?').get_attribute('placeholder') == 'Where it was, and when, if you remember')
+    check('the reasons and the box have names', pg.locator(DLG + ' .reasons[role][aria-label="What’s wrong?"]').count() == 1 and pg.locator(DLG).get_by_role('textbox', name='What happened?').get_attribute('placeholder') == 'Where it was, and when, if you remember')
     check('Send is pink, Cancel is plain and first', pink(pg) == ['Send'] and [x.strip() for x in pg.locator(DLG + ' .btn').all_inner_texts()] == ['Cancel', 'Send'])
     check('the focus is on the picked reason', pg.evaluate("document.activeElement.value") == 'unwanted'); shot(pg, 'Reporting')
     pg.keyboard.press('Enter'); pg.wait_for_timeout(200); check('Enter on a reason sends nothing', not calls(pg) and not closed(pg))

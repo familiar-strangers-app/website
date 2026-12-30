@@ -2891,7 +2891,7 @@
   "reports.whats_wrong": "Qué pasa",
   "reports.col_from": "De",
   "reports.reason_unwanted": "Mensajes o invitaciones que no quiero",
-  "reports.reason_unsafe": "Grosero, amenazante o peligroso",
+  "reports.reason_unsafe": "Trato grosero, amenazas o peligro",
   "reports.reason_pretending": "Se hace pasar por otra persona",
   "reports.reason_other": "Otra cosa",
   "reports.from": "De {name} · {when}",
