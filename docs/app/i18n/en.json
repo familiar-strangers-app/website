@@ -3011,5 +3011,17 @@
   "reports.hold_off": "{name}’s account is off hold.",
   "reports.hold_failed": "We don’t know if {name}’s on hold. Check your connection and try again.",
   "reports.hold_end_failed": "We don’t know if {name}’s off hold. Check your connection and try again.",
-  "reports.hold_never": "This account can’t be put on hold."
+  "reports.hold_never": "This account can’t be put on hold.",
+  "reports.close": "Close the account",
+  "reports.close_ask": "Close {name}’s account for good?",
+  "reports.close_body": "This can’t be undone. {name} gets told “Your account has been closed”. It’s the same as an account being deleted: {name}’s posts stay, as a former member’s.",
+  "reports.close_type": "Type {name} to confirm",
+  "reports.close_hint": "If {name} owns a business, its other admins are asked to take it over.",
+  "reports.closed": "{name}’s account is closed",
+  "reports.closed_told": "We’re emailing {name}. It’s in the admin log.",
+  "reports.close_alone": "{names} needs another admin first",
+  "reports.close_alone_two": "{names} need another admin first",
+  "reports.close_alone_more": "{count} businesses need another admin first",
+  "reports.close_alone_body": "{name}’s the only one. The account can stay on hold until there’s another.",
+  "reports.ok": "OK"
 }

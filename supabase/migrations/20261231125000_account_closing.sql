@@ -1,5 +1,6 @@
 -- The app owner can close an account that is on hold, for good (new look, ticket 58 part 4). It comes after
--- 20261231110000_hold_emails.sql, 20261231120000_account_holds.sql and 20261231121000_hold_tells.sql.
+-- 20261230213716_hold_emails.sql, 20261231120000_account_holds.sql, 20261231121000_hold_tells.sql and
+-- 20261231122000_hold_answers.sql.
 --
 -- The words used here: Kit is on hold, and Kit's account is closed.
 --
@@ -12,6 +13,8 @@
 --                                             name (an admin who is on hold doesn't count): nothing is changed. Said before the typed name is looked at
 --     Refused, and nothing changed: 'not this account' (22023) for an app owner's account and the office account, 'no such
 --     member' (P0002), 'not on hold' and 'wrong name' (22023).
+--       private.only_admin_names (hold_answers) says which, here and in admin_report_open, so the two always agree: it is made
+--       again here to leave out an admin who is on hold.
 --   * It does what deleting an account does, by the same trigger on auth.users, in one transaction, the hold still open: first
 --     the email is queued (private.tell_account_closed), then the line in the admin log, then the account goes. If any of it
 --     fails, none of it happened.
@@ -53,9 +56,20 @@ end $$;
 revoke all on function private.delete_waits(uuid), private.account_was_closed(uuid) from public, anon, authenticated;
 
 -- ---------- 3. closing ----------
+-- an admin who is on hold can't run the business either
+create or replace function private.only_admin_names(p_member uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(b.name order by lower(b.name), b.id), '[]'::jsonb)
+  from public.business_members m join public.businesses b on b.id = m.business_id
+  where m.profile_id = p_member and m.role = 'admin'
+    and not exists (select 1 from public.business_members o where o.business_id = m.business_id and o.role = 'admin' and o.profile_id <> m.profile_id
+      and not private.on_hold(o.profile_id));
+$$;
+revoke all on function private.only_admin_names(uuid) from public, anon, authenticated;
+
 create or replace function public.admin_account_close(p_member uuid, p_name text) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
-declare hid uuid; bid uuid; called text; names text[]; bare boolean;
+declare hid uuid; bid uuid; called text; names jsonb; bare boolean;
 begin
   if not private.admin_can('reports') then raise exception 'admins only'; end if;
   if p_member = (select auth.uid()) or private.is_backoffice(p_member) or private.admin_kind_has(p_member, 'reports') then
@@ -71,14 +85,10 @@ begin
   for bid in select m.business_id from public.business_members m where m.profile_id = p_member and m.role = 'admin' order by m.business_id loop
     perform private.team_lock(bid);
   end loop;
-  select array_agg(b.name order by lower(b.name), b.id) into names
-  from public.business_members m join public.businesses b on b.id = m.business_id
-  where m.profile_id = p_member and m.role = 'admin'
-    and not exists (select 1 from public.business_members o where o.business_id = m.business_id and o.role = 'admin' and o.profile_id <> m.profile_id
-      and not private.on_hold(o.profile_id));   -- another admin who is on hold can't run it either
-  if names is not null then
-    perform private.admin_log('admin_account_close', 'opened', 'reports', 'member', p_member::text, jsonb_build_object('only_admin', cardinality(names)));
-    return jsonb_build_object('state', 'only_admin', 'count', cardinality(names), 'businesses', names);
+  names := private.only_admin_names(p_member);
+  if names <> '[]'::jsonb then
+    perform private.admin_log('admin_account_close', 'opened', 'reports', 'member', p_member::text, jsonb_build_object('only_admin', jsonb_array_length(names)));
+    return jsonb_build_object('state', 'only_admin', 'count', jsonb_array_length(names), 'businesses', names);
   end if;
 
   select n.name into called from (

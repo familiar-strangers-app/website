@@ -26,6 +26,8 @@ const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.on_hold ? 
 // "28 December", with the year when it isn't this one: when a hold started
 const sinceDay = d => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long',
   ...(new Date(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).format(new Date(d));
+// A name typed to confirm, as admin_account_close compares it: capital letters count; spaces around it or doubled, and which apostrophe, don't
+const asTyped = s => s.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().normalize('NFC');
 const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i.test(e.message || ''));
 
 // The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
@@ -177,6 +179,7 @@ export async function reportsView() {
     let marking = false, known = null, isDone = false;   // known: the report as it was read
     let holding = false, ended = false, asks = null;   // a hold being put on or taken off; just taken off; the question over the report
     let replying = false;   // the reply being written is on its way
+    let closing = false;   // the account is being closed
     const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
@@ -195,7 +198,7 @@ export async function reportsView() {
     on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('.appdialog')) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
-    on(window, 'beforeunload', e => { if (replying || (holding && asks && asks.kind === 'hold')) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
+    on(window, 'beforeunload', e => { if (replying || closing || (holding && asks && asks.kind === 'hold')) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
       if (asks) asks.shut();
@@ -236,7 +239,7 @@ export async function reportsView() {
         ...repliesOf(d),
         d.status === 'done' ? h('p', { class: 'reportstate' }, statusOf(d)) : h('p', { class: 'hint small', i18n: 'reports.not_told' }),
         d.hold_since ? holdBox(d) : ended ? h('div', { class: 'reportsaid', role: 'status', tabindex: '-1', text: t('reports.hold_off', { name: firstOf(d) }) }) : '',
-        d.status === 'done' && !canHold(d) ? '' : h('div', { class: 'reportend' }, said, canHold(d) ? h('button', { type: 'button', class: 'btn ghost puthold', text: t('reports.hold_put', { name: firstOf(d) }), onclick: () => askHold(d) }) : null,
+        d.status === 'done' && !canHold(d) ? '' : h('div', { class: 'reportend' }, said, d.status !== 'done' ? noReply(d) : null, canHold(d) ? h('button', { type: 'button', class: 'btn ghost puthold', text: t('reports.hold_put', { name: firstOf(d) }), onclick: () => askHold(d) }) : null,
           d.status !== 'done' ? replyTo(d) : null,
           d.status === 'done' ? null : done));
     }
@@ -262,7 +265,8 @@ export async function reportsView() {
         h('p', { text: (isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }))
           + (EMAILED[d.hold_email] ? gap() + t(EMAILED[d.hold_email], { name }) : '') }),
         d.hold_email === 'not_sent' ? h('p', { class: 'warn notemailed', text: t(d.just_unsent ? 'reports.hold_no_email' : 'reports.hold_not_emailed', { name }) }) : null,
-        d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
+        d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off,
+          h('button', { type: 'button', class: 'btn small ghost closeacct', i18n: 'reports.close', onclick: () => askClose(d) })));
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
     // went wrong come back to be shown where the press was, or are said over the page when that has closed; null when it worked.
@@ -330,12 +334,89 @@ export async function reportsView() {
       pop.show(); skipDoubleTap(pop); box.focus();
     }
 
+    // ---- closing the account, for good (new-look 58 part 4) ----
+    // A box over the report. leave(): Cancel, OK or Escape
+    function overReport(kind, title, parts, leave) {
+      const shade = h('div', { class: 'reportscrim over' });
+      const ask = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': kind + '-title' }, h('h2', { id: kind + '-title', text: title }), ...parts);
+      asks = { nodes: [shade, ask], kind, typed: () => closing, leave, shut() { asks = null; ask.remove(); shade.remove(); dlg.inert = false; } };
+      dlg.after(shade, ask); dlg.inert = true;
+      ask.show(); skipDoubleTap(ask);
+    }
+    // Something to read, and OK
+    function sayOver(kind, title, body, after) {
+      const ok = h('button', { type: 'button', class: 'btn', i18n: 'reports.ok', onclick: () => asks && asks.leave() });
+      overReport(kind, title, [h('p', { text: body }), h('div', { class: 'reportend' }, ok)], () => { asks.shut(); after(); });
+      ok.focus();
+    }
+    const toClose = () => land(inside.querySelector('.closeacct') || x);
+    // alone: the businesses with nobody else to run them. Closing waits until each has another admin
+    const closeWaits = (d, alone) => sayOver('waits', alone.length === 1 ? t('reports.close_alone', { names: alone[0] })
+      : alone.length === 2 ? t('reports.close_alone_two', { names: ctx.andList(alone) }) : t('reports.close_alone_more', { count: alone.length }),
+      t('reports.close_alone_body', { name: firstOf(d) }), toClose);
+    // Asks for the name first. The reports about them go with the account, this one too, so OK at the end closes it.
+    // Nothing closes the question while it's being sent
+    function askClose(d) {
+      if (asks || holding) return;
+      if ((d.only_admin || []).length) return closeWaits(d, d.only_admin);
+      const name = firstOf(d), said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const box = h('textarea', { id: 'close-name', rows: 3, autocomplete: 'off', autocorrect: 'off', spellcheck: 'false', 'aria-describedby': 'close-hint', oninput: () => ready() });
+      const right = () => asTyped(box.value) === asTyped(d.about);
+      const yes = h('button', { type: 'button', class: 'btn danger', i18n: 'reports.close', onclick: async () => {
+        if (closing || !right()) return;
+        closing = true; yes.setAttribute('aria-busy', 'true'); yes.textContent = t('reports.sending'); box.readOnly = true; said.hidden = true; ready();
+        const r = await sendSame(asked(s => rpc('admin_account_close', { p_member: d.about_id, p_name: box.value }, s)));
+        const now = r.state === 'failed' ? await stateNow() : closeState(r);
+        closing = false; yes.removeAttribute('aria-busy'); yes.textContent = t('reports.close'); box.readOnly = false; ready();
+        const wrong = closeSaid(now, r, d);
+        if (wrong) { said.textContent = wrong; said.hidden = false; }
+      } });
+      const stop = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() });
+      const ready = () => { yes.setAttribute('aria-disabled', String(closing || !right())); stop.setAttribute('aria-disabled', String(closing)); };
+      ready();
+      overReport('close', t('reports.close_ask', { name }), [h('p', { text: t('reports.close_body', { name }) }),
+        h('label', { class: 'lbl', for: 'close-name', text: t('reports.close_type', { name: d.about }) }), box, h('p', { class: 'hint small', id: 'close-hint', text: t('reports.close_hint', { name }) }),
+        h('div', { class: 'reportend' }, said, stop, yes)], () => { if (closing) return; asks.shut(); toClose(); });
+      box.focus();
+    }
+    const closeState = r => r.state === 'answered' && r.data ? r.data.state : (r.error || {}).message === 'not on hold' ? 'off_hold' : null;
+    // No answer: it may have worked. The report is read again, and it goes with the account. Null: still not known
+    async function stateNow() {
+      const r = await read(asked(s => rpc('admin_report_open', { p_id: row.id }, s)), { tries: 1 });
+      if ((r.error || {}).code === 'P0002') return 'closed';
+      return r.state === 'answered' && r.data && r.data.id && r.data.hold_since === null ? 'off_hold' : null;
+    }
+    // As holdSaid: the words of what went wrong come back, or are said over the page when the report has closed
+    function closeSaid(now, r, d) {
+      const name = firstOf(d), pg = upNow(), there = dlg.isConnected;
+      if (!pg) return null;
+      if (now === 'closed') {
+        pg.isGone(row.id);
+        if (!there) pg.heard.textContent = t('reports.closed', { name });
+        else { asks.shut(); sayOver('closed', t('reports.closed', { name }), t('reports.closed_told', { name }), () => dlg.close()); }
+        return null;
+      }
+      if (now === 'off_hold') { pg.isHeld(row.id, false, null); return null; }   // somebody took it off: the report says so
+      if (now === 'only_admin') {
+        const alone = r.data.businesses || [];
+        if (known) known = { ...known, only_admin: alone };
+        if (there) { asks.shut(); if (known) show(known); closeWaits(d, alone); }
+        return null;
+      }
+      console.error(r.error);
+      const e = r.error || {}, gone = e.code === 'P0002';
+      const words = t(gone ? 'reports.gone' : notAllowed(e) ? 'aflags.not_allowed' : r.state === 'failed' ? 'hold.not_deleting' : 'bimp.save_failed');
+      if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();
+      if (there) return words;
+      ctx.flash(words, 'bad'); return null;
+    }
+
     // ---- the reply to whoever sent it (new-look 58 part 4) ----
     // can_reply: false when they have left or their address doesn't work; a database from before replies has no such key
     const fromFirst = d => d.from_first || nameOf(d.from);
-    // The button, or why there is none
-    const replyTo = d => d.can_reply ? h('button', { type: 'button', class: 'btn ghost replyto', text: t('reports.reply', { name: fromFirst(d) }), onclick: () => askReply(d) })
-      : d.can_reply === false ? h('p', { class: 'hint small noreply', text: d.from ? t('reports.reply_no_address', { name: fromFirst(d) }) : t('reports.reply_left') }) : null;
+    // The button, or why there is none: that goes on its own line above the buttons, which keep their places
+    const replyTo = d => d.can_reply ? h('button', { type: 'button', class: 'btn ghost replyto', text: t('reports.reply', { name: fromFirst(d) }), onclick: () => askReply(d) }) : null;
+    const noReply = d => d.can_reply === false ? h('p', { class: 'hint small noreply', text: d.from ? t('reports.reply_no_address', { name: fromFirst(d) }) : t('reports.reply_left') }) : null;
     // What was written, what became of the email (r.email: 'waiting', 'sent' or 'not_sent'), and when
     const TOLD = { waiting: 'reports.reply_waiting', sent: 'reports.reply_sent', not_sent: 'reports.reply_not_sent' };
     const repliesOf = d => !(d.replies || []).length ? [] : [h('div', { class: 'lbl', i18n: d.replies.length > 1 ? 'reports.your_replies' : 'reports.your_reply' }),
@@ -357,7 +438,8 @@ export async function reportsView() {
         async letGo() {
           if (asking) return false;
           asking = true;
-          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true });
+          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true,
+            okLast: true, opened: ({ ok }) => ok.previousElementSibling.focus() });   // Keep writing, the safe one, is first and has the focus
           asking = false;
           if (!el.isConnected) return false;   // the page went meanwhile
           if (!yes) { el.focus(); return false; }
@@ -449,10 +531,12 @@ export async function reportsView() {
     },
     isHeld(on, own, message, unsent) {   // own: this report's own press said so
       if (!known) return;
+      const stop = !on && !!asks && asks.kind === 'close' && !closing;   // off hold: there's nothing to close from here
+      if (stop) asks.shut();
       const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(message)), said = !!known.hold_since === on;   // said: the list has said so since
       known = { ...known, hold_message: on && message || null, just_unsent: !!(on && unsent) };   // just_unsent: this press said so
-      if (said && !mine) return;
-      const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
+      if (said && !mine) { if (stop) land(boxOf() || x); return; }
+      const open = asks && !mine ? asks : null, at = !open && (stop || !!asks || inside.contains(document.activeElement));
       if (mine) { asks.sent(); asks.shut(); }
       if (!said) { known = { ...known, hold_since: on ? new Date().toISOString() : null, hold_email: mine ? unsent ? 'not_sent' : 'waiting' : null }; ended = !on; }
       show(known); skipDoubleTap(dlg);
