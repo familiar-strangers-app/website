@@ -88,7 +88,7 @@ CALLS = {
                       ok=lambda s, t: _is(503, {'error': 'not set up'})(s, t) or _is(401, {'error': 'no'})(s, t)),
     'reminders': dict(vj=False, method='POST', path='reminders', ok=_plain(401, 'no')),
     'resend-webhook': dict(vj=False, method='GET', path='resend-webhook', ok=_is(200, {'secret_set': False}, {'secret_set': True})),
-    # welcome: the key is no admin's sign-in, so am_i_admin() answers false: 403 before anything is read or sent
+    # welcome: the key is no admin's sign-in, so may_answer_signups() isn't answered yes: 403 before anything is read or sent
     'welcome': dict(vj=True, method='POST', path='welcome', ok=_is(403, {'error': 'not allowed'})),
     # wire-admin: a Bearer header, then the body's id is checked first: {} has none, so 400 before any read
     'wire-admin': dict(vj=True, method='POST', path='wire-admin', ok=_is(400, {'error': 'bad id'})),

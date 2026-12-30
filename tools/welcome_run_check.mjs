@@ -90,6 +90,13 @@ for (const email of ['kim@example.test', 'ana.ruiz@gmail.com', 'other@owner.exam
   const r = readFileSync(new URL('../supabase/functions/welcome/run.ts', import.meta.url), 'utf8');
   check('welcome/index.ts: allowAll is isProduction(SUPABASE_URL), and it calls welcomeSend', /allowAll: isProduction\(Deno\.env\.get\(["']SUPABASE_URL["']\)\)/.test(src) && /welcomeSend\(/.test(src)
     && /import \{[^}]*\bisProduction\b[^}]*\} from ["']\.\.\/_shared\/mail\/send\.ts["']/.test(src));
+  // who may ask for it (new-look 126 part 1): the caller's own answer from the database, before anything is read or sent
+  const asks = src.indexOf('asCaller.rpc("may_answer_signups")'), stops = src.search(/if \(mayErr \|\| may !== true\) return json\(\{ error: "not allowed" \}, 403\)/);
+  check('welcome/index.ts: asks may_answer_signups as the caller, and stops on anything but true', asks > 0 && stops > asks
+    && /const asCaller = createClient\(url, Deno\.env\.get\("SUPABASE_ANON_KEY"\)!, \{\s*global: \{ headers: \{ Authorization: authHeader \} \}/.test(src));
+  check('welcome/index.ts: that comes before the full-rights client, any read and the send', stops > 0 && stops < src.indexOf('SUPABASE_SERVICE_ROLE_KEY')
+    && stops < src.indexOf('.from(') && stops < src.indexOf('await welcomeSend('));
+  check('welcome/index.ts: asks nothing else about who the caller is', (src.match(/\.rpc\(/g) || []).length === 1);
   check('welcome/index.ts: never calls Auth\'s invite or sign-in mail itself', !/inviteUserByEmail|signInWithOtp/.test(src));
   check('welcome/run.ts: asks mayMailOffProduction from send.ts, no fingerprint or test-address rule of its own',
     /import \{[^}]*\bmayMailOffProduction\b[^}]*\} from ["']\.\.\/_shared\/mail\/send\.ts["']/.test(r) && !/[0-9a-f]{32}/.test(r) && !/resend\.dev/.test(r));
