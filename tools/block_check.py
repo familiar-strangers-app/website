@@ -390,35 +390,23 @@ with sync_playwright() as p:
     # your blocks are slow: only a person's own page waits for them. Until they're in, a row leads to that page
     HANG = "window.__rpcHang = { my_blocks: true };"   # with the app's own time limits
     c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.boot, main', HANG)
-    check('never answers: Contacts is there at once', until(pg, "!!document.querySelector('.dt') && !!document.querySelector('.introacts')", 2500), text(pg)[:200])
+    check('never answers: Contacts is there soon', until(pg, "!!document.querySelector('.dt') && !!document.querySelector('.introacts')", 4000), text(pg)[:200])
     if pg.locator('.dt').count():
-        pg.locator('.dt input[type=search]').first.fill('samito'); check('never answers: so are the people found', until(pg, "document.querySelectorAll('.found li.result').length === 2", 2500), text(pg, '.found'))
+        pg.locator('.dt input[type=search]').first.fill('samito'); check('never answers: so are the people found', until(pg, "document.querySelectorAll('.found li.result').length === 2", 4000), text(pg, '.found'))
         check('never answers: each row leads to their page, with no Connect', pg.locator('.introacts, .found').locator('button').count() == 0 and [a.get_attribute('href') for a in pg.locator('.introacts, .found').get_by_role('link', name='Open', exact=True).all()] == ['#/m/samito', '#/m/samito', '#/m/leepark'], text(pg, '.found'))
         shot(pg, 'Contacts_blocksslow')
     c.close()
-    c, pg = opened(mock(), '#/contacts/everyone', '.boot, main', HANG); check('never answers: Everyone findable is there at once', until(pg, "!!document.querySelector('.dt [data-id]')", 2500), text(pg)[:200]); c.close()
+    c, pg = opened(mock(), '#/contacts/everyone', '.boot, main', HANG); check('never answers: Everyone findable is there soon', until(pg, "!!document.querySelector('.dt [data-id]')", 4000), text(pg)[:200]); c.close()
+    # they come in after the list is drawn: nothing in it changes, so no button turns into another under a finger
     HELD = "window.__hold = { my_blocks: true };"
-    c, pg = opened(mock(rpc=SAMFOUND, blocks=[blocked()]), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 2500)
-    if pg.locator('.dt').count():
-        find = pg.locator('.dt input[type=search]').first; find.fill('sam'); until(pg, "document.querySelectorAll('.found li.result').length === 2"); find.press('End')
-        pg.evaluate("document.querySelector('.found').dataset.kept = '1'; window.__release('my_blocks')")
-        rows = pg.locator('.found li.result'); until(pg, "document.querySelector('.found').innerText.includes('Blocked')")
-        check('they come in: Sam is marked and still only opens, Lee has Connect', 'Blocked' in rows.nth(0).inner_text() and rows.nth(0).locator('button').count() == 0 and rows.nth(0).get_by_role('link', name='Open', exact=True).count() == 1 and 'Blocked' not in rows.nth(1).inner_text() and rows.nth(1).locator('button').count() == 2, rows.all_inner_texts())
-        says(pg, 'they come in: the introduction says so', BLOCKED, 'Unblock Sam', sel='.introacts')
-        check('the field has the focus and what was typed', find.input_value() == 'sam' and pg.evaluate("document.activeElement.matches('.dt input[type=search]')"), at(pg))
-    c.close()
-    # the focus is on a row's Open, or a dialog is open, when they come in
-    c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 2500)
-    if pg.locator('.introacts a').count():
-        pg.locator('.introacts a').focus(); pg.evaluate("window.__release('my_blocks')"); pg.wait_for_timeout(400)
-        check('the focus stays on Open', at(pg) == 'A Open', at(pg)); pg.locator('.dt input[type=search]').first.focus()
-        check('and it’s Connect once the focus has left', until(pg, "document.querySelector('.introacts').innerText.trim() === 'Connect'"), text(pg, '.introacts')); check('the focus wasn’t moved', pg.evaluate("document.activeElement.matches('.dt input[type=search]')"), at(pg))
-    c.close()
-    c, pg = opened(mock(rpc=SAMFOUND, blocks=[blocked()]), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 2500)
-    if pg.locator('.dt').count():
-        btn(pg, 'New list').click(); pg.wait_for_selector('dialog[open] input'); pg.locator('dialog[open] input').first.fill('Frien'); pg.evaluate("window.__release('my_blocks')"); pg.wait_for_timeout(400)
-        check('a dialog stays open, with what’s typed and the focus', pg.locator('dialog[open] input').first.input_value() == 'Frien' and pg.evaluate("document.querySelector('dialog[open]').contains(document.activeElement)") and BLOCKED in text(pg, '.introacts'), at(pg))
-    c.close()
+    c, pg = opened(mock(rpc=SAMFOUND, blocks=[blocked()]), '#/contacts', '.boot, main', HELD); until(pg, "!!document.querySelector('.introacts')", 4000)
+    pg.locator('.dt input[type=search]').first.fill('sam'); until(pg, "document.querySelectorAll('.found li.result').length === 2", 4000)
+    was = pg.inner_html('main'); pg.evaluate("window.__release('my_blocks')"); pg.wait_for_timeout(500)
+    check('they come in late: nothing moves or changes', pg.inner_html('main') == was, text(pg, '.found')); c.close()
+    # a little slower than the rest: waited for, so no row shows Open first
+    SEEN = "window.__seen = []; (function f() { const e = document.querySelector('.introacts'), x = e && e.innerText.trim(); if (x && x !== __seen[__seen.length - 1]) __seen.push(x); requestAnimationFrame(f); })();"
+    c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.dt', SEEN + "window.__rpcSlow = { my_blocks: 400 };"); until(pg, "__seen.length > 0", 4000); pg.wait_for_timeout(300)
+    check('a little slow: Connect from the start', pg.evaluate('__seen') == ['Connect'], pg.evaluate('__seen')); c.close()
     P2 = lambda i, n, h, bl: {'kind': 'member', 'id': i, 'title': n, 'handle': h, 'sub': '@' + h, 'blocked': bl}
     c, pg = opened(mock(blocks=[blocked()], rpc={'search_v2': {'counts': {'people': 2}, 'results': {'people': [P2(SAM, 'Sam Ito', 'samito', True), P2(LEE, 'Lee Park', 'leepark', False)]}}}), '#/search/a', 'main li.result')
     r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')
