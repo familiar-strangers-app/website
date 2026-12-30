@@ -19,7 +19,7 @@ import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=202612
 import { addPeopleButton } from './bizimport.js?v=20261230155117';
 import { noteDoor } from './doors.js?v=20261230155117';
 import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261230155117';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, limitDialog, limitSay, REQUEST_LIMIT, blockMember, unblockMember, myBlocks, unavailableBox, unblockDialog } from './scan.js?v=20261230155117';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBody, limitDialog, limitSay, REQUEST_LIMIT, blockMember, unblockMember, myBlocks, unavailableBox, unblockDialog } from './scan.js?v=20261230155117';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -1651,29 +1651,45 @@ async function blocksNow() {
   if (r.state === 'failed') return null;
   return new Map((r.data || []).map(b => [b.id, b]));
 }
-// Asks first, then says what follows. who: as disconnectFrom's, plus `connected` and `business` (one they work at).
-// The boards and teams you're both on are read as it opens and go in when they come; the question never waits for them.
+// Asks first, then says what follows. who: as disconnectFrom's, plus `connected` and `works` (the names of the businesses they work at).
+// The boards and teams you're both on, and the businesses they work with, are read as it opens and go in when they come:
+// the question never waits for them, and until then it names the businesses their page does.
 async function blockPerson(who, nav, redraw) {
-  const name = who.name, stops = h('li', { text: t('block.stops', { name }) });
+  let pressed = null;
+  const name = who.name, stops = h('li', { text: t('block.stops', { name }) }), works = h('li', {});
+  const worksWith = list => { works.textContent = worksLine(name, list); works.hidden = !list.length; };
+  worksWith(who.works || []);
   read(s => sb.rpc('block_question', { p_member: who.member }).abortSignal(s)).then(r => {
     const places = ((r.data || {}).shared || []).filter(s => s.kind === 'board' || s.kind === 'team');
     stops.after(...places.map(s => h('li', {}, withNode('block.both_' + s.kind, 'place', h('strong', { text: s.name })))));
+    if (r.data && r.data.businesses) worksWith(r.data.businesses.map(b => b.name));
   });
   const yes = await personPop({ cls: 'ask', title: t('block.title', { name }), ok: t('block.menu', { name }),
     body: h('ul', { class: 'say' }, h('li', { text: t(who.connected ? 'block.disconnected' : 'member.not_told_line', { name }) }), stops,
-      who.business ? h('li', { text: t('block.business', { name, business: who.business }) }) : null),
-    submit: async () => {
+      works),
+    leave: true, submit: () => pressed = (async () => {
       const r = await blockMember(who.member);
       if (r.state !== 'answered') return dialogError(r.error);
       track('member_block'); return true;
-    } });
-  if (!yes || !nav.live()) return;
+    })() });
+  if (!pressed) return;
+  const blocked = yes || await pressed === true;   // left while it was on its way: it may have gone through all the same
+  if (!nav.live()) return;
+  if (!blocked) return redraw(who.member);          // no answer, or a no: the page as it now stands
   history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
   redraw(who.member);
+  if (!yes) return;
   const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), cancel: false,
     body: h('p', {}, withNode('block.change_mind', 'where', h('a', { href: '#/contacts/blocked', i18n: 'block.where', onclick: e => e.currentTarget.closest('dialog').close() }))) });
   if (done) nav.go('#/contacts');
 }
+// What blocking them leaves alone: the businesses they work at, by name up to two
+const worksLine = (name, works) => !works.length ? '' : works.length > 2 ? t('block.business_many', { name })
+  : t(works[1] ? 'block.business_two' : 'block.business', { name, business: works[0], other: works[1] });
+// Someone you've blocked, found by typing a name: "Blocked" where how you're linked shows, and Open in place of Connect.
+// Their page has Unblock.
+const blockedPill = () => h('span', { class: 'pill small dirstate', i18n: 'block.blocked' });
+const openPerson = p => h('a', { class: 'btn small ghost', href: memberHref(p), i18n: 'block.open' });
 // Unblock, or Undo (blocks again, without asking). Answers true once it's done; else it has said it didn't go through.
 async function setBlock(id, on) {
   const r = await (on ? blockMember(id) : unblockMember(id));
@@ -1683,7 +1699,7 @@ async function setBlock(id, on) {
 const unblockHere = (who, redraw) => once(async b => { if (await setBlock(who.member, false)) await redraw(who.member, 'unblocked', b); });
 // The menu's line: Block, or Unblock in its place
 const blockItem = (who, block, nav, redraw) => block
-  ? { label: t('block.unblock_name', { name: who.name }), hint: t('member.not_told', { name: who.name }), icon: 'block', onclick: async () => { if (await setBlock(who.member, false)) redraw(who.member, 'unblocked'); } }
+  ? { label: t('block.unblock_name', { name: who.name }), hint: t('member.not_told', { name: who.name }), icon: 'block', onclick: async () => { if (await setBlock(who.member, false)) redraw(who.member, 'unblocked'); else land(document.querySelector('main .sheetmenu > summary')); } }
   : { label: t('block.menu', { name: who.name }), hint: t('block.menu_hint', { name: who.name }), icon: 'block', onclick: () => blockPerson(who, nav, redraw) };
 // What a person's page says about a block, only to the one who blocked: that you have, or that you've just unblocked them.
 // say 'unavailable': they couldn't be asked when you pressed Connect. null: nothing to say, and Connect is there.
@@ -1755,13 +1771,13 @@ function saidInstead(btn, cls, got, name) {
 // Every plain Connect button. Answers 'sent' or 'connected'; 'unavailable' when they can't be asked, which the caller
 // says where the button stood; null when nothing was sent, and then it has said why.
 async function askToConnect(id, name) {
-  const ask = () => sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' });
-  const { data, error } = await ask(), st = data && data.state;
+  const how = { p_source: 'app' };
+  const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, ...how }), st = data && data.state;
   if (error) { connectFailed(error, name); return null; }
-  if (st === 'wait') { waitDialog(name, data.until); return null; }
+  if (st === 'wait') { waitDialog(name, data); return null; }
   if (st === 'unavailable') return st;
-  const got = st === 'blocked' ? await unblockDialog(id, name, ask) : st === 'connected' ? st : 'sent';
-  if (got) track('connect_request');
+  const got = st === 'blocked' ? await unblockDialog(id, name, how) : st === 'connected' ? st : 'sent';
+  if (got && got !== 'unavailable') track('connect_request');
   return got;
 }
 // Connect on a person's page, which is drawn again with the answer
@@ -1964,8 +1980,9 @@ async function memberView(x, say, typing) {
   const statusLine = connected || (saved && !blocks.has(p.id)) ? h('p', { class: 'status' + (connected ? ' linked' : ''), tabindex: connected ? '-1' : null }, icon('check', 16), h('span', { text: t(connected ? 'member.connected' : 'member.saved') })) : null;
   const m = (emails || []).find(e => e.id === p.id) || {};
   const block = blocks.get(p.id), box = blockBox(p, block, say, redraw);
-  const work1 = (theirWork || []).find(w => w.business_id && w.name) || bizBy[((work || []).find(w => bizBy[w.business_id]) || {}).business_id];
-  const who = { member: p.id, name: callName(p), title: fullName(p), connected, business: work1 && work1.name };
+  const works = [...new Map([...(theirWork || []).filter(w => w.business_id && w.name).map(w => [w.business_id, w.name]),
+    ...(work || []).filter(w => bizBy[w.business_id]).map(w => [w.business_id, bizBy[w.business_id].name])]).values()];
+  const who = { member: p.id, name: callName(p), title: fullName(p), connected, works };
   const more = moreMenu([
     connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, conn.id, nav, redraw) } : null,
     saved && !connected && !block ? unsaveItem(p.id, () => redraw()) : null,
@@ -2704,9 +2721,10 @@ async function searchView(raw, kindArg, fArg) {
   const row = {
     people: p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: p.kind === 'member' ? '#/m/' + p.handle : '#/person/' + p.id }, h('strong', {}, mark(p.title))),
-      p.kind === 'offline' ? [' ', h('span', { class: 'pill', i18n: 'offline.not_member' })] : p.connected ? [' ', h('span', { class: 'pill', i18n: 'member.connected' })] : null,
+      p.kind === 'offline' ? [' ', h('span', { class: 'pill', i18n: 'offline.not_member' })] : p.blocked ? [' ', blockedPill()] : p.connected ? [' ', h('span', { class: 'pill', i18n: 'member.connected' })] : null,
       p.sub ? h('div', { class: 'hint' }, mark(p.sub)) : null,
-      p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null)),
+      p.met || p.last_talk ? h('div', { class: 'hint', text: [p.met ? t('search.met_at', { place: p.met }) : null, p.last_talk ? t('search.last_talked', { date: dayOf(p.last_talk) }) : null].filter(Boolean).join(' · ') }) : null,
+      p.blocked ? h('div', { class: 'btns' }, openPerson(p)) : null)),
     businesses: b => h('li', { class: 'result withpic' }, logoBox(b.logo_path, b.name),
       h('div', {}, h('a', { href: '#/b/' + b.handle }, h('strong', {}, mark(b.name))), b.city ? h('span', { class: 'hint', text: ' · ' + b.city }) : null,
         b.team ? [' ', h('span', { class: 'pill', i18n: 'search.on_team' })] : b.following ? [' ', h('span', { class: 'pill', i18n: 'biz.following_short' })] : null)),
@@ -3216,21 +3234,21 @@ async function connectDialog(r, requests) {
   const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
   const left = requestsLeftText(requests);
   const leftLine = left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
-  const ask = () => sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
+  const how = () => ({ p_message: msg.value.trim() || null, p_source: 'directory' });
   const name = r.first_name || r.name || '@' + r.handle, say = words => { limitLine.textContent = words; limitLine.hidden = false; if (leftLine) leftLine.hidden = true; return null; };
   const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
     body: [field('dir.message_label', msg, 'dir.message_hint'), leftLine, limitLine],
     submit: async () => {
       limitLine.hidden = true;
-      const { data, error } = await ask();
+      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, ...how() });
       if (error && error.code === 'FS429') { track('request_limit_hit'); return say(limitSay(name)); }
       if (error && error.code === '22023') return 'dir.message_too_long';
       if (error) { console.error(error); return 'common.error'; }
-      if (data && data.state === 'wait') return say(t('ask.cancel_until', { name, date: longDay(data.until) }) + ' ' + t('scan.wait_body', { name }));   // nothing was sent
+      if (data && data.state === 'wait') return say(t('ask.cancel_until', { name, date: longDay(data.until) }) + ' ' + waitBody(name, data));   // nothing was sent
       if (data && data.state === 'unavailable') return say(t('block.unavailable', { name }));
       got = data || {}; return true;
     } });
-  if (ok && got.state === 'blocked') { const st = await unblockDialog(r.id, name, ask); return st && { state: st }; }   // the same message goes with it
+  if (ok && got.state === 'blocked') { const st = await unblockDialog(r.id, name, how()); return st && { state: st }; }   // the same message goes with it
   return ok ? got : null;
 }
 // Every list you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
@@ -3800,13 +3818,13 @@ function introActs(i, blocked) {
   const p = i.other, name = callName(p), by = i.by && i.by.id ? callName(i.by) : null, box = h('div', { class: 'reqacts introacts' });
   const put = (...kids) => { box.replaceChildren(...kids); land(box.querySelector('[role=status]')); };
   const btns = (...b) => h('div', { class: 'btns' }, b);
-  const connect = () => h('button', { type: 'button', class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+  const connect = drawn => h('button', { type: 'button', class: 'btn small' + (drawn ? ' withicon' : ''), onclick: once(async btn => {
     const got = await askToConnect(p.id, name);
-    if (got === 'unavailable') put(unavailableBox(name)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) });
+    if (got === 'unavailable') put(unavailableBox(name)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) }, drawn ? icon('sax', 16) : null, h('span', { i18n: 'contacts.connect' }));
   const shut = live => [sayBox(t('block.you_blocked', { name }), t(by ? 'block.only_you' : 'block.only_you_one', { by, name }), { live }),
     btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, false)) put(...open()); }) }))];
   const open = () => [sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true,
-    kids: btns(h('button', { type: 'button', class: 'btn small ghost', i18n: 'block.undo', onclick: once(async () => { if (await setBlock(p.id, true)) put(...shut(true)); }) })) }), btns(connect())];
+    kids: btns(h('button', { type: 'button', class: 'btn small ghost', i18n: 'block.undo', onclick: once(async () => { if (await setBlock(p.id, true)) put(...shut(true)); }) })) }), btns(connect(true))];
   box.append(...(blocked ? shut(false) : [btns(connect())]));
   return box;
 }
@@ -3834,7 +3852,7 @@ async function blockedView() {
     draw();
     return h('li', {}, avatar(b), h('div', {}, h('strong', { text: b.name }), said), btn);
   };
-  page(back, h('section', { class: 'card pinned blockedlist' }, h('h1', { i18n: 'block.list' }), h('p', { i18n: rows.length ? 'block.list_body' : 'block.list_none' }),
+  page(back, h('section', { class: 'card pinned blockslist' }, h('h1', { i18n: 'block.list' }), h('p', { i18n: rows.length ? 'block.list_body' : 'block.list_none' }),
     rows.length ? h('ul', { class: 'plain' }, rows.map(row)) : null));
 }
 
@@ -3866,9 +3884,11 @@ async function contactsView(kindArg) {
     const { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
     if (q !== lastQ) return;
     const rows = data || [], ids = rows.map(p => p.id);
-    const [{ data: out }, { data: inn }] = ids.length ? await Promise.all([
+    const [{ data: out }, { data: inn }, blocked] = ids.length ? await Promise.all([
       sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
-      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids)]) : [{ data: [] }, { data: [] }];
+      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids),
+      blocksNow()]) : [{ data: [] }, { data: [] }];
+    if (q !== lastQ) return;
     // someone who asked you is Connect too: pressing it connects you, whether or not you'd pressed Not now
     const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).filter(c => c.status === 'accepted').map(c => [c.requester, c.status])]);
     const fresh = rows.filter(p => status[p.id] !== 'accepted');
@@ -3877,7 +3897,7 @@ async function contactsView(kindArg) {
     others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      h('div', { class: 'btns' },
+      blocked && blocked.has(p.id) ? h('div', { class: 'btns' }, blockedPill(), openPerson(p)) : h('div', { class: 'btns' },
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
             const got = await askToConnect(p.id, callName(p));
@@ -4045,6 +4065,7 @@ function directoryView(waiting, requests0, ready) {
   const connect = async r => {
     const got = await connectDialog(r, requests);
     if (!got) return;
+    if (got.state === 'unavailable') return stillOn() ? reloadAt(r) : null;   // unblocked, and it has said they can't be asked
     track('connect_request', 'directory');
     if (!stillOn()) return;
     if (got.requests) showLeft(got.requests);
@@ -4079,6 +4100,7 @@ function directoryView(waiting, requests0, ready) {
   const actions = r => {
     const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate asksaid', tabindex: '-1', 'data-state': st, i18n: key });
     const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
+    if (r.blocked) return [blockedPill(), openPerson(r)];
     if (st === 'connected') return [pill('member.connected')];
     if (st === 'request_sent') return [pill('contacts.requested')];
     if (st === 'request_received') return [pill('ct.request_received'), btn('accept', 'contacts.accept', accept)];
