@@ -107,7 +107,7 @@ with sync_playwright() as p:
     check('Report Sam too is plain, Done is pink', pink(pg) == ['Done'] and [x.strip() for x in pg.locator(DLG + ' .btn').all_inner_texts()] == ['Report Sam too', 'Done']); shot(pg, 'Blocking_done')
     btn(pg, 'Report Sam too').click(); pg.wait_for_selector(DLG + ' textarea'); says(pg, 'it opens the form', 'Report Sam', 'What happened?'.upper()); btn(pg, 'Send').click()
     says(pg, 'blocked already: the thanks don’t offer it', 'Thanks for telling us', THANKS, no=['block', 'Block']); check('only Done', [x.strip() for x in pg.locator(DLG + ' .btn').all_inner_texts()] == ['Done']); shot(pg, 'Reporting_thanks-blocked')
-    btn(pg, 'Done').click(); pg.wait_for_timeout(300); check('Done: their page, with the block', closed(pg) and 'You’ve blocked Sam' in text(pg), text(pg)); c.close()
+    pg.wait_for_timeout(500); btn(pg, 'Done').click(); pg.wait_for_timeout(300); check('Done: their page, with the block', closed(pg) and 'You’ve blocked Sam' in text(pg), text(pg)); c.close()
     c, pg = member(mock(blocks=[BLOCK])); menu(pg); check('someone you’ve blocked can be reported', [x[0] for x in items(pg)][-2:] == ['Unblock Sam', 'Report Sam'], items(pg)); shot(pg, 'Personmenu_blocked')
     pg.keyboard.press('Escape'); pg.reload(); pg.wait_for_selector('main .sheetmenu'); form(pg); btn(pg, 'Send').click(); says(pg, 'and blocking isn’t offered', 'Thanks for telling us', no=['block', 'Block']); c.close()
     c, pg = member(mock(), who=KIT); menu(pg); check('a page that shows only a name has it too', [x[0] for x in items(pg)] == ['Block Kit', 'Report Kit'], items(pg)); shot(pg, 'Personmenu_nameonly')
@@ -151,6 +151,34 @@ with sync_playwright() as p:
     # the box stops where the database does
     c, pg = member(mock()); form(pg); box = pg.locator(DLG + ' textarea'); box.fill('x' * 1999); box.press('End'); pg.keyboard.type('yz'); check('the box stops at 2,000', box.input_value() == 'x' * 1999 + 'y', len(box.input_value()))
     btn(pg, 'Send').click(); says(pg, 'and that fits', 'Thanks for telling us'); c.close()
+
+    # ---------- the member who opened it goes ----------
+    # signed out from another tab, or another member in their place: it closes, the words go, nothing more is sent or said
+    OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
+    IN = "window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session);"
+    LEAVES = (('signed out in another tab', OUT), ('another member signed in', IN), ('signed out, then another member signed in', OUT + IN))
+    gone = lambda pg: closed(pg) and pg.evaluate("[...document.querySelectorAll('textarea')].every(x => !x.value.includes('Friday'))") and pg.locator('.flash').count() == 0
+    for how, js in LEAVES:
+        c, pg = member(mock([CONN])); form(pg); typed(pg); pg.evaluate(js); pg.wait_for_timeout(500); check(how + ': the form and its words go', gone(pg) and not calls(pg), text(pg, DLG)); c.close()
+        c, pg = member(mock([CONN]), init="window.__dbTiming={pauseMs:700,limitMs:1500};window.__rpcFailIf=n=>n==='member_report';"); form(pg); typed(pg); btn(pg, 'Send').click(); pg.wait_for_timeout(100); pg.evaluate(js + 'window.__rpcFailIf=null;'); pg.wait_for_timeout(1500)
+        check(how + ' between two tries: not tried again, and nothing said', gone(pg) and len(calls(pg)) == 1 and not reports(pg), (len(calls(pg)), reports(pg), text(pg, '.flash'), text(pg, DLG))); c.close()
+        c, pg = member(mock([CONN])); form(pg); typed(pg); pg.evaluate('window.__hold={member_report:true}'); btn(pg, 'Send').click(); pg.wait_for_timeout(120); pg.evaluate(js); pg.wait_for_timeout(300); pg.evaluate("window.__release('member_report')"); pg.wait_for_timeout(400)
+        check(how + ' while it’s on its way: closed, and nothing said', gone(pg) and len(calls(pg)) == 1, (text(pg, '.flash'), text(pg, DLG))); c.close()
+        c, pg = member(mock([CONN])); form(pg); typed(pg); pg.evaluate('window.__hold={member_report:true}'); btn(pg, 'Send').click(); pg.wait_for_timeout(120); pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.evaluate(js); pg.evaluate("window.__release('member_report')"); pg.wait_for_timeout(400)
+        check(how + ', and it was left before: nothing said', gone(pg), text(pg, '.flash')); c.close()
+        c, pg = member(mock([CONN])); form(pg); btn(pg, 'Send').click(); says(pg, 'the thanks', 'Thanks for telling us'); pg.evaluate(js); pg.wait_for_timeout(500); check(how + ': the thanks go', gone(pg), text(pg, DLG)); c.close()
+    c, pg = member(mock([CONN])); form(pg); typed(pg); pg.evaluate("window.__authCb('TOKEN_REFRESHED', window.__MOCK.session); window.__authCb('SIGNED_IN', window.__MOCK.session)"); pg.wait_for_timeout(400); check('the same member’s sign-in renewed: the form stays', not closed(pg)); kept(pg, 'renewed'); c.close()
+
+    # ---------- a double tap on Report ----------
+    def twice(pg, x, y, ms=100): pg.mouse.click(x, y); pg.wait_for_timeout(ms); pg.mouse.click(x, y); pg.wait_for_timeout(500)
+    for tall in (667, 780, 844, 900) if size == 390 else (900,):
+        for across in (.3, .5, .75, .85, .95):
+            c, pg = member(mock([CONN])); pg.set_viewport_size({'width': size, 'height': tall}); menu(pg); box = pg.locator('main .sheetmenu[open] button', has_text='Report Sam').bounding_box()
+            twice(pg, box['x'] + box['width'] * across, box['y'] + box['height'] / 2); check(f'a double tap {across} across, {tall} high: the form is open and nothing went', not calls(pg) and 'Report Sam' in text(pg, DLG), (calls(pg), text(pg, DLG)))
+            if across == .95 and btn(pg, 'Send').count(): btn(pg, 'Send').click(); says(pg, 'and Send works after', 'Thanks for telling us')
+            c.close()
+    c, pg = member(mock([CONN])); menu(pg); pg.locator('main .sheetmenu[open] button', has_text='Report Sam').press('Enter'); btn(pg, 'Send').press('Enter'); says(pg, 'the keyboard works at once', 'Thanks for telling us', ms=400); c.close()
+    c, pg = member(mock([CONN])); menu(pg); pg.evaluate("[...document.querySelectorAll('main .sheetmenu [role=menuitem]')].pop().click(); document.querySelector('dialog[open] [type=submit]').click()"); says(pg, 'and so does a screen reader’s press', 'Thanks for telling us', ms=1000); c.close()
 
     # ---------- the words, in all three ----------
     lang = {f: {k: v for k, v in json.load(open(f'docs/app/i18n/{f}.json')).items() if k.startswith('report.')} for f in ('en', 'ja', 'es-419')}

@@ -1548,7 +1548,9 @@ dialog.setdlg .warn{margin-top:10px}
 .findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
 .scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
 /* blocking a person (new-look 58 part 2) */
-.blockbox .btns{gap:10px}
+.blockbox .btns{gap:8px;margin-top:12px}
+.hint.blocklater{font-size:var(--text-small)}
+dialog.setdlg.persondlg:not(.cancelask){color:var(--ink)}
 .saybox p.notdone{margin:0}
 .blockslist li .notdone{margin:0;padding-top:6px;font-size:var(--text-small)}
 /* reporting a person (new-look 58 part 3) */
@@ -1560,7 +1562,7 @@ dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
 .reportform input:checked{border:5px solid var(--pink-deep)}
 .reportform .what{display:block;margin-top:14px}
-.reportform .label{font-size:var(--text-label);font-weight:400}
+.reportform .label{display:block;font-size:var(--text-label);font-weight:400;line-height:1.5}
 .reportform textarea{display:block;margin-top:6px;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);resize:vertical}
 .reportform textarea::placeholder{color:var(--muted);opacity:1}
 dialog.setdlg.persondlg .reportform .hint{margin-top:10px;font-size:var(--text-small)}

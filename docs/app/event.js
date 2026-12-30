@@ -6,7 +6,7 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261230192614';
+import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261230192614';
 import { t, loadLocale, pickLocale } from './i18n.js?v=20261230192614';
 import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230192614';
 import { avatar, logoBox } from './media.js?v=20261230192614';
@@ -270,6 +270,7 @@ async function load() {
   // stranger, and stays as drawn if the renewal is answered later
   const now = await sessionSoon(stay ? 2000 : 6000);
   session = now || null; if (now === undefined) db = asStranger();
+  if (session) sb.auth.onAuthStateChange((event, s) => { if (session && !(s && s.user.id === session.user.id)) memberLeft(); });   // another tab signed them out
   // from an invite email: mark the click on that invite (our own tracked link), signed in or not. In the background:
   // the page loads at once and works whether or not the record saves (nothing in load() reads it).
   const clicked = tok => { try { db.rpc('invite_clicked', { p_token: tok }).then(null, () => {}); } catch (e) {} };

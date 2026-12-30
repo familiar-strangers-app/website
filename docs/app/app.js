@@ -1,6 +1,6 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230192614';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230192614';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230192614';
-import { read, sendSame, temporary } from './db.js?v=20261230192614';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261230192614';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261230192614';
 import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230192614';
 import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261230192614';
@@ -1654,11 +1654,12 @@ const personPop = ({ cls = '', ...o }) => settingsDialog({ okLast: true, xSize: 
 
 // Asks first, in the app's own pop-up; it stays open if the disconnect didn't go through.
 async function disconnectFrom(who, connection, nav, redraw) {
-  const name = who.name; let ended = false;
+  const name = who.name, mine = sameMember(); let ended = false;   // mine: nothing more is sent or said once the member who opened this has gone
   const yes = await personPop({ cls: 'ask', title: t('member.disconnect_title', { name }), ok: t('member.disconnect'),
     body: h('ul', { class: 'say' }, ['member.not_told_line', 'member.disconnect_details', 'member.disconnect_stay', 'member.disconnect_again'].map(k => h('li', { text: t(k, { name }) }))),
     submit: async () => {
       const r = await sendSame(s => sb.rpc('connection_remove', { p_connection: connection }).abortSignal(s));
+      if (!mine()) return false;
       if (r.state !== 'answered') return dialogError(r.error);
       ended = (r.data || {}).state === 'removed';
       track('connect_remove'); return true;
@@ -1666,7 +1667,7 @@ async function disconnectFrom(who, connection, nav, redraw) {
   if (!yes || !nav.live()) return;
   // 'none': that connection had already ended, by an earlier try or by the other person. If you two are connected again
   // since, the page just loads again as it is now.
-  if (!ended) { const at = await standing(who.member); if (!nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
+  if (!ended) { const at = await standing(who.member); if (!mine() || !nav.live()) return; if (!at || (at.conn && at.conn.status === 'accepted')) return redraw(); }
   // by id: someone who isn't listed can stop being found by their handle once you aren't connected
   history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));
   redraw(who.member);
@@ -1688,7 +1689,7 @@ const blocksSoon = () => Promise.race([blocksNow(), new Promise(done => setTimeo
 // the question never waits for them, and until then it names the businesses their page does.
 async function blockPerson(who, nav, redraw) {
   let pressed = null;
-  const name = who.name, stops = h('li', { text: t('block.stops', { name }) }), works = h('li', {});
+  const name = who.name, mine = sameMember(), stops = h('li', { text: t('block.stops', { name }) }), works = h('li', {});
   const worksWith = list => { works.textContent = worksLine(name, list); works.hidden = !list.length; };
   worksWith(who.works || []);
   read(s => sb.rpc('block_question', { p_member: who.member }).abortSignal(s)).then(r => {
@@ -1701,12 +1702,13 @@ async function blockPerson(who, nav, redraw) {
       works),
     leave: true, submit: () => pressed = (async () => {
       const r = await setBlocked(who.member, true);
+      if (!mine()) return false;
       if (r.state !== 'done') { if (isGone(r.refused)) fail(r.refused); return { text: notDone(r, 'block.not_blocked', name) }; }
       track('member_block'); return true;
     })() });
   if (!pressed) return;
   const blocked = yes || await pressed === true;   // left while it was on its way: it may have gone through all the same
-  if (!nav.live()) return;
+  if (!mine() || !nav.live()) return;
   if (!blocked) return redraw(who.member);          // no answer, or a no: the page as it now stands
   history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
   redraw(who.member);
@@ -1723,7 +1725,7 @@ async function blockPerson(who, nav, redraw) {
 // blocked: you've blocked them already, so blocking isn't offered after. Nothing about it is tracked: Stats would show it.
 const REPORT_REASONS = ['unwanted', 'unsafe', 'pretending', 'other'], REPORT_MAX = 2000;
 async function reportPerson(who, nav, redraw, blocked) {
-  const name = who.name;
+  const name = who.name, mine = sameMember();
   let last = {};   // what was last sent, and its id: the same again is the same report, and changed words are a new one
   let busy = false, running = null, block = false;
   const picks = REPORT_REASONS.map((r, i) => h('input', { type: 'radio', name: 'reason', value: r, checked: i === 0,
@@ -1736,6 +1738,7 @@ async function reportPerson(who, nav, redraw, blocked) {
     const words = note.value.trim(), reason = picks.find(x => x.checked).value;
     if (last.reason !== reason || last.words !== words) last = { id: crypto.randomUUID(), reason, words };
     const r = await sendSame(s => sb.rpc('member_report', { p_id: last.id, p_member: who.member, p_reason: reason, p_note: words }).abortSignal(s));
+    if (!mine()) return false;   // the member who wrote it has gone: nothing is said
     if (r.state === 'answered') return true;
     console.error(r.error);
     if (isGone(r.error)) fail(r.error);
@@ -1767,7 +1770,8 @@ const notDone = (r, key, name) => t(r.state === 'unsure' ? 'block.unsure' : key,
 // the box or row the button is in. In passing only when that has gone from the screen.
 async function setBlock(id, name, on, at) {
   const old = at && at.querySelector('.notdone'); if (old) old.remove();
-  const r = await setBlocked(id, on);
+  const mine = sameMember(), r = await setBlocked(id, on);
+  if (!mine()) return false;
   if (r.state === 'done') { track(on ? 'member_block' : 'member_unblock'); return true; }
   const words = notDone(r, on ? 'block.not_undone' : 'block.not_unblocked', name);
   if (isGone(r.refused)) fail(r.refused);
@@ -1909,18 +1913,19 @@ const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status =
 const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, live: true, cls: 'askbox',
   kids: at.mine.ask_again_from ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.cancel', onclick: () => cancelAsk(p, at, redraw) }) : null });
 async function cancelAsk(p, at, redraw) {
-  const name = callName(p), id = at.conn.id;
+  const name = callName(p), id = at.conn.id, mine = sameMember();
   const yes = await appDialog({ cls: 'setdlg persondlg cancelask', title: t('ask.cancel_title'), ok: t('ask.cancel'), okLast: true, cancel: false,
     body: [h('p', { text: t('ask.cancel_until', { name, date: longDay(at.mine.ask_again_from) }) }), h('p', { text: t('ask.cancel_scan', { name }) })],
     buttons: [h('button', { type: 'button', class: 'btn ghost', i18n: 'ask.keep', onclick: e => { const d = e.currentTarget.closest('dialog'); if (!d.querySelector('[aria-busy]')) d.close(); } })],
     submit: async () => {
       const r = await sendSame(s => sb.rpc('connection_take_back', { p_connection: id }).abortSignal(s));
+      if (!mine()) return false;
       if (r.state === 'answered') return true;
       const now = await askBetween(at.conn);   // no answer: it may have landed all the same
       if (now && !now.mine) return true;
       return dialogError(r.error);
     } });
-  if (yes) redraw(undefined, 'late');   // the page says so if they turn out to be connected
+  if (yes && mine()) redraw(undefined, 'late');   // the page says so if they turn out to be connected
 }
 // Their yes landed before your Cancel request did
 function lateBox(who, connection, nav, redraw) {
@@ -1947,7 +1952,7 @@ async function savedContactView(p, redraw, block, say) {
       h('div', { class: 'btns actions' }, known && !box && !wait ? connectButton(p, at, redraw) : null,
         moreMenu([at.saved && !block ? unsaveItem(p.id, redraw) : null, blockItem(who, block, nav, redraw), reportItem(who, block, nav, redraw)], null, fullName(p))),
       box || wait || (at.mine ? sentBox(p, at, redraw) : null),
-      box ? h('p', { class: 'hint', i18n: 'block.later' }) : null,
+      box ? h('p', { class: 'hint blocklater', i18n: 'block.later' }) : null,
       at.saved || block ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
   return true;
 }
@@ -2157,7 +2162,7 @@ async function memberView(x, say, typing) {
     introNodes.length ? kv('net.introductions', join(introNodes)) : null,
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
-    mine || box ? h('p', { class: 'hint', i18n: box ? 'block.later' : 'ask.later' }) : null,
+    mine || box ? h('p', { class: 'hint' + (box ? ' blocklater' : ''), i18n: box ? 'block.later' : 'ask.later' }) : null,
     justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(oldTags), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
   putBack();
 }
@@ -6464,6 +6469,7 @@ function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.
 
 // A link opened while signed out (an event, a person) opens again once you're in
 function rememberReturn() {
+  if (/^#\/contacts\/blocked\/[0-9a-f-]{36}$/i.test(location.hash)) history.replaceState(null, '', '#/contacts/blocked');   // whom you've blocked isn't kept for whoever signs in next
   if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
 }
 // The way back, { to, at }, if there's one and it's no more than a week old
@@ -6728,6 +6734,7 @@ async function render() {
   }
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
+    if (session && !(s && s.user.id === session.user.id)) memberLeft();
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
