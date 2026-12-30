@@ -12,7 +12,7 @@ import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './p
 import { avatar, logoBox } from './media.js?v=20261230150906';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261230150906';
 import { read } from './db.js?v=20261230150906';
-import { waitDialog, limitDialog } from './scan.js?v=20261230150906';
+import { waitDialog, unblockDialog, limitDialog } from './scan.js?v=20261230150906';
 import { noteJoinLink } from './doors.js?v=20261230150906';
 
 const root = document.getElementById('app');
@@ -127,7 +127,7 @@ async function answer(v) {
 // in app.js), and the button stays.
 function connectBlock() {
   return h('div', { class: 'guestconnect' }, h('p', { class: 'hint', text: t('guest.connect_hint', { name: connectTo.first_name || '' }) }),
-    requested ? h('span', { class: 'chip asksaid', role: 'status', tabindex: '-1', i18n: requested === 'connected' ? 'member.connected' : 'contacts.requested' })
+    requested ? h('span', { class: 'chip asksaid', role: 'status', tabindex: '-1', text: requested === 'unavailable' ? t('block.unavailable', { name: connectTo.first_name || '' }) : t(requested === 'connected' ? 'member.connected' : 'contacts.requested') })
       : h('button', { type: 'button', class: 'btn small', disabled: connecting, i18n: 'contacts.connect', onclick: connect }));
 }
 async function connect() {
@@ -136,13 +136,19 @@ async function connect() {
   const btn = document.querySelector('.guestconnect button');
   connecting = true; if (btn) btn.setAttribute('aria-busy', 'true');
   let data, error;
-  try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
-  connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent';
+  const ask = () => sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' });
+  try { ({ data, error } = await ask()); } catch (e) { error = e; }
+  connecting = false;
+  const st = data && data.state;
+  if (!error && st === 'blocked') {   // you've blocked them: asked about first, and the button stays unless a request went
+    if (btn) btn.removeAttribute('aria-busy');
+    requested = await unblockDialog(to.id, to.first_name || '', ask) || false;
+  } else requested = error || st === 'wait' ? false : st === 'connected' || st === 'unavailable' ? st : 'sent';
   // only this block is drawn again: on to the words that answer the press, or back to the button
   const block = document.querySelector('.guestconnect');
   if (block) { block.replaceWith(connectBlock()); land(document.querySelector('.guestconnect :is(.asksaid,button)')); }
   if (error) connectFailed(error, to.first_name || '');
-  else if (!requested) waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
+  else if (!requested && st === 'wait') waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
 }
 function connectFailed(error, name) {
   if (isGone(error)) { forgetGoneSession().then(() => location.reload()); return; }

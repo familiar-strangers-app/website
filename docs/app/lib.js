@@ -370,6 +370,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       const to = typeof returnTo === 'function' ? returnTo() : returnTo;   // after OK, returnTo (the opener may be redrawn away)
       const back = okd && to ? to : opener && opener.isConnected && !opener.disabled ? opener : to;
       if (back && back.focus) back.focus();
+      land(to);   // the opener was in a menu that has closed
       done(okd);
     });
     document.body.append(dlg);
