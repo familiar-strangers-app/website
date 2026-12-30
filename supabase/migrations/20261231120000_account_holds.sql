@@ -69,10 +69,12 @@ insert into private.former_member_rules (tbl, col, action, why) values
 on conflict (tbl, col) do update set action = excluded.action, why = excluded.why;
 
 -- ---------- 2. the questions ----------
+-- (plpgsql, not sql: it is asked inside other functions, a row at a time, and keeps its plan from one call to the next)
 create or replace function private.on_hold(p_uid uuid) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.account_holds h where h.member = p_uid and h.ended_at is null);
-$$;
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  return exists (select 1 from private.account_holds h where h.member = p_uid and h.ended_at is null);
+end $$;
 -- everyone on hold, read once a call by what lists many people
 create or replace function private.held_ids() returns uuid[]
 language sql stable security definer set search_path = '' as $$
@@ -229,10 +231,12 @@ end $$;
 
 -- 'full', 'name' or nothing, as before; someone on hold is a name to everyone but themselves
 create or replace function private.profile_view(p_viewer uuid, p_target uuid) returns text
-language sql stable security definer set search_path = '' as $$
-  select case when v.sees = 'full' and p_viewer <> p_target and private.on_hold(p_target) then 'name' else v.sees end
-  from (select private.profile_view_off_hold(p_viewer, p_target) as sees) v
-$$;
+language plpgsql stable security definer set search_path = '' as $$   -- plpgsql as on_hold is: the profiles policy asks it for every row
+declare sees text := private.profile_view_off_hold(p_viewer, p_target);
+begin
+  if sees = 'full' and p_viewer <> p_target and private.on_hold(p_target) then return 'name'; end if;
+  return sees;
+end $$;
 
 -- ---------- 6. one line each in what is there ----------
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there
@@ -303,13 +307,13 @@ begin
       'from connections c join profiles p on p.id = case when c.requester = uid then c.addressee else c.requester end
     cross join lateral (select p.id <> all (hld) as yes) v'],
     array['public.my_contacts_page(text,text,uuid,integer)',
-      'concat_ws('' '', (select s.txt from private.search_text s where s.kind = ''profile'' and s.key = x.id),',
-      'concat_ws('' '', case when x.id <> all (hld) then (select s.txt from private.search_text s where s.kind = ''profile'' and s.key = x.id)
-                                 else private.search_norm(x.first_name, x.last_name) end,'],
+      'where s.kind = ''profile'' and s.key = x.id),',
+      'where s.kind = ''profile'' and s.key = x.id and x.id <> all (hld)),
+                            case when x.id = any (hld) then private.search_norm(x.first_name, x.last_name) end,'],
     array['public.my_contact_dates()',
       'from mine join profiles p on p.id = mine.other',
       'from mine join profiles p on p.id = mine.other
-  cross join lateral (select not private.on_hold(p.id) as yes) v'],
+  cross join lateral (select p.id <> all ((select private.held_ids())::uuid[]) as yes) v'],
     array['public.my_contact_dates()',
       'select p.id, p.handle, p.first_name, p.last_name, p.aka, p.avatar_path,',
       'select p.id, case when v.yes then p.handle end, p.first_name, p.last_name, case when v.yes then p.aka end, p.avatar_path,'],
@@ -318,7 +322,7 @@ begin
       'case when v.yes and pp.birthday_shown then pp.birth_day end, case when v.yes and pp.birthday_shown then pp.birth_month end,'],
     array['public.contact_emails()',
       'where private.are_connected(auth.uid(), p.id);',
-      'where private.are_connected(auth.uid(), p.id) and not private.on_hold(p.id);'],
+      'where private.are_connected(auth.uid(), p.id) and p.id <> all ((select private.held_ids())::uuid[]);'],
     array['public.member_work(uuid)',
       'where w.profile_id = p_profile and private.is_member()',
       'where w.profile_id = p_profile and private.is_member() and not private.on_hold(p_profile)'],
