@@ -64,6 +64,16 @@ function storageRemove(paths) {
   gone.push(...took);
   return hangs(window, '__removeLost') ? no() : Promise.resolve({ data: took.map(name => ({ name })), error: null });
 }
+// list() gives a folder's files as Storage does: the last part of the name, an id, its times; an empty list for a folder
+// the caller may not see. S.files holds them, by whole path; window.__listFail = true (or a number) answers with an error.
+function storageList(folder, o) {
+  (window.__lists = window.__lists || []).push(folder);
+  if (hangs(window, '__listFail')) return Promise.resolve({ data: null, error: { name: 'StorageUnknownError', message: 'Failed to fetch' } });
+  const uid = S.session && S.session.user.id, may = folder === 'u/' + uid || (S.rpc.am_i_admin && folder.startsWith('u/'));
+  const rows = !may ? [] : (S.files || []).filter(f => f.path.startsWith(folder + '/') && !(window.__storageGone || []).includes(f.path));
+  rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return Promise.resolve({ data: rows.slice(0, (o && o.limit) || 100).map(f => ({ id: 'f' + f.path, updated_at: f.created_at, ...f, path: undefined, name: f.path.split('/').pop() })), error: null });
+}
 function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
@@ -1146,7 +1156,7 @@ export function createClient() {
     },
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
-    storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return answer(Promise.resolve({ data: { path }, error: null }), 'storage'); }, remove: paths => answer(storageRemove(paths), 'storage remove') }) },
+    storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return answer(Promise.resolve({ data: { path }, error: null }), 'storage'); }, remove: paths => answer(storageRemove(paths), 'storage remove'), list: (folder, o) => answer(storageList(folder, o), 'storage list') }) },
     rpc: (name, args) => answer(rpcAnswer(name, args), name),
   };
 }

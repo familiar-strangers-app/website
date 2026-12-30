@@ -709,6 +709,34 @@ async function clearPictures(id, paths) {
   const spot = photoSpotOf(id); if (spot) spot.draw();
   return done;
 }
+// Files left in a member's own folder from before (a removal that failed, an upload whose save did): each time they open
+// their Edit profile, those their profile doesn't name are removed (Tim, 30 Dec). Nothing waits for it and it says nothing,
+// whether it works or not: what's left goes the next time. When in doubt a file stays: no answer from the list or the
+// profile, no profile row, a name or a time that can't be read, or less than an hour old, which may be an upload another tab
+// is saving. Only ever the signed-in member's own folder. One list is 100 files, oldest first; the rest go next time.
+const HOUR = 36e5;
+// When the server made this sign-in (its token's own time): never later than now, whatever this device's clock says
+function signInMade() {
+  try { return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iat * 1000 || 0; } catch (e) { return 0; }
+}
+async function tidyOldPhotos(uid) {
+  try {
+    const mine = () => !!session && session.user.id === uid, made = signInMade();
+    const got = await read(s => sb.storage.from('media').list('u/' + uid, { limit: 100, sortBy: { column: 'created_at', order: 'asc' } }, { signal: s }));
+    if (got.state !== 'answered' || !mine()) return;
+    const old = (got.data || []).filter(f => f && f.id && /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(f.name || '')
+      && Date.parse(f.created_at) < made - HOUR && (!f.updated_at || Date.parse(f.updated_at) < made - HOUR)).map(f => 'u/' + uid + '/' + f.name);
+    if (!old.length) return;
+    let go = old;
+    for (let i = 0; i < 2; i++) {   // the picture the profile names, read after the list, and again right before the removal
+      const now = await picturePath(uid);
+      if (now === undefined || !mine()) return;
+      go = go.filter(p => p !== now);
+      if (!go.length) return;
+    }
+    await sb.storage.from('media').remove(go);
+  } catch (e) { console.error(e); }
+}
 // The place on a screen for notes about this person's photo. draw() answers what is in it now.
 const photoSpotOf = id => [...document.querySelectorAll('.photospot')].find(el => el.dataset.of === id);
 function photoSpot(id, draw) {
@@ -891,6 +919,7 @@ function profileView(first) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
       first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
   page(form);
+  if (!first && me) tidyOldPhotos(me.id);   // in the background
 }
 
 function doneView() {

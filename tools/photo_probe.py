@@ -7,6 +7,11 @@ address and Storage's own answers exist only in the service.
 As the seed member (Ana) and the seed admin (Sam, who is another member here, with no code): uploads a picture, saves it on
 Ana's profile, opens its address, replaces it as the profile form does, removes the old file and opens the address again; tries
 to list and remove Ana's picture as Sam and as a stranger; then removes it, and puts Ana's profile back as it was.
+It also tries what Edit profile does with files left from before: the folder is listed, and a file goes when the profile doesn't
+name it and it's over an hour old. Storage sets a file's time itself, so nothing here can be made an hour old: the probe works
+out the choice twice from the times Storage gave, as things are (nothing is chosen) and as they would be two hours on (the
+leftover, not the picture in use), then removes what was chosen. The app has no such switch; its own hour is in
+oldphoto_check.py. Only files the probe made are ever chosen.
 Without --yes it says what it would do and sends nothing. Staging only: the project is fixed in staging_send.py.
 Signs in with a link made by staging's secret key (from the Keychain, read as staging_send.py reads it); no email is sent,
 and no key, link or token is printed. The admin with the code is not tried here: that needs an authenticator, so it is
@@ -14,7 +19,7 @@ covered by the rolled-back test, and by pressing "Remove their photo" on staging
 Last line: PHOTOS ok=N problems=none. A copy of the removed picture still handed out after 90 seconds is a
 problem, with how long it had been. "STAGING LEFT CHANGED" says what the clean-up, three tries each, could not put back.
 """
-import base64, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
+import base64, datetime, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import staging_send as S
 
@@ -36,6 +41,14 @@ def again(step, tries=3, sleep=time.sleep):
         except NET as e:
             print(f'note  no answer while putting staging back ({e.__class__.__name__}), try {i + 1} of {tries}')
     return False
+
+
+def stamp(text):
+    """Storage's time as seconds; one that can't be read is as late as can be, so its file is never chosen"""
+    try:
+        return datetime.datetime.strptime(str(text)[:19] + '+0000', '%Y-%m-%dT%H:%M:%S%z').timestamp()
+    except ValueError:
+        return float('inf')
 
 
 def send(method, path, key, token=None, body=None, kind='application/json', extra=None):
@@ -150,6 +163,21 @@ def main(args):
             check(f'{who} removes none of it', st >= 400 or d == [], (st, d))
         a = address(two, fresh=True)
         check('the picture in use still opens', a[0] == 200, a)
+
+        old = upload()   # a leftover: never saved on the profile
+        st, _, d = send('POST', '/storage/v1/object/list/media', pub, ana, {'prefix': f'u/{uid}', 'limit': 100, 'offset': 0, 'sortBy': {'column': 'created_at', 'order': 'asc'}})
+        when = {f"u/{uid}/{f['name']}": max(stamp(f.get('created_at')), stamp(f.get('updated_at'))) for f in d if f.get('id')} if st == 200 and isinstance(d, list) else {}
+        check('the list gives each file a time', old in when and two in when and all(abs(when[p] - time.time()) < 1800 for p in (old, two)), (st, d))
+        st, _, rows = send('GET', f'/rest/v1/profiles?id=eq.{uid}&select=avatar_path', pub, ana)
+        named = rows[0]['avatar_path'] if st == 200 and rows else None
+        chosen = lambda at: sorted(p for p in when if p in made and p != named and when[p] < at - 3600)
+        check('as things are: under an hour old, nothing chosen', named == two and chosen(time.time()) == [], chosen(time.time()))
+        go = chosen(time.time() + 7200)
+        check('two hours on: the leftover, not the picture in use', go == [old], go)
+        if go == [old]:
+            st, _, d = remove(ana, old)
+            check('the leftover goes', st == 200 and [f.get('name') for f in d or []] == [old] and address(old, fresh=True)[0] != 200, (st, d))
+            check('the picture in use stays', address(two, fresh=True)[0] == 200)
     except NET as e:
         check('no answer from staging part way, so the rest was not tried', False, e.__class__.__name__)
     finally:

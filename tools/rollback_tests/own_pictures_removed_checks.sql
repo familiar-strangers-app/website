@@ -3,7 +3,7 @@
 -- super admin; Kit, an admin of a kind made for this test, without `photos` and then with it; and a stranger.
 -- Each has the same questions asked of the same files, as `authenticated` or `anon`, each undone before the next: how many
 -- rows of the file they see, and how many a delete takes. Nothing here is kept.
--- declare: mem uuid; oth uuid; sta uuid; sup uuid; kit uuid; biz_m uuid; biz_o uuid; hid uuid; srs uuid; f_hid text; f_srs text; f_mem text; f_oth text; f_bm text; f_bo text; c record; x text; y text; cl_mem text; cl_oth text; cl_sta text; cl_off text; cl_sup text; cl_kit text;
+-- declare: mem uuid; oth uuid; sta uuid; sup uuid; kit uuid; biz_m uuid; biz_o uuid; hid uuid; srs uuid; f_hid text; f_srs text; f_mem text; f_old text; f_oth text; f_bm text; f_bo text; c record; x text; y text; cl_mem text; cl_oth text; cl_sta text; cl_off text; cl_sup text; cl_kit text;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -42,13 +42,15 @@
   insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
   values (biz_o, oth, 'Zz69 private nights', 'UTC', '12:00', current_date + 7, current_date + 14, 'Lima', 'hidden') returning id into srs;
   f_hid := 'e/' || hid || '/zz69.webp'; f_srs := 's/' || srs || '/zz69.webp';
+  f_old := 'u/' || mem || '/zz69-old.webp';   -- left from before, no profile's picture
+  insert into storage.objects (bucket_id, name, created_at) values ('media', f_old, now() - interval '40 days');
   insert into storage.objects (bucket_id, name) values ('media', f_hid), ('media', f_srs), ('media', f_mem), ('media', f_oth), ('media', f_bm), ('media', f_bo), ('wire-raw', f_mem);
   cl_mem := pg_temp.zz69_claims(mem, true);   -- a member may have an authenticator too
   cl_oth := pg_temp.zz69_claims(oth, true); cl_sta := pg_temp.zz69_claims(sta, true); cl_off := pg_temp.zz69_claims(sta, false); cl_sup := pg_temp.zz69_claims(sup, true); cl_kit := pg_temp.zz69_claims(kit, true);
 
   -- 1. list and remove, one file at a time
   for c in select * from (values
-      ('a member, their own', cl_mem, 'media', f_mem, 1), ('a member, someone else''s', cl_mem, 'media', f_oth, 0),
+      ('a member, their own', cl_mem, 'media', f_mem, 1), ('a member, their own from before', cl_mem, 'media', f_old, 1), ('another member, that one', cl_oth, 'media', f_old, 0), ('a member, someone else''s', cl_mem, 'media', f_oth, 0),
       ('a member, a business they run', cl_mem, 'media', f_bm, 0), ('a member, a business they don''t', cl_mem, 'media', f_bo, 0),
       ('a member, their id in another bucket', cl_mem, 'wire-raw', f_mem, 0),
       ('a staff admin with the code, a member''s', cl_sta, 'media', f_oth, 1), ('a staff admin with the code, a business''s', cl_sta, 'media', f_bo, 0),
@@ -65,9 +67,11 @@
     if y = 'ok ' || c.want or (c.cl like '%"anon"%' and y like 'err 42501%') then ok := ok + 1; else problems := problems || ('remove, ' || c.name || ': ' || left(y, 90)); end if;
   end loop;
 
-  -- 2. asked for everything, a member gets their own file and no more
-  x := pg_temp.zz69_call(cl_mem, 'select string_agg(name, '','') from storage.objects');
-  if x = 'ok ' || f_mem then ok := ok + 1; else problems := problems || ('a member lists everything: ' || left(x, 200)); end if;
+  -- 2. asked for everything, a member gets their own files and no more; asked to remove all but their picture, only the old one goes
+  x := pg_temp.zz69_call(cl_mem, format('with d as (delete from storage.objects where name <> %L returning name) select string_agg(name, '','') from d', f_mem));
+  if x = 'ok ' || f_old then ok := ok + 1; else problems := problems || ('a member removes all but their picture: ' || left(x, 200)); end if;
+  x := pg_temp.zz69_call(cl_mem, 'select string_agg(name, '','' order by length(name)) from storage.objects');
+  if x = 'ok ' || f_mem || ',' || f_old then ok := ok + 1; else problems := problems || ('a member lists everything: ' || left(x, 200)); end if;
 
   -- asked for everything, an admin with photos gets profile pictures and nothing else
   x := pg_temp.zz69_call(cl_sta, 'select bool_and(name like ''u/%'')::text || '' '' || count(*) filter (where name like ''%/zz69.webp'') from storage.objects');
