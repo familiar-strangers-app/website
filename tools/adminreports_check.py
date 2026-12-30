@@ -360,7 +360,7 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock([long]))
     check('long: the list fits', nowide(pg)); opened(pg, 'r9')
     box = pg.evaluate("(d => [d.scrollWidth <= d.clientWidth + 1, d.getBoundingClientRect().bottom <= innerHeight])(document.querySelector('dialog.reportdlg'))")
-    check('long: the box fits and scrolls', box == [True, True], box); done(pg).scroll_into_view_if_needed(); check('long: Mark as done can be reached', done(pg).is_visible()); shot(pg, 'long')
+    check('long: the box fits and scrolls', box == [True, True], box); done(pg).scroll_into_view_if_needed(); at = done(pg).bounding_box(); check('long: Mark as done can be reached', at['y'] >= 0 and at['y'] + at['height'] <= pg.viewport_size['height'], at); shot(pg, 'long')
     closes(pg, 'long', pe, ctx)
     for lang, title, press in (('ja', '報告', '対応済みにする'), ('es-419', 'Reportes', 'Marcar como hecho')):
         ctx, pg, pe = open_page(b, mock(lang=lang))
