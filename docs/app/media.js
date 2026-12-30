@@ -4,16 +4,19 @@
 // the whole thing, and logos and posters keep their own shape.
 import { sb, h, hintFor, safeUrl } from './lib.js?v=20261230094022';
 import { t } from './i18n.js?v=20261230094022';
+import { sendSame } from './db.js?v=20261230094022';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
 
-// Round photo with initials when there's no photo
+// Round photo with initials when there's no photo, or it won't load (removed since this page got its address)
 export function avatar(p, size) {
   const name = (p && (p.first_name ? (p.first_name + ' ' + (p.last_name || '')) : (p.title || p.name))) || '';
   const initials = name.trim().split(/\s+/).slice(0, 2).map(w => [...w][0] || '').join('').toUpperCase();
   const url = mediaUrl(p && p.avatar_path);
-  return h('span', { class: 'avatar ' + (size || 'sm'), 'aria-hidden': 'true' }, url ? h('img', { src: url, alt: '', loading: 'lazy' }) : initials);
+  const el = h('span', { class: 'avatar ' + (size || 'sm'), 'aria-hidden': 'true' },
+    url ? h('img', { src: url, alt: '', loading: 'lazy', onerror: () => el.replaceChildren(initials) }) : initials);
+  return el;
 }
 // Logo kept in its own shape inside a box
 export function logoBox(path, name, size) {
@@ -103,11 +106,38 @@ export async function uploadMedia(prefix, id, blob) {
   return path;
 }
 
+// Is there no file at this address any more? The public address is asked with something new on the end, so no kept copy
+// answers. Only Storage's own "not found" is a yes: no connection, or a server in trouble, says nothing either way.
+async function fileGone(path, signal) {
+  const r = await fetch(mediaUrl(path) + '?check=' + crypto.randomUUID(), { cache: 'no-store', signal });
+  if (r.ok) { if (r.body) r.body.cancel().catch(() => {}); return false; }
+  if (r.status === 404) return true;
+  const said = await r.json().catch(() => null);
+  return !!said && String(said.statusCode) === '404';
+}
+// Takes files out of storage; true only when every one of them is gone. Storage answers with the files it took, and with
+// an empty list and no error when it took none: not allowed to, or already gone (a try whose answer was lost). So a file
+// missing from the answer is looked up before it counts. Three tries with db.js's time limits; sending it twice is harmless.
+export async function removePictures(paths) {
+  let left = paths.slice();
+  const r = await sendSame(async signal => {
+    const { data, error } = await sb.storage.from('media').remove(left);
+    if (error) return { error };
+    const took = new Set((data || []).map(f => f.name)), still = [];
+    for (const p of left) if (!took.has(p) && !(await fileGone(p, signal))) still.push(p);
+    left = still;
+    return left.length ? { error: { message: 'storage left ' + left.length + ' file(s)', status: 0 } } : { data: true };
+  });
+  if (r.state !== 'answered') console.error(r.error);
+  return r.state === 'answered';
+}
+
 // A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id).
 export function imageField({ label, path, mode = 'crop', aspect = 1, round = false, max = 1600, keepAlpha = false, hint, shape }) {
   let blob = null, removed = false;
   const preview = h('div', { class: 'imgprev ' + (shape || (round ? 'round' : mode === 'fit' ? 'fit' : 'wide')) });
-  const show = url => preview.replaceChildren(url ? h('img', { src: url, alt: '' }) : h('span', { class: 'hint', i18n: 'media.none' }));
+  const none = () => preview.replaceChildren(h('span', { class: 'hint', i18n: 'media.none' }));
+  const show = url => url ? preview.replaceChildren(h('img', { src: url, alt: '', onerror: round ? none : null })) : none();   // a profile photo that won't load: as for none
   show(mediaUrl(path));
   const err = h('p', { class: 'error' });
   const input = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => {
