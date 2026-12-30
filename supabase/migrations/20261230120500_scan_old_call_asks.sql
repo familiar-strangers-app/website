@@ -1,7 +1,7 @@
 -- The old scan call asks too (new look, ticket 120 part 4, the database).
 --
 -- public.connect_by_card is what a page opened before ask_by_card, or a card kept by such a page, still calls. It hands
--- its four arguments to ask_by_card (20261230120000_scan_asks.sql), so a scan asks and both people say yes whichever
+-- its four arguments to ask_by_card (20261230023052_scan_asks.sql), so a scan asks and both people say yes whichever
 -- call carries it, by the same rules: in person, the wait, the day's 20, and an ask each way.
 --
 -- What it answers, for each answer of ask_by_card
