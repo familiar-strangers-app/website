@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230094022';
 import { read, sendSame, temporary } from './db.js?v=20261230094022';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261230094022';
@@ -6370,6 +6370,12 @@ async function render() {
   if (urlInfo.get('error_description') || urlInfo.get('error')) {
     linkProblem = t('signin.link_expired');
     history.replaceState(null, '', location.pathname);
+  }
+  // A card or event link never waits on a sign-in that can't be renewed on this connection: its public page opens it
+  const linked = () => { const m = location.hash.match(/^#\/event\/([^/?]+)\/?$/); return m && isEventId(m[1]) ? 'event.html?id=' + m[1].toLowerCase() + '&stay=1' : null; };
+  if ((onCard() || linked()) && await sessionSoon(6000) === undefined) {
+    if (onCard()) return toCardPage(onCard());
+    if (linked()) return location.replace(linked());
   }
   const { data } = await sb.auth.getSession();
   session = data.session;

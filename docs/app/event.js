@@ -6,7 +6,7 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, untilLoaded, land } from './lib.js?v=20261230094022';
+import { sb, h, isGone, forgetGoneSession, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261230094022';
 import { t, loadLocale, pickLocale } from './i18n.js?v=20261230094022';
 import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230094022';
 import { avatar, logoBox } from './media.js?v=20261230094022';
@@ -23,8 +23,11 @@ const validId = UUID.test(id);
 // g: an invite to someone who isn't on the app (7c PR 3). It lets them answer without an account.
 const g = (params.get('g') || '').trim().toLowerCase();
 const validG = validId && UUID.test(g);
+// the app couldn't tell in time who's signed in, and sent its event link here: it isn't sent back
+const stay = params.get('stay') === '1';
 const pageUrl = () => new URL('event.html?id=' + id, location.href).href;
 let ev = null, priv = null, loadFailed = false, guest = null, saving = false, saveFailed = false, session = null;
+let db = sb;   // what this page reads and answers with: asStranger() while it isn't known who's signed in
 // connecting with whoever invited you (hidden events 11): `connectTo` is this load's answer, and what became of the request
 let connectTo = null, connecting = false, requested = false;
 
@@ -105,9 +108,10 @@ async function answer(v) {
   if (saving) return;
   saving = true; saveFailed = false; show();
   let res = null;
+  if (db !== sb && await sessionSoon(500)) db = sb;   // known by now: it's their own answer
   // three tries, so a dropped connection never loses an answer without saying so
   for (let i = 0; i < 3; i++) {
-    const { data, error } = await sb.rpc('guest_rsvp', { p_token: g, p_status: v });
+    const { data, error } = await db.rpc('guest_rsvp', { p_token: g, p_status: v });
     if (!error) { res = data; break; }
     await new Promise(r => setTimeout(r, 800 * (i + 1)));
   }
@@ -220,7 +224,7 @@ async function load() {
     return r;
   };
   if (validId) {
-    const r = await ask(s => sb.rpc('public_event', { p_id: id }).abortSignal(s));
+    const r = await ask(s => db.rpc('public_event', { p_id: id }).abortSignal(s));
     if (r.state !== 'answered') loadFailed = true;
     else if (r.data && r.data.private === true) priv = r.data;   // a hidden event this caller can't read: never an event
     else ev = r.data || null;
@@ -230,14 +234,14 @@ async function load() {
   // guest the event isn't for them). `not_yours` comes from this answer on every load, never from anything kept: the
   // browser can change hands.
   if (priv && validG) {
-    const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
+    const r = await ask(s => db.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state !== 'answered') { priv = null; loadFailed = true; }
     else if (r.data && r.data.event_id === id && r.data.event) { guest = r.data; ev = r.data.event; priv = null; applyGuest(); }
     else if (r.data && r.data.not_yours === true) priv = Object.assign({}, priv, { not_yours: true });
   }
   // a guest link: who invited them, their answer so far. A link that doesn't match, or can't be read, just shows the public page.
   if (ev && validG && !guest) {
-    const r = await ask(s => sb.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
+    const r = await ask(s => db.rpc('guest_invite_view', { p_token: g }).abortSignal(s));
     if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();
   }
@@ -246,7 +250,7 @@ async function load() {
   // an account). Only when the database says member: true. Someone signed in who hasn't saved a profile yet stays here
   // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
   // before 'member': never a bounce between the two pages, whichever goes live first. They can still sign in to RSVP.
-  if (session && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
+  if (session && !stay && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
   // signed out: this event is a door, noted as its own Join link would note it, the single credit too (ticket 45)
   if (!session && validId && !loadFailed) noteJoinLink(joinHref());
   show();
@@ -254,10 +258,13 @@ async function load() {
 
 (async function () {
   await words(pickLocale());
-  try { ({ data: { session } } = await sb.auth.getSession()); } catch (e) {}
+  // a sign-in that can't be renewed on this connection never holds the event or an answer up: the page opens as for a
+  // stranger, and stays as drawn if the renewal is answered later
+  const now = await sessionSoon(stay ? 2000 : 6000);
+  session = now || null; if (now === undefined) db = asStranger();
   // from an invite email: mark the click on that invite (our own tracked link), signed in or not. In the background:
   // the page loads at once and works whether or not the record saves (nothing in load() reads it).
-  const clicked = tok => { try { sb.rpc('invite_clicked', { p_token: tok }).then(null, () => {}); } catch (e) {} };
+  const clicked = tok => { try { db.rpc('invite_clicked', { p_token: tok }).then(null, () => {}); } catch (e) {} };
   const inv = (params.get('i') || '').trim().toLowerCase();
   if (validId && UUID.test(inv)) clicked(inv);
   if (validG) clicked(g);

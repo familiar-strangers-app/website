@@ -6,6 +6,16 @@ export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
 
+// Who's signed in here, for a page a link opens, which can't wait: the session, null when nobody is, or undefined when
+// that isn't known within ms (a sign-in that has to be renewed, on a connection that can't). Until it's known, every
+// call `sb` makes waits for the same renewal, reads a stranger may make included, so those go through asStranger().
+export const sessionSoon = ms => Promise.race([sb.auth.getSession().then(r => r.error ? undefined : r.data.session, () => undefined), new Promise(r => setTimeout(r, ms))]);
+// A second client with no sign-in at all: it never reads, renews or clears the one kept in this browser. Only for a card
+// link and an event link (card.js, event.js) while it isn't known who's signed in.
+let stranger = null;
+export const asStranger = () => stranger = stranger || createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'fs-stranger' } });
+
 // The QR library, from our own site (vendor/), fetched only when a QR is about to be drawn (review-fixes 18). Every QR
 // in the app, the card and business pages and the posters asks this one loader. A load that fails is tried twice more,
 // a little apart, before the draw gives up, and a failure isn't kept: the next draw starts again. Each retry asks a new

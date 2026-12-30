@@ -1,7 +1,7 @@
 // What a card link or a scanned code opens. Signed out, the card is drawn here, under the public header, with ways to sign
 // in, join or save it. Signed in, the app draws it inside its frame (scan.js draws both; new-look 120). If the app
 // couldn't (the address says stay=1), the card is drawn here for them too, so the link always opens the card (rule 1).
-import { sb, h, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261230094022';
+import { h, savePendingCard, isGone, forgetGoneSession, untilLoaded, sessionSoon, asStranger } from './lib.js?v=20261230094022';
 import { loadLocale, pickLocale } from './i18n.js?v=20261230094022';
 import { pubHeader } from './pubhead.js?v=20261230094022';
 import { noteJoinLink } from './doors.js?v=20261230094022';
@@ -21,10 +21,26 @@ const APP = './' + (release ? '?v=' + release : '');
 const words = code => untilLoaded(() => loadLocale(code),
   el => root.replaceChildren(el ? h('main', { class: 'wrap' }, el) : h('p', { class: 'boot' }, '…')));
 
-let got = null, session = null;
+let got = null, session = null, known = true;   // known: false when it couldn't be told in time who's signed in
 const joinHref = card => '../join.html?i=' + encodeURIComponent(card.handle) + '&k=' + encodeURIComponent(p.token) + (p.tag ? '&t=' + p.tag : '');
 const keep = () => savePendingCard(p.handle, p.token, p.face, p.tag, session && session.user.id);   // kept while signed in: only for this person
 const keepAndGo = () => { keep(); location.href = APP; };
+// Sign in to connect. If it wasn't known who they are when the card opened and it is now, this is their own press on
+// Connect: the card as it stands for them, and the press goes on (add your name first, with no profile yet).
+async function signIn(e) {
+  const b = e.currentTarget;
+  if (known) return keepAndGo();
+  if (b.hasAttribute('aria-busy')) return;
+  b.setAttribute('aria-busy', 'true');
+  const now = await sessionSoon(500), r = now && await openCard(p);
+  if (!now || r.state !== 'answered') {
+    if (now && isGone(r.error)) await forgetGoneSession(); else session = now || null;
+    return keepAndGo();
+  }
+  known = true; session = now; got = r;
+  await show();
+  const go = root.querySelector('.scancard .connect'); if (go) go.click();
+}
 let drawn = 0, noted = false;
 function show() {
   const mine = ++drawn, card = got && got.data;
@@ -32,18 +48,20 @@ function show() {
   return scanCard({ p, got, who: !session ? 'out' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
     draw: node => { const old = on && root.querySelector('main > .scancard'); on = true; if (old) return old.replaceWith(node);
       root.replaceChildren(pubHeader(async code => { await words(code); show(); }), h('main', { class: 'wrap' }, node)); },
-    signIn: keepAndGo, addName: keepAndGo, keep, joinHref, again: () => location.reload(),
+    signIn, addName: keepAndGo, keep, joinHref, again: () => location.reload(),
     // signed out: this card is a door, noted as its own Join link would note it, the single credit too (ticket 45)
     shown: c => { if (!session && !noted) { noted = true; noteJoinLink(joinHref(c)); } } });
 }
 
 (async function () {
   await words(pickLocale());
-  // a sign-in that can't be renewed on this connection never holds the card up: it opens as for a stranger
-  session = await Promise.race([sb.auth.getSession().then(r => r.data.session, () => null), new Promise(r => setTimeout(r, 6000, null))]);
+  // A sign-in that can't be renewed on this connection never holds the card up: it's read and drawn as for a stranger, and
+  // stays as drawn if the renewal is answered later (signIn). With stay=1 the app has waited already.
+  const now = await sessionSoon(stay ? 2000 : 6000);
+  known = now !== undefined; session = now || null;
   if (session && p.ok && !stay) { location.replace(APP + cardHash(p)); return; }
   if (p.ok) {
-    got = await openCard(p);
+    got = await (known ? openCard(p) : openCard(p, asStranger()));
     // a sign-in left from a deleted account: forget it here and open the card as a stranger
     if (got.state === 'refused' && isGone(got.error) && session) { await forgetGoneSession(); session = null; got = await openCard(p); }
   }

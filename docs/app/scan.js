@@ -58,8 +58,8 @@ export function startedBy({ source, you_asked, card, name, on }) {
 
 // ---------- the calls ----------
 // open_card is the card itself, and counts the open. Through db.js, so a slow or dropped connection is tried again and
-// never looks like a dead link: only an answer with no card says the card doesn't work.
-export const openCard = p => read(s => sb.rpc('open_card', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
+// never looks like a dead link: only an answer with no card says the card doesn't work. db: asStranger(), from card.js.
+export const openCard = (p, db = sb) => read(s => db.rpc('open_card', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
 const standing = p => read(s => sb.rpc('card_state', { p_handle: p.handle, p_token: p.token, p_face: p.face, p_tag: p.tag }).abortSignal(s));
 // Asking twice makes one ask, so a try that ran out of time is made again. 40001: two answers crossed; once more.
 async function ask(p) {
