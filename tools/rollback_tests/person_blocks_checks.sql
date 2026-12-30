@@ -64,7 +64,7 @@
       ['search_v2', 'public.search_v2(''zz58b'')'],
       ['search_v2, browsing', 'public.search_v2('''', ''people'')'],
       ['search_v2, by name', 'public.search_v2(''Lee Zzmember'', ''people'')'],
-      ['find_member, by business', '(select jsonb_agg(to_jsonb(t) order by t.id) from public.find_member(''Zz58b'') t)'],
+      ['find_member, by business', '(select jsonb_agg(to_jsonb(t) order by t.id, t::text) from public.find_member(''Zz58b'') t)'],
       ['intros_for_me', 'public.intros_for_me()'],
       ['the introductions', '(select jsonb_agg(to_jsonb(t) order by t.id) from public.introductions t)'],
       ['intro_stories', '(select jsonb_agg(to_jsonb(t)) from public.intro_stories(%1$L, auth.uid()) t)'],
