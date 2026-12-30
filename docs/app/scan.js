@@ -133,6 +133,13 @@ async function ask(p) {
   return r.state === 'refused' && r.error.code === '40001' ? once() : r;
 }
 
+// The scan this tab last asked with. The database says "in person" to that same address for as long as its code is good,
+// so the card opened again in this tab, with that request out, is Sent; a new scan is another tab or another code. A tab
+// that can't keep it (private mode) shows the button, and the press works the same.
+const ASKED = 'fs_asked_scan', scanOf = p => p.token + ' ' + p.tag;
+const askedHere = p => { try { return sessionStorage.getItem(ASKED) === scanOf(p); } catch (e) { return false; } };
+const keepAsked = p => { if (p.tag) try { sessionStorage.setItem(ASKED, scanOf(p)); } catch (e) {} };
+
 // ---------- the card ----------
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
 const mail = a => h('a', { href: 'mailto:' + a, text: a });
@@ -193,9 +200,20 @@ export async function scanCard(o) {
     }
     return [btn, save(), said, hint(t('scan.hint', { name }))];
   };
+  // Scanned on their phone with a request of yours still out: ask again. sent is when that request went, and the words are
+  // the same whether they never answered or pressed Not now (card_state answers the two alike).
+  const again = sent => {
+    const said = h('div', {}), btn = h('button', { type: 'button', class: 'btn block', text: t('scan.again', { name }), onclick: async () => {
+      if (btn.hasAttribute('aria-busy')) return;
+      btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
+      const r = await ask(p);
+      if (live()) await answered(r, words => { btn.removeAttribute('aria-busy'); said.replaceChildren(words); land(btn, btn); }, null, sent);
+    } });
+    return [sayBox(t('scan.again_title', { name }), t('scan.again_body', { name, date: dayMonth(sent) }), { big: true, live: true }), btn, save(), said];
+  };
   // What a press that asked says. failed(words): nothing was sent, or that isn't known. was: said above it all, when
-  // the same press unblocked them first
-  async function answered(r, failed, was) {
+  // the same press unblocked them first. before: when the request already out was sent, on a press that asks again
+  async function answered(r, failed, was, before) {
       const now = r.state === 'answered' ? r.data || {} : null;
       if (now && (now.state === 'sent' || now.state === 'connected_now') && o.asked) o.asked();
       if (now && now.state === 'connected_now') return done();
@@ -211,11 +229,12 @@ export async function scanCard(o) {
       // connected already (since when is read), or no answer (it may still have landed): how it stands now
       const s = await standing(p), stood = s.state === 'answered' && s.data && s.data.state !== 'none' ? s.data : null;
       if (!live()) return;
-      if (stood) return asked && stood.state === 'connected' ? done(s) : show(was && stood.state === 'asked' ? { state: 'asked_again' } : stood, true, was);
+      const same = before && stood && stood.state === 'asked' && stood.sent_at === before;   // only the earlier request is there
+      if (stood && !same) return asked && stood.state === 'connected' ? done(s) : show(was && stood.state === 'asked' ? { state: 'asked_again' } : stood, true, was);
       if (now && now.state === 'already_connected') return show({ state: 'connected' }, true);
       // any answer, a refusal too, means nothing was sent, and it wasn't the connection. With no answer, "didn't send" is
       // said only once the database has said there's no request; with no word from it at all, that isn't known
-      const words = r.state !== 'failed' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name });
+      const words = r.state !== 'failed' ? t('common.error') : t((before ? 'scan.again_' : 'scan.') + (s.state === 'answered' ? 'failed' : 'unsure'), { name });
       failed(was ? h('div', { class: 'saybox white', role: 'alert' }, h('strong', { text: words })) : h('p', { class: 'cardsay red', role: 'alert', text: words }));
   }
   // Someone you've blocked, and only you see it: unblock, then the same request Connect sends. If only the first went
@@ -278,10 +297,12 @@ export async function scanCard(o) {
   };
   function show(s, pressed, was) {
     const st = s && s.state;
+    if (pressed && (st === 'asked' || st === 'asked_again')) keepAsked(p);
     if (st === 'no_card') return line('public.not_found');
     if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body'), { live: pressed }), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
     else if (st === 'connected') put(face(), sayBox(t('scan.connected'), s.since && t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
       act('scan.open_page', personHref(s.person), true), save());
+    else if (st === 'asked' && s.in_person && s.sent_at && !pressed && !askedHere(p)) put(head(card, 'asked'), again(s.sent_at));
     else if (st === 'asked') put(head(card, 'asked'), sentSay(name, { big: true }), save());
     else if (st === 'asked_again') put(face(), sayBox(t('scan.sent'), t('block.sent_body', { name }), { live: true }), save());
     else if (st === 'blocked') put(face(), blocked(pressed, s.member));

@@ -14,8 +14,9 @@
 # Usage: python3 tools/oldphoto_check.py [390|1280]
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
-import base64, datetime, json, sys, time
+import base64, datetime, json, os, sys, time
 W = int(sys.argv[1]) if len(sys.argv) > 1 else 390
+SHOTS = os.environ.get('FS_SHOTS')   # a folder: each state's picture is saved there
 stub = open('tools/stub-supabase.js').read()
 EN = json.load(open('docs/app/i18n/en.json'))
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFhAJ/wlseKgAAAABJRU5ErkJggg==')
@@ -76,6 +77,10 @@ with sync_playwright() as p:
         if fail: pg.evaluate(fail)
         change(pg); save(pg, ms)
         return ctx, pg
+    gone_box = lambda pg: pg.locator('.oldphotogone', has_text=EN['profile.old_photo_gone'])
+    def shot(pg, name):
+        if SHOTS: pg.wait_for_timeout(150); pg.screenshot(path=f'{SHOTS}/{name}_{W}.png', full_page=True)
+    def fits(pg, name): check(name + ': nothing runs off the side', pg.evaluate('document.documentElement.scrollWidth') <= W)
     flash = lambda pg, key: pg.locator('.flash', has_text=EN[key]).count() > 0
 
     ctx, pg = edit(change=choose)
@@ -106,18 +111,30 @@ with sync_playwright() as p:
                        ('storage never answers', "window.__hold = { 'storage remove': true }")):
         ctx, pg = edit(fail, ms=2800)
         check(what + ': three tries', removes(pg) == [[OLD]] * 3, removes(pg))
-        check(what + ': the save stands and the profile says so', pg.url.endswith('#/profile') and note(pg).count() == 1 and EN['profile.old_photo_left'] in note(pg).inner_text()
+        check(what + ': the save stands and the profile says so', pg.url.endswith('#/profile') and note(pg).count() == 1 and all(EN['profile.' + k] in note(pg).inner_text() for k in ('old_photo_left', 'old_photo_body', 'old_photo_help'))
               and pg.evaluate('window.__MOCK.tables.profiles[0].avatar_path') is None, pg.url)
-        pg.screenshot(path=f'/tmp/k/oldphoto{W}.png')
+        check(what + ': it is inside the profile card, above the photo, and leads to Send us a message', pg.locator('.mycard > .photospot:first-child .oldphoto').count() == 1 and note(pg).locator('a[href="#/feedback"]').inner_text() == EN['nav.feedback'])
+        shot(pg, 'Profile_phoneoldphoto'); fits(pg, what)
         again = note(pg).locator('button')
         check(what + ': the note is in sight', pg.evaluate("(() => { const r = document.querySelector('.oldphoto').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()"))
         again.click(); pg.wait_for_timeout(2800)
-        check(what + ': Try again, still failing, says so and stays', flash(pg, 'profile.old_photo_still') and again.is_enabled() and len(removes(pg)) == 6, removes(pg))
+        check(what + ': Try again, still failing, says so and stays', note(pg).locator('strong').inner_text() == EN['profile.old_photo_failed'] and EN['profile.old_photo_body'] in note(pg).inner_text() and pg.locator('.flash.bad').count() == 0 and again.is_enabled() and len(removes(pg)) == 6, removes(pg))
+        shot(pg, 'Profile_phoneoldphoto_failed')
         state['gone'] = 'hold' in fail   # the slow tries took the file, only their answers never came
         pg.evaluate('window.__removeFail = window.__removeNone = false; window.__hold = {}')
         again.click(); pg.wait_for_timeout(500)
-        check(what + ': Try again works, and the note goes', flash(pg, 'profile.old_photo_gone') and note(pg).count() == 0 and pg.evaluate('window.__storageGone') == [OLD], removes(pg))
+        check(what + ': Try again works, says it is gone, and the note goes', gone_box(pg).count() == 1 and note(pg).count() == 0 and pg.evaluate('window.__storageGone') == [OLD], removes(pg))
+        check(what + ': and those words have the focus', pg.evaluate("document.activeElement.className").endswith('oldphotogone'))
+        shot(pg, 'Profile_phoneoldphoto_gone')
+        pg.evaluate("location.hash = '#/profile/edit'"); pg.wait_for_timeout(400); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(400)
+        check(what + ': said once', gone_box(pg).count() == 0 and note(pg).count() == 0)
         ctx.close()
+
+    ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=3200, gone=True)
+    check('no answer to any try, and the photo is not at its address any more: nothing is claimed', note(pg).count() == 0 and gone_box(pg).count() == 0 and pg.locator('.flash.bad').count() == 0 and state['looks'] > 0, state); ctx.close()
+    ctx, pg = start('profile/edit')
+    ctx.route('**/storage/v1/object/public/media/**', lambda r: r.abort()); pg.evaluate('window.__removeFail = true'); drop(pg); save(pg, 1500)
+    check('the address does not answer either: the note stays', note(pg).count() == 1); ctx.close()
 
     ctx, pg = edit("window.__hold = { 'storage remove': 1 }", ms=1800, gone=True)
     check('one slow answer: the next try removes it', len(removes(pg)) == 2 and note(pg).count() == 0 and pg.url.endswith('#/profile'), removes(pg))
@@ -135,17 +152,19 @@ with sync_playwright() as p:
     n = len(removes(pg)); pg.evaluate(f"window.__removeFail = false; window.__MOCK.tables.profiles[0].avatar_path = '{OLD}'")
     note(pg).locator('button').click(); pg.wait_for_timeout(500)
     check('a picture the profile names again is left alone', len(removes(pg)) == n and note(pg).count() == 0, removes(pg))
-    check('and it is not called removed', flash(pg, 'profile.old_photo_in_use') and not flash(pg, 'profile.old_photo_gone'), pg.locator('.flash').all_inner_texts())
+    check('and it is not called removed', flash(pg, 'profile.old_photo_in_use') and gone_box(pg).count() == 0, pg.locator('.flash').all_inner_texts())
     ctx.close()
 
     # storage stalls: three tries of 1.5 s, over 4.5 s
     ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=2700, limit=1500)
     check('storage stalls: on the profile 2 s after the save, with nothing claimed', pg.url.endswith('#/profile') and note(pg).count() == 0 and len(removes(pg)) < 3, (pg.url, removes(pg)))
     pg.locator('.story button').first.click(); pg.locator('textarea[name=good_at]').fill('Half a sent')
-    pg.locator('textarea[name=good_at]').focus(); pg.wait_for_timeout(3500)
-    check('storage stalls: then the note comes, and says so', note(pg).count() == 1 and flash(pg, 'profile.old_photo_still'), removes(pg))
+    pg.locator('textarea[name=good_at]').focus(); pg.set_viewport_size({'width': W, 'height': 420}); pg.evaluate('scrollTo(0, 9999)'); pg.wait_for_timeout(3500)
+    check('storage stalls: then the note comes, and is said over the page to someone further down', note(pg).count() == 1 and flash(pg, 'profile.old_photo_left'), removes(pg))
     check('storage stalls: what was being typed is still there, and still has the focus', pg.locator('textarea[name=good_at]').input_value() == 'Half a sent' and pg.evaluate('document.activeElement.name') == 'good_at')
     ctx.close()
+    ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=2700, limit=1500); pg.wait_for_timeout(3500)
+    check('storage stalls, the note in sight: only the note', note(pg).count() == 1 and pg.locator('.flash.bad').count() == 0); ctx.close()
     ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=2700, limit=1500)
     pg.goto(BASE + '/app/#/m/ana'); pg.wait_for_timeout(3500)
     check('storage stalls, and they went elsewhere: nothing pops up there', pg.locator('.flash').count() == 0 and note(pg).count() == 0)
@@ -172,6 +191,7 @@ with sync_playwright() as p:
             check('admin: cleared, the file removed, said so, the button gone', len(clears(pg)) == 1 and removes(pg) == [[HERS]] and flash(pg, 'admin.photo_gone') and btn.count() + again.count() + left.count() == 0, removes(pg))
         else:
             check(f'admin, {what}: told, and the button is still there', flash(pg, 'admin.photo_still') and left.count() == 1 and again.count() == 1 and len(removes(pg)) == 3, removes(pg))
+            shot(pg, 'Admin_oldphoto'); fits(pg, 'admin, ' + what)
             state['gone'] = 'hold' in fail
             pg.evaluate('window.__removeFail = window.__removeNone = false; window.__hold = {}')
             again.click(); pg.wait_for_timeout(900)

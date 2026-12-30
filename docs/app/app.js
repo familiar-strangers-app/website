@@ -3,7 +3,7 @@ import { track, flush, startTracking, stopTracking } from './activity.js?v=20261
 import { read, sendSame, temporary } from './db.js?v=20261230155117';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261230155117';
 import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230155117';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, partnersEditor, partnersStrip } from './media.js?v=20261230155117';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261230155117';
 import { placePicker } from './places.js?v=20261230155117';
 import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230155117';
 import { graph, cityHeat, rsvpChart } from './network.js?v=20261230155117';
@@ -578,8 +578,8 @@ async function profileReadView() {
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
   const email = (session.user && session.user.email) || '';
   page(
-    oldPhotoSpot(),
     h('section', { class: 'card pinned mycard' },
+      oldPhotoSpot(),
       h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
           p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
@@ -698,18 +698,20 @@ async function picturePath(id, own) {
 }
 const QUICK = { tries: 1, limitMs: 2000 };   // a read that must not hold up a save
 // Removes these files, and the ones left from before; one the profile names is never touched. Answers what is so afterwards:
-// { state: 'gone' | 'left' (still there, or couldn't tell) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
+// { state: 'gone' | 'left' (still at its address, or its address didn't answer) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
 // It can take half a minute when storage stalls, so nothing on a screen waits for it: the place for photo notes, where
 // there is one, is drawn again when it's done, and nothing else is.
 async function clearPictures(id, paths) {
   const uid = session.user.id, old = [...new Set([...leftOf(id), ...paths])].filter(Boolean);
   if (!old.length) return { state: 'gone' };
   const now = await picturePath(id), go = old.filter(p => p !== now);
-  const ok = now !== undefined && (!go.length || await removePictures(go));
+  let ok = now !== undefined && (!go.length || await removePictures(go));
+  const still = ok ? [] : await picturesStanding(go);   // a try whose answer was lost may have taken it after all
+  if (!still.length) ok = true;
   const done = { state: !ok ? 'left' : go.length ? 'gone' : 'in_use', now };
   if (!session || session.user.id !== uid) return done;
   if (picturesLeft.by !== uid) picturesLeft = { by: uid, of: {} };
-  picturesLeft.of[id] = [...leftOf(id).filter(p => !old.includes(p)), ...(ok ? [] : go)];   // another removal may have ended meanwhile
+  picturesLeft.of[id] = [...leftOf(id).filter(p => !old.includes(p)), ...still];   // another removal may have ended meanwhile
   const spot = photoSpotOf(id); if (spot) spot.draw();
   return done;
 }
@@ -745,20 +747,24 @@ async function tidyOldPhotos(uid) {
 const photoSpotOf = id => [...document.querySelectorAll('.photospot')].find(el => el.dataset.of === id);
 function photoSpot(id, draw) {
   const el = h('div', { class: 'photospot', 'data-of': id });
-  el.draw = () => { const had = el.contains(document.activeElement); el.replaceChildren(...draw().filter(Boolean)); const b = had && el.querySelector('button'); if (b) b.focus(); };
+  el.draw = said => { const had = el.contains(document.activeElement); el.replaceChildren(...draw(said).filter(Boolean)); const b = had && el.querySelector('button'); if (b) b.focus(); };
   el.draw();
   return el;
 }
-const PHOTO_SAID = { gone: ['profile.old_photo_gone', 'ok'], left: ['profile.old_photo_still', 'bad'], in_use: ['profile.old_photo_in_use'] };
-const oldPhotoSpot = () => photoSpot(me.id, () => !me || !leftOf(me.id).length ? [] : [
-  h('section', { class: 'card oldphoto', role: 'alert' }, h('p', { i18n: 'profile.old_photo_left' }),
-    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })),
-    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: async e => {
+// The member's own (Profile_phoneoldphoto). `said` is what Try again came to, until the profile is drawn again.
+const oldPhotoSpot = () => photoSpot(me.id, said => !me ? [] : leftOf(me.id).length ? [
+  h('div', { class: 'saybox oldphoto', role: 'alert' }, h('strong', { i18n: said === 'left' ? 'profile.old_photo_failed' : 'profile.old_photo_left' }),
+    h('p', { i18n: 'profile.old_photo_body' }),
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.try_again', onclick: async e => {
       e.currentTarget.disabled = true;
-      const { state } = await clearPictures(me.id, []);
-      if (state === 'left' && !(me && photoSpotOf(me.id))) return;   // they left the profile: it says so when they're back
-      const [key, kind] = PHOTO_SAID[state]; flash(t(key), kind);
-    } })))]);
+      const { state } = await clearPictures(me.id, []), spot = me && photoSpotOf(me.id);
+      if (state === 'in_use') return flash(t('profile.old_photo_in_use'));
+      if (!spot) { if (state === 'gone') flash(t('profile.old_photo_gone'), 'ok'); return; }   // they left the profile: a note that stays is there when they're back
+      spot.draw(state);
+      if (state === 'gone') land(spot.querySelector('.oldphotogone'));
+    } })),
+    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })))]
+  : said === 'gone' ? [h('div', { class: 'saybox white oldphotogone', role: 'status', tabindex: '-1' }, h('strong', { i18n: 'profile.old_photo_gone' }))] : []);
 // An admin's "Remove their photo" on a member's page. The page isn't drawn again, so nothing being typed on it is lost:
 // `face` is the picture shown beside the name. What's left behind keeps a Try again, though the profile names no picture by then.
 function adminPhotoSpot(p, face) {
@@ -885,7 +891,10 @@ function profileView(first) {
     form.dispatchEvent(new Event('saved'));
     // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
     const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
-    if (!inTime) removing.then(({ state }) => { if (state === 'left' && me && photoSpotOf(me.id)) flash(t('profile.old_photo_still'), 'bad'); });
+    if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
+      const spot = state === 'left' && me && photoSpotOf(me.id);
+      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t('profile.old_photo_left'), 'bad');
+    });
     btn.disabled = false;
     await loadMe();
     if (first) {

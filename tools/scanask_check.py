@@ -107,6 +107,52 @@ with sync_playwright() as p:
     c, pg = opened(mock(conns=[conn()]))
     check('opened again while it waits: Sent, and nothing is asked', 'We’ve asked Sam.' in text(pg) and not calls(pg, 'ask_by_card')); c.close()
 
+    # scanned on their phone while an earlier request is out (Scanwait_phoneagain): ask again, whatever they did with it
+    SCANNED = LINK + '&t=' + TAG
+    then = ago(days=11)
+    AGAIN = f'You asked on {short(then)}. You’ve just scanned the code on Sam’s phone, so you can ask again.'
+    seen = []
+    for what, put_off in (('never answered', []), ('Not now', ['c-' + SAM])):
+        c, pg = opened(mock(conns=[conn(at=then)], notNows=put_off, screen=True), SCANNED); m = text(pg)
+        check(what + ': you’ve already asked, when, and a button to ask again', 'You’ve already asked Sam' in m and AGAIN in m and btn(pg, 'Ask Sam again').count() == 1 and btn(pg, 'Save to my phone').count() == 1 and pg.locator('.connect').count() == 0, m)
+        check(what + ': the badge, no details, and nobody asked by opening', pg.locator('.badge.asked').count() == 1 and 'sam@post.example' not in m and not calls(pg, 'ask_by_card'), m)
+        seen.append(pg.locator('.scancard').inner_html())
+        if not put_off: shot(pg, 'Scanwait_phoneagain'); fits(pg, 'ask again')
+        btn(pg, 'Ask Sam again').click(); until_true(pg, "document.querySelector('.scancard').innerText.includes('We’ve asked')"); m = text(pg)
+        check(what + ': pressed, Sent as the first time, asked once with the tag', m.count('Sent') == 1 and 'already asked' not in m and btn(pg, 'Ask Sam again').count() == 0 and [a['args']['p_tag'] for a in calls(pg, 'ask_by_card')] == [TAG], m)
+        check(what + ': the words that answer have the focus', pg.evaluate("document.activeElement.getAttribute('role')") == 'status')
+        if not put_off: shot(pg, 'Scanwait_phoneagain_sent')
+        c.close()
+    check('never answered and Not now look and read the same', seen[0] == seen[1], seen)
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), LINK)
+    check('a link that isn’t the code on their phone: Sent, no button', 'We’ve asked Sam.' in text(pg) and btn(pg, 'Ask Sam again').count() == 0); c.close()
+    # the same card opened again in this tab is the scan just used; another tab is a new scan
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), SCANNED)
+    btn(pg, 'Ask Sam again').click(); until_true(pg, "document.querySelector('.scancard').innerText.includes('We’ve asked')")
+    pg.reload(); pg.wait_for_selector('.scancard'); pg.wait_for_timeout(250)
+    check('reloaded after asking: Sent', 'We’ve asked Sam.' in text(pg) and btn(pg, 'Ask Sam again').count() == 0, text(pg))
+    pg2 = c.new_page(); pg2.goto(SCANNED); pg2.wait_for_selector('.scancard'); pg2.wait_for_timeout(250)
+    check('scanned again, in a new tab: the button', btn(pg2, 'Ask Sam again').count() == 1, text(pg2)); c.close()
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), SCANNED, init="Object.defineProperty(window, 'sessionStorage', { get() { throw new Error('blocked'); } });")
+    check('a tab that keeps nothing: the card opens', btn(pg, 'Ask Sam again').count() == 1, text(pg))
+    btn(pg, 'Ask Sam again').click(); pg.wait_for_timeout(600)
+    check('and the press works', 'We’ve asked Sam.' in text(pg) and len(calls(pg, 'ask_by_card')) == 1, text(pg)); c.close()
+    # it doesn’t send
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), SCANNED, init="window.__rpcFailIf = n => n === 'ask_by_card';")
+    btn(pg, 'Ask Sam again').click(); pg.wait_for_selector('.cardsay', timeout=20000); m = text(pg)
+    check('ask again, it didn’t send: says so, and the button stays', 'That didn’t send. It’s probably your connection. Try once more.' in m and 'We’ve asked' not in m and btn(pg, 'Ask Sam again').count() == 1 and pg.locator('.cardsay.red[role=alert]').count() == 1, m)
+    shot(pg, 'Scanwait_phoneagain_failed'); fits(pg, 'ask again, failed')
+    pg.evaluate("window.__rpcFailIf = n => n === 'ask_by_card' || n === 'card_state'"); btn(pg, 'Ask Sam again').click(); until_true(pg, "(document.querySelector('.cardsay') || {}).innerText?.includes('know if')", 20000); m = text(pg)
+    check('ask again, no word at all: it isn’t known', 'We don’t know if that sent. It’s probably your connection. Try once more.' in m and 'didn’t send' not in m, m); shot(pg, 'Scanwait_phoneagain_unsure')
+    pg.evaluate('window.__rpcFailIf = null'); btn(pg, 'Ask Sam again').click(); pg.wait_for_timeout(600)
+    check('pressed once more when it’s back: Sent', 'We’ve asked Sam.' in text(pg), text(pg)); c.close()
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), SCANNED, init="window.__rpcFailIf = n => { if (n === 'ask_by_card') window.__MOCK.tables.connections[0].created_at = new Date().toISOString(); return n === 'ask_by_card'; };")
+    btn(pg, 'Ask Sam again').click(); until_true(pg, "document.querySelector('.scancard').innerText.includes('We’ve asked')", 20000)
+    check('ask again, no answer, but it had landed: Sent', 'didn’t send' not in text(pg)); c.close()
+    c, pg = opened(mock(conns=[conn(at=then)], screen=True), SCANNED)
+    pg.evaluate("window.__MOCK.tables.connections[0].status = 'accepted'"); btn(pg, 'Ask Sam again').click(); pg.wait_for_timeout(600)
+    check('they said yes meanwhile: connected', 'You’re already connected' in text(pg), text(pg)); c.close()
+
     c, pg = opened(mock(session=False, profile=False)); m = text(pg)
     check('signed out: the card, under the public header', '/app/card.html' in pg.url and 'Sam Ito' in m and pg.locator('header select, .pubtop').count() > 0, pg.url)
     check('signed out: sign in, join, save, and the line', all(x in m for x in ['Sign in to connect', 'Join Familiar Strangers', 'Save to my phone', 'Sign in or join, and you’ll come back to Sam’s card.']), m)
