@@ -1068,6 +1068,17 @@ const derived = {
     return { state: 'blocked', shared: S.shared || [] };
   },
   member_unblock(a) { S.blocks = (S.blocks || []).filter(b => b.member !== a.p_member); return { state: 'unblocked' }; },
+  // new-look 58 part 3 (person_reports). What came in is S.reports; the same id again is the same report, as it was first sent.
+  member_report(a) {
+    const uid = S.session && S.session.user.id, no = (code, message) => ({ __error: { code, message } }), note = (a.p_note || '').trim();
+    if (!a.p_member || a.p_member === uid || !(S.tables.profiles || []).concat(S.names || []).some(p => p.id === a.p_member)) return no('P0002', 'no such member');
+    if (!a.p_id) return no('22023', 'no id');
+    if (!['unwanted', 'unsafe', 'pretending', 'other'].includes(a.p_reason)) return no('22023', 'bad reason');
+    if ([...note].length > 2000) return no('22023', 'note too long');
+    S.reports = S.reports || [];
+    if (!S.reports.some(r => r.id === a.p_id)) S.reports.push({ id: a.p_id, about: a.p_member, reason: a.p_reason, note: note || null });
+    return { state: 'sent' };
+  },
   my_blocks() {
     return (S.blocks || []).map(b => { const p = (S.tables.profiles || []).concat(S.names || []).find(x => x.id === b.member);
       return p && { id: p.id, first_name: p.first_name || null, last_name: p.last_name || null, name: [p.first_name, p.last_name].filter(Boolean).join(' '), avatar_path: p.avatar_path || null, blocked_at: b.blocked_at };

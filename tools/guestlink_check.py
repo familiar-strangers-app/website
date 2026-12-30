@@ -119,10 +119,10 @@ with sync_playwright() as p:
     check('connect, answered while on another button: the focus stays, and one request went', went == 1 and len(sent(pg)) == 1 and 'Request sent' in block(pg).inner_text() and pg.evaluate("document.activeElement.dataset.rsvp") == 'going', (went, sent(pg), pg.evaluate("document.activeElement.outerHTML.slice(0,200)"))); ctx.close()
     # their last request was taken back: nothing is sent, and it says until when
     ctx, pg = open_at(own(waits={'mara': '2099-02-03T12:00:00+00:00'})); btn(pg).click(); pg.wait_for_timeout(500)
-    said = pg.locator('dialog.reqlimitdlg').all_inner_texts()
+    said = pg.locator('dialog.waitdlg').all_inner_texts()
     check('connect, after a cancelled request: says from when, and the button stays', len(said) == 1 and 'you can’t ask mara again until 3 february' in said[0].lower() and 'You cancelled your last request.' in said[0]
           and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
-    pg.locator('dialog.reqlimitdlg button').first.click(); pg.wait_for_timeout(200)
+    pg.locator('dialog.waitdlg button').first.click(); pg.wait_for_timeout(200)
     check('connect, after a cancelled request: closed, the focus is back on the button', pg.locator('dialog[open]').count() == 0 and pg.evaluate("document.activeElement.textContent") == 'Connect'); ctx.close()
     # a block between them (new-look 58 part 2)
     ctx, pg = open_at(own(blockedBy=['mara'])); btn(pg).click(); pg.wait_for_timeout(500)

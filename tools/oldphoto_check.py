@@ -197,7 +197,10 @@ with sync_playwright() as p:
         if not fail:
             check('admin: cleared, the file removed, said so, the button gone', len(clears(pg)) == 1 and removes(pg) == [[HERS]] and flash(pg, 'admin.photo_gone') and btn.count() + again.count() + left.count() == 0, removes(pg))
         else:
-            check(f'admin, {what}: told, and the button is still there', flash(pg, 'admin.photo_still') and left.count() == 1 and again.count() == 1 and len(removes(pg)) == 3, removes(pg))
+            check(f'admin, {what}: told beside the photo, not in passing too, and the button is still there', pg.locator('.flash').count() == 0 and left.count() == 1 and again.count() == 1 and len(removes(pg)) == 3, removes(pg))
+            if 'hold' not in fail:
+                again.click(); pg.wait_for_timeout(900)
+                check(f'admin, {what}: Try again, still failing, says so in the same place', pg.locator('.flash').count() == 0 and pg.locator('.nudge').all_inner_texts() == [EN['admin.photo_failed']] and again.count() == 1, pg.locator('.nudge,.flash').all_inner_texts()); shot(pg, 'Admin_oldphoto_failed')
             shot(pg, 'Admin_oldphoto'); fits(pg, 'admin, ' + what)
             state['gone'] = 'hold' in fail
             pg.evaluate('window.__removeFail = window.__removeNone = false; window.__hold = {}')
@@ -208,7 +211,7 @@ with sync_playwright() as p:
     ctx.route('**/storage/v1/object/public/media/**', lambda r: r.abort()); pg.evaluate('window.__removeFail = true')
     pg.locator('main button.link', has_text=EN['admin.remove_photo']).click(); pg.wait_for_timeout(1500)
     check('admin, the address does not answer: could not be checked, with Try again', pg.locator('.nudge', has_text=EN['admin.photo_unsure']).count() == 1 and pg.locator('.nudge', has_text=EN['admin.photo_left']).count() == 0
-          and pg.locator('main button.link', has_text=EN['common.try_again']).count() == 1 and not flash(pg, 'admin.photo_still') and flash(pg, 'admin.photo_unsure'), pg.locator('.nudge,.flash').all_inner_texts()); shot(pg, 'Admin_oldphoto_unsure'); fits(pg, 'admin, not checked'); ctx.close()
+          and pg.locator('main button.link', has_text=EN['common.try_again']).count() == 1 and pg.locator('.flash').count() == 0, pg.locator('.nudge,.flash').all_inner_texts()); shot(pg, 'Admin_oldphoto_unsure'); fits(pg, 'admin, not checked'); ctx.close()
     ctx, pg = start('m/ana', admin=True)
     pg.evaluate('window.__removeFail = true')
     btn = pg.locator('main button.link', has_text=EN['admin.remove_photo']); btn.click(); pg.wait_for_timeout(900)

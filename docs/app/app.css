@@ -1525,6 +1525,21 @@ dialog.setdlg .warn{margin-top:10px}
 .scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
 /* blocking a person (new-look 58 part 2) */
 .blockbox .btns{gap:10px}
+.saybox p.notdone{margin:0}
+.blockslist li .notdone{margin:0;padding-top:6px;font-size:var(--text-small)}
+/* reporting a person (new-look 58 part 3) */
+dialog.setdlg.persondlg p.lead{margin-top:8px}
+dialog.setdlg.persondlg p.more{margin-top:10px}
+.reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}
+.reportform .radiorow{gap:12px;min-height:44px;padding:0 14px;font-weight:700;border-bottom:var(--line-thin) solid var(--grey-line)}
+.reportform .radiorow:last-child{border-bottom:0}
+.reportform input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
+.reportform input:checked{border:5px solid var(--pink-deep)}
+.reportform .what{display:block;margin-top:14px}
+.reportform .label{font-size:var(--text-label);font-weight:400}
+.reportform textarea{display:block;margin-top:6px;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);resize:vertical}
+.reportform textarea::placeholder{color:var(--muted);opacity:1}
+dialog.setdlg.persondlg .reportform .hint{margin-top:10px;font-size:var(--text-small)}
 .wrap:has(>.blockslist){max-width:792px}
 .blockslist li{display:flex;gap:12px;align-items:center;padding:12px 0;border-bottom:var(--line-thin) solid var(--grey-line)}
 .blockslist li>div{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -1546,3 +1561,6 @@ dialog.setdlg.persondlg.cancelask h2{margin:0;min-height:0;font:900 var(--text-n
 dialog.setdlg.persondlg.cancelask .btns{display:grid;grid-template-columns:1fr 1.3fr;gap:10px;border-top:0;margin-top:22px;padding-top:0}
 dialog.setdlg.persondlg.cancelask .btns .btn{min-height:44px;font-size:var(--text);text-align:center}
 @media (max-width:759px){dialog.setdlg.persondlg.cancelask{padding:20px 18px 24px}}
+/* you can't ask them again yet, where there's no room for the box: the same words, looking the same */
+dialog.setdlg.persondlg.waitdlg h2{font:700 var(--text)/1.5 var(--mono)}
+dialog.setdlg.persondlg.waitdlg p{margin-top:4px}
