@@ -181,7 +181,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     attempts (`private.former_member_rules`, the one place to change it). Before that, `private.block_before_account_goes`
     clears the notes a block held back, so they stay away. The blocker's saved contact of them, with what they wrote,
     is the blocker's own and stays, as anyone's does. Any other member's words a block hides are cleared there too.
-- **A report one member makes about another** (`20261230120000_person_reports.sql`, whose header has every answer; new-look
+- **A report one member makes about another** (`20261230112759_person_reports.sql`, whose header has every answer; new-look
   58 part 3). It goes to the app owner; the person reported isn't told and nothing changes for them.
   - private.person_reports: `reporter`, `about`, `reason` (`unwanted`, `unsafe`, `pretending`, `other`), `note` (null, or up
     to 2,000 characters), `sent_at`, `first_opened_at` (null: new), `done_at` (null: open), and `send_id`, the id the app

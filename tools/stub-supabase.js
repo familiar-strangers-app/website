@@ -864,7 +864,7 @@ const derived = {
         return r && r.visibility === 'anonymous' ? { first_name: null, last_name: null, anonymous: true, status } : Object.assign(who(id), { status }); }).sort((x, y) => (x.anonymous ? 1 : 0) - (y.anonymous ? 1 : 0)),   // anonymous ones last
       guests: (T.guest_invites || []).filter(on).map(g => ({ name: (g.guest_name && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(g.guest_name)) ? g.guest_name : null, status: g.rsvp || 'invited' })) };
   },
-  // Reports about people (new-look 58 part 3), as 20261230120000_person_reports.sql answers. S.reports is the table: rows of
+  // Reports about people (new-look 58 part 3), as 20261230112759_person_reports.sql answers. S.reports is the table: rows of
   // { id, about, about_first, about_id, about_line, avatar_path, from, from_first, reason, note, sent_at, opened, done, reported,
   // blocked_by }, the last two as the database would count them. A former member's names are ''. Asked by any admin whose kind
   // is super, with the code entered; the menu's number is null for anyone else.
