@@ -1,6 +1,6 @@
 -- The app owner can close an account that is on hold, for good (new look, ticket 58 part 4). It comes after
--- 20261230213716_hold_emails.sql, 20261231120000_account_holds.sql, 20261231121000_hold_tells.sql and
--- 20261231122000_hold_answers.sql.
+-- 20261230213716_hold_emails.sql, 20261230225317_account_holds.sql, 20261230225324_hold_tells.sql and
+-- 20261230225344_hold_answers.sql.
 --
 -- The words used here: Kit is on hold, and Kit's account is closed.
 --

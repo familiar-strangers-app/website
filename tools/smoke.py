@@ -1078,7 +1078,7 @@ if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || 
 if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true for themselves'; end if;
 {AS_ANON}
 begin perform public.open_card('x', dcode); bad := bad || ' | open_card: opened a card on hold';
-exception when sqlstate 'FS002' then ok := ok + 1; end;
+exception when sqlstate 'FS002' then if sqlerrm = 'card not available' then ok := ok + 1; else bad := bad || ' | open_card: says why: ' || sqlerrm; end if; end;
 {as_('cl_adm')}
 j := public.admin_reports_page('hold');
 select (x ->> 'id')::uuid into tk from jsonb_array_elements(j -> 'rows') x where x ->> 'id' = drep::text and (x ->> 'on_hold')::boolean;
