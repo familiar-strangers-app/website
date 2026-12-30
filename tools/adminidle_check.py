@@ -1,6 +1,6 @@
 # Review-fixes 67: an Admin screen left open for 30 minutes asks for the code before any action on it reaches the
 # database. Uses ui_check's mock.
-#  - every action of admin.js and wire_admin.js that calls the database, one by one: idle, a press shows the lock once,
+#  - every action of admin.js, wire_admin.js and areports.js that calls the database, one by one: idle, a press shows the lock once,
 #    sends nothing, and says no error; the code brings the same screen back without replaying the press; pressed again, it works
 #  - the lock itself can't load (no connection yet): "Couldn't connect" with Try again in place of the Admin screen, never
 #    the old screen with a dead button; Try again brings the lock
@@ -20,7 +20,7 @@ def check(name, ok, info=''):
     print(('ok   ' if ok else 'FAIL ') + name + ('' if ok else '  ' + str(info)[:300]))
     if not ok: errs.append(name)
 
-for f in ('admin.js', 'wire_admin.js'):
+for f in ('admin.js', 'wire_admin.js', 'areports.js'):
     code = open('docs/app/' + f).read()
     names = {n.strip().split(' ')[0] for part in re.findall(r"import \{([^}]*)\} from '\./(?:lib|boards)\.js", code) for n in part.split(',')}
     check(f + ': takes its database calls from app.js, behind the idle check', not names & {'sb', 'rpc'} and 'createClient' not in code, names)
@@ -54,6 +54,8 @@ R['admin_taste_makers'] = {'total': 60, 'untagged': 60, 'taste_makers': 0, 'rows
                            'reacted': 2, 'into_it': 1, 'notes': 0, 'rate': 50, 'member_roles': [], 'top': []}]}
 R['admin_wire_claims'] = {'items': [{'id': 'cl2', 'status': 'needs_admin', 'method': 'admin', 'created_at': when, 'note': None, 'business': {'id': 'b1', 'name': 'Northside', 'created_at': when, 'links': []},
                           'sender': {'address': 'n@x.test'}, 'claimant': {'id': 'x', 'name': 'Sam', 'handle': 'sam'}, 'promos': 2}]}
+m['reports'] = [{'id': 'rp%d' % i, 'about': 'Kit Marlow', 'about_first': 'Kit', 'from': 'Ana Ruiz', 'reason': 'unsafe', 'note': None, 'sent_at': when, 'reported': 1, 'blocked_by': 0} for i in range(60)]
+REPORTS = "window.__MOCK.adm = {backoffice: true, staff: true, kind: 'super'};"
 m['fn'] = {'welcome': {'ok': True}, 'wire-admin': {'url': BASE + '/app/#/admin/wire/item/w1'}}
 
 def open_page(b, hsh, rpc=None, init='', age=0):
@@ -105,6 +107,10 @@ ACTIONS = [
     ('Directory requests: Try again', '#/admin/flags', None, btn('Try again'), 'admin_request_flags', {}, fails('admin_request_flags')),
     ('Jobs: Try again', '#/admin/jobs', None, btn('Try again'), 'admin_jobs', {}, fails('admin_jobs')),
     ('Private events: Try again', '#/admin/private', None, btn('Try again'), 'admin_hidden_events', {}, "window.__MOCK.adm = {backoffice: true, staff: true};" + fails('admin_hidden_events')),
+    ('Reports: a filter', '#/admin/reports', None, tap('.dt-chip[data-status="open"]'), 'admin_reports_page', {}, REPORTS),
+    ('Reports: more', '#/admin/reports', None, tap('.dt-more button'), 'admin_reports_page', {}, REPORTS),
+    ('Reports: open one', '#/admin/reports', None, tap('.reportname'), 'admin_report_open', {}, REPORTS),
+    ('Reports: Mark as done', '#/admin/reports', lambda pg: (tap('.reportname')(pg), main(pg, '.reportend').wait_for()), btn('Mark as done'), 'admin_report_done', {}, REPORTS),
     ('Stats: another period', '#/admin/stats', None, pick('.stats select', 'year'), 'admin_stats'),
     ('Stats: the download', '#/admin/stats', None, btn('Download CSV'), 'admin_stats_file'),
     ('Feedback: status', '#/admin/feedback', row('f9'), pick('.fbmsg .btns select', 'planned'), 'admin_feedback_set'),
@@ -143,7 +149,7 @@ with sync_playwright() as p:
         ctx = None
         try:
             ctx, pg, pe = open_page(b, hsh, *rest); pg.set_default_timeout(5000)
-            retry = lambda: main(pg, '[role=alert] button').wait_for() if len(rest) > 1 else None   # the load and its own second try have failed
+            retry = lambda: main(pg, '[role=alert] button').wait_for() if len(rest) > 1 and 'rpcFailIf' in rest[1] else None   # the load and its own second try have failed
             retry()
             if ready: ready(pg)
             pg.wait_for_timeout(200); before = sent(pg)
