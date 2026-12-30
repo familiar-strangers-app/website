@@ -15,7 +15,7 @@
 --     only one the caller would find, as member_unavailable. It never says why.
 --   * private.photo_of(member, path): the path of a member's photo, null while they're on hold. Every function that gives other members
 --     a photo beside a name asks it. A business's own contacts and network stay as they were, as account_holds left them; so do App admin's.
---   * a request Kit sent waits out of sight: not in my_requests, asks_for_me or their counts, and there again when the hold ends, if its
+--   * a request Kit sent waits out of sight: not in my_requests, asks_for_me, my_contacts_table or their counts, and there again when the hold ends, if its
 --     six weeks aren't up. connection_accept on it: 'not available', P0002, detail 'away'. A request to Kit stays as it is.
 --   * an introduction with Kit as one of the two isn't in intros_for_me meanwhile. One that Kit made is.
 --   * connect_request answers 'unavailable', and contact_save false, as for someone who has blocked the caller. Nothing is made.
@@ -104,6 +104,8 @@ begin
       'on p.id = c.requester and p.deleting_at is null and p.deleted_at is null and not p.backoffice and not private.on_hold(p.id)'],
     array['public.my_requests()', '1', 'on p.id = x.pid and p.deleting_at is null and not p.backoffice',
       'on p.id = x.pid and p.deleting_at is null and not p.backoffice and (x.dir = ''sent'' or not private.on_hold(p.id))'],
+    array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', '1', 'and not (c.status = ''pending'' and c.addressee = uid and private.ask_put_off(c.id))),',
+      'and not (c.status = ''pending'' and c.addressee = uid and (private.ask_put_off(c.id) or c.requester = any (hld)))),'],
     array['public.intros_for_me()', '1', 'in (i.person_a, i.person_b) and o.deleting_at is null',
       'in (i.person_a, i.person_b) and o.deleting_at is null and not private.on_hold(o.id)'],
     array['public.connection_accept(uuid)', '1', 'if c.id is null or (c.status = ''pending'' and (c.addressee <> uid or not private.ask_live(c.created_at)',

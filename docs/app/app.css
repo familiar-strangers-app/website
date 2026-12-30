@@ -1197,7 +1197,7 @@ dialog.biznotes input[type=date]{width:auto}
 .reportname{background:none;border:0;padding:0;font:700 1em/1.5 var(--mono);color:var(--ink);text-align:left;text-decoration:underline;cursor:pointer}.reportname:hover{color:var(--pink-deep)}
 .bdg{display:inline-block;background:var(--pink);border-radius:var(--pill);font-size:var(--text-label);font-weight:700;padding:1px 8px}
 .reportlist li{padding:12px 0;border-bottom:var(--line-thin) solid var(--grey-line)}.reportwhy{font-size:var(--text-note)}.reports .hint.small{font-size:var(--text-small)}.reportlist li>div:last-child{margin-top:4px}
-.reports .warn{color:var(--pink-deep)}.reports .dt-more{flex-wrap:wrap}.reports .reportnone,.reportlist>.hint{margin:8px 0 0}
+.reports .warn{color:var(--red)}.reports .dt-more{flex-wrap:wrap}.reports .reportnone,.reportlist>.hint{margin:8px 0 0}
 @media (min-width:700px){.wrap:has(>.reports){padding:28px 32px 48px}.card.reports{padding:28px 32px 32px}.reportlist{margin-top:18px}}
 dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 86px);margin:70px auto auto;padding:24px 26px;box-shadow:6px 6px 0 var(--shadow);overflow:auto;overflow-wrap:anywhere}
 .reportscrim{position:fixed;inset:0;z-index:40;background:var(--scrim)}
@@ -1602,7 +1602,10 @@ dialog.setdlg.persondlg.waitdlg p{margin-top:4px}
 .holdcard h1{margin:0}.holdcard>p{margin:12px 0 0}.holdcard>p+p,.pubwrap .holdcard>p+p{margin-top:8px}.holdcard>.btns{margin:20px 0 0;gap:10px;flex-wrap:wrap}
 .holdcard .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;margin:0}
 .holddel{display:block;margin:20px 0 0;padding:12px 0;border:0;background:none;font:var(--text-note)/1.5 var(--mono);color:var(--ink);text-decoration:underline;cursor:pointer}
-.holdgoing{margin-top:20px}.holdcard .holdgoing p{margin:6px 0 12px}.holdcard .warn{color:var(--pink-deep)}.holdcard .holdgoing .warn{margin:12px 0 0}
+/* a page someone on hold may only look at: the box over it */
+.youonhold{margin:0 0 16px}.wrap:has(>.heldlook){padding-top:20px}.heldlook{max-width:560px;margin:0 auto}
+@media (min-width:600px){.wrap:has(>.heldlook){padding-top:32px}}
+.holdgoing{margin-top:20px}.holdcard .holdgoing p{margin:6px 0 12px}.holdcard .warn,dialog.appdialog.holddlg .warn{color:var(--red)}.holdcard .holdgoing .warn{margin:12px 0 0}
 @media (min-width:600px){.pubtop+.wrap>.holdcard{padding:28px 32px 32px}.pubtop+.wrap>.holdcard h1{font-size:32px;line-height:1.08}}
 dialog.setdlg.persondlg.holddlg{width:520px;max-width:calc(100% - 32px);margin:110px auto auto;padding:26px 28px;border-width:var(--line);box-shadow:6px 6px 0 rgba(17,17,17,.35)}
 dialog.setdlg.persondlg.holddlg h2{display:block;min-height:0;margin:0;font-size:21px;line-height:1.2}

@@ -113,6 +113,7 @@
     ['member_away, a stranger', 'anon', 'public.member_away($kit, null)', 'j ->> ''code'' = ''42501'''],
     ['my_hold', 'kit', 'public.my_hold()', 'not (j ? ''email_failed'')'],
     ['the request', 'pia', 'public.my_requests()', 'jsonb_array_length(j -> ''received'') = 1'],
+    ['the request, in Contacts', 'pia', 'public.my_contacts_table()', 'position(''Zz58akit'' in j::text) > 0'],
     ['the introduction', 'rob', 'public.intros_for_me()', 'jsonb_array_length(j) = 2']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
@@ -170,6 +171,8 @@
   -- 4. requests, introductions, Connect and Save ----------------------------------------------------------------------
   for r in select * from pg_temp.an_list('4 during', array[
     ['Pia''s requests', 'pia', 'public.my_requests()', 'j -> ''received'' = ''[]'''],
+    ['Pia''s Contacts', 'pia', 'public.my_contacts_table()', 'j ? ''rows'' and position(''Zz58akit'' in j::text) = 0'],
+    ['Ned''s Contacts', 'ned', 'public.my_contacts_table()', 'position(''Zz58akit'' in j::text) > 0'],
     ['that request', 'pia', 'public.asks_for_me($cpia)', 'j = ''[]'''],
     ['all of Pia''s', 'pia', 'public.asks_for_me()', 'j = ''[]'''],
     ['accepted from a page left open', 'pia', 'public.connection_accept($cpia)', 'j = ''{"error": "not available", "code": "P0002"}'''],

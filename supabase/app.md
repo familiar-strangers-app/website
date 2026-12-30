@@ -219,6 +219,17 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
     one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`
     is that and not on hold).
+  - `member_away(member, handle)`, members only, one of the two (`20261231122000_hold_answers.sql`, whose header has every answer): what the
+    app asks for the page of someone it can't read. null unless they're on hold; else `state`: `details` (connected or saved), `request`
+    (they asked the caller), `asked` (the caller asked them), or `card`, never why. `member_unavailable` stays for an app opened before it.
+  - **A function that gives other members a photo beside a name asks `private.photo_of(member, path)`**, null while they're on hold. A
+    business's own contacts and network, and App admin, show it as they did.
+  - Meanwhile a request they sent is in nobody's list or count and `connection_accept` answers P0002 `away`; an introduction to them waits;
+    `connect_request` answers `unavailable` and `contact_save` false, as for a block. No row changes, so all of it is there when the hold ends.
+  - Signed in, they may look at a card, an event and a business's page: `open_card`, `public_event` and `public_business` add `on_hold`
+    (and `my_rsvp`) for them alone, and `guest_rsvp` refuses them with `FS001`. An RSVP from before stays, and `check_in` takes it.
+  - `my_hold` adds `email_failed`, and `admin_hold_put` `email: not_sent`, when the email couldn't be sent. `admin_report_open` has
+    `reporters` (how many people) and `only_admin` (businesses with no other admin).
   - The gate, `api_request_gate`, asks `private.hold_lets_through(path)`. It refuses their calls with
     `FS001`, but for what a signed-out visitor may run and `my_hold`, `set_account_deleting`, `my_delete_check` and `am_i_approved`. **A function anyone signed out may run is open to someone on hold too.** Storage
     doesn't pass the gate: `private.can_write_media` and `private.is_admin` ask for themselves.
@@ -234,7 +245,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     date: the deletion carries on as an ordinary one, they can keep the account, and a new hold finds the same date.
     `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
-  - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql` and `hold_tells_checks.sql`.
+  - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql`, `hold_tells_checks.sql` and `hold_answers_checks.sql`.
 - **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000

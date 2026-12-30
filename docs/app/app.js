@@ -1872,13 +1872,15 @@ async function askToConnect(id, name, { box, look } = {}) {
 // Connect on a person's page, which is drawn again with the answer
 const pressConnect = (p, redraw) => once(async b => {
   const got = await askToConnect(p.id, callName(p), { box: true, look: () => redraw(undefined, undefined, b) });
-  if (got) await redraw(undefined, got === 'unavailable' || got.until ? got : undefined, b); });
+  // by id: their handle may find nobody now, and the page still says whose it is
+  if (got) await redraw(got === 'unavailable' ? p.id : undefined, got === 'unavailable' || got.until ? got : undefined, b); });
 // Accept, given the request's id (null when it wasn't among the ones waiting) and who asked. Answers 'connected';
 // 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
-// took it back, or it ran out; or null when it couldn't be sent or read (it has said so). A try with no answer may have
+// took it back, or it ran out; 'away' when it can't be answered for now, though it may be there again; or null when it couldn't be sent or read (it has said so). A try with no answer may have
 // landed, so the connection is read before saying it didn't.
 async function acceptAsk(connection, who) {
   const r = connection ? await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s)) : null;
+  if (r && r.state === 'refused' && r.error.code === 'P0002' && r.error.details === 'away') return 'away';
   if (!r || (r.state === 'refused' && r.error.code === 'P0002')) {   // how you two stand now
     const at = await standing(who);
     if (!at) { fail(new Error('how you stand could not be read')); return null; }
@@ -1907,6 +1909,7 @@ const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status =
   : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: once(async b => {
       const got = await acceptAsk(at.conn.id, p.id);
       const wait = got === 'gone' ? await goneDialog(p.id, callName(p), true) : undefined;
+      if (got === 'away') flash(t('ask.away'));
       if (got) await redraw(undefined, wait, b); }) })
   : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: pressConnect(p, redraw) });
 // While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
@@ -1936,20 +1939,26 @@ function lateBox(who, connection, nav, redraw) {
   return box;
 }
 
-// Is this the page of someone on hold, for a member who has nothing to do with them? Asked only where the page would be
-// "not found" or a bare name. No answer, or a database without it, is no: the page stays as it would have been.
-async function memberUnavailable({ id = null, handle = null }) {
-  const r = await read(s => sb.rpc('member_unavailable', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
-  return r.state === 'answered' && r.data === true;
+// What a member sees of someone who isn't available for now, asked only where the page would be "not found" or a bare name.
+// { state }: 'details' (connected or saved), 'request' (they asked you), 'asked' (you asked them), each with id, first_name
+// and last_name; or 'card'. null is no, and so is no answer, or a database without it: the page is what it would have been.
+async function awayNow({ id = null, handle = null }) {
+  const r = await read(s => sb.rpc('member_away', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
+  return r.state === 'answered' && r.data || null;
 }
+const awayCard = () => cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') }));
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
 // between you, or whom you've blocked: their name and picture, where you stand, what you wrote, and nothing else of
 // theirs. With none of those, their name and picture and the menu. Answers 'failed' when that couldn't be read.
-async function savedContactView(p, redraw, block, say) {
+// away: awayNow()'s answer, when it's been read
+async function savedContactView(p, redraw, block, say, away) {
   const nav = here(), { page } = nav;
-  const at = await standing(p.id); if (!at) return 'failed';
+  const [at, off] = await Promise.all([standing(p.id), away || awayNow({ id: p.id })]); if (!at) return 'failed';
   const box = blockBox(p, block, say, redraw), wait = waitHere(p, at, box, say), known = at.saved || at.conn || box || wait;
-  if (!known && await memberUnavailable({ id: p.id })) return page(cardOnHold('#/profile')) || true;
+  const state = !block && off && off.state;
+  if (state === 'details') return awayView(p, at, redraw);
+  if (state === 'request' && !box && !wait) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
+  if (state === 'card' && !box && !wait) return page(awayCard()) || true;
   const words = known && await yourWords(p.id); if (known && !words) return 'failed';
   const who = { member: p.id, name: callName(p), connected: !!at.conn && at.conn.status === 'accepted' };
   page(backLink('#/contacts', t('contacts.heading')),
@@ -1962,6 +1971,25 @@ async function savedContactView(p, redraw, block, say) {
       box || wait || (at.mine ? sentBox(p, at, redraw) : null),
       box ? h('p', { class: 'hint blocklater', i18n: 'block.later' }) : null,
       at.saved || block ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
+  return true;
+}
+// Someone you're connected to, or saved, whose details aren't available for now: their name and initials, and what you wrote.
+// The same page for either; the menu can take them out of your contacts, block or report them. Never why.
+async function awayView(p, at, redraw) {
+  const nav = here(), { page } = nav, connected = !!at.conn && at.conn.status === 'accepted';
+  const [words, notes] = await Promise.all([yourWords(p.id), conversationsBlock({ kind: 'member', id: p.id })]);
+  if (!words) return 'failed';
+  const some = words.some(Boolean) || !!notes.querySelector('.conv');
+  const who = { member: p.id, name: callName(p), title: fullName(p), connected };
+  page(backLink('#/contacts', t('contacts.heading')),
+    h('section', { class: 'card pinned nameonly awayperson' },
+      h('div', { class: 'who' }, badged(avatar({ ...p, avatar_path: null }, 'lg'), at.mine ? 'asked' : null), h('div', {}, h('h1', { text: fullName(p) }))),
+      h('p', { text: t('away.details', { name: who.name }) }), some ? h('p', { i18n: 'away.notes' }) : null,
+      h('div', { class: 'btns actions' }, moreMenu([
+        connected ? { label: t('member.disconnect'), hint: t('member.not_told', { name: who.name }), icon: 'unlink', onclick: () => disconnectFrom(who, at.conn.id, nav, redraw) } : at.saved ? unsaveItem(p.id, redraw) : null,
+        blockItem(who, null, nav, redraw), reportItem(who, null, nav, redraw)], null, who.title)),
+      at.mine ? sentBox(p, at, redraw) : null,
+      some ? h('div', {}, h('h2', { i18n: 'member.just_for_you' }), words, notes, h('p', { class: 'hint', i18n: 'member.just_for_you_hint' })) : null));
   return true;
 }
 // The message that came with their request (ticket 16), as text
@@ -2021,7 +2049,9 @@ async function memberView(x, say, typing) {
     if (r.state !== 'answered') return failed();
     const named = (isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want)) || blocks.get(x);
     if (named) return await nav.run(() => savedContactView(named, redraw, blocks.get(named.id), say)) === 'failed' ? failed() : putBack();
-    if (await memberUnavailable(isUuid(x) ? { id: x } : { handle: want })) return page(cardOnHold('#/profile'));
+    const away = await awayNow(isUuid(x) ? { id: x } : { handle: want });
+    if (away && away.id) return await nav.run(() => savedContactView(away, redraw, undefined, say, away)) === 'failed' ? failed() : putBack();
+    if (away) return page(awayCard());
     return page(h('section', { class: 'card pinned' }, h('p', { i18n: 'member.not_found' })));
   }
   if (p.id === me.id) { nav.go('#/profile'); return; }
@@ -4120,6 +4150,7 @@ function requestRow(nav, p, table) {
     btns.forEach(b => { b.disabled = true; });
     const got = await run();
     if (got === 'gone') return gone(li);
+    if (got === 'away') { const say = sayBox(t('ask.away'), null, { cls: 'grey', live: true }); acts.replaceChildren(say); land(say); return again(); }
     if (got === 'already') sayConnected(name);
     if (!got) { btns.forEach(x => { x.disabled = false; }); return land(b); }
     drop(li);
@@ -4190,6 +4221,7 @@ function directoryView(waiting, requests0, ready) {
     if (!got) land(btn);
     if (!got || !stillOn()) return;
     if (got === 'gone') await goneDialog(r.id, name);
+    if (got === 'away') flash(t('ask.away'));
     if (got === 'already') sayConnected(name);
     if (stillOn()) reloadAt(r);
   };
@@ -6458,7 +6490,7 @@ async function holdView() {
       h('p', { i18n: 'hold.changed_mind' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(() => setDeleting(false)) }))
       : h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
     main.replaceChildren(h('section', { class: 'card holdcard' }, h('h1', { i18n: 'hold.title' }),
-      h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: 'hold.why' }),
+      h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: hold.email_failed ? 'hold.why_unsent' : 'hold.why' }),
       h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'nav.signout', onclick: signOut })),
       foot, going ? null : said));
     if (going) foot.append(said);
@@ -6727,13 +6759,15 @@ const ROUTES = [
   { path: 'events/map', view: () => eventsMapView() },
   { path: 'events/by/:handle', view: p => eventsByView(p.handle) },
   { path: 'events', view: () => eventsView() },
-  { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true) },
+  { path: 'event/:id/:sub?', view: p => eventView(p.id, p.sub), signedOut: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase()), true),
+    held: p => isEventId(p.id) && (location.replace('event.html?id=' + p.id.toLowerCase() + '&stay=1'), true) },
   { path: 'log/:id', view: p => logView(p.id) },
   { path: 'person/:id', view: p => personView(p.id) },
   { path: 'b/:handle/network', view: p => location.replace('#/b/' + encodeURIComponent(p.handle)) },   // hidden for now (dec-design 01)
   // signed out, a business is a door (ticket 45, doors.js); then the sign-in as before
   { path: 'b/:handle/:sub?', view: p => businessView(p.handle, p.sub),
-    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; } },
+    signedOut: p => { if (!session) noteDoor({ b: (decodeOr(p.handle) || '').replace(/^@/, '') }); return false; },
+    held: p => !p.sub && (location.replace('business.html?h=' + encodeURIComponent((decodeOr(p.handle) || '').replace(/^@/, ''))), true) },
   // the form opens only with your private details read, so it never shows (and saves) empty ones (ticket 38)
   { path: 'profile/edit', view: () => { const nav = here(); return privReady().then(ok => ok ? nav.run(() => profileView(false)) : nav.page(loadFailedCard(() => render()))); } },
   { path: 'profile', view: () => profileReadView() },
@@ -6791,7 +6825,7 @@ const LATER = {
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
   wire_admin: { load: () => import('./wire_admin.js?v=20261231035110'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231035110'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin),
+  areports: { load: () => import('./areports.js?v=20261231035110'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
@@ -6829,8 +6863,8 @@ async function render() {
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return nav.run(() => signInView(n)); }
-  // on hold: their one page, whatever the address. A card still opens, on the card page
-  if (held) return row.card ? toCardPage(hit.p) : nav.run(() => holdView());
+  // on hold: their one page, whatever the address. A card, an event and a business still open, on their public pages
+  if (held) return row.card ? toCardPage(hit.p) : row.held && row.held(hit.p) || nav.run(() => holdView());
   // the first reads haven't worked (boot or sign-in shows this screen and waits on it; a redraw, say a new language,
   // shows it again, its Try again starting over): never the first-profile form (ticket 38)
   if (!me && !privLoaded) return row.card ? toCardPage(hit.p) : nav.page(loadFailedCard(() => location.reload()));

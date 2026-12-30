@@ -45,7 +45,7 @@ let drawn = 0, noted = false;
 function show() {
   const mine = ++drawn, card = got && got.data;
   let on = false;   // drawn once: an answer to a press replaces the card alone, and leaves the rest of the page
-  return scanCard({ p, got, who: !session ? 'out' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
+  return scanCard({ p, got, who: !session ? 'out' : card && card.on_hold ? 'held' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
     draw: node => { const old = on && root.querySelector('main > .scancard'); on = true; if (old) return old.replaceWith(node);
       root.replaceChildren(pubHeader(async code => { await words(code); show(); }), h('main', { class: 'wrap' }, node)); },
     signIn, addName: keepAndGo, keep, joinHref, again: () => location.reload(),

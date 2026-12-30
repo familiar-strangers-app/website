@@ -8,7 +8,7 @@ import { avatar } from './media.js?v=20261231035110';
 import { read, sameMember, sendSame } from './db.js?v=20261231035110';
 import { dayMonth, shortTime, deletedOn } from './pubhead.js?v=20261231035110';
 
-// From app.js: { rpc, here, flash, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
+// From app.js: { rpc, here, flash, andList, isAdmin, isOffice, openReports, recount, guard }. rpc(fn, args, signal) is the database call
 // behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu
 // (null: not known), recount() reads it again. guard(f): leaving the page asks first while f() is true; guard(null, f) stops that.
 let ctx = null, rpc = null;
@@ -156,10 +156,10 @@ export async function reportsView() {
       again(true);
     },
     // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again.
-    // by: the pop-up that asked. message: what was written to them for the hold, null when that isn't known
-    isHeld(id, on, by, message) {
+    // by: the pop-up that asked. unsent: the email to them is known not to be going. message: what was written to them for the hold, null when that isn't known
+    isHeld(id, on, by, message, unsent) {
       const now = rowNow(id);
-      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by, message);
+      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by, message, unsent);
       if (now) now.on_hold = on;
       again(true);
     },
@@ -223,7 +223,9 @@ export async function reportsView() {
     }
 
     function show(d) {
-      const times = d.reported === 2 ? t('reports.twice') : t('reports.times', { count: d.reported });
+      const by = d.reporters, some = by && by < d.reported;   // fewer people than reports: how many it was. A database from before has no such key
+      const times = some ? (d.reported === 2 ? t('reports.twice_by') : t('reports.times_by', { times: d.reported, count: by }))
+        : d.reported === 2 ? t('reports.twice') : t('reports.times', { count: d.reported });
       const blocks = d.blocked_by ? t('reports.blocked_by', { count: d.blocked_by }) : t('reports.blocked_none');
       const said = h('p', { class: 'warn', role: 'alert', hidden: true });
       const done = h('button', { type: 'button', class: 'btn withsax', onclick: () => markDone(done, said) }, icon('sax', 20), h('span', { i18n: 'reports.mark_done' }));
@@ -243,6 +245,7 @@ export async function reportsView() {
     // hold_since: when, or null. A database from before holds has no such key, and then nothing here offers one
     const firstOf = d => d.about_first || nameOf(d.about);
     const canHold = d => d.hold_since === null && !!d.about;
+    const EMAILED = { waiting: 'reports.hold_emailing', sent: 'reports.hold_told' }, gap = () => locale() === 'ja' ? '' : ' ';
     const boxOf = () => inside.querySelector('.reporthold, .reportsaid');
     function holdBox(d) {
       const name = firstOf(d), said = h('p', { class: 'warn', role: 'alert', hidden: true });
@@ -255,9 +258,10 @@ export async function reportsView() {
         if (words) { said.textContent = words; said.hidden = false; }
       } });
       return h('div', { class: 'saybox reporthold', role: 'status', tabindex: '-1' }, h('strong', { text: t('reports.hold_is', { name }) }),
-        // the email is said to have gone only once it has: not while it waits, when it didn't arrive, or when there was none
+        // the email is said to have gone only once it has. With none (no message), nothing is said of one
         h('p', { text: (isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }))
-          + (d.hold_email === 'sent' ? (locale() === 'ja' ? '' : ' ') + t('reports.hold_told', { name }) : '') }),
+          + (EMAILED[d.hold_email] ? gap() + t(EMAILED[d.hold_email], { name }) : '') }),
+        d.hold_email === 'not_sent' ? h('p', { class: 'warn notemailed', text: t('reports.hold_not_emailed', { name }) }) : null,
         d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
@@ -267,8 +271,10 @@ export async function reportsView() {
       if (!pg) return null;
       if (ok) {
         const there = dlg.isConnected;
-        pg.isHeld(row.id, on, r.data.already ? null : pop, r.data.already ? null : sent);   // already: somebody else's hold, and what was written here wasn't sent
-        if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
+        const unsent = on && r.data.email === 'not_sent';   // on hold all the same
+        pg.isHeld(row.id, on, r.data.already ? null : pop, r.data.already ? null : sent, unsent);   // already: somebody else's hold, and what was written here wasn't sent
+        if (unsent) ctx.flash(t('reports.hold_no_email', { name }), 'bad long', 6000);
+        else if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
         return null;
       }
       if (known && !!known.hold_since === on) { if (on) pop.isHeld(true, false, known.hold_message); return null; }   // the list has said so since, and whose hold it is
@@ -279,6 +285,12 @@ export async function reportsView() {
       if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();   // no answer: it may have been saved all the same
       if (dlg.isConnected) return words;
       ctx.flash(words, 'bad'); return null;
+    }
+    // What becomes of the businesses they run: with no other admin, nobody can run those meanwhile (only_admin: their names)
+    function whoRuns(d) {
+      const name = firstOf(d), alone = d.only_admin || [];
+      return !alone.length ? t('reports.hold_admins', { name }) : alone.length === 1 ? t('reports.hold_alone', { name, business: alone[0] })
+        : t('reports.hold_alone_more', { name, businesses: alone.length === 2 ? ctx.andList(alone) : t('reports.hold_businesses', { count: alone.length }) });
     }
     // "Put Kit on hold" asks first, over the report. There has to be a message, and it's guarded as a reply is (typing, below).
     // Nothing closes it while it's being sent, and no late answer closes it but its own: what changes meanwhile changes the
@@ -302,7 +314,7 @@ export async function reportsView() {
       let over = false;   // on hold already, by another press
       const ready = () => put.setAttribute('aria-disabled', String(over || !box.value.trim()));
       const pop = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'hold-title' }, h('h2', { id: 'hold-title', text: t('reports.hold_ask', { name }) }),
-        h('p', { text: t('reports.hold_body', { name }) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
+        h('p', { text: t('reports.hold_body', { name }) + gap() + whoRuns(d) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
         h('p', { class: 'hint small', id: 'hold-hint', i18n: 'reports.hold_hint' }),
         h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
       asks = { nodes: [shade, pop], kind: 'hold', typed: () => holding || !!box.value.trim(),
@@ -340,7 +352,7 @@ export async function reportsView() {
         async letGo() {
           if (asking) return false;
           asking = true;
-          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), danger: true });
+          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true });
           asking = false;
           if (!el.isConnected) return false;   // the page went meanwhile
           if (!yes) { el.focus(); return false; }
@@ -424,14 +436,14 @@ export async function reportsView() {
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
     },
-    isHeld(on, own, message) {   // own: this report's own press said so
+    isHeld(on, own, message, unsent) {   // own: this report's own press said so
       if (!known) return;
       const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(message)), said = !!known.hold_since === on;   // said: the list has said so since
       known = { ...known, hold_message: on && message || null };
       if (said && !mine) return;
       const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
       if (mine) { asks.sent(); asks.shut(); }
-      if (!said) { known = { ...known, hold_since: on ? new Date().toISOString() : null, hold_email: null }; ended = !on; }
+      if (!said) { known = { ...known, hold_since: on ? new Date().toISOString() : null, hold_email: mine ? unsent ? 'not_sent' : 'waiting' : null }; ended = !on; }
       show(known); skipDoubleTap(dlg);
       if (open) return open.kind === 'hold' ? open.stands(on) : undefined;
       if (at) boxOf().focus({ preventScroll: true });

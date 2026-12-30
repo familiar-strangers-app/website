@@ -6,13 +6,13 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger } from './lib.js?v=20261231035110';
+import { sb, h, isGone, forgetGoneSession, memberLeft, untilLoaded, land, sessionSoon, asStranger, isOnHold } from './lib.js?v=20261231035110';
 import { t, loadLocale, pickLocale } from './i18n.js?v=20261231035110';
 import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261231035110';
 import { avatar, logoBox } from './media.js?v=20261231035110';
 import { posterBlock, titleOf, descOf } from './poster.js?v=20261231035110';
 import { read } from './db.js?v=20261231035110';
-import { waitDialog, unblockDialog, limitDialog } from './scan.js?v=20261231035110';
+import { waitDialog, unblockDialog, limitDialog, youOnHold } from './scan.js?v=20261231035110';
 import { noteJoinLink } from './doors.js?v=20261231035110';
 
 const root = document.getElementById('app');
@@ -30,6 +30,7 @@ let ev = null, priv = null, loadFailed = false, guest = null, saving = false, sa
 let db = sb;   // what this page reads and answers with: asStranger() while it isn't known who's signed in
 // connecting with whoever invited you (hidden events 11): `connectTo` is this load's answer, and what became of the request
 let connectTo = null, connecting = false, requested = false;
+let held = null;   // this person's own account is on hold (new-look 58 part 4): { going }. They look, as a stranger would, and that's all
 
 // The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
 // (never a page of raw keys, never a dead link), until it can.
@@ -113,6 +114,7 @@ async function answer(v) {
   for (let i = 0; i < 3; i++) {
     const { data, error } = await db.rpc('guest_rsvp', { p_token: g, p_status: v });
     if (!error) { res = data; break; }
+    if (isOnHold(error)) { saving = false; return load(); }   // put on hold since it opened: the page says so
     await new Promise(r => setTimeout(r, 800 * (i + 1)));
   }
   saving = false;
@@ -183,7 +185,7 @@ function show() {
     : h('strong', { text: host.name || '' });
   const place = [ev.venue, ev.city].filter(Boolean).join(', ');
   const desc = short ? null : descOf(ev);
-  const answering = guest && !ended && guest.can_rsvp;
+  const answering = guest && !ended && !held && guest.can_rsvp;
   const details = h('div', { class: 'evdetails' },
     ev.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : ev.over ? h('p', { class: 'banner', i18n: 'evpage.finished' }) : null,
     guest ? guestHello() : h('p', { class: 'invited label', i18n: 'evpage.invited' }),
@@ -191,20 +193,23 @@ function show() {
     iconLine('when', 'evwhen', whenText()),
     // a guest's answer shows the street address with it; without one (closed, over, a save that failed) it goes here
     ev.address && !(answering && guest.rsvp && !saveFailed) ? iconLine('place', 'evwhere', fullPlace())
-      : [place ? iconLine('place', 'evwhere', place) : null, ended || ev.address ? null : h('p', { class: 'hint evafter', i18n: 'evpage.address_after' })],
+      : [place ? iconLine('place', 'evwhere', place) : null, ended || held || ev.address ? null : h('p', { class: 'hint evafter', i18n: 'evpage.address_after' })],
     host.name ? h('p', { class: 'evhost' }, guest && guest.from_name === host.name ? null : mark(host.business, host.logo_path, host.name), h('span', {}, withNode('evpage.run_by', 'name', hostNode))) : null,
     short ? h('p', { class: 'typed', i18n: 'evpage.members_only' }) : null,
     desc ? h('p', { class: 'pre about', text: desc }) : null,
-    guest && !ended ? guestAnswer() : null,
+    guest && !ended && !held ? guestAnswer() : null,
     ended ? null : h('div', { class: 'evbtns btns' },
-      guest ? null : h('button', { class: 'btn', type: 'button', i18n: 'evpage.signin_rsvp', onclick: signIn }),
+      guest || held ? null : h('button', { class: 'btn', type: 'button', i18n: 'evpage.signin_rsvp', onclick: signIn }),
       short ? null : h('button', { class: 'btn ghost' + (guest ? ' small' : ''), type: 'button', onclick: addToCalendar }, pubIcon('when'), h('span', { i18n: 'evpage.add_calendar' }))),
     connectTo ? connectBlock() : null,
-    joinLine());
+    held ? null : joinLine());
   section.replaceChildren(posterEl, details);
   document.title = titleOf(ev) + ' · Familiar Strangers';
-  root.replaceChildren(top, h('main', { class: 'wrap pubwrap evwrap' }, section));
+  root.replaceChildren(top, h('main', { class: 'wrap pubwrap evwrap' }, heldBox(ended), section));
 }
+
+// Going is said only of an event still to come
+const heldBox = ended => held ? youOnHold(held.going && !ended ? 'youhold.going' : 'youhold.event') : null;
 
 // A private event, for someone who isn't one of its readers: the heading, who runs it, and Sign in when signed out.
 // Nothing else of the event: no title, date, place, poster, calendar or join line. Someone else's guest link adds its line.
@@ -213,16 +218,16 @@ function privatePage(top) {
   const hostNode = host.handle ? h('a', { href: 'business.html?h=' + encodeURIComponent(host.handle) }, h('strong', { text: host.name || '' }))
     : h('strong', { text: host.name || '' });
   document.title = t('evpage.private') + ' · Familiar Strangers';
-  root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card pinned evpub-msg evpriv' },
+  root.replaceChildren(top, h('main', { class: 'wrap pubwrap' }, heldBox(), h('section', { class: 'card pinned evpub-msg evpriv' },
     pubIcon('lock', 28), h('h1', { i18n: 'evpage.private' }),
     host.name ? h('p', { class: 'evhost' }, h('span', {}, withNode(signedOut ? 'evpage.private_who' : 'evpage.run_by', 'name', hostNode))) : null,
     signedOut ? h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'button', i18n: 'signin.heading', onclick: signIn })) : null,
     priv.not_yours ? h('p', { class: 'hint notyours', i18n: 'guest.not_yours' })
-      : host.name ? h('p', { class: 'hint', text: t('evpage.private_passed', { name: host.name }) }) : null)));
+      : host.name && !(held && held.going) ? h('p', { class: 'hint', text: t('evpage.private_passed', { name: host.name }) }) : null)));
 }
 
 async function load() {
-  ev = null; priv = null; guest = null; loadFailed = false; connectTo = null; connecting = requested = false;
+  ev = null; priv = null; guest = null; held = null; loadFailed = false; connectTo = null; connecting = requested = false;
   // Through db.js: tried again, with a time limit, so a slow connection never looks like a removed event. Only an
   // answer with no event says removed. A sign-in left from a deleted account is forgotten here and the read asked
   // again as a stranger.
@@ -236,6 +241,7 @@ async function load() {
     if (r.state !== 'answered') loadFailed = true;
     else if (r.data && r.data.private === true) priv = r.data;   // a hidden event this caller can't read: never an event
     else ev = r.data || null;
+    if (r.data && r.data.on_hold === true) held = { going: r.data.my_rsvp === 'going' };
   }
   // a guest link on a hidden event: the guest's own invite carries the event (`event`). A token for another event, or
   // none, leaves the private page; a read that fails is "couldn't load", never private (that would tell an invited
@@ -253,12 +259,13 @@ async function load() {
     if (r.state === 'answered') guest = r.data && r.data.event_id === id ? r.data : null;
     applyGuest();
   }
-  connectTo = guest && guest.connect_to && guest.connect_to.id ? guest.connect_to : null;
+  if (held && guest && guest.rsvp === 'going') held.going = true;
+  connectTo = !held && guest && guest.connect_to && guest.connect_to.id ? guest.connect_to : null;
   // members go straight to the event in the app, where they can RSVP (a guest link stays here: it's for someone without
   // an account). Only when the database says member: true. Someone signed in who hasn't saved a profile yet stays here
   // (the app would show them the profile form, and sends them back here), and so does everyone on a database from
   // before 'member': never a bounce between the two pages, whichever goes live first. They can still sign in to RSVP.
-  if (session && !stay && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
+  if (session && !stay && !held && ev && !validG && ev.member === true) { location.replace('./#/event/' + id); return; }
   // signed out: this event is a door, noted as its own Join link would note it, the single credit too (ticket 45)
   if (!session && validId && !loadFailed) noteJoinLink(joinHref());
   show();
