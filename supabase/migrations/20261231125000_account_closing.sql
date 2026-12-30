@@ -5,7 +5,7 @@
 --
 --   * admin_account_close(member, name), for the app owner (private.admin_can('reports')). The name is what was typed to
 --     confirm: Kit's name as Reports shows it (with no profile, the one they signed up with; with neither, their address).
---     Capital letters count; spaces around it, or doubled, don't. Its answers:
+--     Capital letters count; spaces around it, or doubled, and which apostrophe, don't. Its answers:
 --       {"state": "closed"}                   and {"state": "closed", "already": true} for an account closed before: nothing
 --                                             more is done, whatever name is sent
 --       {"state": "only_admin", "count": 2, "businesses": ["Box Brats", "Koze Music"]}   Kit is the only admin of these, by
@@ -88,7 +88,8 @@ begin
     union all
     select 3, u.email, null from auth.users u where u.id = p_member) n
   where btrim(n.name) <> '' order by n.o, n.at_ desc limit 1;
-  if normalize(btrim(regexp_replace(p_name, '\s+', ' ', 'g')), nfc) is distinct from normalize(btrim(regexp_replace(called, '\s+', ' ', 'g')), nfc) then
+  -- phones type a curly apostrophe
+  if normalize(btrim(regexp_replace(translate(p_name, '’‘', ''''''), '\s+', ' ', 'g')), nfc) is distinct from normalize(btrim(regexp_replace(translate(called, '’‘', ''''''), '\s+', ' ', 'g')), nfc) then
     raise exception 'wrong name' using errcode = '22023';
   end if;
 
