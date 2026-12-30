@@ -305,6 +305,12 @@
       execute 'insert into private.block_attempts (member, to_member, through) values ($3, $1, ''card''), ($1, $2, ''request'')' using x, y, z;
     exception when others then problems := problems || ('setup person_blocks: ' || sqlerrm); end;
   end if;
+  -- one report Xan sent and one about Xan (new-look 58 part 3): the one about them goes
+  if to_regclass('private.person_reports') is not null then
+    begin
+      execute 'insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), $1, $3, ''other''), (gen_random_uuid(), $2, $1, ''unsafe'')' using x, y, z;
+    exception when others then problems := problems || ('setup person_reports: ' || sqlerrm); end;
+  end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)
     insert into public.connections (requester, addressee, status, source) values (x, w, 'pending', 'app') returning id into cr_xw;

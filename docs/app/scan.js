@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261230192614';
-import { t, locale } from './i18n.js?v=20261230192614';
-import { avatar } from './media.js?v=20261230192614';
-import { read, sendSame } from './db.js?v=20261230192614';
-import { dayMonth } from './pubhead.js?v=20261230192614';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231004456';
+import { t, locale } from './i18n.js?v=20261231004456';
+import { avatar } from './media.js?v=20261231004456';
+import { read, sendSame, sameMember } from './db.js?v=20261231004456';
+import { dayMonth } from './pubhead.js?v=20261231004456';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -45,8 +45,12 @@ export const detail = (label, value) => h('div', { class: 'detail' }, h('span', 
 export const REQUEST_LIMIT = 20;
 export const limitSay = name => t('scan.limit', { limit: REQUEST_LIMIT, name });
 const tellOnly = (title, words) => appDialog({ title, body: h('p', { class: 'typed reqlimit', text: words }), ok: t('common.close'), cancel: false, cls: 'reqlimitdlg' });
-export const waitTitle = (name, until) => t('scan.wait', { name, date: longDay(until) });
-export const waitDialog = (name, data) => tellOnly(waitTitle(name, data.until), waitBody(name, data));
+const waitTitle = (name, until) => t('scan.wait', { name, date: longDay(until) });
+// The wait where Connect was, when there's room for it (Scancard_phonewait). data.unblocked: the same press unblocked them.
+export const waitBox = (name, data, cls) => [data.unblocked ? h('p', { class: 'cardsay', text: t('block.is_unblocked', { name }) }) : null,
+  sayBox(waitTitle(name, data.until), waitBody(name, data), { cls: 'white' + (cls ? ' ' + cls : ''), live: true })];
+// In a list or on an event there isn't: the same in a pop-up
+export const waitDialog = (name, data) => appDialog({ title: waitTitle(name, data.until), body: h('p', { text: waitBody(name, data) }), ok: t('common.done'), cancel: false, cls: 'setdlg persondlg cancelask waitdlg' });
 export const limitDialog = name => tellOnly(t('dir.limit_title'), limitSay(name));
 
 // ---------- blocks (new-look 58 part 2) ----------
@@ -61,10 +65,11 @@ export const myBlocks = async () => {
 // Blocks someone (on), or unblocks them. A try with no answer may have gone through, so then whom you block now says which
 // it was. { state: 'done' | 'not' | 'unsure' (that couldn't be read either), refused: the database's no, when it was one }
 export async function setBlocked(id, on) {
-  const r = await (on ? blockMember(id) : unblockMember(id));
+  const mine = sameMember(), r = await (on ? blockMember(id) : unblockMember(id));
   if (r.state === 'answered') return { state: 'done' };
   console.error(r.error);
   if (r.state === 'refused') return { state: 'not', refused: r.error };
+  if (!mine()) return { state: 'unsure' };
   const now = await myBlocks();
   if (now.state !== 'answered' || !Array.isArray(now.data)) return { state: 'unsure' };
   return { state: now.data.some(b => b.id === id) === on ? 'done' : 'not' };
@@ -80,10 +85,11 @@ const waitedByBlock = data => !!data && data.because === 'block';
 // two stand says whether it landed. Answers what connect_request does; { state: 'failed' } when nothing was sent, and
 // { state: 'unsure' } when that couldn't be read either; { state: 'refused', error } for the database's no.
 async function askMember(id, source, message) {
-  const r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
+  const mine = sameMember(), r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
   if (r.state === 'answered') return r.data || {};
   console.error(r.error);
   if (r.state === 'refused') return { state: 'refused', error: r.error };
+  if (!mine()) return { state: 'unsure' };
   const now = await Promise.all(['requester', 'addressee'].map(side => read(s => sb.from('connections').select('requester,status').eq(side, id).abortSignal(s))));
   if (now.some(x => x.state !== 'answered')) return { state: 'unsure' };
   const c = now.flatMap(x => x.data || [])[0];   // only your own come back, so it's the one between you two
@@ -93,13 +99,18 @@ async function askMember(id, source, message) {
 // if there was one: connect_request's, so what goes is the request that Connect would have sent.
 // Once they're unblocked the pop-up says so, and what became of the request; if that didn't go, its button is Connect.
 // It can be left at any time: a request that hasn't gone by then doesn't go, and one that has is waited for.
-// Answers 'sent', 'connected' or 'unavailable'; null when nothing was sent.
-export async function unblockDialog(id, name, source, message) {
-  let got = null, ui = null, free = false, finished = false, left = false, running = null;
+// Answers 'sent', 'connected' or 'unavailable'; null when nothing was sent. o:
+//   box                there's room on the page for the wait: answers it, with `unblocked`, and the page says it (waitBox)
+//   say(words, bad)    a passing message, for what became of an unblock that was left on its way
+//   look()             draws the page as it now is: they may be unblocked, and nothing else was answered
+export async function unblockDialog(id, name, source, message, { box, say, look } = {}) {
+  let got = null, ui = null, free = false, unsure = false, finished = false, left = false, busy = false, running = null;
+  const mine = sameMember();   // once the member who opened this has gone, nothing more is sent or said
   const said = h('div', {}, h('p', { text: t('block.card_body', { name }) }));
   // what's true now: a heading, a line or two, and Connect to try again or Done
-  const now = (title, words, again) => {
+  const now = (title, words, again, wait) => {
     if (left) return null;
+    ui.ok.closest('dialog').classList.toggle('waitdlg', !!wait);
     const form = ui.ok.closest('form'), cancel = ui.ok.parentNode.querySelector('.ghost');
     form.querySelector('h2').textContent = title;
     said.replaceChildren(h('div', { role: 'alert' }, words.map(x => h('p', { text: x }))));
@@ -112,22 +123,31 @@ export async function unblockDialog(id, name, source, message) {
     if (finished) return true;
     if (!free) {
       const r = await setBlocked(id, false);
+      if (!mine()) return null;
+      unsure = r.state === 'unsure';
       if (r.state !== 'done') return notUnblocked(r);
       free = true;
       now(t('block.unblocked'), [t('block.unblocked_body', { name })], true);
     }
     if (left) return null;
     const a = await askMember(id, source, message), title = t('block.unblocked');
+    if (!mine()) return null;
     if (a.state === 'connected' || a.state === 'request_sent') { got = a.state === 'connected' ? a.state : 'sent'; return true; }
     if (a.state === 'unavailable') { got = a.state; return now(title, [t('block.unavailable', { name })]); }
-    if (a.state === 'wait') return now(waitTitle(name, a.until), [t('block.is_unblocked', { name }), waitBody(name, a)]);
+    if (a.state === 'wait' && box) { got = { ...a, unblocked: true }; return true; }
+    if (a.state === 'wait') return now(waitTitle(name, a.until), [t('block.is_unblocked', { name }), waitBody(name, a)], false, true);
     if (a.state === 'refused' && a.error.code === 'FS429') return now(title, [limitSay(name)]);
     return now(title, [t({ failed: 'scan.failed', unsure: 'scan.unsure' }[a.state] || 'common.error', { name })], true);
   };
   await appDialog({ title: t('block.you_blocked', { name }), ok: t('block.unblock_connect'), cls: 'setdlg persondlg cancelask', okLast: true, leave: true,
-    body: said, opened: x => { ui = x; }, submit: () => running = run() });
+    body: said, opened: x => { ui = x; }, submit: () => { busy = true; return running = run().finally(() => { busy = false; }); } });
   left = true;
+  const midway = busy;
   await running;
+  if (!mine()) return null;
+  if (midway && say && free) say(t('block.is_unblocked', { name }));
+  if (midway && say && unsure) say(t('block.unsure_left'), true);
+  if (!got && look && (free || unsure)) look();
   return got;
 }
 
@@ -324,7 +344,7 @@ export async function scanCard(o) {
     else if (st === 'asked_again') put(face(), sayBox(t('scan.sent'), t('block.sent_body', { name }), { live: true }), save());
     else if (st === 'blocked') put(face(), blocked(pressed, s.member));
     else if (st === 'unavailable') put(face(), was, unavailableBox(name), save());
-    else if (st === 'wait') put(face(), was, sayBox(waitTitle(name, s.until), waitBody(name, s), { cls: 'white', live: true }), save());
+    else if (st === 'wait') put(face(), was, waitBox(name, s), save());
     else put(face(), h('div', { class: 'cardacts' }, connect()));
     if (pressed) focus();
   }

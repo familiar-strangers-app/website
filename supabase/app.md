@@ -181,6 +181,20 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     attempts (`private.former_member_rules`, the one place to change it). Before that, `private.block_before_account_goes`
     clears the notes a block held back, so they stay away. The blocker's saved contact of them, with what they wrote,
     is the blocker's own and stays, as anyone's does. Any other member's words a block hides are cleared there too.
+- **A report one member makes about another** (`20261230112759_person_reports.sql`, whose header has every answer; new-look
+  58 part 3). It goes to the app owner; the person reported isn't told and nothing changes for them.
+  - private.person_reports: `reporter`, `about`, `reason` (`unwanted`, `unsafe`, `pretending`, `other`), `note` (null, or up
+    to 2,000 characters), `sent_at`, `first_opened_at` (null: new), `done_at` (null: open), and `send_id`, the id the app
+    made for that send: with `reporter` it is unique, so a send tried again is one report
+    (the same id with other words is refused: `already used`). No grants: no member, business
+    or staff admin reads any of it, a count included, and nothing a member can read may say there is one.
+  - `member_report(p_id, p_member, p_reason, p_note)`: whom you can report is whom you can block.
+  - In App admin, `admin_can('reports')`: `admin_reports_page` (rows, `total`, `counts`), `admin_report_open` (the note, and
+    how many reports and how many different people's blocks there are on them, ended ones counted; the first open stamps
+    it), `admin_report_done`, `admin_reports_open_count` (null for anyone else).
+  - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
+    (`private.former_member_rules`, the one place to change it).
+  - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -421,6 +435,7 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 | `claims_failed` | super | `admin_wire_claim_decide`, for a yes to a claim that failed its checks |
 | `settings` | super | `admin_wire_set_auto_publish` and its inner function, `admin_wire_set_weekly` |
 | `audit` | super | `admin_audit` |
+| `reports` | super | `admin_reports_page`, `admin_report_open`, `admin_report_done`, `admin_reports_open_count` |
 
 - By the super kind, not an ability: `admin_plan_limit_set`, `admin_rename_business`. By the office account too: `admin_hidden_events`, `admin_event_open`.
 - An `_inner` function is run by the public one of the same name without `_inner`; nobody else may run it.
@@ -447,9 +462,10 @@ Migration `admin_log_store`. `private.admin_audit`: one row each time someone wh
 | `wires_in`, `claims`, `cover`, `taste_makers` | `admin_wire_pen_page`, `admin_wire_pen`, `admin_wire_item`, `admin_wire_raw_path`, `admin_wire_business_suggest`; `admin_wire_claims_page`, `admin_wire_claims`; `admin_wire_cover`, `admin_wire_covers_past`; `admin_taste_makers` | in `public.wire_audit`, not here |
 | `business_wires` | `wire_sender_stats`, `wire_promo_stats`, `wire_promo_people`; downloaded: `wire_stats_export`. Only when the admin isn't on the business's team | |
 | `stats` | `admin_stats`; downloaded: `stats_download` (`admin_stats_file`). Both read `private.admin_stats_inner`, so a file is one row | |
+| `reports` | `admin_reports_page`, `admin_report_open` (the id is the report's) | `admin_report_done` |
 | `admin_log` | `admin_audit` | |
 
-- A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. No row either: Jobs and emails, the wire's counts and settings, opening or looking after a board.
+- A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. `admin_report_done` writes one each time, with `already` true when it was done before. No row either: Jobs and emails, the count of open reports, the wire's counts and settings, opening or looking after a board.
 - **Thirteen months.** `private.admin_log_prune()` deletes older rows here, and older lines of `public.wire_audit` that are an FS app owner's (`private.wire_line_by_owner`: by what was done; lines by the app, a claimant or a business's own team stay). Each run is on Jobs and emails as `admin-log-prune`. The migration doesn't schedule it: turning it on is Tim's own yes, by the line at the top of its file.
 - `tools/admin_log_check.py` (in `check.sh`) stops a function that asks an admin question and writes no line. Rolled-back test: `tools/rollback_tests/admin_log_store_checks.sql`.
 

@@ -1,5 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261230192614';
+import { t, locale } from './i18n.js?v=20261231004456';
+import { nextMember } from './db.js?v=20261231004456';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -377,10 +378,28 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
     });
     document.body.append(dlg);
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
+    if (dlg.matches(PERSON_POP)) skipDoubleTap(dlg);
     ([...dlg.querySelectorAll('input:not([type=hidden]),select,textarea')].find(el => el.getClientRects().length) || okBtn).focus();
     if (opened) opened({ ok: okBtn, say, busy: held });
   });
 }
+// The pop-ups about a person: block, unblock, disconnect, report, and a request's
+const PERSON_POP = 'dialog.persondlg';
+// They open under the finger, so the second half of a double tap would press a button nobody has read. For as long as a
+// double tap lasts, a press where the last one was does nothing. A press anywhere else, a key and a screen reader's
+// press (detail 0) work at once.
+const DOUBLE_TAP = 500, SAME_PLACE = 48;   // ms, px
+let tapped = null;
+addEventListener('pointerdown', e => { tapped = e; }, true);
+function skipDoubleTap(dlg) {
+  const at = performance.now(), first = tapped;
+  if (first) dlg.addEventListener('click', e => {
+    if (e.detail && e.timeStamp - at < DOUBLE_TAP && Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) < SAME_PLACE) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+}
+// The member signed in here has gone, or another has taken their place: those pop-ups close and what was typed in them
+// goes. What was on its way isn't tried again (db.js's sendSame), and whoever sent it says nothing (sameMember).
+export function memberLeft() { nextMember(); document.querySelectorAll(PERSON_POP).forEach(d => d.close()); }
 // Every menu and dropdown closes on a tap or click outside it, and with Escape (7c rules). The listeners go
 // when the menu leaves the page. close() is called with no arguments.
 export function closeOutside(el, isOpen, close) {

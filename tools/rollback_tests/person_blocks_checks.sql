@@ -177,7 +177,8 @@
   begin
     -- the store is read in these places and no other
     select string_agg(f, ', ' order by f collate "C") into st from (select z.nspname || '.' || p.proname as f from pg_proc p join pg_namespace z on z.oid = p.pronamespace
-      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts' and p.proname not like 'note\_held\_back%' and p.proname <> 'block_before_account_goes') q;   -- those are the next migration's, and in its test
+      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts' and p.proname not like 'note\_held\_back%' and p.proname <> 'block_before_account_goes'   -- those are the next migration's, and in its test
+        and p.proname <> 'admin_report_open') q;   -- the app owner's, a count only: person_reports
     if st = 'private.ask_wait_why, private.block_attempt, private.blockers_of, private.blocks_of, private.person_blocked, public.member_block, public.member_unblock, public.my_blocks' then ok := ok + 1;
     else problems := problems || ('who reads the store: ' || coalesce(st, 'nobody')); end if;
     miss := null;

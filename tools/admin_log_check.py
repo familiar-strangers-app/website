@@ -41,6 +41,7 @@ NO_LINE = {
     'function public.am_i_admin()': SELF,
     'function public.admin_jobs()': 'names nobody',
     'function public.admin_wire_counts()': 'totals, and which FS app owner last moved a switch',
+    'function public.admin_reports_open_count()': 'a number, names nobody',
     'function public.admin_wire_settings()': 'a switch, and which FS app owner last moved it',
 }
 

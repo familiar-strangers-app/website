@@ -360,6 +360,9 @@ const KNOWN = new Set([
   'wire_promo_withdraw', 'wire_react', 'wire_say_more', 'wire_sender_stats', 'wire_share', 'wire_stats_export'
 ]);
 const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
+const readsReports = () => { const s = derived.admin_status(); return s.unlocked && s.kind === 'super'; };
+const raised = (message, code) => ({ __error: { code: code || 'P0001', message } });
+const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done });
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
@@ -861,6 +864,36 @@ const derived = {
         return r && r.visibility === 'anonymous' ? { first_name: null, last_name: null, anonymous: true, status } : Object.assign(who(id), { status }); }).sort((x, y) => (x.anonymous ? 1 : 0) - (y.anonymous ? 1 : 0)),   // anonymous ones last
       guests: (T.guest_invites || []).filter(on).map(g => ({ name: (g.guest_name && !/[^@\s]+@[^@\s]+\.[^@\s]+/.test(g.guest_name)) ? g.guest_name : null, status: g.rsvp || 'invited' })) };
   },
+  // Reports about people (new-look 58 part 3), as 20261230112759_person_reports.sql answers. S.reports is the table: rows of
+  // { id, about, about_first, about_id, about_line, avatar_path, from, from_first, reason, note, sent_at, opened, done, reported,
+  // blocked_by }, the last two as the database would count them. A former member's names are ''. Asked by any admin whose kind
+  // is super, with the code entered; the menu's number is null for anyone else.
+  admin_reports_page(a) {
+    const st = a.p_status ?? 'open', sort = a.p_sort ?? 'sent_at', down = a.p_dir !== 'asc', all = (S.reports || []).map(reportRow);
+    if (!readsReports()) return raised('admins only');
+    if (!['open', 'done', 'all'].includes(st)) return raised('bad status');
+    const key = { about: x => x.about.toLowerCase(), from: x => x.from.toLowerCase(), reason: x => String(['unwanted', 'unsafe', 'pretending', 'other'].indexOf(x.reason)),
+      status: x => x.new ? '2' : x.status === 'open' ? '1' : '0', sent_at: x => new Date(x.sent_at).toISOString() }[sort];
+    if (!key) return raised('bad sort');
+    const by = (x, y) => x < y ? -1 : x > y ? 1 : 0, n = k => all.filter(x => x.status === k).length;
+    const list = all.filter(x => st === 'all' || x.status === st).sort((x, y) => by(key(x), key(y)) * (down ? -1 : 1) || new Date(y.sent_at) - new Date(x.sent_at) || by(x.id, y.id));
+    const from = Math.max(a.p_offset ?? 0, 0), lim = Math.min(Math.max(a.p_limit ?? 50, 1), 200);
+    return { rows: list.slice(from, from + lim), total: list.length, counts: { open: n('open'), done: n('done'), all: all.length } };
+  },
+  admin_report_open(a) {
+    if (!readsReports()) return raised('admins only');
+    const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
+    x.opened = true;
+    return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
+      from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by });
+  },
+  admin_report_done(a) {
+    if (!readsReports()) return raised('admins only');
+    const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
+    x.done = true;
+    return { state: 'done' };
+  },
+  admin_reports_open_count() { return readsReports() ? (S.reports || []).filter(r => !r.done).length : null; },
   // Cards: personal plus one per work email, each with its own code
   my_cards() {
     if (!S.cards) {
@@ -1068,6 +1101,17 @@ const derived = {
     return { state: 'blocked', shared: S.shared || [] };
   },
   member_unblock(a) { S.blocks = (S.blocks || []).filter(b => b.member !== a.p_member); return { state: 'unblocked' }; },
+  // new-look 58 part 3 (person_reports). What came in is S.reports; the same id again is the same report, as it was first sent.
+  member_report(a) {
+    const uid = S.session && S.session.user.id, no = (code, message) => ({ __error: { code, message } }), note = (a.p_note || '').trim();
+    if (!a.p_member || a.p_member === uid || !(S.tables.profiles || []).concat(S.names || []).some(p => p.id === a.p_member)) return no('P0002', 'no such member');
+    if (!a.p_id) return no('22023', 'no id');
+    if (!['unwanted', 'unsafe', 'pretending', 'other'].includes(a.p_reason)) return no('22023', 'bad reason');
+    if ([...note].length > 2000) return no('22023', 'note too long');
+    S.reports = S.reports || [];
+    if (!S.reports.some(r => r.id === a.p_id)) S.reports.push({ id: a.p_id, about: a.p_member, reason: a.p_reason, note: note || null });
+    return { state: 'sent' };
+  },
   my_blocks() {
     return (S.blocks || []).map(b => { const p = (S.tables.profiles || []).concat(S.names || []).find(x => x.id === b.member);
       return p && { id: p.id, first_name: p.first_name || null, last_name: p.last_name || null, name: [p.first_name, p.last_name].filter(Boolean).join(' '), avatar_path: p.avatar_path || null, blocked_at: b.blocked_at };

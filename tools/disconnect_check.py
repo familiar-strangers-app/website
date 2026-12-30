@@ -40,6 +40,7 @@ def mock():
 MENU, POP = 'main details.sheetmenu', 'dialog.persondlg'
 # Block is in everyone's menu (new-look 58 part 2; Personmenu and Notconnected_phoneblocked)
 BLOCK = lambda name: ['Block ' + name, name + ' can’t connect with you']
+REPORT = lambda name: ['Report ' + name, 'Tell Familiar Strangers about a problem']
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
     pages = []
@@ -68,7 +69,7 @@ with sync_playwright() as p:
     # 1. a connection's menu, as drawn
     pg = open_page('#/m/ted')
     menu(pg); shot(pg, '1-menu-connected')
-    check('connected: Disconnect and its line, then Block', rows(pg) == [['Disconnect', 'Ted isn’t told'], BLOCK('Ted')], rows(pg))
+    check('connected: Disconnect and its line, then Block and Report', rows(pg) == [['Disconnect', 'Ted isn’t told'], BLOCK('Ted'), REPORT('Ted')], rows(pg))
     box = pg.locator(MENU + ' .menu-pop').bounding_box()
     if PHONE: check('phone: along the bottom, full width, headed by the name', abs(box['y'] + box['height'] - 844) < 2 and box['width'] == W and 'Ted Bern' in text(pg, MENU + ' .menu-pop'), box)
     else: check('computer: a 340 box under its button, no heading', box['width'] == 340 and not pg.locator(MENU + ' .sheettop').is_visible(), box)
@@ -119,21 +120,42 @@ with sync_playwright() as p:
 
     # 4. saved, not connected; typed in; no longer on the app; name only
     pg = open_page('#/m/cy'); menu(pg); shot(pg, '1-menu-saved')
-    check('saved: take out of contacts, then Block', rows(pg) == [['Remove from contacts'], BLOCK('Cy')], rows(pg))
+    check('saved: take out of contacts, then Block and Report', rows(pg) == [['Remove from contacts'], BLOCK('Cy'), REPORT('Cy')], rows(pg))
     if not PHONE:
         x = pg.locator(MENU + ' .menu-pop').bounding_box()['x']; check('the box starts inside the card', x >= pg.locator('main section').first.bounding_box()['x'], x)
     check('saved: no Save to phone', pg.locator('main .savephone').count() == 0)
-    press(pg, 'Remove from'); menu(pg); check('saved: taken out, and only Block is left in the menu', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and rows(pg) == [BLOCK('Cy')], rpcs(pg, 'contact_unsave'))
+    press(pg, 'Remove from'); menu(pg); check('saved: taken out, and only Block and Report are left in the menu', rpcs(pg, 'contact_unsave') == [{'p_member': CY}] and rows(pg) == [BLOCK('Cy'), REPORT('Cy')], rpcs(pg, 'contact_unsave'))
     pg = open_page('#/person/' + OLI); check('not on the app: no menu', 'Olga Petrova' in text(pg, 'main h1') and pg.locator(MENU).count() == 0 and nowide(pg))
     pg = open_page('#/m/' + GONE); check('no longer on the app: no menu', 'Zed Former' in text(pg, 'main h1') and pg.locator(MENU).count() == 0)
     pg = open_page('#/m/' + NIA); main = text(pg, 'main'); shot(pg, '8-page-name-only')
     check('someone you can’t look up, in your contacts: name and what you wrote', all(x in main for x in ('Nia Vale', 'In your contacts', 'At the record fair', 'vinyl', 'Listening night')) and 'Lima' not in main, main)
     check('your words are under Just for you', main.upper().index('JUST FOR YOU') < main.index('At the record fair'), main)
-    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts'], BLOCK('Nia')], rows(pg)); pg.keyboard.press('Escape')
+    menu(pg); check('and the same menu', rows(pg) == [['Remove from contacts'], BLOCK('Nia'), REPORT('Nia')], rows(pg)); pg.keyboard.press('Escape')
     pg.locator('main .actions').get_by_role('button', name='Connect', exact=True).click(); pg.wait_for_timeout(900)
     check('and Connect', rpcs(pg, 'connect_request')[-1:] and rpcs(pg, 'connect_request')[-1]['p_member'] == NIA, rpcs(pg, 'connect_request'))
     pg = open_page('#/m/' + NIA, lambda m: m['tables'].update(saved_contacts=[]))
-    menu(pg); check('not in your contacts: the name only, and only Block in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia')], rows(pg))
+    menu(pg); check('not in your contacts: the name only, and only Block and Report in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia'), REPORT('Nia')], rows(pg))
+
+    # 5. the member who opened the pop-up goes: it closes, nothing more is sent or said
+    OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
+    IN = "window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session);"
+    LEAVES = (('signed out in another tab', OUT), ('another member signed in', IN), ('signed out, then another member signed in', OUT + IN))
+    quiet = lambda pg: pg.locator('dialog[open], .flash').count() == 0
+    for how, js in LEAVES:
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': the question goes', quiet(pg) and not rpcs(pg, 'connection_remove'))
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.evaluate("window.__rpcFailIf = n => n === 'connection_remove'"); pg.locator(POP + ' .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(150); pg.evaluate(js + 'window.__rpcFailIf = null;'); pg.wait_for_timeout(2600)
+        check(how + ' between two tries: not tried again, and nothing said', quiet(pg) and len(rpcs(pg, 'connection_remove')) == 1 and pg.evaluate("window.__MOCK.tables.connections.some(c => c.id === 'c1')"), rpcs(pg, 'connection_remove'))
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.locator(POP + ' .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(700); check('disconnected', text(pg, POP + ' h2') == 'You’ve disconnected'); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': what’s said after goes', quiet(pg))
+
+    # 6. a double tap on Disconnect opens the question, and that's all
+    for across in (.3, .4, .5, .6, .75, .95):
+        pg = open_page('#/m/ted'); menu(pg); box = pg.locator(MENU + ' [role=menuitem]', has_text='Disconnect').bounding_box(); x, y = box['x'] + box['width'] * across, box['y'] + box['height'] / 2
+        pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(500); check(f'a double tap {across} across: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1 and text(pg, POP + ' h2') == 'Disconnect from Ted?')
+    # and where its first tap lands on the very place the question's button will be
+    pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 300); box = pg.locator(POP + ' .btns button', has_text='Disconnect').bounding_box(); x, y = box['x'] + 20, box['y'] + 15; pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.evaluate("addEventListener('click', e => { e.stopPropagation(); document.querySelector('main .sheetmenu [role=menuitem]').click(); }, { capture: true, once: true })"); pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(450)
+    check('a double tap where its button is: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1); pg.mouse.click(x, y); pg.wait_for_timeout(600); check('and a press there a moment later works', len(rpcs(pg, 'connection_remove')) == 1)
+    pg = open_page('#/m/ted'); menu(pg); pg.locator(MENU + ' [role=menuitem]', has_text='Disconnect').press('Enter'); pg.locator(POP + ' .btns button', has_text='Disconnect').press('Enter'); pg.wait_for_timeout(700); check('the keyboard works at once', len(rpcs(pg, 'connection_remove')) == 1)
 
     b.close()
 print('errors:', errs)

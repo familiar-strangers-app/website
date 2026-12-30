@@ -234,7 +234,7 @@ with sync_playwright() as p:
     check('app owner: any other page goes to App admin', hsh(pg) == '#/admin', hsh(pg))
     if PHONE: check('app owner: the header says App admin and never opens a profile', middle(pg)[:2] == ['App admin', '#/admin'] and searchbtn(pg) == 0, middle(pg))
     menu(pg, 'owner')
-    OWN = ['= App admin'] + PEOPLE + ['Private events'] + APP + ['<English>', 'Switch to my profile', 'Sign out', 'Terms', 'Privacy']
+    OWN = ['= App admin'] + PEOPLE + ['Private events'] + APP[:APP.index('Support') + 1] + ['Reports'] + APP[APP.index('Stats'):] + ['<English>', 'Switch to my profile', 'Sign out', 'Terms', 'Privacy']
     check('app owner: the App admin menu, in order, with no Back to and its own end', is_menu(pg, OWN), read(pg))
     check('app owner: no link to a profile or to search', pg.locator('#side a[href="#/profile"], .mbar a[href="#/profile"], .side-search, a[href="#/search"]').count() == 0)
     top_says(pg, 'app owner')

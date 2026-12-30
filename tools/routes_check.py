@@ -147,6 +147,7 @@ OFFICE = {
     '#/admin': ['#/admin', ['adminView', None]],
     '#/admin/stats': ['#/admin/stats', ['statsView']],
     '#/admin/private': ['#/admin/private', ['adminPrivateView']],
+    '#/admin/reports': ['#/admin/reports', ['reportsView']],
     '#/admin/wire': ['#/admin/wire', ['wirePenView', None, None]],
     '#/help': ['#/help', ['helpHomeView']],
     '#/profile': ['#/admin', ['adminView', None]],
@@ -308,7 +309,10 @@ with sync_playwright() as p:
             check('%s.js fails: says it couldn\'t connect' % f, "Couldn't connect" in main, main[:150])
             btn = pg.locator('main button', has_text='Try again')
             check('%s.js fails: Try again' % f, btn.count() == 1)
-            if btn.count(): btn.click(); pg.wait_for_timeout(1200)
+            if btn.count():
+                btn.click()
+                try: pg.locator(drawn).first.wait_for(timeout=8000)   # as long as a slow machine needs; the check below says if it never came
+                except Exception: pass
             check('%s.js fails: Try again loads it' % f, pg.locator(drawn).count() >= 1 and tries['n'] >= 2, [tries, mtext(pg)])
             check('%s.js fails: no page errors' % f, not pe, pe)
             ctx.close()

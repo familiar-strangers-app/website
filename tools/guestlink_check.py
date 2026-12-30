@@ -119,10 +119,10 @@ with sync_playwright() as p:
     check('connect, answered while on another button: the focus stays, and one request went', went == 1 and len(sent(pg)) == 1 and 'Request sent' in block(pg).inner_text() and pg.evaluate("document.activeElement.dataset.rsvp") == 'going', (went, sent(pg), pg.evaluate("document.activeElement.outerHTML.slice(0,200)"))); ctx.close()
     # their last request was taken back: nothing is sent, and it says until when
     ctx, pg = open_at(own(waits={'mara': '2099-02-03T12:00:00+00:00'})); btn(pg).click(); pg.wait_for_timeout(500)
-    said = pg.locator('dialog.reqlimitdlg').all_inner_texts()
+    said = pg.locator('dialog.waitdlg').all_inner_texts()
     check('connect, after a cancelled request: says from when, and the button stays', len(said) == 1 and 'you can’t ask mara again until 3 february' in said[0].lower() and 'You cancelled your last request.' in said[0]
           and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
-    pg.locator('dialog.reqlimitdlg button').first.click(); pg.wait_for_timeout(200)
+    pg.locator('dialog.waitdlg button').first.click(); pg.wait_for_timeout(200)
     check('connect, after a cancelled request: closed, the focus is back on the button', pg.locator('dialog[open]').count() == 0 and pg.evaluate("document.activeElement.textContent") == 'Connect'); ctx.close()
     # a block between them (new-look 58 part 2)
     ctx, pg = open_at(own(blockedBy=['mara'])); btn(pg).click(); pg.wait_for_timeout(500)
@@ -133,6 +133,10 @@ with sync_playwright() as p:
     check('closed: nothing sent, the button stays, with the focus', btn(pg).count() == 1 and btn(pg).is_enabled() and pg.locator('dialog[open]').count() == 0 and pg.evaluate("document.activeElement.textContent") == 'Connect', text(pg))
     btn(pg).click(); pg.locator('dialog[open] button', has_text='Unblock and connect').click(); pg.wait_for_timeout(700)
     check('unblocked and asked: sent', 'Request sent' in block(pg).inner_text() and len(sent(pg)) == 3, (sent(pg), text(pg))); ctx.close()
+    # signed out in another tab while an unblock is on its way: the pop-up closes, no request goes, and nothing is said
+    ctx, pg = open_at(own(blocks=[{'member': 'mara', 'blocked_at': '2026-12-12T00:00:00Z'}])); btn(pg).click(); pg.wait_for_timeout(700); pg.evaluate("window.__hold = {member_unblock: true}")
+    pg.locator('dialog[open] button', has_text='Unblock and connect').click(); pg.wait_for_timeout(150); pg.evaluate("window.__authCb && window.__authCb('SIGNED_OUT', null)"); pg.wait_for_timeout(200); closed = pg.locator('dialog[open]').count() == 0
+    pg.evaluate("window.__release('member_unblock')"); pg.wait_for_timeout(500); check('signed out meanwhile: closed, no request goes, nothing said', closed and len(sent(pg)) == 1 and pg.locator('.flash, dialog[open]').count() == 0, (closed, sent(pg))); ctx.close()
     for tag, init, more, says in (('a failed request', "window.__rpcFailIf = n => n === 'connect_request';", {}, 'Something went wrong. Try again in a moment.'),
                                   ('the daily limit', '', {'requests': {'used': 20, 'resets_at': None}}, 'That’s 20 requests today, the most you can send. You can ask')):
         ctx, pg = open_at(own(**more), init=init); btn(pg).click(); pg.wait_for_timeout(500)
