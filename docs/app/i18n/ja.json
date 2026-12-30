@@ -2907,6 +2907,8 @@
   "reports.blocked_none": "ブロックした人はいません",
   "reports.not_told": "対応済みにしても、どちらにも知らされません。",
   "reports.mark_done": "対応済みにする",
+  "reports.loaded": "報告を読み込みました。",
+  "reports.marked": "対応済みにしました。",
   "reports.none": "報告はありません。",
   "reports.load_failed": "報告を読み込めませんでした。接続の問題かもしれません。",
   "reports.open_failed": "この報告を読み込めませんでした。接続の問題かもしれません。",
