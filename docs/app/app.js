@@ -1,28 +1,28 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230094022';
-import { read, sendSame, temporary } from './db.js?v=20261230094022';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261230094022';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230094022';
-import { avatar, logoBox, mediaUrl, imageField, partnersEditor, partnersStrip } from './media.js?v=20261230094022';
-import { placePicker } from './places.js?v=20261230094022';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230094022';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261230094022';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261230094022';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261230094022';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261230094022';
-import { businessWireSection } from './wire_biz.js?v=20261230094022';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261230094022';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261230094022';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261230094022';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261230094022';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261230094022';
-import { addPeopleButton } from './bizimport.js?v=20261230094022';
-import { noteDoor } from './doors.js?v=20261230094022';
-import { pubHeader, withNode } from './pubhead.js?v=20261230094022';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230150414';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230150414';
+import { read, sendSame, temporary } from './db.js?v=20261230150414';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261230150414';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261230150414';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, partnersEditor, partnersStrip } from './media.js?v=20261230150414';
+import { placePicker } from './places.js?v=20261230150414';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261230150414';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261230150414';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261230150414';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261230150414';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261230150414';
+import { businessWireSection } from './wire_biz.js?v=20261230150414';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261230150414';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261230150414';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261230150414';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261230150414';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261230150414';
+import { addPeopleButton } from './bizimport.js?v=20261230150414';
+import { noteDoor } from './doors.js?v=20261230150414';
+import { pubHeader, withNode } from './pubhead.js?v=20261230150414';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261230094022';
+const STAMP = '20261230150414';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -574,6 +574,7 @@ async function profileReadView() {
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
   const email = (session.user && session.user.email) || '';
   page(
+    oldPhotoSpot(),
     h('section', { class: 'card pinned mycard' },
       h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
@@ -681,6 +682,99 @@ function storySection(nav) {
   return box;
 }
 
+// ---------- a profile picture that was replaced or removed ----------
+// Its file goes once the profile no longer names it. Files that couldn't be removed are kept here, by whose picture they
+// were, so the screen can say so and offer to try again. Only while the app is open, and only for the member who tried.
+let picturesLeft = { by: null, of: {} };
+const leftOf = id => (session && picturesLeft.by === session.user.id && picturesLeft.of[id]) || [];
+// The picture a profile names now: its path, null for none, undefined when that couldn't be read. `own`: db.js read()
+async function picturePath(id, own) {
+  const r = await read(s => sb.from('profiles').select('avatar_path').eq('id', id).maybeSingle().abortSignal(s), own);
+  return r.state === 'answered' && r.data ? r.data.avatar_path || null : undefined;
+}
+const QUICK = { tries: 1, limitMs: 2000 };   // a read that must not hold up a save
+// Removes these files, and the ones left from before; one the profile names is never touched. Answers what is so afterwards:
+// { state: 'gone' | 'left' (still there, or couldn't tell) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
+// It can take half a minute when storage stalls, so nothing on a screen waits for it: the place for photo notes, where
+// there is one, is drawn again when it's done, and nothing else is.
+async function clearPictures(id, paths) {
+  const uid = session.user.id, old = [...new Set([...leftOf(id), ...paths])].filter(Boolean);
+  if (!old.length) return { state: 'gone' };
+  const now = await picturePath(id), go = old.filter(p => p !== now);
+  const ok = now !== undefined && (!go.length || await removePictures(go));
+  const done = { state: !ok ? 'left' : go.length ? 'gone' : 'in_use', now };
+  if (!session || session.user.id !== uid) return done;
+  if (picturesLeft.by !== uid) picturesLeft = { by: uid, of: {} };
+  picturesLeft.of[id] = [...leftOf(id).filter(p => !old.includes(p)), ...(ok ? [] : go)];   // another removal may have ended meanwhile
+  const spot = photoSpotOf(id); if (spot) spot.draw();
+  return done;
+}
+// Files left in a member's own folder from before (a removal that failed, an upload whose save did): each time they open
+// their Edit profile, those their profile doesn't name are removed (Tim, 30 Dec). Nothing waits for it and it says nothing,
+// whether it works or not: what's left goes the next time. When in doubt a file stays: no answer from the list or the
+// profile, no profile row, a name or a time that can't be read, or less than an hour old, which may be an upload another tab
+// is saving. Only ever the signed-in member's own folder. One list is 100 files, oldest first; the rest go next time.
+const HOUR = 36e5;
+// When the server made this sign-in (its token's own time): never later than now, whatever this device's clock says
+function signInMade() {
+  try { return JSON.parse(atob(session.access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).iat * 1000 || 0; } catch (e) { return 0; }
+}
+async function tidyOldPhotos(uid) {
+  try {
+    const mine = () => !!session && session.user.id === uid, made = signInMade();
+    const got = await read(s => sb.storage.from('media').list('u/' + uid, { limit: 100, sortBy: { column: 'created_at', order: 'asc' } }, { signal: s }));
+    if (got.state !== 'answered' || !mine()) return;
+    const old = (got.data || []).filter(f => f && f.id && /^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(f.name || '')
+      && Date.parse(f.created_at) < made - HOUR && (!f.updated_at || Date.parse(f.updated_at) < made - HOUR)).map(f => 'u/' + uid + '/' + f.name);
+    if (!old.length) return;
+    let go = old;
+    for (let i = 0; i < 2; i++) {   // the picture the profile names, read after the list, and again right before the removal
+      const now = await picturePath(uid);
+      if (now === undefined || !mine()) return;
+      go = go.filter(p => p !== now);
+      if (!go.length) return;
+    }
+    await sb.storage.from('media').remove(go);
+  } catch (e) { console.error(e); }
+}
+// The place on a screen for notes about this person's photo. draw() answers what is in it now.
+const photoSpotOf = id => [...document.querySelectorAll('.photospot')].find(el => el.dataset.of === id);
+function photoSpot(id, draw) {
+  const el = h('div', { class: 'photospot', 'data-of': id });
+  el.draw = () => { const had = el.contains(document.activeElement); el.replaceChildren(...draw().filter(Boolean)); const b = had && el.querySelector('button'); if (b) b.focus(); };
+  el.draw();
+  return el;
+}
+const PHOTO_SAID = { gone: ['profile.old_photo_gone', 'ok'], left: ['profile.old_photo_still', 'bad'], in_use: ['profile.old_photo_in_use'] };
+const oldPhotoSpot = () => photoSpot(me.id, () => !me || !leftOf(me.id).length ? [] : [
+  h('section', { class: 'card oldphoto', role: 'alert' }, h('p', { i18n: 'profile.old_photo_left' }),
+    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })),
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: async e => {
+      e.currentTarget.disabled = true;
+      const { state } = await clearPictures(me.id, []);
+      if (state === 'left' && !(me && photoSpotOf(me.id))) return;   // they left the profile: it says so when they're back
+      const [key, kind] = PHOTO_SAID[state]; flash(t(key), kind);
+    } })))]);
+// An admin's "Remove their photo" on a member's page. The page isn't drawn again, so nothing being typed on it is lost:
+// `face` is the picture shown beside the name. What's left behind keeps a Try again, though the profile names no picture by then.
+function adminPhotoSpot(p, face) {
+  const show = now => { if (now === undefined) return; p.avatar_path = now; const f = avatar(p, 'lg'); face.replaceWith(f); face = f; };
+  return photoSpot(p.id, () => [
+    leftOf(p.id).length ? h('p', { class: 'nudge', role: 'alert', i18n: 'admin.photo_left' }) : null,
+    p.avatar_path || leftOf(p.id).length ? h('button', { class: 'link', i18n: p.avatar_path ? 'admin.remove_photo' : 'common.try_again', onclick: async e => {
+      if (p.avatar_path && !confirm(t('admin.remove_photo_confirm'))) return;
+      const btn = e.currentTarget, old = []; btn.disabled = true;
+      if (p.avatar_path) {
+        old.push(p.avatar_path, await picturePath(p.id, QUICK));   // the one this page shows, and the one there now
+        const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) { btn.disabled = false; return fail(error); }
+        show(null);
+      }
+      const { state, now } = await clearPictures(p.id, old);
+      show(now); const spot = photoSpotOf(p.id); if (spot) spot.draw();
+      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : 'bad');
+    } }) : null]);
+}
+
 // ---------- profile form (also used for first-time setup) ----------
 function profileView(first) {
   const nav = here(), { page } = nav;
@@ -756,7 +850,13 @@ function profileView(first) {
     };
     const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
     if (!(await privReady())) { btn.disabled = false; return fail(new Error('private details not loaded')); }   // never over details we couldn't read
-    try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+    // The picture is sent only when it changed here, so a form opened before another tab changed it can't put the old one back
+    let old = [];
+    if (photo.changed()) {
+      const there = me ? picturePath(me.id, QUICK) : null, known = me && me.avatar_path;
+      try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+      old = [known, await there];   // the one this page knows, and the one there now
+    }
     if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
     // An update must not send the id: members can't change it, so the database refuses the whole save
@@ -769,16 +869,20 @@ function profileView(first) {
     }
     // what was just saved is the copy now, so a re-read that fails below keeps it, never the one from before the save (ticket 38)
     if (me) Object.assign(me, Object.fromEntries(Object.entries(row).filter(([k]) => k !== 'id')));
+    const removing = clearPictures(session.user.id, old);   // the save has gone through, so the old file goes, whatever comes of the rest
     let workRes = null;
     try { const w = await workReady; workRes = await w.save(session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
     const cardShows = first ? { email: shows.email.checked, work_email: shows.work_email.checked, channels: shows.channels.checked } : Object.assign({ email: false, work_email: false, channels: true }, pv.card_shows || {});
     const bd = bDay.value && bMonth.value ? Number(bDay.value) : null, bm = bDay.value && bMonth.value ? Number(bMonth.value) : null;
     // the row is written out here, not built first, so the smoke test can read which columns the app sends
     const { error: e2 } = await sb.from('profile_private').upsert({ id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });
-    btn.disabled = false;
-    if (e2) return fail(e2);
+    if (e2) { btn.disabled = false; return fail(e2); }
     priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
+    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
+    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
+    if (!inTime) removing.then(({ state }) => { if (state === 'left' && me && photoSpotOf(me.id)) flash(t('profile.old_photo_still'), 'bad'); });
+    btn.disabled = false;
     await loadMe();
     if (first) {
       startTracking(); track('profile_create'); try { localStorage.removeItem('fs_onboard_started'); } catch (e) {}
@@ -786,7 +890,9 @@ function profileView(first) {
       return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
     }
     flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
+    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
     location.hash = '#/profile';
+    if (me && (!inTime || leftOf(me.id).length)) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
@@ -813,6 +919,7 @@ function profileView(first) {
     h('div', { class: 'btns' }, h('button', { class: 'btn', type: 'submit', i18n: 'common.save' }),
       first ? null : h('a', { class: 'btn ghost', href: '#/profile', i18n: 'common.cancel' })));
   page(form);
+  if (!first && me) tidyOldPhotos(me.id);   // in the background
 }
 
 function doneView() {
@@ -1708,14 +1815,12 @@ async function memberView(x) {
     if (f) sharedFace = { mine, name: mine ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
   }
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  const face = avatar(p, 'lg');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned' },
-    h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+    h('div', { class: 'who' }, face, h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
       h('p', { class: 'hint', text: ['@' + p.handle, [p.roles, p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
-    isAdmin && p.avatar_path ? h('button', { class: 'link', i18n: 'admin.remove_photo', onclick: async () => {
-      if (!confirm(t('admin.remove_photo_confirm'))) return;
-      const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) return fail(error);
-      await sb.storage.from('media').remove([p.avatar_path]); nav.run(() => memberView(x), 'again'); } }) : null,
+    isAdmin ? adminPhotoSpot(p, face) : null,
     statusLine,
     commonRow,
     theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,
@@ -6048,9 +6153,9 @@ const adminAwake = async () => { if (await adminIdle()) { render(); return false
 const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions: { invoke: askFirst(adminAwake, (...a) => sb.functions.invoke(...a)) } },
   rpc: askFirst(adminAwake, rpcTwice) };
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261230094022'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261230150414'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261230094022'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261230150414'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
 };
 async function laterScreen(file, name, ...args) {

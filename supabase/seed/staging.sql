@@ -22,7 +22,7 @@
 -- Smoke test on staging, signed in as the seed admin:
 --   python3 tools/smoke.py 5eed0000-0000-4000-8000-000000000001 | python3 tools/smoke_compact.py
 -- Nobody can sign in as Sam or Ana: their addresses are on example.test, which takes no mail, so no sign-in code
--- reaches anyone. Other accounts on staging (a sign-in probe, members on a real test domain) are not this file's.
+-- reaches anyone; only a link made with staging's secret key does (tools/photo_probe.py). Other accounts on staging (a sign-in probe, members on a real test domain) are not this file's.
 -- It also makes the scratch loader's helper functions (see supabase/seed/staging_helper.sql and tools/staging_send.py).
 
 do $seed$
@@ -38,11 +38,13 @@ begin
     raise exception 'This is production. The staging seed only runs on a staging branch.';
   end if;
 
-  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
+  -- the four blanks: Supabase's sign-in answers 500 for an account that has null there (tools/photo_probe.py signs in as them)
+  insert into auth.users (instance_id, id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at,
+                          confirmation_token, recovery_token, email_change_token_new, email_change)
   values ('00000000-0000-0000-0000-000000000000', admin, 'authenticated', 'authenticated', 'seed-admin@example.test', now(),
-          '{"provider":"email","providers":["email"]}', '{}', now(), now()),
+          '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', ''),
          ('00000000-0000-0000-0000-000000000000', member, 'authenticated', 'authenticated', 'seed-member@example.test', now(),
-          '{"provider":"email","providers":["email"]}', '{}', now(), now())
+          '{"provider":"email","providers":["email"]}', '{}', now(), now(), '', '', '', '')
   on conflict (id) do nothing;
 
   insert into public.profiles (id, handle, first_name, last_name, city, roles, company, locale, searchable)

@@ -1,8 +1,8 @@
 // Drawing a web of people, events and businesses, with a small force layout of our own
 // (no outside library). Also city-level maps for followers and RSVPs.
-import { sb, h, fullName } from './lib.js?v=20261230094022';
-import { t } from './i18n.js?v=20261230094022';
-import { mediaUrl } from './media.js?v=20261230094022';
+import { sb, h, fullName } from './lib.js?v=20261230150414';
+import { t } from './i18n.js?v=20261230150414';
+import { mediaUrl } from './media.js?v=20261230150414';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const s = (tag, attrs, kids) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs || {})) if (v != null) el.setAttribute(k, v); (kids || []).forEach(c => c && el.append(c)); return el; };
@@ -81,8 +81,10 @@ export function graph(nodes, links) {
     else {
       g.append(s('circle', { r }));
       const url = mediaUrl(d.avatar_path);
-      if (url) { const id = 'av' + i; defs.append(s('clipPath', { id }, [s('circle', { r: r - 2 })])); g.append(s('image', { href: url, x: -(r - 2), y: -(r - 2), width: (r - 2) * 2, height: (r - 2) * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' })); }
-      else g.append(s('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'ini' }, [document.createTextNode(initials(d.label))]));
+      const ini = () => s('text', { 'text-anchor': 'middle', dy: '0.35em', class: 'ini' }, [document.createTextNode(initials(d.label))]);
+      if (url) { const id = 'av' + i; defs.append(s('clipPath', { id }, [s('circle', { r: r - 2 })])); const pic = s('image', { href: url, x: -(r - 2), y: -(r - 2), width: (r - 2) * 2, height: (r - 2) * 2, 'clip-path': `url(#${id})`, preserveAspectRatio: 'xMidYMid slice' });
+        pic.addEventListener('error', () => pic.replaceWith(ini())); g.append(pic); }   // a picture that won't load: the initials, as for none
+      else g.append(ini());
     }
     g.append(s('text', { 'text-anchor': 'middle', y: r + 13, class: 'lbl' }, [document.createTextNode(shortLabel(d.label))]));
     dots.append(g);

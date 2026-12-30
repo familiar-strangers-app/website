@@ -49,6 +49,31 @@ function storySave(r) {
   if (old) Object.assign(old, row); else T.push(row);
   return null;
 }
+// remove() answers as Storage does: the files it took, and an empty list with no error when it took none (not allowed,
+// or not there). A member takes from their own folder, an admin any. window.__storageGone lists what was taken.
+// window.__removeFail = true (or a number: the next n calls) answers with an error, window.__removeNone the same way with an
+// empty list and the file still there, window.__removeLost takes the file and loses the answer; __hold = { 'storage remove': 1 }
+// is a slow one.
+function storageRemove(paths) {
+  (window.__writes = window.__writes || []).push({ table: 'storage', op: 'remove', r: paths.slice() });
+  const no = () => Promise.resolve({ data: null, error: { name: 'StorageUnknownError', message: 'Failed to fetch' } });
+  if (hangs(window, '__removeFail')) return no();
+  if (hangs(window, '__removeNone')) return Promise.resolve({ data: [], error: null });
+  const gone = (window.__storageGone = window.__storageGone || []), uid = S.session && S.session.user.id;
+  const took = paths.filter(p => !gone.includes(p) && (p.startsWith('u/' + uid + '/') || S.rpc.am_i_admin));
+  gone.push(...took);
+  return hangs(window, '__removeLost') ? no() : Promise.resolve({ data: took.map(name => ({ name })), error: null });
+}
+// list() gives a folder's files as Storage does: the last part of the name, an id, its times; an empty list for a folder
+// the caller may not see. S.files holds them, by whole path; window.__listFail = true (or a number) answers with an error.
+function storageList(folder, o) {
+  (window.__lists = window.__lists || []).push(folder);
+  if (hangs(window, '__listFail')) return Promise.resolve({ data: null, error: { name: 'StorageUnknownError', message: 'Failed to fetch' } });
+  const uid = S.session && S.session.user.id, may = folder === 'u/' + uid || (S.rpc.am_i_admin && folder.startsWith('u/'));
+  const rows = !may ? [] : (S.files || []).filter(f => f.path.startsWith(folder + '/') && !(window.__storageGone || []).includes(f.path));
+  rows.sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
+  return Promise.resolve({ data: rows.slice(0, (o && o.limit) || 100).map(f => ({ id: 'f' + f.path, updated_at: f.created_at, ...f, path: undefined, name: f.path.split('/').pop() })), error: null });
+}
 function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
@@ -312,7 +337,7 @@ const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the 
 // answer nothing unless a test gives an answer. Any other name gets PGRST202, as the real database answers, so a
 // misspelled or missing function fails a screen test. Add a name here only once its migration exists.
 const KNOWN = new Set([
-  'admin_clear_photo', 'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
+  'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
   'admin_set_role', 'admin_stats', 'admin_stats_file', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
   'admin_wire_cover', 'admin_wire_cover_set', 'admin_wire_covers_past', 'admin_wire_decide', 'admin_wire_item', 'admin_wire_publish',
   'admin_wire_set_auto_publish', 'admin_wire_set_weekly', 'admin_wire_take_down', 'am_i_approved', 'board_bell', 'board_bell_person', 'board_create',
@@ -475,6 +500,7 @@ const derived = {
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
     T.lists.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
   // A list's page (ticket 07): take people out, delete the list
+  admin_clear_photo(a) { const p = (S.tables.profiles || []).find(x => x.id === a.p_profile); if (p) p.avatar_path = null; return null; },
   list_remove(a) { const T = S.tables, before = (T.list_members || []).length;
     T.list_members = (T.list_members || []).filter(m => !(m.list_id === a.p_list && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
     return before - T.list_members.length; },
@@ -1130,7 +1156,7 @@ export function createClient() {
     },
     from: q,
     functions: { invoke: (name, opts) => { (window.__rpcs = window.__rpcs || []).push({ fn: 'function:' + name, args: opts && opts.body }); return Promise.resolve({ data: (S.fn || {})[name] ?? { ok: true, deleted: true }, error: null }); } },
-    storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return answer(Promise.resolve({ data: { path }, error: null }), 'storage'); }, remove: () => Promise.resolve({ error: null }) }) },
+    storage: { from: () => ({ upload: (path, blob) => { (window.__writes = window.__writes || []).push({ table: 'storage', op: 'upload', r: { path, type: blob.type, size: blob.size } }); return answer(Promise.resolve({ data: { path }, error: null }), 'storage'); }, remove: paths => answer(storageRemove(paths), 'storage remove'), list: (folder, o) => answer(storageList(folder, o), 'storage list') }) },
     rpc: (name, args) => answer(rpcAnswer(name, args), name),
   };
 }
