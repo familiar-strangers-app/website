@@ -702,6 +702,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); press(pg, 'Cancel').click(force=True); red(pg).click(force=True); check('nothing closes it meanwhile', pg.locator(PUT).count() == 1)
     pg.wait_for_selector('#closed-title'); pg.wait_for_timeout(200)
     check('closed, as drawn; pressed twice, sent once', words(pg, PUT) == CLOSED and len(closes_(pg)) == 1 and closes_(pg)[0]['p_member'] == 'p-r1' and focus(pg) == 'OK', [words(pg, PUT), closes_(pg)]); shot(pg, 'closed')
+    check('closed: 150px from the top, as drawn', round(pg.locator(PUT).bounding_box()['y']) == 150, pg.locator(PUT).bounding_box())
     pg.wait_for_timeout(400); press(pg, 'OK').click(); pg.wait_for_timeout(200)
     check('OK closes the report, which went with the account', pg.locator('dialog').count() == 0 and ids(pg) == ['r2', 'r3'] and chips(pg) == ['Open 0', 'Done 2', 'All 2'] and number(pg) == '', [ids(pg), chips(pg), number(pg)])
     closes(pg, 'closing', pe, ctx)

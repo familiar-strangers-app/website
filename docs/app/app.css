@@ -1214,6 +1214,7 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportreply:focus{outline:none}
 .reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
 .holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+dialog.reportdlg.holdask.closed{margin-top:150px;max-height:calc(100% - 166px)}   /* as drawn: lower than the questions */
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportdlg.holdask .reportend .warn{flex-basis:100%}.reportdlg.holdask h2+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
 @media (max-width:699px){.holdask textarea{font-size:var(--text-field)}}   /* 16px: an iPhone zooms in on a field with smaller words */
@@ -1614,8 +1615,6 @@ dialog.setdlg.persondlg.holddlg p{margin:12px 0 0}dialog.setdlg.persondlg.holddl
 dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text);padding:10px 16px}
 .reporthold{margin-top:14px}.reporthold .btns{gap:8px}.reporthold .btn{min-height:44px}.reportdlg .reporthold p{margin:4px 0 0}.reportdlg .reporthold p+p{margin-top:8px}
 .reportsaid{border:var(--line) solid var(--ink);padding:12px 14px;margin-top:16px}.reportsaid:focus{outline:none}
-.reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
-.holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
 @media (max-width:699px){dialog.setdlg.persondlg.holddlg{margin:90px auto auto;padding:20px 18px}.holdask textarea{font-size:var(--text-field)}}   /* 16px: an iPhone zooms in on a field with smaller words */

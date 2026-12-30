@@ -338,7 +338,7 @@ export async function reportsView() {
     // A box over the report. leave(): Cancel, OK or Escape
     function overReport(kind, title, parts, leave) {
       const shade = h('div', { class: 'reportscrim over' });
-      const ask = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': kind + '-title' }, h('h2', { id: kind + '-title', text: title }), ...parts);
+      const ask = h('dialog', { class: 'reportdlg holdask ' + kind, 'aria-labelledby': kind + '-title' }, h('h2', { id: kind + '-title', text: title }), ...parts);
       asks = { nodes: [shade, ask], kind, typed: () => closing, leave, shut() { asks = null; ask.remove(); shade.remove(); dlg.inert = false; } };
       dlg.after(shade, ask); dlg.inert = true;
       ask.show(); skipDoubleTap(ask);
