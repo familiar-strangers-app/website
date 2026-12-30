@@ -341,7 +341,7 @@
   if miss is null then ok := ok + 1; else problems := problems || ('Ben can tell from an invite: ' || miss); end if;
 
   -- 10. an account is deleted. What a block kept from Lee stays away from her when Ben's goes, and from her address when
-  --     hers does: the notes of the invites it was held back from, and Ben in her contacts. Nobody else's note goes, and with
+  --     hers does: the notes of the invites it was held back from. Ben, saved by her, is hers and is listed again. Nobody else's note goes, and with
   --     no block, or only Ben's own, everything stays
   miss := null;
   insert into public.business_members (business_id, profile_id, role) values (bbiz, kit, 'admin') on conflict (business_id, profile_id) do update set role = 'admin';
@@ -380,7 +380,7 @@
         if (r.value is null) is distinct from ((k like 'blocked%' or k like 'ended%') and r.key in ('app', 'email', 'page zz58n.lee@example.test', 'page zz58n.lee.work@example.test', 'guest email zz58n.lee@example.test', 'guest email zz58n.lee.work@example.test'))
         then miss := concat_ws(', ', miss, k || ', ' || r.key || ': the note is ' || coalesce(r.value, 'gone')); end if;
       end loop;
-      if j ? 'contacts' and (j ->> 'contacts' is null) is distinct from (k like 'blocked%') then miss := concat_ws(', ', miss, k || ': Ben in her contacts, ' || coalesce(j ->> 'contacts', 'no')); end if;
+      if j ? 'contacts' and (j ->> 'contacts' is null) is distinct from (k = 'blocked, Kit goes') then miss := concat_ws(', ', miss, k || ': Ben in her contacts, ' || coalesce(j ->> 'contacts', 'no')); end if;
       if not j ? 'page zz58n.someone@example.test' or not j ? 'guest email zz58n.someone@example.test' or not j ? 'guest email zz58n.lee.work@example.test' then miss := concat_ws(', ', miss, k || ': nothing to compare ' || left(j::text, 300)); end if;
       raise exception 'pn_undo';
     exception when others then if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, k || ': ' || sqlerrm); end if; end;

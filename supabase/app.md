@@ -179,8 +179,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     person as sender gets this; one acting for a business names the business.
   - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
     attempts (`private.former_member_rules`, the one place to change it). Before that, `private.block_before_account_goes`
-    clears the notes a block held back and takes the blocked person out of the blocker's saved contacts, so neither
-    comes back; what the blocker wrote about them stays. Anything new a block hides is let go there too.
+    clears the notes a block held back, so they stay away. The blocker's saved contact of them, with what they wrote,
+    is the blocker's own and stays, as anyone's does. Any other member's words a block hides are cleared there too.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.

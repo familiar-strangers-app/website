@@ -44,8 +44,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- When an account is deleted: the blocked person's blocks go with it, and the blocker's address stops being theirs. What a
--- block kept from its blocker is let go first, so it stays away: the note on each invite it was held back from, and the
--- blocker's saved contact of the one leaving, taken out as contact_unsave takes one out. What they wrote stays.
+-- block kept from its blocker is let go first, so it stays away: the note on each invite it was held back from. The
+-- blocker's saved contact of the one leaving is theirs and stays, as anyone's does (20261212222308_former_member.sql).
 create or replace function private.block_before_account_goes(p_uid uuid) returns void
 language sql volatile security definer set search_path = '' as $$
   update public.event_invites i set message = null
@@ -53,8 +53,6 @@ language sql volatile security definer set search_path = '' as $$
   update public.guest_invites gi set message = null
   where gi.message is not null and private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at)
     and (gi.invited_by = p_uid or private.address_member(gi.guest_email) = p_uid);
-  update public.saved_contacts s set removed_at = now()
-  where s.member = p_uid and s.removed_at is null and s.owner = any (private.blockers_of(p_uid));
 $$;
 revoke all on function private.note_held_back(uuid, uuid, timestamptz), private.note_held_back_at(text, uuid, timestamptz),
   private.block_before_account_goes(uuid) from public, anon, authenticated;
