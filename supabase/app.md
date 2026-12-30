@@ -40,8 +40,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   the first sign-up, `signup_id` that attempt's own id (no sign-up row has it), `member_id` set when a profile already
   exists. Repeats never change the sign-up's credit, `brought_in_by` or any first door, and connect nobody.
   When a profile is made (`private.signup_doors_connect`, after insert on profiles), each `proven` `card` or `share`
-  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row a scan makes
-  (`connect_by_card`: source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
+  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row an accepted
+  scan leaves (source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
   the office account, the member's own card, a pair already connected. Never stops the profile being made.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   language, auto-accept setting. The card token
@@ -120,8 +120,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Rolled-back test `tools/rollback_tests/profile_story_checks.sql`; the smoke test has a pass through both.
 - connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
   asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
-  request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card` still
-  connects both ways straight away, for screens from before `ask_by_card`, and so does joining through a card's link.
+  request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card`,
+  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230034819_scan_old_call_asks.sql`): it
+  answers the id of the pair's row, or null when the wait or the day's limit holds the ask. `not signed in`, `card not
+  found` and `own card` are its own errors; any other fault goes up as it is. Joining through a card's link
+  still connects both ways straight away.
   - **An ask** has source `scan` (its card, share and event on the row) or `app`, `directory`, `event_invite`. Its record is
     in `connection_requests`, with `in_person`: the link's tag is of a share made by showing that same card's
     code on its owner's own screen, since the card's latest new code (`private.shown_on_screen`). In person isn't counted in the 20 a day, isn't held by the wait, and on an ask
@@ -316,7 +319,7 @@ docs/app/i18n.js.
 - businesses (one level of offices via parent_id), business_members (admin/team + title), business_follows (event_invites, news, jobs, creative).
 - Events belong to a business; only its admins can post. event_organizers adds co-hosts. can_i_manage_event(p_event) tells the app.
 - Personal, private: my_log_events, offline_contacts (non-members), met_at (who you met where; source scan or manual).
-- connect_by_card, and an accepted ask from a card, record met_at automatically when both people RSVP'd to an event happening at the scan.
+- An accepted ask from a card, whichever call made it, records met_at automatically when both people RSVP'd to an event happening at the scan.
 
 ## Follows, conversations, search, recurring events (Dec 2026)
 - person_follows: one-way follows. my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
