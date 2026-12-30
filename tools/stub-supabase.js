@@ -365,7 +365,7 @@ const KNOWN = new Set([
   'event_insights', 'event_invite_people', 'event_invite_stats', 'events_together', 'feedback_notices', 'feedback_notices_seen', 'former_members',
   'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed', 'introduce', 'invite_clicked', 'invite_opened_in_app', 'invite_to_event', 'log_activity',
   'member_work', 'my_admin_businesses', 'my_boards', 'my_contact_dates', 'my_email_prefs', 'my_feedback', 'my_invites', 'my_network', 'my_signup',
-  'my_wire_following', 'pass_on_card', 'public_business', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
+  'my_wire_following', 'pass_on_card', 'public_business', 'public_card', 'public_event', 'search_all', 'search_v2', 'send_feedback', 'series_regular_count',
   'set_email_kind', 'set_email_snooze', 'set_my_timezone', 'wire_audience_count', 'wire_business_promos', 'wire_claim_answer', 'wire_claim_confirm',
   'wire_claim_not_us', 'wire_claim_page', 'wire_claim_preview', 'wire_claim_start', 'wire_claim_withdraw', 'wire_cover_now', 'wire_disco_answer',
   'wire_event', 'wire_feed', 'wire_follow_set', 'wire_issue', 'wire_my_promos', 'wire_prefs_get', 'wire_prefs_set', 'wire_promo', 'wire_promo_edit',
