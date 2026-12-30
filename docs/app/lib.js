@@ -292,8 +292,6 @@ export function dropSignedInPendingCard() { const p = readPending(); if (p && ty
 export function savePendingCard(handle, code, face, tag, by) {
   writePending({ h: handle, k: code, f: face || null, t: tag || null, at: Date.now(), by: by || null });
 }
-// Its owner is on hold, and the page has said so once: it stays kept, till it runs out as it would have
-export function markPendingHeld() { const p = readPending(); if (p) writePending({ ...p, held: true }); }
 // The kept card if `uid` (the signed-in member) may use it now; anything else is dropped, silently. Left in place,
 // so a connection blip can try again next time.
 export function pendingCard(uid) {

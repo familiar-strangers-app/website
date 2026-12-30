@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, markPendingHeld, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231004456';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231004456';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231004456';
 import { read, sendSame, sameMember, temporary } from './db.js?v=20261231004456';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261231004456';
@@ -6499,22 +6499,23 @@ function ownerFirst(names) {
 }
 // Starts the 30 days, or keeps the account. Twice leaves what once does, so a try with no answer is made again; when there's
 // still none, how it stands says whether it landed. Answers true, or what to say
-let deletePress = 0;
+let deletePress = 0, deleteMoved = 0;   // moved: a press was made or one was saved, so a look at how it stands that left before is old
 async function setDeleting(on) {
-  const press = ++deletePress, mine = sameMember(), r = await sendSame(s => sb.rpc('set_account_deleting', { p_on: on }).abortSignal(s));
+  const press = ++deletePress, mine = sameMember();
+  deleteMoved++;
+  const r = await sendSame(s => sb.rpc('set_account_deleting', { p_on: on }).abortSignal(s));
   if (!mine()) return false;
-  if (press !== deletePress) {   // pressed again since, on a page drawn after this one: only the database knows which came last
-    const now = await myHold();
-    if (mine() && now.state === 'answered' && now.data) hold = { ...hold, deleting_at: now.data.deleting_at };
-    return mine() && now.state === 'answered';
-  }
-  if (r.state === 'answered' && (!on || r.data)) { hold = { ...hold, deleting_at: on ? r.data : null }; return true; }
-  console.error(r.error);
-  if (r.state !== 'failed') return REFUSED;
-  const now = await myHold();
-  if (!mine()) return false;
-  if (now.state === 'answered' && now.data && !!now.data.deleting_at === on) { hold = { ...hold, deleting_at: now.data.deleting_at }; return true; }
-  return on ? 'hold.not_deleting' : 'hold.not_kept';
+  const saved = r.state === 'answered' && (!on || r.data);
+  if (press === deletePress && saved) { deleteMoved++; hold = { ...hold, deleting_at: on ? r.data : null }; return true; }
+  if (saved) deleteMoved++; else console.error(r.error);
+  if (press === deletePress && r.state !== 'failed') return REFUSED;
+  // no answer, or pressed again since on a page drawn after this one: only the database knows how it stands. A look that
+  // is old by the time it's back says nothing: what came after it has spoken, or will
+  const at = deleteMoved, now = await myHold();
+  if (!mine() || at !== deleteMoved) return false;
+  const seen = now.state === 'answered' && now.data;
+  if (seen && (press !== deletePress || !!now.data.deleting_at === on)) { hold = { ...hold, deleting_at: now.data.deleting_at }; return true; }
+  return press !== deletePress ? false : on ? 'hold.not_deleting' : 'hold.not_kept';
 }
 
 // ---------- boot ----------
@@ -6574,23 +6575,13 @@ async function privReady() {
 // on screen (scanView), so a load that fails keeps it. Someone with no profile yet is brought to it once: from then it's
 // theirs (`by`), and waits for the profile to be saved.
 const ownAddress = () => !/^#?\/?$|^#[^/]*(access_token|error)/.test(location.hash);
-// One whose owner is on hold (held) says so once, and after that is only looked at quietly (tryHeldCard).
-function keptCard(held = false) {
+function keptCard() {
   if (!session || onCard() || (me && me.deleting_at)) return null;
   const kept = pendingCard(session.user.id);   // too old, or kept by someone else: dropped
-  if (!kept || !!kept.held !== held || (!me && kept.by)) return null;
+  if (!kept || (!me && kept.by)) return null;
   const p = cardAt(kept.h || '-', kept.k, kept.f, kept.t);
   if (!p.ok) { dropPendingCard(); return null; }
-  return { to: cardHash(p), at: kept.at, p };
-}
-// As the app opens with nowhere to go: does that card open now? Nothing waits for this, and unless it does, nothing is
-// said. public_card, since open_card counts an open. They're taken to it only from where the app opened, with nothing begun.
-async function tryHeldCard() {
-  const card = !ownAddress() && me && keptCard(true);
-  if (!card) return;
-  const at = location.hash, mine = sameMember();
-  const r = await read(s => sb.rpc('public_card', { p_handle: card.p.handle, p_token: card.p.token, p_face: card.p.face }).abortSignal(s), { tries: 1, limitMs: 3000 });
-  if (r.data && mine() && !held && location.hash === at && !(leaveGuard && leaveGuard()) && !document.querySelector('dialog[open]')) goTo(card.to);
+  return { to: cardHash(p), at: kept.at };
 }
 function nextStop() {
   if (ownAddress()) return null;
@@ -6603,7 +6594,6 @@ function nextStop() {
 function goNext() {
   const back = savedReturn(), to = nextStop();
   if (me && back && back.to === (to || location.hash)) { try { localStorage.removeItem('fs_return'); } catch (e) {} }   // there now
-  if (!to) tryHeldCard();
   return !!to && goTo(to);
 }
 const toKeptCard = () => { const c = keptCard(); return !!c && goTo(c.to); };   // the profile is saved: back to the card
@@ -6619,7 +6609,7 @@ function scanView(x) {
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
     draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
-    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (!isKept()) return; if (!me) theirs(); markPendingHeld(); }, asked: () => track('connect_scan'),
+    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (me) letGo(); else theirs(); }, asked: () => track('connect_scan'),
     limited: () => track('request_limit_hit'),
     shown: () => { if (me) letGo(); else theirs(); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },

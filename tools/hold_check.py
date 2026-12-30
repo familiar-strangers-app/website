@@ -221,6 +221,16 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock(held=True)); pg.evaluate("window.__rpcSlow = { my_delete_check: 900 }"); btn(pg, 'Delete my account').click(); pg.evaluate("location.hash = '#/x'"); pg.wait_for_timeout(200); btn(pg, 'Delete my account').click(); pg.wait_for_timeout(1600)
     check('late: the question opens once, on the page that is up', pg.locator(DLG).count() == 1, pg.locator(DLG).count()); closes(pg, 'late question', pe, ctx)
 
+    # and pressed again meanwhile: an old look at how it stands never beats a newer press
+    ctx, pg, pe = open_page(b, mock(held=True, deleting=now)); pg.evaluate("window.__rpcSlow = { set_account_deleting: 1000 }")
+    btn(pg, KEEP['en']).click(); pg.wait_for_timeout(100); pg.locator('header select').select_option('es-419'); pg.wait_for_timeout(250); pg.evaluate("window.__rpcSlow = { my_hold: 2500 }")
+    btn(pg, KEEP['es']).click(); pg.wait_for_selector('.holddel'); pg.wait_for_timeout(1100); pg.locator('.holddel').click(); pg.wait_for_selector(DLG); pg.locator(DLG + ' button[type=submit]').click(); pg.wait_for_timeout(400)
+    first = pg.locator('.holdgoing').count(); pg.wait_for_timeout(3000)
+    check('late: Keep twice, then Delete: still shows it’s going', first == 1 and pg.locator('.holdgoing').count() == 1, [first, words(pg, HOLD)]); closes(pg, 'late look', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True, deleting=now), init=FAST); pg.evaluate("window.__rpcHang = { set_account_deleting: true }"); btn(pg, KEEP['en']).click(); pg.wait_for_timeout(900)
+    pg.evaluate("window.__rpcSlow = { my_hold: 450 }"); pg.locator('header select').select_option('es-419'); pg.wait_for_timeout(250); pg.evaluate("window.__rpcHang = {}"); btn(pg, KEEP['es']).click(); pg.wait_for_timeout(2500)
+    check('late: Keep lost, then kept: says only that it’s kept', pg.locator('.holddel').count() == 1 and es['hold.not_kept'] not in words(pg, HOLD), words(pg, HOLD)); closes(pg, 'late lost', pe, ctx)
+
     # 11. The database says no: it didn't work, and it isn't the connection
     NO = 'That didn’t work. Try again in a moment.'
     REF = lambda fn: "window.__rpcError = { %s: { code: 'P0001', message: 'no', status: 400 } };" % fn
