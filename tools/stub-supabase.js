@@ -327,7 +327,7 @@ const noFn = fn => ({ __error: { code: 'PGRST202', message: `Could not find the 
 // answer nothing unless a test gives an answer. Any other name gets PGRST202, as the real database answers, so a
 // misspelled or missing function fails a screen test. Add a name here only once its migration exists.
 const KNOWN = new Set([
-  'admin_clear_photo', 'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
+  'admin_email_block_clear', 'admin_feedback_set', 'admin_feedback_tag', 'admin_feedback_tag_edit', 'admin_member_roles',
   'admin_set_role', 'admin_stats', 'admin_stats_file', 'admin_taste_makers', 'admin_wire_business_suggest', 'admin_wire_claim_decide', 'admin_wire_counts',
   'admin_wire_cover', 'admin_wire_cover_set', 'admin_wire_covers_past', 'admin_wire_decide', 'admin_wire_item', 'admin_wire_publish',
   'admin_wire_set_auto_publish', 'admin_wire_set_weekly', 'admin_wire_take_down', 'am_i_approved', 'board_bell', 'board_bell_person', 'board_create',
@@ -490,6 +490,7 @@ const derived = {
     const id = '00000000-0000-4000-8000-' + String(Date.now()).slice(-12).padStart(12, '0');
     T.lists.push({ id, name: a.p_name, owner: a.p_business ? null : uid, business_id: a.p_business || null, created_by: uid }); return id; },
   // A list's page (ticket 07): take people out, delete the list
+  admin_clear_photo(a) { const p = (S.tables.profiles || []).find(x => x.id === a.p_profile); if (p) p.avatar_path = null; return null; },
   list_remove(a) { const T = S.tables, before = (T.list_members || []).length;
     T.list_members = (T.list_members || []).filter(m => !(m.list_id === a.p_list && ((a.p_ids || []).includes(m.profile_id) || (a.p_ids || []).includes(m.offline_id))));
     return before - T.list_members.length; },

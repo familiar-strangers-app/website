@@ -574,7 +574,7 @@ async function profileReadView() {
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
   const email = (session.user && session.user.email) || '';
   page(
-    oldPhotoNote(nav),
+    oldPhotoNote(),
     h('section', { class: 'card pinned mycard' },
       h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
@@ -703,7 +703,7 @@ async function clearPictures(id, paths) {
   picturesLeft.of[id] = gone ? [] : go;
   return gone;
 }
-function oldPhotoNote(nav) {
+function oldPhotoNote() {
   if (!leftOf(me.id).length) return null;
   const btn = h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: async () => {
     btn.disabled = true;
@@ -829,7 +829,9 @@ function profileView(first) {
       return finishPendingScan(true);   // a card they chose to add from its link before the profile was saved
     }
     flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
-    if (nav.live()) location.hash = '#/profile';   // not if they went elsewhere while the old picture was being removed
+    if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
+    location.hash = '#/profile';
+    if (me && leftOf(me.id).length) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,

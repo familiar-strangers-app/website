@@ -10,6 +10,8 @@ lists_check.py
 edit_check.py
 profile_edit_check.py 390
 profile_edit_check.py 1280
+oldphoto_check.py 390
+oldphoto_check.py 1280
 profilestory_check.py 390
 profilestory_check.py 1280
 workemail_check.py 390
