@@ -490,8 +490,8 @@
        and j -> ''total'' = j #> ''{counts,hold}'''],
     ['all', 'own', 'public.admin_reports_page(''all'')', '(select bool_and((x ->> ''on_hold'')::boolean = (x ->> ''id'' = $rep::text)) from jsonb_array_elements(j -> ''rows'') x where x ->> ''id'' in ($rep::text, $oth::text))'],
     ['a status there isn''t', 'own', 'public.admin_reports_page(''held'')', 'j ->> ''error'' = ''bad status'''],
-    ['one opened', 'own', 'public.admin_report_open($rep)', '(j ->> ''hold_since'')::timestamptz = (select h.started_at from private.account_holds h where h.member = $kit and h.ended_at is null)'],
-    ['one about somebody else', 'own', 'public.admin_report_open($oth)', 'j ? ''hold_since'' and j -> ''hold_since'' = ''null''']]) loop
+    ['one opened', 'own', 'public.admin_report_open($rep)', '(j ->> ''hold_since'')::timestamptz = (select h.started_at from private.account_holds h where h.member = $kit and h.ended_at is null) and j ? ''deleting_at'' and j -> ''deleting_at'' = ''null'''],
+    ['one about somebody else', 'own', 'public.admin_report_open($oth)', 'j ? ''hold_since'' and j -> ''hold_since'' = ''null'' and j ? ''deleting_at'' and j -> ''deleting_at'' = ''null''']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
   begin
@@ -618,7 +618,8 @@
   for r in select * from pg_temp.ah_list('8 deleting', array[
     ['on hold again: a second row', 'own', 'public.admin_hold_put($kit, null, ''Zz58hsecond'')', 'j ->> ''state'' = ''on_hold'''],
     ['asked to be deleted', 'kit', 'to_jsonb(public.set_account_deleting(true))', 'j <> ''null'''],
-    ['my_hold gives the day', 'kit', 'public.my_hold()', '(j ->> ''deleting_at'')::timestamptz = now()']]) loop
+    ['my_hold gives the day', 'kit', 'public.my_hold()', '(j ->> ''deleting_at'')::timestamptz = now()'],
+    ['so does the report', 'own', 'public.admin_report_open($rep)', '(j ->> ''deleting_at'')::timestamptz = now()']]) loop
     ok := ok + r.good; problems := problems || r.bad;
   end loop;
   begin
@@ -644,6 +645,8 @@
     update public.profiles set deleting_at = now() - interval '10 days' where id = kit;
     j := pg_temp.ah_call('own', 'public.admin_hold_end($kit)');
     j := pg_temp.ah_call('kit', 'to_jsonb(public.set_account_deleting(true))');
+    j2_ := pg_temp.ah_call('own', 'public.admin_report_open($rep)');   -- leaving, and not on hold: no day
+    if j2_ ? 'deleting_at' and j2_ -> 'deleting_at' = 'null' and j2_ -> 'hold_since' = 'null' then ok := ok + 1; else problems := problems || ('off hold and leaving, the report: ' || j2_::text); end if;
     delete from auth.users where id = kit;
     raise exception using errcode = 'P0099', message = ((j #>> '{}')::timestamptz = now() and exists (select 1 from public.profiles where id = kit and deleted_at is not null))::text;
   exception when sqlstate 'P0099' then

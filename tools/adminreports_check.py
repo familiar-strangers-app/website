@@ -430,6 +430,33 @@ with sync_playwright() as p:
     check('a database without holds: the page as it was', chips(pg) == ['Open 1', 'Done 2', 'All 3'] and pg.locator(DLG + ' button').count() == 2 and 'hold' not in words(pg, DLG).lower(), words(pg, DLG)); closes(pg, 'no holds', pe, ctx)
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); ask(pg); go(pg, '#/admin/jobs')
     check('leaving the page takes the question with it', pg.locator('dialog.reportdlg, .reportscrim').count() == 0); closes(pg, 'left', pe, ctx)
+    # a late answer never closes the question
+    asked_done = lambda pg: (pg.evaluate("window.__rpcSlow = { admin_report_done: 1200 }"), done(pg).click(), pg.wait_for_timeout(50))
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); asked_done(pg); ask(pg); pg.locator('#hold-message').fill('Half a message'); pg.wait_for_timeout(1700)
+    check('Mark as done saved late: the question and its words stay, the report behind says Done', pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'Half a message' and pg.locator(DLG + ' .reportstate').count() == 1 and row(pg, 'r1').endswith('Done'), words(pg, 'body')[-300:])
+    if not PHONE:
+        pg.locator('#side a[href="#/admin/reports"]').click(); pg.wait_for_timeout(200)
+        check('Reports in the menu: typed words stay', pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'Half a message')
+        pg.locator('#hold-message').fill(''); pg.locator('#side a[href="#/admin/reports"]').click(); pg.wait_for_timeout(200)
+        check('Reports in the menu: with nothing typed it closes them', pg.locator(PUT).count() == 0 and pg.locator(DLG).count() == 0)
+    closes(pg, 'late done', pe, ctx)
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); asked_done(pg); ask(pg); pg.locator('#hold-message').fill('Half a message')
+    pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'x', report: 'r1' } }"); pg.wait_for_timeout(1800)
+    check('put on hold elsewhere meanwhile: the words stay, it says so, and there’s nothing to send', pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'Half a message' and 'Kit’s account is on hold' in words(pg, PUT) and press(pg, 'Put on hold').get_attribute('aria-disabled') == 'true', words(pg, 'body')[-400:])
+    press(pg, 'Cancel').click(); pg.wait_for_timeout(150); check('and the report behind it has the hold', pg.locator('.reporthold').count() == 1 and holds(pg) == [], words(pg, DLG)); closes(pg, 'held elsewhere', pe, ctx)
+    # a refusal the page has no words of its own for: it didn't work
+    NO = 'That didn’t work. Try again in a moment.'
+    ctx, pg, pe = open_page(b, mock(), init="window.__rpcError = { admin_hold_put: { code: 'P0001', message: 'no', status: 400 } };"); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_timeout(500)
+    check('refused, Put on hold: it didn’t work', NO in words(pg, PUT) and 'don’t know' not in words(pg, PUT), words(pg, PUT)); closes(pg, 'refused put', pe, ctx)
+    m = mock(); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1'}}
+    ctx, pg, pe = open_page(b, m, init="window.__rpcError = { admin_hold_end: { code: 'P0001', message: 'no', status: 400 } };"); opened(pg, 'r1', '.reporthold'); press(pg, 'Take it off hold', '.reporthold').click(); pg.wait_for_timeout(500)
+    check('refused, Take it off hold: it didn’t work', NO in words(pg, '.reporthold') and 'don’t know' not in words(pg, '.reporthold'), words(pg, '.reporthold')); closes(pg, 'refused end', pe, ctx)
+    # deleting the account while on hold
+    asked_on = now - timedelta(days=3); goes = asked_on + timedelta(days=30)
+    m = mock([dict(KIT, deleting_at=iso(asked_on)), dict(MAX, deleting_at=iso(asked_on))]); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1'}}
+    ctx, pg, pe = open_page(b, m); opened(pg, 'r1', '.reporthold')
+    check('deleting: the day, as drawn', f'the reason. Kit’s deleting the account. It goes on {goes.day} {goes.strftime("%B %Y")}. Take it off hold' in words(pg, '.reporthold'), words(pg, '.reporthold')); shot(pg, 'deleting')
+    pg.keyboard.press('Escape'); opened(pg, 'r2'); check('not on hold: nothing about it', 'deleting' not in words(pg, DLG), words(pg, DLG)); closes(pg, 'deleting', pe, ctx)
     for lang in ('ja', 'es-419'):
         ctx, pg, pe = open_page(b, mock(lang=lang)); opened(pg, 'r1'); pg.locator(DLG + ' .puthold').click(); t = words(pg, PUT)
         check(lang + ': the question in its words', 'reports.' not in t and '{' not in t and 'hold' not in t and nowide(pg), t); shot(pg, 'hold-' + lang)

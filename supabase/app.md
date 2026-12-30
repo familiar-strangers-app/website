@@ -210,7 +210,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     (an email, a phone, a birthday, a card) asks `on_hold` itself.
   - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
     `admin_hold_end(member)`, never on an app owner or the office account. They send nothing. `admin_reports_page` takes the
-    status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`.
+    status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`, and `deleting_at`,
+    the day they asked for the account to be deleted, only while they're on hold.
   - `member_unavailable(member, handle)`, members only, one of the two: true only for someone on hold whom the caller isn't
     connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
     one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`

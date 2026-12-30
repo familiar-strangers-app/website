@@ -2966,6 +2966,7 @@
   "reports.hold_is": "{name}さんのアカウントは一時停止中です",
   "reports.hold_today": "今日から。{name}さんはサインインできますが、アカウントが一時停止中であることしか表示されません。理由は{name}さんにメールでお知らせしました。",
   "reports.hold_since": "{date}から。{name}さんはサインインできますが、アカウントが一時停止中であることしか表示されません。理由は{name}さんにメールでお知らせしました。",
+  "reports.hold_deleting": "{name}さんはアカウントを削除しようとしています。{date}に削除されます。",
   "reports.hold_end": "一時停止を解除する",
   "reports.hold_off": "{name}さんのアカウントの一時停止を解除しました。{name}さんにはお知らせ済みです。",
   "reports.hold_failed": "{name}さんを一時停止にできたかどうか分かりません。接続を確認して、もう一度お試しください。",

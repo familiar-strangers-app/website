@@ -25,7 +25,8 @@
 --   * admin_hold_end(member): {"state": "off_hold"}, on someone not on hold too. 'no such member' (P0002).
 --   Neither sends anything.
 --   * admin_reports_page: status takes 'hold' too (reports about someone on hold now); a row has "on_hold", counts has "hold".
---   * admin_report_open: "hold_since", null for someone not on hold.
+--   * admin_report_open: "hold_since", null for someone not on hold, and "deleting_at", when they asked for the account to be
+--     deleted: null when they didn't, or they aren't on hold.
 --
 -- What someone on hold can call: whatever a signed-out visitor may run, my_hold, set_account_deleting, my_delete_check and
 -- am_i_approved. The gate every API call passes (public.api_request_gate) refuses the rest with FS001, 'account on hold'.
@@ -466,7 +467,11 @@ begin
     array['public.admin_report_open(uuid)',
       '''from_first'', f.first_name, ''about_first'', a.first_name,',
       '''from_first'', f.first_name, ''about_first'', a.first_name,
-      ''hold_since'', (select h.started_at from private.account_holds h where h.member = x.about and h.ended_at is null),']
+      ''hold_since'', (select h.started_at from private.account_holds h where h.member = x.about and h.ended_at is null),'],
+    array['public.admin_report_open(uuid)',
+      '''hold_since'', (select h.started_at from private.account_holds h where h.member = x.about and h.ended_at is null),',
+      '''hold_since'', (select h.started_at from private.account_holds h where h.member = x.about and h.ended_at is null),
+      ''deleting_at'', case when private.on_hold(x.about) then private.delete_asked_at(x.about) end,']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);
     if position(p[3] in d) > 0 then continue; end if;

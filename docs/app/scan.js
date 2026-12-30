@@ -210,7 +210,7 @@ function details(card, inApp) {
 //   got          open_card's answer when it's already been read (card.js);   again()  Try again, after a load that failed
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
-//   shown(card)  the card is on screen;   gone()  the link has no card any more
+//   shown(card)  the card is on screen;   gone()  the link has no card any more;   held()  the card is on hold: the link works again after
 //   asked()      a press asked, or connected;   limited()  the day's limit was reached;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
 export async function scanCard(o) {
   const { p, draw, live, who } = o, inApp = !!o.inApp, app = inApp ? '#/' : './#/';
@@ -219,16 +219,20 @@ export async function scanCard(o) {
   if (!p.ok) return line('public.not_found');
   const [at, got] = await Promise.all([who === 'member' ? standing(p) : null, o.got || openCard(p)]);
   if (!live()) return;
-  const onHold = () => { if (o.gone) o.gone(); return draw(cardOnHold(inApp ? '#/profile' : './')); };
+  const onHold = () => { if (o.held) o.held(); return draw(cardOnHold(inApp ? '#/profile' : './')); };
   if (heldCard(got)) return onHold();
   if (got.state !== 'answered') return line('public.load_failed', true);
   const card = got.data;
   if (!card) { if (o.gone) o.gone(); return line('public.not_found'); }
   const name = callName(card);
-  // The card was there when it opened and a press found none: a dead link, or one on hold since. Only open_card says which
+  // The card was there when it opened and a press found none: a dead link, or one on hold since. Only open_card says which,
+  // and only its own answer of no card is a dead link
   const noCard = async () => {
     const r = await openCard(p);
-    if (live()) return heldCard(r) ? onHold() : line('public.not_found');
+    if (!live()) return;
+    if (heldCard(r)) return onHold();
+    if (r.state === 'answered' && !r.data) return line('public.not_found');
+    line('public.load_failed', true); land(document.querySelector('.scancard .btn'));
   };
 
   const save = () => h('button', { type: 'button', class: 'btn ghost block', i18n: 'public.save_phone', onclick: () => downloadVcard(card) });

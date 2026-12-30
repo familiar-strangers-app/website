@@ -52,6 +52,9 @@ export function timeSpan(start, end, tz) {
   return t('evpage.from_to', { start: from, end: shortTime(end, tz) });
 }
 // "28 Dec", with the year when it isn't this one
+// "27 January 2027": the day an account goes, 30 days from when deleting was asked for. Day first in English, as drawn
+export const deletedOn = from => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long', year: 'numeric' })
+  .format(new Date(new Date(from).getTime() + 30 * 864e5));
 export function dayMonth(iso) {
   const year = new Date(iso).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }, o = { day: 'numeric', month: 'short', ...year };
   if (locale() !== 'en') return fmt(iso, null, o).format(new Date(iso));

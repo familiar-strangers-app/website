@@ -18,7 +18,7 @@ import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231004456';
 import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231004456';
 import { addPeopleButton } from './bizimport.js?v=20261231004456';
 import { noteDoor } from './doors.js?v=20261231004456';
-import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261231004456';
+import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231004456';
 import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231004456';
 
 const app = document.getElementById('app');
@@ -1939,7 +1939,7 @@ function lateBox(who, connection, nav, redraw) {
 // Is this the page of someone on hold, for a member who has nothing to do with them? Asked only where the page would be
 // "not found" or a bare name. No answer, or a database without it, is no: the page stays as it would have been.
 async function memberUnavailable({ id = null, handle = null }) {
-  const r = await read(s => sb.rpc('member_unavailable', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 2, limitMs: 3000 });
+  const r = await read(s => sb.rpc('member_unavailable', { p_member: id, p_handle: handle }).abortSignal(s), { tries: 1, limitMs: 3000 });
   return r.state === 'answered' && r.data === true;
 }
 // Someone whose profile you can't read (not listed, and not connected to you), who is in your contacts or has a request
@@ -6386,9 +6386,10 @@ let held = false;      // the database says this account is on hold
 let hold = null;       // my_hold's answer, once it's read: { on_hold, deleting_at }
 let holdAsked = null;  // that read, while it's on its way
 const myHold = () => read(s => sb.rpc('my_hold').abortSignal(s));
-const notHeld = () => { held = false; hold = holdAsked = null; };   // whoever was signed in has gone
+const notHeld = () => { held = holdTurned = false; hold = holdAsked = holdUp = holdSays = null; document.title = appTitle; };   // whoever was signed in has gone
 function putOnHold(answer) {
   if (held || !session) return;
+  holdTurned = listening;
   held = true; hold = answer || null; stopTracking(); leaveGuard = null;
   document.querySelectorAll('dialog[open]').forEach(d => d.close());
   if (listening) render();   // before that, the app is still opening, and draws it at the end
@@ -6401,9 +6402,27 @@ async function askHold(asked = myHold()) {
   if (r.state === 'answered' && r.data && r.data.on_hold) putOnHold(r.data);
 }
 const WRITE_TO_US = 'mailto:support@familiarstrangers.org';
-// "27 January 2027": 30 days from when deleting was asked for, day first in English as drawn
-const deletedOn = from => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(new Date(from).getTime() + 30 * 864e5));
+const REFUSED = 'bimp.save_failed';   // the database said no: nothing changed, and it wasn't the connection
 const lineWith = (key, name, value) => withNode(key, name, h('strong', { text: value }));
+
+// The hold page that is up now: { live, draw, say }. An answer that comes late goes to this one, whichever page asked for it
+// (a new language or another address draws the page again), and what it shows is how the account stands.
+let holdUp = null, holdSays = null;   // holdSays: what the last press couldn't do, until the next press
+const holdPage = () => holdUp && holdUp.live() ? holdUp : null;
+// What a press came to: true, and the page is drawn as things stand; or what to say on it
+function holdTell(r, pressed) {
+  if (!r) return;
+  holdSays = r === true ? null : r;
+  const pg = holdPage();
+  if (pg) { if (r === true) pg.draw(pressed); else pg.say(); }
+}
+const appTitle = document.title;
+let holdTurned = false;   // an open app has just turned to this page: the focus goes to its heading, so it's read out
+function headFocus() {
+  if (!holdTurned) return;
+  holdTurned = false;
+  const head = document.querySelector('main h1'); if (head) { head.tabIndex = -1; head.focus({ preventScroll: true }); scrollTo(0, 0); }
+}
 
 async function holdView() {
   const nav = here();
@@ -6413,53 +6432,60 @@ async function holdView() {
     const asked = holdAsked || myHold(); holdAsked = null;
     const [r, letIn] = await Promise.all([asked, read(s => sb.rpc('am_i_approved').abortSignal(s))]);
     if (!nav.live()) return;
-    if (letIn.state === 'answered' && !letIn.data) return nav.run(() => waitingView());   // being let in comes first
+    if (letIn.state === 'answered' && !letIn.data) { nav.run(() => waitingView()); return headFocus(); }   // being let in comes first
     // not read, or off hold since the refusal: loading again settles both
-    if (letIn.state !== 'answered' || r.state !== 'answered' || !r.data || !r.data.on_hold)
-      return nav.whole(pubHeader(changeLang), h('main', { class: 'wrap pubwrap' }, loadFailedCard(() => location.reload())));
+    if (letIn.state !== 'answered' || r.state !== 'answered' || !r.data || !r.data.on_hold) {
+      nav.whole(pubHeader(changeLang), h('main', { class: 'wrap pubwrap' }, loadFailedCard(() => location.reload())));
+      return headFocus();
+    }
     hold = r.data;
   }
   const main = h('main', { class: 'wrap pubwrap' });
+  const said = h('p', { class: 'warn', role: 'alert', hidden: true });
+  const say = () => { said.hidden = !holdSays; said.textContent = holdSays ? t(holdSays) : ''; };
+  // one press at a time, and what it couldn't do is said under it
+  const press = run => async e => {
+    const b = e.currentTarget;
+    if (b.hasAttribute('aria-busy')) return;
+    b.setAttribute('aria-busy', 'true'); holdSays = null; say();
+    const r = await run();
+    b.removeAttribute('aria-busy');
+    holdTell(r, b);
+  };
   const draw = pressed => {
     const going = !!hold.deleting_at;
-    const said = h('p', { class: 'warn', role: 'alert', hidden: true }), say = key => { said.hidden = !key; said.textContent = key ? t(key) : ''; };
-    // one press at a time, and what it couldn't do is said under it
-    const press = run => async e => {
-      const b = e.currentTarget;
-      if (b.hasAttribute('aria-busy')) return;
-      b.setAttribute('aria-busy', 'true'); say();
-      const key = await run();
-      b.removeAttribute('aria-busy');
-      if (key && nav.live()) say(key);
-    };
-    const del = h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
-    const keep = h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(async () => {
-      const r = await setDeleting(false);
-      if (r !== true) return r;
-      if (nav.live()) draw(keep);
-    }) });
-    const box = going ? h('div', { class: 'saybox holdgoing', role: 'status', tabindex: '-1' }, h('strong', { text: t('hold.deleted_on', { date: deletedOn(hold.deleting_at) }) }),
-      h('p', { i18n: 'hold.changed_mind' }), keep, said) : null;
+    const foot = going ? h('div', { class: 'saybox holdgoing', role: 'status', tabindex: '-1' }, h('strong', { text: t('hold.deleted_on', { date: deletedOn(hold.deleting_at) }) }),
+      h('p', { i18n: 'hold.changed_mind' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(() => setDeleting(false)) }))
+      : h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
     main.replaceChildren(h('section', { class: 'card holdcard' }, h('h1', { i18n: 'hold.title' }),
       h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: 'hold.why' }),
       h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'nav.signout', onclick: signOut })),
-      going ? box : [del, said]));
-    if (pressed) { skipDoubleTap(main); land(going ? box : del, pressed); }
+      foot, going ? null : said));
+    if (going) foot.append(said);
+    say();
+    if (pressed) { skipDoubleTap(main); land(foot, pressed); }
   };
-  // "Delete my account": the only admin of a business can't yet; anyone else is asked first. Answers what to say if it couldn't
-  async function askDelete() {
-    const chk = await read(s => sb.rpc('my_delete_check').abortSignal(s));
-    if (!nav.live()) return;
-    if (chk.state !== 'answered' || !chk.data) { console.error(chk.error); return 'hold.not_checked'; }
-    const names = (chk.data.only_admin || []).map(b => b.name);
-    if (names.length) { ownerFirst(names); return; }
-    let done = false;
-    appDialog({ title: t('hold.sure'), cls: 'setdlg persondlg holddlg', ok: t('settings.delete_confirm'), danger: true, okLast: true,
-      body: h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))),
-      submit: async () => { const r = await setDeleting(true); done = r === true; return r; } }).then(() => { if (done && nav.live()) draw(document.activeElement); });
-  }
+  holdUp = { live: nav.live, draw, say };
+  document.title = t('hold.title') + ' · ' + t('app.title');
   nav.whole(pubHeader(changeLang), main);
-  draw();
+  draw(); headFocus();
+}
+// "Delete my account": the only admin of a business can't yet; anyone else is asked first. Answers what to say if it couldn't
+async function askDelete() {
+  const chk = await read(s => sb.rpc('my_delete_check').abortSignal(s));
+  if (!holdPage() || hold.deleting_at || document.querySelector('dialog.holddlg')) return;   // a press on a page drawn since got here first
+  if (chk.state !== 'answered' || !chk.data) { console.error(chk.error); return chk.state === 'failed' ? 'hold.not_checked' : REFUSED; }
+  const names = (chk.data.only_admin || []).map(b => b.name);
+  if (names.length) { ownerFirst(names); return; }
+  let done = false, shut = false;
+  appDialog({ title: t('hold.sure'), cls: 'setdlg persondlg holddlg', ok: t('settings.delete_confirm'), danger: true, okLast: true,
+    body: h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))),
+    submit: async () => {
+      const r = await setDeleting(true);
+      done = r === true;
+      if (shut) holdTell(r);
+      return r;
+    } }).then(() => { shut = true; if (done) holdTell(true, document.activeElement); });
 }
 // "Owns" is being the only admin, until a business has an owner (new-look 113 part 4)
 function ownerFirst(names) {
@@ -6473,16 +6499,21 @@ function ownerFirst(names) {
 }
 // Starts the 30 days, or keeps the account. Twice leaves what once does, so a try with no answer is made again; when there's
 // still none, how it stands says whether it landed. Answers true, or what to say
+let deletePress = 0;
 async function setDeleting(on) {
-  const mine = sameMember(), r = await sendSame(s => sb.rpc('set_account_deleting', { p_on: on }).abortSignal(s));
+  const press = ++deletePress, mine = sameMember(), r = await sendSame(s => sb.rpc('set_account_deleting', { p_on: on }).abortSignal(s));
   if (!mine()) return false;
+  if (press !== deletePress) {   // pressed again since, on a page drawn after this one: only the database knows which came last
+    const now = await myHold();
+    if (mine() && now.state === 'answered' && now.data) hold = { ...hold, deleting_at: now.data.deleting_at };
+    return mine() && now.state === 'answered';
+  }
   if (r.state === 'answered' && (!on || r.data)) { hold = { ...hold, deleting_at: on ? r.data : null }; return true; }
   console.error(r.error);
-  if (r.state === 'failed') {
-    const now = await myHold();
-    if (!mine()) return false;
-    if (now.state === 'answered' && now.data && !!now.data.deleting_at === on) { hold = { ...hold, deleting_at: now.data.deleting_at }; return true; }
-  }
+  if (r.state !== 'failed') return REFUSED;
+  const now = await myHold();
+  if (!mine()) return false;
+  if (now.state === 'answered' && now.data && !!now.data.deleting_at === on) { hold = { ...hold, deleting_at: now.data.deleting_at }; return true; }
   return on ? 'hold.not_deleting' : 'hold.not_kept';
 }
 
@@ -6572,13 +6603,14 @@ function scanView(x) {
   const nav = here(), { page } = nav, uid = session.user.id, p = cardAt(decodeOr(x.h), x.k, x.f, x.t);
   const isKept = () => { const c = pendingCard(uid); return c && c.k === p.token ? c : null; };
   const letGo = () => { if (isKept()) dropPendingCard(); };   // only the card: a way back to something else stays
+  const theirs = () => { const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
     draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
-    again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
+    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (!me) theirs(); }, asked: () => track('connect_scan'),
     limited: () => track('request_limit_hit'),
-    shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },
+    shown: () => { if (me) letGo(); else theirs(); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },
     note: person => conversationsBlock({ kind: 'member', id: person.id }, true),
     introduce: async person => { const box = await introducePanel(person.id, () => box.remove()); box.hidden = false; return box; } });

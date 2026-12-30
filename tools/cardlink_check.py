@@ -72,6 +72,27 @@ with sync_playwright() as p:
             check(f'profile: {val} refused with our words under the box, nothing saved', not ups and under == words, (ups, under, err))
         c.close()
 
+    # A card that's put on hold while it's open, and one kept on the phone (new-look 58 part 4). Only the database's own
+    # answer of no card is a dead card, and a kept card outlasts a hold
+    nf = ' '.join(en['public.not_found'].split()); APPCARD = f'{BASE}/app/#/scan/leo/{CODE}'
+    said = lambda pg: ' '.join(pg.locator('main').inner_text().split())
+    cm = json.loads(json.dumps(pm)); cm['rpc']['public_card'] = card(None)
+    cm['tables']['profiles'].append({'id': 'u2', 'handle': 'leo', 'first_name': 'Leo', 'last_name': 'Park', 'about': {}, 'locale': 'en', 'interests': []})
+    for name, then, want in (('no answer', "window.__rpcHang = { open_card: true };", en['public.load_failed']), ('refused', "window.__rpcError = { open_card: { code: 'P0001', message: 'no', status: 400 } };", en['public.load_failed']),
+                             ('no card', "window.__MOCK.rpc.public_card = null; window.__MOCK.cardHeld = false; window.__MOCK.noCard = true;", nf), ('on hold', '', en['cardhold.title'])):
+        c, pg = ctx_for(cm); c.add_init_script('window.__dbTiming = { tries: 2, limitMs: 400, pauseMs: 50 };')
+        pg.goto(APPCARD); pg.locator('.scancard .connect').wait_for()
+        pg.evaluate('window.__MOCK.cardHeld = true;' + then); pg.locator('.scancard .connect').click(); pg.locator('.scancard .connect').wait_for(state='detached'); pg.wait_for_timeout(200)
+        check(f'card open, then Connect finds none, {name}: says what is known', want in said(pg) and (want == nf) == (nf in said(pg)), said(pg)); c.close()
+    for who, m in (('a member', cm), ('no profile yet', dict(cm, tables=dict(cm['tables'], profiles=[])))):
+        held = json.loads(json.dumps(m)); held['cardHeld'] = True
+        c, pg = ctx_for(held); c.add_init_script("if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('fs_pending_card', JSON.stringify({ h: 'leo', k: '%s', f: null, t: null, at: Date.now() })); }" % CODE)
+        pg.goto(BASE + '/app/'); pg.locator('.holdcard').wait_for(); pg.wait_for_timeout(300)
+        kept = json.loads(pg.evaluate("localStorage.getItem('fs_pending_card') || 'null'") or 'null')
+        check(f'a kept card on hold, {who}: it stays kept', bool(kept) and kept['k'] == CODE, kept)
+        if who != 'a member': check('and it waits for their profile, theirs', bool(kept) and kept.get('by') == 'u1', kept)
+        c.close()
+
     # h() on its own: unsafe addresses never land in a link or a frame; everything the app really uses still does
     # the picture address is the database's storage, which the card page's policy allows (review-fixes 37); answered here
     c, pg = ctx_for(mock(None))

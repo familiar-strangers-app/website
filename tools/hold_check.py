@@ -204,5 +204,51 @@ with sync_playwright() as p:
         ctx, pg, pe = open_page(b, mock(held=True, deleting=now, lang=lang, locale=lang), init=f"localStorage.setItem('fs_locale', '{lang}');")
         pg.locator('header select').select_option(lang); pg.wait_for_timeout(400)
         t = words(pg, HOLD); check(lang + ': the page in its words', 'hold.' not in t and '{' not in t and 'account' not in t and nowide(pg), t); shot(pg, f'Accthold_{SIZE}deleting-{lang}'); closes(pg, lang, pe, ctx)
+
+    # 10. An answer that comes late goes to the hold page that is up, and it shows what is so
+    SLOW = "window.__rpcSlow = { set_account_deleting: 1500 }"
+    KEEP = {'en': 'Keep my account', 'es': json.load(open('docs/app/i18n/es-419.json'))['settings.keep']}
+    es = json.load(open('docs/app/i18n/es-419.json'))
+    ctx, pg, pe = open_page(b, mock(held=True, deleting=now)); pg.evaluate(SLOW)
+    btn(pg, KEEP['en']).click(); pg.wait_for_timeout(200); pg.locator('header select').select_option('es-419'); pg.wait_for_timeout(2300)
+    check('late: Keep, then another language: shows it’s kept', pg.locator('.holdgoing').count() == 0 and pg.locator('.holddel').count() == 1 and es['hold.cant_use_kept'] in words(pg, HOLD), words(pg, HOLD)); closes(pg, 'late keep', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True)); pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(300); pg.evaluate(SLOW)
+    btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); btn(pg, 'Delete my account', DLG).click(); pg.wait_for_timeout(200); pg.go_back(); pg.wait_for_timeout(2300)
+    check('late: Delete, then Back: shows when it goes', words(pg, HOLD) == GOING(on(30)) and pg.locator(DLG).count() == 0, words(pg, HOLD)); closes(pg, 'late delete', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True, deleting=now), init=FAST); pg.evaluate("window.__rpcHang = { set_account_deleting: true }")
+    btn(pg, KEEP['en']).click(); pg.wait_for_timeout(200); pg.locator('header select').select_option('es-419'); pg.wait_for_timeout(2500)
+    check('late: no answer to Keep: the page that is up says so', es['hold.not_kept'] in words(pg, HOLD) and pg.locator('.holdgoing').count() == 1, words(pg, HOLD)); closes(pg, 'late no answer', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True)); pg.evaluate("window.__rpcSlow = { my_delete_check: 900 }"); btn(pg, 'Delete my account').click(); pg.evaluate("location.hash = '#/x'"); pg.wait_for_timeout(200); btn(pg, 'Delete my account').click(); pg.wait_for_timeout(1600)
+    check('late: the question opens once, on the page that is up', pg.locator(DLG).count() == 1, pg.locator(DLG).count()); closes(pg, 'late question', pe, ctx)
+
+    # 11. The database says no: it didn't work, and it isn't the connection
+    NO = 'That didn’t work. Try again in a moment.'
+    REF = lambda fn: "window.__rpcError = { %s: { code: 'P0001', message: 'no', status: 400 } };" % fn
+    ctx, pg, pe = open_page(b, mock(held=True), init=REF('set_account_deleting'))
+    btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); btn(pg, 'Delete my account', DLG).click(); pg.wait_for_timeout(500)
+    check('refused, Delete: it didn’t work', NO in words(pg, DLG) and 'don’t know' not in words(pg, DLG), words(pg, DLG)); shot(pg, 'Accthold_' + SIZE + 'delete_refused'); closes(pg, 'refused delete', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True, deleting=now), init=REF('set_account_deleting')); btn(pg, KEEP['en']).click(); pg.wait_for_timeout(500)
+    check('refused, Keep: it didn’t work', NO in words(pg, HOLD) and 'don’t know' not in words(pg, HOLD), words(pg, HOLD)); closes(pg, 'refused keep', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True), init=REF('my_delete_check')); btn(pg, 'Delete my account').click(); pg.wait_for_timeout(500)
+    check('refused, what would stop it: it didn’t work', NO in words(pg, HOLD), words(pg, HOLD)); closes(pg, 'refused check', pe, ctx)
+
+    # 12. An open app that turns to it: the focus on its heading, and the title; both go when they sign out
+    ctx, pg, pe = open_page(b, mock(), '#/settings', wait='main section'); was = pg.title()
+    pg.evaluate("window.__MOCK.onHold = { deleting_at: null }; location.hash = '#/contacts'"); pg.wait_for_selector(HOLD); pg.wait_for_timeout(300)
+    check('turned: the heading has the focus, and the title says it', pg.evaluate("document.activeElement.tagName + document.activeElement.textContent") == 'H1Your account is on hold' and pg.title() == 'Your account is on hold · Familiar Strangers', [pg.title(), focused(pg)[:80]])
+    pg.evaluate("window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"); pg.wait_for_timeout(400)
+    check('signed out: the title is the app’s again', pg.title() == was, pg.title()); closes(pg, 'turned', pe, ctx)
+
+    # 13. A page that isn't there, while whether it's on hold isn't answered: one try, then what it said before
+    ctx, pg, pe = open_page(b, mock(), '#/profile', wait='main section'); pg.evaluate("window.__rpcHang = { member_unavailable: true }; window.__t0 = performance.now(); location.hash = '#/m/nobody-here'")
+    pg.locator('main', has_text=en['member.not_found']).wait_for(); took = pg.evaluate('performance.now() - window.__t0')
+    check('no answer about a hold: not found within 3 seconds or so, asked once', took < 4000 and len(rpcs(pg, 'member_unavailable')) == 1, [took, len(rpcs(pg, 'member_unavailable'))]); closes(pg, 'not found', pe, ctx)
+
+    # 14. The sizes drawn
+    ctx, pg, pe = open_page(b, mock(held=True))
+    got = pg.evaluate("(() => { const s = q => getComputedStyle(document.querySelector(q)); const p = [...document.querySelectorAll('main .holdcard > p')].map(e => e.getBoundingClientRect()); return [s('main .holdcard h1').fontSize, Math.round(p[1].top - p[0].bottom)]; })()")
+    check('the heading and the gap at their drawn sizes', got == ['28px' if PHONE else '32px', 8], got)
+    btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); sh = pg.evaluate("getComputedStyle(document.querySelector('dialog.holddlg')).boxShadow")
+    check('the pop-up’s shadow', sh == 'rgba(17, 17, 17, 0.35) 6px 6px 0px 0px', sh); closes(pg, 'sizes', pe, ctx)
     b.close()
 print('errors:', errs)

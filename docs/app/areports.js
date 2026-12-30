@@ -6,7 +6,7 @@ import { h, icon, land, skipDoubleTap } from './lib.js?v=20261231004456';
 import { t, locale } from './i18n.js?v=20261231004456';
 import { avatar } from './media.js?v=20261231004456';
 import { read, sendSame } from './db.js?v=20261231004456';
-import { dayMonth, shortTime } from './pubhead.js?v=20261231004456';
+import { dayMonth, shortTime, deletedOn } from './pubhead.js?v=20261231004456';
 
 // From app.js: { rpc, here, flash, isAdmin, isOffice, openReports, recount }. rpc(fn, args, signal) is the database call
 // behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu
@@ -152,10 +152,11 @@ export async function reportsView() {
       if (now) { now.status = 'done'; now.new = false; }
       again(true);
     },
-    // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again
-    isHeld(id, on) {
+    // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again.
+    // by: the pop-up that asked
+    isHeld(id, on, by) {
       const now = rowNow(id);
-      if (self.pop && self.pop.id === id) self.pop.isHeld(on);
+      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by);
       if (now) now.on_hold = on;
       again(true);
     },
@@ -188,7 +189,7 @@ export async function reportsView() {
     };
     const on = (what, type, f) => what.addEventListener(type, e => { if (dlg.isConnected) f(e); else mind.abort(); }, { signal: mind.signal });
     on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
-    on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]')) dlg.close(); });
+    on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
@@ -247,7 +248,8 @@ export async function reportsView() {
         if (words) { said.textContent = words; said.hidden = false; }
       } });
       return h('div', { class: 'saybox reporthold', role: 'status', tabindex: '-1' }, h('strong', { text: t('reports.hold_is', { name }) }),
-        h('p', { text: isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }) }), said, h('div', { class: 'btns' }, off));
+        h('p', { text: isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }) }),
+        d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
     // went wrong come back to be shown where the press was, or are said over the page when that has closed; null when it worked.
@@ -256,7 +258,7 @@ export async function reportsView() {
       if (!pg) return null;
       if (ok) {
         const there = dlg.isConnected;
-        pg.isHeld(row.id, on);
+        pg.isHeld(row.id, on, pop);
         if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
         return null;
       }
@@ -264,12 +266,13 @@ export async function reportsView() {
       console.error(r.error);
       const e = r.error || {}, gone = e.code === 'P0002';
       const words = gone ? t('reports.gone') : notAllowed(e) ? t('aflags.not_allowed') : /not this account/.test(e.message || '') ? t('reports.hold_never')
-        : t(on ? 'reports.hold_failed' : 'reports.hold_end_failed', { name });
+        : r.state !== 'failed' ? t('bimp.save_failed') : t(on ? 'reports.hold_failed' : 'reports.hold_end_failed', { name });
       if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();   // no answer: it may have been saved all the same
       if (dlg.isConnected) return words;
       ctx.flash(words, 'bad'); return null;
     }
-    // "Put Kit on hold" asks first, over the report. There has to be a message. Nothing closes it while it's being sent
+    // "Put Kit on hold" asks first, over the report. There has to be a message. Nothing closes it while it's being sent, and
+    // no late answer closes it but its own: what changes meanwhile changes the report behind it
     function askHold(d) {
       if (asks) return;
       const name = firstOf(d), shade = h('div', { class: 'reportscrim over' });
@@ -277,19 +280,23 @@ export async function reportsView() {
       const box = h('textarea', { id: 'hold-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'hold-hint', oninput: () => ready() });
       const put = h('button', { type: 'button', class: 'btn', i18n: 'reports.hold_yes', onclick: async () => {
         const words = box.value.trim();
-        if (holding || !words) return;
-        holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        if (holding || !words || over) return;
+        sent = words; holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
         const r = await sendSame(asked(s => rpc('admin_hold_put', { p_member: d.about_id, p_report: d.id, p_message: words }, s)));
         holding = false; put.removeAttribute('aria-busy'); box.readOnly = false;
         const wrong = holdSaid(r, true, d);
         if (wrong) { said.textContent = wrong; said.hidden = false; }
       } });
-      const ready = () => put.setAttribute('aria-disabled', String(!box.value.trim()));
+      let sent = null, over = false;   // the message as it was last sent; on hold already, by another press
+      const ready = () => put.setAttribute('aria-disabled', String(over || !box.value.trim()));
       const pop = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'hold-title' }, h('h2', { id: 'hold-title', text: t('reports.hold_ask', { name }) }),
         h('p', { text: t('reports.hold_body', { name }) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
         h('p', { class: 'hint small', id: 'hold-hint', i18n: 'reports.hold_hint' }),
         h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
-      asks = { nodes: [shade, pop],
+      asks = { nodes: [shade, pop], typed: () => holding || !!box.value.trim(),
+        // the list says they're on hold now, or off it: this question's own press, landed after all, or somebody else's
+        landed: on => on && !holding && sent !== null && sent === box.value.trim(),
+        stands(on) { over = on; ready(); said.hidden = !on; said.textContent = on ? t('reports.hold_is', { name }) : ''; },
         shut() { asks = null; pop.remove(); shade.remove(); dlg.inert = false; },
         leave() { if (holding) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
       ready();
@@ -307,7 +314,7 @@ export async function reportsView() {
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
       const pg = upNow();
       if (!pg) { if (ok) ctx.recount(); return; }
-      if (ok) { pg.isDone(row.id); if (dlg.isConnected) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
+      if (ok) { pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
       if (pg.status(row.id) === 'done') return;   // saved by another press
       const gone = !!r.error && r.error.code === 'P0002';
@@ -324,12 +331,13 @@ export async function reportsView() {
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
     },
-    isHeld(on) {
+    isHeld(on, own) {   // own: this report's own press said so
       if (!known || !!known.hold_since === on) return;
-      const at = !!asks || inside.contains(document.activeElement);
-      if (asks) asks.shut();
+      const open = asks && !own && !asks.landed(on) ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
+      if (asks && !open) asks.shut();
       known = { ...known, hold_since: on ? new Date().toISOString() : null }; ended = !on;
       show(known); skipDoubleTap(dlg);
+      if (open) return open.stands(on);
       if (at) boxOf().focus({ preventScroll: true });
       boxOf().scrollIntoView({ block: 'nearest' });
     },

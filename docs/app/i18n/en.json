@@ -2966,6 +2966,7 @@
   "reports.hold_is": "{name}’s account is on hold",
   "reports.hold_today": "Since today. {name} can sign in, but only sees that the account’s on hold. We’ve emailed {name} the reason.",
   "reports.hold_since": "Since {date}. {name} can sign in, but only sees that the account’s on hold. We’ve emailed {name} the reason.",
+  "reports.hold_deleting": "{name}’s deleting the account. It goes on {date}.",
   "reports.hold_end": "Take it off hold",
   "reports.hold_off": "{name}’s account is off hold. {name}’s been told.",
   "reports.hold_failed": "We don’t know if {name}’s on hold. Check your connection and try again.",

@@ -2966,6 +2966,7 @@
   "reports.hold_is": "La cuenta de {name} está en pausa",
   "reports.hold_today": "Desde hoy. {name} puede iniciar sesión, pero solo ve que la cuenta está en pausa. Le enviamos el motivo por correo.",
   "reports.hold_since": "Desde el {date}. {name} puede iniciar sesión, pero solo ve que la cuenta está en pausa. Le enviamos el motivo por correo.",
+  "reports.hold_deleting": "{name} está eliminando la cuenta. Se eliminará el {date}.",
   "reports.hold_end": "Quitar la pausa",
   "reports.hold_off": "La cuenta de {name} ya no está en pausa. Ya le avisamos.",
   "reports.hold_failed": "No sabemos si la cuenta de {name} quedó en pausa. Revisa tu conexión e intenta de nuevo.",

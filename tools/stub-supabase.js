@@ -900,7 +900,7 @@ const derived = {
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
       from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by,
-      ...(S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null }) });
+      ...(S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null }) });   // deleting_at: only while on hold
   },
   admin_report_done(a) {
     if (!readsReports()) return raised('admins only');
