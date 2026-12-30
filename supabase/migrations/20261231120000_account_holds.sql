@@ -10,6 +10,9 @@
 --
 -- For someone signed in
 --   * my_hold(): {"on_hold": true | false, "deleting_at": a time or null}, and nothing more.
+--   * member_unavailable(member, handle): true or false, for one of the two; both or neither is false. True only for someone on
+--     hold whom the caller isn't connected to, hasn't saved, and has no block with either way. By handle, only one the caller
+--     would find (private.found_by_handle's rule, as it is off hold), so it confirms no other. Never says why.
 --
 -- For the app owner, in App admin: both ask private.admin_can('reports') and write one line in the admin log
 --   * admin_hold_put(member, report, message): {"state": "on_hold"}. The report and the message may be null. Again on
@@ -237,6 +240,36 @@ begin
   if sees = 'full' and p_viewer <> p_target and private.on_hold(p_target) then return 'name'; end if;
   return sees;
 end $$;
+
+-- whom an exact @handle finds, hold or no hold: private.found_by_handle's rule as it stands, now kept in the one place
+do $copy$
+declare d text := pg_get_functiondef('private.found_by_handle(uuid,uuid)'::regprocedure); asks text := 'private.profile_view(p_viewer, p_target)';
+begin
+  if position('private.found_by_handle_off_hold' in d) = 0 then
+    if (length(d) - length(replace(d, asks, ''))) / length(asks) <> 1 or position('FUNCTION private.found_by_handle(' in d) = 0 then
+      raise exception 'found_by_handle: the text expected was not found once';
+    end if;
+    execute replace(replace(d, asks, 'private.profile_view_off_hold(p_viewer, p_target)'), 'FUNCTION private.found_by_handle(', 'FUNCTION private.found_by_handle_off_hold(');
+  end if;
+end $copy$;
+revoke all on function private.found_by_handle_off_hold(uuid, uuid) from public, anon, authenticated;
+create or replace function private.found_by_handle(p_viewer uuid, p_target uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.found_by_handle_off_hold(p_viewer, p_target) and not private.on_hold(p_target);
+$$;
+
+create or replace function public.member_unavailable(p_member uuid, p_handle text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select private.is_member() and num_nonnulls(p_member, p_handle) = 1 and exists (
+    select 1 from public.profiles p, (select (select auth.uid()) as uid) me
+    where (p.id = p_member or (lower(p.handle) = ltrim(lower(trim(p_handle)), '@') and private.found_by_handle_off_hold(me.uid, p.id)))
+      and p.id <> me.uid and p.deleting_at is null and p.deleted_at is null and private.on_hold(p.id)
+      and not private.are_connected(me.uid, p.id)
+      and not exists (select 1 from public.saved_contacts s where s.owner = me.uid and s.member = p.id and s.removed_at is null)
+      and not private.person_blocked(me.uid, p.id) and not private.person_blocked(p.id, me.uid));
+$$;
+revoke all on function public.member_unavailable(uuid, text) from public, anon;
+grant execute on function public.member_unavailable(uuid, text) to authenticated;
 
 -- ---------- 6. one line each in what is there ----------
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there

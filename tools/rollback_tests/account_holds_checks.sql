@@ -5,7 +5,7 @@
 --   1. who can put a hold on and take it off, and what is refused
 --   2. what everyone else reads of Kit: before, during (only the doors listed change, each as listed) and after (as before)
 --   3. what is Kit's stays as it was, during and after
---   4. Kit's card, joining through it, and wires from Kit's address
+--   4. Kit's card, joining through it, and wires from Kit's address; 4b. member_unavailable
 --   5. the gate every API call passes, a fault in it too
 --   6. what Kit can still do: admin, pictures, messages
 --   7. the reports, and the log
@@ -13,7 +13,7 @@
 --   9. the live link check
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
 -- Each line of a list below: who asks (or db), the call, and what has to be true of its answer, j.
--- declare: ana uuid; kit uuid; dan uuid; leo uuid; mia uuid; bea uuid; sta uuid; own uuid; nop uuid := gen_random_uuid(); gho uuid; bus uuid; brd uuid; ev uuid; pst uuid; rep uuid; rep2 uuid; lst uuid; tag_ text; j jsonb; b0 jsonb; b1 jsonb; b2 jsonb; k0 jsonb; k1 jsonb; k2 jsonb; w0 jsonb; w1 jsonb; w2 jsonb; k text; st text; n int; m int; n0 int; r record; i0 bigint;
+-- declare: ana uuid; kit uuid; dan uuid; leo uuid; mia uuid; bea uuid; sta uuid; own uuid; nop uuid := gen_random_uuid(); gho uuid; bus uuid; brd uuid; ev uuid; pst uuid; rep uuid; rep2 uuid; lst uuid; tag_ text; j jsonb; j2_ jsonb; b0 jsonb; b1 jsonb; b2 jsonb; k0 jsonb; k1 jsonb; k2 jsonb; w0 jsonb; w1 jsonb; w2 jsonb; k text; st text; n int; m int; n0 int; r record; i0 bigint;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -343,6 +343,59 @@
     if w1 = '["unknown", "unknown", "unknown", null]' then ok := ok + 1; else problems := problems || ('wires from Kit''s sign-in address, work address and sender, and from Dan''s, went to: ' || w1::text); end if;
     if (select count(*) from public.wire_inbound where resend_id like 'zz58h\_kit%' and pen_state = 'waiting') = 3 then ok := ok + 1; else problems := problems || 'a wire from someone on hold isn''t waiting'::text; end if;
   exception when others then problems := problems || ('wires: ' || sqlerrm); end;
+
+  -- 4b. member_unavailable: the box on Kit's profile, for whom it is and nobody else
+  for r in select * from pg_temp.ah_list('4b the box', array[
+    ['no tie, by id', 'mia', 'public.member_unavailable($kit, null)', 'j = ''true'''],
+    ['no tie, by handle', 'mia', 'public.member_unavailable(null, ''zz58hkit'')', 'j = ''true'''],
+    ['by handle, as typed', 'mia', 'public.member_unavailable(null, '' @Zz58hKIT '')', 'j = ''true'''],
+    ['a business with Kit in its contacts is no tie', 'bea', 'public.member_unavailable($kit, null)', 'j = ''true'''],
+    ['a stranger', 'anon', 'public.member_unavailable($kit, null)', 'j ->> ''code'' = ''42501'''],
+    ['both given', 'mia', 'public.member_unavailable($kit, ''zz58hkit'')', 'j = ''false'''],
+    ['neither given', 'mia', 'public.member_unavailable(null, null)', 'j = ''false'''],
+    ['connected, by id', 'ana', 'public.member_unavailable($kit, null)', 'j = ''false'''],
+    ['connected, by handle', 'ana', 'public.member_unavailable(null, ''zz58hkit'')', 'j = ''false'''],
+    ['saved, by id', 'leo', 'public.member_unavailable($kit, null)', 'j = ''false'''],
+    ['saved, by handle', 'leo', 'public.member_unavailable(null, ''zz58hkit'')', 'j = ''false'''],
+    ['Kit', 'kit', 'jsonb_build_array(public.member_unavailable($kit, null), public.member_unavailable(null, ''zz58hkit''))', 'j = ''[false, false]'''],
+    ['nobody there', 'mia', 'jsonb_build_array(public.member_unavailable($made, null), public.member_unavailable(null, ''zz58hnobody''), public.member_unavailable(null, ''''), public.member_unavailable(null, ''@''), public.member_unavailable(null, ''%''))', 'j = ''[false, false, false, false, false]'''],
+    ['a former member', 'mia', 'public.member_unavailable($gho, null)', 'j = ''false'''],
+    ['on hold with no profile', 'mia', 'public.member_unavailable($nop, null)', 'j = ''false'''],
+    ['asked by someone with no profile', 'nop', 'public.member_unavailable($kit, null)', 'j = ''false'''],
+    ['asked by a former member', 'gho', 'public.member_unavailable($kit, null)', 'j = ''false'''],
+    ['not on hold', 'mia', '(select jsonb_build_array(public.member_unavailable($dan, null), public.member_unavailable(null, (select f.handle from public.find_member(''zz58h.dan@example.test'') f))))', 'j = ''[false, false]''']]) loop
+    ok := ok + r.good; problems := problems || r.bad;
+  end loop;
+  -- what changes it: each tried and undone
+  for r in select * from (values
+      ('Kit blocks Mia', 'insert into private.person_blocks (blocker, blocked) values ($kit, $mia)', '[false, false]'),
+      ('Mia blocks Kit', 'insert into private.person_blocks (blocker, blocked) values ($mia, $kit)', '[false, false]'),
+      ('blocks that ended', 'insert into private.person_blocks (blocker, blocked, ended_at) values ($mia, $kit, now()), ($kit, $mia, now())', '[true, true]'),
+      ('Mia saved Kit', 'insert into public.saved_contacts (owner, member, source) values ($mia, $kit, ''card'')', '[false, false]'),
+      ('Mia saved Kit once', 'insert into public.saved_contacts (owner, member, source, removed_at) values ($mia, $kit, ''card'', now())', '[true, true]'),
+      ('a request waits', 'insert into public.connections (requester, addressee, status, source) values ($mia, $kit, ''pending'', ''app'')', '[true, true]'),
+      ('Kit is leaving', 'update public.profiles set deleting_at = now() where id = $kit', '[false, false]'),
+      ('the hold is off', 'update private.account_holds set ended_at = now() where member = $kit', '[false, false]')) v(label, change, want) loop
+    begin
+      execute pg_temp.ah_fill(r.change);
+      j := pg_temp.ah_call('mia', 'jsonb_build_array(public.member_unavailable($kit, null), public.member_unavailable(null, ''zz58hkit''))');
+      raise exception using errcode = 'P0099', message = j::text;
+    exception when sqlstate 'P0099' then
+      if sqlerrm::jsonb = r.want::jsonb then ok := ok + 1; else problems := problems || format('4b the box, %s: %s', r.label, sqlerrm); end if;
+    when others then problems := problems || format('4b the box, %s: %s', r.label, sqlerrm); end;
+  end loop;
+  -- by handle it says yes exactly where find_member finds that handle off hold; by id it says yes either way
+  for r in select * from (values ('anyone', true, true), ('anyone', false, true), ('exact', true, true), ('exact', false, false), ('nobody', true, false)) v(lvl, tick, found_) loop
+    begin
+      update public.profiles set find_level = r.lvl, find_by_handle = r.tick where id = kit;
+      j := pg_temp.ah_call('mia', 'jsonb_build_array(public.member_unavailable($kit, null), public.member_unavailable(null, ''zz58hkit''), exists (select 1 from public.find_member(''@zz58hkit'')))');
+      update private.account_holds set ended_at = now() where member = kit;
+      j2_ := pg_temp.ah_call('mia', 'to_jsonb(exists (select 1 from public.find_member(''@zz58hkit'')))');
+      raise exception using errcode = 'P0099', message = jsonb_build_array(j, j2_)::text;
+    exception when sqlstate 'P0099' then
+      if sqlerrm::jsonb = jsonb_build_array(jsonb_build_array(true, r.found_, false), r.found_) then ok := ok + 1; else problems := problems || format('4b the box, find me %s, handle %s: %s', r.lvl, r.tick, sqlerrm); end if;
+    when others then problems := problems || format('4b the box, find me %s, handle %s: %s', r.lvl, r.tick, sqlerrm); end;
+  end loop;
 
   -- 5. the gate ---------------------------------------------------------------------------------------------------------
   st := '{"error": "account on hold", "code": "FS001"}';
