@@ -1661,6 +1661,13 @@ async function blocksNow() {
   const r = await myBlocks();
   return r.state === 'answered' ? new Map((r.data || []).map(b => [b.id, b])) : null;
 }
+// Puts in what a row offers once your blocks are known, in place of its Open. The focus stays where it is: a row that has
+// it changes when it leaves.
+function swapIn(box, draw) {
+  if (!box.contains(document.activeElement)) return draw();
+  const left = () => setTimeout(() => { if (box.contains(document.activeElement)) return; box.removeEventListener('focusout', left); draw(); });
+  box.addEventListener('focusout', left);
+}
 // Asks first, then says what follows. who: as disconnectFrom's, plus `connected` and `works` (the names of the businesses they work at).
 // The boards and teams you're both on, and the businesses they work with, are read as it opens and go in when they come:
 // the question never waits for them, and until then it names the businesses their page does.
@@ -3824,8 +3831,8 @@ async function listPageView(gid) {
 }
 
 // What an introduction offers: Connect; or, for someone you've blocked, a line only you see and Unblock in its place.
-// blocked: null when that couldn't be read, and then only Open, to their page, which checks
-function introActs(i, blocked) {
+// blocksAsk: blocksNow(). Until it's in, and when it couldn't be read, there's only Open, to their page, which checks
+function introActs(i, blocksAsk) {
   const p = i.other, name = callName(p), by = i.by && i.by.id ? callName(i.by) : null, box = h('div', { class: 'reqacts introacts' });
   const put = (...kids) => { box.replaceChildren(...kids); land(box.querySelector('[role=status]')); };
   const btns = (...b) => h('div', { class: 'btns' }, b);
@@ -3836,7 +3843,8 @@ function introActs(i, blocked) {
     btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, name, false)) put(...open()); }) }))];
   const open = () => [sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true,
     kids: btns(h('button', { type: 'button', class: 'btn small ghost', i18n: 'block.undo', onclick: once(async () => { if (await setBlock(p.id, name, true)) put(...shut(true)); }) })) }), btns(connect(true))];
-  box.append(...(blocked === null ? [btns(openPerson(p))] : blocked ? shut(false) : [btns(connect())]));
+  box.append(btns(openPerson(p)));
+  blocksAsk.then(blocks => { if (blocks) swapIn(box, () => box.replaceChildren(...(blocks.has(p.id) ? shut(false) : [btns(connect())]))); });
   return box;
 }
 
@@ -3875,13 +3883,14 @@ async function contactsView(kindArg) {
   // Whether there's an event or a board to invite people to: asked now, but the page doesn't wait for the answers
   const eventsAsk = kindArg === 'everyone' ? null : invitableEvents(), boardsAsk = kindArg === 'everyone' ? null : boardsIModerate();
   // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
-  const [reqs, { data: intros }, blocks] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me'), blocksNow()]);
+  // Whom you've blocked is asked now too, and nothing waits for it.
+  const blocksAsk = blocksNow(), [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
   let table = null, everyone = null;   // everyone: the directory's table, when that's the one shown
   const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table || everyone));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
-    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, blocks && blocks.has(i.other.id)))));
+    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, blocksAsk))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
   // the requests came back after the member left the directory: draw nothing
@@ -3893,33 +3902,41 @@ async function contactsView(kindArg) {
   const findOthers = async q => {
     others.replaceChildren();
     if (q.length < 2) return;
-    const { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
+    const blocksAsk = blocksNow(), { data, error } = await sb.rpc('find_member', { q }); if (error) return fail(error);
     if (q !== lastQ) return;
     const rows = data || [], ids = rows.map(p => p.id);
-    const [{ data: out }, { data: inn }, blocked] = ids.length ? await Promise.all([
+    const [{ data: out }, { data: inn }] = ids.length ? await Promise.all([
       sb.from('connections').select('addressee,status').eq('requester', uid).in('addressee', ids),
-      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids),
-      blocksNow()]) : [{ data: [] }, { data: [] }];
+      sb.from('connections').select('requester,status').eq('addressee', uid).in('requester', ids)]) : [{ data: [] }, { data: [] }];
     if (q !== lastQ) return;
     // someone who asked you is Connect too: pressing it connects you, whether or not you'd pressed Not now
     const status = Object.fromEntries([...(out || []).map(c => [c.addressee, c.status]), ...(inn || []).filter(c => c.status === 'accepted').map(c => [c.requester, c.status])]);
     const fresh = rows.filter(p => status[p.id] !== 'accepted');
     others.append(h('h2', { i18n: 'contacts.other_members' }));
     if (!fresh.length) { others.append(h('p', { class: 'hint', text: t(/@.+\./.test(q) ? 'contacts.no_email_match' : 'contacts.no_match') })); return; }
+    // Open, to their page, which checks, until your blocks are in: then "Blocked" beside it, or Connect in its place
+    const acts = p => {
+      const box = h('div', { class: 'btns' }, openPerson(p));
+      blocksAsk.then(blocks => {
+        if (!blocks) return;
+        if (blocks.has(p.id)) return box.prepend(blockedPill());
+        swapIn(box, () => box.replaceChildren(
+          status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
+            h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+              const got = await askToConnect(p.id, callName(p));
+              if (got) { saidInstead(btn, 'hint', got, callName(p)); if (table && got !== 'unavailable') table.reload(); } }) }),
+          h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: once(async btn => {
+            const { data, error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
+            if (error) return fail(error);
+            if (data === false) return saidInstead(btn, 'hint', 'not_saved', callName(p));
+            track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })));
+      });
+      return box;
+    };
     others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      !blocked || blocked.has(p.id) ? h('div', { class: 'btns' }, blocked ? blockedPill() : null, openPerson(p)) :   // not known: their page checks
-      h('div', { class: 'btns' },
-        status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
-            const got = await askToConnect(p.id, callName(p));
-            if (got) { saidInstead(btn, 'hint', got, callName(p)); if (table && got !== 'unavailable') table.reload(); } }) }),
-        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: once(async btn => {
-          const { data, error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
-          if (error) return fail(error);
-          if (data === false) return saidInstead(btn, 'hint', 'not_saved', callName(p));
-          track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })))))));
+      acts(p))))));
   };
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
