@@ -107,13 +107,14 @@ export async function uploadMedia(prefix, id, blob) {
 }
 
 // Is there no file at this address any more? The public address is asked with something new on the end, so no kept copy
-// answers. Only Storage's own "not found" is a yes: no connection, or a server in trouble, says nothing either way.
+// answers. Only Storage's own "not found" is a yes, and only the file itself is a no (false): no connection, or a server
+// in trouble, says nothing either way (null, or it throws).
 async function fileGone(path, signal) {
   const r = await fetch(mediaUrl(path) + '?check=' + crypto.randomUUID(), { cache: 'no-store', signal });
   if (r.ok) { if (r.body) r.body.cancel().catch(() => {}); return false; }
   if (r.status === 404) return true;
   const said = await r.json().catch(() => null);
-  return !!said && String(said.statusCode) === '404';
+  return said && String(said.statusCode) === '404' ? true : null;
 }
 // Takes files out of storage; true only when every one of them is gone. Storage answers with the files it took, and with
 // an empty list and no error when it took none: not allowed to, or already gone (a try whose answer was lost). So a file
@@ -131,11 +132,12 @@ export async function removePictures(paths) {
   if (r.state !== 'answered') console.error(r.error);
   return r.state === 'answered';
 }
-// Which of these files are still there, after a removal that failed or never answered. One short look at each; only
-// Storage's own "not found" takes one off the list, so a file that can't be asked about stays on it.
+// Which of these files are still there, after a removal that failed or never answered: { path, seen }. One short look at
+// each; only Storage's own "not found" takes one off the list, so a file that can't be asked about stays on it, not `seen`.
 export async function picturesStanding(paths) {
   const looks = await Promise.all(paths.map(p => read(async signal => ({ data: await fileGone(p, signal) }), { tries: 1, limitMs: 3000 })));
-  return paths.filter((p, i) => !(looks[i].state === 'answered' && looks[i].data));
+  return paths.map((path, i) => ({ path, seen: looks[i].state === 'answered' && looks[i].data === false, gone: looks[i].state === 'answered' && looks[i].data === true }))
+    .filter(f => !f.gone).map(({ path, seen }) => ({ path, seen }));
 }
 
 // A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id).

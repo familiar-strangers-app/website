@@ -71,6 +71,9 @@ with sync_playwright() as p:
     def menu(pg): pg.locator('main .sheetmenu > summary').last.click(); pg.wait_for_timeout(200)
     def item(pg, label): return pg.locator('main .sheetmenu[open] button', has_text=label)
     def lands(pg, name, want): pg.wait_for_timeout(250); check(name, want in at(pg), at(pg))
+    def intro(init='', **kw):   # an introduction, read before you blocked them on another device: Connect is there, and the press says so
+        c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, **kw), '#/contacts', '.introacts', init)
+        pg.evaluate(f"window.__MOCK.blocks = [{{member:'{SAM}',blocked_at:'{SINCE}'}}]"); return c, pg
     BLOCKED = 'You’ve blocked Sam'; BUSY = 'Sam isn’t available to connect.'
     NEVER = ('Sent', 'Requested', 'Request sent', 'Saved')
 
@@ -136,8 +139,8 @@ with sync_playwright() as p:
 
     # the businesses they work with, as the database gives them: two by name, more without, none at all
     biz = lambda *n: {'shared': [], 'businesses': [{'id': 'b' + str(i), 'name': x, 'handle': 'h' + str(i)} for i, x in enumerate(n)]}
-    REST = ' They can still invite you to events. Sam’s name might be on the invite, but not their note.'
-    for q, want, no in ((biz('Loud Cousins', 'Night Shift'), 'Loud Cousins and Night Shift aren’t blocked, just Sam.' + REST, 'Remove me'), (biz('A', 'B', 'C'), 'The businesses Sam works with aren’t blocked, just Sam.' + REST, 'Loud Cousins'), (biz(), 'introduce you', 'blocked, just'), (biz('Loud Cousins'), ONE, 'aren’t blocked')):
+    REST = ' They can still invite you to events. Sam’s name might be on the invite, but not their note. To stop the invites, use “Remove me” in Settings.'
+    for q, want, no in ((biz('Loud Cousins', 'Night Shift'), 'Loud Cousins and Night Shift aren’t blocked, just Sam.' + REST, 'The businesses'), (biz('A', 'B', 'C'), 'The businesses Sam works with aren’t blocked, just Sam.' + REST, 'Loud Cousins'), (biz(), 'introduce you', 'blocked, just'), (biz('Loud Cousins'), ONE, 'aren’t blocked')):
         c, pg = member(mock(conns=[conn(status='accepted')], tables=work, rpc={**wrpc, 'block_question': q})); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
         says(pg, f"{len(q['businesses'])} businesses", want, sel='dialog[open]', no=[no]); shot(pg, f"Blocking_{len(q['businesses'])}businesses"); c.close()
 
@@ -148,14 +151,14 @@ with sync_playwright() as p:
     check('the question can be left while it waits: Escape', pg.locator('dialog[open]').count() == 0); pg.evaluate("window.__release('member_block')")
     says(pg, 'it had gone through: their page says so', BLOCKED, 'Since'); check('and nothing opens over it', pg.locator('dialog[open]').count() == 0); c.close()
     c, pg = member(mock(conns=[conn(status='accepted')]), init=STALL); pg.evaluate("window.__hold={member_block:true}"); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); pg.wait_for_selector('dialog[open] [role=alert]:not([hidden])', timeout=6000); check('and a wait has an end, with words', 'Block Sam?' in text(pg, 'dialog[open]')); c.close()
+    pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); says(pg, 'and a wait has an end: no answer came, but it had gone through', BLOCKED, 'Change your mind', sel='dialog[open]'); c.close()
     for how in ('Escape', 'Cancel'):
-        c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()]), '#/contacts', '.introacts', STALL + "window.__rpcFailIf = n => n === 'my_blocks';")
+        c, pg = intro(STALL)
         pg.evaluate("window.__hold={member_unblock:true}"); pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click(); pg.wait_for_timeout(100)
         pg.keyboard.press('Escape') if how == 'Escape' else pg.locator('dialog[open]').get_by_role('button', name='Cancel', exact=True).click()
         pg.wait_for_timeout(200); check(f'Unblock and connect can be left while it waits: {how}', pg.locator('dialog[open]').count() == 0)
         pg.evaluate("window.__release('member_unblock')"); pg.wait_for_timeout(600); check('and no request goes after that', len(calls(pg, 'connect_request')) == 1, calls(pg, 'connect_request')); c.close()
-    c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()]), '#/contacts', '.introacts', STALL + "window.__rpcFailIf = n => n === 'my_blocks';")
+    c, pg = intro(STALL)
     pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); pg.evaluate("window.__hold={connect_request:true}"); btn(pg, 'Unblock and connect').click()
     says(pg, 'the request’s answer never comes, and it had landed: sent', 'Request sent', sel='.introacts'); check('and the pop-up has closed', pg.locator('dialog[open]').count() == 0); c.close()
 
@@ -244,9 +247,9 @@ with sync_playwright() as p:
     row.get_by_role('button', name='Connect', exact=True).click(); says(pg, 'Connect asks', 'Request sent', sel='.introacts', no=['Undo']); c.close()
     c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()]), '#/contacts', '.introacts', fails('member_unblock')); btn(pg, 'Unblock Sam').click(); pg.wait_for_selector('.flash', timeout=9000)
     check('an unblock there that didn’t go through', BLOCKED in text(pg, '.introacts')); c.close()
-    c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()]), '#/contacts', '.introacts', fails('my_blocks'))
+    c, pg = intro(QUICK)
     pg.locator('.introacts').get_by_role('button', name='Connect', exact=True).click(); pg.wait_for_selector('dialog[open]')
-    says(pg, 'the blocks can’t be read: Connect, and the press asks to unblock', BLOCKED, 'Unblock and connect', sel='dialog[open]'); shot(pg, 'dialog_unblock')
+    says(pg, 'blocked on another device meanwhile: the press asks to unblock', BLOCKED, 'Unblock and connect', sel='dialog[open]'); shot(pg, 'dialog_unblock')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300); check('Escape: nothing sent, Connect stays', len(calls(pg, 'connect_request')) == 1 and not calls(pg, 'member_unblock') and 'Connect' in text(pg, '.introacts'))
     pg.locator('.introacts .btn').last.click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click(); says(pg, 'pressed: unblocked and asked', 'Request sent', sel='.introacts'); c.close()
     c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blockedBy=[SAM]), '#/contacts', '.introacts')
@@ -259,7 +262,7 @@ with sync_playwright() as p:
     lands(pg, 'the wait has the focus', 'You can’t ask Sam'); shot(pg, 'Scancard_blocked-wait'); c.close()
     c, pg = opened(mock(blocks=[blocked()], waits={SAM: AGAIN}, tables={'card_shares': [{'tag': 'abc12345xy', 'sharer_id': SAM, 'method': 'show'}]}), LINK + '&t=abc12345xy', '.scancard'); btn(pg, 'Unblock and connect').click()
     says(pg, 'in person the wait doesn’t hold: asked', 'Sam’s unblocked, and we’ve asked Sam to connect.'); c.close()
-    c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()], waits={SAM: AGAIN}, waitsByBlock=[SAM]), '#/contacts', '.introacts', fails('my_blocks'))
+    c, pg = intro(QUICK, waits={SAM: AGAIN}, waitsByBlock=[SAM])
     pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click()
     says(pg, 'the pop-up, with the wait', 'Sam’s unblocked.', *WAIT, sel='dialog[open]', no=['Sent', BLOCKED]); shot(pg, 'dialog_wait'); c.close()
     c, pg = member(mock(conns=[conn()])); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
@@ -293,8 +296,62 @@ with sync_playwright() as p:
     says(pg, 'a list that can’t be read never says it’s empty', 'Try again', no=['haven’t blocked']); pg.evaluate('window.__mend=true'); btn(pg, 'Try again').click(); says(pg, 'Try again there', 'Sam Ito'); c.close()
     c, pg = opened(mock(blocks=[blocked()]), '#/contacts/blocked', '.blockslist li', fails('member_unblock')); pg.locator('.blockslist li button').click(); pg.wait_for_selector('.flash', timeout=9000)
     check('an unblock in the list that didn’t go through', 'Unblocked' not in text(pg) and btn(pg, 'Unblock · Sam Ito').count() == 1, text(pg)); c.close()
-    c, pg = opened(mock(blocks=[blocked()]), '#/settings', '.settings .setlink'); l = pg.locator('.setlink'); check('Settings: a row to the list', l.inner_text().strip() == 'People you’ve blocked' and l.get_attribute('href') == '#/contacts/blocked')
-    shot(pg, 'Settings'); l.click(); pg.wait_for_selector('.blockslist'); c.close()
+    c, pg = opened(mock(blocks=[blocked()]), '#/settings', '.settings .setlink'); l = pg.locator('.setlink'); check('Settings: a row to the list', l.inner_text().strip() == 'People you’ve blocked' and l.get_attribute('href') == '#/contacts/blocked/settings')
+    shot(pg, 'Settings'); l.click(); pg.wait_for_selector('.blockslist'); back = pg.locator('main .backlink'); check('Back says Settings', back.inner_text().strip() == 'Settings', back.inner_text()); shot(pg, 'Blockedlist_fromsettings')
+    pg.reload(); pg.wait_for_selector('.blockslist'); back.click(); check('and goes there', until(pg, "location.hash === '#/settings'"), pg.url); c.close()
+    c, pg = opened(mock(blocks=[blocked()]), '#/contacts/blocked/settings', 'main .card', fails('my_blocks')); check('Settings on the page that couldn’t load too', pg.locator('main .backlink').inner_text().strip() == 'Settings')
+    pg.evaluate('window.__mend=true'); btn(pg, 'Try again').click(); pg.wait_for_selector('.blockslist'); check('and after Try again', pg.locator('main .backlink').inner_text().strip() == 'Settings'); c.close()
+    c, pg = opened(mock(conns=[conn(status='accepted')], blocks=[blocked(LEE)]), '#/contacts', '.dt'); link(pg, 'People you’ve blocked').click(); pg.wait_for_selector('.blockslist'); back = pg.locator('main .backlink')
+    check('from Contacts, Back says Contacts', back.inner_text().strip() == 'Contacts'); back.click(); check('and goes there', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
+
+    # ---------- a block, an unblock or an undo that got no answer: whom you block now says which it was ----------
+    OFF = QUICK + "window.__rpcFailIf = n => (window.__off || []).includes(n) || (n === window.__lost && (window.__MOCK.blocks = n === 'member_block' ? [{member:'%s',blocked_at:new Date().toISOString()}] : [], true));" % SAM
+    LINES = {'block': 'That didn’t work. Sam isn’t blocked yet. Check your connection and try again.', 'unblock': 'That didn’t work. Sam’s still blocked. Check your connection and try again.',
+             'undo': 'That didn’t work. Sam’s still unblocked. Check your connection and try again.', 'unsure': 'We don’t know if that worked. It’s probably your connection. Try once more.'}
+    listed = lambda bl=True: opened(mock(blocks=[blocked()]), '#/contacts/blocked', '.blockslist li', OFF)
+    introd = lambda: opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()]), '#/contacts', '.introacts', OFF)
+    page_ = lambda: member(mock(blocks=[blocked()]), init=OFF)
+    rowbtn = lambda pg: pg.locator('.blockslist li button')
+    def viamenu(pg): menu(pg); item(pg, 'Unblock Sam').click()
+    # where, how it opens, the press before (for Undo), the press, what's there while still as it was, and once it's done
+    PLACES = [('the page', 'unblock', page_, None, lambda pg: btn(pg, 'Unblock').click(), BLOCKED, 'Unblocked'), ('the menu', 'unblock', page_, None, viamenu, BLOCKED, 'Unblocked'),
+              ('the page', 'undo', page_, lambda pg: btn(pg, 'Unblock').click(), lambda pg: btn(pg, 'Undo').click(), 'Unblocked', BLOCKED),
+              ('the list', 'unblock', listed, None, lambda pg: rowbtn(pg).click(), 'Blocked ', 'Unblocked.'), ('the list', 'undo', listed, lambda pg: rowbtn(pg).click(), lambda pg: rowbtn(pg).click(), 'Unblocked.', 'Blocked '),
+              ('an introduction', 'unblock', introd, None, lambda pg: btn(pg, 'Unblock Sam').click(), BLOCKED, 'Unblocked'), ('an introduction', 'undo', introd, lambda pg: btn(pg, 'Unblock Sam').click(), lambda pg: btn(pg, 'Undo').click(), 'Unblocked', BLOCKED)]
+    for where, what, opens, first, press, still, after in PLACES:
+        fn = 'member_unblock' if what == 'unblock' else 'member_block'
+        for how in ('no', 'unsure', 'lost') + (('refused',) if where == 'the page' else ()):
+            c, pg = opens()
+            if first: first(pg); until(pg, f"document.querySelector('main').innerText.includes({json.dumps(still)})")
+            pg.evaluate({'no': f"window.__off = ['{fn}']", 'unsure': f"window.__off = ['{fn}', 'my_blocks']", 'refused': f"window.__rpcError = {{ {fn}: {{ code: 'P0001', message: 'no', status: 400 }} }}", 'lost': f"window.__lost = '{fn}'"}[how])
+            press(pg)
+            if how == 'lost': says(pg, f'{where}, {what}: no answer, but it had landed', after); check('and nothing says it failed', pg.locator('.flash.bad').count() == 0)
+            else:
+                want = LINES['unsure' if how == 'unsure' else what]; got = until(pg, f"[...document.querySelectorAll('.flash')].some(f => f.innerText === {json.dumps(want)})")
+                check(f'{where}, {what}, {how}: says so', got and still in text(pg) and 'Something went' not in text(pg, 'body'), (pg.locator('.flash').all_inner_texts(), text(pg)[:200]))
+                if how != 'refused': shot(pg, f"{'Undo' if what == 'undo' else 'Unblock'}_{where.split()[-1]}_{how}")
+                pg.evaluate("window.__off = []; window.__rpcError = {}"); press(pg); says(pg, 'pressed again, it works', after)
+            c.close()
+    for how in ('no', 'unsure', 'refused', 'lost'):   # Block itself, in its pop-up
+        c, pg = member(mock(), init=OFF); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); yes = pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True)
+        pg.evaluate({'no': "window.__off = ['member_block']", 'unsure': "window.__off = ['member_block', 'my_blocks']", 'refused': "window.__rpcError = { member_block: { code: 'P0001', message: 'no', status: 400 } }", 'lost': "window.__lost = 'member_block'"}[how]); yes.click()
+        if how == 'lost': says(pg, 'Block: no answer, but it had landed', BLOCKED, sel='dialog[open]', no=['didn’t work'])
+        else:
+            says(pg, f'Block, {how}: says so in the pop-up', 'Block Sam?', LINES['unsure' if how == 'unsure' else 'block'], sel='dialog[open]', no=['Something went']); shot(pg, 'Block_' + how)
+            pg.evaluate("window.__off = []; window.__rpcError = {}"); yes.click(); says(pg, 'pressed again: blocked', BLOCKED, sel='dialog[open]')
+        c.close()
+    # Unblock and connect, on the card and in the pop-up: its own line, the fourth when it can't be told, and on it goes when it had landed
+    CONN = 'That didn’t send. It’s probably your connection. Press Unblock and connect again.'
+    for where in ('the card', 'the pop-up'):
+        for how, js, want in (('no', "window.__off = ['member_unblock']", CONN), ('unsure', "window.__off = ['member_unblock', 'my_blocks']", LINES['unsure']), ('lost', "window.__lost = 'member_unblock'", None)):
+            if where == 'the card': c, pg = card(mock(blocks=[blocked()]), OFF); sel = 'main'
+            else: c, pg = intro(OFF); pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); sel = 'dialog[open]'
+            pg.evaluate(js); btn(pg, 'Unblock and connect').click()
+            if how == 'lost': says(pg, where + ': the unblock had landed, so the request goes', 'Sam’s unblocked, and we’ve asked' if where == 'the card' else 'Request sent')
+            else:
+                says(pg, f'{where}, {how}: says so', BLOCKED, want, sel=sel, no=['Sam’s unblocked']); shot(pg, f"Unblockconnect_{where.split()[-1]}_{how}")
+                check('and nobody was asked', len(calls(pg, 'ask_by_card')) + max(0, len(calls(pg, 'connect_request')) - 1) == 0)
+            c.close()
 
     # ---------- Contacts ----------
     c, pg = opened(mock(conns=[conn(mine=False)], notNows=['c-' + SAM], blocks=[blocked()], tables={'saved_contacts': [{'owner': ME, 'member': m, 'created_at': SINCE} for m in (SAM, LEE)]}), '#/contacts', '.dt')
@@ -311,6 +368,13 @@ with sync_playwright() as p:
     c, pg = opened(mock(blocks=[blocked()], rpc={'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, {'id': LEE, 'handle': 'leepark', 'first_name': 'Lee', 'last_name': 'Park'}]}), '#/contacts', '.dt')
     pg.locator('.dt input[type=search]').first.fill('samito'); pg.wait_for_selector('main li.result'); r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')
     check('Contacts’ search: Blocked and Open for Sam, Connect for Lee', 'Blocked' in r1.inner_text() and r1.get_by_role('link', name='Open', exact=True).count() == 1 and r1.locator('button').count() == 0 and 'Blocked' not in r2.inner_text() and r2.locator('button').count() == 2, (r1.inner_text(), r2.inner_text())); shot(pg, 'contacts_search_blocked'); c.close()
+    # your blocks can't be read: Contacts opens, and pressing anyone there goes to the page that checks, never to a Connect
+    for how, init in (('no answer', fails('my_blocks')), ('a refusal', QUICK + "window.__rpcError = { my_blocks: { code: '42501', message: 'no', status: 403 } };")):
+        c, pg = opened(mock(blocks=[blocked()], rpc={'intros_for_me': [INTRO], 'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}]}, tables={'saved_contacts': [{'owner': ME, 'member': LEE, 'created_at': SINCE}]}), '#/contacts', '.dt', init)
+        row = pg.locator('.introacts'); check(how + ': an introduction has Open, no Connect', row.locator('button').count() == 0 and row.get_by_role('link', name='Open', exact=True).get_attribute('href') == '#/m/samito', row.inner_text())
+        pg.locator('.dt input[type=search]').first.fill('samito'); f = pg.locator('.found li.result'); f.wait_for()
+        check(how + ': so has someone found by name', f.locator('button').count() == 0 and f.get_by_role('link', name='Open', exact=True).count() == 1 and 'Blocked' not in f.inner_text(), f.inner_text()); shot(pg, 'Contacts_blocksunread')
+        f.get_by_role('link', name='Open', exact=True).click(); says(pg, how + ': their page doesn’t open without knowing', 'Try again', no=['Connect', BLOCKED]); c.close()
     P2 = lambda i, n, h, bl: {'kind': 'member', 'id': i, 'title': n, 'handle': h, 'sub': '@' + h, 'blocked': bl}
     c, pg = opened(mock(blocks=[blocked()], rpc={'search_v2': {'counts': {'people': 2}, 'results': {'people': [P2(SAM, 'Sam Ito', 'samito', True), P2(LEE, 'Lee Park', 'leepark', False)]}}}), '#/search/a', 'main li.result')
     r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')

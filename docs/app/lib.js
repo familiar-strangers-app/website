@@ -333,7 +333,7 @@ export function backLink(href, label) {
   return h('a', { class: 'backlink', href }, icon('back', 18), h('span', { text: label }));
 }
 // An app dialog, never a browser pop-up: a title, what goes inside, OK and Cancel. `submit` runs on OK and returns
-// true to close, or an i18n key to show in the dialog and stay open. A second OK while one is running does nothing,
+// true to close, or an i18n key (or { text }, the words themselves) to show in the dialog and stay open. A second OK while one is running does nothing,
 // and it can't be closed half way. Cancel and Escape close it. Focus goes back to whatever had it before; after OK, or
 // if that's gone, to `returnTo` when given. Resolves true if it closed through OK.
 // For a dialog in steps: `buttons` go between OK and Cancel (a Back), and `opened({ ok, say, busy })` runs once it's
@@ -349,7 +349,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
     let okd = false, busy = false;
     const held = () => busy && !leave;   // leave: it can be closed while OK is still running; the caller says what became of it
     const msg = h('p', { class: 'hint warn', role: 'alert', hidden: true });
-    const say = key => { msg.textContent = key ? t(key) : ''; msg.hidden = !key; };
+    const say = said => { msg.textContent = !said ? '' : said.text || t(said); msg.hidden = !said; };
     const okBtn = h('button', { type: 'submit', class: 'btn small ' + (danger ? 'danger' : 'pink'), text: ok });
     const form = h('form', { novalidate: true, onsubmit: async e => {
       e.preventDefault();

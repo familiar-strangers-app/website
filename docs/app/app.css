@@ -1517,6 +1517,7 @@ dialog.setdlg .warn{margin-top:10px}
 .badge.link{background:var(--pink-deep);border-color:var(--white);color:var(--white)}
 .reqacts .btns{margin:10px 0 8px}
 .reqacts .btns .btn{min-height:44px}
+.reqacts .btns a.btn{display:inline-flex;align-items:center}
 .reqacts .hint{margin:2px 0 0}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
