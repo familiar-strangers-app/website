@@ -1,7 +1,7 @@
 const S = window.__MOCK || { session: null, tables: {}, rpc: {} };
 // what the database's request gate answers a sign-in left from a deleted account (ticket 27)
 const GONE = { code: '42501', message: 'this account was deleted' };
-// S.closed: with S.gone or __goneFor, the app owner closed it (20261231125000_account_closing.sql)
+// S.closed: with S.gone or __goneFor, the app owner closed it (20261230233501_account_closing.sql)
 Object.defineProperty(GONE, 'details', { enumerable: true, get: () => S.closed ? 'closed' : undefined });
 // window.__goneFor(fn) is true for the calls a dead sign-in is refused on (the token died after the app opened): the
 // gate's answer for those only, so the screen's own 42501 handling would see it if nothing caught it first
@@ -947,7 +947,7 @@ const derived = {
     if (S.holds) delete S.holds[a.p_member];
     return { state: 'off_hold' };
   },
-  // As 20261231125000_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
+  // As 20261230233501_account_closing.sql answers. The reports about them go with the account. S.accountsClosed: the ids
   admin_account_close(a) {
     if (!readsReports()) return raised('admins only');
     if ((S.accountsClosed = S.accountsClosed || []).includes(a.p_member)) return { state: 'closed', already: true };

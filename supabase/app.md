@@ -246,7 +246,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
   - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql`, `hold_tells_checks.sql` and `hold_answers_checks.sql`.
-- **Closing an account that is on hold, for good** (`20261231125000_account_closing.sql`, whose header has every answer; new-look 58
+- **Closing an account that is on hold, for good** (`20261230233501_account_closing.sql`, whose header has every answer; new-look 58
   part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too. It queues the email, writes one
   line in the admin log and deletes the sign-in, in one transaction, with the hold still open.
   - Answers: `closed` (with `already` for one closed before) and `only_admin`, with `count` and `businesses`, by name, that have no
