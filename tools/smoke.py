@@ -933,7 +933,7 @@ perform public.admin_hold_end(nn); perform public.admin_hold_put(nn, null, null)
 if (public.my_hold() ->> 'deleting_at')::timestamptz = now() - interval '25 days' and public.set_account_deleting(true) = now() - interval '25 days' then ok := ok + 1;
 else bad := bad || ' | a hold put on again moved the day they asked'; end if;
 perform public.set_account_deleting(false);
-if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: not kept'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: not kept'; end if;
 {as_('cl_adm')}
 perform public.admin_hold_end(nn);""")
 cant('no profile: reads profiles', 'cl_n', "select count(*) into n from public.profiles where id in (b, c, u);")
@@ -1024,7 +1024,10 @@ cant('call member_report (a stranger)', 'anon', "perform public.member_report(ge
 for who, cl in (('the one put on hold', 'cl_d'), ('a member', 'cl_c'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
     cant(f'read a hold, as {who}', cl, "select count(*) into n from private.account_holds;\nn := 1;")
     cant(f'read when someone asked to be deleted, as {who}', cl, "select count(*) into n from private.account_deletes_asked;\nn := 1;")
-    for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
+    cant(f'read a kept hold, as {who}', cl, "select count(*) into n from private.kept_holds;\nn := 1;")
+    cant(f'read the reports behind one, as {who}', cl, "select count(*) into n from private.kept_hold_reports;\nn := 1;")
+    cant(f'turn keeping holds on or off, as {who}', cl, "update private.kept_hold_settings set months = 1;\nget diagnostics n = row_count;")
+    for call in ('admin_hold_put(d, null, null)', 'admin_hold_end(d)', 'admin_kept_hold_end(gen_random_uuid())'):
         cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
 cant('call my_hold (a stranger)', 'anon', "perform public.my_hold();\nn := 1;")
 cant('call member_unavailable (a stranger)', 'anon', "perform public.member_unavailable(d, null);\nn := 1;")
@@ -1035,7 +1038,7 @@ select k.code into dcode from public.cards k where k.profile_id = d and k.kind =
 {as_('cl_adm')}
 if public.admin_hold_put(d, null, 'Zzsmoke why') = '{{"state": "on_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_put: not on hold'; end if;
 {as_('cl_d')}
-if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
 perform set_config('request.path', '/rpc/my_hold', true); perform public.api_request_gate(); ok := ok + 1;
 begin perform set_config('request.path', '/profiles', true); perform public.api_request_gate(); bad := bad || ' | the gate lets someone on hold read profiles';
 exception when sqlstate 'FS001' then ok := ok + 1; end;
@@ -1075,7 +1078,7 @@ if (select public.public_card('x', k.code, null) is null from public.cards k whe
 {as_('cl_adm')}
 if public.admin_hold_end(d) = '{{"state": "off_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_end: still on hold'; end if;
 {as_('cl_d')}
-if public.my_hold() = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
 {as_('cl_u')}
 if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true after the hold'; end if;
 if public.directory_table('zzsmoke', p_limit => 500)::text like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: still without someone after a hold'; end if;
@@ -1085,6 +1088,16 @@ update public.profiles set searchable = false where id = d;
 if public.admin_report_open(drep) -> 'hold_since' = 'null' then ok := ok + 1; else bad := bad || ' | admin_report_open: hold_since after the hold'; end if;
 {BACK}
 if (select public.public_card('x', k.code, null) is not null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a card still shut after a hold'; end if;""")
+# new-look 58 part 4: a kept hold, put there by hand (the switch isn't touched), opened and taken off by the app owner
+step('a kept hold', f"""insert into private.kept_holds (email, started_at, why, deleted_at, ends_at) values ('zzsmoke-kept@example.test', now(), 'Zzsmoke why', now(), now() + interval '1 month') returning id into tk;
+insert into private.kept_hold_reports (kept, reporter, reason, sent_at) values (tk, c, 'other', now());
+{as_('cl_adm')}
+if public.admin_reports_page('hold', p_limit => 200)::text like '%' || tk::text || '%' then ok := ok + 1; else bad := bad || ' | admin_reports_page: no kept hold'; end if;
+j := public.admin_report_open(tk);
+if j ->> 'email' = 'zzsmoke-kept@example.test' and jsonb_array_length(j -> 'reports') = 1 then ok := ok + 1; else bad := bad || ' | admin_report_open: a kept hold is wrong'; end if;
+if public.admin_kept_hold_end(tk) = '{{"state": "off_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_kept_hold_end: no'; end if;
+{BACK}
+if not exists (select 1 from private.kept_holds where id = tk) and not exists (select 1 from private.kept_hold_reports where kept = tk) then ok := ok + 1; else bad := bad || ' | admin_kept_hold_end: something is still kept'; end if;""")
 step('member_unblock', f"""{as_('cl_c')}
 if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;
 j := public.member_unblock(d);
@@ -1354,7 +1367,7 @@ for what, sql in OFFICE:
 # the reports about people are the app owner's alone too
 cant('read a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_reports;\nn := 1;")
 for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())',
-             'admin_hold_put(d, null, null)', 'admin_hold_end(d)'):
+             'admin_hold_put(d, null, null)', 'admin_hold_end(d)', 'admin_kept_hold_end(gen_random_uuid())'):
     cant(f'call {call.split("(")[0]} (a staff admin)', 'cl_s', f"perform public.{call};\nn := 1;")
 cant('read the count of reports (a staff admin)', 'cl_s', "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 add("  delete from private.admins where user_id = c;")
