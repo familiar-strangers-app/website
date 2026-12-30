@@ -704,6 +704,16 @@ if public.my_blocks() = '[]'::jsonb and public.card_state('zzsmoke', tk) ->> 'st
 if not exists (select 1 from public.connections where c in (requester, addressee) and d in (requester, addressee))
    and (select count(*) from private.block_attempts where member = d and to_member = c) = 2 then ok := ok + 1;
 else bad := bad || ' | a blocked ask: something was made, or the attempts are not kept'; end if;""")
+step('a reply by someone blocked', f"""insert into public.boards (slug, name, created_by) values ('zzsmoke-block', 'Zzsmoke block', c) returning id into cn;
+insert into public.board_members (board_id, profile_id, joined_via) values (cn, c, 'admin'), (cn, d, 'admin') on conflict do nothing;
+{as_('cl_c')}
+cn := public.board_post_create(cn, 'discussion', 'Zzsmoke block', 'Anyone?', null);
+{as_('cl_d')}
+perform public.board_reply_create(cn, 'Zzsmoke a reply');
+perform public.board_reply_create(cn, 'Zzsmoke @[Cal](m:' || c || ')');
+{BACK}
+if (select count(*) from public.board_replies where post_id = cn) = 2 then ok := ok + 1; else bad := bad || ' | board_reply_create: the replies of someone blocked are not kept'; end if;
+if not exists (select 1 from public.notifications where profile_id = c and post_id = cn) then ok := ok + 1; else bad := bad || ' | a notice of a reply by someone blocked'; end if;""")
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
