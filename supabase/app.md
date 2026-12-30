@@ -154,30 +154,33 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     pair and direction. private.block_attempts: each time a blocked person asked to connect (`member`, `to_member`, `at`,
     `through`: `request` or `card`), once a minute at most. Neither is ever in `connection_requests` or the 20 a day, no
     member or business reads either, and nothing a member can read may say there is a block on them.
-  - **`private.person_blocked(by, who)` is the one read.** Anything new that one member does to another as themselves asks it,
+  - **`private.person_blocked(by, who)` is the one read** for two people. What lists many people reads the caller's blocks
+    once a call, as a set (`private.blocks_of`, `private.blockers_of`), and never asks per row. Anything new that one member does to another as themselves asks it,
     and answers a state, never an error (an error would undo the attempt's record).
   - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
     `private.connection_not_nows`; they still see it as sent) and takes your own waiting ask back through
     `connection_take_back`, so after an unblock its ordinary six-week wait holds; it names the boards and teams you share
-    (`private.shared_places`). `block_question(p_member)` gives the same for the question before it, and `businesses`:
+    (`private.shared_places`, which leaves out someone whose account is being deleted, as each one's own list does). `block_question(p_member)` gives the same for the question before it, and `businesses`:
     where they work or are on the team, when you see them in full.
     `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
   - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
     `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, with `member`, for the one who blocked only),
     `my_contacts_table` (leaves out whom you block, counts too), `directory_table`, `search_v2`, `search_all` and
     `find_member` (leave them out, counts and filters too, unless every word typed is in their name, their "also known
-    as" or their handle: `private.unblocked_or_named`; then `blocked` is true on the row, except in `find_member`),
+    as" or their handle: `private.named_by`; then `blocked` is true on the row, except in `find_member`),
     `contact_save` (false), `private.list_pool` (a member's own lists only). Who introduced whom is recorded and
     shown as ever, block or no block: a missing row would tell the one blocked.
   - `wait` has `because: 'block'` when your own block took your last ask back (`person_blocks.took_back`,
     `private.ask_wait_why`), in `connect_request`, `ask_by_card` and `card_state`.
   - The note on an event invite (`message`) is null for someone who blocks its sender: `my_invites`, `invite_emails_due`,
-    `guest_invite_emails_due` and `guest_invite_view` ask `private.note_held_back`. No member reads the column itself.
+    `guest_invite_emails_due` and `guest_invite_view` ask `private.note_held_back` (by address: `note_held_back_at`). No member reads the column itself.
   - `private.send_verdict` answers `stopped` for a person as sender whom the receiver blocks, for every kind but
     `team_invite`, transactional ones included (`20261230130500_person_blocks_notices.sql`). A new caller that names a
     person as sender gets this; one acting for a business names the business.
   - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
-    attempts (`private.former_member_rules`, the one place to change it).
+    attempts (`private.former_member_rules`, the one place to change it). Before that, `private.block_before_account_goes`
+    clears the notes a block held back and takes the blocked person out of the blocker's saved contacts, so neither
+    comes back; what the blocker wrote about them stays. Anything new a block hides is let go there too.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.

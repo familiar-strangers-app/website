@@ -6,7 +6,7 @@
 -- answered and can read must be the same; what reaches Lee must differ by Ben's notices alone.
 -- Each part undoes itself by raising 'pn_undo'. Every check catches its own error, so run without the migration it lists
 -- what fails instead of stopping.
--- declare: lee uuid; ben uuid; kit uuid; new1 uuid; brd uuid; brd2 uuid; brd3 uuid; post uuid; bpost uuid; lrep uuid; lrep2 uuid; bbiz uuid; lbiz uuid; ev uuid; lcard uuid; lcode uuid; j jsonb; b jsonb; x jsonb; miss text; k text; n int; r record;
+-- declare: lee uuid; ben uuid; kit uuid; new1 uuid; brd uuid; brd2 uuid; brd3 uuid; post uuid; bpost uuid; lrep uuid; lrep2 uuid; bbiz uuid; lbiz uuid; ev uuid; lcard uuid; lcode uuid; j jsonb; b jsonb; x jsonb; miss text; k text; st text; n int; r record;
 
   perform set_config('request.jwt.claims', '{}', true);
   update private.join_form_settings set per_minute = 10000 where id;
@@ -339,3 +339,56 @@
   end loop;
   if j::text like '%"error"%' or (j -> 'answer' ->> 'invited')::int is distinct from 2 or jsonb_array_length(j -> 'people') is distinct from 2 or jsonb_array_length(j -> 'rows') is distinct from 2 then miss := concat_ws(', ', miss, 'nothing sent: ' || left(j::text, 500)); end if;
   if miss is null then ok := ok + 1; else problems := problems || ('Ben can tell from an invite: ' || miss); end if;
+
+  -- 10. an account is deleted. What a block kept from Lee stays away from her when Ben's goes, and from her address when
+  --     hers does: the notes of the invites it was held back from, and Ben in her contacts. Nobody else's note goes, and with
+  --     no block, or only Ben's own, everything stays
+  miss := null;
+  insert into public.business_members (business_id, profile_id, role) values (bbiz, kit, 'admin') on conflict (business_id, profile_id) do update set role = 'admin';
+  insert into public.work_emails (profile_id, email, title) values (lee, 'zz58n.lee.work@example.test', 'Door'), (lee, 'zz58n.lee.three@example.test', 'Door');
+  foreach k in array array['no block, Ben goes', 'blocked, Ben goes', 'ended, Ben goes', 'Ben blocks, Ben goes', 'no block, Lee goes', 'blocked, Lee goes', 'blocked, Kit goes'] loop
+    begin
+      if k like 'Ben blocks%' then perform pg_temp.pn_call(ben, format('public.member_block(%L)', lee));
+      elsif k not like 'no block%' then perform pg_temp.pn_call(lee, format('public.member_block(%L)', ben)); end if;
+      perform pg_temp.pn_call(lee, format('public.contact_save(%L)', ben));
+      if k like 'ended%' then   -- sent while it held, and it has ended since
+        perform pg_temp.pn_call(lee, format('public.member_unblock(%L)', ben));
+        execute 'update private.person_blocks set blocked_at = now() - interval ''1 hour'', ended_at = now() + interval ''1 hour'' where blocker = $1' using lee;
+      end if;
+      perform pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L, %L]::uuid[], ''Zz58n come along'')', ev, lee, kit));
+      insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message) values
+        (ev, 'Lee', 'zz58n.lee@example.test', ben, bbiz, 'Zz58n come along'), (ev, 'Lee', 'zz58n.lee.work@example.test', ben, bbiz, 'Zz58n come along'),
+        (ev, 'Someone', 'zz58n.someone@example.test', ben, bbiz, 'Zz58n come along'), (ev, 'Lee', 'zz58n.lee.three@example.test', kit, bbiz, 'Zz58n from Kit');
+      delete from auth.users where id = case when k like '%Ben goes' then ben when k like '%Lee goes' then lee else kit end;
+      j := '{}';
+      if k not like '%Lee goes' then
+        j := j || jsonb_build_object('app', (select v ->> 'message' from jsonb_array_elements(pg_temp.pn_call(lee, 'public.my_invites()')) v where v ->> 'event_id' = ev::text),
+          'email', (select v ->> 'message' from jsonb_array_elements(public.invite_emails_due(100)) v where v ->> 'event_id' = ev::text and v ->> 'profile_id' = lee::text),
+          'contacts', (select v ->> 'id' from jsonb_array_elements(pg_temp.pn_call(lee, 'public.my_contacts_table(p_limit => 500)') -> 'rows') v where v ->> 'id' = ben::text));
+      end if;
+      for r in select gi.link_token, gi.guest_email, gi.invited_by from public.guest_invites gi where gi.event_id = ev and gi.business_id = bbiz loop
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true); set local role anon;
+        x := public.guest_invite_view(r.link_token); perform pg_temp.pn_out();
+        if x is null then miss := concat_ws(', ', miss, k || ': no page for ' || r.guest_email); end if;
+        j := j || jsonb_build_object('page ' || r.guest_email, x ->> 'message');
+      end loop;
+      for r in select v ->> 'email' as email, v ->> 'message' as message, v ->> 'from_name' as who from jsonb_array_elements(public.guest_invite_emails_due(100)) v where v ->> 'event_id' = ev::text loop
+        j := j || jsonb_build_object('guest email ' || r.email, r.message);
+      end loop;
+      -- a note held back is null; every other is there
+      for r in select e.key, e.value from jsonb_each_text(j) e where e.key <> 'contacts' loop
+        if (r.value is null) is distinct from ((k like 'blocked%' or k like 'ended%') and r.key in ('app', 'email', 'page zz58n.lee@example.test', 'page zz58n.lee.work@example.test', 'guest email zz58n.lee@example.test', 'guest email zz58n.lee.work@example.test'))
+        then miss := concat_ws(', ', miss, k || ', ' || r.key || ': the note is ' || coalesce(r.value, 'gone')); end if;
+      end loop;
+      if j ? 'contacts' and (j ->> 'contacts' is null) is distinct from (k like 'blocked%') then miss := concat_ws(', ', miss, k || ': Ben in her contacts, ' || coalesce(j ->> 'contacts', 'no')); end if;
+      if not j ? 'page zz58n.someone@example.test' or not j ? 'guest email zz58n.someone@example.test' or not j ? 'guest email zz58n.lee.work@example.test' then miss := concat_ws(', ', miss, k || ': nothing to compare ' || left(j::text, 300)); end if;
+      raise exception 'pn_undo';
+    exception when others then if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, k || ': ' || sqlerrm); end if; end;
+    perform pg_temp.pn_out();
+  end loop;
+  foreach k in array array['anon', 'authenticated'] loop
+    foreach st in array array['private.note_held_back_at(text,uuid,timestamptz)', 'private.block_before_account_goes(uuid)'] loop
+      if to_regprocedure(st) is null or has_function_privilege(k, to_regprocedure(st), 'EXECUTE') then miss := concat_ws(', ', miss, k || ' and ' || st); end if;
+    end loop;
+  end loop;
+  if miss is null then ok := ok + 1; else problems := problems || ('after an account goes: ' || left(miss, 1800)); end if;

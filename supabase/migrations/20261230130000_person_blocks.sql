@@ -8,7 +8,8 @@
 --   * private.block_attempts: each time a blocked person asked to connect, by a request or a card. Never in
 --     public.connection_requests, which the day's 20 are counted from.
 --     No member and no business reads either table. Both are for the people who run the app.
---   * private.person_blocked(by, who) is the one read of a block. Every door asks it; nothing else reads the table.
+--   * private.person_blocked(by, who) is the one read of a block between two people. What lists many people reads the
+--     caller's blocks once, as a set (private.blocks_of), and compares each with that.
 --
 -- Calls for the app, for signed-in members only
 --   * member_block(member): {"state": "blocked", "shared": [{"kind": "board" | "team", "name"}]}. The connection ends as
@@ -114,13 +115,24 @@ language sql stable security definer set search_path = '' as $$
   select private.search_norm(p.first_name, p.last_name, p.aka, p.handle) from public.profiles p where p.id = p_who;
 $$;
 
--- the one rule for finding members: whom you block is left out, unless every word you typed is in what they are called
-create or replace function private.unblocked_or_named(p_by uuid, p_who uuid, p_words text[]) returns boolean
+-- The one rule for finding members: whom you block is left out, unless every word you typed is in what they are called.
+-- Asked as: id <> all (your blocks) or private.named_by(id, words), so the words are read only for whom you block
+create or replace function private.named_by(p_who uuid, p_words text[]) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select not private.person_blocked(p_by, p_who) or (cardinality(p_words) > 0 and private.name_words(p_who) like all (p_words));
+  select cardinality(p_words) > 0 and private.name_words(p_who) like all (p_words);
 $$;
 
--- the boards and teams two members are both on
+-- whom someone blocks (p_ever: or has blocked), and who blocks someone: each read once a call, never once a person listed
+create or replace function private.blocks_of(p_by uuid, p_ever boolean) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(distinct b.blocked), '{}') from private.person_blocks b where b.blocker = p_by and (p_ever or b.ended_at is null);
+$$;
+create or replace function private.blockers_of(p_who uuid) returns uuid[]
+language sql stable security definer set search_path = '' as $$
+  select coalesce(array_agg(distinct b.blocker), '{}') from private.person_blocks b where b.blocked = p_who and b.ended_at is null;
+$$;
+
+-- the boards and teams two members are both on. Someone whose account is being deleted is on none, as in each one's own list
 create or replace function private.shared_places(p_a uuid, p_b uuid) returns jsonb
 language sql stable security definer set search_path = '' as $$
   select coalesce(jsonb_agg(jsonb_build_object('kind', s.kind, 'name', s.name) order by s.kind, lower(s.name), s.id), '[]'::jsonb) from (
@@ -132,7 +144,7 @@ language sql stable security definer set search_path = '' as $$
     select 'team', b.name, b.id from public.businesses b
     join public.business_members x on x.business_id = b.id and x.profile_id = p_a
     join public.business_members y on y.business_id = b.id and y.profile_id = p_b) s
-  where p_a <> p_b;
+  where p_a <> p_b and exists (select 1 from public.profiles p where p.id = p_b and p.deleting_at is null);
 $$;
 
 -- what the question before a block names: the places the caller is on too, and the businesses on the app the other works
@@ -202,7 +214,7 @@ $$;
 -- ---------- 4. who may call what ----------
 revoke all on function private.person_blocked(uuid, uuid), private.block_attempt(uuid, uuid, text),
   private.shared_places(uuid, uuid), private.ask_wait_why(uuid, uuid), private.name_words(uuid),
-  private.unblocked_or_named(uuid, uuid, text[]) from public, anon, authenticated;
+  private.named_by(uuid, text[]), private.blocks_of(uuid, boolean), private.blockers_of(uuid) from public, anon, authenticated;
 revoke all on function public.block_question(uuid), public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() from public, anon;
 grant execute on function public.block_question(uuid), public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() to authenticated;
 revoke insert on public.person_follows from authenticated;   -- the grants on its columns go with it
@@ -257,9 +269,28 @@ begin
   select x.* into c from public.connections x'],
     array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)',
       'group by x.pid),',
-      'where not private.person_blocked(uid, x.pid)   -- whom you block is in your list of blocks only
+      'where x.pid <> all (blk)   -- whom you block is in your list of blocks only
     group by x.pid),'],
-array['public.connect_request(uuid,text,text)',
+    array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)',
+      'uid uuid := (select auth.uid());',
+      'uid uuid := (select auth.uid());
+  blk uuid[] := private.blocks_of(uid, false);'],
+    array['public.directory_table(text,jsonb,text,text,integer,integer)',
+      'uid uuid := (select auth.uid());',
+      'uid uuid := (select auth.uid());
+  blk uuid[] := private.blocks_of(uid, false);'],
+    array['public.search_v2(text,text,jsonb,text,integer,integer)',
+      'uid uuid := (select auth.uid());',
+      'uid uuid := (select auth.uid());
+  blk uuid[] := private.blocks_of(uid, false);'],
+    array['public.search_all(text)',
+      'uid uuid := auth.uid();',
+      'uid uuid := auth.uid();
+  blk uuid[] := private.blocks_of(uid, false);'],
+    array['public.find_member(text)',
+      'declare uid uuid := auth.uid(); s text',
+      'declare uid uuid := auth.uid(); blk uuid[] := private.blocks_of(uid, false); s text'],
+    array['public.connect_request(uuid,text,text)',
       '''until'', held, ''requests'', private.request_quota(uid));',
       '''until'', held, ''requests'', private.request_quota(uid)) || private.ask_wait_why(uid, p_member);'],
     array['public.ask_by_card(text,uuid,uuid,text)',
@@ -271,53 +302,52 @@ array['public.connect_request(uuid,text,text)',
     array['public.directory_table(text,jsonb,text,text,integer,integer)',
       'and (au.banned_until is null or au.banned_until <= now())),',
       'and (au.banned_until is null or au.banned_until <= now())
-      and private.unblocked_or_named(uid, p.id, words)),'],
+      and (p.id <> all (blk) or private.named_by(p.id, words))),'],
     array['public.directory_table(text,jsonb,text,text,integer,integer)',
       'rel.connected, rel.sent, rel.received, rel.saved,',
       'rel.connected, rel.sent, rel.received, rel.saved, rel.blocked,'],
     array['public.directory_table(text,jsonb,text,text,integer,integer)',
       's.member = l.id and s.removed_at is null) as saved) rel',
-      's.member = l.id and s.removed_at is null) and not b.yes as saved,
-      b.yes as blocked
-      from (select private.person_blocked(uid, l.id) as yes) b) rel'],
+      's.member = l.id and s.removed_at is null) and l.id <> all (blk) as saved,
+      l.id = any (blk) as blocked) rel'],
     array['public.directory_table(text,jsonb,text,text,integer,integer)',
       '''saved'', x.saved,',
       '''saved'', x.saved, ''blocked'', x.blocked,'],
     array['private.sv_people(uuid,text[],jsonb,text)',
       'and (cardinality(words) = 0 or private.member_hay(uid, p.id) like all (words))',
       'and (cardinality(words) = 0 or private.member_hay(uid, p.id) like all (words))
-      and private.unblocked_or_named(uid, p.id, words)'],
+      and (p.id <> all (((select private.blocks_of(uid, false))::uuid[])) or private.named_by(p.id, words))'],
     array['private.sv_people(uuid,text[],jsonb,text)',
       '''connected'', k.connected, ''following'', k.following,',
       '''connected'', k.connected, ''following'', k.following,
-      ''blocked'', k.kind = ''member'' and private.person_blocked(uid, k.id),'],
+      ''blocked'', k.kind = ''member'' and k.id = any (((select private.blocks_of(uid, false))::uuid[])),'],
     array['public.search_v2(text,text,jsonb,text,integer,integer)',
       'where p.city is not null and p.id <> uid and p.deleting_at is null and (p.searchable',
-      'where p.city is not null and p.id <> uid and p.deleting_at is null and private.unblocked_or_named(uid, p.id, words) and (p.searchable'],
+      'where p.city is not null and p.id <> uid and p.deleting_at is null and (p.id <> all (blk) or private.named_by(p.id, words)) and (p.searchable'],
     array['public.search_all(text)',
       'where p.id <> uid and p.deleting_at is null and private.sees_in_full(uid, p.id)',
-      'where p.id <> uid and p.deleting_at is null and private.sees_in_full(uid, p.id) and private.unblocked_or_named(uid, p.id, words)'],
+      'where p.id <> uid and p.deleting_at is null and private.sees_in_full(uid, p.id) and (p.id <> all (blk) or private.named_by(p.id, words))'],
     array['public.search_all(text)',
       '''last_talk'', f.last_talk, ''connected'', f.connected,',
       '''last_talk'', f.last_talk, ''connected'', f.connected,
-        ''blocked'', f.kind = ''member'' and private.person_blocked(uid, f.id),'],
+        ''blocked'', f.kind = ''member'' and f.id = any (blk),'],
     array['public.search_all(text)',
       'select ''member'' as kind, p.id, p.handle, p.avatar_path,',
-      'select ''member'' as kind, p.id, p.handle, p.avatar_path, private.person_blocked(uid, p.id) as blocked,'],
+      'select ''member'' as kind, p.id, p.handle, p.avatar_path, p.id = any (blk) as blocked,'],
     array['public.search_all(text)',
       'where s.kind = ''profile'' and qn operator(extensions.<%) s.txt',
       'where s.kind = ''profile'' and qn operator(extensions.<%) s.txt
-          and (not private.person_blocked(uid, p.id) or qn operator(extensions.<%) private.name_words(p.id))'],
+          and (p.id <> all (blk) or qn operator(extensions.<%) private.name_words(p.id))'],
     array['public.find_member(text)',
       'and (p.searchable or private.are_connected(uid, p.id))',
-      'and (p.searchable or private.are_connected(uid, p.id)) and not private.person_blocked(uid, p.id)   -- found by the business alone'],
+      'and (p.searchable or private.are_connected(uid, p.id)) and p.id <> all (blk)   -- found by the business alone'],
     array['public.contact_save(uuid,text,uuid)',
       'p.deleting_at is null and not p.backoffice) then return false; end if;',
       'p.deleting_at is null and not p.backoffice) then return false; end if;
   if private.person_blocked(p_member, uid) then return false; end if;'],
     array['private.list_pool(uuid)',
       'where r.pid <> me.uid',
-      'where r.pid <> me.uid and not (b is null and private.person_blocked(r.pid, me.uid))   -- member to member: a business''s list is as it was']
+      'where r.pid <> me.uid and not (b is null and r.pid = any ((select private.blockers_of((select auth.uid())))::uuid[]))   -- member to member: a business''s list is as it was']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);
     if position(p[3] in d) > 0 then continue; end if;

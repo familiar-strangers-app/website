@@ -35,7 +35,29 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.person_blocks b where b.blocker = p_to and b.blocked = p_from
                    and (b.ended_at is null or (b.blocked_at <= p_sent and b.ended_at > p_sent)));
 $$;
-revoke all on function private.note_held_back(uuid, uuid, timestamptz) from public, anon, authenticated;
+-- the same for an invite sent to an address: whose it is, is looked up only when someone has blocked the sender
+create or replace function private.note_held_back_at(p_email text, p_from uuid, p_sent timestamptz) returns boolean
+language sql stable security definer set search_path = '' as $$
+  with held as materialized (select b.blocker from private.person_blocks b where b.blocked = p_from
+                               and (b.ended_at is null or (b.blocked_at <= p_sent and b.ended_at > p_sent)))
+  select exists (select 1 from held where held.blocker = private.address_member(p_email));
+$$;
+
+-- When an account is deleted: the blocked person's blocks go with it, and the blocker's address stops being theirs. What a
+-- block kept from its blocker is let go first, so it stays away: the note on each invite it was held back from, and the
+-- blocker's saved contact of the one leaving, taken out as contact_unsave takes one out. What they wrote stays.
+create or replace function private.block_before_account_goes(p_uid uuid) returns void
+language sql volatile security definer set search_path = '' as $$
+  update public.event_invites i set message = null
+  where i.message is not null and p_uid in (i.profile_id, i.invited_by) and private.note_held_back(i.profile_id, i.invited_by, i.created_at);
+  update public.guest_invites gi set message = null
+  where gi.message is not null and private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at)
+    and (gi.invited_by = p_uid or private.address_member(gi.guest_email) = p_uid);
+  update public.saved_contacts s set removed_at = now()
+  where s.member = p_uid and s.removed_at is null and s.owner = any (private.blockers_of(p_uid));
+$$;
+revoke all on function private.note_held_back(uuid, uuid, timestamptz), private.note_held_back_at(text, uuid, timestamptz),
+  private.block_before_account_goes(uuid) from public, anon, authenticated;
 revoke select (message) on public.event_invites from anon, authenticated;
 
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there
@@ -46,7 +68,8 @@ begin
   foreach p slice 1 in array array[
     array['public.my_invites()',
       '''message'', i.message,',
-      '''message'', case when not private.note_held_back(i.profile_id, i.invited_by, i.created_at) then i.message end,'],
+      '''message'', case when i.invited_by <> all ((select private.blocks_of((select auth.uid()), true))::uuid[])
+                       or not private.note_held_back(i.profile_id, i.invited_by, i.created_at) then i.message end,'],
     array['public.invite_emails_due(integer)',
       'i.business_id, i.message, i.link_token,',
       'i.business_id, i.link_token,
@@ -54,11 +77,15 @@ begin
     array['public.guest_invite_emails_due(integer)',
       'gi.business_id, gi.message, gi.link_token,',
       'gi.business_id, gi.link_token,
-           case when not private.note_held_back(private.address_member(gi.guest_email), gi.invited_by, gi.created_at) then gi.message end as message,'],
+           case when not private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at) then gi.message end as message,'],
     array['public.guest_invite_view(uuid)',
       '''message'', gi.message,',
       '''message'', case when (select auth.uid()) <> private.address_member(gi.guest_email)
-                      or not private.note_held_back(private.address_member(gi.guest_email), gi.invited_by, gi.created_at) then gi.message end,'],
+                      or not private.note_held_back_at(gi.guest_email, gi.invited_by, gi.created_at) then gi.message end,'],
+    array['private.make_former_member(uuid)',
+      'perform public.prepare_account_delete(p_uid);',
+      'perform private.block_before_account_goes(p_uid);   -- while the blocks and the addresses are still theirs
+  perform public.prepare_account_delete(p_uid);'],
     array['private.send_verdict(uuid,text,text,uuid,text,text)',
       'if k.class = ''transactional'' then return ''ok''; end if;',
       '-- member to member: someone the receiver blocks. A role offer is the business''s, so not that

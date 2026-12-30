@@ -165,7 +165,7 @@
         if has_table_privilege(st, k, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') or has_any_column_privilege(st, k, 'SELECT, INSERT, UPDATE')
         then miss := concat_ws(', ', miss, st || ' on ' || k); end if;
       end loop;
-      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)', 'private.shared_places(uuid,uuid)', 'private.ask_wait_why(uuid,uuid)', 'private.name_words(uuid)', 'private.unblocked_or_named(uuid,uuid,text[])'] loop
+      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)', 'private.shared_places(uuid,uuid)', 'private.ask_wait_why(uuid,uuid)', 'private.name_words(uuid)', 'private.named_by(uuid,text[])', 'private.blocks_of(uuid,boolean)', 'private.blockers_of(uuid)'] loop
         if has_function_privilege(st, k, 'EXECUTE') then miss := concat_ws(', ', miss, st || ' calls ' || k); end if;
       end loop;
       foreach k in array array['public.block_question(uuid)', 'public.member_block(uuid)', 'public.member_unblock(uuid)', 'public.my_blocks()'] loop
@@ -177,8 +177,8 @@
   begin
     -- the store is read in these places and no other
     select string_agg(f, ', ' order by f collate "C") into st from (select z.nspname || '.' || p.proname as f from pg_proc p join pg_namespace z on z.oid = p.pronamespace
-      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts' and p.proname <> 'note_held_back') q;   -- that one is the next migration's, and in its test
-    if st = 'private.ask_wait_why, private.block_attempt, private.person_blocked, public.member_block, public.member_unblock, public.my_blocks' then ok := ok + 1;
+      where z.nspname in ('public', 'private') and p.prosrc ~ 'person_blocks|block_attempts' and p.proname not like 'note\_held\_back%') q;   -- those are the next migration's, and in its test
+    if st = 'private.ask_wait_why, private.block_attempt, private.blockers_of, private.blocks_of, private.person_blocked, public.member_block, public.member_unblock, public.my_blocks' then ok := ok + 1;
     else problems := problems || ('who reads the store: ' || coalesce(st, 'nobody')); end if;
     miss := null;
     if has_table_privilege('authenticated', 'public.person_follows', 'INSERT') or has_any_column_privilege('authenticated', 'public.person_follows', 'INSERT') then miss := 'a member can still follow a person'; end if;
@@ -189,6 +189,17 @@
     if j ->> 'code' is distinct from 'P0002' then miss := concat_ws(', ', miss, 'blocking nobody: ' || j::text); end if;
     if miss is null then ok := ok + 1; else problems := problems || miss; end if;
   exception when others then problems := problems || ('who may: ' || sqlerrm); end;
+  -- what lists many people reads the caller's blocks once a call, as a set, and never asks about one person at a time
+  begin
+    miss := null;
+    foreach k in array array['public.directory_table(text,jsonb,text,text,integer,integer)', 'private.sv_people(uuid,text[],jsonb,text)', 'public.search_v2(text,text,jsonb,text,integer,integer)', 'public.search_all(text)',
+        'public.find_member(text)', 'public.my_contacts_table(text,text,jsonb,text,text,integer,integer)', 'private.list_pool(uuid)'] loop
+      st := (select prosrc from pg_proc where oid = to_regprocedure(k));
+      if st is null or st ~ 'person_blocked|note_held_back|person_blocks' or st !~ 'private\.block(s|ers)_of\(' then miss := concat_ws(', ', miss, k); end if;
+      if st ~ 'blk uuid' and (select count(*) from regexp_matches(st, 'private\.blocks_of\(', 'g')) <> 1 then miss := concat_ws(', ', miss, k || ' more than once'); end if;
+    end loop;
+    if miss is null then ok := ok + 1; else problems := problems || ('asks about each person: ' || miss); end if;
+  exception when others then problems := problems || ('asks about each person: ' || sqlerrm); end;
   perform pg_temp.pb_out();
 
   -- 2. connected, and Lee blocks Ben
@@ -207,6 +218,11 @@
     update public.profiles set find_level = 'exact' where id = ben;
     if pg_temp.pb_call(ana, format('public.block_question(%L)', ben)) -> 'businesses' is distinct from '[]' or not exists (select 1 from public.profiles where id = ben and find_level = 'exact') then miss := concat_ws(', ', miss, 'businesses of someone seen by name only'); end if;
     update public.profiles set find_level = 'anyone' where id = ben;
+    -- his account is being deleted: in no board's list and named on no team, so the question and the answer name neither
+    update public.profiles set deleting_at = now() where id = ben;
+    if pg_temp.pb_call(lee, format('public.block_question(%L)', ben)) is distinct from '{"shared": [], "businesses": []}' then miss := concat_ws(', ', miss, 'the question while his account goes: ' || pg_temp.pb_call(lee, format('public.block_question(%L)', ben))::text); end if;
+    if pg_temp.pb_call(lee, format('public.board_members_list(%L)', brd))::text like '%' || ben || '%' or pg_temp.pb_call(lee, format('(select jsonb_agg(to_jsonb(t)) from public.member_names(array[%L]::uuid[]) t)', ben)) <> 'null' then miss := concat_ws(', ', miss, 'the lists name him'); end if;
+    update public.profiles set deleting_at = null where id = ben;
     if private.person_blocked(lee, ben) or not exists (select 1 from public.connections where id = cid and status = 'accepted') then miss := concat_ws(', ', miss, 'the question did something'); end if;
     j := pg_temp.pb_call(lee, format('public.member_block(%L)', ben));
     if j is distinct from '{"state": "blocked", "shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' then miss := concat_ws(', ', miss, 'the answer ' || j::text); end if;
