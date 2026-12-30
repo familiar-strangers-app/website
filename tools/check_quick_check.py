@@ -18,6 +18,8 @@
 #     `import chrome` or sync_playwright run in quick; `import chrome`, `from chrome import x`, `import os, chrome` and a
 #     sync_playwright use are left out
 #  7. a check that reaches the server without importing chrome.py fails loudly in quick (nothing is served)
+#  8. FS_SHARD: the parts together run every check once, the email and wire checks only in part 1; a part that isn't
+#     one, or has nothing in it, is refused; a failing check fails its own part
 import os, shutil, socket, subprocess, sys, tempfile, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -89,7 +91,7 @@ def run(d, args=(), **env_extra):
     for f in (LOG, PICTURES):
         if os.path.exists(f): os.remove(f)
     env = dict(os.environ)
-    for k in ('FS_TEST_PORT', '_FS_CHECK_FIRST_PORT', 'JOBS'): env.pop(k, None)
+    for k in ('FS_TEST_PORT', '_FS_CHECK_FIRST_PORT', 'JOBS', 'FS_SHARD'): env.pop(k, None)
     env.update(QUICK_LOG=LOG, PYTHONPATH=os.path.join(TMP, 'fakepil'))
     env.update({k: str(v) for k, v in env_extra.items()})
     r = subprocess.run(['sh', os.path.join(d, 'tools', 'check.sh')] + list(args), cwd=ELSEWHERE, env=env,
@@ -195,6 +197,26 @@ try:
     code, out, err, ran = run(d, ['quick'])
     check('7: a check reaching the server without chrome.py fails loudly',
           code == 1 and 'reach_check.py: no result line' in out and 'Connection refused' in out, out[-800:])
+
+    # 8. FS_SHARD: side by side parts, in quick and in the full run
+    names = ['s%02d_check.py' % n for n in range(1, 13)]
+    d = copy('shard', ''.join(f + '\n' for f in names), {f: stand_in("errors: ['x']" if f == 's07_check.py' else 'errors: []') for f in names})
+    for args in (['quick'], []):
+        for parts in (1, 3, 5):
+            seen, codes = [], []
+            for part in range(1, parts + 1):
+                code, out, err, ran = run(d, args, FS_SHARD='%d/%d' % (part, parts))
+                mine = [r[0] for r in ran]
+                seen += mine; codes.append((code, 's07_check.py' in mine))
+                check('8: %s %d/%d: the email and wire checks only in part 1' % (args, part, parts),
+                      sorted(f for f in mine if f in NODE) == (sorted(NODE) if part == 1 else []), mine)
+            check('8: %s %d parts run every check once' % (args, parts), sorted(seen) == sorted(names + list(NODE)), sorted(seen))
+            check('8: %s %d parts: only the part with the failing check fails' % (args, parts), all((c == 1) == bad for c, bad in codes), codes)
+    code, out, err, ran = run(d, ['quick'], FS_SHARD='')
+    check('8: empty runs everything', sorted(r[0] for r in ran) == sorted(names + list(NODE)), ran)
+    for bad in ('0/5', '6/5', '2', '2/', '/5', 'a/5', '2/b', '1/2/3', '-1/5', '2 /5', '13/20'):
+        code, out, err, ran = run(d, ['quick'], FS_SHARD=bad)
+        check('8: %r refused, nothing run' % bad, code == 2 and not ran and 'check.sh: ' in err, '%s %r %r' % (code, err, ran))
 finally:
     shutil.rmtree(TMP, ignore_errors=True)
 
