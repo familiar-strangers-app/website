@@ -13,7 +13,9 @@
 -- Calls for the app, for signed-in members only
 --   * member_block(member): {"state": "blocked", "shared": [{"kind": "board" | "team", "name"}]}. The connection ends as
 --     connection_remove ends it. Ben's waiting ask stays as it is for Ben and is put off for Lee; Lee's own waiting ask
---     ends as one that ran out, unless Ben pressed Not now on it: then it stays as it is. Again on someone blocked already: the same answer, and nothing changes.
+--     ends as one that ran out, whatever Ben did with it. If Ben had put it off (a Not now, or a block of his own), Lee's
+--     next ask inside that ask's six weeks says sent like any other and is put off again, unseen. A scan in person of
+--     Ben's own screen still asks afresh. Again on someone blocked already: the same answer, and nothing changes.
 --     A third kind of place joins the two when it is built (new-look 115).
 --   * member_unblock(member): {"state": "unblocked"}. Nothing that ended comes back, and an ask that was put off stays so.
 --   * my_blocks(): [{"id", "first_name", "last_name", "name", "avatar_path", "blocked_at"}], the caller's own, newest first.
@@ -84,6 +86,23 @@ language sql volatile security definer set search_path = '' as $$
                       and a.at > clock_timestamp() - interval '1 minute');
 $$;
 
+-- A new ask to someone who had put the last one off: put off as well, while the ask they pressed Not now on would still
+-- be waiting. The last one ended early, by a block (one that ran its six weeks is past them). The first press keeps its
+-- date, so asking again never makes the six weeks longer: only a press made on an ask itself is later than that ask.
+create or replace function private.ask_put_off_again(p_connection uuid) returns void
+language plpgsql volatile security definer set search_path = '' as $$
+declare c record; l record;
+begin
+  select x.requester, x.addressee into c from public.connections x where x.id = p_connection and x.status = 'pending';
+  if not found then return; end if;
+  select r.outcome, n.at into l from public.connection_requests r left join private.connection_not_nows n on n.request_id = r.id and n.member = c.addressee
+  where r.requester = c.requester and r.addressee = c.addressee and r.outcome is not null order by r.created_at desc, r.outcome_at desc limit 1;
+  if l.outcome is distinct from 'ran_out' or l.at is null then return; end if;
+  if not exists (select 1 from public.connection_requests r join private.connection_not_nows n on n.request_id = r.id and n.member = c.addressee
+                 where r.requester = c.requester and r.addressee = c.addressee and n.at = l.at and n.at >= r.created_at and private.ask_live(r.created_at)) then return; end if;
+  insert into private.connection_not_nows (request_id, member, at) values (private.ask_open(p_connection), c.addressee, l.at) on conflict (request_id) do nothing;
+end $$;
+
 -- ---------- 3. block, unblock, and your own list ----------
 create or replace function public.member_block(p_member uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
@@ -102,9 +121,7 @@ begin
     if c.id is not null and c.status = 'accepted' then
       perform public.connection_remove(c.id);
     elsif c.id is not null and c.requester = uid then
-      -- not 'withdrawn', which would hold the next ask for six weeks. One they pressed Not now on stays as it is, so
-      -- asking again after an unblock says sent and puts nothing new in front of them
-      if not private.ask_put_off(c.id) then perform private.ask_run_out(c.id); end if;
+      perform private.ask_run_out(c.id);          -- not 'withdrawn', which would hold the next ask for six weeks
     elsif c.id is not null then
       perform private.ask_not_now(c.id, uid);
     end if;
@@ -145,7 +162,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- ---------- 4. who may call what ----------
-revoke all on function private.person_blocked(uuid, uuid), private.block_attempt(uuid, uuid, text) from public, anon, authenticated;
+revoke all on function private.person_blocked(uuid, uuid), private.block_attempt(uuid, uuid, text), private.ask_put_off_again(uuid) from public, anon, authenticated;
 revoke all on function public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() from public, anon;
 grant execute on function public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() to authenticated;
 revoke insert on public.person_follows from authenticated;   -- the grants on its columns go with it
@@ -174,6 +191,18 @@ begin
   end if;
   if c.id is not null then
     if c.status = ''pending'' and c.requester = p_member then
+'],
+    array['public.connect_request(uuid,text,text)',
+      '  update public.connection_requests set message = msg where connection_id = cid and requester = uid;
+',
+      '  update public.connection_requests set message = msg where connection_id = cid and requester = uid;
+  perform private.ask_put_off_again(cid);
+'],
+    array['public.ask_by_card(text,uuid,uuid,text)',
+      '      return jsonb_build_object(''state'', ''sent'', ''connection_id'', cid, ''sent_at'', now());
+',
+      '      if not here then perform private.ask_put_off_again(cid); end if;
+      return jsonb_build_object(''state'', ''sent'', ''connection_id'', cid, ''sent_at'', now());
 '],
     array['public.ask_by_card(text,uuid,uuid,text)',
       '  perform private.pair_lock(uid, owner_);

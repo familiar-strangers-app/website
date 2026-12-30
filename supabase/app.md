@@ -157,8 +157,9 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - **`private.person_blocked(by, who)` is the one read.** Anything new that one member does to another as themselves asks it,
     and answers a state, never an error (an error would undo the attempt's record).
   - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
-    `private.connection_not_nows`; they still see it as sent) and ends your own waiting ask as `ran_out` (not one they pressed Not now on: that stays); it names the
-    boards and teams you share. `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
+    `private.connection_not_nows`; they still see it as sent) and ends your own waiting ask as `ran_out`; it names the
+    boards and teams you share. If they had put that ask off, your next one inside its six weeks says sent and is put off
+    too, unseen (`private.ask_put_off_again`; not a scan in person). Nothing you read shows it. `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
   - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
     `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, for the one who blocked only),
     `contact_save` (false), `private.list_pool` (a member's own lists only). Who introduced whom is recorded and
