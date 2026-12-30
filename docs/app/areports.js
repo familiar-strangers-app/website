@@ -25,6 +25,11 @@ const statusOf = r => h('span', { class: 'pill small', 'data-st': r.status, i18n
 const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.new ? [' ', h('span', { class: 'bdg', i18n: 'feedback.new' })] : null);
 const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i.test(e.message || ''));
 
+// The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
+// page or pop-up asked for it.
+let up = null;
+const upNow = () => up && up.live() ? up : null;
+
 export async function reportsView() {
   const nav = ctx.here(), { page } = nav;
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
@@ -133,13 +138,27 @@ export async function reportsView() {
     load({ want: a.want || Math.max(rows.length, SIZE), keep: ready, more: a.more, focus: a.focus, must: must || a.must });
   }
   const rowNow = id => rows.find(x => x.id === id);
-  function isDone(id) { const now = rowNow(id); if (now) { now.status = 'done'; now.new = false; } again(true); }
-  function isGone(id) { rows = rows.filter(x => x.id !== id); again(true); }
+  const self = { live, heard, again, pop: null,
+    status: id => (rowNow(id) || {}).status,
+    isDone(id) {
+      const now = rowNow(id);
+      if (self.pop && self.pop.id === id) self.pop.isDone();
+      if (now && now.status === 'done') return;   // the list has it already
+      if (now) { now.status = 'done'; now.new = false; }
+      again(true);
+    },
+    isGone(id) { rows = rows.filter(x => x.id !== id); again(true); },
+    isOpened(row) {   // only a New one changes anything
+      const now = rowNow(row.id);
+      if (!(now || row).new) return;
+      if (now) now.new = false;
+      if (asking) again(); else if (ready) draw();
+    } };
 
   // One report, over the list. It sits inside the page, so whatever takes the page's place (the idle lock, another
   // address) takes it too. Opening is asked once per press and never tried again by itself: each is a line in the admin log.
   function openReport(row) {
-    let gone = false, marking = false;
+    let marking = false, known = null, isDone = false;   // known: the report as it was read
     const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
@@ -159,6 +178,7 @@ export async function reportsView() {
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]')) dlg.close(); });
     on(beside, 'change', behind);
     dlg.addEventListener('close', () => {
+      if (self.pop === pop) self.pop = null;
       mind.abort(); dlg.remove(); scrim.remove(); behind();
       const at = document.activeElement;
       if (!at || at === document.body) toRow(row.id);   // not when it's in the menu
@@ -167,22 +187,19 @@ export async function reportsView() {
     async function fill() {
       inside.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
       const r = await read(asked(s => rpc('admin_report_open', { p_id: row.id }, s)), { tries: 1 });
-      if (!live()) return;
-      const d = r.data;
+      const d = r.data, pg = upNow();
+      if (!pg) return;
       if (r.state !== 'answered' || !d || !d.id) {
         console.error(r.error);
-        gone = !!r.error && r.error.code === 'P0002';
-        const no = notAllowed(r.error);
-        if (gone) isGone(row.id);
+        const gone = !!r.error && r.error.code === 'P0002', no = notAllowed(r.error);
+        if (gone) pg.isGone(row.id);
         if (!dlg.isConnected) return;
         inside.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: gone ? 'reports.gone' : no ? 'aflags.not_allowed' : 'reports.open_failed' }),
           gone || no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { x.focus(); fill(); } }))));
         return;
       }
-      const now = rowNow(row.id);
-      if (d.status === 'done' && (now || row).status !== 'done') isDone(row.id);   // marked done somewhere else
-      else { if (now) now.new = false; if (asking) again(); else if (ready) draw(); }
-      if (dlg.isConnected) { face(d); show(d); heard.textContent = t('reports.loaded'); }
+      if (d.status === 'done') pg.isDone(row.id); else pg.isOpened(row);
+      if (dlg.isConnected) { known = isDone ? { ...d, status: 'done' } : d; face(d); show(known); heard.textContent = t('reports.loaded'); }
     }
 
     function show(d) {
@@ -204,17 +221,27 @@ export async function reportsView() {
       marking = true; btn.setAttribute('aria-busy', 'true'); said.hidden = true;
       const r = await sendSame(asked(s => rpc('admin_report_done', { p_id: row.id }, s)));
       marking = false; btn.removeAttribute('aria-busy');
+      if (isDone) return;   // an earlier press saved it, and the pop-up says so
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
-      if (!live()) { if (ok) ctx.recount(); return; }
-      if (ok) { isDone(row.id); if (dlg.isConnected) dlg.close(); heard.textContent = t('reports.marked'); return; }
+      const pg = upNow();
+      if (!pg) { if (ok) ctx.recount(); return; }
+      if (ok) { pg.isDone(row.id); if (dlg.isConnected) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
-      gone = !!r.error && r.error.code === 'P0002';
+      if (pg.status(row.id) === 'done') return;   // saved by another press
+      const gone = !!r.error && r.error.code === 'P0002';
       const words = gone ? t('reports.gone') : notAllowed(r.error) ? t('aflags.not_allowed') : t('reports.done_failed', { name: nameOf(row.about) });
-      if (gone) isGone(row.id); else if (r.state === 'failed') again();   // no answer: it may have been saved all the same
+      if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();   // no answer: it may have been saved all the same
       if (!dlg.isConnected) { ctx.flash(words, 'bad'); return; }
       said.textContent = words; said.hidden = false;
     }
 
+    const pop = self.pop = { id: row.id, isDone() {
+      isDone = true;
+      if (!known || known.status === 'done') return;
+      const at = inside.contains(document.activeElement);
+      known = { ...known, status: 'done' }; show(known);
+      if (at) x.focus();
+    } };
     face(row);
     heard.textContent = '';
     body.after(scrim, dlg);
@@ -222,6 +249,7 @@ export async function reportsView() {
     fill();
   }
 
+  up = self;
   page(h('section', { class: 'card pinned wide reports' }, h('h1', { i18n: 'reports.heading' }), h('p', { i18n: 'reports.intro' }),
     h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') }, STATUSES.map(k => chip[k])), body, heard));
   await load();

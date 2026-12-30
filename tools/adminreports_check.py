@@ -292,6 +292,28 @@ with sync_playwright() as p:
     # one sent while the list was up: Show more has it too
     ctx, pg, pe = open_page(b, mock(n60)); pg.evaluate("window.__MOCK.reports.push({ ...window.__MOCK.reports[0], id: 'zz', about: 'Zed', sent_at: new Date().toISOString() })"); more(pg).click(); pg.wait_for_timeout(400)
     check('one sent meanwhile is there after Show more', len(ids(pg)) == 61 and ids(pg)[0] == 'zz' and more(pg).count() == 0, len(ids(pg))); closes(pg, 'sent meanwhile', pe, ctx)
+    # a save that lands on another pop-up, or another drawing of the page, than the one that asked. The stub saves as it is
+    # asked, so a slow save is put back until its answer is let go
+    saved = lambda pg, v: pg.evaluate("v => { window.__MOCK.reports.find(r => r.id === 'r1').done = v; }", v)
+    reads = lambda pg: len(rpcs(pg, 'admin_reports_page'))
+    shows_done = lambda pg: pg.locator(DLG).count() == 1 and done(pg).count() == 0 and words(pg, DLG).endswith('Done') and focus(pg) == 'Close'
+    ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); pg.evaluate('window.__rpcHang = { admin_report_done: 1 }'); done(pg).click(); pg.wait_for_timeout(50); pg.keyboard.press('Escape'); pg.wait_for_timeout(50)
+    opened(pg, 'r1'); done(pg).focus(); pg.wait_for_timeout(1000)
+    check('late f: closed, opened again, saved by the second try: the pop-up says Done', shows_done(pg) and row(pg, 'r1').endswith('Done') and number(pg) == '', words(pg, DLG)[-40:]); shot(pg, 'saved-late')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100); check('late f: and closes as any other', pg.locator(DLG).count() == 0 and focus(pg) == 'r1', focus(pg)); closes(pg, 'late f', pe, ctx)
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate('window.__hold = { admin_report_done: true }'); done(pg).click(); pg.wait_for_timeout(50); saved(pg, False); pg.keyboard.press('Escape')
+    pg.wait_for_timeout(50); opened(pg, 'r1'); saved(pg, True); r0 = reads(pg); pg.evaluate("window.__release('admin_report_done')"); pg.wait_for_timeout(300)
+    check('late g: the same with a slow save, the list read once', shows_done(pg) and state(pg) == [['Open 0', 'Done 3', 'All 3'], ''] and reads(pg) == r0 + 1, [words(pg, DLG)[-40:], state(pg), reads(pg) - r0]); closes(pg, 'late g', pe, ctx)
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate('window.__hold = { admin_report_done: true }'); done(pg).click(); pg.wait_for_timeout(50); saved(pg, False)
+    go(pg, '#/admin/jobs'); go(pg, '#/admin/reports'); opened(pg, 'r1'); saved(pg, True); pg.evaluate("window.__release('admin_report_done')"); pg.wait_for_timeout(400)
+    check('late h: left and came back: the page and its pop-up have it', state(pg) == [['Open 0', 'Done 3', 'All 3'], ''] and row(pg, 'r1').endswith('Done') and shows_done(pg), [state(pg), row(pg, 'r1'), words(pg, DLG)[-40:]]); closes(pg, 'late h', pe, ctx)
+    ctx, pg, pe = open_page(b, mock()); pg.evaluate('window.__hold = { admin_report_open: true }'); name(pg, 'r1').click(); pg.wait_for_timeout(50); pg.evaluate("window.__MOCK.reports.find(r => r.id === 'r1').opened = false")
+    go(pg, '#/admin/jobs'); go(pg, '#/admin/reports'); pg.evaluate("window.__release('admin_report_open')"); pg.wait_for_timeout(300)
+    check('late i: opened, left and came back: not New', 'New' not in row(pg, 'r1'), row(pg, 'r1')); closes(pg, 'late i', pe, ctx)
+    for new in (False, True):
+        ctx, pg, pe = open_page(b, mock([dict(x, opened=not new) for x in n60])); r0 = reads(pg); pg.evaluate('window.__hold = { admin_reports_page: true }'); more(pg).click(); pg.wait_for_timeout(50)
+        opened(pg, 'n00'); pg.evaluate("window.__hold = null; window.__release('admin_reports_page')"); pg.wait_for_timeout(300)
+        check('Show more on its way as one is opened: ' + ('New, read again' if new else 'not New, not read again'), reads(pg) - r0 == (2 if new else 1) and len(ids(pg)) == 60 and 'New' not in row(pg, 'n00'), [reads(pg) - r0, len(ids(pg))]); closes(pg, 'more and open', pe, ctx)
     # marked done, and the list can't be read again: no old number, no old list
     ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); pg.evaluate('window.__rpcHang = { admin_reports_page: true }'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(100)
     check('while it’s read again: the row is Done, and no number', row(pg, 'r1').endswith('Done') and state(pg) == [['Open', 'Done', 'All'], ''] and focus(pg) == 'r1', [row(pg, 'r1'), state(pg)])
