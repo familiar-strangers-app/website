@@ -238,7 +238,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000
-    characters), `sent_by`, `sent_at`. It goes with the report, and stays when whoever sent the report leaves.
+    characters), `member` (who it was written to), `sent_by`, `sent_at`. It goes with the report, and with the account of
+    whoever it was written to: their report stays without their name, and the reply may hold it (Tim, 31 Dec).
   - private.account_emails: the queue. `kind`, and what it's about: `member` (the sign-in) with `hold` or `reply`, or for a
     closed account an `address` and `locale`, cleared once it's sent or given up. What was typed is never in it. What became
     of it: `sent_at`, `resend_id`, `bounced_at`, `stopped`.

@@ -217,15 +217,17 @@
     exception when others then if sqlerrm = 'he_undo sent [] 0' then ok := ok + 1; else problems := problems || format('%s goes first: %s', r.what, sqlerrm); end if; end;
   end loop;
 
-  -- 6b. what became of it, whatever goes first; the queue's row takes nothing with it ----------------------------------
+  -- 6b. what became of it; then Ana deletes her account: the reply goes, her report stays, and so does the reply to someone else (Tim, 31 Dec) --
   for r in select * from (values
-      ('never tried', '', 'not_sent'),
+      ('never tried', '', 'waiting'),
       ('refused for good', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500'')', 'not_sent'),
       ('sent', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent'),
       ('sent, then bounced', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9''); select public.record_email_event(''zz58e-re-9'', ''email.bounced'', ''zz58e.ana@example.test'', ''{}'')', 'not_sent'),
       ('sent after a last try that failed', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500''); select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent')) v(what, does, told) loop
     begin
       j := pg_temp.he_reply(cl_own, s2, rep, 'x');
+      insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), sta, kit, 'other') returning id into h2;
+      perform pg_temp.he_reply(cl_own, gen_random_uuid(), h2, 'for Sta');
       select e.id, e.reply into q, h from private.account_emails e join private.person_report_replies a on a.id = e.reply where a.send_id = s2;
       st := pg_temp.he_told(q);
       if r.does <> '' then
@@ -236,8 +238,9 @@
       end if;
       delete from auth.users where id = ana;
       j := pg_temp.he_call(cl_own, format('public.admin_report_open(%L)', rep));
-      raise exception 'he_undo % % %', st, (select count(*) from private.account_emails where id = q), (select x ->> 'email' from jsonb_array_elements(j -> 'replies') x where x ->> 'message' = 'x');
-    exception when others then if sqlerrm = 'he_undo ' || (case when r.does = '' then 'waiting' else 'waiting waiting ' || r.told end) || ' 0 ' || r.told then ok := ok + 1; else problems := problems || format('%s, then Ana leaves: %s', r.what, sqlerrm); end if; end;
+      raise exception 'he_undo % % % % % % %', st, (select count(*) from private.account_emails where id = q), (select count(*) from private.person_report_replies where send_id = s2 or member = ana),
+        j -> 'replies', j -> 'can_reply', (select count(*) from private.person_reports where id = rep and reporter = ana), (select count(*) from private.person_report_replies where report = h2 and message = 'for Sta') || ' ' || (pg_temp.he_reply(cl_own, s2, rep, 'x') ->> 'error');
+    exception when others then if sqlerrm = 'he_undo ' || (case when r.does = '' then 'waiting' else 'waiting waiting ' || r.told end) || ' 0 0 [] false 1 1 no address' then ok := ok + 1; else problems := problems || format('%s, then Ana leaves: %s', r.what, sqlerrm); end if; end;
   end loop;
   begin   -- tried, never answered for, and three days old
     j := pg_temp.he_reply(cl_own, s2, rep, 'x'); perform pg_temp.he_due('zz58e.ana@example.test');
