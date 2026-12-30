@@ -4,6 +4,8 @@
 -- who is on that team too; the office account. Every name, address, title, tag, handle and search here has "zzlog" in it,
 -- so a stored line that holds one shows.
 -- zzlog_case holds one line per call: who makes it, what it is, and the one row it should leave ($M, $S … are ids).
+--   0. a name, a phone number and a long text sent where the page sends a choice, a count or a city: the answers there were
+--      before the migration, and none of it in a row
 --   1. the store: the columns, who may touch it, and that nothing but the writer and the nightly delete does
 --   2. the writer: refuses anyone but an admin with the code, and anything that isn't an id or a plain fact
 --   3. every call, as a stranger, a member with a code, an admin without the code (and a staff admin, and a super admin who
@@ -18,6 +20,74 @@
 -- declare: mem uuid; sta uuid; sup uuid; tea uuid; adt uuid; off uuid := gen_random_uuid(); own uuid; biz uuid; promo uuid; prm2 uuid; fb uuid; tg uuid; tg2 uuid; evt uuid; s1 uuid; s2 uuid; s3 uuid; akey text; cl_any text := '{"role":"anon"}'; cl_mem text; cl_sta text; cl_sup text; cl_non text; cl_tea text; cl_adt text; cl_off text; c record; who record; r record; x text; y text; src text; n int; n0 bigint; j jsonb;
 
 -- before:
+  create or replace function pg_temp.zzlog_claims(who uuid, code boolean, out cl text) language sql as $zz$
+    select json_build_object('sub', who, 'role', 'authenticated', 'aal', case when code then 'aal2' else 'aal1' end, 'amr',
+      json_build_array(json_build_object('method', case when code then 'totp' else 'otp' end, 'timestamp', extract(epoch from now())::bigint)))::text $zz$;
+  -- one call as the app makes it: 'ok <answer>' or 'err <state> <message>'. An error undoes it; p_undo undoes an answer too
+  create or replace function pg_temp.zzlog_call(cl text, stmt text, p_undo boolean default false) returns text language plpgsql as $zz$
+  declare v text; res text;
+  begin
+    begin
+      perform set_config('request.jwt.claims', cl, true);
+      if cl like '%"anon"%' then set local role anon; else set local role authenticated; end if;
+      execute 'select (' || stmt || ')::text' into v;
+      if p_undo then raise exception using message = 'zzlog ok ' || coalesce(v, 'null'); end if;
+      res := 'ok ' || coalesce(v, 'null');
+    exception when others then
+      res := case when sqlerrm like 'zzlog ok %' then substr(sqlerrm, 7) else 'err ' || sqlstate || ' ' || sqlerrm end;
+    end;
+    reset role;
+    perform set_config('request.jwt.claims', '{}', true);
+    return res;
+  end $zz$;
+  -- one call and the facts of the rows it left, both undone
+  create or replace function pg_temp.zzlog_sent(cl text, stmt text, out answer text, out facts text) language plpgsql as $zz$
+  declare i0 bigint;
+  begin
+    begin
+      select coalesce(max(id), 0) into i0 from private.admin_audit;
+      answer := pg_temp.zzlog_call(cl, stmt);
+      select string_agg(a.args::text, ' ') into facts from private.admin_audit a where a.id > i0;
+      raise exception 'zzlog undo';
+    exception when others then if sqlerrm <> 'zzlog undo' then raise; end if; end;
+  end $zz$;
+  -- what a super admin may send straight to the API where the page sends one of a few choices, a count or a city: a name, a
+  -- phone number, a long text. Asked here of the functions as they were, and after the migration for the same answers.
+  -- facts: what the row must have in it; none: a call that may leave no row
+  create temp table zzlog_odd (nr serial, stmt text, facts text, v text, cl text, answer text);
+  create temp table zzlog_odd_cast as select pg_temp.test_member('zzlog.odd', 'Zzlogodd', 'Zzlogfamily', p_business => 'Zzlog Odds') as own, pg_temp.test_member('zzlog.ods', 'Zzlogods', 'Zzlogfamily') as sup,
+    gen_random_uuid() as promo, gen_random_uuid() as fb, gen_random_uuid() as tag, gen_random_uuid() as tag2;
+  perform set_config('request.jwt.claims', '{}', true);
+  insert into private.admins (user_id, kind) select k.sup, 'super' from zzlog_odd_cast k;
+  insert into public.wire_promos (id, business_id, state, title, audience, published_at) select k.promo, b.id, 'published', 'Zzlog odd wire', 'open', now() - interval '1 day' from zzlog_odd_cast k join public.businesses b on b.created_by = k.own;
+  insert into public.wire_reactions (promo_id, profile_id, reaction) select k.promo, k.sup, 'into_it' from zzlog_odd_cast k;
+  insert into public.feedback (id, profile_id, body) select k.fb, k.own, 'Zzlog odd message' from zzlog_odd_cast k;
+  insert into public.feedback_tags (id, name, kind) select k.tag, 'Zzlog odd tag', 'subject' from zzlog_odd_cast k union all select k.tag2, 'Zzlog odd tag two', 'subject' from zzlog_odd_cast k;
+  insert into zzlog_odd (stmt, facts, v, cl)
+  select replace(replace(replace(replace(replace(replace(q.stmt, '$V', quote_literal(w.v)), '$P', quote_literal(k.promo)), '$F', quote_literal(k.fb)), '$T', quote_literal(k.tag)), '$U', quote_literal(k.tag2)), '$M', quote_literal(k.own)),
+    q.facts, w.v, pg_temp.zzlog_claims(k.sup, true)
+  from zzlog_odd_cast k cross join (values
+      ('select public.admin_feedback_page(p_source => $V)', '"source": "other"'), ('select public.admin_feedback_page($V)', null),
+      ('select public.admin_feedback($V)', '"status": "other"'), ('select public.admin_feedback(p_source => $V)', '"source": "other"'),
+      ('select public.admin_feedback_set($F, $V)', null), ('select public.admin_feedback_tag($F, ''Zzlog odd tag'', $V)', '"on": true'),
+      ('select public.admin_feedback_tag_edit($T, $U, $V)', '"kind": "other"'), ('select public.admin_feedback_tag_edit($T, null, $V)', null),
+      ('select public.admin_taste_makers(p_filter => $V)', '"filter": "other"'), ('select public.admin_wire_claims($V)', '"status": "other"'),
+      ('select public.admin_wire_claims_page($V)', null), ('select public.admin_wire_pen($V)', null), ('select public.admin_wire_pen_page($V)', null),
+      ('select public.admin_signups_page($V)', null), ('select public.admin_signups_page(''all'', p_via => $V, p_city => $V)', '"status": "all"'), ('select public.admin_email_blocks_page($V)', null),
+      ('select public.admin_signup_decide(array[$F]::uuid[], $V)', null), ('select public.admin_set_role($M, $V, true)', null), ('select public.admin_set_role($M, $V, false)', null),
+      ('select public.admin_plan_set($M, $V)', null), ('select public.admin_plan_limit_set($V, ''boards'', 1, null, null)', null), ('select public.admin_plan_limit_set(''free'', $V, 1, null, null)', null),
+      ('select public.admin_plan_limit_set(''free'', ''boards'', 1, null, $V)', null), ('select public.wire_promo_people($P, $V)', '"kind": "other"'),
+      ('select public.wire_stats_export((select w.business_id from public.wire_promos w where w.id = $P), $V)', null),
+      ('select public.admin_stats(''2026-12-01'', ''2026-12-29'', $V)', '"city": true'), ('select public.admin_stats_file(''2026-12-01'', ''2026-12-29'', $V)', '"city": true')) q(stmt, facts)
+    cross join (values ('zzlogada'), ('Zzlogada'), ('2012345678'), (repeat('Zzlogada, zzlogada@example.test. ', 20))) w(v)
+  union all select replace(q.stmt, '$M', quote_literal(k.own)), q.facts, '2012345678', pg_temp.zzlog_claims(k.sup, true) from zzlog_odd_cast k cross join (values
+      ('select public.admin_signups_page(p_offset => 2012345678)', '"offset": "other"'), ('select public.admin_signups_page(p_offset => -2012345678)', '"offset": "other"'),
+      ('select public.admin_taste_makers(2012345678)', '"days": "other"'), ('select public.admin_plan_limit_set(''free'', ''boards'', 2012345678, null, null)', '"n": "other"'),
+      ('select public.admin_plan_extra_set($M, 2012345678, 0)', null),
+      ('select public.admin_stats_file(''0044-03-15 BC'', ''2026-12-29'')', '0044-03-15 BC'), ('select public.admin_wire_covers_past(''10000-01-01'')', '10000-01-01'),
+      ('select public.admin_wire_covers_past(''-infinity'')', '-infinity'), ('select public.admin_wire_covers_past(''infinity'')', '"infinity"'),
+      ('select public.admin_plan_set($M, ''tier2'', ''10000-01-01'')', '10000-01-01'), ('select public.admin_plan_set($M, ''tier2'', ''infinity'')', '"infinity"')) q(stmt, facts);
+  update zzlog_odd o set answer = (pg_temp.zzlog_sent(o.cl, o.stmt)).answer where true;
   -- rows as they were written before: one for each action name, and one no list knows
   create temp table zzlog_old (action text, args jsonb, did text, page text, thing text, thing_id text, actor uuid default gen_random_uuid(), at timestamptz default now() - interval '3 days');
   insert into zzlog_old (action, args, did, page, thing, thing_id) values
@@ -53,26 +123,16 @@
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
 
-  create or replace function pg_temp.zzlog_claims(who uuid, code boolean, out cl text) language sql as $zz$
-    select json_build_object('sub', who, 'role', 'authenticated', 'aal', case when code then 'aal2' else 'aal1' end, 'amr',
-      json_build_array(json_build_object('method', case when code then 'totp' else 'otp' end, 'timestamp', extract(epoch from now())::bigint)))::text $zz$;
-  -- one call as the app makes it: 'ok <answer>' or 'err <state> <message>'. An error undoes it; p_undo undoes an answer too
-  create or replace function pg_temp.zzlog_call(cl text, stmt text, p_undo boolean default false) returns text language plpgsql as $zz$
-  declare v text; res text;
-  begin
-    begin
-      perform set_config('request.jwt.claims', cl, true);
-      if cl like '%"anon"%' then set local role anon; else set local role authenticated; end if;
-      execute 'select (' || stmt || ')::text' into v;
-      if p_undo then raise exception using message = 'zzlog ok ' || coalesce(v, 'null'); end if;
-      res := 'ok ' || coalesce(v, 'null');
-    exception when others then
-      res := case when sqlerrm like 'zzlog ok %' then substr(sqlerrm, 7) else 'err ' || sqlstate || ' ' || sqlerrm end;
-    end;
-    reset role;
-    perform set_config('request.jwt.claims', '{}', true);
-    return res;
-  end $zz$;
+  -- 0. what was sent before, sent again, with nothing else changed since
+  for c in select * from zzlog_odd order by nr loop
+    select * into r from pg_temp.zzlog_sent(c.cl, c.stmt);
+    -- a plan's set_at is the clock at the save, so it's left out
+    if regexp_replace(r.answer, '"set_at": "[^"]*"', '') = regexp_replace(c.answer, '"set_at": "[^"]*"', '') then ok := ok + 1;
+    else problems := problems || format('%s answered %s, before %s', left(c.stmt, 90), left(r.answer, 60), left(c.answer, 60)); end if;
+    if r.facts ~* 'zzlogada|2012345678|example' then problems := problems || format('%s is stored: %s', left(c.stmt, 90), left(r.facts, 120));
+    elsif c.facts is not null and (r.answer not like 'ok %' or position(c.facts in coalesce(r.facts, '')) = 0) then problems := problems || format('%s left %s, not %s', left(c.stmt, 90), coalesce(left(r.facts, 120), 'no row, ' || left(r.answer, 60)), c.facts);
+    else ok := ok + 1; end if;
+  end loop;
 
   mem := pg_temp.test_member('zzlog.mem', 'Zzlogmem', 'Zzlogfamily');
   sta := pg_temp.test_member('zzlog.sta', 'Zzlogsta', 'Zzlogfamily');
@@ -127,7 +187,7 @@
   end loop;
   select string_agg(f.fn || ' ' || ro.r, ', ') into x
   from unnest(array['private.admin_log(text,text,text,text,text,jsonb)', 'private.admin_log_names(text,jsonb)', 'private.admin_audit_add(text,jsonb)', 'private.admin_log_prune()',
-      'private.wire_line_by_owner(text,uuid,jsonb)', 'private.admin_stats_inner(date,date,text)']) f(fn) cross join unnest(array['anon', 'authenticated', 'service_role']) ro(r)
+      'private.wire_line_by_owner(text,uuid,jsonb)', 'private.admin_stats_inner(date,date,text)', 'private.admin_log_one_of(text,text[])', 'private.admin_log_count(integer,integer)']) f(fn) cross join unnest(array['anon', 'authenticated', 'service_role']) ro(r)
   where to_regprocedure(f.fn) is null or has_function_privilege(ro.r, to_regprocedure(f.fn)::oid, 'execute');
   if x is null then ok := ok + 1; else problems := problems || ('missing, or somebody may run it: ' || x); end if;
   select string_agg(p.oid::regprocedure::text, ', ') into x from pg_proc p join pg_namespace s on s.oid = p.pronamespace
@@ -157,7 +217,7 @@
   end loop;
   perform set_config('request.jwt.claims', cl_sta, true);
   for r in select * from (values ('a name', null, '{"a": "Ada Lovelace"}'), ('one name', null, '{"a": "Ada"}'), ('an address', null, '{"a": "ada@example.test"}'), ('a name in a list', null, '{"a": ["ada lovelace"]}'),
-      ('a name deeper', null, '{"a": {"b": {"c": "Ada L"}}}'), ('a sentence', null, '{"a": "a few words"}'), ('Japanese', null, '{"a": "山田"}'), ('an address as a city', null, '{"city": "ada@example.test"}'),
+      ('a name deeper', null, '{"a": {"b": {"c": "Ada L"}}}'), ('a sentence', null, '{"a": "a few words"}'), ('Japanese', null, '{"a": "山田"}'), ('a city', null, '{"city": "São Paulo"}'),
       ('a list for facts', null, '["a"]'), ('an id that is a name', 'Ada', '{}'), ('an id that is an address', 'ada@example.test', '{}')) v(what, id, facts) loop
     begin perform private.admin_log('zzlog', 'opened', 'stats', 'stats', r.id, r.facts::jsonb); problems := problems || ('the writer took ' || r.what);
     exception when invalid_parameter_value then ok := ok + 1; end;
@@ -167,8 +227,8 @@
   select count(*) into n from private.admin_audit;
   if n = n0 then ok := ok + 1; else problems := problems || 'a refusal left a row'::text; end if;
   perform private.admin_log('zzlog', 'changed', 'stats', 'stats', mem::text, jsonb_build_object('a', mem, 'b', 3, 'c', true, 'd', null, 'e', current_date, 'f', now(), 'g', 'tier_1',
-       'h', jsonb_build_object('i', jsonb_build_array(sta, 'x')), 'city', 'São Paulo'));
-  if exists (select 1 from private.admin_audit a where a.actor = sta and a.action = 'zzlog' and a.did = 'changed' and a.thing_id = mem::text and a.args ->> 'city' = 'São Paulo') then ok := ok + 1;
+       'h', jsonb_build_object('i', jsonb_build_array(sta, 'x')), 'city', true, 'j', '-infinity'::date, 'k', '0044-03-15 BC'::timestamptz));
+  if exists (select 1 from private.admin_audit a where a.actor = sta and a.action = 'zzlog' and a.did = 'changed' and a.thing_id = mem::text and a.args -> 'city' = 'true') then ok := ok + 1;
   else problems := problems || 'the writer didn''t keep ids and plain facts'::text; end if;
   perform private.admin_audit_add('admin_wire_item', jsonb_build_object('id', promo));   -- the name it had, for a function that still uses it
   perform private.admin_audit_add('zzlog_new', '{}');
@@ -223,7 +283,7 @@
     ('staff', 'select public.wire_promo_stats($P)', 'wire_promo_stats', 'opened', 'business_wires', 'wire', '$P', '{"business": "$B"}'),
     ('staff', 'select public.wire_promo_people($P)', 'wire_promo_people', 'opened', 'business_wires', 'wire', '$P', '{"promo": "$P", "kind": "into_it"}'),
     ('staff', 'select public.wire_stats_export($B, ''reactions'')', 'wire_stats_export', 'downloaded', 'business_wires', 'business', '$B', '{"business": "$B", "kind": "reactions", "promo": null}'),
-    ('staff', 'select public.admin_stats(''2026-12-01'', ''2026-12-29'', '' Lima '')', 'admin_stats', 'opened', 'stats', 'stats', null, '{"from": "2026-12-01", "to": "2026-12-29", "city": "Lima"}'),
+    ('staff', 'select public.admin_stats(''2026-12-01'', ''2026-12-29'', '' Lima '')', 'admin_stats', 'opened', 'stats', 'stats', null, '{"from": "2026-12-01", "to": "2026-12-29", "city": true}'),
     ('super', 'select public.admin_stats_file(''2026-12-01'', ''2026-12-29'')', 'stats_download', 'downloaded', 'stats', 'stats', null, '{"from": "2026-12-01", "to": "2026-12-29", "city": null}'),
     ('super', 'select public.admin_audit()', 'admin_audit', 'opened', 'admin_log', 'log_line', null, '{}');
   update zzlog_case k set thing_id = (select v.id from (values ('$1', s1::text), ('$2', s2::text), ('$K', akey), ('$E', evt::text), ('$M', mem::text), ('$O', own::text), ('$B', biz::text), ('$F', fb::text),
@@ -265,7 +325,7 @@
     if (r.actor, r.action, r.did, r.page, r.thing) = (case c.kind when 'staff' then sta when 'super' then sup else off end, c.action, c.did, c.page, c.thing)
        and r.thing_id is not distinct from c.thing_id and (c.facts is null or r.args = c.facts) then ok := ok + 1;
     else problems := problems || format('%s left the wrong row: %s', c.stmt, to_jsonb(r)); end if;
-    if to_jsonb(r)::text !~* 'zzlog|@|example' and not exists (select 1 from jsonb_path_query(r.args - 'city', 'strict $.** ? (@.type() == "string")') v
+    if to_jsonb(r)::text !~* 'zzlog|@|example' and not exists (select 1 from jsonb_path_query(r.args, 'strict $.** ? (@.type() == "string")') v
          where v #>> '{}' !~ '^([a-z0-9_]+|[0-9a-f-]{36}|\d{4}-\d\d-\d\d(T.*)?)$') then ok := ok + 1;
     else problems := problems || format('%s left more than ids: %s', c.stmt, to_jsonb(r)); end if;
     -- an action name the list for older rows knows says the same there

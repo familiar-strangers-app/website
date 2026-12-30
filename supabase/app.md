@@ -229,7 +229,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     The Stats download (29 Dec 2026, migration `admin_stats_file`, new-look 126 part 20a): `admin_stats_file(from, to, city)`,
     for the super admin only (`admin_can('export_all')`), gives `admin_stats`' own answer less what the file doesn't have
     (`opens`, `feedback`, `cities`, the events' ids), and writes one row in `private.admin_audit` in the same call
-    (`stats_download`, `{"from", "to", "city"}`, the city null for all). Staff admins read the page, with no download.
+    (`stats_download`, `{"from", "to", "city"}`, the city `true` when one was picked, null for all). Staff admins read the page, with no download.
     The office account's open step (24 Dec 2026, migration `admin_event_open`, ticket 12): two functions for the office
     account (`profiles.backoffice`) with admin unlocked, refused for every other admin, a super included. They don't ask
     the helper, which still says no for that account. `admin_hidden_events()`: every hidden event, past, coming and
@@ -398,7 +398,7 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 ## The admin log (new-look 126 part 2, 30 Dec 2026)
 Migration `admin_log_store`. `private.admin_audit`: one row each time someone who runs the app opens, changes or downloads something in App admin. No link to the person's account, so a row outlives it. No grants: nobody reads or changes a row through the API.
 - Columns: `actor`, `at`, `action` (the function's own name for it), `did` (`opened`, `changed`, `downloaded`), `page`, `thing` (the kind of thing), `thing_id`, and `args` (a few plain facts).
-- **One writer: `private.admin_log(action, did, page, thing, id, facts)`.** The function that hands people or businesses over, or makes the change, calls it in the same call. It raises, and so stops its caller, when the caller isn't an admin with the code entered, when an id or a fact isn't plain (ids, numbers, dates, yes or no, single lower-case words; and the city Stats was read for), and when the row can't be written. Never a name, an address, a title or what somebody typed: a search is `"q": true`. It gives back when the row was written. A function that calls it is `volatile`.
+- **One writer: `private.admin_log(action, did, page, thing, id, facts)`.** The function that hands people or businesses over, or makes the change, calls it in the same call. It raises, and so stops its caller, when the caller isn't an admin with the code entered, when an id or a fact isn't plain (ids, numbers, dates, yes or no, single lower-case words), and when the row can't be written. Never a name, an address, a title or what somebody typed: a search is `"q": true`, the city Stats was read for is `"city": true`. A choice or a number the caller sent goes through `private.admin_log_one_of` or `private.admin_log_count`: one that isn't the function's own is stored as `other`, and the call answers as it would without the log. It gives back when the row was written. A function that calls it is `volatile`.
 - `private.admin_audit_add(action, args)` is the writer's old name, a call to it. New functions use `admin_log`. `private.admin_log_names(action, args)` says what each action name from before 30 Dec has in `did`, `page`, `thing` and `thing_id`; an action it doesn't know keeps its row, with those empty.
 
 | Page (`page`) | Opened, downloaded | Changed |
@@ -416,7 +416,7 @@ Migration `admin_log_store`. `private.admin_audit`: one row each time someone wh
 | `stats` | `admin_stats`; downloaded: `stats_download` (`admin_stats_file`). Both read `private.admin_stats_inner`, so a file is one row | |
 | `admin_log` | `admin_audit` | |
 
-- A change that changed nothing (a role they had already) writes no row. No row either: Jobs and emails, the wire's counts and settings, opening or looking after a board.
+- A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. No row either: Jobs and emails, the wire's counts and settings, opening or looking after a board.
 - **Thirteen months.** `private.admin_log_prune()` deletes older rows here, and older lines of `public.wire_audit` that are an FS app owner's (`private.wire_line_by_owner`: by what was done; lines by the app, a claimant or a business's own team stay). Each run is on Jobs and emails as `admin-log-prune`. The migration doesn't schedule it: turning it on is Tim's own yes, by the line at the top of its file.
 - `tools/admin_log_check.py` (in `check.sh`) stops a function that asks an admin question and writes no line. Rolled-back test: `tools/rollback_tests/admin_log_store_checks.sql`.
 

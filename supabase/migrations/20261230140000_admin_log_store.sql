@@ -23,17 +23,17 @@ alter table private.admin_audit add column if not exists thing_id text;
 comment on table private.admin_audit is 'The admin log: who opened, changed or downloaded what in App admin. Rows come from private.admin_log only, and go at 13 months by private.admin_log_prune only. Ids and plain facts, never a name, an address, a title or words somebody typed.';
 
 -- 2. The writer ---------------------------------------------------------------------------------------------------
--- p_action: the function's own name for it. p_facts: ids, numbers, dates, yes or no, and single lower-case words. The one
--- other thing it takes is the city a page of totals was read for, under "city". Gives back when the row was written.
+-- p_action: the function's own name for it. p_facts: ids, numbers, dates, yes or no, and single lower-case words. A word or
+-- a number the caller sent goes through one of the two below first, unless the function has refused all but its own choices
+-- by then. Gives back when the row was written.
 create or replace function private.admin_log(p_action text, p_did text, p_page text, p_thing text, p_id text default null, p_facts jsonb default '{}'::jsonb)
 returns timestamptz language plpgsql volatile security definer set search_path = '' as $$
 declare f jsonb := coalesce(p_facts, '{}'::jsonb); written timestamptz;
 begin
   if not private.is_admin() then raise exception 'not allowed'; end if;
   if jsonb_typeof(f) <> 'object' or p_id !~ '^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9a-f]{32})$'
-     or f ->> 'city' like '%@%' or length(f ->> 'city') > 120
-     or exists (select 1 from jsonb_path_query(f - 'city', 'strict $.** ? (@.type() == "string")') v
-                where v #>> '{}' !~ '^([a-z0-9_]{1,40}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|\d{4}-\d\d-\d\d(T[0-9:.+Z-]{1,25})?)$') then
+     or exists (select 1 from jsonb_path_query(f, 'strict $.** ? (@.type() == "string")') v
+                where v #>> '{}' !~ '^([a-z0-9_]{1,40}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|-infinity|\d{4,7}-\d\d-\d\d(T[0-9:.+Z-]{1,25})?( BC)?)$') then
     raise exception 'the admin log takes ids and plain facts only' using errcode = '22023';
   end if;
   insert into private.admin_audit (actor, action, args, did, page, thing, thing_id)
@@ -41,6 +41,17 @@ begin
   return written;
 end $$;
 revoke all on function private.admin_log(text, text, text, text, text, jsonb) from public, anon, authenticated, service_role;
+
+-- A choice the caller sent, for a line: itself when it is one of the function's own, 'other' when it isn't.
+create or replace function private.admin_log_one_of(p_sent text, variadic p_choices text[]) returns text
+language sql immutable security definer set search_path = '' as $$
+  select case when p_sent is null or p_sent = any (p_choices) then p_sent else 'other' end $$;
+revoke all on function private.admin_log_one_of(text, text[]) from public, anon, authenticated, service_role;
+-- A number the caller sent, the same way: itself from 0 to p_most.
+create or replace function private.admin_log_count(p_sent integer, p_most integer) returns jsonb
+language sql immutable security definer set search_path = '' as $$
+  select case when p_sent is null then 'null'::jsonb when p_sent between 0 and p_most then to_jsonb(p_sent) else '"other"'::jsonb end $$;
+revoke all on function private.admin_log_count(integer, integer) from public, anon, authenticated, service_role;
 
 -- 3. What each action name says -----------------------------------------------------------------------------------
 -- id_in: where the thing's id is among the facts (a list with one id in it counts; with more, the facts keep them).
@@ -114,7 +125,7 @@ begin
     raise exception 'admin_log_store: public.admin_signups_page is not as expected';
   else execute replace(d,
       'perform private.admin_audit_add(''admin_signups_page'', jsonb_build_object(''status'', p_status, ''q'', p_q is not null, ''offset'', p_offset));',
-      'perform private.admin_log(''admin_signups_page'', ''opened'', ''join_requests'', ''signup'', null, jsonb_build_object(''status'', p_status, ''q'', p_q is not null, ''offset'', p_offset));');
+      'perform private.admin_log(''admin_signups_page'', ''opened'', ''join_requests'', ''signup'', null, jsonb_build_object(''status'', p_status, ''q'', p_q is not null, ''offset'', private.admin_log_count(p_offset, (r ->> ''total'')::int)));');
   end if;
 end $log$;
 
@@ -302,11 +313,17 @@ do $log$
 declare d text := pg_get_functiondef('public.admin_plan_limit_set(text, text, integer, boolean, text)'::regprocedure);
 begin
   if position('private.admin_log(' in d) > 0 then null;   -- changed already
-  elsif position('perform private.admin_audit_add(''admin_plan_limit_set'',' in d) = 0 then
+  elsif position('perform private.admin_audit_add(''admin_plan_limit_set'',' in d) = 0
+    or position('jsonb_build_object(''n'', old.n, ''yes''' in d) = 0
+    or position('''to'', new_values));' in d) = 0 then
     raise exception 'admin_log_store: public.admin_plan_limit_set is not as expected';
-  else execute replace(d,
+  else execute replace(replace(replace(d,
       'perform private.admin_audit_add(''admin_plan_limit_set'',',
-      'perform private.admin_log(''admin_plan_limit_set'', ''changed'', ''plan_limits'', ''plan_limit'', null,');
+      'perform private.admin_log(''admin_plan_limit_set'', ''changed'', ''plan_limits'', ''plan_limit'', null,'),
+      'jsonb_build_object(''n'', old.n, ''yes''',
+      'jsonb_build_object(''n'', private.admin_log_count(old.n, 9999), ''yes'''),
+      '''to'', new_values));',
+      '''to'', new_values || jsonb_build_object(''n'', private.admin_log_count(p_n, 9999))));');
   end if;
 end $log$;
 
@@ -352,7 +369,7 @@ begin
     raise exception 'admin_log_store: public.admin_feedback is not as expected';
   else execute replace(d,
       'perform private.admin_audit_add(''admin_feedback'', jsonb_build_object(''status'', p_status, ''source'', p_source, ''tag'', p_tag));',
-      'perform private.admin_log(''admin_feedback'', ''opened'', ''support'', ''message'', null, jsonb_build_object(''status'', p_status, ''source'', p_source, ''tag'', p_tag));');
+      'perform private.admin_log(''admin_feedback'', ''opened'', ''support'', ''message'', null, jsonb_build_object(''status'', private.admin_log_one_of(p_status, ''open'', ''planned'', ''done'', ''all''), ''source'', private.admin_log_one_of(p_source, ''app'', ''email''), ''tag'', p_tag));');
   end if;
 end $log$;
 
@@ -364,7 +381,7 @@ begin
     raise exception 'admin_log_store: public.admin_feedback_page is not as expected';
   else execute replace(d,
       'perform private.admin_audit_add(''admin_feedback_page'', jsonb_build_object(''status'', p_status, ''source'', p_source, ''tag'', p_tag, ''q'', p_q is not null));',
-      'perform private.admin_log(''admin_feedback_page'', ''opened'', ''support'', ''message'', null, jsonb_build_object(''status'', p_status, ''source'', p_source, ''tag'', p_tag, ''q'', p_q is not null));');
+      'perform private.admin_log(''admin_feedback_page'', ''opened'', ''support'', ''message'', null, jsonb_build_object(''status'', p_status, ''source'', private.admin_log_one_of(p_source, ''app'', ''email''), ''tag'', p_tag, ''q'', p_q is not null));');
   end if;
 end $log$;
 
@@ -414,7 +431,7 @@ begin
 ',
       'set kind = p_kind where id = p_tag;
   end if;
-  if found then perform private.admin_log(''admin_feedback_tag_edit'', ''changed'', ''support'', ''tag'', p_tag::text, jsonb_build_object(''into'', p_merge_into, ''kind'', p_kind)); end if;
+  if found then perform private.admin_log(''admin_feedback_tag_edit'', ''changed'', ''support'', ''tag'', p_tag::text, jsonb_build_object(''into'', p_merge_into, ''kind'', private.admin_log_one_of(p_kind, ''feature'', ''subject''))); end if;
 ');
   end if;
 end $log$;
@@ -496,7 +513,7 @@ begin
     raise exception 'admin_log_store: public.admin_wire_claims is not as expected';
   else execute replace(d,
       'perform private.admin_audit_add(''admin_wire_claims'', jsonb_build_object(''status'', p_status));',
-      'perform private.admin_log(''admin_wire_claims'', ''opened'', ''claims'', ''claim'', null, jsonb_build_object(''status'', p_status));');
+      'perform private.admin_log(''admin_wire_claims'', ''opened'', ''claims'', ''claim'', null, jsonb_build_object(''status'', private.admin_log_one_of(p_status, ''needs_admin'', ''waiting'', ''approved'', ''turned_down'', ''withdrawn'', ''all'')));');
   end if;
 end $log$;
 
@@ -558,7 +575,7 @@ begin
     raise exception 'admin_log_store: public.admin_taste_makers is not as expected';
   else execute replace(d,
       'perform private.admin_audit_add(''admin_taste_makers'', jsonb_build_object(''days'', p_days, ''filter'', p_filter));',
-      'perform private.admin_log(''admin_taste_makers'', ''opened'', ''taste_makers'', ''member'', null, jsonb_build_object(''days'', p_days, ''filter'', p_filter));');
+      'perform private.admin_log(''admin_taste_makers'', ''opened'', ''taste_makers'', ''member'', null, jsonb_build_object(''days'', private.admin_log_count(p_days, 365), ''filter'', private.admin_log_one_of(p_filter, ''untagged'', ''taste_makers'', ''all'')));');
   end if;
 end $log$;
 
@@ -611,7 +628,7 @@ begin
   else execute replace(d,
       'perform private.admin_audit_add(''wire_promo_people'', jsonb_build_object(''promo'', p_promo, ''kind'', p_kind));',
       'if not private.wire_biz_member((select w.business_id from public.wire_promos w where w.id = p_promo)) then
-    perform private.admin_log(''wire_promo_people'', ''opened'', ''business_wires'', ''wire'', p_promo::text, jsonb_build_object(''promo'', p_promo, ''kind'', p_kind)); end if;');
+    perform private.admin_log(''wire_promo_people'', ''opened'', ''business_wires'', ''wire'', p_promo::text, jsonb_build_object(''promo'', p_promo, ''kind'', private.admin_log_one_of(p_kind, ''into_it'', ''notes''))); end if;');
   end if;
 end $log$;
 
@@ -656,16 +673,19 @@ begin
   elsif position('s := public.admin_stats(p_from, p_to, p_city);' in d) = 0
     or position('insert into private.admin_audit (actor, action, args)
   values ((select auth.uid()), ''stats_download'',
-' in d) = 0 then
+' in d) = 0
+    or position('''city'', nullif(btrim(coalesce(p_city, '''')), '''')' in d) = 0 then
     raise exception 'admin_log_store: public.admin_stats_file is not as expected';
-  else execute replace(replace(d,
+  else execute replace(replace(replace(d,
       's := public.admin_stats(p_from, p_to, p_city);',
       's := private.admin_stats_inner(p_from, p_to, p_city);'),
       'insert into private.admin_audit (actor, action, args)
   values ((select auth.uid()), ''stats_download'',
 ',
       'perform private.admin_log(''stats_download'', ''downloaded'', ''stats'', ''stats'', null,
-');
+'),
+      '''city'', nullif(btrim(coalesce(p_city, '''')), '''')',
+      '''city'', case when btrim(coalesce(p_city, '''')) <> '''' then true end');
   end if;
 end $log$;
 
@@ -684,7 +704,7 @@ language plpgsql volatile security definer set search_path = '' as $$
 begin
   if not private.admin_can('stats') then raise exception 'admins only'; end if;
   perform private.admin_log('admin_stats', 'opened', 'stats', 'stats', null,
-    jsonb_build_object('from', p_from, 'to', p_to, 'city', nullif(btrim(coalesce(p_city, '')), '')));
+    jsonb_build_object('from', p_from, 'to', p_to, 'city', case when btrim(coalesce(p_city, '')) <> '' then true end));
   return private.admin_stats_inner(p_from, p_to, p_city);
 end $$;
 revoke all on function public.admin_stats(date, date, text) from public, anon, service_role;
