@@ -463,10 +463,11 @@
     select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into st from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname in ('public', 'private') and p.prosrc ~ 'connection_not_nows|ask_put_off|ask_not_now'
       and (s.nspname || '.' || p.proname) <> all (array['private.ask_put_off', 'private.ask_not_now', 'public.connection_decline', 'public.connection_remove', 'public.my_requests',
-        'public.asks_for_me', 'public.card_state', 'public.my_contacts_table', 'public.directory_table', 'private.list_pool', 'public.intros_for_me', 'private.guest_connect_to', 'public.admin_request_flags']);
+        'public.asks_for_me', 'public.card_state', 'public.my_contacts_table', 'public.directory_table', 'private.list_pool', 'public.intros_for_me', 'private.guest_connect_to', 'public.admin_request_flags',
+        'public.member_block', 'public.ask_by_card']);   -- new-look 58: a block puts the ask off for the one who blocked
     select count(distinct s.nspname || '.' || p.proname) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname in ('public', 'private') and p.prosrc ~ 'connection_not_nows|ask_put_off|ask_not_now';
-    if st is null and n = 13 then ok := ok + 1; else problems := problems || ('who knows of a Not now: ' || n || ' functions, new: ' || coalesce(st, 'none')); end if;
+    if st is null and n = (case when to_regprocedure('public.member_block(uuid)') is null then 13 else 15 end) then ok := ok + 1; else problems := problems || ('who knows of a Not now: ' || n || ' functions, new: ' || coalesce(st, 'none')); end if;
     -- a waiting scan is no connection in the admin's figures
     st := pg_get_functiondef('public.admin_stats(date,date,text)'::regprocedure);
     if st !~ 'from public\.connections c where c\.via_share' and st ~ 'where c\.status = ''accepted'' and c\.via_share in' then ok := ok + 1;

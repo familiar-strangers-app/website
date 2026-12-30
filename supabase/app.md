@@ -148,6 +148,22 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   write rules (`20261214023337_connections_no_direct_writes.sql`); members read their own rows.
   Ending an accepted one leaves each in the other's `saved_contacts` (source `disconnected`, or put back with its first
   source if they had taken the person out); taking back a waiting request saves nobody.
+- **A block between two members** (`20261230130000_person_blocks.sql`, whose header has every answer; new-look 58 part 2).
+  It is member to member: a block never changes what a business does, its lists included.
+  - private.person_blocks: a row for each block (`blocker`, `blocked`, `blocked_at`, `ended_at`), one open row at most per
+    pair and direction. private.block_attempts: each time a blocked person asked to connect (`member`, `to_member`, `at`,
+    `through`: `request` or `card`), once a minute at most. Neither is ever in `connection_requests` or the 20 a day, no
+    member or business reads either, and nothing a member can read may say there is a block on them.
+  - **`private.person_blocked(by, who)` is the one read.** Anything new that one member does to another as themselves asks it,
+    and answers a state, never an error (an error would undo the attempt's record).
+  - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
+    `private.connection_not_nows`; they still see it as sent) and ends your own waiting ask as `ran_out`; it names the
+    boards and teams you share. `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
+  - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
+    `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, for the one who blocked only),
+    `contact_save` (false), `private.list_pool` (a member's own lists only) and `private.introduced_by_share`.
+  - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
+    attempts (`private.former_member_rules`, the one place to change it).
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -322,7 +338,7 @@ docs/app/i18n.js.
 - An accepted ask from a card, whichever call made it, records met_at automatically when both people RSVP'd to an event happening at the scan.
 
 ## Follows, conversations, search, recurring events (Dec 2026)
-- person_follows: one-way follows. my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
+- person_follows: one-way follows; members can end one but no longer make one (`person_blocks` took the insert away). my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
 - conversations + conversation_links: private dated notes (one word for them in the app: "notes"). `conversation_links.pinned_at` marks the main note for that person, business or event; at most one per thing, set only through `note_pin(conversation, kind, target, on)` (batch B, 6 Dec 2026). The old single boxes (`contact_notes.note`, `offline_contacts.notes`) were folded into pinned notes and the app no longer writes them. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
 - search_all(q): every word must match (substring, so Japanese works). Searches people (incl. your notes, conversations, where you met, where they work), your non-members, your conversations, events, your log, businesses.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights with no RSVP, no invite and no reminder sent (`reminders_sent`, ticket 59); the others are updated in place and keep their id; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.

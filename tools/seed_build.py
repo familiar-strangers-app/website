@@ -53,9 +53,9 @@ KEPT = [
     'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems',
 ]
 EMPTIED = [
-    'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
+    'private.account_delete_failures', 'private.admins', 'private.block_attempts', 'private.business_follow_endings', 'private.business_handles',
     'private.connection_endings', 'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
-    'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
+    'private.health_runs', 'private.member_plans', 'private.person_blocks', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
