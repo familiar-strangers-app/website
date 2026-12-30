@@ -688,6 +688,34 @@ step('connection_take_back', f"""{as_('cl_m')}
 cn := (public.connect_request(c, null, 'app') ->> 'connection_id')::uuid;
 if public.connection_take_back(cn) ->> 'state' = 'taken_back' and public.connect_request(c, null, 'app') ->> 'state' = 'wait' then ok := ok + 1;
 else bad := bad || ' | connection_take_back: not taken back, or the wait does not hold'; end if;""")
+# new-look 58: a block. Cal blocks Dov, whose ask and scan are answered and kept but make nothing; unblocked, he can ask
+step('member_block', f"""select code into tk from public.cards where profile_id = c and kind = 'personal';
+{as_('cl_c')}
+if jsonb_typeof(public.block_question(d) -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | block_question: no places'; end if;
+j := public.member_block(d);
+if j ->> 'state' = 'blocked' and jsonb_typeof(j -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | member_block: not blocked'; end if;
+if public.my_blocks() -> 0 ->> 'id' = d::text and jsonb_array_length(public.my_blocks()) = 1 then ok := ok + 1; else bad := bad || ' | my_blocks: not the one blocked'; end if;
+if public.my_contacts_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | my_contacts_table: has someone you block'; end if;
+if public.connect_request(d, null, 'app') ->> 'state' = 'blocked' then ok := ok + 1; else bad := bad || ' | connect_request: the one who blocked is not told so'; end if;""")
+step('an ask and a scan by someone blocked', f"""{as_('cl_d')}
+if public.connect_request(c, null, 'app') = '{{"state": "unavailable"}}' then ok := ok + 1; else bad := bad || ' | connect_request: someone blocked is not refused'; end if;
+if public.ask_by_card('zzsmoke', tk) = '{{"state": "unavailable"}}' then ok := ok + 1; else bad := bad || ' | ask_by_card: someone blocked is not refused'; end if;
+if public.connect_by_card('zzsmoke', tk) is null then ok := ok + 1; else bad := bad || ' | connect_by_card: someone blocked is not refused'; end if;
+if public.my_blocks() = '[]'::jsonb and public.card_state('zzsmoke', tk) ->> 'state' = 'none' then ok := ok + 1; else bad := bad || ' | someone blocked can see it'; end if;
+{BACK}
+if not exists (select 1 from public.connections where c in (requester, addressee) and d in (requester, addressee))
+   and (select count(*) from private.block_attempts where member = d and to_member = c) = 2 then ok := ok + 1;
+else bad := bad || ' | a blocked ask: something was made, or the attempts are not kept'; end if;""")
+step('a reply by someone blocked', f"""insert into public.boards (slug, name, created_by) values ('zzsmoke-block', 'Zzsmoke block', c) returning id into cn;
+insert into public.board_members (board_id, profile_id, joined_via) values (cn, c, 'admin'), (cn, d, 'admin') on conflict do nothing;
+{as_('cl_c')}
+cn := public.board_post_create(cn, 'discussion', 'Zzsmoke block', 'Anyone?', null);
+{as_('cl_d')}
+perform public.board_reply_create(cn, 'Zzsmoke a reply');
+perform public.board_reply_create(cn, 'Zzsmoke @[Cal](m:' || c || ')');
+{BACK}
+if (select count(*) from public.board_replies where post_id = cn) = 2 then ok := ok + 1; else bad := bad || ' | board_reply_create: the replies of someone blocked are not kept'; end if;
+if not exists (select 1 from public.notifications where profile_id = c and post_id = cn) then ok := ok + 1; else bad := bad || ' | a notice of a reply by someone blocked'; end if;""")
 w_insert('business_follows', 'cl_m', kind='upsert', conflict='business_id, profile_id',
          vals={'business_id': 'bb', 'profile_id': 'm', 'event_invites': 'true', 'news': 'false', 'jobs': 'false', 'creative': 'false'})
 w_update('business_follows', 'cl_m', 'business_id = bb and profile_id = m')
@@ -921,9 +949,7 @@ cant('save an unlisted member, then read their handle, role or city', 'cl_c',
      "perform public.contact_save(u, 'member_page', null);\n"
      "select count(*) into n from jsonb_array_elements(public.my_contacts_table('all') -> 'rows') x\n"
      "  where x ->> 'id' = u::text and coalesce(x ->> 'handle', x ->> 'roles', x ->> 'city') is not null;")
-cant('follow an unlisted member, then read their handle', 'cl_c',
-     "insert into public.person_follows (follower, followed) values (c, u) on conflict do nothing;\n"
-     "select count(*) into n from jsonb_array_elements(public.my_following() -> 'people') x where x ->> 'id' = u::text and x ->> 'handle' is not null;")
+cant('follow a person', 'cl_c', "insert into public.person_follows (follower, followed) values (c, u) on conflict do nothing;\nget diagnostics n = row_count;")
 cant('find an unlisted member you saved, by name', 'cl_c',
      "select count(*) into n from jsonb_array_elements(public.search_all('Una') -> 'people') x where x ->> 'id' = u::text;")
 # new-look 78b: the four old answers on profiles are closed to everybody. Una, connected to Bea, reads Bea's row in full, and
@@ -954,6 +980,23 @@ cant('write a Not now', 'cl_c', "insert into private.connection_not_nows (reques
 for fn, call in (('ask_by_card', "public.ask_by_card('zzsmoke', bcode)"), ('card_state', "public.card_state('zzsmoke', bcode)"),
                  ('asks_for_me', 'public.asks_for_me()'), ('connection_take_back', 'public.connection_take_back(gen_random_uuid())')):
     cant(f'call {fn} (a stranger)', 'anon', f"perform {call};\nn := 1;")
+# new-look 58: no member reads or writes a block or a blocked ask, the two it is between included
+for who, cl in (('the one who blocked', 'cl_c'), ('the one blocked', 'cl_d'), ('a stranger', 'anon')):
+    for t, what in (('person_blocks', 'a block'), ('block_attempts', 'a blocked ask')):
+        cant(f'read {what}, as {who}', cl, f"select count(*) into n from private.{t};\nn := 1;")
+cant('write a block', 'cl_c', "insert into private.person_blocks (blocker, blocked) values (u, c);\nget diagnostics n = row_count;")
+cant('end a block on yourself', 'cl_d', "perform public.member_unblock(c);\nupdate private.person_blocks set ended_at = now() where blocked = d;\nget diagnostics n = row_count;")
+cant('write a blocked ask', 'cl_c', "insert into private.block_attempts (member, to_member, through) values (u, c, 'card');\nget diagnostics n = row_count;")
+for call in ('block_question(c)', 'member_block(c)', 'member_unblock(c)', 'my_blocks()'):
+    cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
+step('member_unblock', f"""{as_('cl_c')}
+if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;
+j := public.member_unblock(d);
+if j ->> 'state' = 'unblocked' and public.my_blocks() = '[]'::jsonb then ok := ok + 1; else bad := bad || ' | member_unblock: still blocked'; end if;
+{as_('cl_d')}
+j := public.connect_request(c, null, 'app');
+if j ->> 'state' in ('request_sent', 'connected') then ok := ok + 1; else bad := bad || ' | connect_request: still refused after an unblock'; end if;
+perform public.connection_remove((j ->> 'connection_id')::uuid);""")
 cant('read who stopped following your business', 'cl_b', "select count(*) into n from private.business_follow_endings;")
 cant('write who stopped following a business', 'cl_c', "insert into private.business_follow_endings (business_id, profile_id, how) values (bb, c, 'removed');\nget diagnostics n = row_count;")
 # the record of a work email's links (new-look 93): Una's own row, made above, which she can't touch and nobody else reads
@@ -1042,6 +1085,15 @@ for who in ('anon', 'cl_c'):
                      ('admin_plan_extra_set', 'public.admin_plan_extra_set(c, 1, 1)'),
                      ('admin_plan_limit_set', "public.admin_plan_limit_set('free', 'boards', 9, null, null)")):
         cant(f"call {fn} ({whom})", who, f"perform {call};\nn := 1;")
+# the admin log (new-look 126 part 2): nobody touches a line through the API, and only the super admin's reader hands it over
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_adm', 'an admin')):
+    cant(f'read private.admin_audit ({whom})', who, 'select count(*) into n from private.admin_audit;\nn := 1;')
+    cant(f'change a line in the admin log ({whom})', who, "update private.admin_audit set action = 'zz' where true;\nn := 1;")
+    cant(f'delete a line in the admin log ({whom})', who, 'delete from private.admin_audit where true;\nn := 1;')
+    cant(f'write a line in the admin log ({whom})', who, "perform private.admin_log('zz', 'opened', 'stats', 'stats');\nn := 1;")
+    cant(f'run the log\'s nightly delete ({whom})', who, 'perform private.admin_log_prune();\nn := 1;')
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
+    cant(f'call admin_audit ({whom})', who, 'perform public.admin_audit();\nn := 1;')
 cant('give yourself a plan straight', 'cl_c', "insert into private.member_plans (profile_id, plan_key, how) values (c, 'tier3', 'comp');\nget diagnostics n = row_count;")
 
 # two answers for introductions (new-look 82): the member's own row, which nobody else reads or writes, and the read for

@@ -53,9 +53,9 @@ KEPT = [
     'private.admin_audit', 'private.email_reporting', 'private.job_calls', 'private.job_latest', 'private.job_problems',
 ]
 EMPTIED = [
-    'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
+    'private.account_delete_failures', 'private.admins', 'private.block_attempts', 'private.business_follow_endings', 'private.business_handles',
     'private.connection_endings', 'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
-    'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
+    'private.health_runs', 'private.member_plans', 'private.person_blocks', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
     'public.board_members', 'public.board_mentions', 'public.board_posts', 'public.board_replies', 'public.board_reports',
@@ -318,7 +318,7 @@ declare
   harbour uuid; kiln uuid; nightbus uuid; lantern uuid;
   e1 uuid; e2 uuid; e3 uuid; e4 uuid; e5 uuid; e6 uuid; e7 uuid; e8 uuid;
   card1 uuid; code1 uuid; card2w uuid; code2w uuid; code2 uuid; code3 uuid; code4 uuid; code1w uuid;
-  passed jsonb; r jsonb; cid uuid; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
+  passed jsonb; r jsonb; lst1 uuid; lst2 uuid; lst3 uuid; brd uuid; x uuid; i int;
   o_nina uuid; o_omar uuid; o_pita uuid; o_quinn uuid; g_nina uuid; g_omar uuid; g_pita uuid; g_quinn uuid;
 begin
   if private.is_production() then
@@ -529,12 +529,17 @@ begin
 
   -- ---------- connections ----------
   -- scans (the card's QR code, docs/app/card.js): Ines scans Jonah; Tess scans Priya; Uma scans Mara's work card;
-  -- Mara and Priya, and Lev and Mara, met in person
-  perform pg_temp.alpha_as(m[5]);  cid := public.connect_by_card('alpha_jonah', code2, null, null);  reset role;
-  perform pg_temp.alpha_as(m[24]); cid := public.connect_by_card('alpha_priya', code3, null, null);  reset role;
-  perform pg_temp.alpha_as(m[25]); cid := public.connect_by_card('alpha_mara', code1w, null, null);  reset role;
-  perform pg_temp.alpha_as(m[3]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
-  perform pg_temp.alpha_as(m[4]);  cid := public.connect_by_card('alpha_mara', code1, null, null);   reset role;
+  -- Mara and Priya, and Lev and Mara, met in person. Each scan asks, and the card's owner accepts
+  perform pg_temp.alpha_as(m[5]);  r := public.ask_by_card('alpha_jonah', code2, null, null);  reset role;
+  perform pg_temp.alpha_as(m[2]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[24]);  r := public.ask_by_card('alpha_priya', code3, null, null);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[25]);  r := public.ask_by_card('alpha_mara', code1w, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[3]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
+  perform pg_temp.alpha_as(m[4]);  r := public.ask_by_card('alpha_mara', code1, null, null);  reset role;
+  perform pg_temp.alpha_as(m[1]);  r := public.connection_accept((r ->> 'connection_id')::uuid);  reset role;
   -- requests, then the other one accepts (member page, Connect; Requests, Accept)
   foreach i in array array[2, 26, 27] loop
     perform pg_temp.alpha_as(m[i]);

@@ -318,16 +318,22 @@
   select handle into nh from public.profiles where id = n;
   select code into tok from public.cards where profile_id = n and kind = 'personal' and removed_at is null;
   if tok is null then insert into public.cards (profile_id, kind) values (n, 'personal') returning code into tok; end if;
-  select count(*) into cnt from public.connection_requests where requester = r;
-  perform set_config('request.jwt.claims', cl_r, true);
+  -- a card's link opened at the limit, through the old call: no error and no ask. The code on its owner's screen: an ask,
+  -- and not one of the 20
+  cnt := (private.request_quota(r) ->> 'used')::int;
+  perform set_config('request.jwt.claims', json_build_object('sub', n, 'role', 'authenticated')::text, true);
   set local role authenticated;
-  begin perform public.connect_by_card(nh, tok); ok := ok + 1;
+  perform public.record_share((select id from public.cards where code = tok), 'show', 'zzspamshow1');
+  perform set_config('request.jwt.claims', cl_r, true);
+  begin
+    if public.connect_by_card(nh, tok) is null then ok := ok + 1; else problems := problems || 'a card''s link at the limit asked'::text; end if;
+    perform public.connect_by_card(nh, tok, null, 'zzspamshow1'); ok := ok + 1;
   exception when sqlstate 'FS429' then problems := problems || 'scanning a card was refused by the request limit'::text;
             when others then problems := problems || ('scanning a card at the limit: ' || sqlerrm); end;
   reset role;
-  if exists (select 1 from public.connections where requester = r and addressee = n and status = 'accepted')
-     and (select count(*) from public.connection_requests where requester = r) = cnt
-  then ok := ok + 1; else problems := problems || 'a card scan at the limit didn''t connect, or was counted'::text; end if;
+  if exists (select 1 from public.connections where requester = r and addressee = n and status = 'pending' and source = 'scan')
+     and (private.request_quota(r) ->> 'used')::int = cnt
+  then ok := ok + 1; else problems := problems || 'a scan in person at the limit didn''t ask, or was counted'::text; end if;
 
   -- 7. invites to a business event, as Ada: a real link needed; stopped and on holiday skipped
   perform set_config('request.jwt.claims', cl_a, true);

@@ -60,8 +60,9 @@
   exception when others then skipped := skipped || ('attach: contact_save refused: ' || sqlerrm); end;
   begin perform public.connect_request(hid, 'zz53 hello', 'app');
   exception when others then skipped := skipped || ('attach: connect_request refused: ' || sqlerrm); end;
-  begin insert into public.person_follows (follower, followed) values (val, hid), (val, nob);
-  exception when others then skipped := skipped || ('attach: person_follows refused: ' || sqlerrm); end;
+  -- members can't follow a person themselves (new-look 58); a follow from before still can't open anything
+  begin reset role; insert into public.person_follows (follower, followed) values (val, hid), (val, nob); set local role authenticated;
+  exception when others then skipped := skipped || ('attach: person_follows refused: ' || sqlerrm); set local role authenticated; end;
   begin insert into public.contact_notes (owner, contact, how_met, note) values (val, hid, 'zz53howmet', 'zz53mynote');
   exception when others then skipped := skipped || ('attach: contact_notes refused: ' || sqlerrm); end;
   begin

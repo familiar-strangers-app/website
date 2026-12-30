@@ -110,15 +110,19 @@
   exception when others then problems := problems || ('remove: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 5. Ada scans Cy's card (connect_by_card): connected at once, first link source scan
+  -- 5. Ada scans Cy's card (the old call, connect_by_card): asked, and connected when Cy accepts; first link source scan
   begin
     perform set_config('request.jwt.claims', cl_ada, true); set local role authenticated;
     cid := public.connect_by_card(ch, cc, null, null);
+    reset role;
+    st := (select status from public.connections where id = cid);
+    perform set_config('request.jwt.claims', json_build_object('sub', cy, 'role', 'authenticated')::text, true); set local role authenticated;
+    perform public.connection_accept(cid);
     reset role; perform set_config('request.jwt.claims', '{}', true);
-    if (select status from public.connections where id = cid) = 'accepted'
+    if st = 'pending' and (select status from public.connections where id = cid) = 'accepted'
        and exists (select 1 from public.first_links f where f.member_a = least(ada, cy) and f.member_b = greatest(ada, cy)
                    and f.requester = ada and f.source = 'scan' and f.created_at = now())
-    then ok := ok + 1; else problems := problems || 'a scan didn''t connect at once or write its first link'::text; end if;
+    then ok := ok + 1; else problems := problems || 'a scan didn''t ask, connect on Accept, or write its first link'::text; end if;
   exception when others then problems := problems || ('scan: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 

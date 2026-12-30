@@ -2,7 +2,7 @@
 -- email already on the list keeps its doors against the first (repeat_of) and changes nothing else; a new member is
 -- connected to the owner of each proven card or share door, with the row a scan makes.
 -- People (pg_temp.test_member): Ana (a business, Zz45 Records, and a work card at it), Cy (passes Ana's card on), Eve
--- (passes it on too, then leaves), Dan (leaves), Mo and Mia (scan Ana's cards through connect_by_card, to compare rows).
+-- (passes it on too, then leaves), Dan (leaves), Mo and Mia (scan Ana's cards through connect_by_card, and she accepts, to compare rows).
 -- Joiners are made through pg_temp.zz45_join (the join form's insert, as a stranger) and pg_temp.zz45_profile (approved,
 -- signed in, the profile form's insert, as the app does it).
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
@@ -274,7 +274,7 @@
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
   -- 9. a pass-on share door connects to the card's owner with via_share and the introduction, the same row (column by
-  --    column) connect_by_card makes for the same card and share; a work card the same, with its face
+  --    column) an accepted scan through connect_by_card leaves for the same card and share; a work card the same, with its face
   begin
     miss := null;
     s7 := pg_temp.zz45_join('zz45.s7', jsonb_build_array(jsonb_build_object('k', code_a, 't', tag_c)), code_a, tag_c);
@@ -282,6 +282,8 @@
     c1 := pg_temp.zz45_conn(n2, ana);
     perform set_config('request.jwt.claims', json_build_object('sub', mo, 'role', 'authenticated')::text, true); set local role authenticated;
     perform public.connect_by_card((select handle from public.profiles where id = ana), code_a, null, tag_c);
+    perform set_config('request.jwt.claims', json_build_object('sub', ana, 'role', 'authenticated')::text, true);
+    perform public.connection_accept((select id from public.connections where requester = mo and addressee = ana));
     reset role; perform set_config('request.jwt.claims', '{}', true);
     c2 := pg_temp.zz45_conn(mo, ana);
     if c1 is null or c1 is distinct from c2 then miss := concat_ws(', ', miss, 'share row ' || coalesce(c1::text, '-') || ' vs ' || coalesce(c2::text, '-')); end if;
@@ -294,6 +296,8 @@
     c1 := pg_temp.zz45_conn(n3, ana);
     perform set_config('request.jwt.claims', json_build_object('sub', cy, 'role', 'authenticated')::text, true); set local role authenticated;
     perform public.connect_by_card((select handle from public.profiles where id = ana), wcode, null, null);
+    perform set_config('request.jwt.claims', json_build_object('sub', ana, 'role', 'authenticated')::text, true);
+    perform public.connection_accept((select id from public.connections where requester = cy and addressee = ana));
     reset role; perform set_config('request.jwt.claims', '{}', true);
     c2 := pg_temp.zz45_conn(cy, ana);
     if c1 is null or c1 is distinct from c2 or c1 ->> 'face_id' is null then

@@ -40,8 +40,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   the first sign-up, `signup_id` that attempt's own id (no sign-up row has it), `member_id` set when a profile already
   exists. Repeats never change the sign-up's credit, `brought_in_by` or any first door, and connect nobody.
   When a profile is made (`private.signup_doors_connect`, after insert on profiles), each `proven` `card` or `share`
-  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row a scan makes
-  (`connect_by_card`: source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
+  door of its sign-up (not repeats), in order, connects the new member to the card's owner with the row an accepted
+  scan leaves (source `scan`, `via_share`, the pass-on introduction). Skipped: an owner who is former, going or
   the office account, the member's own card, a pair already connected. Never stops the profile being made.
 - profiles: one per member. Handle, name, city, what you do, where you work,
   language, auto-accept setting. The card token
@@ -120,8 +120,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Rolled-back test `tools/rollback_tests/profile_story_checks.sql`; the smoke test has a pass through both.
 - connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
   asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
-  request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card` still
-  connects both ways straight away, for screens from before `ask_by_card`, and so does joining through a card's link.
+  request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card`,
+  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230120500_scan_old_call_asks.sql`): it
+  answers the id of the pair's row, or null when the wait or the day's limit holds the ask. `not signed in`, `card not
+  found` and `own card` are its own errors; any other fault goes up as it is. Joining through a card's link
+  still connects both ways straight away.
   - **An ask** has source `scan` (its card, share and event on the row) or `app`, `directory`, `event_invite`. Its record is
     in `connection_requests`, with `in_person`: the link's tag is of a share made by showing that same card's
     code on its owner's own screen, since the card's latest new code (`private.shown_on_screen`). In person isn't counted in the 20 a day, isn't held by the wait, and on an ask
@@ -145,6 +148,29 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   write rules (`20261214023337_connections_no_direct_writes.sql`); members read their own rows.
   Ending an accepted one leaves each in the other's `saved_contacts` (source `disconnected`, or put back with its first
   source if they had taken the person out); taking back a waiting request saves nobody.
+- **A block between two members** (`20261230130000_person_blocks.sql`, whose header has every answer; new-look 58 part 2).
+  It is member to member: a block never changes what a business does, its lists included.
+  - private.person_blocks: a row for each block (`blocker`, `blocked`, `blocked_at`, `ended_at`), one open row at most per
+    pair and direction. private.block_attempts: each time a blocked person asked to connect (`member`, `to_member`, `at`,
+    `through`: `request` or `card`), once a minute at most. Neither is ever in `connection_requests` or the 20 a day, no
+    member or business reads either, and nothing a member can read may say there is a block on them.
+  - **`private.person_blocked(by, who)` is the one read.** Anything new that one member does to another as themselves asks it,
+    and answers a state, never an error (an error would undo the attempt's record).
+  - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
+    `private.connection_not_nows`; they still see it as sent) and takes your own waiting ask back through
+    `connection_take_back`, so after an unblock its ordinary six-week wait holds; it names the boards and teams you share
+    (`private.shared_places`), and `block_question(p_member)` gives the same for the question before it.
+    `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
+  - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
+    `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, with `member`, for the one who blocked only),
+    `my_contacts_table` (leaves out whom you block, counts too),
+    `contact_save` (false), `private.list_pool` (a member's own lists only). Who introduced whom is recorded and
+    shown as ever, block or no block: a missing row would tell the one blocked.
+  - `private.send_verdict` answers `stopped` for a person as sender whom the receiver blocks, for every kind but
+    `team_invite`, transactional ones included (`20261230130500_person_blocks_notices.sql`). A new caller that names a
+    person as sender gets this; one acting for a business names the business.
+  - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
+    attempts (`private.former_member_rules`, the one place to change it).
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -226,7 +252,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     The Stats download (29 Dec 2026, migration `admin_stats_file`, new-look 126 part 20a): `admin_stats_file(from, to, city)`,
     for the super admin only (`admin_can('export_all')`), gives `admin_stats`' own answer less what the file doesn't have
     (`opens`, `feedback`, `cities`, the events' ids), and writes one row in `private.admin_audit` in the same call
-    (`stats_download`, `{"from", "to", "city"}`, the city null for all). Staff admins read the page, with no download.
+    (`stats_download`, `{"from", "to", "city"}`, the city `true` when one was picked, null for all). Staff admins read the page, with no download.
     The office account's open step (24 Dec 2026, migration `admin_event_open`, ticket 12): two functions for the office
     account (`profiles.backoffice`) with admin unlocked, refused for every other admin, a super included. They don't ask
     the helper, which still says no for that account. `admin_hidden_events()`: every hidden event, past, coming and
@@ -234,7 +260,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     not logged. `admin_event_open(event)`: `status` is `not_found`, `not_hidden`, or `ok` with the event, its organizers,
     `people` (members invited or who answered; `invited` when there's no answer; an anonymous answer has no name and
     `anonymous: true`) and `guests` (the name the host typed, and the answer). No email address, link token or handle.
-    Each `ok` writes one row in `private.admin_audit` before it returns (`event_open`, `{"event": id}`), read with `admin_audit()`.
+    Each `ok` writes one row in the admin log before it returns (`event_open`, `{"event": id}`), and so does the list.
     `tools/event_reads_check.py` (in the quick check) fails when a function, view or policy names an events table
     without asking the helper, unless its list says in one line why it needn't; its header says what it can't check.
   - A hidden series (22 Dec 2026, migration `hidden_series`, ticket 05): `event_series.visibility` allows `hidden`, and
@@ -316,10 +342,10 @@ docs/app/i18n.js.
 - businesses (one level of offices via parent_id), business_members (admin/team + title), business_follows (event_invites, news, jobs, creative).
 - Events belong to a business; only its admins can post. event_organizers adds co-hosts. can_i_manage_event(p_event) tells the app.
 - Personal, private: my_log_events, offline_contacts (non-members), met_at (who you met where; source scan or manual).
-- connect_by_card, and an accepted ask from a card, record met_at automatically when both people RSVP'd to an event happening at the scan.
+- An accepted ask from a card, whichever call made it, records met_at automatically when both people RSVP'd to an event happening at the scan.
 
 ## Follows, conversations, search, recurring events (Dec 2026)
-- person_follows: one-way follows. my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
+- person_follows: one-way follows; members can end one but no longer make one (`person_blocks` took the insert away). my_following() returns followed businesses (with opt-ins) and people, each with the latest engagement.
 - conversations + conversation_links: private dated notes (one word for them in the app: "notes"). `conversation_links.pinned_at` marks the main note for that person, business or event; at most one per thing, set only through `note_pin(conversation, kind, target, on)` (batch B, 6 Dec 2026). The old single boxes (`contact_notes.note`, `offline_contacts.notes`) were folded into pinned notes and the app no longer writes them. Body is plain text with marks (**bold**, *italic*, - lists, [text](url), @[Name](m|o|b:id), #[Title](e|l:id)); never HTML. Links drive backlinks on each person/business/event page.
 - search_all(q): every word must match (substring, so Japanese works). Searches people (incl. your notes, conversations, where you met, where they work), your non-members, your conversations, events, your log, businesses.
 - event_series makes each night as its own event 8 weeks ahead (cron fill-series, daily). Editing a series rebuilds future nights with no RSVP, no invite and no reminder sent (`reminders_sent`, ticket 59); the others are updated in place and keep their id; nights edited on their own are marked detached. Ending a series cancels later nights that have RSVPs.
@@ -375,7 +401,7 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 | `roles` | staff, super | `admin_member_roles_inner`, `admin_set_role` and its inner function |
 | `staff_level` | super | `admin_set_role`, for the `staff` role |
 | `feedback` | staff, super | `admin_feedback_page`, `admin_feedback_set`, `admin_feedback_tag`, `admin_feedback_tag_edit`, `admin_feedback_inner` |
-| `stats` | staff, super | `admin_stats` |
+| `stats` | staff, super | `admin_stats` and its inner function |
 | `export_all` | super | `admin_stats_file` |
 | `photos` | staff, super | `admin_clear_photo`; `private.may_remove_photos()` for the storage rule on `media` |
 | `boards` | staff, super | `private.is_staff()` (every board function goes through it; the member role `staff` counts too), `can_create_board` (or the member role `moderator` or `staff`) |
@@ -392,13 +418,38 @@ Migration `admin_own_ability`; the kinds and the list come from `20261207023022_
 - Members may not run `admin_can`. What a rule or an edge function asks as the caller is a small function about the caller only: `private.may_remove_photos()`, `public.may_answer_signups()`. `am_i_admin()` stays until the `welcome` that no longer asks it is live.
 - Rolled-back test: `tools/rollback_tests/admin_own_ability_checks.sql`, run again when a kind is added.
 
+## The admin log (new-look 126 part 2, 30 Dec 2026)
+Migration `admin_log_store`. `private.admin_audit`: one row each time someone who runs the app opens, changes or downloads something in App admin. No link to the person's account, so a row outlives it. No grants: nobody reads or changes a row through the API.
+- Columns: `actor`, `at`, `action` (the function's own name for it), `did` (`opened`, `changed`, `downloaded`), `page`, `thing` (the kind of thing), `thing_id`, and `args` (a few plain facts).
+- **One writer: `private.admin_log(action, did, page, thing, id, facts)`.** The function that hands people or businesses over, or makes the change, calls it in the same call. It raises, and so stops its caller, when the caller isn't an admin with the code entered, when an id or a fact isn't plain (ids, numbers, dates, yes or no, single lower-case words), and when the row can't be written. Never a name, an address, a title or what somebody typed: a search is `"q": true`, the city Stats was read for is `"city": true`. A choice or a number the caller sent goes through `private.admin_log_one_of` or `private.admin_log_count`: one that isn't the function's own is stored as `other`, and the call answers as it would without the log. It gives back when the row was written. A function that calls it is `volatile`.
+- `private.admin_audit_add(action, args)` is the writer's old name, a call to it. New functions use `admin_log`. `private.admin_log_names(action, args)` says what each action name from before 30 Dec has in `did`, `page`, `thing` and `thing_id`; an action it doesn't know keeps its row, with those empty.
+
+| Page (`page`) | Opened, downloaded | Changed |
+|---|---|---|
+| `join_requests` | `admin_signups_page`, `admin_signups` | `admin_signup_decide` (one row; the ids in `args`), `admin_set_approved` |
+| `directory_requests` | `admin_request_flags` | |
+| `blocked_addresses` | `admin_email_blocks_page`, `admin_email_blocks` | `admin_email_block_clear` (the id is the row's key, as the page has it) |
+| `private_events` | `admin_hidden_events`, `event_open` | |
+| `member_roles` | `admin_member_roles`, `admin_plans` | `admin_set_role`, `admin_plan_set`, `admin_plan_extra_set` |
+| `plan_limits` | | `admin_plan_limit_set` |
+| `member`, `business` | | `admin_clear_photo`; `admin_rename_business` (without the handle) |
+| `support` | `admin_feedback_page`, `admin_feedback` | `admin_feedback_set`, `admin_feedback_tag`, `admin_feedback_tag_edit` |
+| `wires_in`, `claims`, `cover`, `taste_makers` | `admin_wire_pen_page`, `admin_wire_pen`, `admin_wire_item`, `admin_wire_raw_path`, `admin_wire_business_suggest`; `admin_wire_claims_page`, `admin_wire_claims`; `admin_wire_cover`, `admin_wire_covers_past`; `admin_taste_makers` | in `public.wire_audit`, not here |
+| `business_wires` | `wire_sender_stats`, `wire_promo_stats`, `wire_promo_people`; downloaded: `wire_stats_export`. Only when the admin isn't on the business's team | |
+| `stats` | `admin_stats`; downloaded: `stats_download` (`admin_stats_file`). Both read `private.admin_stats_inner`, so a file is one row | |
+| `admin_log` | `admin_audit` | |
+
+- A change that changed nothing writes no row in `admin_set_role`, `admin_email_block_clear` and `admin_feedback_tag` (a role they had already). It does write one in `admin_signup_decide`, `admin_set_approved`, `admin_clear_photo`, `admin_rename_business`, `admin_feedback_set` and `admin_feedback_tag_edit` (a photo that was gone already), and in the plan functions, where every save is a new row. No row either: Jobs and emails, the wire's counts and settings, opening or looking after a board.
+- **Thirteen months.** `private.admin_log_prune()` deletes older rows here, and older lines of `public.wire_audit` that are an FS app owner's (`private.wire_line_by_owner`: by what was done; lines by the app, a claimant or a business's own team stay). Each run is on Jobs and emails as `admin-log-prune`. The migration doesn't schedule it: turning it on is Tim's own yes, by the line at the top of its file.
+- `tools/admin_log_check.py` (in `check.sh`) stops a function that asks an admin question and writes no line. Rolled-back test: `tools/rollback_tests/admin_log_store_checks.sql`.
+
 ## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
 Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
 - `member_roles`, `member_roles_log`: internal roles Tim gives (collective_member, super_connector, trusted_source, moderator, taste_maker, staff). Only admins read them (`admin_member_roles`, `admin_set_role`). `moderator` can create boards; `staff` moderates every board.
 - `boards` (public or private), `board_tags` and `board_tag_links` (subjects, reused by normalized name), `board_members` (role, how they joined, who brought them in, via which list, who made them moderator), `board_requests`, `board_invites`.
 - `board_posts` (kind rights, brief, job or discussion; `fields`; answer; pin; hidden), `board_replies` (`parent_id`: one level of replies to replies), `board_useful`, `board_mentions` (who mentioned whom), `board_reports`.
 - `board_bells`: a bell on a post (scope `top` or `all`), a reply, or a person in a thread. `board_favs`: saved posts and replies. Both feed `board_library()`.
-- `notifications`: in-app notes. While a reply note in a thread is unseen, more replies fold into it (`count`, `others`). Every writer asks the one check on the `app` channel before it writes (ticket 58, `in_app_notices_ask_check`): `private.notify` (all board notices) asks `private.may_send(p_to, null, null, null, p_kind, 'app')` once, before the fold and the insert; `board_record_mentions` ('business_mention'), `wire_claim_to_inbox` ('business_claim') and `holiday_notes_due` ('holiday_over') ask per recipient; `team_invite` and `wire_cover_tick` already did. Each `notifications.kind` is a row of the same name in `private.message_kinds`, transactional, so in the app only an account being deleted is refused. `holiday_notes_due` still reads `private.biz_quiet` itself (a transactional kind never reads stops or holidays). A new writer, or a new kind passed to `notify`, must do the same: the rolled-back test reads `pg_proc` and fails otherwise.
+- `notifications`: in-app notes. While a reply note in a thread is unseen, more replies fold into it (`count`, `others`). Every writer asks the one check on the `app` channel before it writes (ticket 58, `in_app_notices_ask_check`): `private.notify` (all board notices) asks `private.may_send` once, before the fold and the insert, naming the actor as sender (nobody for `board_request`, `board_approved` and `board_report`), so someone the receiver blocks makes no notice; `board_record_mentions` ('business_mention'), `wire_claim_to_inbox` ('business_claim') and `holiday_notes_due` ('holiday_over') ask per recipient; `team_invite` and `wire_cover_tick` already did. Each `notifications.kind` is a row of the same name in `private.message_kinds`, transactional, so in the app only an account being deleted, or a person the receiver blocks, is refused; mutes and holidays never apply. `holiday_notes_due` still reads `private.biz_quiet` itself (a transactional kind never reads stops or holidays). A new writer, or a new kind passed to `notify`, must do the same: the rolled-back test reads `pg_proc` and fails otherwise.
 - Screens: `docs/app/boards.js` (`#/boards`, `#/boards/<id>`, `#/post/<id>[/<reply>]`, `#/boards/library`, `#/notes`, `#/admin/roles`). Test: `tools/boards_check.py`.
 - Lists: a member's or a business's private set of people, used to pick who gets an event invite, a board invite, a promo or a download link. Nobody on a list is told, and nobody on it sees who else is. The app calls `list_save`, `list_drop`, `list_add`, `list_remove`, `my_lists(business)`, `leave_business_lists`, `allow_business_lists`, `businesses_listing_me`, `business_list_reach(list)`, and for the settings switch `business_lists_setting()` and `business_lists_set(on)`; it reads the tables `lists`, `list_members` (`list_id`) and `list_optouts` directly (select only; members write to none of them). Every name in the database is a list name since the rename's last step (`20261218210000_lists_old_names_gone.sql`, ticket 04): the tables `lists`, `list_members`, `list_optouts`, `wire_promo_lists` and `wire_download_lists`; the columns `list_id`, `via_list` and `profile_private.business_lists`; the stored values `'list'` and `'list_invite'`; the JSON keys `lists`, `download_lists`, `via_list` and the filter key `list`; the arguments `p_list` and `p_lists`; the private helpers `can_edit_list`, `list_pool` and `list_members_offline_check`. The old names are gone (the two functions that picked candidates by filter went with no list twin). Not this feature, and kept: `wire_promos.dup_group_id` (duplicate promos).
 - Contacts › People and Lists (9 Dec 2026, migration `people_filters_last_invited`, functions only). `my_contacts_table(kind, q, filters, sort, dir, limit, offset)` takes filters `city`, `list`, `event` (where you recorded meeting them), `role` and `attended`, all combined; its `facets` are `cities`, `lists`, `roles` and `attended`. Role matches whole roles, any case, from the profile's `roles`, each business link's `work_emails.title` and your own contacts' `roles`, split at `, ; | ·` (`private.role_terms`). Events attended counts only what you could already see: events that have started and weren't cancelled, where they RSVPed going or were checked in, and either you went too (going or checked in) and their RSVP is public, or you run the event (`private.can_manage_event`); plus your own `met_at` records. The Lists column, the list filter and the `lists` facet cover your own lists and the lists of businesses you're on the team of (`private.is_business_staff`); each list comes with its `business_id` (null for your own). Rows are still only your own contacts. `my_lists(business)` gives each list `last_invited`: the latest `event_invites`, `guest_invites` or `board_invites` row made with it, or null. Test: `tools/peoplefilters_check.py`; rolled-back test `tools/rollback_tests/people_filters_last_invited_checks.sql`.
@@ -434,7 +485,7 @@ Migration `plans_store`. Nothing is limited or charged, and there is no trial: t
 - `private.member_plans`: a person's plan as set by hand, one full snapshot per change (`plan_key`, `how`, `starts_at`, `until`, `extra_businesses`, `extra_team_places`, `set_by`, `set_at`). Rows are only added, never changed; the newest (`set_at`, then `id`) is how things stand. One exception: when a person deletes their account, `make_former_member` deletes their own rows (`private.former_member_rules`); rows they set for others stay, `set_by` unchanged. A null `plan_key` means no plan set by hand any more. `how` is `comp` (given at no cost); `trial` and `paid` are room for later.
 - `private.plan_of(profile)`: the plan a person counts as on; no row, a cleared one or one that has ended is the default. Nothing calls it yet. `my_plan()`: the signed-in member's own `{plan, how, from, until}`, or null unless one was set by hand and hasn't ended; never who set it.
 - `may_start(what, business)`: may the signed-in member start this? `{"ok": true}` for all twelve words (`business`, `office`, `event`, `series`, `board`, `group`, `team_invite`, `event_invite`, `list`, `contact`, `wire`, `organizer`), an error for any other. A no will be `{"ok": false, "reason": <a key the app translates>}`. The logic is in `private.may_start(profile, what, business)`, the one place 47 changes. Only `private.may_make_business` asks it. Never ask it on a card read, `connect_by_card`, an RSVP, `guest_rsvp`, an event link or following.
-- Admin, with the authenticator code, each logged in `private.admin_audit`: `admin_plans(profiles)` (`plans`, the keys in order; `people`, the newest row of each person asked for who has one; `none`, those asked for who can't have one: former members and the office account), `admin_plan_set(profile, plan, until)` and `admin_plan_extra_set(profile, businesses, team_places)` ask `admin_can('plans')` (staff and super); `admin_plan_limit_set(plan, limit, n, yes, period)` is super only and has no screen.
+- Admin, with the authenticator code, each logged in the admin log: `admin_plans(profiles)` (`plans`, the keys in order; `people`, the newest row of each person asked for who has one; `none`, those asked for who can't have one: former members and the office account), `admin_plan_set(profile, plan, until)` and `admin_plan_extra_set(profile, businesses, team_places)` ask `admin_can('plans')` (staff and super); `admin_plan_limit_set(plan, limit, n, yes, period)` is super only and has no screen.
 - Rolled-back test `tools/rollback_tests/plans_store_checks.sql`; screens `tools/plans_check.py`; the smoke test has a pass through the functions.
 
 ### What starts something, for plans (47 part 3)

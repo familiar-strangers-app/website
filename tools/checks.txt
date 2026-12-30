@@ -35,6 +35,8 @@ step2_check.py 1280
 sharekept_check.py
 scanask_check.py 390
 scanask_check.py 1280
+block_check.py 390
+block_check.py 1280
 cardlink_check.py 390
 cardlink_check.py 1280
 noprofile_card_check.py 390
@@ -171,6 +173,7 @@ baseline_static_check.py
 use_before_create_check.py
 policy_uid_check.py
 admin_ability_check.py
+admin_log_check.py
 event_reads_check.py
 fk_index_check.py
 table_grants_check.py

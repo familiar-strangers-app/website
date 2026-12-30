@@ -346,11 +346,16 @@
   exception when others then problems := problems || ('the 20 a day: ' || sqlerrm); end;
   perform pg_temp.sa_out();
 
-  -- 15. the old call: an id, connected at once, on a waiting ask too
+  -- 15. the old call: an id, and an ask, the one already waiting too (scan_old_call_asks; without it, the call as scan_asks leaves it)
   begin
     perform pg_temp.sa_as(gil); cid := public.connect_by_card('x', kcode, null, null);
     perform pg_temp.sa_as(kit); cid2 := public.connect_by_card('x', fcode, null, null); perform pg_temp.sa_out();
-    if (select count(*) from public.connections where id in (cid, cid2) and status = 'accepted') = 2
+    if position('ask_by_card' in pg_get_functiondef('public.connect_by_card(text,uuid,uuid,text)'::regprocedure)) > 0 then
+      if (select count(*) from public.connections where id in (cid, cid2) and status = 'pending' and source = 'scan') = 2
+         and not exists (select 1 from public.first_links where connection_id in (cid, cid2))
+         and (select count(*) from public.connection_requests where connection_id = cid2) = 1
+      then ok := ok + 1; else problems := problems || 'connect_by_card doesn''t ask'::text; end if;
+    elsif (select count(*) from public.connections where id in (cid, cid2) and status = 'accepted') = 2
        and (select count(*) from public.first_links where connection_id in (cid, cid2) and source = 'scan') = 2
        and (select outcome from public.connection_requests where connection_id = cid2) = 'accepted'
     then ok := ok + 1; else problems := problems || 'connect_by_card doesn''t answer as before'::text; end if;
@@ -458,12 +463,13 @@
     select string_agg(p.oid::regprocedure::text, ', ' order by p.oid::regprocedure::text) into st from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname in ('public', 'private') and p.prosrc ~ 'connection_not_nows|ask_put_off|ask_not_now'
       and (s.nspname || '.' || p.proname) <> all (array['private.ask_put_off', 'private.ask_not_now', 'public.connection_decline', 'public.connection_remove', 'public.my_requests',
-        'public.asks_for_me', 'public.card_state', 'public.my_contacts_table', 'public.directory_table', 'private.list_pool', 'public.intros_for_me', 'private.guest_connect_to', 'public.admin_request_flags']);
+        'public.asks_for_me', 'public.card_state', 'public.my_contacts_table', 'public.directory_table', 'private.list_pool', 'public.intros_for_me', 'private.guest_connect_to', 'public.admin_request_flags',
+        'public.member_block', 'public.ask_by_card']);   -- new-look 58: a block puts the ask off for the one who blocked
     select count(distinct s.nspname || '.' || p.proname) into n from pg_proc p join pg_namespace s on s.oid = p.pronamespace
     where s.nspname in ('public', 'private') and p.prosrc ~ 'connection_not_nows|ask_put_off|ask_not_now';
-    if st is null and n = 13 then ok := ok + 1; else problems := problems || ('who knows of a Not now: ' || n || ' functions, new: ' || coalesce(st, 'none')); end if;
+    if st is null and n = (case when to_regprocedure('public.member_block(uuid)') is null then 13 else 15 end) then ok := ok + 1; else problems := problems || ('who knows of a Not now: ' || n || ' functions, new: ' || coalesce(st, 'none')); end if;
     -- a waiting scan is no connection in the admin's figures
-    st := pg_get_functiondef('public.admin_stats(date,date,text)'::regprocedure);
+    st := pg_get_functiondef(coalesce(to_regprocedure('private.admin_stats_inner(date,date,text)'), to_regprocedure('public.admin_stats(date,date,text)')));
     if st !~ 'from public\.connections c where c\.via_share' and st ~ 'where c\.status = ''accepted'' and c\.via_share in' then ok := ok + 1;
     else problems := problems || 'admin_stats counts a waiting scan as a connection'::text; end if;
   exception when others then problems := problems || ('who knows of a Not now: ' || sqlerrm); end;
