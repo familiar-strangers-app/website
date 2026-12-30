@@ -4,6 +4,7 @@
 import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEmail, WORDS, WORK_WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
+import { accountEmail, ACCOUNT_WORDS } from '../supabase/functions/emails/account_template.ts';
 import { createHmac } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -195,6 +196,20 @@ check('signature: one of several passes', await verify(secret, id, String(now), 
 check('signature: changed body fails', !(await verify(secret, id, String(now), body + ' ', 'v1,' + sig, now)));
 check('signature: old timestamp fails', !(await verify(secret, id, String(now), body, 'v1,' + sig, now + 600)));
 check('signature: missing fails', !(await verify(secret, id, String(now), body, '', now)));
+
+// a hold, a closed account and a reply to a report (new-look 58 part 4). The words aren't final (tools/email_words_check.py):
+// this checks the frame, and that all three languages have each of them
+const KINDS = ['account_on_hold', 'account_off_hold', 'account_hold_ended', 'account_closed', 'report_reply'], TYPED = 'Thanks <b>Ana</b> & co.\n\nWe’ve looked into it.';
+for (const locale of ['en', 'ja', 'es-419']) for (const kind of KINDS) {
+  const w = ACCOUNT_WORDS[locale], says = ['account_on_hold', 'report_reply'].includes(kind), e = accountEmail({ id: 'x', kind, email: 'a@example.invalid', locale, message: says ? TYPED : null }), at = `${locale}: ${kind}`;
+  check(`${at}: from us, to them, replies to support, nothing else`, e.from === HELLO && e.to === 'a@example.invalid' && e.reply_to === 'support@familiarstrangers.org' && same(Object.keys(e), ['from', 'to', 'reply_to', 'subject', 'html', 'text']));
+  check(`${at}: its subject, and no line of its own beside what was typed`, !!w.subject[kind] && e.subject === w.subject[kind] && !e.subject.includes('Ana') && same(seen(e.html).map(x => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>')), ['FAMILIAR STRANGERS', ...(says ? ['Thanks <b>Ana</b> & co.', 'We’ve looked into it.'] : [w.line[kind]]), w.reply, POST]), JSON.stringify(seen(e.html)));
+  check(`${at}: no link, and what was typed isn’t code`, hrefs(e).length === 0 && !e.html.includes('<b>') && e.text === [says ? TYPED : w.line[kind], '', w.reply, '', '--', POST].join('\n'), e.text);
+  looks(at, e.html); plainHtml(at, e.html);
+  if (locale === 'en') writeFileSync(`/tmp/k/${kind}_email.html`, e.html);
+}
+check('account emails: an unknown language is English', accountEmail({ id: 'x', kind: 'account_closed', email: 'a', locale: 'xx', message: null }).subject === ACCOUNT_WORDS.en.subject.account_closed);
+for (const message of [null, '  ']) { let threw = false; try { accountEmail({ id: 'x', kind: 'report_reply', email: 'a', locale: 'en', message }); } catch { threw = true; } check(`account emails: a reply with no words (${JSON.stringify(message)}) isn't an email`, threw); }
 
 // News wire (W5a): the approval email and the claim confirm email
 const WF = 'Familiar Strangers <wire@wire.familiarstrangers.org>';

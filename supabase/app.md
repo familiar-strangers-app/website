@@ -195,6 +195,23 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Deleting an account: the reports about them go; the ones they sent stay, pointing at the emptied profile
     (`private.former_member_rules`, the one place to change it).
   - Rolled-back test `tools/rollback_tests/person_reports_checks.sql`.
+- **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
+  header has every answer; new-look 58 part 4). No grants on either table.
+  - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000
+    characters), `sent_by`, `sent_at`. It goes with the report, and stays when whoever sent the report leaves.
+  - private.account_emails: the queue. `kind`, and what it's about: `member` (the sign-in) with `hold` or `reply`, or for a
+    closed account an `address` and `locale`, cleared once it's sent or given up. What was typed is never in it. What became
+    of it: `sent_at`, `resend_id`, `bounced_at`, `stopped`.
+  - The five kinds are class `account` in private.message_kinds: `private.send_verdict` stops them only for an address that
+    bounced, complained or isn't there, or a sign-in that has gone. Nothing the person turned off, a hold or a delete stops them.
+  - `private.tell_on_hold(hold)`, `tell_off_hold(hold)`, `tell_hold_ended(hold)`, `tell_account_closed(member)` (before the
+    account goes) and `tell_report_reply(reply)` queue one each, once. `private.account_email_state(kind, hold or reply)`
+    says what became of it.
+  - `admin_report_reply(p_id, p_report, p_message)`, app owner only. `admin_report_open` gives `can_reply` and `replies`.
+  - The `emails` function takes them from `account_emails_due` (ledger kind `account`, ref the row's id), replies to
+    support@. The words are all in `supabase/functions/emails/account_template.ts`; while it says EMAIL WORDS NOT FINAL
+    `tools/deploy_functions.py` won't deploy it.
+  - Rolled-back test `tools/rollback_tests/hold_emails_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
   when it wasn't one of the two), when, `how` (`removed`, `account_gone`, `other`) and how the connection had started.
@@ -556,7 +573,7 @@ Migration `daily_counts`; its header has the whole contract, with where each num
 
 ## Email tries and job answers (tickets 16 and 17, review fixes, Dec 2026)
 Migration `emails_retried_jobs_kept`; the header of the migration file has the full contract. No member or stranger reads or writes any of it.
-- `private.email_tries`: one row per email a queue handed out, keyed by `kind` (invite, guest_invite, confirm, work_confirm, thanks, cover_reminder, wire_approval, wire_claim, reminder) and `ref` (`private.email_ref`: ids, never a token or address; confirm tokens as md5). `tries`, `last_try_at`, `next_try_at`, `last_error` (at most 200 characters, no address, id or token: `private.email_error_clean`), `gave_up_at`, `sent_at`, `let_go_at` (the queue let it go after a try; never stuck).
+- `private.email_tries`: one row per email a queue handed out, keyed by `kind` (invite, guest_invite, confirm, work_confirm, thanks, cover_reminder, wire_approval, wire_claim, account, reminder) and `ref` (`private.email_ref`: ids, never a token or address; confirm tokens as md5). `tries`, `last_try_at`, `next_try_at`, `last_error` (at most 200 characters, no address, id or token: `private.email_error_clean`), `gave_up_at`, `sent_at`, `let_go_at` (the queue let it go after a try; never stuck).
 - A try is counted when a `*_due` function hands a row out. A failure waits 1 minute, 10 minutes, 1 hour, then 6 hours; the 5th failure gives up. Nothing sent, given up or waiting is handed out again. The old `*_sent` and `*_retry` keep their arguments and go through `private.email_mark`; the new edge functions call `email_sent(kind, key, resend_id)` and `email_failed(kind, key, error)` (service role only; `key` holds the old functions' argument names; a second `email_sent` and an `email_failed` after a send change nothing).
 - `email_reporting_on('emails' | 'reminders')` (service role) records once when a deployed function first reports every result (`private.email_reporting`). Only after that does a handed-out row with no answer come back 10 minutes on, and do failed reminders come back until the event starts. Before it, queues behave as they did.
 - Stuck: not sent, not let go, and given up or last tried over 12 hours ago (`private.emails_stuck(within)`; the live check counts one for 2 hours after it became stuck, `private.email_alarm_window()`).

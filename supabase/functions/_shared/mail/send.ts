@@ -128,7 +128,8 @@ export type Outcome = { ok: true; id: string; skipped?: true } | { ok: false; er
 // again, with its id. Every 409 is a failure (the lead's call, 14 Dec): `invalid_idempotent_request` (the key was used
 // with a different body) doesn't say the earlier try went out, so the row is tried again and, if it keeps answering
 // 409, ends up stuck where the owner sees it; `concurrent_idempotent_requests` (the same key still in flight) is tried later.
-export async function classify(res: Response): Promise<Outcome> {
+// quiet: only the status and Resend's own name for what was wrong, never its text, which can quote the email.
+export async function classify(res: Response, quiet = false): Promise<Outcome> {
   if (res.ok) {
     try { const j = await res.json(); if (j?.id) return { ok: true, id: String(j.id) }; }
     // accepted, but the answer can't be read: tried again with the same key, Resend answers as before, with the id
@@ -143,6 +144,11 @@ export async function classify(res: Response): Promise<Outcome> {
     if (name === 'invalid_idempotent_request' || (!name && text.includes('invalid_idempotent_request')))
       return { ok: false, error: '409 the key was already used with a different email; an earlier try may have gone out' };
   }
+  if (quiet) {
+    let name = '';
+    try { name = String(JSON.parse(text)?.name || ''); } catch (_) { /* not JSON */ }
+    return { ok: false, error: `${res.status} ${/^[a-z_]{1,60}$/.test(name) ? name : ''}`.trim() };
+  }
   return { ok: false, error: scrub(`${res.status} ${text}`) };
 }
 
@@ -156,6 +162,7 @@ export type Row = {
   build: () => Record<string, unknown>; // the Resend payload
   label: string; // for errors: 'invites', 'thanks', …
   oldSent?: string; oldRetry?: string; // the queue's old calls (none for reminders)
+  quiet?: boolean; // see classify; a thrown error keeps its name only
 };
 
 // Announces this function reports every result. False on a database without ticket 16's migration.
@@ -176,11 +183,11 @@ export async function sendRow(ctx: Ctx, row: Row): Promise<Outcome> {
         headers: { Authorization: `Bearer ${ctx.key}`, 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKey(row.kind, row.ref) },
         body: JSON.stringify(payload),
       });
-      out = await classify(res);
+      out = await classify(res, row.quiet);
     }
   } catch (e) {
     const err = e as Error;
-    out = { ok: false, error: scrub(`${err?.name || 'Error'}: ${err?.message ?? e}`) };
+    out = { ok: false, error: scrub(row.quiet ? `${err?.name || 'Error'}` : `${err?.name || 'Error'}: ${err?.message ?? e}`) };
   }
   let r: { error: string | null } | null = null;
   if (ctx.reporting) {

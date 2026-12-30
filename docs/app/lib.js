@@ -387,11 +387,11 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
 const PERSON_POP = 'dialog.persondlg';
 // They open under the finger, so the second half of a double tap would press a button nobody has read. For as long as a
 // double tap lasts, a press where the last one was does nothing. A press anywhere else, a key and a screen reader's
-// press (detail 0) work at once.
+// press (detail 0) work at once. The same goes for a box redrawn by a press.
 const DOUBLE_TAP = 500, SAME_PLACE = 48;   // ms, px
 let tapped = null;
 addEventListener('pointerdown', e => { tapped = e; }, true);
-function skipDoubleTap(dlg) {
+export function skipDoubleTap(dlg) {
   const at = performance.now(), first = tapped;
   if (first) dlg.addEventListener('click', e => {
     if (e.detail && e.timeStamp - at < DOUBLE_TAP && Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) < SAME_PLACE) { e.preventDefault(); e.stopPropagation(); }

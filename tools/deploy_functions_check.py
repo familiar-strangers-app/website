@@ -291,6 +291,17 @@ want(code == 1 and 'emails version=7' in text and 'config.toml' in text, f'--lis
 code, text, api, cli = run(['--list', '--production'])
 want(api.calls == ['/v1/projects/wbxeqxogzdcguwahoqnp/functions'], '--list --production asks production')
 
+# placeholder words: refused for both targets, a dry run too, and only for a function that holds the file
+def marked_export(sha, folder):
+    real_export(sha, folder)
+    with open(os.path.join(folder, 'supabase', 'functions', 'emails', 'run.ts'), 'a') as f: f.write('// ' + d.NOT_FINAL + ': x\n')
+    return folder
+real_export, fake_export = fake_export, marked_export
+for args in (['emails', '--staging'], ['emails', '--staging', '--dry-run'], ['emails', '--production'], ['emails', '--production', '--dry-run']):
+    code, text, api, cli = run(args)
+    want(code == 1 and 'the words in emails/run.ts are placeholders' in text and cli.calls == [], f'placeholder words refused ({" ".join(args)}): {text[:200]}')
+fake_export = real_export
+
 # the tool's environment: an allowlist plus the token, whatever the parent's environment holds
 HOSTILE = {'SUPABASE_CLI_BINARY_OVERRIDE': '/tmp/evil', 'SUPABASE_PROFILE': 'elsewhere', 'NODE_OPTIONS': '--require /tmp/evil.js',
            'npm_config_registry': 'https://registry.evil.invalid', 'HTTPS_PROXY': 'http://proxy.evil.invalid:8080',

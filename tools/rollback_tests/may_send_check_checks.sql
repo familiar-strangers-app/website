@@ -71,7 +71,7 @@
   -- 1. the kinds are registered once each, and the check is closed to members and strangers
   begin
     if (select count(*) from private.message_kinds) >= 8
-       and not exists (select 1 from private.message_kinds where class not in ('sign_in', 'transactional', 'chosen')
+       and not exists (select 1 from private.message_kinds where class not in ('sign_in', 'account', 'transactional', 'chosen')
                        or (class = 'chosen') <> (consent_scope is not null))
        and (select class from private.message_kinds where kind = 'sign_in') = 'sign_in'
        and (select class from private.message_kinds where kind = 'invites') = 'chosen'

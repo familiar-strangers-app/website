@@ -2,7 +2,7 @@
 // admin has no line in the menu and is sent to Join requests, as from Private events. app.js loads this file with
 // import() once the page opens, after the code check.
 import './release.js?v=20261231004456';   // first: stops here if this file is from a newer release than the app that asked
-import { h, icon } from './lib.js?v=20261231004456';
+import { h, icon, land, skipDoubleTap } from './lib.js?v=20261231004456';
 import { t } from './i18n.js?v=20261231004456';
 import { avatar } from './media.js?v=20261231004456';
 import { read, sendSame } from './db.js?v=20261231004456';
@@ -14,7 +14,7 @@ import { dayMonth, shortTime } from './pubhead.js?v=20261231004456';
 let ctx = null, rpc = null;
 export function initReports(c) { ctx = c; rpc = c.rpc; }
 
-const SIZE = 50, MOST = 200, STATUSES = ['open', 'done', 'all'], REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
+const SIZE = 50, MOST = 200, STATUSES = ['open', 'done', 'all'], MESSAGE_MOST = 2000, REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
 const PHONE = '(max-width: 700px)', MENU = '(min-width: 900px)';   // MENU: the menu is beside the page
 const nameOf = n => n || t('net.former_member');
 const reasonOf = r => t('reports.reason_' + (REASONS.includes(r) ? r : 'other'));
@@ -159,6 +159,7 @@ export async function reportsView() {
   // address) takes it too. Opening is asked once per press and never tried again by itself: each is a line in the admin log.
   function openReport(row) {
     let marking = false, known = null, isDone = false;   // known: the report as it was read
+    let asks = null, replying = false, fresh = false, last = {};   // the reply being written, over the report; on its way; just sent; what was sent, and its id
     const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
@@ -169,16 +170,17 @@ export async function reportsView() {
     // its links take the page's place, and Reports itself closes the report.
     const main = body.closest('main');
     const behind = () => {
-      const off = [...body.parentNode.children].filter(e => ![dlg, scrim, heard].includes(e)).concat([...main.children].filter(e => !e.contains(dlg)));
+      const off = [...body.parentNode.children].filter(e => ![dlg, scrim, heard, ...(asks ? asks.nodes : [])].includes(e)).concat([...main.children].filter(e => !e.contains(dlg)));
       const menu = [document.querySelector('.mbar'), document.getElementById('side')].filter(Boolean);
       off.forEach(e => { e.inert = dlg.open; }); menu.forEach(e => { e.inert = dlg.open && !beside.matches; });
     };
     const on = (what, type, f) => what.addEventListener(type, e => { if (dlg.isConnected) f(e); else mind.abort(); }, { signal: mind.signal });
-    on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); dlg.close(); } });
-    on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]')) dlg.close(); });
+    on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
+    on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
+      if (asks) asks.shut();
       mind.abort(); dlg.remove(); scrim.remove(); behind();
       const at = document.activeElement;
       if (!at || at === document.body) toRow(row.id);   // not when it's in the menu
@@ -211,8 +213,67 @@ export async function reportsView() {
         d.note ? h('p', { class: 'reportnote', text: t('reports.quote', { note: d.note }) }) : '',
         h('div', { class: 'hint small reportfrom', text: t('reports.from', { name: nameOf(d.from), when: timeOf(d.sent_at) }) }),
         h('div', { class: 'lbl', text: t('reports.about_person', { name: d.about_first || nameOf(d.about) }) }), h('div', { text: times + ' · ' + blocks }),
+        ...repliesOf(d),
         ...(d.status === 'done' ? [h('p', { class: 'reportstate' }, statusOf(d))]
-          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), h('div', { class: 'reportend' }, said, done)]));
+          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), saidSent(d), h('div', { class: 'reportend' }, said, d.can_reply ? h('button', { type: 'button', class: 'btn ghost replyto', text: t('reports.reply', { name: fromFirst(d) }), onclick: () => askReply(d) }) : null, done)]));
+    }
+
+    // ---- the reply to whoever sent it (new-look 58 part 4) ----
+    // can_reply: false when they have left or their address doesn't work; a database from before replies has no such key
+    const fromFirst = d => d.from_first || nameOf(d.from);
+    const NOT_SENT = ['bounced', 'blocked', 'no_address', 'refused', 'gone', 'not_needed', 'not_here'];   // what became of the email
+    // Those sent before: what was written, and when. The one sent just now is the box over the buttons instead, until the report is opened again
+    const repliesOf = d => (d.replies || []).slice(0, fresh && d.status !== 'done' ? -1 : undefined).map(r => h('div', { class: 'reportreply', 'data-email': r.email },
+      h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
+      h('div', { class: 'hint small reportfrom', text: (NOT_SENT.includes(r.email) ? '' : t('reports.reply_sent', { name: fromFirst(d) }) + ' ') + timeOf(r.sent_at) })));
+    const saidSent = d => fresh ? h('div', { class: 'reportsaid', role: 'status', tabindex: '-1', text: t('reports.reply_sent', { name: fromFirst(d) }) }) : '';
+    // It's written over the report. Nothing closes it while it's being sent. A try with no answer is made again under the
+    // same id, so it's one reply and one email; pressing Send again with the same words is still that one
+    function askReply(d) {
+      if (asks) return;
+      const name = fromFirst(d), shade = h('div', { class: 'reportscrim over' });
+      const said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const box = h('textarea', { id: 'reply-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'reply-hint', oninput: () => ready() });
+      const send = h('button', { type: 'button', class: 'btn', i18n: 'report.send', onclick: async () => {
+        const words = box.value.trim();
+        if (replying || !words) return;
+        if (last.words !== words) last = { id: crypto.randomUUID(), words };
+        replying = true; send.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        const r = await sendSame(asked(s => rpc('admin_report_reply', { p_id: last.id, p_report: d.id, p_message: words }, s)));
+        replying = false; send.removeAttribute('aria-busy'); box.readOnly = false;
+        const wrong = replySaid(r, words, d);
+        if (wrong) { said.textContent = wrong; said.hidden = false; }
+      } });
+      const ready = () => send.setAttribute('aria-disabled', String(!box.value.trim()));
+      const ask = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'reply-title' }, h('h2', { id: 'reply-title', text: t('reports.reply', { name }) }),
+        h('p', { i18n: 'reports.reply_body' }), h('label', { class: 'lbl', for: 'reply-message', i18n: 'feedback.col_message' }), box,
+        h('p', { class: 'hint small', id: 'reply-hint', text: t('reports.reply_hint', { name, about: d.about_first || nameOf(d.about) }) }),
+        h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), send));
+      asks = { nodes: [shade, ask], typed: () => replying || !!box.value.trim(),
+        shut() { asks = null; ask.remove(); shade.remove(); dlg.inert = false; },
+        leave() { if (replying) return; this.shut(); land(inside.querySelector('.replyto') || x); } };
+      ready();
+      dlg.after(shade, ask); dlg.inert = true;
+      ask.show(); skipDoubleTap(ask); box.focus();
+    }
+    // What the answer says goes to the page and the report that are up now, whichever asked. The words of what went wrong come
+    // back to be shown over the buttons, or are said over the page when the report has closed; null when it was sent.
+    function replySaid(r, words, d) {
+      const pg = upNow();
+      if (r.state === 'answered' && r.data && r.data.state === 'sent') {
+        last = {};
+        if (!pg) return null;
+        if (pg.pop && pg.pop.id === row.id) pg.pop.isReplied(words, pg.pop === pop);
+        if (!dlg.isConnected) pg.heard.textContent = t('reports.reply_sent', { name: fromFirst(d) });
+        return null;
+      }
+      console.error(r.error);
+      if (!pg) return null;
+      const e = r.error || {}, gone = e.code === 'P0002';
+      const wrong = t(gone ? 'reports.gone' : notAllowed(e) ? 'aflags.not_allowed' : r.state === 'refused' ? 'bimp.save_failed' : 'block.unsure');
+      if (gone) pg.isGone(row.id);
+      if (dlg.isConnected) return wrong;
+      ctx.flash(wrong, 'bad'); return null;
     }
 
     // Marking one twice changes nothing, so a try with no answer is made again. The pop-up can be closed meanwhile.
@@ -225,7 +286,7 @@ export async function reportsView() {
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
       const pg = upNow();
       if (!pg) { if (ok) ctx.recount(); return; }
-      if (ok) { pg.isDone(row.id); if (dlg.isConnected) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
+      if (ok) { pg.isDone(row.id); if (dlg.isConnected && !asks) dlg.close(); pg.heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
       if (pg.status(row.id) === 'done') return;   // saved by another press
       const gone = !!r.error && r.error.code === 'P0002';
@@ -241,6 +302,17 @@ export async function reportsView() {
       const at = inside.contains(document.activeElement);
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
+    },
+    // own: this report's own press. Another's leaves what's being written here alone
+    isReplied(message, own) {
+      if (!known || (!own && (known.replies || []).some(r => r.message === message))) return;   // opened again since, and it was there
+      if (asks && own) asks.shut();
+      known = { ...known, replies: [...(known.replies || []), { message, sent_at: new Date().toISOString(), email: 'waiting' }] }; fresh = true;
+      const at = !asks && (own || inside.contains(document.activeElement));
+      show(known); skipDoubleTap(dlg);
+      const box = inside.querySelector('.reportsaid') || x;
+      if (at) box.focus({ preventScroll: true });
+      if (!asks) box.scrollIntoView({ block: 'nearest' });
     } };
     face(row);
     heard.textContent = '';

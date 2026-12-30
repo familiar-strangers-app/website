@@ -117,7 +117,7 @@
       if k <> 'ben' and j -> k is distinct from b -> k then miss := concat_ws(', ', miss, 'changed for ' || k); end if;
     end loop;
     select string_agg(e.key || ' ' || e.value, ', ') into k from jsonb_each_text(b -> 'ben') e join private.message_kinds m on m.kind = split_part(e.key, ' ', 1)
-      where e.value is distinct from case when m.class = 'sign_in' or m.kind = 'team_invite' then j -> 'ben' ->> e.key else 'stopped' end;
+      where e.value is distinct from case when m.class in ('sign_in', 'account') or m.kind = 'team_invite' then j -> 'ben' ->> e.key else 'stopped' end;
     if k is not null then miss := concat_ws(', ', miss, k); end if;
     -- found by address too; and an account being deleted is still 'gone' first
     if private.send_verdict(null, 'zz58n.lee@example.test', 'person', ben, 'invites', 'email') <> 'stopped' then miss := concat_ws(', ', miss, 'by address'); end if;

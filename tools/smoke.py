@@ -999,7 +999,11 @@ else bad := bad || ' | member_report: not sent'; end if;
 if (select count(*) from private.person_reports where reporter = c and about = d) = 1 then ok := ok + 1; else bad := bad || ' | member_report: the same send twice is not one report'; end if;""")
 for who, cl in (('the one who sent it', 'cl_c'), ('the one reported', 'cl_d'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
     cant(f'read a report, as {who}', cl, "select count(*) into n from private.person_reports;\nn := 1;")
-    for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())'):
+    # new-look 58 part 4: the reply to one, and the emails about an account
+    for t in ('person_report_replies', 'account_emails'):
+        cant(f'read {t}, as {who}', cl, f"select count(*) into n from private.{t};\nn := 1;")
+    cant(f'call account_emails_due, as {who}', cl, "perform public.account_emails_due(1);\nn := 1;")
+    for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())', "admin_report_reply(gen_random_uuid(), gen_random_uuid(), 'x')"):
         cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
     cant(f'read the count of reports, as {who}', cl, "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 cant('write a report straight', 'cl_c', "insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), u, d, 'other');\nget diagnostics n = row_count;")
@@ -1272,7 +1276,8 @@ for what, sql in OFFICE:
     cant(f'{what} (a staff admin)', 'cl_s', sql)
 # the reports about people are the app owner's alone too
 cant('read a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_reports;\nn := 1;")
-for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())'):
+cant('read a reply to a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_report_replies;\nn := 1;")
+for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())', "admin_report_reply(gen_random_uuid(), gen_random_uuid(), 'x')"):
     cant(f'call {call.split("(")[0]} (a staff admin)', 'cl_s', f"perform public.{call};\nn := 1;")
 cant('read the count of reports (a staff admin)', 'cl_s', "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 add("  delete from private.admins where user_id = c;")
