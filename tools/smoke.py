@@ -1032,6 +1032,7 @@ for who, cl in (('the one put on hold', 'cl_d'), ('a member', 'cl_c'), ('a busin
         cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
 cant('call my_hold (a stranger)', 'anon', "perform public.my_hold();\nn := 1;")
 cant('call member_unavailable (a stranger)', 'anon', "perform public.member_unavailable(d, null);\nn := 1;")
+cant('call member_away (a stranger)', 'anon', "perform public.member_away(d, null);\nn := 1;")
 cant('write when you asked to be deleted', 'cl_c', "insert into private.account_deletes_asked (member, asked_at) values (c, now());\nget diagnostics n = row_count;")
 cant('write a hold', 'cl_c', "insert into private.account_holds (member) values (d);\nget diagnostics n = row_count;")
 step('admin_hold_put', f"""select id into drep from private.person_reports where reporter = c and about = d;
@@ -1057,11 +1058,21 @@ exception when sqlstate 'FS001' then ok := ok + 1; end;
 if not exists (select 1 from public.accounts_due_for_delete() x where x = d) then ok := ok + 1; else bad := bad || ' | accounts_due_for_delete: due at 5 days'; end if;
 {as_('cl_d')}
 if public.set_account_deleting(false) is null then ok := ok + 1; else bad := bad || ' | set_account_deleting on hold: not kept'; end if;
+-- what they see of an event, and that they can't answer one (hold_answers)
+select e.id into tk from public.events e where e.visibility = 'public' limit 1;
+if tk is not null then
+  if public.public_event(tk) -> 'on_hold' = 'true' and public.public_event(tk) -> 'member' = 'false' then ok := ok + 1; else bad := bad || ' | public_event: not a page to look at, for someone on hold'; end if;
+end if;
+begin perform public.guest_rsvp(gen_random_uuid(), 'going'); bad := bad || ' | guest_rsvp: someone on hold can answer';
+exception when sqlstate 'FS001' then ok := ok + 1; end;
 -- what others are told
 {as_('cl_u')}
+if public.member_away(d, null) = '{{"state": "card"}}' and public.member_away(v, null) is null then ok := ok + 1; else bad := bad || ' | member_away: wrong for a member with no tie'; end if;
+if public.connect_request(d) = '{{"state": "unavailable"}}' and not public.contact_save(d) then ok := ok + 1; else bad := bad || ' | connect_request or contact_save: went to someone on hold'; end if;
 if public.member_unavailable(d, null) and not public.member_unavailable(v, null) and not public.member_unavailable(null, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: wrong for a member with no tie'; end if;
 if public.directory_table('zzsmoke', p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: has someone on hold'; end if;
 {as_('cl_c')}
+if public.member_away(d, null) is null then ok := ok + 1; else bad := bad || ' | member_away: says something to the one who blocked them'; end if;
 if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true for the one who blocked them'; end if;
 {as_('cl_d')}
 if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true for themselves'; end if;
@@ -1074,6 +1085,7 @@ select (x ->> 'id')::uuid into tk from jsonb_array_elements(j -> 'rows') x where
 if tk = drep and (j -> 'counts' ->> 'hold')::int >= 1 then ok := ok + 1; else bad := bad || ' | admin_reports_page: the report about someone on hold is not under hold'; end if;
 if public.admin_report_open(drep) ->> 'hold_since' is not null then ok := ok + 1; else bad := bad || ' | admin_report_open: no hold_since'; end if;
 if public.admin_report_open(drep) ->> 'hold_email' = 'waiting' then ok := ok + 1; else bad := bad || ' | admin_report_open: the email about the hold is not waiting'; end if;
+if public.admin_report_open(drep) ? 'only_admin' and (public.admin_report_open(drep) ->> 'reporters')::int = 1 then ok := ok + 1; else bad := bad || ' | admin_report_open: no reporters or only_admin'; end if;
 if public.admin_hold_put(d, null, 'Zzsmoke other') -> 'already' = 'true' then ok := ok + 1; else bad := bad || ' | admin_hold_put: other words on someone on hold are not said to be left out'; end if;
 {BACK}
 if private.send_verdict(d, null, 'business', bb, 'invites', 'email') = 'on_hold' then ok := ok + 1; else bad := bad || ' | send_verdict: not on_hold'; end if;

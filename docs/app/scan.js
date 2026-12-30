@@ -3,11 +3,11 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231035110';
-import { t, locale } from './i18n.js?v=20261231035110';
-import { avatar } from './media.js?v=20261231035110';
-import { read, sendSame, sameMember } from './db.js?v=20261231035110';
-import { dayMonth } from './pubhead.js?v=20261231035110';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261231103841';
+import { t, locale } from './i18n.js?v=20261231103841';
+import { avatar } from './media.js?v=20261231103841';
+import { read, sendSame, sameMember } from './db.js?v=20261231103841';
+import { dayMonth } from './pubhead.js?v=20261231103841';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -161,8 +161,12 @@ export function startedBy({ source, you_asked, card, name, on }) {
 // ---------- a card on hold (new-look 58 part 4) ----------
 // Every card of someone whose account is on hold, and their page for a member who has nothing to do with them. It never
 // says whose it is, or why. Only the database's own answer shows it: a failed connection never does. home: where its button goes
-export const cardOnHold = home => h('section', { class: 'card scancard holdcard' }, h('h1', { i18n: 'cardhold.title' }), h('p', { i18n: 'cardhold.body' }),
-  h('div', { class: 'btns' }, h('a', { class: 'btn ghost', href: home, i18n: 'cardhold.go' })));
+// (label: its words, inside the app)
+export const cardOnHold = (home, label = t('cardhold.go')) => h('section', { class: 'card scancard holdcard' }, h('h1', { i18n: 'cardhold.title' }), h('p', { i18n: 'cardhold.body' }),
+  h('div', { class: 'btns' }, h('a', { class: 'btn ghost', href: home, text: label })));
+// For someone whose own account is on hold, at the top of a page they may look at: what they can't do, and the way to why.
+// Drawn from the database's own answer about them (on_hold), and never anything a signed-out visitor or another member sees
+export const youOnHold = key => h('div', { class: 'saybox youonhold', role: 'status' }, h('strong', { i18n: key }), h('p', {}, h('a', { href: './#/profile', i18n: 'hold.about' })));
 const heldCard = r => r.state === 'refused' && !!r.error && r.error.code === 'FS002';
 
 // ---------- the calls ----------
@@ -206,7 +210,7 @@ function details(card, inApp) {
 
 // Draws the card and where the person looking stands with it. o:
 //   p            cardAt(…)
-//   who          'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account, or a hidden one: no Connect)
+//   who          'held' (their own account is on hold: they only look), 'out' (signed out), 'new' (signed in, no profile yet), 'member', or 'office' (the office account, or a hidden one: no Connect)
 //   got          open_card's answer when it's already been read (card.js);   again()  Try again, after a load that failed
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
@@ -219,7 +223,7 @@ export async function scanCard(o) {
   if (!p.ok) return line('public.not_found');
   const [at, got] = await Promise.all([who === 'member' ? standing(p) : null, o.got || openCard(p)]);
   if (!live()) return;
-  const onHold = () => { if (o.held) o.held(); return draw(cardOnHold(inApp ? '#/profile' : './')); };
+  const onHold = () => { if (o.held) o.held(); return draw(inApp ? cardOnHold('#/contacts', t('nav.back_to', { name: t('contacts.heading') })) : cardOnHold('./')); };
   if (heldCard(got)) return onHold();
   if (got.state !== 'answered') return line('public.load_failed', true);
   const card = got.data;
@@ -367,6 +371,8 @@ export async function scanCard(o) {
     if (pressed) focus();
   }
 
+  // on hold themselves: the card, to look at
+  if (card.on_hold) return draw(h('div', { class: 'heldlook' }, youOnHold('youhold.card'), h('section', { class: 'card pinned centred scancard' }, face())));
   const asked = !!(at && at.data && at.data.asked_you);
   if (who === 'out') return put(face(), h('div', { class: 'cardacts' }, act('scan.sign_in', o.signIn, true), h('a', { class: 'btn block ghost', href: o.joinHref(card), i18n: 'scan.join', onclick: o.keep }), save()), hint(t('scan.come_back', { name })));
   if (who === 'new' || (at && at.state === 'answered' && !at.data)) return put(face(), sayBox(t('scan.name_title', { name }), t('scan.name_body', { name }),

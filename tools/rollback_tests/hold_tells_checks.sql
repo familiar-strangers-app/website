@@ -63,7 +63,7 @@
     select jsonb_object_agg(e ->> 'id', e -> 'hold_message') into j from jsonb_array_elements(pg_temp.ht_call(cl_own, 'public.admin_reports_page(''all'', p_limit => 200)') -> 'rows') e where e ->> 'id' in (rep::text, repm::text);
     if j = jsonb_build_object(rep, 'Zz58twhy', repm, null) then ok := ok + 1; else problems := problems || format('the list, what the hold''s message is: %s', j); end if;
     select e into j from jsonb_array_elements(public.account_emails_due(100)) e where e ->> 'email' = 'zz58t.kit@example.test';
-    if j - 'id' = '{"kind": "account_on_hold", "email": "zz58t.kit@example.test", "locale": "en", "message": "Zz58twhy"}' then ok := ok + 1; else problems := problems || format('the email: %s', j); end if;
+    if j - 'id' = '{"kind": "account_on_hold", "email": "zz58t.kit@example.test", "locale": "en", "first_name": "Zz58tkit", "message": "Zz58twhy"}' then ok := ok + 1; else problems := problems || format('the email: %s', j); end if;
     perform public.email_sent('account', jsonb_build_object('p_id', j ->> 'id'), 'zz58t-re-1');
     if pg_temp.ht_call(cl_own, format('public.admin_report_open(%L)', rep)) ->> 'hold_email' = 'sent' then ok := ok + 1; else problems := problems || 'the report, once the email went'::text; end if;
     perform public.record_email_event('zz58t-re-1', 'email.bounced', 'zz58t.kit@example.test', '{}');

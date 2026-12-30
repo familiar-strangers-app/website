@@ -58,11 +58,13 @@ btn = lambda pg, w, sel=HOLD: pg.locator(f'{sel} button', has_text=w)
 focused = lambda pg: pg.evaluate("document.activeElement.className + '|' + document.activeElement.textContent")
 signed_in = lambda pg: pg.evaluate('!!window.__MOCK.session')
 DLG = 'dialog.holddlg'
+REFD = "window.__rpcError = { my_delete_check: { code: 'P0001', message: 'no', status: 400 } };"
 TOP = 'Your account is on hold You can’t use Familiar Strangers for now.'
 WHY = 'We’ve emailed you about why. Reply to that, or write to us, and we will take your response into consideration. Write to us Sign out'
 PAGE = f'{TOP} Nothing’s been deleted. {WHY} Delete my account'
 GOING = lambda d: f'{TOP} {WHY} Your account will be deleted on {d} Changed your mind? You can keep it until then. It’ll still be on hold. Keep my account'
 BOX = 'This card isn’t available right now You haven’t done anything wrong. Try the link again another time. Go to Familiar Strangers'
+INBOX = BOX.replace('Go to Familiar Strangers', 'Back to Contacts')
 
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -78,7 +80,7 @@ with sync_playwright() as p:
     check('44px to press on each', all(h >= 43 for h in hs), hs)
     check('nothing sideways', nowide(pg))
     asked = len(pg.evaluate('window.__rpcs'))
-    for h in ('#/settings', '#/m/kit', '#/admin', '#/event/' + CODE, '#/nowhere'):
+    for h in ('#/settings', '#/m/kit', '#/admin', '#/log/' + CODE, '#/nowhere'):
         pg.evaluate('h => { location.hash = h; }', h); pg.wait_for_timeout(250)
         check('the same page at ' + h.split('/' + CODE)[0], words(pg, HOLD) == PAGE and signed_in(pg), words(pg, 'main'))
     check('and nothing more is asked for', len(pg.evaluate('window.__rpcs')) == asked, pg.evaluate('window.__rpcs').__str__()[-300:])
@@ -175,30 +177,105 @@ with sync_playwright() as p:
     en = json.load(open('docs/app/i18n/en.json'))
     check('a dead link still says so', en['public.not_found'] in words(pg, 'main') and pg.locator(HOLD).count() == 0, words(pg, 'main')); closes(pg, 'a dead link', pe, ctx)
     ctx, pg, pe = open_page(b, mock(cardHeld=True), f'#/scan/kit/{CODE}')
-    check('signed in: the same box', words(pg, HOLD) == BOX and pg.locator(HOLD + ' a').get_attribute('href') in ('#/profile', './'), words(pg, 'main')); shot(pg, 'Cardhold_' + SIZE + '_signedin'); closes(pg, 'a card, signed in', pe, ctx)
+    check('signed in: the same box, and back to Contacts', words(pg, HOLD) == INBOX and pg.locator(HOLD + ' a').get_attribute('href') == '#/contacts', words(pg, 'main')); shot(pg, 'Cardhold_' + SIZE + '_signedin'); closes(pg, 'a card, signed in', pe, ctx)
     ctx, pg, pe = open_page(b, mock(), f'#/scan/kit/{CODE}', wait='main .scancard button', settle=500)
     pg.evaluate("window.__MOCK.cardHeld = true"); pg.locator('main .scancard button', has_text='Connect').first.click(); pg.wait_for_selector(HOLD)
-    check('a card left open: the press turns it to the box', words(pg, HOLD) == BOX, words(pg, 'main')); closes(pg, 'a card left open', pe, ctx)
+    check('a card left open: the press turns it to the box', words(pg, HOLD) == INBOX, words(pg, 'main')); closes(pg, 'a card left open', pe, ctx)
 
     # 8. Their page, for a member
     for h in ('#/m/kit', '#/m/' + KIT):
         ctx, pg, pe = open_page(b, mock(heldMembers=[KIT]), h)
-        check(f'{"by id" if KIT in h else "by handle"}: the same box in the app', words(pg, HOLD) == BOX and 'Marlow' not in words(pg, 'main'), words(pg, 'main'))
+        check(f'{"by id" if KIT in h else "by handle"}: the same box in the app', words(pg, HOLD) == INBOX and 'Marlow' not in words(pg, 'main'), words(pg, 'main'))
         if KIT not in h: shot(pg, 'Cardhold_' + SIZE + '_inapp')
         closes(pg, h[:7], pe, ctx)
     me = base['session']['user']['id']
-    T = {'connected': {'connections': [{'id': 'c9', 'requester': me, 'addressee': KIT, 'status': 'accepted', 'created_at': iso(now)}]},
-         'saved': {'saved_contacts': [{'id': 's9', 'owner': me, 'member': KIT, 'created_at': iso(now), 'removed_at': None}]}}
-    for who, extra in T.items():
-        m = mock(heldMembers=[KIT])
-        for k, v in extra.items(): m['tables'][k] = m['tables'].get(k, []) + v
-        ctx, pg, pe = open_page(b, m, '#/m/' + KIT, wait='main section', settle=700)
-        check(who + ': their page stays as it was', pg.locator(HOLD).count() == 0 and 'Kit Marlow' in words(pg, 'main'), words(pg, 'main')); shot(pg, f'Person_{SIZE}_{who}_asnow'); closes(pg, who, pe, ctx)
-    for why, init in (('no answer', FAST + "window.__rpcHang = { member_unavailable: true };"), ('refused', "window.__rpcError = { member_unavailable: { code: 'P0001', message: 'no', status: 400 } };")):
+    PIC = 'https://pics.example.test/kit.jpg'
+    link = lambda st, mine=False, at=now: {'id': 'c9', 'requester': me if mine else KIT, 'addressee': KIT if mine else me, 'status': st, 'created_at': iso(at)}
+    def tied(connections=(), saved=False, notes=False, lang='en', **kw):
+        m = mock(heldMembers=[KIT], lang=lang, **kw); T = m['tables']
+        T['connections'] = T.get('connections', []) + list(connections)
+        if saved: T['saved_contacts'] = T.get('saved_contacts', []) + [{'id': 's9', 'owner': me, 'member': KIT, 'created_at': iso(now), 'removed_at': None}]
+        for x in T['profiles'] + m['names']:
+            if x['id'] == KIT: x['avatar_path'] = 'u/kit/zz.jpg'
+        if notes:
+            T['contact_notes'] = T.get('contact_notes', []) + [{'owner': me, 'contact': KIT, 'how_met': 'At the door of the Mixer'}]
+            T['conversations'] = T.get('conversations', []) + [{'id': 'v9', 'owner': me, 'body': 'Owes me a record', 'happened_on': '2026-12-20', 'created_at': iso(now), 'event_id': None, 'log_event_id': None}]
+            T['conversation_links'] = T.get('conversation_links', []) + [{'conversation_id': 'v9', 'owner': me, 'kind': 'member', 'target': KIT, 'pinned_at': None}]
+        return m
+    GONE, STILL = 'Kit’s details aren’t available right now.', 'Your notes are still here.'
+    menu = lambda pg: [x.strip().split('\n')[0] for x in pg.locator('main .sheetmenu button:visible, main .sheetmenu a:visible').all_inner_texts() if x.strip()]
+    for who, kw, out in (('connected', dict(connections=[link('accepted')]), 'Disconnect'), ('saved', dict(saved=True), 'Remove from contacts')):
+        for h in ('#/m/kit', '#/m/' + KIT):
+            ctx, pg, pe = open_page(b, tied(**kw), h, wait='main .awayperson', settle=400); t = words(pg, 'main .awayperson')
+            check(f'{who}, {h[:7]}: name, initials and the line, and no more', t.startswith('KM Kit Marlow ' + GONE) and STILL not in t and 'Just for you' not in t and 'Connect' not in t and 'hold' not in t and pg.locator('main .btn').count() == 0, t)
+            check(f'{who}, {h[:7]}: the photo isn’t asked for', pg.locator('main .awayperson img').count() == 0 and 'zz.jpg' not in pg.content()); shot(pg, f'Person_{SIZE}_{who}')
+            pg.locator('main .sheetmenu > summary').click(); pg.wait_for_timeout(200)
+            check(f'{who}, {h[:7]}: the menu’s three', [x for x in (out, 'Block Kit', 'Report') if any(y.startswith(x) for y in menu(pg))] == [out, 'Block Kit', 'Report'] and len(menu(pg)) == 3, menu(pg)); shot(pg, f'Person_{SIZE}_{who}_menu'); closes(pg, who, pe, ctx)
+        ctx, pg, pe = open_page(b, tied(notes=True, **kw), '#/m/kit', wait='main .awayperson', settle=500); t = words(pg, 'main .awayperson')
+        check(who + ', with notes: they’re there', f'{GONE} {STILL}' in t and 'just for you' in t.lower() and 'At the door of the Mixer' in t and 'Owes me a record' in t and nowide(pg), t); shot(pg, f'Person_{SIZE}_{who}_notes'); closes(pg, who + ' notes', pe, ctx)
+    ctx, pg, pe = open_page(b, tied(saved=True), '#/m/kit', wait='main .awayperson'); pg.locator('main .sheetmenu > summary').click(); pg.locator('main .sheetmenu button', has_text='Remove from contacts').click(); pg.wait_for_selector(HOLD)
+    check('taken out of Contacts: then it’s a stranger’s box', words(pg, HOLD) == INBOX, words(pg, 'main')); closes(pg, 'removed', pe, ctx)
+    # a request, each way; and pressed on a page left open
+    ctx, pg, pe = open_page(b, tied([link('pending', True)]), '#/m/' + KIT, wait='main .askbox', settle=400)
+    check('you asked them: it stays Sent', words(pg, 'main .askbox').startswith('Sent') and 'available' not in words(pg, 'main'), words(pg, 'main')); shot(pg, f'Person_{SIZE}_sent'); closes(pg, 'sent', pe, ctx)
+    AWAY = 'This request isn’t available right now.'
+    for h in ('#/m/kit', '#/m/' + KIT):
+        ctx, pg, pe = open_page(b, tied([link('pending')]), h, wait='main .awayask', settle=300)
+        check(f'they asked you, {h[:7]}: the line, and a way back', words(pg, 'main') == 'Contacts ' + AWAY and pg.locator('main a').first.get_attribute('href') == '#/contacts', words(pg, 'main')); shot(pg, f'Request_{SIZE}_away'); closes(pg, 'asked by', pe, ctx)
+    ctx, pg, pe = open_page(b, tied([link('pending')]), '#/contacts', wait='main section', settle=900)
+    check('their request isn’t in the list, or counted', pg.locator('.reqrow').count() == 0 and 'Kit' not in words(pg, 'main'), words(pg, 'main')[:300])
+    pg.evaluate('window.__MOCK.heldMembers = []'); pg.reload(); pg.wait_for_timeout(900)
+    pg.evaluate("window.__MOCK.heldMembers = []"); pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(300); pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_selector('.reqrow'); pg.wait_for_timeout(300)
+    check('off hold, it’s there again', 'Kit Marlow' in words(pg, '.reqrow'), words(pg, '.reqrow'))
+    pg.evaluate("window.__MOCK.heldMembers = ['" + KIT + "']"); pg.locator('.reqrow button', has_text='Accept').click(); pg.locator('.reqrow', has_text=AWAY).wait_for() if pg.locator('.reqrow').count() else None; pg.wait_for_timeout(200)
+    check('Accept on a page left open: the line, and nobody’s connected', AWAY in words(pg, 'main') and pg.evaluate("window.__MOCK.tables.connections.find(c => c.id === 'c9').status") == 'pending' and pg.locator('dialog[open]').count() == 0, words(pg, 'main')[:300]); shot(pg, f'Request_{SIZE}_left_open'); closes(pg, 'request row', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(), '#/m/kit', wait='main .actions .btn', settle=300)
+    pg.evaluate("window.__MOCK.heldMembers = ['" + KIT + "']; window.__MOCK.names = [{ id: '" + KIT + "', first_name: 'Kit', last_name: 'Marlow' }]"); pg.locator('main .actions .btn', has_text='Connect').click(); pg.locator('main', has_text='Kit isn’t available to connect.').wait_for()
+    check('Connect on a page left open: the words, no request', 'hold' not in words(pg, 'main') and pg.evaluate("(window.__MOCK.tables.connections || []).filter(c => [c.requester, c.addressee].includes('" + KIT + "')).length") == 0, words(pg, 'main')); shot(pg, f'Person_{SIZE}_connect_left_open'); closes(pg, 'connect', pe, ctx)
+    # it's never read into a failure, and never asked about where a page can be read
+    for why, init in (('no answer', FAST + "window.__rpcHang = { member_away: true };"), ('refused', "window.__rpcError = { member_away: { code: 'P0001', message: 'no', status: 400 } };")):
         ctx, pg, pe = open_page(b, mock(heldMembers=[KIT]), '#/m/' + KIT, init=init, wait='main section, main .card', settle=1500)
-        check(why + ': the page stays as it was', pg.locator(HOLD).count() == 0 and 'Kit Marlow' in words(pg, 'main'), words(pg, 'main')); closes(pg, why, pe, ctx)
+        check(why + ': the page stays as it was', pg.locator(HOLD).count() == 0 and 'Kit Marlow' in words(pg, 'main') and 'available' not in words(pg, 'main'), words(pg, 'main')); closes(pg, why, pe, ctx)
     ctx, pg, pe = open_page(b, mock(), '#/m/kit', wait='main section', settle=600)
-    check('a page that opens asks nothing about holds', rpcs(pg, 'member_unavailable') == [] and 'Kit Marlow' in words(pg, 'main'), rpcs(pg, 'member_unavailable')); closes(pg, 'not on hold', pe, ctx)
+    check('a page that opens asks nothing about holds', rpcs(pg, 'member_away') == [] and 'Kit Marlow' in words(pg, 'main'), rpcs(pg, 'member_away')); closes(pg, 'not on hold', pe, ctx)
+
+    # 8b. On hold yourself: a card, an event and a business still open, to look at
+    ABOUT = 'About the hold'; NOPE = ('Connect', 'RSVP', 'Save to my phone', 'Follow', 'Sign in', 'Join')
+    EV = {'id': CODE, 'title': 'Boxing Day', 'translations': {}, 'starts_at': iso(now + timedelta(days=5)), 'ends_at': None, 'timezone': 'Pacific/Auckland', 'venue': 'Whammy Bar', 'city': 'Auckland', 'address': '1 Street', 'description': 'Three bands.', 'members_only': False,
+          'cancelled': False, 'rsvp_open': True, 'over': False, 'poster_path': None, 'cover_path': None, 'look': {}, 'poster_line': None, 'host': {'name': 'Loud Cousins', 'handle': 'loudcousins', 'logo_path': None, 'business': True}, 'house': False, 'signed_in': True, 'member': True, 'my_rsvp': None}
+    PRIV = {'private': True, 'host': EV['host'], 'signed_in': True}
+    BIZ = {'id': 'b9', 'name': 'Loud Cousins', 'handle': 'loudcousins', 'city': 'Auckland', 'logo_path': None, 'description': 'We run nights.', 'links': [], 'parent': None, 'followers': 4, 'next_event': None}
+    INV = {'event_id': CODE, 'first_name': 'Kit', 'from_name': 'Loud Cousins', 'message': None, 'rsvp': None, 'can_rsvp': True, 'address': None}
+    CAN = lambda what: f'Your account is on hold, so you can’t {what}. {ABOUT}'
+    GOINGTO = f'Your account is on hold. You’re still down as going. {ABOUT}'
+    def look(name, m, says, has, page=None, hsh='#/profile'):
+        ctx, pg, pe = open_page(b, m, hsh, page=page, wait='.youonhold', settle=400)
+        rest = ' '.join(pg.locator('main').inner_text().replace(pg.locator('.youonhold').inner_text(), '').split())
+        check(name + ': the box, at the top', words(pg, '.youonhold') == says and pg.evaluate("(() => { const b = document.querySelector('.youonhold').getBoundingClientRect(); return [...document.querySelectorAll('main .card')].every(c => c.getBoundingClientRect().top >= b.bottom); })()"), words(pg, 'main'))
+        check(name + ': the page under it, to look at', has in rest and not [x for x in NOPE if x in rest] and pg.locator('main button:not(.addcal)').filter(has_not_text='calendar').count() == 0 and nowide(pg), rest)
+        shot(pg, 'Held_' + SIZE + '_' + name.replace(' ', '-').replace(',', '')); return ctx, pg, pe
+    H = lambda rsvp=None, **rpc: (lambda m: (m['onHold'].update(rsvp=rsvp), m)[1])(mock(held=True, rpc=rpc))
+    ctx, pg, pe = look('a card', H(), CAN('connect'), 'Kit Marlow', page=LINK)
+    pg.locator('.youonhold a').click(); pg.wait_for_selector(HOLD); check('About the hold opens the hold page', words(pg, HOLD) == PAGE and pg.url.endswith('/app/#/profile'), pg.url); closes(pg, 'held card', pe, ctx)
+    for name, args, says, has, kw in (('a card, from the app', (H(),), CAN('connect'), 'Kit Marlow', dict(hsh=f'#/scan/kit/{CODE}')),
+            ('an event', (H(public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(page='event.html?id=' + CODE)), ('an event, from the app', (H(public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(hsh='#/event/' + CODE)),
+            ('an event, going', (H('going', public_event=EV),), GOINGTO, 'Boxing Day', dict(page='event.html?id=' + CODE)), ('an event, maybe', (H('maybe', public_event=EV),), CAN('RSVP'), 'Boxing Day', dict(page='event.html?id=' + CODE)),
+            ('a private event, going', (H('going', public_event=PRIV),), GOINGTO, 'This is a private event Run by Loud Cousins', dict(page='event.html?id=' + CODE)),
+            ('a private event', (H(public_event=PRIV),), CAN('RSVP'), 'Loud Cousins', dict(page='event.html?id=' + CODE)),
+            ('a guest invite', (H(public_event=EV, guest_invite_view=dict(INV, connect_to={'id': KIT, 'first_name': 'Ana'}), invite_clicked=None),), CAN('RSVP'), 'Boxing Day', dict(page=f'event.html?id={CODE}&g={CODE}')),
+            ('a business', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(page='business.html?h=loudcousins')), ('a business, from the app', (H(public_business=BIZ),), 'Your account is on hold, so you can only look. ' + ABOUT, 'We run nights.', dict(hsh='#/b/loudcousins'))):
+        ctx, pg, pe = look(name, *args, says, has, **kw)
+        check(name + ': no address of the street', '1 Street' not in pg.content()); closes(pg, name, pe, ctx)
+    ctx, pg, pe = open_page(b, mock(rpc={'public_event': dict(EV, member=False, signed_in=True), 'guest_invite_view': INV, 'invite_clicked': None}), page=f'event.html?id={CODE}&g={CODE}', wait='[data-rsvp=going]')
+    check('not on hold: nothing of it', pg.locator('.youonhold').count() == 0); pg.evaluate("window.__MOCK.onHold = { deleting_at: null }"); pg.locator('[data-rsvp=going]').click(); pg.wait_for_selector('.youonhold')
+    check('put on hold while it’s open: the answer turns it to the box, asked once', words(pg, '.youonhold') == CAN('RSVP') and len(rpcs(pg, 'guest_rsvp')) == 1 and pg.locator('[data-rsvp]').count() == 0, words(pg, 'main')); closes(pg, 'an answer refused', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True, rpc={'public_event': EV}), page='event.html?id=' + CODE, init="window.__rpcFailIf = n => n === 'public_event';", wait='main button', settle=300)
+    check('an event that can’t be loaded: says that, never a hold', pg.locator('.youonhold').count() == 0 and en['evpage.load_failed'] in words(pg, 'main'), words(pg, 'main')); closes(pg, 'event, no connection', pe, ctx)
+    # their own page, when the email that says why couldn't be sent
+    m = mock(held=True); m['onHold']['email_failed'] = True; ctx, pg, pe = open_page(b, m)
+    check('the email couldn’t be sent: their page says so', words(pg, HOLD) == PAGE.replace('We’ve emailed you about why. Reply to that, or write', 'We couldn’t email you about why. Write'), words(pg, HOLD)); shot(pg, 'Accthold_' + SIZE + '_notemailed'); closes(pg, 'not emailed', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(held=True), init=REFD); btn(pg, 'Delete my account').click(); pg.wait_for_selector(HOLD + ' [role=alert]:not([hidden])')
+    check('what went wrong is red', pg.evaluate("getComputedStyle(document.querySelector('main .holdcard [role=alert]')).color") == 'rgb(185, 28, 28)', pg.evaluate("getComputedStyle(document.querySelector('main .holdcard [role=alert]')).color")); closes(pg, 'red', pe, ctx)
 
     # 9. The other two languages
     for lang in ('ja', 'es-419'):
@@ -251,9 +328,9 @@ with sync_playwright() as p:
     check('signed out: the title is the app’s again', pg.title() == was, pg.title()); closes(pg, 'turned', pe, ctx)
 
     # 13. A page that isn't there, while whether it's on hold isn't answered: one try, then what it said before
-    ctx, pg, pe = open_page(b, mock(), '#/profile', wait='main section'); pg.evaluate("window.__rpcHang = { member_unavailable: true }; window.__t0 = performance.now(); location.hash = '#/m/nobody-here'")
+    ctx, pg, pe = open_page(b, mock(), '#/profile', wait='main section'); pg.evaluate("window.__rpcHang = { member_away: true }; window.__t0 = performance.now(); location.hash = '#/m/nobody-here'")
     pg.locator('main', has_text=en['member.not_found']).wait_for(); took = pg.evaluate('performance.now() - window.__t0')
-    check('no answer about a hold: not found within 3 seconds or so, asked once', took < 4000 and len(rpcs(pg, 'member_unavailable')) == 1, [took, len(rpcs(pg, 'member_unavailable'))]); closes(pg, 'not found', pe, ctx)
+    check('no answer about a hold: not found within 3 seconds or so, asked once', took < 4000 and len(rpcs(pg, 'member_away')) == 1, [took, len(rpcs(pg, 'member_away'))]); closes(pg, 'not found', pe, ctx)
 
     # 14. The sizes drawn
     ctx, pg, pe = open_page(b, mock(held=True))

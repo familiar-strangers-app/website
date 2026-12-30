@@ -1,11 +1,11 @@
 // What a card link or a scanned code opens. Signed out, the card is drawn here, under the public header, with ways to sign
 // in, join or save it. Signed in, the app draws it inside its frame (scan.js draws both; new-look 120). If the app
 // couldn't (the address says stay=1), the card is drawn here for them too, so the link always opens the card (rule 1).
-import { h, savePendingCard, isGone, forgetGoneSession, untilLoaded, sessionSoon, asStranger } from './lib.js?v=20261231035110';
-import { loadLocale, pickLocale } from './i18n.js?v=20261231035110';
-import { pubHeader } from './pubhead.js?v=20261231035110';
-import { noteJoinLink } from './doors.js?v=20261231035110';
-import { cardAt, cardHash, openCard, scanCard } from './scan.js?v=20261231035110';
+import { h, savePendingCard, isGone, forgetGoneSession, untilLoaded, sessionSoon, asStranger } from './lib.js?v=20261231103841';
+import { loadLocale, pickLocale } from './i18n.js?v=20261231103841';
+import { pubHeader } from './pubhead.js?v=20261231103841';
+import { noteJoinLink } from './doors.js?v=20261231103841';
+import { cardAt, cardHash, openCard, scanCard } from './scan.js?v=20261231103841';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
@@ -45,7 +45,7 @@ let drawn = 0, noted = false;
 function show() {
   const mine = ++drawn, card = got && got.data;
   let on = false;   // drawn once: an answer to a press replaces the card alone, and leaves the rest of the page
-  return scanCard({ p, got, who: !session ? 'out' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
+  return scanCard({ p, got, who: !session ? 'out' : card && card.on_hold ? 'held' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
     draw: node => { const old = on && root.querySelector('main > .scancard'); on = true; if (old) return old.replaceWith(node);
       root.replaceChildren(pubHeader(async code => { await words(code); show(); }), h('main', { class: 'wrap' }, node)); },
     signIn, addName: keepAndGo, keep, joinHref, again: () => location.reload(),
