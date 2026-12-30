@@ -2938,6 +2938,8 @@
   "report.thanks": "Thanks for telling us",
   "report.thanks_body": "Familiar Strangers has your report, and may get in touch if we need to know more.",
   "report.block_too": "You can block {name} as well, so they can’t connect with you.",
+  "closed.title": "Your account has been closed",
+  "closed.mistake": "If you think that’s a mistake, write to us.",
   "hold.title": "Your account is on hold",
   "hold.cant_use_kept": "You can’t use Familiar Strangers for now. Nothing’s been deleted.",
   "hold.cant_use": "You can’t use Familiar Strangers for now.",

@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231035110';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231035110';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231035110';
 import { read, sendSame, sameMember, temporary } from './db.js?v=20261231035110';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261231035110';
@@ -60,7 +60,7 @@ const bareShow = card => here().whole(card ? h('main', { class: 'wrap' }, card) 
 
 function fail(err) {
   // the account was deleted on another device while this one was signed in: sign this one out and start again
-  if (isGone(err)) { forgetGoneSession().then(() => location.reload()); return; }
+  if (isGone(err)) { signInGone(err); return; }
   if (held && isOnHold(err)) return;   // their one page is up, and says so
   console.error(err); flash(t('common.error'), 'bad');
 }
@@ -6518,6 +6518,34 @@ async function setDeleting(on) {
   return press !== deletePress ? false : on ? 'hold.not_deleting' : 'hold.not_kept';
 }
 
+// ---------- an account the app owner closed (new-look 58 part 4) ----------
+// The database refuses this sign-in's every call, as for a deleted account, and says it was closed. This device forgets the
+// sign-in, and this page stands where the sign-in page would be until the app is loaded again. Nothing is kept here. A card,
+// an event or a help page still opens, as for anyone signed out.
+let closed = false;
+function letGoClosed() {
+  memberLeft(); notHeld(); dropSignedInPendingCard();
+  session = me = priv = null; privLoaded = false; moreReads = null;
+}
+// A sign-in whose account has gone, wherever the refusal turned up
+async function signInGone(error) {
+  if (!isClosed(error)) { await forgetGoneSession(); location.reload(); return; }
+  if (closed) return;
+  closed = true; stopTracking(); leaveGuard = null;
+  document.querySelectorAll('dialog[open]').forEach(d => d.close());
+  await forgetGoneSession();
+  if (!listening) return;   // the app is still opening, and draws it at the end
+  if (session) letGoClosed();
+  holdTurned = true; render();
+}
+function closedView() {
+  closeDrawer();
+  document.title = t('closed.title') + ' · ' + t('app.title');
+  here().whole(pubHeader(changeLang), h('main', { class: 'wrap pubwrap' }, h('section', { class: 'card holdcard' }, h('h1', { i18n: 'closed.title' }),
+    h('p', { i18n: 'closed.mistake' }), h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' })))));
+  headFocus();
+}
+
 // ---------- boot ----------
 // Your profile and your private details, through db.js (ticket 38): tried again, with a time limit. Only an answer with
 // no profile means "no profile yet". A read that fails or is refused replaces nothing: me and priv keep the last good
@@ -6531,6 +6559,7 @@ async function loadMe() {
     read(s => sb.from('profiles').select(PROFILE_COLS).eq('id', uid).maybeSingle().abortSignal(s)),
     read(s => sb.from('profile_private').select('*').eq('id', uid).maybeSingle().abortSignal(s))]);
   // a sign-in left from a deleted account: forget it on this device and carry on signed out (before any failure)
+  if (isClosed(r1.error) || isClosed(r2.error)) closed = true;
   if (isGone(r1.error) || isGone(r2.error)) { await forgetGoneSession(); session = null; me = priv = null; privLoaded = false; return; }
   if (isOnHold(r1.error) || isOnHold(r2.error)) { putOnHold(); return; }
   askHold(asked);
@@ -6828,6 +6857,7 @@ async function render() {
   const parts = route(), [r, arg] = parts, hit = matchRoute(parts), row = hit ? hit.row : {};
   if (!session && row.open) return nav.run(() => row.view(hit.p));
   if (!session && row.signedOut && nav.run(() => row.signedOut(hit.p))) return;
+  if (!session && closed) return nav.run(() => closedView());
   if (!session) { rememberReturn(); const n = window.__fsNotice; window.__fsNotice = null; return nav.run(() => signInView(n)); }
   // on hold: their one page, whatever the address. A card still opens, on the card page
   if (held) return row.card ? toCardPage(hit.p) : nav.run(() => holdView());
@@ -6866,7 +6896,7 @@ async function render() {
 (async function boot() {
   // a sign-in from an account deleted elsewhere: any screen's refusal signs this device out and starts again
   // an account put on hold: the app turns to the page that says so
-  onGoneRefusal(() => forgetGoneSession().then(() => location.reload()), () => putOnHold());
+  onGoneRefusal(signInGone, () => putOnHold());
   await untilLoaded(() => loadLocale(pickLocale()), bareShow);
   let linkProblem = null, moved = false;   // moved: the address was changed here, and its hashchange draws the screen
   const urlInfo = new URLSearchParams(location.hash.replace(/^#/, '') || location.search.slice(1));
@@ -6887,17 +6917,19 @@ async function render() {
     if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
     if (me) { startTracking(); flushShares(); const notice = loadFeedbackNotice(); if (!cardNext()) await notice; syncTimezone(me.id); }
-    moved = !held && goNext();
+    moved = !held && !closed && goNext();
   }
+  if (closed && session) letGoClosed();   // closed while the app was still opening
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
     if (session && !(s && s.user.id === session.user.id)) { memberLeft(); notHeld(); }
     if (event === 'TOKEN_REFRESHED') { session = s; return; }
     if (event === 'SIGNED_OUT') dropSignedInPendingCard();   // an expired session, another tab: a card kept signed out stays
     const was = !!session; session = s;
+    if (s) closed = false;   // somebody has signed in here since
     if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (held) return; if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (closed || !goNext()) render(); }
     if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;

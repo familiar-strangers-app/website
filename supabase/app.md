@@ -235,6 +235,16 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
   - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql` and `hold_tells_checks.sql`.
+- **Closing an account that is on hold, for good** (`20261231125000_account_closing.sql`, whose header has every answer; new-look 58
+  part 4). `admin_account_close(member, name)`, `admin_can('reports')`: the name is checked here too. It queues the email, writes one
+  line in the admin log and deletes the sign-in, in one transaction, with the hold still open.
+  - Answers: `closed` (with `already` for one closed before) and `only_admin`, with `count` and `businesses`, by name, that have no
+    other admin: nothing is changed then.
+  - `account_holds.closing` holds the transaction doing it, and `private.delete_waits` lets only that one past. Nothing else sets it.
+  - It asks `account-delete` for its run, which takes the pictures, and any account already past its 30 days.
+  - `private.account_was_closed(id)` reads the line in the admin log: nothing else says an account was closed. The gate adds the detail
+    `closed` to `this account was deleted` for one, and the app shows its page (`closedView`) while that phone's sign-in lasts, an hour at most.
+  - Rolled-back test `tools/rollback_tests/account_closing_checks.sql`.
 - **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000

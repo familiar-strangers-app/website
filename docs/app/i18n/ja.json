@@ -2938,6 +2938,8 @@
   "report.thanks": "お知らせいただきありがとうございます",
   "report.thanks_body": "報告はFamiliar Strangersに届きました。詳しくうかがう必要があれば、ご連絡することがあります。",
   "report.block_too": "{name}さんをブロックして、つながれないようにすることもできます。",
+  "closed.title": "アカウントは閉鎖されました",
+  "closed.mistake": "間違いだと思われる場合は、ご連絡ください。",
   "hold.title": "アカウントは一時停止中です",
   "hold.cant_use_kept": "今はFamiliar Strangersを使えません。何も削除されていません。",
   "hold.cant_use": "今はFamiliar Strangersを使えません。",

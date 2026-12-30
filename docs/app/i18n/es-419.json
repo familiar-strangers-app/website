@@ -2938,6 +2938,8 @@
   "report.thanks": "Gracias por contarnos",
   "report.thanks_body": "Familiar Strangers tiene tu reporte, y quizás te contacte si necesita saber más.",
   "report.block_too": "También puedes bloquear a {name}, para que no pueda conectar contigo.",
+  "closed.title": "Cerramos tu cuenta",
+  "closed.mistake": "Si crees que es un error, escríbenos.",
   "hold.title": "Tu cuenta está en pausa",
   "hold.cant_use_kept": "Por ahora no puedes usar Familiar Strangers. No se ha borrado nada.",
   "hold.cant_use": "Por ahora no puedes usar Familiar Strangers.",
