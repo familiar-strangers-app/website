@@ -131,6 +131,7 @@ LATER = {
     'daily_counts': '20261229184822',
     'account_holds': '20261231120000',
     'hold_tells': '20261231121000',   # a placeholder until production has it
+    'hold_answers': '20261231122000',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'
