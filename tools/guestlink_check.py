@@ -113,6 +113,10 @@ with sync_playwright() as p:
             pg.locator('.guestrsvp button[data-rsvp="going"]').click(); pg.wait_for_timeout(500)
             check('connect: still sent after an answer', '1 Queen St' in text(pg) and 'Request sent' in block(pg).inner_text(), text(pg))
         ctx.close()
+    # answered after the person has moved on to another button: the focus stays there, and a second press asks once
+    ctx, pg = open_at(own()); pg.evaluate("window.__hold = {connect_request: true}"); btn(pg).click(); btn(pg).click()
+    pg.locator('.guestrsvp button[data-rsvp="going"]').focus(); went = pg.evaluate("window.__release('connect_request')"); pg.wait_for_timeout(500)
+    check('connect, answered while on another button: the focus stays, and one request went', went == 1 and len(sent(pg)) == 1 and 'Request sent' in block(pg).inner_text() and pg.evaluate("document.activeElement.dataset.rsvp") == 'going', (went, sent(pg), pg.evaluate("document.activeElement.outerHTML.slice(0,200)"))); ctx.close()
     # their last request was taken back: nothing is sent, and it says until when
     ctx, pg = open_at(own(waits={'mara': '2099-02-03T12:00:00+00:00'})); btn(pg).click(); pg.wait_for_timeout(500)
     said = pg.locator('dialog.reqlimitdlg').all_inner_texts()

@@ -2602,7 +2602,7 @@
  "dir.send_request": "Enviar solicitud",
  "dir.message_too_long": "Ese mensaje tiene más de 200 caracteres.",
  "dir.request_sent": "Solicitud enviada a {name}.",
- "dir.connected_now": "Ya estás conectado con {name}.",
+ "dir.connected_now": "Ya conectaste con {name}.",
  "dir.left": "Te quedan {count} de tus {limit} solicitudes de hoy.",
  "dir.left_one": "Te queda 1 de tus {limit} solicitudes de hoy.",
  "dir.limit_title": "Ya usaste las solicitudes de hoy",

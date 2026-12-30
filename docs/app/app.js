@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, forgetGoneSession, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil } from './lib.js?v=20261230094022';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261230094022';
 import { read, sendSame, temporary } from './db.js?v=20261230094022';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261230094022';
@@ -390,7 +390,9 @@ function startNav() {
 const here = () => navIn || navNow;
 startNav();   // the screens boot draws before the first render() (the words or the first reads couldn't load)
 
+let leftAt = null;   // where the focus was, and the caret, when the page was last drawn over (settle)
 function drawPage(...kids) {
+  const caret = getSelection(); leftAt = { el: document.activeElement, node: caret && caret.focusNode, offset: caret && caret.focusOffset };
   closeDrawer();
   leaveGuard = null;
   if (!me && !onCard()) { app.replaceChildren(header(), h('main', { class: 'wrap' }, ...kids)); app.querySelectorAll('form[data-guard]').forEach(f => f.prepend(editBar(f, f.dataset.guard))); return; }
@@ -1450,7 +1452,7 @@ async function conversationsBlock(self, open) {
         c ? h('button', { type: 'button', class: 'link', i18n: 'common.delete', onclick: async () => {
           if (!confirm(t('notes.delete_confirm'))) return;
           const { error } = await sb.from('conversations').delete().eq('id', c.id); if (error) return fail(error); refresh(); } }) : null));
-    setTimeout(() => ed.focus(), 0);
+    setTimeout(() => land(ed), 0);
     return form;
   };
 
@@ -1557,21 +1559,36 @@ const unsaveItem = (id, redraw) => ({ label: t('member.unsave'), icon: 'x', oncl
   if (error) return fail(error); track('contact_unsave', 'member_page'); redraw(); } });
 // ---------- asking to connect, and answering (new-look 120) ----------
 // A press that's answered by drawing the page or the list again takes its own button away. Once drawn, the focus goes to
-// what `find` answers (what took the button's place, or the next thing), unless it's somewhere already: a pop-up that
-// opened since, or wherever the person has put it.
-async function focusAfter(nav, drawn, find) {
-  await drawn;
-  const at = document.activeElement;
-  if (!nav.live() || (at && at !== document.body)) return;
-  const el = find(); if (el) el.focus({ preventScroll: true });
+// what `find` answers: what took the button's place, or the next thing (land(): never away from where the person is now).
+async function focusAfter(nav, drawn, find) { await drawn; if (nav.live()) land(find()); }
+// The same when the whole page was drawn again, which takes the focus from wherever it was. `pressed` had it, or nothing:
+// it goes to what answers the press. Else the person had moved: it's put back in the same place, caret and words too
+// (the note they're writing, the menu's search, the same button on the new page), or left alone.
+function settle(pressed, find) {
+  const { el: was, node, offset } = leftAt || {}; leftAt = null;
+  if (!was || was === document.body || was === pressed || document.activeElement !== document.body) return land(find());
+  const twin = was.isConnected ? was : was.matches('#side input') ? document.querySelector('#side input[type=search]')
+    : was.matches('a,button,summary') ? [...app.querySelectorAll(was.tagName)].find(x => x.textContent === was.textContent && x.getAttribute('aria-label') === was.getAttribute('aria-label')) : null;
+  if (!twin) return was.matches('a,button,summary') ? land(find()) : undefined;   // that button went too
+  if (twin !== was && was.matches('input')) twin.value = was.value;
+  twin.focus({ preventScroll: true });
+  if (twin.matches('input[type=search]')) twin.setSelectionRange(was.selectionStart, was.selectionEnd);
+  else if (node && twin.contains(node) && twin.isContentEditable) getSelection().collapse(node, offset);
 }
+// A press already on its way does nothing the second time
+const once = run => async e => {
+  const b = e.currentTarget;
+  if (b.hasAttribute('aria-busy')) return;
+  b.setAttribute('aria-busy', 'true');
+  try { await run(b); } finally { b.removeAttribute('aria-busy'); }
+};
 const firstIn = box => [...box.querySelectorAll('a[href],button')].find(el => el.getClientRects().length);
 // on a person's page: the box about your request, else "Connected", else the first button (Connect)
-const personLands = () => document.querySelector('main .askbox') || document.querySelector('main .status.linked') || document.querySelector('main .actions .btn');
-// The words that take a Connect button's place where it stood
+const personLands = () => document.querySelector('main .askbox') || document.querySelector('main .status.linked') || document.querySelector('main .actions .btn') || document.querySelector('main [role=alert] .btn');
+// The words that take a Connect or Save button's place where it stood
 function saidInstead(btn, cls, got) {
-  const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', i18n: got === 'connected' ? 'member.connected' : 'contacts.requested' });
-  btn.replaceWith(said); said.focus({ preventScroll: true });
+  const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', i18n: { connected: 'member.connected', saved: 'member.saved' }[got] || 'contacts.requested' });
+  btn.replaceWith(said); land(said);
 }
 // Every plain Connect button. Answers 'sent' or 'connected'; null when nothing was sent, and then it has said why.
 async function askToConnect(id, name) {
@@ -1610,11 +1627,11 @@ async function goneDialog(id, name) {
 }
 // Connect, or Accept when they asked you; nothing once you're connected or have asked. at: standing()
 const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status === 'accepted') ? null
-  : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
+  : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: once(async b => {
       const got = await acceptAsk(at.conn.id, p.id);
       if (got === 'gone') await goneDialog(p.id, callName(p));
-      if (got) redraw(); } })
-  : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => { if (await askToConnect(p.id, callName(p))) redraw(); } });
+      if (got) await redraw(undefined, undefined, b); }) })
+  : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async b => { if (await askToConnect(p.id, callName(p))) await redraw(undefined, undefined, b); }) });
 // While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
 // again. redraw(id, 'late') then says so if they'd already said yes.
 const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, live: true, cls: 'askbox',
@@ -1636,7 +1653,7 @@ async function cancelAsk(p, at, redraw) {
 // Their yes landed before your Cancel request did
 function lateBox(who, connection, nav, redraw) {
   const box = sayBox(t('ask.late', { name: who.name }), t('ask.late_body', { name: who.name }), { big: true, live: true, cls: 'askbox',
-    kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'ask.stay', onclick: () => { box.remove(); const el = personLands(); if (el) el.focus({ preventScroll: true }); } }),
+    kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'ask.stay', onclick: () => { box.remove(); land(personLands()); } }),
       h('button', { type: 'button', class: 'btn small ghost', i18n: 'member.disconnect', onclick: () => disconnectFrom(who, connection, nav, redraw) })) });
   return box;
 }
@@ -1690,25 +1707,26 @@ async function keptContactView(id) {
 // Its reads go through db.js (ticket 09): tried again, with a time limit. One that fails shows "Couldn't connect" with
 // Try again; only an answer with no such member says the member doesn't exist.
 // say: 'late' when they'd said yes before your Cancel request landed
-async function memberView(x, say) {
+// typing: the notes block as it stood, with a note being typed, to put back in the page, by Try again too if it fails
+async function memberView(x, say, typing) {
   const nav = here(), { page } = nav;
   // Drawn again after a press here: a note being typed is put back as it was, and the focus goes to what answers the press
-  const redraw = (to = x, what) => {
-    const notes = document.querySelector('main .convs'), typing = notes && notes.querySelector('form') ? notes : null;
-    const drawn = Promise.resolve(nav.run(() => memberView(to, what), 'again')).then(() => {
-      const now = nav.live() && document.querySelector('main .convs');
-      if (typing && now && now !== typing) now.replaceWith(typing);
-    });
-    return focusAfter(nav, drawn, personLands);
+  // pressed: the button, given by a press whose answer can take a while; without it, the button the focus is on
+  const redraw = async (to = x, what, pressed = document.activeElement.closest('a,button,summary')) => {
+    const notes = document.querySelector('main .convs');
+    leftAt = null;
+    try { await nav.run(() => memberView(to, what, notes && notes.querySelector('form') ? notes : null), 'again'); } catch (e) { return; }   // said by nav.run
+    if (nav.live()) settle(pressed, personLands);
   };
+  const putBack = () => { const now = typing && nav.live() && document.querySelector('main .convs'); if (now && now !== typing) now.replaceWith(typing); };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
-    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x)) }))));
+    h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x, say, typing)) }))));
   const got = await read(s => { const q = sb.from('profiles').select('id,handle,first_name,last_name,aka,city,roles,company,linkedin,avatar_path');
     return (isUuid(x) ? q.eq('id', x) : q.ilike('handle', x)).limit(1).abortSignal(s); });
   if (got.state !== 'answered') return failed();
   const p = (got.data || [])[0];
-  if (!p && isUuid(x)) { const kept = await nav.run(() => keptContactView(x)); if (kept === 'failed') return failed(); if (kept) return; }
+  if (!p && isUuid(x)) { const kept = await nav.run(() => keptContactView(x)); if (kept === 'failed') return failed(); if (kept) return putBack(); }
   if (!p) {   // not listed and not connected (ticket 32): their name and picture where they chose to appear, nothing more
     const want = cleanHandle(x).toLowerCase();
     const r = isUuid(x) ? await read(s => sb.rpc('member_names', { p_ids: [x] }).abortSignal(s))
@@ -1718,7 +1736,7 @@ async function memberView(x, say) {
     if (named) {
       const mine = await nav.run(() => savedContactView(named, redraw));
       if (mine === 'failed') return failed();
-      if (mine || !nav.live()) return;
+      if (mine || !nav.live()) return putBack();
       return page(h('section', { class: 'card pinned nameonly' },
         h('div', { class: 'who' }, avatar(named, 'lg'), h('div', {}, h('h1', { text: fullName(named) })))));
     }
@@ -1770,10 +1788,10 @@ async function memberView(x, say) {
     h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
     h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
   const showCard = pass ? h('a', { class: 'btn small ghost withicon', href: mHref + '/card' }, icon('share', 16), h('span', { i18n: 'member.pass_on' })) : null;
-  const doSave = async () => {
+  const doSave = once(async b => {
     const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
     if (error) return fail(error); track('contact_save', 'member_page');
-    flash(t('member.saved_now'), 'ok'); redraw(); };
+    flash(t('member.saved_now'), 'ok'); await redraw(undefined, undefined, b); });
   // Status as words with a tick; the one main action is Connect when you aren't yet
   const statusLine = connected || saved ? h('p', { class: 'status' + (connected ? ' linked' : ''), tabindex: connected ? '-1' : null }, icon('check', 16), h('span', { text: t(connected ? 'member.connected' : 'member.saved') })) : null;
   const m = (emails || []).find(e => e.id === p.id) || {};
@@ -1846,7 +1864,7 @@ async function memberView(x, say) {
     statusLine,
     commonRow,
     theirWords(at),
-    h('div', { class: 'btns actions' }, connectButton(p, at, () => redraw()),
+    h('div', { class: 'btns actions' }, connectButton(p, at, redraw),
       introPanel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'net.introduce', onclick: toggle(introPanel) }) : null,
       connected ? h('button', { type: 'button', class: 'btn small ghost savephone', i18n: 'contacts.save_phone', onclick: () => downloadVcard(Object.assign({}, p, { email: m.email, work_email: m.work_email, channels: m.channels })) }) : null,
       showCard,
@@ -1869,6 +1887,7 @@ async function memberView(x, say) {
     (together || []).length ? kv('contacts.together', join(together.map(e => h('a', { href: '#/event/' + e.id, text: e.title })))) : null,
     mine ? h('p', { class: 'hint', i18n: 'ask.later' }) : null,
     justYou || h('div', {}, h('h2', { i18n: 'member.just_for_you' }), kv('contacts.how_met', ((notes || [])[0] || {}).how_met), tagsLine(oldTags), await conversationsBlock({ kind: 'member', id: p.id }), h('p', { class: 'hint', i18n: 'member.just_for_you_hint' }))));
+  putBack();
 }
 
 // ---------- inviting to events (roadmap step 2) ----------
@@ -3618,9 +3637,9 @@ async function contactsView(kindArg) {
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
-    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-      const btn = ev.currentTarget, got = await askToConnect(i.other.id, callName(i.other));
-      if (got) saidInstead(btn, 'chip', got); } })))));
+    h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+      const got = await askToConnect(i.other.id, callName(i.other));
+      if (got) saidInstead(btn, 'chip', got); }) })))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
   // the requests came back after the member left the directory: draw nothing
@@ -3648,12 +3667,12 @@ async function contactsView(kindArg) {
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
       h('div', { class: 'btns' },
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
-          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
-            const btn = ev.currentTarget, got = await askToConnect(p.id, callName(p));
-            if (got) { saidInstead(btn, 'hint', got); if (table) table.reload(); } } }),
-        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
+          h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
+            const got = await askToConnect(p.id, callName(p));
+            if (got) { saidInstead(btn, 'hint', got); if (table) table.reload(); } }) }),
+        h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: once(async btn => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
-          if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
+          if (error) return fail(error); track('contact_save', 'search'); saidInstead(btn, 'hint', 'saved'); if (table) table.reload(); }) })))))));
   };
 
   const nameCell = r => h('span', { class: 'ct-name' }, avatar(r.kind === 'not_on_app' ? { name: r.name } : r),
@@ -3738,7 +3757,7 @@ function requestRow(nav, p, table) {
     let to = near && firstIn(near);
     for (let x = box && box.nextElementSibling; !to && x; x = x.nextElementSibling) to = firstIn(x);
     li.remove(); if (list && !list.children.length && box) box.remove();
-    if (to) to.focus({ preventScroll: true });
+    land(to);
     focusAfter(nav, again(), () => firstIn(table()));   // the table draws its own buttons afresh
   };
   const again = () => table().reload();
@@ -3750,16 +3769,16 @@ function requestRow(nav, p, table) {
       const got = await askToConnect(p.id, name);
       ask.removeAttribute('aria-busy');
       if (got === 'connected') drop(li);
-      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); sent.focus(); again(); } } });
-    acts.replaceChildren(say, ask); say.focus(); again();
+      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); land(sent); again(); } } });
+    acts.replaceChildren(say, ask); land(say); again();
   };
   const press = run => async e => {
-    const li = e.currentTarget.closest('li'), btns = [...li.querySelectorAll('.btns button')];
+    const b = e.currentTarget, li = b.closest('li'), btns = [...li.querySelectorAll('.btns button')];
     btns.forEach(b => { b.disabled = true; });
     const got = await run();
     if (got === 'gone') return gone(li);
     if (got === 'already') sayConnected(name);
-    if (!got) return btns.forEach(b => { b.disabled = false; });
+    if (!got) { btns.forEach(x => { x.disabled = false; }); return land(b); }
     drop(li);
   };
   const accept = () => acceptAsk(p.connection_id, p.id);
@@ -3824,6 +3843,7 @@ function directoryView(waiting, requests0, ready) {
     const ask = (asks.data || []).find(a => a.person && a.person.id === r.id);
     const got = asks.state !== 'answered' ? (stillOn() ? fail(asks.error) : failedAway(), null) : await acceptAsk(ask ? ask.connection_id : null, r.id);
     btn.disabled = false;
+    if (!got) land(btn);
     if (!got || !stillOn()) return;
     if (got === 'gone') await goneDialog(r.id, name);
     if (got === 'already') sayConnected(name);
@@ -3833,7 +3853,7 @@ function directoryView(waiting, requests0, ready) {
     btn.disabled = true;
     const { error } = await sb.rpc('contact_save', { p_member: r.id, p_source: 'directory', p_event: null });
     btn.disabled = false;
-    if (error) return stillOn() ? fail(error) : failedAway();
+    if (error) { land(btn); return stillOn() ? fail(error) : failedAway(); }
     track('contact_save', 'directory');
     if (!stillOn()) return;
     flash(t('member.saved_now'), 'ok'); reloadAt(r);
@@ -6095,7 +6115,8 @@ function scanView(x) {
   const letGo = () => { if (isKept()) dropPendingCard(); };   // only the card: a way back to something else stays
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
-    draw: node => page(node), live: nav.live,
+    // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
+    draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
     again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
     limited: () => track('request_limit_hit'),
     shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },

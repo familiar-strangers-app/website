@@ -67,6 +67,14 @@ for (const name of ['replaceChildren', 'append', 'prepend']) {
   Element.prototype[name] = function (...kids) { return orig.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false)); };
 }
 
+// Where the focus goes once a press is answered: to el, but only while it's still on what was pressed, or on nothing (the
+// button went with the answer). Never when the person has moved to another field, button or pop-up meanwhile. Every
+// answer to a press about connecting goes through this (new-look 120).
+export function land(el, pressed) {
+  const at = document.activeElement;
+  if (el && (!at || at === document.body || at === pressed)) el.focus({ preventScroll: true });
+}
+
 // A web address (http or https) to link to, or null. The one check for any address a member typed.
 export const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : null;
 

@@ -6,7 +6,7 @@
 // event, and told apart from a missing event (null) and a failed read (loadFailed). A guest link on a hidden event gets
 // the event from guest_invite_view's own `event` key instead, unless the invite is someone else's (hidden events 11): to a
 // signed-in member who isn't a reader it answers private with `not_yours`, and the private page says so in one line.
-import { sb, h, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261230094022';
+import { sb, h, isGone, forgetGoneSession, untilLoaded, land } from './lib.js?v=20261230094022';
 import { t, loadLocale, pickLocale } from './i18n.js?v=20261230094022';
 import { pubHeader, pubIcon, withNode, shortDay, timeSpan, shortTime } from './pubhead.js?v=20261230094022';
 import { avatar, logoBox } from './media.js?v=20261230094022';
@@ -129,12 +129,14 @@ function connectBlock() {
 async function connect() {
   if (connecting) return;
   const to = connectTo;
-  connecting = true; show();
+  const btn = document.querySelector('.guestconnect button');
+  connecting = true; if (btn) btn.setAttribute('aria-busy', 'true');
   let data, error;
   try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
-  connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent'; show();
-  // the press redrew the page: on to the words that answer it, or back to the button
-  const el = document.querySelector('.guestconnect :is(.asksaid,button)'); if (el) el.focus({ preventScroll: true });
+  connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent';
+  // only this block is drawn again: on to the words that answer the press, or back to the button
+  const block = document.querySelector('.guestconnect');
+  if (block) { block.replaceWith(connectBlock()); land(document.querySelector('.guestconnect :is(.asksaid,button)')); }
   if (error) connectFailed(error, to.first_name || '');
   else if (!requested) waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
 }

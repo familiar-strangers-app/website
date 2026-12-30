@@ -216,7 +216,7 @@ with sync_playwright() as p:
     check('no answer, but it had landed: Sent', 'We’ve asked Sam.' in text(pg) and 'didn’t send' not in text(pg)); c.close()
     c, pg = opened(mock(), init="window.__rpcError = {ask_by_card: {code: '40001', message: 'crossed'}};")
     btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardsay', timeout=20000)
-    check('two answers crossed: once more, then the failed line', len(calls(pg, 'ask_by_card')) == 2 and 'That didn’t send.' in text(pg), len(calls(pg, 'ask_by_card'))); c.close()
+    check('two answers crossed: once more, then “try again”, not called a connection problem', len(calls(pg, 'ask_by_card')) == 2 and 'Something went wrong. Try again in a moment.' in text(pg) and 'probably your connection' not in text(pg), text(pg)); c.close()
     c, pg = opened(mock(), init="window.__rpcError = {ask_by_card: {code: '42501', message: 'not allowed'}};")
     btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardsay', timeout=20000)
     check('refused: asked once, and not called a connection problem', len(calls(pg, 'ask_by_card')) == 1 and 'probably your connection' not in text(pg)); c.close()
@@ -526,6 +526,70 @@ with sync_playwright() as p:
         x = mock(**more); x['tables']['introductions'] = [{'id': 'i1', 'introducer': LEE, 'person_a': ME, 'person_b': SAM, 'note': None}]
         c, pg = contacts(x); pg.locator('li:has-text("introduced you to") button:text-is("Connect")').click(); pg.wait_for_timeout(700); said('an introduction', pg, 'li:has-text("introduced you to")', 'button:text-is("Connect")'); c.close()
 
+    # ---------- an answer is an answer, and the focus stays with the person ----------
+    # the database answered the press, but where they stand can't be read: what it said is said, never "we don't know"
+    NOSTATE, QUICK = "window.__rpcFailIf = n => n === 'card_state';", "window.__dbTiming = { tries: 3, limitMs: 400, pauseMs: 100 };"
+    for name, m, extra, want in [
+            ('already connected', mock(conns=[conn(status='accepted', accepted_at=ago(days=1))]), '', 'You’re already connected'),
+            ('your own card', mock(rpc={'ask_by_card': {'state': 'own_card'}}), '', 'This is your card'),
+            ('two presses crossed twice', mock(), "window.__rpcError = {ask_by_card: {code: '40001', message: 'crossed'}};", 'Something went wrong')]:
+        c, pg = opened(m, init=QUICK + NOSTATE + extra, wait='.scancard .connect'); btn(pg, 'Connect with Sam').click(); pg.wait_for_timeout(1800); m = text(pg)
+        check(f'{name}, where they stand unread: said as it is', want in m and 'know if that sent' not in m and 'undefined' not in m and 'Invalid' not in m, m)
+        lands(pg, f'{name}, where they stand unread: the focus is on it', 'BUTTON Connect with Sam' if 'crossed' in name else want); c.close()
+    # each press's answer is held back while the person goes on to a field; the field keeps the focus and what's typed
+    INTRO = {'intros_for_me': [{'id': 'i1', 'by': {'id': LEE, 'first_name': 'Lee', 'last_name': 'Park'}, 'other': {'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, 'note': None}]}
+    FIELD, value = '.dt-searchwrap input', lambda pg, sel: pg.locator(sel).first.evaluate("e => (e === document.activeElement || e.contains(document.activeElement) ? 'in ' : 'out ') + (e.value === undefined ? e.innerText.trim() : e.value)")
+    asks2 = lambda: [conn(SAM, mine=False, at=ago(days=2)), ask()]
+    def slow(name, m, url, wait, press, fn, field=FIELD):
+        c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
+        pg.locator(press).first.click(); pg.locator(field).first.click(); pg.keyboard.type('le')
+        went = pg.evaluate(f"window.__release('{fn}')"); pg.wait_for_timeout(900); pg.keyboard.type('e'); v = value(pg, field)
+        check(f'{name}, answered while typing: the field keeps the focus', went == 1 and v == 'in lee', (went, v, at(pg))); c.close()
+    slow('Not now', mock(conns=asks2()), '#/contacts', '.reqrow', 'button:text-is("Not now")', 'connection_decline')
+    slow('Accept, the last one', mock(conns=[ask()]), '#/contacts', '.reqrow', 'button:text-is("Accept")', 'connection_accept')
+    slow('an introduction’s Connect', mock(rpc=INTRO), '#/contacts', 'main .result', 'button:text-is("Connect")', 'connect_request')
+    slow('the directory’s Save', mock(), '#/contacts/everyone', '.dt [data-act=save]', '.dt [data-act=save]', 'contact_save')
+    if size > 700: slow('the card’s Connect', mock(), f'#/scan/samito/{CODE}/-/-', '.scancard .connect', '.scancard .connect', 'ask_by_card', 'input[placeholder="Search everything"]')
+    NOTE = '.convform [contenteditable=true]'
+    c, pg = member('samito', mock()); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays')
+    pg.evaluate("window.__hold = {connect_request: true}"); btn(pg, 'Connect').click(); pg.locator(NOTE).click(); pg.keyboard.press('End'); pg.keyboard.type(' ba')
+    pg.evaluate("window.__release('connect_request')"); pg.wait_for_selector('.askbox'); pg.wait_for_timeout(400); pg.keyboard.type('ss')
+    check('a person’s page, Connect answered while writing a note: the writing goes on', value(pg, NOTE) == 'in Plays bass', value(pg, NOTE)); c.close()
+    c, pg = opened(mock(conns=[conn(mine=False)])); btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes')
+    pg.evaluate("window.__hold = {conversation_links: true}"); btn(pg, 'Add a note').click(); pg.wait_for_timeout(100)
+    btn(pg, 'Introduce').first.click(); pg.wait_for_selector('.cardunder textarea'); pg.locator('.cardunder textarea').click(); pg.keyboard.type('You both')
+    went = pg.evaluate("window.__release('conversation_links')"); pg.wait_for_timeout(700); pg.keyboard.type(' play'); v = value(pg, '.cardunder textarea')
+    check('a slow Add a note doesn’t take over from Introduce', went == 1 and v == 'in You both play' and pg.locator('.cardunder textarea').is_visible(), (went, v))
+    btn(pg, 'Add a note').click(); pg.wait_for_timeout(300); check('pressed again, it’s there', pg.locator(NOTE).count() == 1 and pg.locator(NOTE).is_visible() and value(pg, NOTE).startswith('in')); c.close()
+
+    # Connect lands, but the page can't be read again: the note comes back with Try again
+    c, pg = member('samito', mock(), QUICK); btn(pg, 'Add a note').click(); pg.locator(NOTE).click(); pg.keyboard.type('Plays bass')
+    pg.evaluate("window.__rpcFailIf = n => n === 'my_requests'"); btn(pg, 'Connect').click(); pg.wait_for_selector('main [role=alert] button', timeout=9000)
+    btn(pg, 'Try again').click(); pg.wait_for_timeout(1500); check('it fails again: Try again again', btn(pg, 'Try again').count() == 1, text(pg))
+    pg.evaluate("window.__rpcFailIf = null"); btn(pg, 'Try again').click(); pg.wait_for_selector('.askbox', timeout=9000); pg.wait_for_timeout(300)
+    check('the page couldn’t be read after Connect: a note being typed survives Try again', pg.locator(NOTE).count() == 1 and 'Plays bass' in text(pg, 'main .convform'), text(pg)); c.close()
+
+    # pressed twice while it's on its way: one call, and one pop-up at most
+    until9 = {SAM: ahead(days=9)}
+    for name, m, url, wait, label, fn, pops in [
+            ('a person’s page, Connect', mock(), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 0),
+            ('a person’s page, Connect in the wait', mock(waits=until9), '#/m/samito', 'main .actions .btn', 'Connect', 'connect_request', 1),
+            ('a person’s page, Accept', mock(conns=[ask()]), '#/m/leepark', 'main .actions .btn', 'Accept', 'connection_accept', 0),
+            ('an introduction, Connect', mock(rpc=INTRO), '#/contacts', 'main .result', 'Connect', 'connect_request', 0),
+            ('an introduction, Connect in the wait', mock(rpc=INTRO, waits=until9), '#/contacts', 'main .result', 'Connect', 'connect_request', 1)]:
+        c, pg = opened(m, BASE + '/app/' + url, wait=wait); pg.wait_for_timeout(500); pg.evaluate(f"window.__hold = {{{fn}: true}}")
+        x = btn(pg, label).first; x.click(); x.click(); pg.wait_for_timeout(150); pg.evaluate(f"window.__release('{fn}')"); pg.wait_for_timeout(1200)
+        n = (len(calls(pg, fn)), pg.locator('dialog[open]').count()); check(f'{name}, pressed twice: one call', n == (1, pops), n); c.close()
+    # it couldn't be sent: the button that was pressed keeps the focus
+    for name, url, wait, press, fn, want in [
+            ('Not now', '#/contacts', '.reqrow', '.reqrow button:text-is("Not now")', 'connection_decline', 'BUTTON Not now'),
+            ('the directory’s Accept', '#/contacts/everyone', '.dt [data-act=accept]', '.dt [data-act=accept]', 'connection_accept', 'BUTTON Accept')]:
+        c, pg = opened(mock(conns=[ask()]), BASE + '/app/' + url, init=QUICK + f"window.__rpcFailIf = n => n === '{fn}';", wait=wait); pg.wait_for_timeout(500)
+        pg.locator(press).first.click(); pg.wait_for_selector('.flash', timeout=6000); pg.wait_for_timeout(200); lands(pg, f'{name} that failed keeps the focus', want); c.close()
+    # a request that has run out holds nobody: Connect asks afresh
+    c, pg = member('samito', mock(conns=[conn(at=ago(days=400))])); btn(pg, 'Connect').click(); pg.wait_for_timeout(900); k = pg.evaluate("window.__MOCK.tables.connections.map(x => x.created_at)")
+    check('a request that ran out: Connect sends a new one', len(k) == 1 and k[0] > ago(days=1) and pg.locator('.askbox').count() == 1, k); c.close()
+
     # ---------- the words ----------
     # Spanish names no one's gender; Japanese signs in with ログイン; what the other person isn't told is said as elsewhere
     mine = lambda f: {k: v for k, v in json.load(open(f'docs/app/i18n/{f}.json')).items() if k.startswith(('scan.', 'ask.'))}
@@ -537,6 +601,8 @@ with sync_playwright() as p:
         gone = [k for k in ('public.add', 'public.added', 'public.add_retry', 'public.signin_to_add', 'public.profile_to_add', 'public.own_card', 'public.scan_here', 'public.scan_laptop') if k in s]
         check(f'{f}: none of the words that said a scan connects at once', not gone, gone)
     en = json.load(open('docs/app/i18n/en.json'))
+    check('es: “connected now” names no one’s gender', not re.search(r'conectad[oa]', json.load(open('docs/app/i18n/es-419.json'))['dir.connected_now']))
+    check('en: the heading says each other', en['sec.how_known'] == 'How you know each other')
     said = [k for k, v in en.items() if isinstance(v, str) and re.search(r'scan', v, re.I) and re.search(r'connects? you|swaps?|at once|instantly', v, re.I)]
     check('en: nothing says a scan connects', not said, said)
     b.close()

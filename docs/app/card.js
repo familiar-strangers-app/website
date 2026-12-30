@@ -28,8 +28,10 @@ const keepAndGo = () => { keep(); location.href = APP; };
 let drawn = 0, noted = false;
 function show() {
   const mine = ++drawn, card = got && got.data;
+  let on = false;   // drawn once: an answer to a press replaces the card alone, and leaves the rest of the page
   return scanCard({ p, got, who: !session ? 'out' : card && card.member === false ? 'new' : 'member', live: () => mine === drawn,
-    draw: node => root.replaceChildren(pubHeader(async code => { await words(code); show(); }), h('main', { class: 'wrap' }, node)),
+    draw: node => { const old = on && root.querySelector('main > .scancard'); on = true; if (old) return old.replaceWith(node);
+      root.replaceChildren(pubHeader(async code => { await words(code); show(); }), h('main', { class: 'wrap' }, node)); },
     signIn: keepAndGo, addName: keepAndGo, keep, joinHref, again: () => location.reload(),
     // signed out: this card is a door, noted as its own Join link would note it, the single credit too (ticket 45)
     shown: c => { if (!session && !noted) { noted = true; noteJoinLink(joinHref(c)); } } });

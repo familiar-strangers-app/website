@@ -923,7 +923,8 @@ const derived = {
     if (!p || p.id === uid || p.deleting_at) return { __error: { code: 'P0002', message: 'no such member' } };
     const msg = String(a.p_message || '').trim() || null;
     if (msg && [...msg].length > 200) return { __error: { code: '22023', message: 'message length' } };
-    const c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    let c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    if (c && c.status === 'pending' && !askLive(c)) { cs.splice(cs.indexOf(c), 1); c = null; }   // run out: it holds nobody
     if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
     if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
     if (waitFor(p.id)) return { state: 'wait', connection_id: null, new: false, until: waitFor(p.id), requests: requestsNow() };

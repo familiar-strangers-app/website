@@ -3,7 +3,7 @@
 // Two pages draw a card with scanCard(): card.js (signed out, under the public header) and app.js (signed in, inside
 // the app's frame, at #/scan/<handle>/<code>/<face or ->/<share tag or ->). Both people say yes: a press asks, and
 // nobody is asked by opening a card.
-import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog } from './lib.js?v=20261230094022';
+import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land } from './lib.js?v=20261230094022';
 import { t, locale } from './i18n.js?v=20261230094022';
 import { avatar } from './media.js?v=20261230094022';
 import { read, sendSame } from './db.js?v=20261230094022';
@@ -116,7 +116,7 @@ export async function scanCard(o) {
   const face = kind => [head(card, kind), h('hr', { class: 'cardrule' }), details(card, inApp)];
   const personHref = x => app + 'm/' + encodeURIComponent((x && (x.handle || x.id)) || card.handle);
   // after a press, the words that answer it take the focus, so they're read out and next in line for the keyboard
-  const focus = () => { const el = document.querySelector('.scancard [role=status]'); if (el) el.focus({ preventScroll: true }); };
+  const focus = () => land(document.querySelector('.scancard [role=status]'));
 
   const connect = failure => {
     const btn = h('button', { type: 'button', class: 'btn block connect', onclick: press }, icon('sax', 18), h('span', { text: t('scan.connect', { name }) }));
@@ -134,14 +134,17 @@ export async function scanCard(o) {
       if (now && now.state === 'sent') return show({ state: 'asked' }, true);
       if (now && now.state === 'no_card') return line('public.not_found');
       if (now && now.state === 'wait') return show(now, true);
-      // already connected, their own card, or no answer (it may still have landed): how it stands now decides
-      const s = await standing(p);
+      if (now && now.state === 'own_card') return show(now, true);
+      // connected already (since when is read), or no answer (it may still have landed): how it stands now
+      const s = await standing(p), stood = s.state === 'answered' && s.data && s.data.state !== 'none' ? s.data : null;
       if (!live()) return;
-      if (s.state === 'answered' && s.data && s.data.state !== 'none') return asked && s.data.state === 'connected' ? done(s) : show(s.data, true);
-      // "didn't send" is said only once the database has said there's no request; with no word from it at all, that isn't known
-      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state === 'refused' && r.error.code !== '40001' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name }) }));
+      if (stood) return asked && stood.state === 'connected' ? done(s) : show(stood, true);
+      if (now && now.state === 'already_connected') return show({ state: 'connected' }, true);
+      // any answer, a refusal too, means nothing was sent, and it wasn't the connection. With no answer, "didn't send" is
+      // said only once the database has said there's no request; with no word from it at all, that isn't known
+      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state !== 'failed' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name }) }));
     }
-    const failed = words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); btn.focus({ preventScroll: true }); };
+    const failed = words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); land(btn, btn); };
     return [btn, save(), said, hint(t('scan.hint', { name }))];
   };
   // They'd asked already, or both asked: connected by this press
@@ -154,18 +157,21 @@ export async function scanCard(o) {
     // Each button's box is made once and kept, shown or hidden, so what's typed in one is there when you come back to it.
     // It's made afresh only once it has no form left (saved, sent or cancelled).
     const under = h('div', { class: 'cardunder' }), boxes = {};
+    let latest = null;   // the last of the two pressed: a slower one is made and kept, and shown when it's pressed again
     const open = (key, run) => person && run ? h('button', { type: 'button', class: 'btn ghost', i18n: key, onclick: async e => {
-      const b = e.currentTarget, box = boxes[key] = boxes[key] || h('div');
-      if (b.getAttribute('aria-busy')) return;
+      const b = e.currentTarget, box = boxes[key] = boxes[key] || h('div', { hidden: true });
+      latest = key;
+      if (b.hasAttribute('aria-busy')) return;
       if (!box.querySelector('form')) {
         b.setAttribute('aria-busy', 'true');
         const panel = await run(person); b.removeAttribute('aria-busy');
         if (!live() || !panel) return;
         box.replaceChildren(panel);
       }
-      Object.values(boxes).forEach(x => { x.hidden = x !== box; });
       if (!box.isConnected) under.append(box);
-      const f = box.querySelector('form :is(textarea,select,[contenteditable],input)'); if (f) f.focus();
+      if (latest !== key) return;
+      Object.values(boxes).forEach(x => { x.hidden = x !== box; });
+      land(box.querySelector('form :is(textarea,select,[contenteditable],input)'), b);
     } }) : h('a', { class: 'btn ghost', href: personHref(person), i18n: key });
     put(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
       head(card, 'link'),
@@ -178,8 +184,8 @@ export async function scanCard(o) {
   function show(s, pressed) {
     const st = s && s.state;
     if (st === 'no_card') return line('public.not_found');
-    if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body')), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
-    else if (st === 'connected') put(face(), sayBox(t('scan.connected'), t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
+    if (st === 'own_card') put(face(), sayBox(t('scan.own'), t('scan.own_body'), { live: pressed }), act('scan.own_show', app + 'card', true), act('scan.own_choose', app + 'profile'));
+    else if (st === 'connected') put(face(), sayBox(t('scan.connected'), s.since && t(s.event ? 'scan.since_at' : 'scan.since', { date: dayMonth(s.since), event: s.event && s.event.title }), { live: pressed }),
       act('scan.open_page', personHref(s.person), true), save());
     else if (st === 'asked') put(head(card, 'asked'), sentSay(name, { big: true }), save());
     else if (st === 'wait') put(face(), sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
