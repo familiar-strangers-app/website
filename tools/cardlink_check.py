@@ -90,6 +90,15 @@ with sync_playwright() as p:
         pg.goto(BASE + '/app/'); pg.locator('.holdcard').wait_for(); pg.wait_for_timeout(300)
         kept = json.loads(pg.evaluate("localStorage.getItem('fs_pending_card') || 'null'") or 'null')
         check(f'a kept card on hold, {who}: it stays kept', bool(kept) and kept['k'] == CODE, kept)
+        pg.goto(BASE + '/app/'); pg.reload(); pg.wait_for_timeout(1200)   # the app opened again
+        k2 = json.loads(pg.evaluate("localStorage.getItem('fs_pending_card') || 'null'") or 'null')
+        check(f'a kept card on hold, {who}: the box only once, then the app as usual', pg.locator('.holdcard').count() == 0 and '/scan/' not in pg.evaluate('location.hash') and pg.locator('main h1').count() > 0, said(pg)[:200])
+        check(f'a kept card on hold, {who}: still kept, and it runs out when it would have', bool(k2) and bool(kept) and k2['at'] == kept['at'], [kept, k2])
+        if who == 'a member':
+            c.add_init_script('window.__MOCK.cardHeld = false;'); pg.goto(BASE + '/app/#/events'); pg.reload(); pg.wait_for_timeout(1000)
+            check('off hold, opened at an address: they stay there', pg.evaluate('location.hash') == '#/events', pg.evaluate('location.hash'))
+            pg.goto(BASE + '/app/card.html'); pg.goto(BASE + '/app/'); pg.locator('.scancard .connect').wait_for(timeout=5000); pg.wait_for_timeout(200)
+            check('off hold, the app opened: the card is found again, and used up', 'Leo Park' in said(pg) and pg.evaluate("localStorage.getItem('fs_pending_card')") is None, said(pg)[:200])
         if who != 'a member': check('and it waits for their profile, theirs', bool(kept) and kept.get('by') == 'u1', kept)
         c.close()
 

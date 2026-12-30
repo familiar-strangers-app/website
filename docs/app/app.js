@@ -1,4 +1,4 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231004456';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, markPendingHeld, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231004456';
 import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231004456';
 import { read, sendSame, sameMember, temporary } from './db.js?v=20261231004456';
 import { renderHelp, helpText, helpSlug } from './help.js?v=20261231004456';
@@ -6574,13 +6574,23 @@ async function privReady() {
 // on screen (scanView), so a load that fails keeps it. Someone with no profile yet is brought to it once: from then it's
 // theirs (`by`), and waits for the profile to be saved.
 const ownAddress = () => !/^#?\/?$|^#[^/]*(access_token|error)/.test(location.hash);
-function keptCard() {
+// One whose owner is on hold (held) says so once, and after that is only looked at quietly (tryHeldCard).
+function keptCard(held = false) {
   if (!session || onCard() || (me && me.deleting_at)) return null;
   const kept = pendingCard(session.user.id);   // too old, or kept by someone else: dropped
-  if (!kept || (!me && kept.by)) return null;
+  if (!kept || !!kept.held !== held || (!me && kept.by)) return null;
   const p = cardAt(kept.h || '-', kept.k, kept.f, kept.t);
   if (!p.ok) { dropPendingCard(); return null; }
-  return { to: cardHash(p), at: kept.at };
+  return { to: cardHash(p), at: kept.at, p };
+}
+// As the app opens with nowhere to go: does that card open now? Nothing waits for this, and unless it does, nothing is
+// said. public_card, since open_card counts an open. They're taken to it only from where the app opened, with nothing begun.
+async function tryHeldCard() {
+  const card = !ownAddress() && me && keptCard(true);
+  if (!card) return;
+  const at = location.hash, mine = sameMember();
+  const r = await read(s => sb.rpc('public_card', { p_handle: card.p.handle, p_token: card.p.token, p_face: card.p.face }).abortSignal(s), { tries: 1, limitMs: 3000 });
+  if (r.data && mine() && !held && location.hash === at && !(leaveGuard && leaveGuard()) && !document.querySelector('dialog[open]')) goTo(card.to);
 }
 function nextStop() {
   if (ownAddress()) return null;
@@ -6593,6 +6603,7 @@ function nextStop() {
 function goNext() {
   const back = savedReturn(), to = nextStop();
   if (me && back && back.to === (to || location.hash)) { try { localStorage.removeItem('fs_return'); } catch (e) {} }   // there now
+  if (!to) tryHeldCard();
   return !!to && goTo(to);
 }
 const toKeptCard = () => { const c = keptCard(); return !!c && goTo(c.to); };   // the profile is saved: back to the card
@@ -6608,7 +6619,7 @@ function scanView(x) {
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     // an answer to a press replaces the card alone: the rest of the page, and what's being typed there, stays
     draw: node => { const old = nav.live() && document.querySelector('main > .scancard'); if (old) old.replaceWith(node); else page(node); }, live: nav.live,
-    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (!me) theirs(); }, asked: () => track('connect_scan'),
+    again: () => nav.run(() => scanView(x)), gone: letGo, held: () => { if (!isKept()) return; if (!me) theirs(); markPendingHeld(); }, asked: () => track('connect_scan'),
     limited: () => track('request_limit_hit'),
     shown: () => { if (me) letGo(); else theirs(); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },

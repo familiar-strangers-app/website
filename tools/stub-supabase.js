@@ -1421,6 +1421,7 @@ function hiddenEvent(name, data) {
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (name === 'public_card' && S.cardHeld && !S.noHolds) return Promise.resolve({ data: null, error: null });
       if (holdRefuses(name)) return Promise.resolve({ data: null, error: HOLD, status: 400 });
       if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
