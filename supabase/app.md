@@ -185,7 +185,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   58 part 3). It goes to the app owner; the person reported isn't told and nothing changes for them.
   - private.person_reports: `reporter`, `about`, `reason` (`unwanted`, `unsafe`, `pretending`, `other`), `note` (null, or up
     to 2,000 characters), `sent_at`, `first_opened_at` (null: new), `done_at` (null: open), and `send_id`, the id the app
-    made for that send: with `reporter` it is unique, so a send tried again is one report. No grants: no member, business
+    made for that send: with `reporter` it is unique, so a send tried again is one report
+    (the same id with other words is refused: `already used`). No grants: no member, business
     or staff admin reads any of it, a count included, and nothing a member can read may say there is one.
   - `member_report(p_id, p_member, p_reason, p_note)`: whom you can report is whom you can block.
   - In App admin, `admin_can('reports')`: `admin_reports_page` (rows, `total`, `counts`), `admin_report_open` (the note, and

@@ -6,10 +6,11 @@
 --
 -- For signed-in members
 --   * member_report(id, member, reason, note): {"state": "sent"}. The app makes the id, one for each send, so a send tried
---     again is one report and the same answer. An id counts for the member who sent it alone: the same one from somebody
---     else is their own report. Reasons: unwanted, unsafe, pretending, other. The note may be empty, and is refused when
+--     again is one report and the same answer. The same id with another person, reason or note is refused, and what was
+--     stored stays. An id counts for the member who sent it alone: the same one from somebody else is their own report. Reasons: unwanted, unsafe, pretending, other. The note may be empty, and is refused when
 --     it is longer than 2,000 characters. Whom you can report is whom you can block (member_block).
---     Refused: 'not allowed' (42501), 'no such member' (P0002), 'no id', 'bad reason' and 'note too long' (22023).
+--     Refused: 'not allowed' (42501), 'no such member' (P0002), 'no id', 'bad reason', 'note too long' and
+--     'already used' (22023).
 --
 -- For the app owner, in App admin: each asks private.admin_can('reports'), which no kind has by name (super has '*')
 --   * admin_reports_page(status, sort, dir, limit, offset): {"rows": [{"id", "about", "reason", "from", "sent_at",
@@ -17,7 +18,7 @@
 --     sort: about, reason, from, sent_at, status. A former member's name is '', which the app shows as "a former member".
 --   * admin_report_open(id): that row, with note, about_id, about_line ("DJ · Auckland"), avatar_path, about_first,
 --     from_first, reported (how many reports about them, this one too) and blocked_by (how many different people have
---     blocked them, ended blocks counted). A report is new until it is first opened. 'no such report' (P0002).
+--     blocked them, ended blocks counted). A report is new until it is first opened; one marked done unopened isn't new either. 'no such report' (P0002).
 --   * admin_report_done(id): {"state": "done"}. Again on one that is done: the same answer, and its time stays.
 --   * admin_reports_open_count(): the number beside Reports in the menu; null for anyone else.
 -- The first three write one line each in the admin log (page reports, thing report), with ids and plain facts only.
@@ -42,6 +43,8 @@ create index if not exists person_reports_about_idx on private.person_reports (a
 revoke all on private.person_reports from public, anon, authenticated;
 comment on table private.person_reports is 'Reports one member makes about another: who, about whom, why, their note, and when it was sent, first opened and done. For the app owner only, through the admin_report functions.';
 
+comment on table private.person_blocks is 'Who blocked whom, when, and when it ended: a new row for each block. For the people who run the app. Whether a block holds is asked through private.person_blocked, or as a set through private.blocks_of and private.blockers_of; also read for the blocker''s own list, and counted for the app owner in public.admin_report_open.';
+
 -- When an account is deleted. These two rows are the one place that says it.
 insert into private.former_member_rules (tbl, col, action, why) values
   ('private.person_reports', 'about', 'delete', 'the reports about them'),
@@ -61,7 +64,12 @@ begin
   if p_reason is null or p_reason not in ('unwanted', 'unsafe', 'pretending', 'other') then raise exception 'bad reason' using errcode = '22023'; end if;
   if char_length(words) > 2000 then raise exception 'note too long' using errcode = '22023'; end if;
   insert into private.person_reports (send_id, reporter, about, reason, note) values (p_id, uid, p_member, p_reason, words)
-  on conflict (reporter, send_id) do nothing;   -- the same send tried again
+  on conflict (reporter, send_id) do nothing;
+  -- an id used before: sent only when it is the same send tried again
+  if not found and not exists (select 1 from private.person_reports x where x.reporter = uid and x.send_id = p_id
+      and x.about = p_member and x.reason = p_reason and x.note is not distinct from words) then
+    raise exception 'already used' using errcode = '22023';
+  end if;
   return jsonb_build_object('state', 'sent');
 end $$;
 
