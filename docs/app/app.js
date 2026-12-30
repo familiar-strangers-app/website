@@ -19,7 +19,7 @@ import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=202612
 import { addPeopleButton } from './bizimport.js?v=20261230155117';
 import { noteDoor } from './doors.js?v=20261230155117';
 import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261230155117';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBody, limitDialog, limitSay, REQUEST_LIMIT, blockMember, unblockMember, myBlocks, unavailableBox, unblockDialog } from './scan.js?v=20261230155117';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBody, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog } from './scan.js?v=20261230155117';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -688,9 +688,11 @@ function storySection(nav) {
 
 // ---------- a profile picture that was replaced or removed ----------
 // Its file goes once the profile no longer names it. Files that couldn't be removed are kept here, by whose picture they
-// were, so the screen can say so and offer to try again. Only while the app is open, and only for the member who tried.
+// were, so the screen can say so and offer to try again: { path, seen }, seen when the file was found still at its address,
+// not when its address didn't answer. Only while the app is open, and only for the member who tried.
 let picturesLeft = { by: null, of: {} };
 const leftOf = id => (session && picturesLeft.by === session.user.id && picturesLeft.of[id]) || [];
+const seenLeft = id => leftOf(id).some(f => f.seen);   // one is known to be there still
 // The picture a profile names now: its path, null for none, undefined when that couldn't be read. `own`: db.js read()
 async function picturePath(id, own) {
   const r = await read(s => sb.from('profiles').select('avatar_path').eq('id', id).maybeSingle().abortSignal(s), own);
@@ -698,20 +700,20 @@ async function picturePath(id, own) {
 }
 const QUICK = { tries: 1, limitMs: 2000 };   // a read that must not hold up a save
 // Removes these files, and the ones left from before; one the profile names is never touched. Answers what is so afterwards:
-// { state: 'gone' | 'left' (still at its address, or its address didn't answer) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
+// { state: 'gone' | 'left' (still at its address) | 'unsure' (its address didn't answer) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
 // It can take half a minute when storage stalls, so nothing on a screen waits for it: the place for photo notes, where
 // there is one, is drawn again when it's done, and nothing else is.
 async function clearPictures(id, paths) {
-  const uid = session.user.id, old = [...new Set([...leftOf(id), ...paths])].filter(Boolean);
+  const uid = session.user.id, old = [...new Set([...leftOf(id).map(f => f.path), ...paths])].filter(Boolean);
   if (!old.length) return { state: 'gone' };
   const now = await picturePath(id), go = old.filter(p => p !== now);
   let ok = now !== undefined && (!go.length || await removePictures(go));
   const still = ok ? [] : await picturesStanding(go);   // a try whose answer was lost may have taken it after all
   if (!still.length) ok = true;
-  const done = { state: !ok ? 'left' : go.length ? 'gone' : 'in_use', now };
+  const done = { state: !ok ? (still.some(f => f.seen) ? 'left' : 'unsure') : go.length ? 'gone' : 'in_use', now };
   if (!session || session.user.id !== uid) return done;
   if (picturesLeft.by !== uid) picturesLeft = { by: uid, of: {} };
-  picturesLeft.of[id] = [...leftOf(id).filter(p => !old.includes(p)), ...still];   // another removal may have ended meanwhile
+  picturesLeft.of[id] = [...leftOf(id).filter(f => !old.includes(f.path)), ...still];   // another removal may have ended meanwhile
   const spot = photoSpotOf(id); if (spot) spot.draw();
   return done;
 }
@@ -753,8 +755,8 @@ function photoSpot(id, draw) {
 }
 // The member's own (Profile_phoneoldphoto). `said` is what Try again came to, until the profile is drawn again.
 const oldPhotoSpot = () => photoSpot(me.id, said => !me ? [] : leftOf(me.id).length ? [
-  h('div', { class: 'saybox oldphoto', role: 'alert' }, h('strong', { i18n: said === 'left' ? 'profile.old_photo_failed' : 'profile.old_photo_left' }),
-    h('p', { i18n: 'profile.old_photo_body' }),
+  h('div', { class: 'saybox oldphoto', role: 'alert' }, h('strong', { i18n: !seenLeft(me.id) ? 'profile.old_photo_unsure' : said === 'left' ? 'profile.old_photo_failed' : 'profile.old_photo_left' }),
+    h('p', { i18n: seenLeft(me.id) ? 'profile.old_photo_body' : 'profile.old_photo_unsure_body' }),
     h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.try_again', onclick: async e => {
       e.currentTarget.disabled = true;
       const { state } = await clearPictures(me.id, []), spot = me && photoSpotOf(me.id);
@@ -770,7 +772,7 @@ const oldPhotoSpot = () => photoSpot(me.id, said => !me ? [] : leftOf(me.id).len
 function adminPhotoSpot(p, face) {
   const show = now => { if (now === undefined) return; p.avatar_path = now; const f = avatar(p, 'lg'); face.replaceWith(f); face = f; };
   return photoSpot(p.id, () => [
-    leftOf(p.id).length ? h('p', { class: 'nudge', role: 'alert', i18n: 'admin.photo_left' }) : null,
+    leftOf(p.id).length ? h('p', { class: 'nudge', role: 'alert', i18n: seenLeft(p.id) ? 'admin.photo_left' : 'admin.photo_unsure' }) : null,
     p.avatar_path || leftOf(p.id).length ? h('button', { class: 'link', i18n: p.avatar_path ? 'admin.remove_photo' : 'common.try_again', onclick: async e => {
       if (p.avatar_path && !confirm(t('admin.remove_photo_confirm'))) return;
       const btn = e.currentTarget, old = []; btn.disabled = true;
@@ -781,7 +783,7 @@ function adminPhotoSpot(p, face) {
       }
       const { state, now } = await clearPictures(p.id, old);
       show(now); const spot = photoSpotOf(p.id); if (spot) spot.draw();
-      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : 'bad');
+      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : state === 'unsure' ? 'admin.photo_unsure' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : 'bad');
     } }) : null]);
 }
 
@@ -892,8 +894,8 @@ function profileView(first) {
     // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
     const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
     if (!inTime) removing.then(({ state }) => {   // said over the page too when the note came in above what they're looking at
-      const spot = state === 'left' && me && photoSpotOf(me.id);
-      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t('profile.old_photo_left'), 'bad');
+      const spot = (state === 'left' || state === 'unsure') && me && photoSpotOf(me.id);
+      if (spot && spot.getBoundingClientRect().bottom < 0) flash(t(state === 'left' ? 'profile.old_photo_left' : 'profile.old_photo_unsure'), 'bad');
     });
     btn.disabled = false;
     await loadMe();
@@ -1657,8 +1659,7 @@ ICONS.block = 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M6.5 6.5l11 11';
 // Whom you've blocked, as a Map of id to row; null when it couldn't be read.
 async function blocksNow() {
   const r = await myBlocks();
-  if (r.state === 'failed') return null;
-  return new Map((r.data || []).map(b => [b.id, b]));
+  return r.state === 'answered' ? new Map((r.data || []).map(b => [b.id, b])) : null;
 }
 // Asks first, then says what follows. who: as disconnectFrom's, plus `connected` and `works` (the names of the businesses they work at).
 // The boards and teams you're both on, and the businesses they work with, are read as it opens and go in when they come:
@@ -1677,8 +1678,8 @@ async function blockPerson(who, nav, redraw) {
     body: h('ul', { class: 'say' }, h('li', { text: t(who.connected ? 'block.disconnected' : 'member.not_told_line', { name }) }), stops,
       works),
     leave: true, submit: () => pressed = (async () => {
-      const r = await blockMember(who.member);
-      if (r.state !== 'answered') return dialogError(r.error);
+      const r = await setBlocked(who.member, true);
+      if (r.state !== 'done') { if (isGone(r.refused)) fail(r.refused); return { text: notDone(r, 'block.not_blocked', name) }; }
       track('member_block'); return true;
     })() });
   if (!pressed) return;
@@ -1699,16 +1700,18 @@ const worksLine = (name, works) => !works.length ? '' : works.length > 2 ? t('bl
 // Their page has Unblock.
 const blockedPill = () => h('span', { class: 'pill small dirstate', i18n: 'block.blocked' });
 const openPerson = p => h('a', { class: 'btn small ghost', href: memberHref(p), i18n: 'block.open' });
-// Unblock, or Undo (blocks again, without asking). Answers true once it's done; else it has said it didn't go through.
-async function setBlock(id, on) {
-  const r = await (on ? blockMember(id) : unblockMember(id));
-  if (r.state !== 'answered') { fail(r.error); return false; }
+// What's said when a block, an unblock or an undo isn't done: how things still stand, or that it isn't known
+const notDone = (r, key, name) => t(r.state === 'unsure' ? 'block.unsure' : key, { name });
+// Unblock, or Undo (blocks again, without asking). Answers true once it's done; else it has said how things stand.
+async function setBlock(id, name, on) {
+  const r = await setBlocked(id, on);
+  if (r.state !== 'done') { if (isGone(r.refused)) fail(r.refused); else flash(notDone(r, on ? 'block.not_undone' : 'block.not_unblocked', name), 'bad', 6000); return false; }
   track(on ? 'member_block' : 'member_unblock'); return true;
 }
-const unblockHere = (who, redraw) => once(async b => { if (await setBlock(who.member, false)) await redraw(who.member, 'unblocked', b); });
+const unblockHere = (who, redraw) => once(async b => { if (await setBlock(who.member, who.name, false)) await redraw(who.member, 'unblocked', b); });
 // The menu's line: Block, or Unblock in its place
 const blockItem = (who, block, nav, redraw) => block
-  ? { label: t('block.unblock_name', { name: who.name }), hint: t('member.not_told', { name: who.name }), icon: 'block', onclick: async () => { if (await setBlock(who.member, false)) redraw(who.member, 'unblocked'); else land(document.querySelector('main .sheetmenu > summary')); } }
+  ? { label: t('block.unblock_name', { name: who.name }), hint: t('member.not_told', { name: who.name }), icon: 'block', onclick: async () => { if (await setBlock(who.member, who.name, false)) redraw(who.member, 'unblocked'); else land(document.querySelector('main .sheetmenu > summary')); } }
   : { label: t('block.menu', { name: who.name }), hint: t('block.menu_hint', { name: who.name }), icon: 'block', onclick: () => blockPerson(who, nav, redraw) };
 // What a person's page says about a block, only to the one who blocked: that you have, or that you've just unblocked them.
 // say 'unavailable': they couldn't be asked when you pressed Connect. null: nothing to say, and Connect is there.
@@ -1719,7 +1722,7 @@ function blockBox(p, block, say, redraw) {
     kids: h('div', { class: 'btns' }, small('block.unblock', unblockHere(who, redraw), 'ghost')) });
   if (say === 'unblocked') return sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true, cls: 'askbox blockbox',
     kids: h('div', { class: 'btns' }, small('ask.ask', pressConnect(p, redraw), 'pink'),
-      small('block.undo', once(async b => { if (await setBlock(p.id, true)) await redraw(p.id, undefined, b); }), 'ghost')) });
+      small('block.undo', once(async b => { if (await setBlock(p.id, name, true)) await redraw(p.id, undefined, b); }), 'ghost')) });
   return say === 'unavailable' ? unavailableBox(name, 'askbox') : null;
 }
 // What you wrote about someone, to read: how you met, your tags, where you met. null when it couldn't be read.
@@ -3820,7 +3823,8 @@ async function listPageView(gid) {
     all.length ? null : h('p', { class: 'hint g-howto' }, t('list.how_to_add') + ' ', h('a', { href: '#/contacts', i18n: 'view.people' }))));
 }
 
-// What an introduction offers: Connect; or, for someone you've blocked, a line only you see and Unblock in its place
+// What an introduction offers: Connect; or, for someone you've blocked, a line only you see and Unblock in its place.
+// blocked: null when that couldn't be read, and then only Open, to their page, which checks
 function introActs(i, blocked) {
   const p = i.other, name = callName(p), by = i.by && i.by.id ? callName(i.by) : null, box = h('div', { class: 'reqacts introacts' });
   const put = (...kids) => { box.replaceChildren(...kids); land(box.querySelector('[role=status]')); };
@@ -3829,20 +3833,21 @@ function introActs(i, blocked) {
     const got = await askToConnect(p.id, name);
     if (got === 'unavailable') put(unavailableBox(name)); else if (got) { const undo = box.querySelector('.saybox'); if (undo) undo.remove(); saidInstead(btn, 'chip', got); } }) }, drawn ? [icon('sax', 16), h('span', { i18n: 'contacts.connect' })] : t('contacts.connect'));
   const shut = live => [sayBox(t('block.you_blocked', { name }), t(by ? 'block.only_you' : 'block.only_you_one', { by, name }), { live }),
-    btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, false)) put(...open()); }) }))];
+    btns(h('button', { type: 'button', class: 'btn small ghost', text: t('block.unblock_name', { name }), onclick: once(async () => { if (await setBlock(p.id, name, false)) put(...open()); }) }))];
   const open = () => [sayBox(t('block.unblocked'), t('block.unblocked_body', { name }), { live: true,
-    kids: btns(h('button', { type: 'button', class: 'btn small ghost', i18n: 'block.undo', onclick: once(async () => { if (await setBlock(p.id, true)) put(...shut(true)); }) })) }), btns(connect(true))];
-  box.append(...(blocked ? shut(false) : [btns(connect())]));
+    kids: btns(h('button', { type: 'button', class: 'btn small ghost', i18n: 'block.undo', onclick: once(async () => { if (await setBlock(p.id, name, true)) put(...shut(true)); }) })) }), btns(connect(true))];
+  box.append(...(blocked === null ? [btns(openPerson(p))] : blocked ? shut(false) : [btns(connect())]));
   return box;
 }
 
 // People you've blocked (new-look 58 part 2), from Contacts' filters and from Settings. Unblock turns the row into
 // Undo, which blocks again without asking; the row goes the next time the page is opened.
-async function blockedView() {
-  const nav = here(), { page } = nav, back = backLink('#/contacts', t('contacts.heading'));
+// from: 'settings' when that's where the link was, so Back goes there.
+async function blockedView(from) {
+  const nav = here(), { page } = nav, back = from === 'settings' ? backLink('#/settings', t('nav.settings')) : backLink('#/contacts', t('contacts.heading'));
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const blocks = await blocksNow();
-  if (!blocks) return page(back, loadFailedCard(() => nav.run(blockedView)));
+  if (!blocks) return page(back, loadFailedCard(() => nav.run(() => blockedView(from))));
   const rows = [...blocks.values()];
   // what they do, for those whose profile you can read; the list stands without it
   const got = await Promise.all(inChunks(rows.map(b => b.id)).map(ids => read(s => sb.from('profiles').select('id,roles,company').in('id', ids).abortSignal(s))));
@@ -3855,7 +3860,7 @@ async function blockedView() {
         : [h('span', { class: 'hint', role: 'status', text: t('block.unblocked_row', { name }) })]));
       btn.textContent = t(on ? 'block.unblock' : 'block.undo'); btn.setAttribute('aria-label', btn.textContent + ' · ' + b.name);
     };
-    btn.onclick = once(async () => { if (await setBlock(b.id, !on)) { on = !on; if (on) b.blocked_at = new Date().toISOString(); draw(); } land(btn); });
+    btn.onclick = once(async () => { if (await setBlock(b.id, name, !on)) { on = !on; if (on) b.blocked_at = new Date().toISOString(); draw(); } land(btn); });
     draw();
     return h('li', {}, avatar(b), h('div', {}, h('strong', { text: b.name }), said), btn);
   };
@@ -3876,7 +3881,7 @@ async function contactsView(kindArg) {
   const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table || everyone));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
-    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, !!blocks && blocks.has(i.other.id)))));
+    i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null, introActs(i, blocks && blocks.has(i.other.id)))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
   // the requests came back after the member left the directory: draw nothing
@@ -3904,7 +3909,8 @@ async function contactsView(kindArg) {
     others.append(h('ul', { class: 'plain' }, fresh.map(p => h('li', { class: 'result withpic' }, avatar(p), h('div', {},
       h('a', { href: '#/m/' + p.handle }, h('strong', { text: fullName(p) })), p.aka ? h('span', { class: 'hint', text: ' (' + p.aka + ')' }) : null,
       h('div', { class: 'hint', text: ['@' + p.handle, p.company, p.roles, p.city].filter(Boolean).join(' · ') }),
-      blocked && blocked.has(p.id) ? h('div', { class: 'btns' }, blockedPill(), openPerson(p)) : h('div', { class: 'btns' },
+      !blocked || blocked.has(p.id) ? h('div', { class: 'btns' }, blocked ? blockedPill() : null, openPerson(p)) :   // not known: their page checks
+      h('div', { class: 'btns' },
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: once(async btn => {
             const got = await askToConnect(p.id, callName(p));
@@ -6137,7 +6143,7 @@ async function settingsView() {
           label('settings.your_birthday'),
           switchRow(t('settings.birthday_shown'), priv && priv.birthday_shown, saveBirthdayShown, t('settings.birthday_shown_hint')),
           label('bizlinks.heading'), await listSettingsBlock(),
-          h('a', { class: 'setlink', href: '#/contacts/blocked' }, h('span', { i18n: 'block.list' }), icon('next', 16))),
+          h('a', { class: 'setlink', href: '#/contacts/blocked/settings' }, h('span', { i18n: 'block.list' }), icon('next', 16))),
         h('div', { id: 'emails' }, h('h2', { i18n: 'settings.emails' }), await hearFromBlock(email))),
       h('div', { class: 'settwo' },
         h('div', {}, h('h2', { i18n: 'settings.links' }), links),
@@ -6445,7 +6451,7 @@ const ROUTES = [
   { path: 'contacts/groups', view: () => location.replace('#/contacts/lists') },
   { path: 'contacts/businesses/:sub?', view: p => businessesView(p.sub) },
   { path: 'contacts/web/:sub?', view: () => location.replace('#/contacts') },   // the Web view is hidden for now (dec-design 01)
-  { path: 'contacts/blocked/:sub?', view: () => blockedView() },
+  { path: 'contacts/blocked/:sub?', view: p => blockedView(p.sub) },
   { path: 'contacts/dates/:sub?', view: p => contactDatesView(p.sub) },
   { path: 'contacts/:status?', view: p => contactsView(p.status) },
   // 8 Dec: Lists and Businesses are views of Contacts; old links (a business's lists, Following, Yours) land on them

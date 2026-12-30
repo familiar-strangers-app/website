@@ -51,9 +51,22 @@ export const limitDialog = name => tellOnly(t('dir.limit_title'), limitSay(name)
 
 // ---------- blocks (new-look 58 part 2) ----------
 // Blocking or unblocking someone a second time changes nothing, so a try that ran out of time is made again.
-export const blockMember = id => sendSame(s => sb.rpc('member_block', { p_member: id }).abortSignal(s));
-export const unblockMember = id => sendSame(s => sb.rpc('member_unblock', { p_member: id }).abortSignal(s));
+const blockMember = id => sendSame(s => sb.rpc('member_block', { p_member: id }).abortSignal(s));
+const unblockMember = id => sendSame(s => sb.rpc('member_unblock', { p_member: id }).abortSignal(s));
 export const myBlocks = () => read(s => sb.rpc('my_blocks').abortSignal(s));
+// Blocks someone (on), or unblocks them. A try with no answer may have gone through, so then whom you block now says which
+// it was. { state: 'done' | 'not' | 'unsure' (that couldn't be read either), refused: the database's no, when it was one }
+export async function setBlocked(id, on) {
+  const r = await (on ? blockMember(id) : unblockMember(id));
+  if (r.state === 'answered') return { state: 'done' };
+  console.error(r.error);
+  if (r.state === 'refused') return { state: 'not', refused: r.error };
+  const now = await myBlocks();
+  if (now.state !== 'answered' || !Array.isArray(now.data)) return { state: 'unsure' };
+  return { state: now.data.some(b => b.id === id) === on ? 'done' : 'not' };
+}
+// What "Unblock and connect" says when the unblock isn't done
+const notUnblocked = r => r.state === 'unsure' ? 'block.unsure' : r.refused ? 'common.error' : 'block.failed';
 // They can't be asked. Said only once Connect has been pressed, and the same whatever the reason
 export const unavailableBox = (name, cls) => sayBox(t('block.unavailable', { name }), null, { cls: 'white' + (cls ? ' ' + cls : ''), live: true });
 // Why you can't ask again yet: you cancelled your last request, or blocking them did
@@ -94,8 +107,8 @@ export async function unblockDialog(id, name, source, message) {
   const run = async () => {
     if (finished) return true;
     if (!free) {
-      const r = await unblockMember(id);
-      if (r.state !== 'answered') { console.error(r.error); return r.state === 'failed' ? 'block.failed' : 'common.error'; }
+      const r = await setBlocked(id, false);
+      if (r.state !== 'done') return notUnblocked(r);
       free = true;
       now(t('block.unblocked'), [t('block.unblocked_body', { name })], true);
     }
@@ -252,9 +265,9 @@ export async function scanCard(o) {
         if (s.state !== 'answered') return failed(s.state === 'failed' ? 'block.failed' : 'common.error');
         member = s.data && s.data.member;
       }
-      const r = member ? await unblockMember(member) : { state: 'answered' };   // none: unblocked already, on another device
+      const r = member ? await setBlocked(member, false) : { state: 'done' };   // none: unblocked already, on another device
       if (!live()) return;
-      if (r.state !== 'answered') return failed(r.state === 'failed' ? 'block.failed' : 'common.error');
+      if (r.state !== 'done') return failed(notUnblocked(r));
       if (o.unblocked) o.unblocked();
       const sent = await ask(p), was = h('p', { class: 'cardsay', text: t('block.is_unblocked', { name }) });
       if (live()) await answered(sent, words => { put(face(), was, h('div', { class: 'cardacts' }, connect(words))); land(document.querySelector('.scancard .connect')); }, was);
