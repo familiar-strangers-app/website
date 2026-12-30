@@ -113,12 +113,17 @@
     ('private.admin_set_role_inner(uuid,text,boolean)', 'roles', 'in', 'private.admin_set_role_inner($M, ''moderator'', true)', 'err P0001 admins only', '^ok $'),
     ('private.admin_wire_claim_decide_inner(uuid,boolean,text)', 'claims', 'api', 'public.admin_wire_claim_decide($N, false)', 'err P0001 admins only', '^err P0001 no claim$'),
     ('private.admin_wire_claim_decide_inner(uuid,boolean,text)', 'claims', 'in', 'private.admin_wire_claim_decide_inner($N, false)', 'err P0001 admins only', '^err P0001 no claim$');
-  -- and two that are the super admin's
+  -- and those that are the super admin's
   insert into zz126_case (fn, can, how, stmt, refused, let_in, staff) values
     ('private.admin_email_block_clear_inner(text)', 'unblock', 'api', 'public.admin_email_block_clear(''zz126'')', 'err P0001 super admin only', '^ok $', false),
     ('private.admin_email_block_clear_inner(text)', 'unblock', 'in', 'private.admin_email_block_clear_inner(''zz126'')', 'err P0001 admins only', '^ok $', false),
     ('private.admin_wire_set_auto_publish_inner(boolean)', 'settings', 'api', 'public.admin_wire_set_auto_publish(false)', 'err P0001 super admin only', '^ok $', false),
-    ('private.admin_wire_set_auto_publish_inner(boolean)', 'settings', 'in', 'private.admin_wire_set_auto_publish_inner(false)', 'err P0001 admins only', '^ok $', false);
+    ('private.admin_wire_set_auto_publish_inner(boolean)', 'settings', 'in', 'private.admin_wire_set_auto_publish_inner(false)', 'err P0001 admins only', '^ok $', false),
+    -- the reports about people
+    ('public.admin_reports_page(text,text,text,integer,integer)', 'reports', 'api', 'public.admin_reports_page()', 'err P0001 admins only', '^ok .*"counts"', false),
+    ('public.admin_report_open(uuid)', 'reports', 'api', 'public.admin_report_open($N)', 'err P0001 admins only', '^err P0002 no such report$', false),
+    ('public.admin_report_done(uuid)', 'reports', 'api', 'public.admin_report_done($N)', 'err P0001 admins only', '^err P0002 no such report$', false),
+    ('public.admin_reports_open_count()', 'reports', 'api', 'public.admin_reports_open_count()', 'ok null', '^ok [0-9]+$', false);
   update zz126_case set stmt = 'select (' || replace(replace(replace(replace(replace(stmt, '$M', quote_literal(mem)), '$B', quote_literal(biz)),
     '$P', quote_literal(promo)), '$F', quote_literal(fb)), '$N', quote_literal(gen_random_uuid())) || ')::text';
 

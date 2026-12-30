@@ -990,6 +990,20 @@ cant('end a block on yourself', 'cl_d', "perform public.member_unblock(c);\nupda
 cant('write a blocked ask', 'cl_c', "insert into private.block_attempts (member, to_member, through) values (u, c, 'card');\nget diagnostics n = row_count;")
 for call in ('block_question(c)', 'member_block(c)', 'member_unblock(c)', 'my_blocks()'):
     cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
+# new-look 58 part 3: a report. Cal reports Dov; nobody but the app owner reads any of it
+step('member_report', f"""tk := gen_random_uuid();
+{as_('cl_c')}
+if public.member_report(tk, d, 'unsafe', 'Zzsmoke note') = '{{"state": "sent"}}' and public.member_report(tk, d, 'unsafe', 'Zzsmoke note') = '{{"state": "sent"}}' then ok := ok + 1;
+else bad := bad || ' | member_report: not sent'; end if;
+{BACK}
+if (select count(*) from private.person_reports where reporter = c and about = d) = 1 then ok := ok + 1; else bad := bad || ' | member_report: the same send twice is not one report'; end if;""")
+for who, cl in (('the one who sent it', 'cl_c'), ('the one reported', 'cl_d'), ('a business\'s admin', 'cl_b'), ('a stranger', 'anon')):
+    cant(f'read a report, as {who}', cl, "select count(*) into n from private.person_reports;\nn := 1;")
+    for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())'):
+        cant(f'call {call.split("(")[0]}, as {who}', cl, f"perform public.{call};\nn := 1;")
+    cant(f'read the count of reports, as {who}', cl, "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
+cant('write a report straight', 'cl_c', "insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), u, d, 'other');\nget diagnostics n = row_count;")
+cant('call member_report (a stranger)', 'anon', "perform public.member_report(gen_random_uuid(), d, 'other', null);\nn := 1;")
 step('member_unblock', f"""{as_('cl_c')}
 if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;
 j := public.member_unblock(d);
@@ -1248,14 +1262,19 @@ OFFICE = (('open a hidden event from Admin', "perform public.admin_event_open(ev
 for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member')):
     for what, sql in OFFICE:
         cant(f'{what} ({whom})', who, sql)
-step('a staff admin for the next two', f"""{BACK}
+step('a staff admin for the next few', f"""{BACK}
 insert into private.admins (user_id, kind) values (c, 'staff');
 cl_s := (cl_adm::jsonb || jsonb_build_object('sub', c))::text;
 {as_('cl_s')}
 j := public.admin_status();
-if j ->> 'kind' = 'staff' and (j ->> 'unlocked')::boolean and not (j ->> 'backoffice')::boolean then ok := ok + 1; else bad := bad || ' | a staff admin for the next two: not one'; end if;""")
+if j ->> 'kind' = 'staff' and (j ->> 'unlocked')::boolean and not (j ->> 'backoffice')::boolean then ok := ok + 1; else bad := bad || ' | a staff admin for the next few: not one'; end if;""")
 for what, sql in OFFICE:
     cant(f'{what} (a staff admin)', 'cl_s', sql)
+# the reports about people are the app owner's alone too
+cant('read a report (a staff admin)', 'cl_s', "select count(*) into n from private.person_reports;\nn := 1;")
+for call in ('admin_reports_page()', 'admin_report_open(gen_random_uuid())', 'admin_report_done(gen_random_uuid())'):
+    cant(f'call {call.split("(")[0]} (a staff admin)', 'cl_s', f"perform public.{call};\nn := 1;")
+cant('read the count of reports (a staff admin)', 'cl_s', "n := case when public.admin_reports_open_count() is null then 0 else 1 end;")
 add("  delete from private.admins where user_id = c;")
 
 # the other side: what each kind of reader reads, as them, the way the event page, the public page, the series page and search ask
