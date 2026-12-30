@@ -2341,6 +2341,7 @@
  "admin.kind_wire_approval": "ニュースワイヤーの承認",
  "admin.kind_wire_claim": "ニュースワイヤーの申請",
  "admin.kind_reminder": "イベントのリマインダー",
+ "admin.kind_account": "アカウントまたは報告について",
  "admin.step_database": "アカウントの削除",
  "admin.step_pictures": "写真の削除",
  "admin.private_heading": "非公開のイベント",

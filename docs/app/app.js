@@ -6638,7 +6638,7 @@ const LATER = {
   wire_admin: { load: () => import('./wire_admin.js?v=20261231035110'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
   areports: { load: () => import('./areports.js?v=20261231035110'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin),
-    here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports }) },
+    here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {
   const nav = here(), f = LATER[file];

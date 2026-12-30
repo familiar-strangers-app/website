@@ -9,7 +9,10 @@ type Queue = {
   due: string; lim: number; label: string; count: string; kind: string;
   ref: (r: any) => string; key: (r: any) => Record<string, unknown>; build: (r: any, wireFrom: string) => Record<string, unknown>;
   sent?: string; retry?: string;   // the queue's old calls; a queue made since has none
-  quiet?: boolean;   // the email holds words somebody typed: what went wrong is kept without the answer's own text
+  // The email holds words somebody typed, and only the app owner may know there is one. What went wrong is kept without the
+  // answer's own text, and the run's answer, which other admins see problems from, counts none and lists no failure: the
+  // database's own list of what's stuck has them
+  quiet?: boolean;
 };
 
 // The kinds and refs are design Part 1's table; the key names are the old _sent / _retry arguments.
@@ -33,7 +36,7 @@ const QUEUES: Queue[] = [
     ref: r => `${r.signup_id}`, key: r => ({ p_signup: r.signup_id }), build: r => thanksEmail(r),
     sent: 'signup_thanks_sent', retry: 'signup_thanks_retry' },
   // new-look 58 part 4: a hold, a closed account, and the app owner's reply to a report
-  { due: 'account_emails_due', lim: 20, label: 'account emails', count: 'account_emails', kind: 'account',
+  { due: 'account_emails_due', lim: 20, label: 'emails', count: '', kind: 'account',
     ref: r => `${r.id}`, key: r => ({ p_id: r.id }), build: r => accountEmail(r), quiet: true },
 ];
 // News wire W5a: only once WIRE_FROM is set (the wire's own subdomain). A row is handed out with a new token each time,
@@ -55,22 +58,23 @@ async function runQueue(ctx: Ctx, q: Queue, counts: Record<string, number>, wire
     // a row whose ref or key can't be read is a failure of that row, never of the run
     let row;
     try { row = { kind: q.kind, ref: q.ref(r), key: q.key(r), build: () => q.build(r, wireFrom), label: q.label, oldSent: q.sent, oldRetry: q.retry, quiet: q.quiet }; }
-    catch (e) { counts[q.count + '_failed']++; ctx.errors.push(`${q.label}: ${scrub((e as Error)?.message ?? e)}`); continue; }
+    catch (e) { if (q.quiet) ctx.errors.push(`${q.label}: a row that can't be read`); else { counts[q.count + '_failed']++; ctx.errors.push(`${q.label}: ${scrub((e as Error)?.message ?? e)}`); } continue; }
     const out = await sendRow(ctx, row);
+    if (q.quiet) continue;
     if (out.ok && out.skipped) skipped.n++;
     else if (out.ok) counts[q.count]++;
     else { counts[q.count + '_failed']++; ctx.errors.push(out.error); }
   }
 }
 
-// The answer: the 12 counters, errors and wire (ticket 60 took out the cover reminder's two). There is no `gave_up`: email_failed answers
+// The answer: the 10 counters, errors and wire (ticket 60 took out the cover reminder's two). There is no `gave_up`: email_failed answers
 // nothing, so this function can't tell a last try from the others (the database's stuck list has them).
 // Ticket 61: outside production (allowAll not true) the answer also has `not_sent_here`, the rows done without a send
 // because their address may not be mailed off production (send.ts, mayMailOffProduction) (all queues, wire included). Not `skipped`: a top-level
 // `skipped` means the whole run was skipped, and private.job_problem_of reports it as a problem. Every answer also has
 // `sending_to`: 'everyone' (production) or "test addresses and the owner's mailbox only"; `owner` is for the checks only.
 export async function runEmails(o: { rpc: Rpc; fetch: Fetch; key: string; allowAll?: boolean; owner?: string; wireFrom: string | null | undefined }) {
-  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, account_emails: 0, account_emails_failed: 0, errors: [] as string[] };
+  const out = { invites: 0, invites_failed: 0, guests: 0, guests_failed: 0, confirms: 0, confirms_failed: 0, work_confirms: 0, work_confirms_failed: 0, thanks: 0, thanks_failed: 0, errors: [] as string[] };
   const allowAll = o.allowAll === true;
   const ctx: Ctx = { rpc: o.rpc, fetch: o.fetch, key: o.key, reporting: await reportingOn(o.rpc, 'emails'), allowAll, owner: o.owner, errors: out.errors };
   const counts = out as unknown as Record<string, number>;

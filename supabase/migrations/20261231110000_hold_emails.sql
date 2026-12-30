@@ -21,16 +21,19 @@
 -- kind 'account'). Checked again as each is handed out: an account, hold or report that has gone, a hold that has ended
 -- before its email went, and someone put on hold again before the email saying it's off, are never sent, and nothing fails.
 --
--- private.account_email_state(kind, hold or reply): null (none asked for), 'waiting', 'sent', 'not_here' (off production,
--- where only test addresses are mailed), or why it didn't arrive: 'bounced', 'blocked', 'no_address', 'refused' (every
--- try failed), 'gone', 'not_needed'.
+-- What became of an email is kept with what it was about, written as it happens: 'waiting', 'sent' or 'not_sent' (refused,
+-- bounced, not mailed off production, or the person left first). On the reply, person_report_replies.email. On the hold,
+-- account_holds.told_on (that it started) and told_off (that it ended), null when none was asked for. account_holds may be
+-- made after this: its own migration adds the two columns then (the same `alter table` as below).
+--
+-- Who sees that there is one: the app owner. admin_jobs leaves them out for any other admin, and job_health counts none.
 --
 -- For the app owner, in App admin (private.admin_can('reports'))
 --   * admin_report_reply(id, report, message): {"state": "sent"}. The app makes the id, one for each send: the same one again
 --     is one reply, one email and the same answer. 1 to 2,000 characters. One line in the admin log, no words in it.
 --     Refused: 'no such report' (P0002), 'no id', 'no message', 'message too long', 'already used' (the id, with other words
 --     or another report) and 'no address' (22023: whoever sent it has left, or their address doesn't work).
---   * admin_report_open has two more keys: "can_reply", and "replies": [{"message", "sent_at", "email": the state above}].
+--   * admin_report_open has two more keys: "can_reply", and "replies": [{"message", "sent_at", "email": 'waiting', 'sent' or 'not_sent'}].
 --
 -- account_holds needn't be there: only the functions about a hold read it, and nothing calls them before it is.
 -- No grant to anon or authenticated but admin_report_reply. Adds only: the list of classes gains one. Safe to run twice.
@@ -54,6 +57,7 @@ create table if not exists private.person_report_replies (
   send_id uuid not null unique,                                     -- made by the app, one for each send
   report uuid not null references private.person_reports(id) on delete cascade,
   message text not null check (char_length(message) between 1 and 2000),
+  email text not null default 'waiting' check (email in ('waiting', 'sent', 'not_sent')),   -- what became of the email
   sent_by uuid references public.profiles(id) on delete set null,
   sent_at timestamptz not null default clock_timestamp()
 );
@@ -87,6 +91,35 @@ create index if not exists account_emails_kind_idx on private.account_emails (ki
 create index if not exists account_emails_resend_idx on private.account_emails (resend_id);
 revoke all on private.account_emails from public, anon, authenticated;
 comment on table private.account_emails is 'The emails about a hold, a closed account and a reply to a report: which, about what, and what became of it. Never what was written.';
+
+do $holds$ begin
+  if to_regclass('private.account_holds') is not null then
+    execute format('alter table %I.%I add column if not exists told_on text check (told_on in (''waiting'', ''sent'', ''not_sent'')),
+      add column if not exists told_off text check (told_off in (''waiting'', ''sent'', ''not_sent''))', 'private', 'account_holds');
+  end if;
+end $holds$;
+-- Every change to a row of the queue, its going included, writes what became of the email to the reply or the hold
+create or replace function private.account_email_told() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare e private.account_emails; told text;
+begin
+  if tg_op = 'DELETE' then
+    if old.sent_at is not null or old.stopped is not null then return null; end if;   -- written already
+    e := old; told := 'not_sent';
+  else
+    e := new;
+    told := case when new.stopped is not null or new.bounced_at is not null or new.resend_id like 'skipped:not-production:%' then 'not_sent'
+      when new.sent_at is not null then 'sent' else 'waiting' end;
+  end if;
+  if e.kind = 'report_reply' then update private.person_report_replies set email = told where id = e.reply;
+  elsif e.kind = 'account_on_hold' then update private.account_holds set told_on = told where id = e.hold;
+  elsif e.kind in ('account_off_hold', 'account_hold_ended') then update private.account_holds set told_off = told where id = e.hold;
+  end if;
+  return null;
+end $$;
+revoke all on function private.account_email_told() from public, anon, authenticated;
+create or replace trigger account_email_told after insert or update or delete on private.account_emails
+  for each row execute function private.account_email_told();
 
 insert into private.former_member_rules (tbl, col, action, why) values
   ('private.account_emails', 'member', 'delete', 'the emails to them about a hold or a report'),
@@ -148,17 +181,8 @@ begin
   on conflict do nothing;
 end $$;
 
-create or replace function private.account_email_state(p_kind text, p_act uuid) returns text
-language sql stable security definer set search_path = '' as $$
-  select case when e.bounced_at is not null then 'bounced' when e.resend_id like 'skipped:not-production:%' then 'not_here'
-      when e.sent_at is not null then 'sent' when e.stopped is not null then e.stopped
-      when exists (select 1 from private.email_tries t where t.kind = 'account' and t.ref = e.id::text
-        and (t.gave_up_at is not null or t.tries >= 5 and t.next_try_at <= now())) then 'refused'
-      else 'waiting' end
-  from private.account_emails e where e.kind = p_kind and coalesce(e.hold, e.reply) = p_act;
-$$;
 revoke all on function private.tell_on_hold(uuid), private.tell_off_hold(uuid), private.tell_hold_ended(uuid), private.tell_account_closed(uuid),
-  private.tell_report_reply(uuid), private.account_email_state(text, uuid) from public, anon, authenticated;
+  private.tell_report_reply(uuid) from public, anon, authenticated;
 
 -- ---------- 5. the queue: the ledger learns the kind, and the emails function takes what is due ----------
 do $patch$
@@ -169,13 +193,17 @@ begin
     array['private.email_ref(text,jsonb)', 'when ''reminder'' then', 'when ''account'' then (p_key ->> ''p_id'')::uuid::text
     when ''reminder'' then'],
     array['private.email_mark(text,jsonb,boolean,text,text)', 'when ''reminder'' then', 'when ''account'' then
-    if p_ok then update private.account_emails set sent_at = coalesce(sent_at, now()), resend_id = left(p_resend_id, 100), address = null where id = (p_key ->> ''p_id'')::uuid;
+    if p_ok then update private.account_emails set sent_at = coalesce(sent_at, now()), resend_id = left(p_resend_id, 100), stopped = null, address = null where id = (p_key ->> ''p_id'')::uuid;
     elsif nxt is null then update private.account_emails set stopped = ''refused'', address = null where id = (p_key ->> ''p_id'')::uuid and sent_at is null;   -- the last try
     else update private.account_emails set claimed_at = null where id = (p_key ->> ''p_id'')::uuid and sent_at is null; end if;
   when ''reminder'' then'],
     array['public.record_email_event(text,text,text,jsonb)', 'update public.guest_invites set bounced_at = coalesce(bounced_at, now()) where resend_id = p_resend_id;',
       'update public.guest_invites set bounced_at = coalesce(bounced_at, now()) where resend_id = p_resend_id;
-    update private.account_emails set bounced_at = coalesce(bounced_at, now()) where resend_id = p_resend_id;']
+    update private.account_emails set bounced_at = coalesce(bounced_at, now()) where resend_id = p_resend_id;'],
+    -- that there is one is the app owner's to know, and the live check's count is read by others too
+    array['public.admin_jobs()', 'from (select * from private.emails_stuck(interval ''30 days'') limit 200) s',
+      'from (select * from private.emails_stuck(interval ''30 days'') e where e.kind <> ''account'' or private.admin_can(''reports'') limit 200) s'],
+    array['public.job_health()', 'from private.emails_stuck(private.email_alarm_window());', 'from private.emails_stuck(private.email_alarm_window()) e where e.kind <> ''account'';']
   ] loop
     d := pg_get_functiondef(p[1]::regprocedure);
     if position(p[3] in d) > 0 then continue; end if;
@@ -188,7 +216,9 @@ create or replace function public.account_emails_due(lim integer default 20) ret
 language plpgsql volatile security definer set search_path = '' as $$
 declare r record; out jsonb := '[]'::jsonb; words text; why text; em text; loc text;
 begin
-  update private.account_emails set address = null, stopped = 'refused' where address is not null and made_at < now() - interval '3 days';
+  -- after three days: a closed account's address goes, and one that was tried and never answered for is given up
+  update private.account_emails e set address = null, stopped = 'refused'
+  where e.sent_at is null and e.stopped is null and e.made_at < now() - interval '3 days' and (e.address is not null or e.claimed_at is not null);
   for r in
     select e.* from private.account_emails e
     where e.sent_at is null and e.stopped is null and (e.claimed_at is null or private.email_back('account', e.id::text))
@@ -259,7 +289,7 @@ begin
   if position('''can_reply''' in d) > 0 then return; end if;
   if (length(d) - length(replace(d, anchor, ''))) / length(anchor) <> 1 then raise exception 'admin_report_open: the count of reports was not found once'; end if;
   execute replace(d, anchor, '''can_reply'', private.may_send(x.reporter, null, null, null, ''report_reply'', ''email''),
-      ''replies'', (select coalesce(jsonb_agg(jsonb_build_object(''message'', q.message, ''sent_at'', q.sent_at, ''email'', private.account_email_state(''report_reply'', q.id)) order by q.sent_at), ''[]''::jsonb)
+      ''replies'', (select coalesce(jsonb_agg(jsonb_build_object(''message'', q.message, ''sent_at'', q.sent_at, ''email'', q.email) order by q.sent_at), ''[]''::jsonb)
         from private.person_report_replies q where q.report = x.id),
       ' || anchor);
 end $patch$;

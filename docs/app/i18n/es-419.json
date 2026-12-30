@@ -2341,6 +2341,7 @@
  "admin.kind_wire_approval": "Aprobación de News wire",
  "admin.kind_wire_claim": "Reclamo de News wire",
  "admin.kind_reminder": "Recordatorio de evento",
+ "admin.kind_account": "Sobre una cuenta o un reporte",
  "admin.step_database": "Eliminar la cuenta",
  "admin.step_pictures": "Eliminar sus fotos",
  "admin.private_heading": "Eventos privados",

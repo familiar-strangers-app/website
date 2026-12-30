@@ -205,8 +205,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - The five kinds are class `account` in private.message_kinds: `private.send_verdict` stops them only for an address that
     bounced, complained or isn't there, or a sign-in that has gone. Nothing the person turned off, a hold or a delete stops them.
   - `private.tell_on_hold(hold)`, `tell_off_hold(hold)`, `tell_hold_ended(hold)`, `tell_account_closed(member)` (before the
-    account goes) and `tell_report_reply(reply)` queue one each, once. `private.account_email_state(kind, hold or reply)`
-    says what became of it.
+    account goes) and `tell_report_reply(reply)` queue one each, once. What became of it is kept with what it was about,
+    written by the trigger `private.account_email_told` on every change to the queue: `waiting`, `sent` or `not_sent`, on
+    `person_report_replies.email`, and on `account_holds.told_on` and `told_off` (null: none asked for).
+  - Only the app owner may know there is one: `admin_jobs` leaves the kind out for other admins, `job_health` doesn't count
+    it, and the `emails` function's answer says nothing about it.
   - `admin_report_reply(p_id, p_report, p_message)`, app owner only. `admin_report_open` gives `can_reply` and `replies`.
   - The `emails` function takes them from `account_emails_due` (ledger kind `account`, ref the row's id), replies to
     support@. The words are all in `supabase/functions/emails/account_template.ts`; while it says EMAIL WORDS NOT FINAL

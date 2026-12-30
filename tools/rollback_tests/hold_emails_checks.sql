@@ -6,9 +6,10 @@
 --   4. what was typed is nowhere but its own column
 --   5. a closed account's email, after the account has gone
 --   6. an account or a report that goes before the email does
+--   6b. what became of it stays on the reply when the queue's row goes; and who else can tell there was one
 --   7. holds, where private.account_holds is there: once each, and what is no longer true isn't sent
 --   8. send_verdict built in production's order: this migration first, then the line for someone on hold
--- declare: ana uuid; kit uuid; leo uuid; own uuid; sta uuid; rep uuid; rep2 uuid; s1 uuid := gen_random_uuid(); cl_own text; j jsonb; j2 jsonb; k text; st text; miss text; n int; i0 bigint; q uuid; h uuid; h2 uuid; r record; d text; five text[] := array['account_on_hold', 'account_off_hold', 'account_hold_ended', 'account_closed', 'report_reply'];
+-- declare: ana uuid; kit uuid; leo uuid; own uuid; sta uuid; rep uuid; rep2 uuid; s1 uuid := gen_random_uuid(); s2 uuid := gen_random_uuid(); cl_own text; j jsonb; j2 jsonb; k text; st text; miss text; n int; i0 bigint; q uuid; h uuid; h2 uuid; r record; d text; five text[] := array['account_on_hold', 'account_off_hold', 'account_hold_ended', 'account_closed', 'report_reply'];
 
   perform set_config('request.jwt.claims', '{}', true);
   create or replace function pg_temp.he_claims(who uuid, code boolean, out cl text) language sql as $f$
@@ -29,6 +30,9 @@
   -- the queue's rows for one person, or for a closed account's address
   create or replace function pg_temp.he_due(p_email text) returns jsonb language plpgsql as $f$
   begin return (select coalesce(jsonb_agg(e), '[]'::jsonb) from jsonb_array_elements(public.account_emails_due(100)) e where e ->> 'email' = p_email); end $f$;
+  -- what became of a queue row's email, as the reply has it
+  create or replace function pg_temp.he_told(p_row uuid) returns text language plpgsql as $f$
+  begin return (select a.email from private.account_emails e join private.person_report_replies a on a.id = e.reply where e.id = p_row); end $f$;
   -- what the five kinds are answered, in one word when it is the same
   create or replace function pg_temp.he_five(p_to uuid, p_email text, p_from uuid, p_channel text) returns text language sql as $f$
     select string_agg(distinct private.send_verdict(p_to, p_email, 'person', p_from, x, p_channel), ',')
@@ -93,7 +97,7 @@
     if r.name = 'a stranger' and j ->> 'code' = '42501' and j ->> 'error' like 'permission denied%' or j = '{"error": "admins only", "code": "P0001"}' then ok := ok + 1; else problems := problems || format('%s replies: %s', r.name, j); end if;
     miss := null;
     foreach k in array array['(select count(*) from private.person_report_replies)', '(select count(*) from private.account_emails)', 'public.account_emails_due(1)', format('private.tell_report_reply(%L)', s1),
-        format('private.tell_on_hold(%L)', s1), format('private.tell_off_hold(%L)', s1), format('private.tell_hold_ended(%L)', s1), format('private.tell_account_closed(%L)', kit), format('private.account_email_state(''report_reply'', %L)', s1)] loop
+        format('private.tell_on_hold(%L)', s1), format('private.tell_off_hold(%L)', s1), format('private.tell_hold_ended(%L)', s1), format('private.tell_account_closed(%L)', kit)] loop
       j := pg_temp.he_call(r.cl, k);
       if j ->> 'code' is distinct from '42501' then miss := concat_ws(', ', miss, k); end if;
     end loop;
@@ -148,29 +152,29 @@
     begin
       update private.email_tries set tries = 5 where kind = 'account' and ref = q::text;
       perform public.email_failed('account', jsonb_build_object('p_id', q), '500 x');
-      select private.account_email_state('report_reply', reply) into st from private.account_emails where id = q;
+      st := pg_temp.he_told(q);
       raise exception 'he_undo % %', st, pg_temp.he_due('zz58e.ana@example.test');
-    exception when others then if sqlerrm = 'he_undo refused []' then ok := ok + 1; else problems := problems || ('after the last try: ' || sqlerrm); end if; end;
+    exception when others then if sqlerrm = 'he_undo not_sent []' then ok := ok + 1; else problems := problems || ('after the last try: ' || sqlerrm); end if; end;
     begin
       perform public.email_sent('account', jsonb_build_object('p_id', q), 'skipped:not-production:zz58e');
-      select private.account_email_state('report_reply', reply) into st from private.account_emails where id = q;
+      st := pg_temp.he_told(q);
       raise exception 'he_undo %', st;
-    exception when others then if sqlerrm = 'he_undo not_here' then ok := ok + 1; else problems := problems || ('off production: ' || sqlerrm); end if; end;
+    exception when others then if sqlerrm = 'he_undo not_sent' then ok := ok + 1; else problems := problems || ('off production: ' || sqlerrm); end if; end;
     perform public.email_sent('account', jsonb_build_object('p_id', q), 'zz58e-re-1'); perform public.email_sent('account', jsonb_build_object('p_id', q), 'zz58e-re-1');
     j := pg_temp.he_reply(cl_own, s1, rep, 'Zz58ewords thank you Zz58eana');
-    if j = '{"state": "sent"}' and pg_temp.he_due('zz58e.ana@example.test') = '[]' and (select private.account_email_state('report_reply', reply) from private.account_emails where id = q) = 'sent' then ok := ok + 1;
+    if j = '{"state": "sent"}' and pg_temp.he_due('zz58e.ana@example.test') = '[]' and pg_temp.he_told(q) = 'sent' then ok := ok + 1;
     else problems := problems || 'pressed again after it went'::text; end if;
     perform public.record_email_event('zz58e-re-1', 'email.bounced', 'zz58e.ana@example.test', '{}');
     j := pg_temp.he_call(cl_own, format('public.admin_report_open(%L)', rep));
-    if j #>> '{replies,0,email}' = 'bounced' and j -> 'can_reply' = 'false' and pg_temp.he_reply(cl_own, s1, rep, 'Zz58ewords thank you Zz58eana') = '{"state": "sent"}' then ok := ok + 1; else problems := problems || format('a bounce: %s', j); end if;
+    if j #>> '{replies,0,email}' = 'not_sent' and j -> 'can_reply' = 'false' and pg_temp.he_reply(cl_own, s1, rep, 'Zz58ewords thank you Zz58eana') = '{"state": "sent"}' then ok := ok + 1; else problems := problems || format('a bounce: %s', j); end if;
     update public.email_blocks set cleared_at = now() where email = 'zz58e.ana@example.test';
     -- the address stops working between the press and the send
     begin
       j := pg_temp.he_reply(cl_own, gen_random_uuid(), rep2, 'x');
       insert into public.email_blocks (email, reason) values ('zz58e.leo@example.test', 'complained');
       j2 := pg_temp.he_due('zz58e.leo@example.test');
-      raise exception 'he_undo % % %', j ->> 'state', j2, (select private.account_email_state('report_reply', reply) from private.account_emails where member = leo);
-    exception when others then if sqlerrm = 'he_undo sent [] blocked' then ok := ok + 1; else problems := problems || ('an address that stops working: ' || sqlerrm); end if; end;
+      raise exception 'he_undo % % %', j ->> 'state', j2, (select pg_temp.he_told(id) from private.account_emails where member = leo);
+    exception when others then if sqlerrm = 'he_undo sent [] not_sent' then ok := ok + 1; else problems := problems || ('an address that stops working: ' || sqlerrm); end if; end;
   exception when others then problems := problems || ('the queue: ' || sqlerrm); end;
 
   -- 4. the words ---------------------------------------------------------------------------------------------------
@@ -213,6 +217,47 @@
     exception when others then if sqlerrm = 'he_undo sent [] 0' then ok := ok + 1; else problems := problems || format('%s goes first: %s', r.what, sqlerrm); end if; end;
   end loop;
 
+  -- 6b. what became of it, whatever goes first; the queue's row takes nothing with it ----------------------------------
+  for r in select * from (values
+      ('never tried', '', 'not_sent'),
+      ('refused for good', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500'')', 'not_sent'),
+      ('sent', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent'),
+      ('sent, then bounced', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9''); select public.record_email_event(''zz58e-re-9'', ''email.bounced'', ''zz58e.ana@example.test'', ''{}'')', 'not_sent'),
+      ('sent after a last try that failed', 'update private.email_tries set tries = 5 where kind = ''account'' and ref = $1::text; select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500''); select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-9'')', 'sent')) v(what, does, told) loop
+    begin
+      j := pg_temp.he_reply(cl_own, s2, rep, 'x');
+      select e.id, e.reply into q, h from private.account_emails e join private.person_report_replies a on a.id = e.reply where a.send_id = s2;
+      st := pg_temp.he_told(q);
+      if r.does <> '' then
+        perform pg_temp.he_due('zz58e.ana@example.test');
+        st := st || ' ' || pg_temp.he_told(q);
+        foreach k in array string_to_array(r.does, '; ') loop execute replace(k, '$1', quote_literal(q) || '::uuid'); end loop;
+        st := st || ' ' || pg_temp.he_told(q);
+      end if;
+      delete from auth.users where id = ana;
+      j := pg_temp.he_call(cl_own, format('public.admin_report_open(%L)', rep));
+      raise exception 'he_undo % % %', st, (select count(*) from private.account_emails where id = q), (select x ->> 'email' from jsonb_array_elements(j -> 'replies') x where x ->> 'message' = 'x');
+    exception when others then if sqlerrm = 'he_undo ' || (case when r.does = '' then 'waiting' else 'waiting waiting ' || r.told end) || ' 0 ' || r.told then ok := ok + 1; else problems := problems || format('%s, then Ana leaves: %s', r.what, sqlerrm); end if; end;
+  end loop;
+  begin   -- tried, never answered for, and three days old
+    j := pg_temp.he_reply(cl_own, s2, rep, 'x'); perform pg_temp.he_due('zz58e.ana@example.test');
+    update private.account_emails set made_at = now() - interval '4 days' where reply = (select id from private.person_report_replies where send_id = s2);
+    perform pg_temp.he_due('-');
+    raise exception 'he_undo %', (select email from private.person_report_replies where send_id = s2);
+  exception when others then if sqlerrm = 'he_undo not_sent' then ok := ok + 1; else problems := problems || ('tried and never answered for: ' || sqlerrm); end if; end;
+  -- one that gave up: the app owner sees it on Jobs and emails; a staff admin and the live check's count don't
+  begin
+    delete from private.email_tries;
+    j := pg_temp.he_reply(cl_own, s2, rep, 'x'); perform pg_temp.he_due('zz58e.ana@example.test');
+    select e.id into q from private.account_emails e join private.person_report_replies a on a.id = e.reply where a.send_id = s2;
+    update private.email_tries set tries = 5 where kind = 'account' and ref = q::text; perform public.email_failed('account', jsonb_build_object('p_id', q), '500 x');
+    insert into private.email_tries (kind, ref, tries, last_try_at, gave_up_at, last_error) values ('thanks', 'zz58e', 5, now(), now(), '500 y');
+    select string_agg((x ->> 'kind') || '=' || (x ->> 'reason'), ',' order by x ->> 'kind') into st from jsonb_array_elements(pg_temp.he_call(cl_own, 'public.admin_jobs()') -> 'stuck') x;
+    j := pg_temp.he_call(pg_temp.he_claims(sta, true), 'public.admin_jobs()');
+    raise exception 'he_undo % | % %', st, (select string_agg(x ->> 'kind', ',') from jsonb_array_elements(j -> 'stuck') x), public.job_health() ->> 'stuck_emails';
+  exception when others then if sqlerrm = 'he_undo account=500 x,thanks=500 y | thanks 1' then ok := ok + 1; else problems := problems || ('who can tell there was one: ' || sqlerrm); end if; end;
+  if private.job_problem_of('emails', 200, false, '{"invites": 0, "errors": [], "wire": {"claims": 0}}') is null then ok := ok + 1; else problems := problems || 'a run with nothing else in it reads as a problem'::text; end if;
+
   -- 7. holds -------------------------------------------------------------------------------------------------------
   if to_regclass('private.account_holds') is null then skipped := skipped || '7 holds (no holds here)'::text;
   else
@@ -225,7 +270,7 @@
       update public.profiles set deleting_at = now() where id = kit;
       j := pg_temp.he_due('zz58e.kit@example.test');
       if jsonb_array_length(j) = 1 and j #>> '{0,kind}' = 'account_on_hold' and j #>> '{0,message}' = 'Zz58ehold why' and pg_temp.he_due('zz58e.kit@example.test') = '[]' then ok := ok + 1; else problems := problems || format('on hold, and deleting: %s', j); end if;
-      if private.account_email_state('account_on_hold', h) = 'waiting' and private.account_email_state('account_off_hold', h) is null then ok := ok + 1; else problems := problems || 'the state of a hold''s email'::text; end if;
+      if (select told_on || coalesce(told_off, '-') from private.account_holds where id = h) = 'waiting-' then ok := ok + 1; else problems := problems || 'the state of a hold''s email'::text; end if;
       miss := null;
       for r in select c.oid::regclass as t from pg_class c join pg_namespace z on z.oid = c.relnamespace where z.nspname in ('public', 'private') and c.relkind in ('r', 'p') loop
         execute format('select count(*) from %s x where x::text like ''%%Zz58ehold%%''', r.t) into n;
@@ -238,7 +283,7 @@
       update private.account_holds set ended_at = clock_timestamp(), ended_by = own where id = h;
       perform private.tell_off_hold(h); perform private.tell_off_hold(h); perform private.tell_hold_ended(h);
       j := pg_temp.he_due('zz58e.kit@example.test');
-      if jsonb_array_length(j) = 1 and j #>> '{0,kind}' = 'account_off_hold' and j #> '{0,message}' = 'null' and private.account_email_state('account_on_hold', h) = 'not_needed' then ok := ok + 1; else problems := problems || format('off hold: %s', j); end if;
+      if jsonb_array_length(j) = 1 and j #>> '{0,kind}' = 'account_off_hold' and j #> '{0,message}' = 'null' and (select told_on || told_off from private.account_holds where id = h) = 'not_sentwaiting' then ok := ok + 1; else problems := problems || format('off hold: %s', j); end if;
       -- ended by itself, and on hold again before that email went
       insert into private.account_holds (member, message, ended_at) values (kit, 'x', now()) returning id into h;
       perform private.tell_hold_ended(h);
@@ -248,7 +293,7 @@
       exception when others then if sqlerrm = 'he_undo 1 account_hold_ended' then ok := ok + 1; else problems := problems || ('ended by itself: ' || sqlerrm); end if; end;
       insert into private.account_holds (member) values (kit) returning id into h2;
       j := pg_temp.he_due('zz58e.kit@example.test');
-      if j = '[]' and private.account_email_state('account_hold_ended', h) = 'not_needed' then ok := ok + 1; else problems := problems || 'on hold again: told it has ended'::text; end if;
+      if j = '[]' and (select told_off from private.account_holds where id = h) = 'not_sent' then ok := ok + 1; else problems := problems || 'on hold again: told it has ended'::text; end if;
       -- someone with no profile: the sign-in's own address
       insert into auth.users (id, email) values (gen_random_uuid(), 'zz58e.nop@example.test') returning id into q;
       insert into private.account_holds (member, message) values (q, 'x') returning id into h2;

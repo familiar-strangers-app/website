@@ -1211,7 +1211,7 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportend{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;border-top:var(--line-small) solid var(--ink);margin-top:18px;padding-top:14px}
 .reportdlg .reportend .warn{margin:0;flex:1 1 200px}.reportend .btn{min-height:44px}
 @media (max-width:699px){.reports .dt-chip::after{content:'';position:absolute;inset:-10px 0}dialog.reportdlg{margin-top:90px;max-height:calc(100% - 106px);padding:20px 18px}}
-.reportsaid{border:var(--line) solid var(--ink);padding:12px 14px;margin-top:16px}.reportsaid:focus{outline:none}
+.reportreply:focus{outline:none}
 .reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
 .holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
