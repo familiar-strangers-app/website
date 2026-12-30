@@ -2806,6 +2806,7 @@
   "ask.cancel": "Cancel request",
   "ask.might": "How you might know each other",
   "ask.how_started": "How it started",
+  "ask.connected_since": "Connected since {date}",
   "ask.later": "Contact details will show once you’re connected.",
   "ask.cancel_title": "Cancel your request?",
   "ask.cancel_until": "You can’t ask {name} again until {date}.",

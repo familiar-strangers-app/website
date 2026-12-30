@@ -123,7 +123,7 @@ async function answer(v) {
 // in app.js), and the button stays.
 function connectBlock() {
   return h('div', { class: 'guestconnect' }, h('p', { class: 'hint', text: t('guest.connect_hint', { name: connectTo.first_name || '' }) }),
-    requested ? h('span', { class: 'chip', role: 'status', i18n: requested === 'connected' ? 'member.connected' : 'contacts.requested' })
+    requested ? h('span', { class: 'chip asksaid', role: 'status', tabindex: '-1', i18n: requested === 'connected' ? 'member.connected' : 'contacts.requested' })
       : h('button', { type: 'button', class: 'btn small', disabled: connecting, i18n: 'contacts.connect', onclick: connect }));
 }
 async function connect() {
@@ -133,6 +133,8 @@ async function connect() {
   let data, error;
   try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
   connecting = false; requested = error || (data && data.state === 'wait') ? false : data && data.state === 'connected' ? 'connected' : 'sent'; show();
+  // the press redrew the page: on to the words that answer it, or back to the button
+  const el = document.querySelector('.guestconnect :is(.asksaid,button)'); if (el) el.focus({ preventScroll: true });
   if (error) connectFailed(error, to.first_name || '');
   else if (!requested) waitDialog(to.first_name || '', data.until);   // nothing was sent: they took their last request back
 }

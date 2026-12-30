@@ -109,9 +109,17 @@ with sync_playwright() as p:
             btn(pg).click(); pg.wait_for_timeout(500)
             check('connect: one request, with its source', sent(pg) == [{'p_member': 'mara', 'p_message': None, 'p_source': 'event_invite'}], sent(pg))
             check('connect: "Request sent" in place of the button', btn(pg).count() == 0 and 'Request sent' in block(pg).inner_text(), text(pg))
+            check('connect: the focus is on those words', pg.evaluate("document.activeElement.textContent") == 'Request sent')
             pg.locator('.guestrsvp button[data-rsvp="going"]').click(); pg.wait_for_timeout(500)
             check('connect: still sent after an answer', '1 Queen St' in text(pg) and 'Request sent' in block(pg).inner_text(), text(pg))
         ctx.close()
+    # their last request was taken back: nothing is sent, and it says until when
+    ctx, pg = open_at(own(waits={'mara': '2099-02-03T12:00:00+00:00'})); btn(pg).click(); pg.wait_for_timeout(500)
+    said = pg.locator('dialog.reqlimitdlg').all_inner_texts()
+    check('connect, after a cancelled request: says from when, and the button stays', len(said) == 1 and 'you can’t ask mara again until 3 february' in said[0].lower() and 'You cancelled your last request.' in said[0]
+          and btn(pg).count() == 1 and btn(pg).is_enabled() and 'Request sent' not in text(pg), (said, text(pg)))
+    pg.locator('dialog.reqlimitdlg button').first.click(); pg.wait_for_timeout(200)
+    check('connect, after a cancelled request: closed, the focus is back on the button', pg.locator('dialog[open]').count() == 0 and pg.evaluate("document.activeElement.textContent") == 'Connect'); ctx.close()
     for tag, init, more, says in (('a failed request', "window.__rpcFailIf = n => n === 'connect_request';", {}, 'Something went wrong. Try again in a moment.'),
                                   ('the daily limit', '', {'requests': {'used': 20, 'resets_at': None}}, 'That’s 20 requests today, the most you can send. You can ask')):
         ctx, pg = open_at(own(**more), init=init); btn(pg).click(); pg.wait_for_timeout(500)

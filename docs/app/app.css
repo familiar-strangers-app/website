@@ -67,7 +67,7 @@ h2{font:700 var(--text-field) var(--head);margin:24px 0 8px}
 .captcha{margin:0 0 16px;max-width:100%;overflow:hidden}
 .captcha:empty{display:none}
 
-.btn{display:inline-block;font:700 var(--text) var(--mono);background:var(--pink);color:var(--ink);border:var(--line) solid var(--ink);padding:10px 16px;cursor:pointer;text-decoration:none;max-width:100%}
+.btn{display:inline-block;text-align:center;font:700 var(--text) var(--mono);background:var(--pink);color:var(--ink);border:var(--line) solid var(--ink);padding:10px 16px;cursor:pointer;text-decoration:none;max-width:100%}
 .btn:hover{background:var(--picked)}
 .btn:disabled{opacity:.5}
 .btn.ghost{background:var(--white)}
@@ -1479,6 +1479,7 @@ dialog.setdlg .warn{margin-top:10px}
 .cardrows{margin-top:14px}
 .scancard .via{margin-top:14px;font-weight:700}
 .scancard .saybox{margin-top:22px}
+.scancard .saybox:has(>h2){padding:16px}
 .scancard .cardacts{margin-top:22px}
 .scancard .btn.block+.btn.block,.scancard .saybox+.btn.block,.scancard .half+.btn.block{margin-top:10px}
 .cardhead+.saybox+.btn.block{margin-top:14px}
@@ -1494,7 +1495,7 @@ dialog.setdlg .warn{margin-top:10px}
 .half .btn{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center}
 .cardunder:not(:empty){margin-top:18px}
 .saybox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px}
-.saybox:focus,.cardyes:focus{outline:none}
+.saybox:focus,.cardyes:focus,.status:focus,.asksaid:focus{outline:none}
 .saybox.white{background:var(--white)}
 .saybox.grey{background:var(--grey)}
 .card .saybox h2,.pubwrap .saybox h2{margin:0;font:900 var(--text-head)/1.15 var(--head);text-transform:none;letter-spacing:0;border:0;padding:0}

@@ -19,7 +19,7 @@ import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=202612
 import { addPeopleButton } from './bizimport.js?v=20261230094022';
 import { noteDoor } from './doors.js?v=20261230094022';
 import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261230094022';
-import { cardAt, cardHash, cardPage, stayOnCardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitTitle, waitDialog, limitDialog, limitSay, REQUEST_LIMIT } from './scan.js?v=20261230094022';
+import { cardAt, cardHash, cardPage, stayOnCardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, limitDialog, limitSay, REQUEST_LIMIT } from './scan.js?v=20261230094022';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -1555,6 +1555,23 @@ const unsaveItem = (id, redraw) => ({ label: t('member.unsave'), icon: 'x', oncl
   const { error } = await sb.rpc('contact_unsave', { p_member: id });
   if (error) return fail(error); track('contact_unsave', 'member_page'); redraw(); } });
 // ---------- asking to connect, and answering (new-look 120) ----------
+// A press that's answered by drawing the page or the list again takes its own button away. Once drawn, the focus goes to
+// what `find` answers (what took the button's place, or the next thing), unless it's somewhere already: a pop-up that
+// opened since, or wherever the person has put it.
+async function focusAfter(nav, drawn, find) {
+  await drawn;
+  const at = document.activeElement;
+  if (!nav.live() || (at && at !== document.body)) return;
+  const el = find(); if (el) el.focus({ preventScroll: true });
+}
+const firstIn = box => [...box.querySelectorAll('a[href],button')].find(el => el.getClientRects().length);
+// on a person's page: the box about your request, else "Connected", else the first button (Connect)
+const personLands = () => document.querySelector('main .askbox') || document.querySelector('main .status.linked') || document.querySelector('main .actions .btn');
+// The words that take a Connect button's place where it stood
+function saidInstead(btn, cls, got) {
+  const said = h('span', { class: cls + ' asksaid', role: 'status', tabindex: '-1', i18n: got === 'connected' ? 'member.connected' : 'contacts.requested' });
+  btn.replaceWith(said); said.focus({ preventScroll: true });
+}
 // Every plain Connect button. Answers 'sent' or 'connected'; null when nothing was sent, and then it has said why.
 async function askToConnect(id, name) {
   const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' });
@@ -1563,11 +1580,18 @@ async function askToConnect(id, name) {
   track('connect_request');
   return data && data.state === 'connected' ? 'connected' : 'sent';
 }
-// Accept. Answers 'connected', 'gone' (they took it back, or it ran out), or null when it couldn't be sent (it has said
-// so). A try with no answer may have landed, so the connection is read before saying it didn't.
-async function acceptAsk(connection) {
-  const r = await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s));
-  if (r.state === 'refused' && r.error.code === 'P0002') return 'gone';
+// Accept, given the request's id (null when it wasn't among the ones waiting) and who asked. Answers 'connected';
+// 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
+// took it back, or it ran out; or null when it couldn't be sent or read (it has said so). A try with no answer may have
+// landed, so the connection is read before saying it didn't.
+async function acceptAsk(connection, who) {
+  const r = connection ? await sendSame(s => sb.rpc('connection_accept', { p_connection: connection }).abortSignal(s)) : null;
+  if (!r || (r.state === 'refused' && r.error.code === 'P0002')) {   // how you two stand now
+    const at = await standing(who);
+    if (!at) { fail(new Error('how you stand could not be read')); return null; }
+    if (at.conn && at.conn.status === 'accepted') return 'already';
+    return at.theirs && at.conn.id !== connection ? acceptAsk(at.conn.id, who) : 'gone';   // they've asked again since
+  }
   if (r.state !== 'answered') {
     const now = await read(s => sb.from('connections').select('status').eq('id', connection).abortSignal(s));
     if (((now.data || [])[0] || {}).status !== 'accepted') { fail(r.error); return null; }
@@ -1575,21 +1599,24 @@ async function acceptAsk(connection) {
   track('connect_accept');
   return 'connected';
 }
+const sayConnected = name => flash(t('dir.connected_now', { name }), 'ok');
 // The request you pressed Accept on isn't there any more: says so, and offers to ask them instead
 async function goneDialog(id, name) {
   const yes = await appDialog({ title: t('ask.gone'), body: h('p', { class: 'typed', text: t('ask.gone_body', { name }) }), ok: t('ask.ask') });
-  if (yes && await askToConnect(id, name) === 'sent') flash(t('dir.request_sent', { name }), 'ok');
+  const got = yes && await askToConnect(id, name);
+  if (got === 'sent') flash(t('dir.request_sent', { name }), 'ok');
+  if (got === 'connected') sayConnected(name);
 }
 // Connect, or Accept when they asked you; nothing once you're connected or have asked. at: standing()
 const connectButton = (p, at, redraw) => at.mine || (at.conn && at.conn.status === 'accepted') ? null
   : at.theirs ? h('button', { class: 'btn small', i18n: 'contacts.accept', onclick: async () => {
-      const got = await acceptAsk(at.conn.id);
+      const got = await acceptAsk(at.conn.id, p.id);
       if (got === 'gone') await goneDialog(p.id, callName(p));
       if (got) redraw(); } })
   : h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async () => { if (await askToConnect(p.id, callName(p))) redraw(); } });
 // While your request is out: when you asked, and Cancel request, which asks first and says until when you couldn't ask
 // again. redraw(id, 'late') then says so if they'd already said yes.
-const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, cls: 'askbox',
+const sentBox = (p, at, redraw) => sayBox(t('scan.sent'), t('ask.on', { date: dayMonth(at.mine.sent_at) }), { big: true, live: true, cls: 'askbox',
   kids: at.mine.ask_again_from ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'ask.cancel', onclick: () => cancelAsk(p, at, redraw) }) : null });
 async function cancelAsk(p, at, redraw) {
   const name = callName(p), id = at.conn.id;
@@ -1608,7 +1635,7 @@ async function cancelAsk(p, at, redraw) {
 // Their yes landed before your Cancel request did
 function lateBox(who, connection, nav, redraw) {
   const box = sayBox(t('ask.late', { name: who.name }), t('ask.late_body', { name: who.name }), { big: true, live: true, cls: 'askbox',
-    kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'ask.stay', onclick: () => box.remove() }),
+    kids: h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'ask.stay', onclick: () => { box.remove(); const el = personLands(); if (el) el.focus({ preventScroll: true }); } }),
       h('button', { type: 'button', class: 'btn small ghost', i18n: 'member.disconnect', onclick: () => disconnectFrom(who, connection, nav, redraw) })) });
   return box;
 }
@@ -1664,6 +1691,15 @@ async function keptContactView(id) {
 // say: 'late' when they'd said yes before your Cancel request landed
 async function memberView(x, say) {
   const nav = here(), { page } = nav;
+  // Drawn again after a press here: a note being typed is put back as it was, and the focus goes to what answers the press
+  const redraw = (to = x, what) => {
+    const notes = document.querySelector('main .convs'), typing = notes && notes.querySelector('form') ? notes : null;
+    const drawn = Promise.resolve(nav.run(() => memberView(to, what), 'again')).then(() => {
+      const now = nav.live() && document.querySelector('main .convs');
+      if (typing && now && now !== typing) now.replaceWith(typing);
+    });
+    return focusAfter(nav, drawn, personLands);
+  };
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   const failed = () => page(h('section', { class: 'card pinned', role: 'alert' }, h('h1', { i18n: 'app.load_failed' }),
     h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(() => memberView(x)) }))));
@@ -1679,7 +1715,7 @@ async function memberView(x, say) {
     if (r.state !== 'answered') return failed();
     const named = isUuid(x) ? (r.data || []).find(n => n.id === x) : handleMatch(r.data, want);
     if (named) {
-      const mine = await nav.run(() => savedContactView(named, (to = x, what) => nav.run(() => memberView(to, what), 'again')));
+      const mine = await nav.run(() => savedContactView(named, redraw));
       if (mine === 'failed') return failed();
       if (mine || !nav.live()) return;
       return page(h('section', { class: 'card pinned nameonly' },
@@ -1725,7 +1761,7 @@ async function memberView(x, say) {
     if (i.introducer === uid) return h('span', { text: t('net.you_introduced_to', { name: nameOf(i.person_a === p.id ? i.person_b : i.person_a) }) });
     return h('span', { text: t('net.they_introduced_you', { name: nameOf([i.person_a, i.person_b].find(z => z !== uid)) }) });
   });
-  const introPanel = connected ? await introducePanel(p.id, () => nav.run(() => memberView(x), 'again')) : null;
+  const introPanel = connected ? await introducePanel(p.id, () => redraw()) : null;
   const [{ data: common }, { data: pass }] = connected
     ? await Promise.all([sb.rpc('common_connections', { p_other: p.id, p_lim: 5 }), sb.rpc('pass_on_card', { p_other: p.id })]) : [{}, {}];
   const mHref = '#/m/' + encodeURIComponent(p.handle);
@@ -1733,13 +1769,12 @@ async function memberView(x, say) {
     h('span', { class: 'faces' }, (common.people || []).map(c => avatar(c, 'sm'))),
     h('span', { text: t(common.count === 1 ? 'member.common_one' : 'member.common', { count: common.count }) })) : null;
   const showCard = pass ? h('a', { class: 'btn small ghost withicon', href: mHref + '/card' }, icon('share', 16), h('span', { i18n: 'member.pass_on' })) : null;
-  const redraw = (to = x, what) => nav.run(() => memberView(to, what), 'again');
   const doSave = async () => {
     const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'member_page', p_event: null });
     if (error) return fail(error); track('contact_save', 'member_page');
     flash(t('member.saved_now'), 'ok'); redraw(); };
   // Status as words with a tick; the one main action is Connect when you aren't yet
-  const statusLine = connected || saved ? h('p', { class: 'status' }, icon('check', 16), h('span', { text: t(connected ? 'member.connected' : 'member.saved') })) : null;
+  const statusLine = connected || saved ? h('p', { class: 'status' + (connected ? ' linked' : ''), tabindex: connected ? '-1' : null }, icon('check', 16), h('span', { text: t(connected ? 'member.connected' : 'member.saved') })) : null;
   const m = (emails || []).find(e => e.id === p.id) || {};
   const who = { member: p.id, name: callName(p), title: fullName(p) };
   const more = connected || saved ? moreMenu([
@@ -1786,18 +1821,21 @@ async function memberView(x, say) {
   const linked = new Set((theirWork || []).map(w => w.business_id).filter(Boolean));
   const teamOnly = (work || []).filter(w => bizBy[w.business_id] && !linked.has(w.business_id));
   let sharedFace = null;
-  if (conn && conn.face_id) {
+  if (connected && conn.face_id) {   // nothing is shared until you've both said yes
     const ours = conn.face_owner === uid;
     const f = ours ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
     if (f) sharedFace = { mine: ours, name: ours ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
   }
-  // While your request is out, how it started: from the card you scanned, if that's how you asked
-  const face = mine && conn.face_id && conn.face_owner !== uid ? (theirWork || []).find(w => w.id === conn.face_id) : null;
-  const started = mine ? startedBy({ source: mine.source || conn.source, you_asked: true, card: face && face.name ? { kind: 'work', business: face.name } : null, name: who.name, on: mine.sent_at }) : null;
+  // How it started, while your request is out and once you're connected, when that was a scan: the card was the other
+  // person's if you asked, yours if they did. A work card is named by its business.
+  const iAsked = !!conn && conn.requester === uid, scannedFace = conn && conn.face_id && (conn.face_owner === uid) !== iAsked
+    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : (myWork.find(w => w.id === conn.face_id) || {}).biz || {}).name : null;
+  const started = mine || connected ? startedBy({ source: (mine && mine.source) || conn.source, you_asked: iAsked, card: scannedFace ? { kind: 'work', business: scannedFace } : null,
+    name: who.name, on: mine ? mine.sent_at : conn.created_at }) : null;
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned' },
-    h('div', { class: 'who' }, badged(avatar(p, 'lg'), mine ? 'asked' : null), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+    h('div', { class: 'who' }, badged(avatar(p, 'lg'), mine ? 'asked' : connected ? 'link' : null), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
       h('p', { class: 'hint', text: ['@' + p.handle, [p.roles, p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
     isAdmin && p.avatar_path ? h('button', { class: 'link', i18n: 'admin.remove_photo', onclick: async () => {
       if (!confirm(t('admin.remove_photo_confirm'))) return;
@@ -1816,13 +1854,14 @@ async function memberView(x, say) {
     introPanel,
     mine ? sentBox(p, at, redraw) : null,
     details ? [h('h2', { i18n: 'sec.contact' }), details] : null,
-    p.roles || p.company || p.city || (work || []).length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
+    p.roles || p.company || p.city || teamOnly.length || workRows.length || safeUrl(p.linkedin) ? h('h2', { i18n: 'sec.work' }) : null,
     workRows.map(workLine),
     kv('person.role', p.roles), kv('person.company', p.company), kv('profile.city', p.city),
     teamOnly.length ? kv('member.works_at', join(teamOnly.map(w => h('a', { href: '#/b/' + bizBy[w.business_id].handle, text: bizBy[w.business_id].name + (w.title ? ' (' + w.title + ')' : '') })))) : null,
     safeUrl(p.linkedin) ? kv('profile.linkedin', h('a', { href: safeUrl(p.linkedin), target: '_blank', rel: 'noopener', text: 'LinkedIn' })) : null,
-    mine || metNodes.length || (together || []).length || introNodes.length || sharedFace ? h('h2', { i18n: mine ? 'ask.might' : 'sec.how_known' }) : null,
-    started ? kv('ask.how_started', started) : null,
+    started || metNodes.length || (together || []).length || introNodes.length || sharedFace ? h('h2', { i18n: mine ? 'ask.might' : 'sec.how_known' }) : null,
+    started ? (mine ? kv('ask.how_started', started) : h('div', { class: 'kv' },
+      h('span', { class: 'label', text: t('ask.connected_since', { date: dayMonth(conn.accepted_at || conn.created_at) }) }), h('span', { class: 'value', text: started }))) : null,
     sharedFace ? kv(sharedFace.mine ? 'member.you_shared' : 'member.they_shared', sharedFace.name) : null,
     introNodes.length ? kv('net.introductions', join(introNodes)) : null,
     metNodes.length ? kv('contacts.met_at', join(metNodes)) : null,
@@ -2997,7 +3036,7 @@ async function connectDialog(r, requests) {
       if (error && error.code === 'FS429') { track('request_limit_hit'); return say(limitSay(name)); }
       if (error && error.code === '22023') return 'dir.message_too_long';
       if (error) { console.error(error); return 'common.error'; }
-      if (data && data.state === 'wait') return say(waitTitle(name, data.until) + '. ' + t('scan.wait_body', { name }));   // nothing was sent
+      if (data && data.state === 'wait') return say(t('ask.cancel_until', { name, date: longDay(data.until) }) + ' ' + t('scan.wait_body', { name }));   // nothing was sent
       got = data || {}; return true;
     } });
   return ok ? got : null;
@@ -3573,18 +3612,18 @@ async function contactsView(kindArg) {
   // Small, always-short lists first: requests waiting for you (with the sender's message, ticket 16) and introductions.
   const [reqs, { data: intros }] = await Promise.all([requestsForMe(), sb.rpc('intros_for_me')]);
   if (reqs.error) return fail(reqs.error);
-  let table = null;
-  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table));
+  let table = null, everyone = null;   // everyone: the directory's table, when that's the one shown
+  const reqList = reqs.received.filter(p => p && (p.handle || p.id)).map(p => requestRow(nav, p, () => table || everyone));
   const introsForMe = (intros || []).map(i => h('li', { class: 'result withpic' }, avatar(i.other), h('div', {},
     h('span', { text: t('net.x_introduced_you_to', { name: i.by && i.by.id ? fullName(i.by) : '—' }) + ' ' }), h('a', { href: memberHref(i.other) }, h('strong', { text: fullName(i.other) })),
     i.note ? h('div', { class: 'hint', text: '“' + i.note + '”' }) : null,
     h('div', { class: 'btns' }, h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
       const btn = ev.currentTarget, got = await askToConnect(i.other.id, callName(i.other));
-      if (got) btn.replaceWith(h('span', { class: 'chip', i18n: got === 'connected' ? 'member.connected' : 'contacts.requested' })); } })))));
+      if (got) saidInstead(btn, 'chip', got); } })))));
   const waiting = [reqList.length ? h('div', {}, h('h2', { i18n: 'contacts.incoming' }), h('ul', { class: 'plain' }, reqList)) : null,
     introsForMe.length ? h('div', {}, h('h2', { i18n: 'net.intros_for_you' }), h('ul', { class: 'plain' }, introsForMe)) : null];
   // the requests came back after the member left the directory: draw nothing
-  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting, reqs.requests)) : undefined;
+  if (kindArg === 'everyone') return location.hash.split('?')[0] === '#/contacts/everyone' ? nav.run(() => directoryView(waiting, reqs.requests, x => { everyone = x; })) : undefined;
 
   // Other members you could connect with or save: shown under your own contacts while you search.
   const others = h('div', { class: 'found' });
@@ -3610,7 +3649,7 @@ async function contactsView(kindArg) {
         status[p.id] ? h('span', { class: 'hint', i18n: 'contacts.requested' }) :
           h('button', { class: 'btn small', i18n: 'contacts.connect', onclick: async ev => {
             const btn = ev.currentTarget, got = await askToConnect(p.id, callName(p));
-            if (got) { btn.replaceWith(h('span', { class: 'hint', i18n: got === 'connected' ? 'member.connected' : 'contacts.requested' })); if (table) table.reload(); } } }),
+            if (got) { saidInstead(btn, 'hint', got); if (table) table.reload(); } } }),
         h('button', { class: 'btn small ghost', i18n: 'member.save', onclick: async ev => {
           const { error } = await sb.rpc('contact_save', { p_member: p.id, p_source: 'search', p_event: null });
           if (error) return fail(error); track('contact_save', 'search'); ev.target.replaceWith(h('span', { class: 'hint', i18n: 'member.saved' })); if (table) table.reload(); } })))))));
@@ -3689,30 +3728,40 @@ async function contactsView(kindArg) {
 
 // A request waiting for you: Accept and Not now, with what each does. If it has gone by the time you press Accept (they
 // took it back, or it ran out), the row says so and offers to ask them instead. In place (review-fixes 23): an answered
-// request goes, with its heading once it was the last, and the table (table()) reads again.
+// request goes, with its heading once it was the last, and the table (table()) reads again. The focus goes on to the
+// next request, else the one before, else what comes after the list.
 function requestRow(nav, p, table) {
   const name = callName(p);
-  const drop = li => { const box = li.closest('ul'); li.remove(); if (box && !box.children.length && box.parentNode) box.parentNode.remove(); };
-  const again = () => { if (table()) table().reload(); else nav.run(() => contactsView('everyone'), 'again'); };   // the directory: drawn again
+  const drop = li => {
+    const list = li.closest('ul'), near = li.nextElementSibling || li.previousElementSibling, box = list && list.parentNode;
+    let to = near && firstIn(near);
+    for (let x = box && box.nextElementSibling; !to && x; x = x.nextElementSibling) to = firstIn(x);
+    li.remove(); if (list && !list.children.length && box) box.remove();
+    if (to) to.focus({ preventScroll: true });
+    focusAfter(nav, again(), () => firstIn(table()));   // the table draws its own buttons afresh
+  };
+  const again = () => table().reload();
   const gone = li => {
     const say = sayBox(t('ask.gone'), t('ask.gone_body', { name }), { cls: 'grey', live: true });
     const ask = h('button', { type: 'button', class: 'btn', i18n: 'ask.ask', onclick: async () => {
-      ask.disabled = true;
+      if (ask.getAttribute('aria-busy')) return;
+      ask.setAttribute('aria-busy', 'true');
       const got = await askToConnect(p.id, name);
-      ask.disabled = false;
-      if (got === 'connected') { drop(li); again(); }
-      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); sent.focus(); if (table()) table().reload(); } } });
-    acts.replaceChildren(say, ask); say.focus();
+      ask.removeAttribute('aria-busy');
+      if (got === 'connected') drop(li);
+      if (got === 'sent') { const sent = sentSay(name); say.replaceWith(sent); ask.remove(); sent.focus(); again(); } } });
+    acts.replaceChildren(say, ask); say.focus(); again();
   };
   const press = run => async e => {
     const li = e.currentTarget.closest('li'), btns = [...li.querySelectorAll('.btns button')];
     btns.forEach(b => { b.disabled = true; });
     const got = await run();
     if (got === 'gone') return gone(li);
+    if (got === 'already') sayConnected(name);
     if (!got) return btns.forEach(b => { b.disabled = false; });
-    drop(li); again();
+    drop(li);
   };
-  const accept = () => acceptAsk(p.connection_id);
+  const accept = () => acceptAsk(p.connection_id, p.id);
   const notNow = async () => {   // gone already: nothing left to say no to
     const r = await sendSame(s => sb.rpc('connection_decline', { p_connection: p.connection_id }).abortSignal(s));
     if (r.state !== 'answered') {   // no answer: it may have landed all the same
@@ -3741,7 +3790,7 @@ function peopleScope(current) {
 // (an app dialog with an optional message) and Save, or says where you stand. Nothing here needs a link to someone, so
 // there are no bulk actions (no business lists or invites); search never falls back to the old member search.
 const DIR_STATES = ['none', 'saved', 'request_sent', 'request_received', 'connected'];
-function directoryView(waiting, requests0) {
+function directoryView(waiting, requests0, ready) {
   const nav = here(), { page } = nav;
   let table = null, requests = requests0, filtersSeen = null, notYet = false;
   const leftLine = h('p', { class: 'hint reqleft dirleft', hidden: true });
@@ -3751,6 +3800,12 @@ function directoryView(waiting, requests0) {
   // said, as a line that goes by itself
   const stillOn = () => table.isConnected;
   const failedAway = () => flash(t('common.error'), 'bad');
+  // read again after a press in a row; the row's buttons are drawn afresh, so the focus goes to what the row now offers or
+  // says, or to the first person listed when the row has gone
+  const reloadAt = r => focusAfter(nav, table.reload(), () => {
+    const row = [...table.querySelectorAll('[data-id]')].find(x => x.getAttribute('data-id') === r.id);
+    return row ? row.querySelector('.dt-actions .btn') || row.querySelector('.dirstate') : table.querySelector('[data-id] a[href]') || firstIn(table);
+  });
   const connect = async r => {
     const got = await connectDialog(r, requests);
     if (!got) return;
@@ -3758,18 +3813,20 @@ function directoryView(waiting, requests0) {
     if (!stillOn()) return;
     if (got.requests) showLeft(got.requests);
     flash(t(got.state === 'connected' ? 'dir.connected_now' : 'dir.request_sent', { name: r.name || '@' + r.handle }), 'ok');
-    table.reload();
+    reloadAt(r);
   };
-  // They asked you. A directory row carries no request id, so it's looked up; none any more: they took it back
+  // They asked you. A directory row carries no request id, so it's looked up; with none waiting, how you two stand
+  // decides (acceptAsk)
   const accept = async (r, btn) => {
     btn.disabled = true;
     const name = callName(r), asks = await read(s => sb.rpc('asks_for_me', { p_connection: null }).abortSignal(s));
     const ask = (asks.data || []).find(a => a.person && a.person.id === r.id);
-    const got = asks.state !== 'answered' ? (stillOn() ? fail(asks.error) : failedAway(), null) : ask ? await acceptAsk(ask.connection_id) : 'gone';
+    const got = asks.state !== 'answered' ? (stillOn() ? fail(asks.error) : failedAway(), null) : await acceptAsk(ask ? ask.connection_id : null, r.id);
     btn.disabled = false;
     if (!got || !stillOn()) return;
     if (got === 'gone') await goneDialog(r.id, name);
-    if (stillOn()) table.reload();
+    if (got === 'already') sayConnected(name);
+    if (stillOn()) reloadAt(r);
   };
   const save = async (r, btn) => {
     btn.disabled = true;
@@ -3778,11 +3835,11 @@ function directoryView(waiting, requests0) {
     if (error) return stillOn() ? fail(error) : failedAway();
     track('contact_save', 'directory');
     if (!stillOn()) return;
-    flash(t('member.saved_now'), 'ok'); table.reload();
+    flash(t('member.saved_now'), 'ok'); reloadAt(r);
   };
   const stateOf = r => DIR_STATES.includes(r.state) ? r.state : r.request === 'sent' ? 'request_sent' : r.request === 'received' ? 'request_received' : r.saved ? 'saved' : 'none';
   const actions = r => {
-    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate', 'data-state': st, i18n: key });
+    const st = stateOf(r), pill = key => h('span', { class: 'pill small dirstate asksaid', tabindex: '-1', 'data-state': st, i18n: key });
     const btn = (key, label, run, ghost) => h('button', { type: 'button', class: 'btn small' + (ghost ? ' ghost' : ''), 'data-act': key, i18n: label, onclick: e => run(r, e.currentTarget) });
     if (st === 'connected') return [pill('member.connected')];
     if (st === 'request_sent') return [pill('contacts.requested')];
@@ -3830,6 +3887,7 @@ function directoryView(waiting, requests0) {
   });
   const head = contactsHead('');
   head[head.length - 1] = h('p', { class: 'hint' }, t('dir.intro') + ' ', h('a', { href: '#/profile', i18n: 'dir.your_listing' }));
+  if (ready) ready(table);
   page(h('section', { class: 'card pinned contacts7c directory' }, ...head, peopleScope('everyone'), ...waiting, leftLine, table));
   track('directory_open');
 }
@@ -6012,6 +6070,7 @@ function scanView(x) {
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     draw: node => page(node), live: nav.live,
     again: () => nav.run(() => scanView(x)), gone: letGo, asked: () => track('connect_scan'),
+    limited: () => track('request_limit_hit'),
     shown: () => { if (me) return letGo(); const c = isKept(); if (c && !c.by) savePendingCard(p.handle, p.token, p.face, p.tag, uid); },
     addName: () => { savePendingCard(p.handle, p.token, p.face, p.tag, uid); nav.go('#/profile'); },
     note: person => conversationsBlock({ kind: 'member', id: person.id }, true),

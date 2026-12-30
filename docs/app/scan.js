@@ -97,7 +97,7 @@ function details(card, inApp) {
 //   draw(node)   puts the page on screen; live() is false once the person has moved on
 //   signIn(), joinHref(card), keep()   signed out (keep: before leaving to join);   addName()   no profile yet
 //   shown(card)  the card is on screen;   gone()  the link has no card any more
-//   asked()      a press asked, or connected;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
+//   asked()      a press asked, or connected;   limited()  the day's limit was reached;   note(person), introduce(person)   what Scandone's two buttons open under it (without them, they open the person's page)
 export async function scanCard(o) {
   const { p, draw, live, who } = o, inApp = !!o.inApp, app = inApp ? '#/' : './#/';
   const line = (key, retry) => draw(h('section', { class: 'card pinned centred scancard' }, h('p', { class: 'typed', role: retry ? 'alert' : null, i18n: key }),
@@ -131,6 +131,7 @@ export async function scanCard(o) {
       if (now && (now.state === 'sent' || now.state === 'connected_now') && o.asked) o.asked();
       if (now && now.state === 'connected_now') return done();
       if (now && now.state === 'already_connected' && asked) return done();
+      if (now && now.state === 'limit' && o.limited) o.limited();
       if (now && now.state === 'limit') return failed(h('p', { class: 'cardsay', role: 'alert', text: limitSay(name) }));
       if (now && now.state === 'sent') return show({ state: 'asked' }, true);
       if (now && now.state === 'no_card') return line('public.not_found');
@@ -151,11 +152,21 @@ export async function scanCard(o) {
     const c = (s.state === 'answered' && s.data && s.data.state === 'connected' && s.data) || {}, person = c.person || null;
     const met = startedBy({ source: c.source, you_asked: c.you_asked, card: c.card, name, on: c.asked_at || c.since });
     const email = (person && person.email) || card.email, work = c.work_email;
-    const under = h('div', { class: 'cardunder' });
+    // Each button's box is made once and kept, shown or hidden, so what's typed in one is there when you come back to it.
+    // It's made afresh only once it has no form left (saved, sent or cancelled).
+    const under = h('div', { class: 'cardunder' }), boxes = {};
     const open = (key, run) => person && run ? h('button', { type: 'button', class: 'btn ghost', i18n: key, onclick: async e => {
-      const b = e.currentTarget; b.disabled = true;
-      const panel = await run(person); b.disabled = false;
-      if (live() && panel) { under.replaceChildren(panel); const f = panel.querySelector('textarea,select,[contenteditable],input'); if (f) f.focus(); }
+      const b = e.currentTarget, box = boxes[key] = boxes[key] || h('div');
+      if (b.getAttribute('aria-busy')) return;
+      if (!box.querySelector('form')) {
+        b.setAttribute('aria-busy', 'true');
+        const panel = await run(person); b.removeAttribute('aria-busy');
+        if (!live() || !panel) return;
+        box.replaceChildren(panel);
+      }
+      Object.values(boxes).forEach(x => { x.hidden = x !== box; });
+      if (!box.isConnected) under.append(box);
+      const f = box.querySelector('form :is(textarea,select,[contenteditable],input)'); if (f) f.focus();
     } }) : h('a', { class: 'btn ghost', href: personHref(person), i18n: key });
     put(h('p', { class: 'cardyes', role: 'status', tabindex: '-1' }, icon('sax', 18), h('span', { text: t('scan.done', { name }) })),
       head(card, 'link'),

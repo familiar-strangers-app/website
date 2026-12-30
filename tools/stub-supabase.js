@@ -411,7 +411,7 @@ const derived = {
       .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))].filter(id => !ev[id] || readsEvent(ev[id]));   // and only events you can see (hidden events 08)
     const m = {};
     for (const c of T.connections || []) {
-      if (c.requester !== uid && c.addressee !== uid) continue;
+      if ((c.requester !== uid && c.addressee !== uid) || putOff(c, uid)) continue;
       const pid = c.requester === uid ? c.addressee : c.requester, x = m[pid] = m[pid] || { pid, connected: false, pending: false, sent: false, since: c.accepted_at || c.created_at };
       if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
     }
@@ -710,7 +710,7 @@ const derived = {
   },
   intros_for_me() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
-    const linked = new Set((T.connections || []).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
+    const linked = new Set((T.connections || []).filter(c => !putOff(c, uid)).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
     return (T.introductions || []).filter(i => [i.person_a, i.person_b].includes(uid)).map(i => ({ i, other: i.person_a === uid ? i.person_b : i.person_a }))
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
@@ -888,7 +888,7 @@ const derived = {
     const relOf = p => {
       const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
       const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
-        sent: pend(uid, p.id), received: pend(p.id, uid) && !cs.some(x => x.status === 'pending' && x.requester === p.id && x.addressee === uid && (S.notNows || []).includes(x.id)), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+        sent: pend(uid, p.id), received: cs.some(x => x.status === 'pending' && x.requester === p.id && x.addressee === uid && !putOff(x, uid)), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
       rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
       return rel;
     };
@@ -963,7 +963,9 @@ const derived = {
   },
   // new-look 120 (scan_asks): a scan asks. A test puts it in a state with
   //   S.tables.connections   a pending row (source 'scan') is an ask; accepted, a connection
-  //   S.tables.card_shares   a row { tag, sharer_id: the card's owner, method: 'show' } makes ?t=<tag> a scan in person
+  //   S.tables.card_shares   a row { tag, sharer_id: the card's owner, method: 'show' } makes ?t=<tag> a scan in person;
+  //                          with card_id and created_at, only for that card and since its last new code, read from
+  //   S.tables.cards         { id, profile_id, kind, work_email_id, code_changed_at }
   //   S.asks[connection id]  { in_person, message, event: { id, title }, card } of a waiting ask, as asks_for_me gives them
   //   S.notNows              ids of the asks the signed-in member pressed Not now on
   //   S.waits[member id]     until when the signed-in member can't ask that member again (they took an ask back)
@@ -1138,7 +1140,19 @@ const againFrom = c => new Date((c.created_at ? Date.parse(c.created_at) : Date.
 const askLive = c => Date.parse(againFrom(c)) > Date.now();
 const waitFor = id => { const u = (S.waits || {})[id]; return u && Date.parse(u) > Date.now() ? u : null; };
 const cardOwner = a => S.noCard ? null : (S.tables.profiles || []).find(p => p.handle === a.p_handle && !p.deleting_at && !p.backoffice);
-const onScreen = (a, o) => (S.tables.card_shares || []).some(s => a.p_tag && s.tag === a.p_tag && s.method === 'show' && s.sharer_id === o.id);
+// an ask you pressed Not now on is gone from what you read, as private.ask_put_off()
+const putOff = (c, uid) => c.status === 'pending' && c.addressee === uid && (S.notNows || []).includes(c.id);
+// as private.shown_on_screen(): the tag is of a code its owner showed on screen, for this same card, since the card's
+// last new code. A share with no card_id is of the owner's own card, whose code never changed.
+function onScreen(a, o) {
+  const T = S.tables, face = (T.work_emails || []).some(w => w.id === a.p_face && w.profile_id === o.id) ? a.p_face : null;
+  return (T.card_shares || []).some(s => {
+    if (!a.p_tag || s.tag !== a.p_tag || s.method !== 'show' || s.sharer_id !== o.id) return false;
+    const k = s.card_id ? [...(T.cards || []), ...(S.cards || [])].find(x => x.id === s.card_id) : { kind: 'personal' };
+    return !!k && (!k.profile_id || k.profile_id === o.id) && (face ? k.kind === 'work' && k.work_email_id === face : k.kind === 'personal')
+      && (!k.code_changed_at || Date.parse(s.created_at) > Date.parse(k.code_changed_at));
+  });
+}
 // how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
 function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
 // S.oldDb (or window.__oldInvites, its older name for invites only): the database before 20261209153442_directory_no_spam.sql, as in
@@ -1234,7 +1248,7 @@ function wrongListArgs(name, a) {
 function connectTo(name, data) {
   const uid = S.session && S.session.user.id, T = S.tables, by = (T.profiles || []).find(p => p.id === S.guestFrom);
   if (!data || !data.event_id || !['guest_invite_view', 'guest_rsvp'].includes(name) || !uid || !by || by.id === uid || !(T.profiles || []).some(p => p.id === uid)
-    || addressMember(S.guestEmail) !== uid || (T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(by.id))) return data;
+    || addressMember(S.guestEmail) !== uid || (T.connections || []).some(c => !putOff(c, uid) && [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(by.id))) return data;
   return Object.assign({}, data, { connect_to: { id: by.id, first_name: by.first_name } });
 }
 function hiddenEvent(name, data) {
