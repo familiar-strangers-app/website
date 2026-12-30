@@ -3,10 +3,10 @@
 -- scanned; Eve accepts everyone by herself; Fay goes, then is gone; Gil is going; Nob has signed in and has no profile.
 -- Covered: the call itself; an ask in person and what Accept leaves; every kind of card; a card passed on by someone who
 -- has gone; two who scan each other; the wait; the day's 20; asked or connected already; a Not now; the three errors;
--- accounts that go, on either side; any other error; link_health.
+-- accounts that go, on either side; the office account; an error or an answer nobody foresaw; link_health.
 -- Between parts the pair's row is taken away by the block's owner with nobody signed in, which holds nobody to the wait.
 -- Every check catches its own error, so run without the migration it lists what fails instead of stopping.
--- declare: ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; nob uuid := gen_random_uuid(); ev uuid; bcode uuid; acode uuid; dcode uuid; wcode uuid; wface uuid; w2code uuid; w2face uuid; aface uuid; awcode uuid; btoken uuid; cid uuid; cid2 uuid; j jsonb; bef jsonb; rr record; r record; miss text; st text; n int; m int; x text;
+-- declare: ada uuid; bob uuid; cy uuid; dee uuid; eve uuid; fay uuid; gil uuid; ofc uuid; nob uuid := gen_random_uuid(); ev uuid; bcode uuid; acode uuid; dcode uuid; wcode uuid; wface uuid; w2code uuid; w2face uuid; aface uuid; awcode uuid; btoken uuid; cid uuid; cid2 uuid; j jsonb; bef jsonb; rr record; r record; miss text; st text; n int; m int; x text;
 
   perform set_config('request.jwt.claims', '{}', true);
   create or replace function pg_temp.so_as(p uuid) returns void language plpgsql as $f$ begin
@@ -232,49 +232,89 @@
   exception when others then problems := problems || ('the three errors: ' || sqlerrm); end;
   perform pg_temp.so_out();
 
-  -- 11. accounts that go. The card's owner going, then gone: card not found. The one who scans going, or with no profile
-  --     yet: nothing, or the row there already, and no error; nobody is asked
+  -- 11. accounts that go. The card's owner going, then gone: card not found. The one who scans going, gone or with no
+  --     profile: refused with ask_by_card's own error; nobody is asked, and an ask already out stays
   begin
     miss := null; x := pg_temp.so_code(fay)::text;
-    j := pg_temp.so_scan(gil, bcode); cid := (j ->> 'id')::uuid;
+    cid := (pg_temp.so_scan(gil, bcode) ->> 'id')::uuid;
     update public.profiles set deleting_at = now() where id in (fay, gil);
-    j := '{"error": "card not found", "code": "P0001"}';
+    j := '{"error": "card not found", "code": "P0001"}'; bef := '{"error": "not allowed", "code": "42501"}';
     if pg_temp.so_scan(eve, x::uuid) <> j then miss := concat_ws(', ', miss, 'an owner who is going'); end if;
-    if pg_temp.so_scan(gil, acode) <> '{"id": null}' then miss := concat_ws(', ', miss, 'going, and scans ' || pg_temp.so_scan(gil, acode)::text); end if;
-    if cid is null or pg_temp.so_scan(gil, bcode) <> jsonb_build_object('id', cid) then miss := concat_ws(', ', miss, 'going, with an ask out'); end if;
-    if pg_temp.so_scan(nob, bcode) <> '{"id": null}' then miss := concat_ws(', ', miss, 'no profile ' || pg_temp.so_scan(nob, bcode)::text); end if;
+    if pg_temp.so_scan(gil, acode) <> bef or pg_temp.so_scan(gil, bcode) <> bef then miss := concat_ws(', ', miss, 'going, and scans'); end if;
+    if pg_temp.so_scan(nob, bcode) <> bef then miss := concat_ws(', ', miss, 'no profile ' || pg_temp.so_scan(nob, bcode)::text); end if;
+    if (select status from public.connections where id = cid) is distinct from 'pending' then miss := concat_ws(', ', miss, 'the ask already out'); end if;
     if exists (select 1 from public.connections where fay in (requester, addressee) or nob in (requester, addressee) or (gil in (requester, addressee) and id <> cid)) then miss := concat_ws(', ', miss, 'a row was made'); end if;
     perform public.prepare_account_delete(fay); delete from auth.users where id = fay;
     if pg_temp.so_scan(eve, x::uuid) <> j then miss := concat_ws(', ', miss, 'an owner who has gone ' || pg_temp.so_scan(eve, x::uuid)::text); end if;
-    if pg_temp.so_scan(fay, bcode) <> '{"id": null}' then miss := concat_ws(', ', miss, 'gone, and scans ' || pg_temp.so_scan(fay, bcode)::text); end if;
+    if pg_temp.so_scan(fay, bcode) <> bef then miss := concat_ws(', ', miss, 'gone, and scans ' || pg_temp.so_scan(fay, bcode)::text); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('accounts that go: ' || miss); end if;
   exception when others then problems := problems || ('accounts that go: ' || sqlerrm); end;
   perform pg_temp.so_out();
 
-  -- 12. any other error while asking: tried twice, then nothing, never an error. ask_by_card is stood in for here, and put
-  --     back by undoing the inner block. A sequence isn't undone, so it counts the tries
+  -- 12. a card of the office account: card not found, and no row. It gets no card of its own, so Eve's is put in its name
+  --     here, then put back by undoing the inner block
+  begin
+    miss := null;
+    select p.id into ofc from public.profiles p where p.backoffice and p.deleted_at is null and p.deleting_at is null limit 1;
+    if ofc is null then ofc := pg_temp.test_member('zz1204.ofc', 'Office'); update public.profiles set backoffice = true where id = ofc; end if;
+    begin
+      x := pg_temp.so_code(eve)::text;
+      if pg_temp.so_code(ofc) is null then update public.cards set profile_id = ofc where code = x::uuid; else x := pg_temp.so_code(ofc)::text; end if;
+      if (private.resolve_card(x::uuid, null)).profile_id is distinct from ofc then miss := 'the card isn''t the office account''s, so this tests nothing'; end if;
+      j := pg_temp.so_scan(ada, x::uuid);
+      if j <> '{"error": "card not found", "code": "P0001"}' then miss := concat_ws(', ', miss, j::text); end if;
+      if exists (select 1 from public.connections where ofc in (requester, addressee)) then miss := concat_ws(', ', miss, 'a row was made'); end if;
+      raise exception 'undo' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null; end;
+    if miss is null then ok := ok + 1; else problems := problems || ('the office account''s card: ' || miss); end if;
+  exception when others then problems := problems || ('the office account''s card: ' || sqlerrm); end;
+  perform pg_temp.so_out();
+
+  -- 13. an error nobody foresaw goes up as it is, and leaves no row: a trigger on connections raises one, then is undone
+  begin
+    j := null; n := null;
+    begin
+      create function pg_temp.so_fault() returns trigger language plpgsql as $f$ begin raise exception 'zz1204 unforeseen' using errcode = 'ZZ120'; end $f$;
+      create trigger zz1204_fault before insert on public.connections for each row execute function pg_temp.so_fault();
+      j := pg_temp.so_scan(ada, bcode, null, 'zz1204show');
+      n := (select count(*) from public.connections where ada in (requester, addressee) and bob in (requester, addressee));
+      raise exception 'undo' using errcode = 'P0099';
+    exception when sqlstate 'P0099' then null; end;
+    if j = '{"error": "zz1204 unforeseen", "code": "ZZ120"}' and n = 0 then ok := ok + 1;
+    else problems := problems || ('an unforeseen error: ' || coalesce(j::text, 'nothing') || ', rows ' || coalesce(n::text, '-')); end if;
+  exception when others then problems := problems || ('an unforeseen error: ' || sqlerrm); end;
+  perform pg_temp.so_out();
+
+  -- 14. ask_by_card stood in for, and put back by undoing the inner block: its errors go up with their own code, 40001 after
+  --     one more try (and answered when that one works), and an answer the call doesn't know is an error, never nothing. A
+  --     sequence isn't undone, so it counts the tries
   begin
     miss := null;
     create temp sequence so_tries; grant usage, select on sequence so_tries to public;
-    foreach st in array array['40001', '40P01', '55P03', '23503', '23505', 'P0001', 'P0002', 'FS429', '42501'] loop
+    for r in select * from (values
+        ('a deadlock', $q$raise exception 'stood in' using errcode = '40P01';$q$, '{"error": "stood in", "code": "40P01"}'::jsonb, 1),
+        ('a broken reference', $q$raise exception 'stood in' using errcode = '23503';$q$, '{"error": "stood in", "code": "23503"}', 1),
+        ('40001 twice', $q$raise exception 'stood in' using errcode = '40001';$q$, '{"error": "stood in", "code": "40001"}', 2),
+        ('40001 once', $q$if t = 1 then raise exception 'stood in' using errcode = '40001'; end if; return '{"state": "wait"}';$q$, '{"id": null}', 2),
+        ('a new answer', $q$return '{"state": "zz"}';$q$, '{"error": "connect_by_card: no such answer: zz", "code": "P0001"}', 1)) v(nm, does, want, tries) loop
       perform setval('so_tries', 1, false); j := null;
       begin
         execute format($q$create or replace function public.ask_by_card(p_handle text, p_token uuid, p_face uuid default null, p_tag text default null)
           returns jsonb language plpgsql volatile security definer set search_path = '' as $b$
-          begin perform nextval('pg_temp.so_tries'); raise exception 'stood in' using errcode = %L; end $b$ $q$, st);
+          declare t int := nextval('pg_temp.so_tries'); begin %s end $b$ $q$, r.does);
         j := pg_temp.so_scan(ada, bcode);
         raise exception 'undo' using errcode = 'P0099';
       exception when sqlstate 'P0099' then null; end;
       perform pg_temp.so_out();
       n := (select last_value from so_tries where is_called);
-      if j is distinct from '{"id": null}' or n is distinct from (case when st = '42501' then 1 else 2 end) then miss := concat_ws(', ', miss, st || ' ' || coalesce(j::text, 'null') || ' after ' || coalesce(n, 0)); end if;
+      if j is distinct from r.want or n is distinct from r.tries then miss := concat_ws(', ', miss, r.nm || ' ' || coalesce(j::text, 'nothing') || ' after ' || coalesce(n, 0)); end if;
     end loop;
     if position('stood in' in pg_get_functiondef('public.ask_by_card(text,uuid,uuid,text)'::regprocedure)) > 0 then miss := concat_ws(', ', miss, 'the stand-in stayed'); end if;
-    if miss is null then ok := ok + 1; else problems := problems || ('other errors: ' || miss); end if;
-  exception when others then problems := problems || ('other errors: ' || sqlerrm); end;
+    if miss is null then ok := ok + 1; else problems := problems || ('errors and answers: ' || miss); end if;
+  exception when others then problems := problems || ('errors and answers: ' || sqlerrm); end;
   perform pg_temp.so_out();
 
-  -- 13. link_health expects an ask from its first scan, finds nothing wrong and leaves nobody behind
+  -- 15. link_health expects an ask from its first scan, finds nothing wrong and leaves nobody behind
   begin
     n := (select count(*) from public.profiles) + (select count(*) from public.connections) + (select count(*) from public.connection_requests);
     update private.health_runs set at = now() - interval '1 hour' where id = 1;
