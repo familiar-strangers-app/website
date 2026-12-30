@@ -1,7 +1,8 @@
 name: Pull request check
 # Every pull request to main runs what `sh tools/check.sh` runs: the screen tests against the stub at phone and
 # desktop sizes, critical_check.py, words_check.py, baseline_static_check.py and the rest of tools/checks.txt,
-# plus the email and wire pipeline checks. The ruleset on main requires the job below, "pr-check", to pass before a merge.
+# plus the email and wire pipeline checks, in five parts side by side. The ruleset on main requires the last job below,
+# "pr-check", to pass before a merge: it passes only when every part has.
 # It can only read the repo: no secrets, no token handed to any step, and it never reaches either Supabase project
 # (the tests use tools/stub-supabase.js; the step "No Supabase" makes sure a stray picture or call can't get out).
 # Third-party actions are pinned to a full commit SHA; the tag is in the comment beside each.
@@ -14,18 +15,25 @@ concurrency:
   group: pr-check-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
-  pr-check:
-    name: pr-check
+  tests:
+    name: tests (part ${{ matrix.part }} of 5)
     runs-on: ubuntu-24.04
-    # 45, not 35: on 24 Dec 2026 the three runs took 31.9, 32.6 and 31.0 minutes, all passing, and each new test adds time,
-    # so a passing run was close to being cancelled. It was 25 until 21 Dec 2026, when a run was cancelled at that limit
-    # with no test failing. This buys days, not a fix: the job is to be split into side-by-side jobs later.
-    timeout-minutes: 45
+    strategy:
+      # every part runs to its end, so one run shows every failing check
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+    # Five parts side by side since 30 Dec 2026: as one job the passing runs had grown from 24 minutes to 44, and pull
+    # request 154 was cancelled at the 45-minute limit with no test failing. When a part nears 30, add a part: the
+    # number is in `part` and the name above, and in FS_SHARD below.
+    timeout-minutes: 30
     env:
       # the tests were written on Tim's Mac in Auckland; dates on screen depend on the time zone
       TZ: Pacific/Auckland
       FS_TEST_PORT: 8791
       JOBS: 3
+      # check.sh runs this part of the list, and refuses anything that isn't a part
+      FS_SHARD: ${{ matrix.part }}/5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -50,3 +58,18 @@ jobs:
           else python -m playwright install --with-deps chromium; fi
       - name: Screen tests and checks
         run: sh tools/check.sh
+  # The one check the ruleset on main names, so its name stays. It always runs: a job skipped because a part failed
+  # would count as a pass. Anything but every part passing (a failure, a part cancelled at its limit) fails it.
+  pr-check:
+    name: pr-check
+    needs: tests
+    if: ${{ always() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every part passed
+        env:
+          RESULT: ${{ needs.tests.result }}
+        run: |
+          echo "the five parts: $RESULT"
+          [ "$RESULT" = success ]
