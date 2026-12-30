@@ -62,8 +62,8 @@ const waitedByBlock = data => !!data && data.because === 'block';
 // connect_request, tried again when there's no answer: asking twice makes one request. When there's still none, how the
 // two stand says whether it landed. Answers what connect_request does; { state: 'failed' } when nothing was sent, and
 // { state: 'unsure' } when that couldn't be read either; { state: 'refused', error } for the database's no.
-async function askMember(id, how) {
-  const r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: null, ...how }).abortSignal(s));
+async function askMember(id, source, message) {
+  const r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
   if (r.state === 'answered') return r.data || {};
   console.error(r.error);
   if (r.state === 'refused') return { state: 'refused', error: r.error };
@@ -72,12 +72,12 @@ async function askMember(id, how) {
   const c = now.flatMap(x => x.data || [])[0];   // only your own come back, so it's the one between you two
   return { state: !c ? 'failed' : c.status === 'accepted' ? 'connected' : c.requester === id ? 'failed' : 'request_sent' };
 }
-// Connect was pressed for someone you've blocked: what their card says, and its one press. how: connect_request's
-// p_source, and p_message if there was one, so what goes is the request that Connect would have sent.
+// Connect was pressed for someone you've blocked: what their card says, and its one press. source, and message
+// if there was one: connect_request's, so what goes is the request that Connect would have sent.
 // Once they're unblocked the pop-up says so, and what became of the request; if that didn't go, its button is Connect.
 // It can be left at any time: a request that hasn't gone by then doesn't go, and one that has is waited for.
 // Answers 'sent', 'connected' or 'unavailable'; null when nothing was sent.
-export async function unblockDialog(id, name, how) {
+export async function unblockDialog(id, name, source, message) {
   let got = null, ui = null, free = false, finished = false, left = false, running = null;
   const said = h('div', {}, h('p', { text: t('block.card_body', { name }) }));
   // what's true now: a heading, a line or two, and Connect to try again or Done
@@ -100,7 +100,7 @@ export async function unblockDialog(id, name, how) {
       now(t('block.unblocked'), [t('block.unblocked_body', { name })], true);
     }
     if (left) return null;
-    const a = await askMember(id, how), title = t('block.unblocked');
+    const a = await askMember(id, source, message), title = t('block.unblocked');
     if (a.state === 'connected' || a.state === 'request_sent') { got = a.state === 'connected' ? a.state : 'sent'; return true; }
     if (a.state === 'unavailable') { got = a.state; return now(title, [t('block.unavailable', { name })]); }
     if (a.state === 'wait') return now(waitTitle(name, a.until), [t('block.is_unblocked', { name }), waitBody(name, a)]);

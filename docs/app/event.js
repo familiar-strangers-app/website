@@ -136,13 +136,12 @@ async function connect() {
   const btn = document.querySelector('.guestconnect button');
   connecting = true; if (btn) btn.setAttribute('aria-busy', 'true');
   let data, error;
-  const how = { p_source: 'event_invite' };
-  try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, ...how })); } catch (e) { error = e; }
+  try { ({ data, error } = await sb.rpc('connect_request', { p_member: to.id, p_message: null, p_source: 'event_invite' })); } catch (e) { error = e; }
   connecting = false;
   const st = data && data.state;
   if (!error && st === 'blocked') {   // you've blocked them: asked about first, and the button stays unless a request went
     if (btn) btn.removeAttribute('aria-busy');
-    requested = await unblockDialog(to.id, to.first_name || '', how) || false;
+    requested = await unblockDialog(to.id, to.first_name || '', 'event_invite') || false;
   } else requested = error || st === 'wait' ? false : st === 'connected' || st === 'unavailable' ? st : 'sent';
   // only this block is drawn again: on to the words that answer the press, or back to the button
   const block = document.querySelector('.guestconnect');

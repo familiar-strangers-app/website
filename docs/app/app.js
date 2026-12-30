@@ -1771,12 +1771,11 @@ function saidInstead(btn, cls, got, name) {
 // Every plain Connect button. Answers 'sent' or 'connected'; 'unavailable' when they can't be asked, which the caller
 // says where the button stood; null when nothing was sent, and then it has said why.
 async function askToConnect(id, name) {
-  const how = { p_source: 'app' };
-  const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, ...how }), st = data && data.state;
+  const { data, error } = await sb.rpc('connect_request', { p_member: id, p_message: null, p_source: 'app' }), st = data && data.state;
   if (error) { connectFailed(error, name); return null; }
   if (st === 'wait') { waitDialog(name, data); return null; }
   if (st === 'unavailable') return st;
-  const got = st === 'blocked' ? await unblockDialog(id, name, how) : st === 'connected' ? st : 'sent';
+  const got = st === 'blocked' ? await unblockDialog(id, name, 'app') : st === 'connected' ? st : 'sent';
   if (got && got !== 'unavailable') track('connect_request');
   return got;
 }
@@ -3234,13 +3233,12 @@ async function connectDialog(r, requests) {
   const msg = h('textarea', { rows: 3, maxlength: 200, class: 'reqmsgin' });
   const left = requestsLeftText(requests);
   const leftLine = left ? h('p', { class: 'hint reqleft', text: left }) : null, limitLine = h('p', { class: 'typed reqlimit', role: 'alert', hidden: true });
-  const how = () => ({ p_message: msg.value.trim() || null, p_source: 'directory' });
   const name = r.first_name || r.name || '@' + r.handle, say = words => { limitLine.textContent = words; limitLine.hidden = false; if (leftLine) leftLine.hidden = true; return null; };
   const ok = await appDialog({ title: t('dir.connect_title', { name: r.name || '@' + r.handle }), ok: t('dir.send_request'), cls: 'connectdlg',
     body: [field('dir.message_label', msg, 'dir.message_hint'), leftLine, limitLine],
     submit: async () => {
       limitLine.hidden = true;
-      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, ...how() });
+      const { data, error } = await sb.rpc('connect_request', { p_member: r.id, p_message: msg.value.trim() || null, p_source: 'directory' });
       if (error && error.code === 'FS429') { track('request_limit_hit'); return say(limitSay(name)); }
       if (error && error.code === '22023') return 'dir.message_too_long';
       if (error) { console.error(error); return 'common.error'; }
@@ -3248,7 +3246,7 @@ async function connectDialog(r, requests) {
       if (data && data.state === 'unavailable') return say(t('block.unavailable', { name }));
       got = data || {}; return true;
     } });
-  if (ok && got.state === 'blocked') { const st = await unblockDialog(r.id, name, how()); return st && { state: st }; }   // the same message goes with it
+  if (ok && got.state === 'blocked') { const st = await unblockDialog(r.id, name, 'directory', msg.value.trim()); return st && { state: st }; }   // the same message goes with it
   return ok ? got : null;
 }
 // Every list you can use, personal first, then each business you're on the team of, A to Z within each: id, name,
