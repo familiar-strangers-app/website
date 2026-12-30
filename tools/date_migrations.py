@@ -128,6 +128,7 @@ LATER = {
     'sandbox_mark': '20261229104643',
     'card_way_switches': '20261229101249',
     'daily_counts': '20261229184822',
+    'account_holds': '20261231120000',
 }
 
 MIG = 'supabase/migrations'
