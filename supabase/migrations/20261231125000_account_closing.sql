@@ -9,7 +9,7 @@
 --       {"state": "closed"}                   and {"state": "closed", "already": true} for an account closed before: nothing
 --                                             more is done, whatever name is sent
 --       {"state": "only_admin", "count": 2, "businesses": ["Box Brats", "Koze Music"]}   Kit is the only admin of these, by
---                                             name: nothing is changed. Said before the typed name is looked at
+--                                             name (an admin who is on hold doesn't count): nothing is changed. Said before the typed name is looked at
 --     Refused, and nothing changed: 'not this account' (22023) for an app owner's account and the office account, 'no such
 --     member' (P0002), 'not on hold' and 'wrong name' (22023).
 --   * It does what deleting an account does, by the same trigger on auth.users, in one transaction, the hold still open: first
@@ -74,7 +74,8 @@ begin
   select array_agg(b.name order by lower(b.name), b.id) into names
   from public.business_members m join public.businesses b on b.id = m.business_id
   where m.profile_id = p_member and m.role = 'admin'
-    and not exists (select 1 from public.business_members o where o.business_id = m.business_id and o.role = 'admin' and o.profile_id <> m.profile_id);
+    and not exists (select 1 from public.business_members o where o.business_id = m.business_id and o.role = 'admin' and o.profile_id <> m.profile_id
+      and not private.on_hold(o.profile_id));   -- another admin who is on hold can't run it either
   if names is not null then
     perform private.admin_log('admin_account_close', 'opened', 'reports', 'member', p_member::text, jsonb_build_object('only_admin', cardinality(names)));
     return jsonb_build_object('state', 'only_admin', 'count', cardinality(names), 'businesses', names);

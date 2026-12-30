@@ -99,6 +99,11 @@
   j := pg_temp.ac_close('own', kit, null);
   if j = '{"state": "only_admin", "count": 1, "businesses": ["Zz58c Box"]}' then ok := ok + 1; else problems := problems || ('1 the only admin of one, before any name: ' || j::text); end if;
   update public.business_members set role = 'admin' where business_id = biz1 and profile_id = bea;
+  begin   -- the other admin is on hold too: nobody could run them
+    insert into private.account_holds (member, started_by, email) values (bea, own, 'zz58c.bea@example.test');
+    j := pg_temp.ac_close('own', kit, 'Zz58ckit Zzmember');
+    raise exception 'ac_undo % %', j ->> 'state', j -> 'count';
+  exception when others then if sqlerrm = 'ac_undo only_admin 2' then ok := ok + 1; else problems := problems || ('1 the other admin is on hold too: ' || sqlerrm); end if; end;
   foreach k in array array['', ' ', 'Zz58ckit', 'zz58ckit zzmember', 'Zz58cana Zzmember', 'Zz58ckitZzmember', 'zz58c.kit@example.test'] loop
     j := pg_temp.ac_close('own', kit, k);
     if j = '{"error": "wrong name", "code": "22023"}' then ok := ok + 1; else problems := problems || format('1 typed %s: %s', quote_literal(k), j); end if;
