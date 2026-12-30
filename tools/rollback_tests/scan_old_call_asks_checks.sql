@@ -128,16 +128,16 @@
     miss := null;
     perform public.prepare_account_delete(cy); delete from auth.users where id = cy;
     if not exists (select 1 from public.card_shares where tag = 'zz1204pass') then miss := 'the share went, so this tests nothing'; end if;
-    j := pg_temp.so_scan(ada, bcode, null, 'zz1204pass'); cid := (j ->> 'id')::uuid;
+    j := pg_temp.so_scan(eve, bcode, null, 'zz1204pass'); cid := (j ->> 'id')::uuid;
     if cid is null then miss := concat_ws(', ', miss, 'the scan answered ' || j::text);
     else
       perform pg_temp.so_as(bob); perform public.connection_accept(cid); perform pg_temp.so_out();
       if (select status from public.connections where id = cid) is distinct from 'accepted' then miss := concat_ws(', ', miss, 'not connected'); end if;
-      if exists (select 1 from public.introductions where ada in (person_a, person_b)) then miss := concat_ws(', ', miss, 'introduced'); end if;
+      if exists (select 1 from public.introductions where eve in (person_a, person_b)) then miss := concat_ws(', ', miss, 'introduced'); end if;
     end if;
     if miss is null then ok := ok + 1; else problems := problems || ('a sharer who has gone: ' || miss); end if;
   exception when others then problems := problems || ('a sharer who has gone: ' || sqlerrm); end;
-  perform pg_temp.so_clear(ada, bob);
+  perform pg_temp.so_clear(eve, bob);
 
   -- 5. each scans the other: connected, and the row keeps the first ask's card and share. Dee showed her personal card to
   --    Ada, then scans Ada's work card
@@ -153,7 +153,8 @@
     -- and with the old call both times
     perform pg_temp.so_clear(ada, dee);
     j := pg_temp.so_scan(dee, awcode); st := (select status from public.connections where id = (j ->> 'id')::uuid);
-    if st = 'pending' and pg_temp.so_scan(ada, dcode) = j and (select status = 'accepted' and requester = dee and face_id = aface from public.connections where id = (j ->> 'id')::uuid)
+    x := pg_temp.so_scan(ada, dcode)::text;   -- on its own line: the read below sees what it wrote
+    if st = 'pending' and x = j::text and (select status = 'accepted' and requester = dee and face_id = aface from public.connections where id = (j ->> 'id')::uuid)
     then ok := ok + 1; else problems := problems || ('each scans the other, the old call twice: the first left ' || coalesce(st, 'nothing')); end if;
   exception when others then problems := problems || ('each scans the other: ' || sqlerrm); end;
   perform pg_temp.so_out();
@@ -165,11 +166,13 @@
     select to_jsonb(c) into bef from public.connections c where c.id = cid;
     if bef ->> 'status' is distinct from 'pending' or pg_temp.so_scan(ada, bcode) <> j then miss := concat_ws(', ', miss, 'asked twice ' || j::text); end if;
     perform pg_temp.so_as(bob); perform public.connection_decline(cid); perform pg_temp.so_out();
-    if pg_temp.so_scan(ada, wcode) <> j or (select to_jsonb(c) from public.connections c where c.id = cid) <> bef then miss := concat_ws(', ', miss, 'after a Not now'); end if;
+    x := pg_temp.so_scan(ada, wcode)::text;
+    if x <> j::text or (select to_jsonb(c) from public.connections c where c.id = cid) <> bef then miss := concat_ws(', ', miss, 'after a Not now'); end if;
     if (select count(*) from public.connection_requests where connection_id = cid) <> 1 then miss := concat_ws(', ', miss, 'more than one record'); end if;
     update public.connections set status = 'accepted', accepted_at = now() - interval '3 days' where id = cid;
     select to_jsonb(c) into bef from public.connections c where c.id = cid;
-    if pg_temp.so_scan(ada, wcode, null, 'zz1204work') <> j or pg_temp.so_scan(bob, awcode) <> j or (select to_jsonb(c) from public.connections c where c.id = cid) <> bef
+    x := pg_temp.so_scan(ada, wcode, null, 'zz1204work')::text; st := pg_temp.so_scan(bob, awcode)::text;
+    if x <> j::text or st <> j::text or (select to_jsonb(c) from public.connections c where c.id = cid) <> bef
     then miss := concat_ws(', ', miss, 'connected already'); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('a row already there: ' || miss); end if;
   exception when others then problems := problems || ('a row already there: ' || sqlerrm); end;

@@ -91,7 +91,6 @@ LISTED = {
     'function public.business_note_add(uuid,uuid,text,date)': "only for the business's own team, who read all its events",
     'function public.card_state(text,uuid,uuid,text)': 'names an event only through private.event_words, which asks can_see_event',
     'function public.check_in(uuid,uuid)': 'only for those who run the event: asks can_manage_event, which is narrower',
-    'function public.connect_by_card(text,uuid,uuid,text)': 'an event both people are at, so both are readers; returns only the connection',
     'function public.directory_table(text,jsonb,text,text,integer,integer)': "searches members' text only, never an event's",
     'function public.email_stop(uuid)': "the member's own email choices; event_invites is a column of business_follows, no event is read",
     'function public.event_hand_on(uuid,uuid)': "only for the business's admins; answers a status",

@@ -346,11 +346,16 @@
   exception when others then problems := problems || ('the 20 a day: ' || sqlerrm); end;
   perform pg_temp.sa_out();
 
-  -- 15. the old call: an id, connected at once, on a waiting ask too
+  -- 15. the old call: an id, and an ask, the one already waiting too (scan_old_call_asks; without it, the call as scan_asks leaves it)
   begin
     perform pg_temp.sa_as(gil); cid := public.connect_by_card('x', kcode, null, null);
     perform pg_temp.sa_as(kit); cid2 := public.connect_by_card('x', fcode, null, null); perform pg_temp.sa_out();
-    if (select count(*) from public.connections where id in (cid, cid2) and status = 'accepted') = 2
+    if position('ask_by_card' in pg_get_functiondef('public.connect_by_card(text,uuid,uuid,text)'::regprocedure)) > 0 then
+      if (select count(*) from public.connections where id in (cid, cid2) and status = 'pending' and source = 'scan') = 2
+         and not exists (select 1 from public.first_links where connection_id in (cid, cid2))
+         and (select count(*) from public.connection_requests where connection_id = cid2) = 1
+      then ok := ok + 1; else problems := problems || 'connect_by_card doesn''t ask'::text; end if;
+    elsif (select count(*) from public.connections where id in (cid, cid2) and status = 'accepted') = 2
        and (select count(*) from public.first_links where connection_id in (cid, cid2) and source = 'scan') = 2
        and (select outcome from public.connection_requests where connection_id = cid2) = 'accepted'
     then ok := ok + 1; else problems := problems || 'connect_by_card doesn''t answer as before'::text; end if;
