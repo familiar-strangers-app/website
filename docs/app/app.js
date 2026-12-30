@@ -1742,13 +1742,13 @@ async function reportPerson(who, nav, redraw, blocked) {
     if (r.state === 'answered') return true;
     console.error(r.error);
     if (isGone(r.error)) fail(r.error);
-    return r.state === 'refused' ? { text: t('report.not_sent') } : { text: t('block.unsure'), left: t('block.unsure_left') };
+    return r.state === 'refused' ? { text: t('report.not_sent'), left: t('report.left_not_sent', { name }) } : { text: t('block.unsure'), left: t('report.left_unsure', { name }) };
   };
   const yes = await personPop({ title: t('report.menu', { name }), ok: t('report.send'), leave: true, body: [h('p', { class: 'lead', text: t('report.goes_to', { name }) }), fields],
     submit: () => { busy = fields.inert = true; return running = send().finally(() => { busy = fields.inert = false; }); } });
   if (!yes || !nav.live()) {   // left while it was on its way: what became of it, in passing
     const r = yes || (busy && await running);
-    if (r) flash(r === true ? t('report.thanks_body') : r.left || r.text, r === true ? 'ok long' : 'bad long', 6000);
+    if (r) flash(r === true ? t('report.left_sent') : r.left, r === true ? 'ok long' : 'bad long', 6000);
     return;
   }
   await personPop({ title: t('report.thanks'), ok: t('common.done'), cancel: false,

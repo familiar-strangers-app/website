@@ -120,7 +120,7 @@ export async function reportsView() {
       if (ready && !must) { if (more) moreSaid = words; draw(); return; }
       const at = body.contains(document.activeElement);
       ready = false; rows = [];
-      body.replaceChildren(h('div', { role: 'alert' }, h('p', { text: words }),
+      body.replaceChildren(h('div', { role: 'alert' }, h('p', { class: 'warn', text: words }),
         no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { chip[st.status].focus(); load({ want }); } }))));
       if (at) chip[st.status].focus({ preventScroll: true });
       return;
@@ -200,7 +200,7 @@ export async function reportsView() {
         const gone = !!r.error && r.error.code === 'P0002', no = notAllowed(r.error);
         if (gone) pg.isGone(row.id);
         if (!dlg.isConnected) return;
-        inside.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: gone ? 'reports.gone' : no ? 'aflags.not_allowed' : 'reports.open_failed' }),
+        inside.replaceChildren(h('div', { role: 'alert' }, h('p', { class: 'warn', i18n: gone ? 'reports.gone' : no ? 'aflags.not_allowed' : 'reports.open_failed' }),
           gone || no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { x.focus(); fill(); } }))));
         return;
       }
@@ -219,16 +219,21 @@ export async function reportsView() {
         h('div', { class: 'lbl', text: t('reports.about_person', { name: d.about_first || nameOf(d.about) }) }), h('div', { text: times + ' · ' + blocks }),
         ...repliesOf(d),
         ...(d.status === 'done' ? [h('p', { class: 'reportstate' }, statusOf(d))]
-          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), h('div', { class: 'reportend' }, said, d.can_reply ? h('button', { type: 'button', class: 'btn ghost replyto', text: t('reports.reply', { name: fromFirst(d) }), onclick: () => askReply(d) }) : null, done)]));
+          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), h('div', { class: 'reportend' }, said, replyTo(d), done)]));
     }
 
     // ---- the reply to whoever sent it (new-look 58 part 4) ----
     // can_reply: false when they have left or their address doesn't work; a database from before replies has no such key
     const fromFirst = d => d.from_first || nameOf(d.from);
-    // What was written, and when. r.email is what became of the email: 'waiting', 'sent' or 'not_sent'. Only 'sent' is said to be sent
-    const repliesOf = d => (d.replies || []).map(r => h('div', { class: 'reportreply', tabindex: '-1', 'data-email': r.email },
-      h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
-      h('div', { class: 'hint small reportfrom', text: (r.email === 'sent' ? t('reports.reply_sent', { name: fromFirst(d) }) + ' · ' : '') + timeOf(r.sent_at) })));
+    // The button, or why there is none
+    const replyTo = d => d.can_reply ? h('button', { type: 'button', class: 'btn ghost replyto', text: t('reports.reply', { name: fromFirst(d) }), onclick: () => askReply(d) })
+      : d.can_reply === false ? h('p', { class: 'hint small noreply', text: d.from ? t('reports.reply_no_address', { name: fromFirst(d) }) : t('reports.reply_left') }) : null;
+    // What was written, what became of the email (r.email: 'waiting', 'sent' or 'not_sent'), and when
+    const TOLD = { waiting: 'reports.reply_waiting', sent: 'reports.reply_sent', not_sent: 'reports.reply_not_sent' };
+    const repliesOf = d => !(d.replies || []).length ? [] : [h('div', { class: 'lbl', i18n: d.replies.length > 1 ? 'reports.your_replies' : 'reports.your_reply' }),
+      ...d.replies.map(r => h('div', { class: 'reportreply', tabindex: '-1', 'data-email': r.email },
+        h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
+        h('div', { class: 'hint small reportfrom' }, TOLD[r.email] ? [h('span', { class: r.email === 'not_sent' ? 'warn' : null, text: t(TOLD[r.email], { name: fromFirst(d) }) }), ' · '] : null, timeOf(r.sent_at))))];
     // A box over the report with words typed in it (el): they're never lost without asking. typed(): there are some, and they
     // aren't being sent. Every way out goes through letGo(), or through the page's own question (ctx.guard); draft covers the rest.
     const typing = (kind, el, busy) => {
@@ -243,7 +248,7 @@ export async function reportsView() {
         async letGo() {
           if (asking) return false;
           asking = true;
-          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), danger: true });
+          const yes = !typed() || await appDialog({ title: t('wedit.throw_away_confirm'), ok: t('wedit.throw_away'), cancel: t('reports.keep_writing'), danger: true });
           asking = false;
           if (!el.isConnected) return false;   // the page went meanwhile
           if (!yes) { el.focus(); return false; }
@@ -252,37 +257,43 @@ export async function reportsView() {
         } };
     };
     // It's written over the report. Nothing closes it while it's being sent. A try with no answer is made again under the
-    // same id, so it's one reply and one email; pressing Send again with the same words is still that one
+    // same id, so it's one reply and one email; pressing Send again with the same words is still that one. Other words would be
+    // a second email if the first went, so once they're changed it says to look first, and closing it reads the report again
     function askReply(d) {
       if (asks) return;
+      let unsure = false, look = false;   // no answer to the last try; the report may not be as it's shown
       const name = fromFirst(d), shade = h('div', { class: 'reportscrim over' });
       const said = h('p', { class: 'warn', role: 'alert', hidden: true });
-      const box = h('textarea', { id: 'reply-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'reply-hint', oninput: () => ready() });
+      const box = h('textarea', { id: 'reply-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'reply-hint', oninput: () => { ready(); if (unsure) said.textContent = unsureSaid(); } });
+      const unsureSaid = () => t(box.value.trim() === keep.draft.sent ? 'block.unsure' : 'reports.reply_look');
       const send = h('button', { type: 'button', class: 'btn', i18n: 'report.send', onclick: async () => {
         const words = box.value.trim();
         if (replying || !words) return;
         const last = keep.draft;
         if (last.sent !== words) { last.id = crypto.randomUUID(); last.sent = words; }
-        replying = true; send.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        replying = true; unsure = false; send.setAttribute('aria-busy', 'true'); send.textContent = t('reports.sending'); box.readOnly = true; said.hidden = true; ready();
         const r = await sendSame(asked(s => rpc('admin_report_reply', { p_id: last.id, p_report: d.id, p_message: words }, s)));
-        replying = false; send.removeAttribute('aria-busy'); box.readOnly = false;
+        replying = false; send.removeAttribute('aria-busy'); send.textContent = t('report.send'); box.readOnly = false; ready();
+        unsure = r.state === 'failed'; look = look || unsure || noAddress(r);
         if (r.state === 'answered') keep.over();
         const wrong = replySaid(r, words, d);
         if (wrong) { said.textContent = wrong; said.hidden = false; }
       } });
-      const ready = () => send.setAttribute('aria-disabled', String(!box.value.trim()));
+      const stop = h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() });
+      const ready = () => { send.setAttribute('aria-disabled', String(replying || !box.value.trim())); stop.setAttribute('aria-disabled', String(replying)); };
       const ask = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'reply-title' }, h('h2', { id: 'reply-title', text: t('reports.reply', { name }) }),
         h('p', { class: 'hint small', i18n: 'reports.reply_body' }), h('label', { class: 'lbl', for: 'reply-message', i18n: 'feedback.col_message' }), box,
         h('p', { class: 'hint small', id: 'reply-hint', text: t('reports.reply_hint', { name, about: d.about_first || nameOf(d.about) }) }),
-        h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), send));
+        h('div', { class: 'reportend' }, said, stop, send));
       asks = { nodes: [shade, ask], typed: () => replying || !!box.value.trim(),
         shut() { asks = null; ask.remove(); shade.remove(); dlg.inert = false; },
-        async leave() { if (replying || !await keep.letGo()) return; this.shut(); land(inside.querySelector('.replyto') || x); } };
+        async leave() { if (replying || !await keep.letGo()) return; this.shut(); if (look) { x.focus(); fill(); } else land(inside.querySelector('.replyto') || x); } };
       const keep = typing('reply', box, () => replying);
       ready();
       dlg.after(shade, ask); dlg.inert = true;
       ask.show(); skipDoubleTap(ask); box.focus();
     }
+    const noAddress = r => r.state === 'refused' && (r.error || {}).message === 'no address';
     // What the answer says goes to the page and the report that are up now, whichever asked. The words of what went wrong come
     // back to be shown over the buttons, or are said over the page when the report has closed; null when it was sent.
     function replySaid(r, words, d) {
@@ -294,7 +305,7 @@ export async function reportsView() {
       console.error(r.error);
       if (!pg) return null;
       const e = r.error || {}, gone = e.code === 'P0002';
-      const wrong = t(gone ? 'reports.gone' : notAllowed(e) ? 'aflags.not_allowed' : r.state === 'refused' ? 'bimp.save_failed' : 'block.unsure');
+      const wrong = noAddress(r) ? t('reports.reply_not_gone', { name: fromFirst(d) }) : t(gone ? 'reports.gone' : notAllowed(e) ? 'aflags.not_allowed' : r.state === 'refused' ? 'bimp.save_failed' : 'block.unsure');
       if (gone) pg.isGone(row.id);
       if (dlg.isConnected) return wrong;
       ctx.flash(wrong, 'bad'); return null;

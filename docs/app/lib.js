@@ -362,7 +362,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       if (!dlg.isConnected) return;   // left while it ran
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
+      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', text: cancel === true ? t('common.cancel') : cancel, onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused
