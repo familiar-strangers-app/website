@@ -4,7 +4,7 @@
 // the whole thing, and logos and posters keep their own shape.
 import { sb, h, hintFor, safeUrl } from './lib.js?v=20261230155117';
 import { t } from './i18n.js?v=20261230155117';
-import { sendSame } from './db.js?v=20261230155117';
+import { read, sendSame } from './db.js?v=20261230155117';
 
 const cfg = window.FS_CONFIG || {};
 export const mediaUrl = p => p && /^[a-z]\/[0-9a-f-]{36}\/[A-Za-z0-9_.-]+$/.test(p) ? cfg.SUPABASE_URL + '/storage/v1/object/public/media/' + p : null;
@@ -130,6 +130,12 @@ export async function removePictures(paths) {
   });
   if (r.state !== 'answered') console.error(r.error);
   return r.state === 'answered';
+}
+// Which of these files are still there, after a removal that failed or never answered. One short look at each; only
+// Storage's own "not found" takes one off the list, so a file that can't be asked about stays on it.
+export async function picturesStanding(paths) {
+  const looks = await Promise.all(paths.map(p => read(async signal => ({ data: await fileGone(p, signal) }), { tries: 1, limitMs: 3000 })));
+  return paths.filter((p, i) => !(looks[i].state === 'answered' && looks[i].data));
 }
 
 // A picture field. Nothing uploads until the form is saved: call el.commit(prefix, id).

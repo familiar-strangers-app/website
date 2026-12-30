@@ -1483,6 +1483,7 @@ dialog.setdlg .warn{margin-top:10px}
 .scancard .cardacts{margin-top:22px}
 .scancard .btn.block+.btn.block,.scancard .saybox+.btn.block,.scancard .half+.btn.block{margin-top:10px}
 .cardhead+.saybox+.btn.block{margin-top:14px}
+.scancard .cardhead+.saybox+.btn.block+.btn.block{margin-top:14px}
 .scancard .hint.after{margin-top:14px;font-size:var(--text-small)}
 .cardsay{padding-top:14px;font-weight:700}
 .cardsay.red{color:var(--red)}
@@ -1502,6 +1503,11 @@ dialog.setdlg .warn{margin-top:10px}
 .saybox p{margin:4px 0 0}
 .card .saybox h2+p{margin-top:6px;font-size:var(--text-note)}
 .saybox .btns{margin:12px 0 0}
+.photospot:empty{display:none}
+.mycard .photospot{margin-bottom:8px}
+.oldphoto p{font-size:var(--text-note)}
+.oldphoto p.hint{margin-top:10px;font-size:var(--text-small)}
+.saybox.oldphotogone{padding:12px 16px}
 .askbox{padding:16px;margin:16px 0}
 .scancard .saybox .btn,.askbox .btns .btn{min-height:44px}
 .askbox>.btn{min-height:36px}
