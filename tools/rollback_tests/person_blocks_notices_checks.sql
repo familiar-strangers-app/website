@@ -208,8 +208,8 @@
     raise exception 'pn_undo';
   exception when others then perform pg_temp.pn_out(); if sqlerrm <> 'pn_undo' then problems := problems || ('everyone else: ' || sqlerrm); end if; end;
 
-  -- 6. what isn't one member to another still reaches Lee from Ben: a moderator's yes, an event invite (with who sent it
-  --    and the note), a role offer
+  -- 6. what isn't one member to another still reaches Lee from Ben: a moderator's yes, an event invite (with who sent it;
+  --    the note is part 8's), a role offer
   begin
     miss := null;
     perform pg_temp.pn_call(lee, format('public.member_block(%L)', ben));
@@ -219,7 +219,7 @@
     x := pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L]::uuid[], ''Zz58n come along'')', ev, lee));
     if not exists (select 1 from public.event_invites where event_id = ev and profile_id = lee and invited_by = ben) then miss := concat_ws(', ', miss, 'the event invite: ' || x::text); end if;
     x := pg_temp.pn_call(lee, 'public.my_invites()');
-    if position('Zz58n come along' in x::text) = 0 or position('Ben' in x::text) = 0 then miss := concat_ws(', ', miss, 'who the event invite is from: ' || x::text); end if;
+    if position('Zz58n come along' in x::text) > 0 or position('Ben' in x::text) = 0 then miss := concat_ws(', ', miss, 'who the event invite is from: ' || x::text); end if;
     x := pg_temp.pn_call(ben, format('public.team_invite(%L, %L, ''Door'')', bbiz, lee));
     if x ->> 'status' is distinct from 'invited' or not exists (select 1 from public.notifications where profile_id = lee and kind = 'team_invite' and actor = ben) then miss := concat_ws(', ', miss, 'the role offer: ' || x::text); end if;
     if miss is not null then raise exception '%', miss; end if;
@@ -266,3 +266,76 @@
   end loop;
   if j::text like '%"error"%' or jsonb_typeof(j -> 'Ben, my_network') is distinct from 'array' then miss := concat_ws(', ', miss, 'nothing read: ' || left(j::text, 300)); end if;
   if miss is null then ok := ok + 1; else problems := problems || ('joining through a card Ben passed on: ' || left(miss, 1200)); end if;
+
+  -- 8. the note on an event invite. Ben, for a business, invites Lee and Kit with a note. For Lee it is as if none was
+  --    written, in the app, in the email and on a guest's page, while Lee blocks Ben, and for good on an invite sent while the
+  --    block held; everything else of the invite is as it was, and Kit's is untouched
+  miss := null;
+  foreach k in array array['no block', 'blocked since', 'unblocked since', 'sent during a block that ended', 'sent after a block ended', 'Ben blocks Lee'] loop
+    begin
+      if k = 'Ben blocks Lee' then perform pg_temp.pn_call(ben, format('public.member_block(%L)', lee));
+      elsif k <> 'no block' then perform pg_temp.pn_call(lee, format('public.member_block(%L)', ben)); end if;
+      if k like 'un%' or k like 'sent%' then perform pg_temp.pn_call(lee, format('public.member_unblock(%L)', ben)); end if;
+      execute 'update private.person_blocks set blocked_at = now() + $1, ended_at = case when ended_at is not null then now() + $2 end where blocker in ($3, $4)'
+        using case when k = 'sent after a block ended' then interval '-2 hours' when k = 'sent during a block that ended' then interval '-1 hour' else interval '1 minute' end,
+          case when k = 'sent after a block ended' then interval '-1 hour' else interval '1 hour' end, lee, ben;
+      x := pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L, %L]::uuid[], ''Zz58n come along'')', ev, lee, kit));
+      insert into public.guest_invites (event_id, guest_name, guest_email, invited_by, business_id, message) values
+        (ev, 'Lee', 'zz58n.lee@example.test', ben, bbiz, 'Zz58n come along'), (ev, 'Someone', 'zz58n.someone@example.test', ben, bbiz, 'Zz58n come along');
+      j := jsonb_build_object('app', (select v from jsonb_array_elements(pg_temp.pn_call(lee, 'public.my_invites()')) v where v ->> 'event_id' = ev::text),
+        'app, Kit', (select v from jsonb_array_elements(pg_temp.pn_call(kit, 'public.my_invites()')) v where v ->> 'event_id' = ev::text));
+      for r in select gi.link_token, gi.guest_name as who from public.guest_invites gi where gi.event_id = ev loop
+        perform set_config('request.jwt.claims', '{"role":"anon"}', true); set local role anon;
+        x := public.guest_invite_view(r.link_token); perform pg_temp.pn_out();
+        j := j || jsonb_build_object('page, ' || r.who, x);
+        if r.who = 'Lee' then j := j || jsonb_build_object('page, Lee signed in', pg_temp.pn_call(lee, format('public.guest_invite_view(%L)', r.link_token)), 'page, opened by Kit', pg_temp.pn_call(kit, format('public.guest_invite_view(%L)', r.link_token)),
+          'page, opened by Ben', pg_temp.pn_call(ben, format('public.guest_invite_view(%L)', r.link_token))); end if;
+      end loop;
+      x := public.invite_emails_due(100);
+      j := j || jsonb_build_object('email', (select v from jsonb_array_elements(x) v where v ->> 'event_id' = ev::text and v ->> 'profile_id' = lee::text),
+        'email, Kit', (select v from jsonb_array_elements(x) v where v ->> 'event_id' = ev::text and v ->> 'profile_id' = kit::text));
+      x := public.guest_invite_emails_due(100);
+      j := j || jsonb_build_object('guest email', (select v from jsonb_array_elements(x) v where v ->> 'email' = 'zz58n.lee@example.test'), 'guest email, Someone', (select v from jsonb_array_elements(x) v where v ->> 'email' = 'zz58n.someone@example.test'));
+      for r in select e.key, e.value from jsonb_each(j) e loop
+        if r.value ->> 'from_name' is distinct from (case when r.key like 'app%' then 'Ben Zzmember' else r.value ->> 'from_name' end) or r.value ->> 'from_name' not like 'Ben%' or not r.value ? 'message' then miss := concat_ws(', ', miss, k || ', ' || r.key || ': ' || left(coalesce(r.value::text, 'nothing'), 200)); end if;
+        if r.value ->> 'message' is distinct from (case when k in ('blocked since', 'sent during a block that ended') and r.key in ('app', 'email', 'guest email', 'page, Lee', 'page, Lee signed in') then null else 'Zz58n come along' end)
+        then miss := concat_ws(', ', miss, k || ', ' || r.key || ': the note is ' || coalesce(r.value ->> 'message', 'left out')); end if;
+      end loop;
+      raise exception 'pn_undo';
+    exception when others then if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, k || ': ' || sqlerrm); end if; end;
+    perform pg_temp.pn_out();
+  end loop;
+  -- an email that was waiting when the block came goes without it; one tried before and tried again too
+  begin
+    perform pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L]::uuid[], ''Zz58n come along'')', ev, lee));
+    perform pg_temp.pn_call(lee, format('public.member_block(%L)', ben));
+    select v into x from jsonb_array_elements(public.invite_emails_due(100)) v where v ->> 'event_id' = ev::text and v ->> 'profile_id' = lee::text;
+    if x is null or x ->> 'message' is not null then miss := concat_ws(', ', miss, 'a waiting email: ' || coalesce(x ->> 'message', 'none')); end if;
+    raise exception 'pn_undo';
+  exception when others then if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, sqlerrm); end if; end;
+  perform pg_temp.pn_out();
+  foreach k in array array['anon', 'authenticated'] loop
+    if has_column_privilege(k, 'public.event_invites', 'message', 'SELECT') then miss := concat_ws(', ', miss, k || ' reads the column'); end if;
+    if to_regprocedure('private.note_held_back(uuid,uuid,timestamptz)') is null or has_function_privilege(k, to_regprocedure('private.note_held_back(uuid,uuid,timestamptz)'), 'EXECUTE') then miss := concat_ws(', ', miss, k || ' may ask'); end if;
+  end loop;
+  if miss is null then ok := ok + 1; else problems := problems || ('the note: ' || left(miss, 1800)); end if;
+
+  -- 9. Ben invites Lee after a disconnect and after a block: the answer, who is invited, the numbers and the invite's row are
+  --    the same to him
+  miss := null; j := null;
+  foreach k in array array['public.connection_remove((select c.id from public.connections c where %1$L in (c.requester, c.addressee)))', 'public.member_block(%1$L)'] loop
+    begin
+      x := pg_temp.pn_call(lee, format(k, ben));
+      if x ->> 'state' is distinct from (case when k like '%member_block%' then 'blocked' else 'removed' end) then miss := concat_ws(', ', miss, 'the act: ' || x::text); end if;
+      b := jsonb_build_object('answer', pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L, %L]::uuid[], ''Zz58n come along'')', ev, lee, kit)),
+        'again', pg_temp.pn_call(ben, format('public.invite_people_to_event(%L, null, array[%L, %L]::uuid[], ''Zz58n come along'')', ev, lee, kit)));
+      n := jsonb_array_length(public.invite_emails_due(100));
+      b := b || jsonb_build_object('emails', n, 'people', pg_temp.pn_call(ben, format('public.event_invite_people(%L)', ev)), 'numbers', pg_temp.pn_call(ben, format('public.event_invite_stats(%L)', ev)),
+        'rows', pg_temp.pn_call(ben, format('(select jsonb_agg(jsonb_build_array(i.profile_id, i.invited_by, i.business_id, i.created_at, i.seen_at) order by i.profile_id) from public.event_invites i where i.event_id = %L)', ev)));
+      raise exception 'pn_undo';
+    exception when others then if sqlerrm <> 'pn_undo' then miss := concat_ws(', ', miss, sqlerrm); end if; end;
+    perform pg_temp.pn_out();
+    if j is null then j := b; elsif j is distinct from b then miss := concat_ws(', ', miss, left(j::text, 700) || ' / ' || left(b::text, 700)); end if;
+  end loop;
+  if j::text like '%"error"%' or (j -> 'answer' ->> 'invited')::int is distinct from 2 or jsonb_array_length(j -> 'people') is distinct from 2 or jsonb_array_length(j -> 'rows') is distinct from 2 then miss := concat_ws(', ', miss, 'nothing sent: ' || left(j::text, 500)); end if;
+  if miss is null then ok := ok + 1; else problems := problems || ('Ben can tell from an invite: ' || miss); end if;

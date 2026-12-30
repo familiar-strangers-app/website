@@ -915,7 +915,7 @@ const derived = {
     const relOf = p => {
       const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
       const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
-        sent: pend(uid, p.id), received: cs.some(x => x.status === 'pending' && x.requester === p.id && x.addressee === uid && !putOff(x, uid)), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+        sent: pend(uid, p.id), received: cs.some(x => x.status === 'pending' && x.requester === p.id && x.addressee === uid && !putOff(x, uid)), saved: !blockOf(p.id) && (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
       rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
       return rel;
     };
@@ -926,9 +926,11 @@ const derived = {
         aka: p.aka || null, roles: p.roles || null, city: p.city || null, avatar_path: p.card_photo ? (p.avatar_path || null) : null,
         business: p.business || p.company || null, business_handle: p.business_handle || null,
         email: null, email_hidden: true, phone: null, how_met: null, added: null, met: null,
-        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, lists: listsOf(p.id), _roles: roleTerms(p) };
+        state: st, request: rel.connected ? null : rel.sent ? 'sent' : rel.received ? 'received' : null, saved: rel.saved, blocked: !!blockOf(p.id), lists: listsOf(p.id), _roles: roleTerms(p) };
     });
     const q = (a.p_q || '').toLowerCase().trim();
+    // whom you block is left out, unless every word typed is in what they're called
+    rows = rows.filter(r => !r.blocked || (q && q.split(/\s+/).every(w => [r.first_name, r.last_name, r.aka, r.handle].join(' ').toLowerCase().includes(w))));
     if (q) rows = rows.filter(r => q.split(/\s+/).every(w => [r.name, r.handle, r.aka, r.business, r.roles, r.city].join(' ').toLowerCase().includes(w)));
     const lowSort = xs => xs.sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
     const roleMap = {}; rows.forEach(r => r._roles.forEach(t => { roleMap[t.toLowerCase()] = roleMap[t.toLowerCase()] || t; }));
@@ -956,7 +958,7 @@ const derived = {
     if (shutOut(p.id) && !(c && c.status === 'pending' && c.requester === uid)) return { state: 'unavailable' };
     if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
     if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
-    if (waitFor(p.id)) return { state: 'wait', connection_id: null, new: false, until: waitFor(p.id), requests: requestsNow() };
+    if (waitFor(p.id)) return { state: 'wait', connection_id: null, new: false, until: waitFor(p.id), requests: requestsNow(), ...waitWhy(p.id) };
     const r = S.requests = S.requests || { used: 0, resets_at: null };
     if (r.used >= 20) return { __error: { code: 'FS429', message: 'daily request limit', details: r.resets_at || new Date(Date.now() + 3600e3).toISOString() } };
     r.used++;
@@ -1017,7 +1019,7 @@ const derived = {
       if (here) { c.created_at = now; c.source = 'scan'; (S.asks = S.asks || {})[c.id] = Object.assign({}, S.asks[c.id], extra); S.notNows = (S.notNows || []).filter(x => x !== c.id); }
       return { state: 'sent', connection_id: c.id, sent_at: c.created_at };
     }
-    if (!here && waitFor(o.id)) return { state: 'wait', until: waitFor(o.id) };
+    if (!here && waitFor(o.id)) return { state: 'wait', until: waitFor(o.id), ...waitWhy(o.id) };
     if (!here) {
       const r = S.requests = S.requests || { used: 0, resets_at: null };
       if (r.used >= 20) return { state: 'limit', resets_at: r.resets_at || new Date(Date.now() + 3600e3).toISOString(), requests: requestsNow() };
@@ -1040,14 +1042,19 @@ const derived = {
       person: { id: o.id, handle: o.handle, first_name: o.first_name || null, last_name: o.last_name || null, aka: o.aka || null, email: o.email || null }, work_email: ask.work_email || null };
     if (c && askLive(c) && c.requester === uid) return { state: 'asked', in_person: here, connection_id: c.id, sent_at: c.created_at || null, ask_again_from: againFrom(c) };
     if (c && askLive(c)) return { state: 'none', in_person: here, asked_you: !(S.notNows || []).includes(c.id) };
-    if (!here && waitFor(o.id)) return { state: 'wait', in_person: false, until: waitFor(o.id) };
+    if (!here && waitFor(o.id)) return { state: 'wait', in_person: false, until: waitFor(o.id), ...waitWhy(o.id) };
     return { state: 'none', in_person: here, asked_you: false };
   },
   // new-look 58 part 2 (person_blocks). A test puts it in a state with
   //   S.blocks     [{ member, blocked_at }], whom the signed-in member has blocked
   //   S.blockedBy  ids of the members who have blocked the signed-in member
+  //   S.waitsByBlock  ids of the members in S.waits whose wait comes from your own block
   //   S.shared     what block_question and member_block answer as `shared`: [{ kind: 'board' | 'team', name }]
-  block_question() { return { shared: S.shared || [] }; },
+  // businesses: where they work (work_emails), then the teams they're on (business_members), each once
+  block_question(a) {
+    const T = S.tables, ids = [...(T.work_emails || []), ...(T.business_members || [])].filter(x => x.profile_id === a.p_member && x.business_id).map(x => x.business_id);
+    return { shared: S.shared || [], businesses: [...new Set(ids)].map(id => (T.businesses || []).find(b => b.id === id)).filter(Boolean).map(b => ({ id: b.id, name: b.name, handle: b.handle || null })) };
+  },
   member_block(a) {
     const uid = S.session && S.session.user.id, T = S.tables, id = a.p_member;
     if (!id || id === uid || !(T.profiles || []).concat(S.names || []).some(p => p.id === id)) return { __error: { code: 'P0002', message: 'no such member' } };
@@ -1055,7 +1062,7 @@ const derived = {
       const c = (T.connections || []).find(x => [x.requester, x.addressee].includes(uid) && [x.requester, x.addressee].includes(id));
       (S.blocks = S.blocks || []).unshift({ member: id, blocked_at: new Date().toISOString() });
       if (c && c.status === 'accepted') derived.connection_remove({ p_connection: c.id });
-      else if (c && c.requester === uid) derived.connection_take_back({ p_connection: c.id });
+      else if (c && c.requester === uid) { derived.connection_take_back({ p_connection: c.id }); S.waitsByBlock = [...(S.waitsByBlock || []), id]; }
       else if (c) (S.notNows = S.notNows || []).push(c.id);
     }
     return { state: 'blocked', shared: S.shared || [] };
@@ -1084,7 +1091,7 @@ const derived = {
     if (c.status === 'accepted') return { state: 'they_said_yes', connection_id: c.id };
     T.connections = T.connections.filter(x => x !== c);
     if (!askLive(c)) return { state: 'taken_back', until: null };
-    (S.waits = S.waits || {})[c.addressee] = againFrom(c);
+    (S.waits = S.waits || {})[c.addressee] = againFrom(c); S.waitsByBlock = (S.waitsByBlock || []).filter(x => x !== c.addressee);
     return { state: 'taken_back', until: againFrom(c) };
   },
   my_requests() {
@@ -1195,6 +1202,8 @@ const derived = {
 const againFrom = c => new Date((c.created_at ? Date.parse(c.created_at) : Date.now()) + 42 * 864e5).toISOString();
 const askLive = c => Date.parse(againFrom(c)) > Date.now();
 const waitFor = id => { const u = (S.waits || {})[id]; return u && Date.parse(u) > Date.now() ? u : null; };
+// why: your own block took your last ask back (S.waitsByBlock: ids), as private.ask_wait_why()
+const waitWhy = id => (S.waitsByBlock || []).includes(id) ? { because: 'block' } : {};
 const cardOwner = a => S.noCard ? null : (S.tables.profiles || []).find(p => p.handle === a.p_handle && !p.deleting_at && !p.backoffice);
 // an ask you pressed Not now on is gone from what you read, as private.ask_put_off()
 const putOff = (c, uid) => c.status === 'pending' && c.addressee === uid && (S.notNows || []).includes(c.id);

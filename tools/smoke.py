@@ -691,11 +691,12 @@ else bad := bad || ' | connection_take_back: not taken back, or the wait does no
 # new-look 58: a block. Cal blocks Dov, whose ask and scan are answered and kept but make nothing; unblocked, he can ask
 step('member_block', f"""select code into tk from public.cards where profile_id = c and kind = 'personal';
 {as_('cl_c')}
-if jsonb_typeof(public.block_question(d) -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | block_question: no places'; end if;
+if jsonb_typeof(public.block_question(d) -> 'shared') = 'array' and jsonb_typeof(public.block_question(d) -> 'businesses') = 'array' then ok := ok + 1; else bad := bad || ' | block_question: no places'; end if;
 j := public.member_block(d);
 if j ->> 'state' = 'blocked' and jsonb_typeof(j -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | member_block: not blocked'; end if;
 if public.my_blocks() -> 0 ->> 'id' = d::text and jsonb_array_length(public.my_blocks()) = 1 then ok := ok + 1; else bad := bad || ' | my_blocks: not the one blocked'; end if;
 if public.my_contacts_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | my_contacts_table: has someone you block'; end if;
+if public.directory_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: has someone you block'; end if;
 if public.connect_request(d, null, 'app') ->> 'state' = 'blocked' then ok := ok + 1; else bad := bad || ' | connect_request: the one who blocked is not told so'; end if;""")
 step('an ask and a scan by someone blocked', f"""{as_('cl_d')}
 if public.connect_request(c, null, 'app') = '{{"state": "unavailable"}}' then ok := ok + 1; else bad := bad || ' | connect_request: someone blocked is not refused'; end if;
