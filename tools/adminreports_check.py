@@ -372,9 +372,11 @@ with sync_playwright() as p:
     check('opened again: what was sent, and when', pg.locator(DLG + ' .reportreply').count() == 2 and words(pg, DLG + ' .reportreply').startswith('“' + THANKS + '” Sent to Ana. · today, ') and words(pg, DLG).count('Sent to') == 1, words(pg, DLG)); shot(pg, 'replied-before')
     pg.keyboard.press('Escape'); pg.evaluate("window.__MOCK.reports[0].replies = [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: 'not_sent' }]"); opened(pg, 'r1')
     check('one that didn’t arrive isn’t said to be sent', 'Hello' in words(pg, DLG) and 'Sent to' not in words(pg, DLG) and pg.locator(DLG + ' .reportreply[data-email=not_sent]').count() == 1, words(pg, DLG))
-    for state in ('waiting', 'null', "'what'"):   # and nothing that isn't 'sent' is, a sender who has left included
-        pg.keyboard.press('Escape'); pg.evaluate("s => Object.assign(window.__MOCK.reports[0], { can_reply: false, from: '', from_first: '', replies: [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: s }] })", None if state == 'null' else state); opened(pg, 'r1')
+    for state in ('waiting', 'null', "'what'"):   # and nothing that isn't 'sent' is
+        pg.keyboard.press('Escape'); pg.evaluate("s => Object.assign(window.__MOCK.reports[0], { replies: [{ id: 'x', message: 'Hello', sent_at: new Date().toISOString(), email: s }] })", None if state == 'null' else state); opened(pg, 'r1')
         check('not said to be sent: ' + state, 'Hello' in words(pg, DLG) and 'Sent to' not in words(pg, DLG), words(pg, DLG))
+    pg.keyboard.press('Escape'); pg.evaluate("Object.assign(window.__MOCK.reports[0], { can_reply: false, from: '', from_first: '', replies: [] })"); opened(pg, 'r1')
+    check('Ana has deleted her account: the report stays, the reply and its button are gone', done(pg).count() == 1 and reply(pg).count() == 0 and pg.locator(DLG + ' .reportreply').count() == 0 and 'Hello' not in words(pg, DLG), words(pg, DLG))
     closes(pg, 'reply', pe, ctx)
     # no answer, refused, gone, no address
     ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); write(pg, THANKS); pg.evaluate('window.__rpcHang = { admin_report_reply: true }'); send(pg).click(); pg.wait_for_selector(ASK + ' [role=alert]:visible')
