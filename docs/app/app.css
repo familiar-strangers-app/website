@@ -1590,3 +1590,22 @@ dialog.setdlg.persondlg.cancelask .btns .btn{min-height:44px;font-size:var(--tex
 /* you can't ask them again yet, where there's no room for the box: the same words, looking the same */
 dialog.setdlg.persondlg.waitdlg h2{font:700 var(--text)/1.5 var(--mono)}
 dialog.setdlg.persondlg.waitdlg p{margin-top:4px}
+/* an account on hold (new-look 58 part 4): the one page they see, a card or a page that's shut, and the hold in Reports */
+.pubtop+.wrap:has(>.holdcard){max-width:632px;padding:0 16px 40px}
+.pubtop+.wrap>.holdcard{margin:0;padding:20px 18px}
+.holdcard h1{margin:0}.holdcard>p{margin:12px 0 0}.holdcard>p+p{margin-top:8px}.holdcard>.btns{margin:20px 0 0;gap:10px;flex-wrap:wrap}
+.holdcard .btn{min-height:44px;display:inline-flex;align-items:center;justify-content:center;margin:0}
+.holddel{display:block;margin:20px 0 0;padding:12px 0;border:0;background:none;font:var(--text-note)/1.5 var(--mono);color:var(--ink);text-decoration:underline;cursor:pointer}
+.holdgoing{margin-top:20px}.holdcard .holdgoing p{margin:6px 0 12px}.holdcard .warn{color:var(--pink-deep)}.holdcard .holdgoing .warn{margin:12px 0 0}
+@media (min-width:600px){.pubtop+.wrap>.holdcard{padding:28px 32px 32px}}
+dialog.setdlg.persondlg.holddlg{width:520px;max-width:calc(100% - 32px);margin:110px auto auto;padding:26px 28px;border-width:var(--line);box-shadow:6px 6px 0 var(--shadow)}
+dialog.setdlg.persondlg.holddlg h2{display:block;min-height:0;margin:0;font-size:21px;line-height:1.2}
+dialog.setdlg.persondlg.holddlg p{margin:12px 0 0}dialog.setdlg.persondlg.holddlg p+p:not(.warn){margin-top:10px}
+dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text);padding:10px 16px}
+.reporthold{margin-top:14px}.reporthold .btns{gap:8px}.reporthold .btn{min-height:44px}.reportdlg .reporthold p{margin:4px 0 0}
+.reportsaid{border:var(--line) solid var(--ink);padding:12px 14px;margin-top:16px}.reportsaid:focus{outline:none}
+.reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
+.holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+.holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
+.holdask textarea+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
+@media (max-width:699px){dialog.setdlg.persondlg.holddlg{margin:90px auto auto;padding:20px 18px}.holdask textarea{font-size:var(--text-field)}}

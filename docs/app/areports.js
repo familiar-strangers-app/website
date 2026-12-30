@@ -2,8 +2,8 @@
 // admin has no line in the menu and is sent to Join requests, as from Private events. app.js loads this file with
 // import() once the page opens, after the code check.
 import './release.js?v=20261231004456';   // first: stops here if this file is from a newer release than the app that asked
-import { h, icon } from './lib.js?v=20261231004456';
-import { t } from './i18n.js?v=20261231004456';
+import { h, icon, land, skipDoubleTap } from './lib.js?v=20261231004456';
+import { t, locale } from './i18n.js?v=20261231004456';
 import { avatar } from './media.js?v=20261231004456';
 import { read, sendSame } from './db.js?v=20261231004456';
 import { dayMonth, shortTime } from './pubhead.js?v=20261231004456';
@@ -14,7 +14,7 @@ import { dayMonth, shortTime } from './pubhead.js?v=20261231004456';
 let ctx = null, rpc = null;
 export function initReports(c) { ctx = c; rpc = c.rpc; }
 
-const SIZE = 50, MOST = 200, STATUSES = ['open', 'done', 'all'], REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
+const SIZE = 50, MOST = 200, STATUSES = ['open', 'hold', 'done', 'all'], MESSAGE_MOST = 2000, REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
 const PHONE = '(max-width: 700px)', MENU = '(min-width: 900px)';   // MENU: the menu is beside the page
 const nameOf = n => n || t('net.former_member');
 const reasonOf = r => t('reports.reason_' + (REASONS.includes(r) ? r : 'other'));
@@ -22,7 +22,10 @@ const isToday = d => new Date(d).toDateString() === new Date().toDateString();
 const dayOf = d => isToday(d) ? t('cal.today') : dayMonth(d);
 const timeOf = d => isToday(d) ? t('reports.today_at', { time: shortTime(d) }) : t('reports.day_at', { date: dayMonth(d), time: shortTime(d) });
 const statusOf = r => h('span', { class: 'pill small', 'data-st': r.status, i18n: 'reports.st_' + r.status });
-const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.new ? [' ', h('span', { class: 'bdg', i18n: 'feedback.new' })] : null);
+const marks = r => h('span', { class: 'reportmarks' }, statusOf(r), r.on_hold ? [' ', h('span', { class: 'pill small', 'data-st': 'hold', i18n: 'reports.st_hold' })] : null, r.new ? [' ', h('span', { class: 'bdg', i18n: 'feedback.new' })] : null);
+// "28 December", with the year when it isn't this one: when a hold started
+const sinceDay = d => new Intl.DateTimeFormat(locale() === 'en' ? 'en-GB' : locale(), { day: 'numeric', month: 'long',
+  ...(new Date(d).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }).format(new Date(d));
 const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i.test(e.message || ''));
 
 // The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
@@ -37,7 +40,7 @@ export async function reportsView() {
   const st = { status: 'all', sort: 'sent_at', dir: 'desc' };
   // rows, total and counts are always one answer from the database, never counted by hand. `asking` is the read on its way:
   // { want: how many rows, more: from Show more, must: what's on screen is known to be old }
-  let rows = [], total = 0, counts = {}, turn = 0, ready = false, asking = null, moreSaid = '';
+  let rows = [], total = 0, counts = {}, turn = 0, ready = false, asking = null, moreSaid = '', someHeld = false;
   const heard = h('p', { class: 'sr-only', role: 'status' });   // read out, not shown
   const body = h('div', { class: 'reportlist' });
   // Asked only while this page is up: the idle lock takes its place without an answer, and another try would draw the lock again
@@ -46,10 +49,11 @@ export async function reportsView() {
 
   const chip = Object.fromEntries(STATUSES.map(k => [k, h('button', { type: 'button', class: 'dt-chip', 'data-status': k,
     onclick: () => { if (st.status !== k) { st.status = k; load(); } } })]));
-  const drawChips = () => STATUSES.forEach(k => {
+  const drawChips = () => { if (counts.all != null) someHeld = !!counts.hold; STATUSES.forEach(k => {
     chip[k].textContent = t(k === 'all' ? 'admin.all' : 'reports.st_' + k) + (counts[k] == null ? '' : ' ' + counts[k]);
+    chip[k].hidden = k === 'hold' && !someHeld && st.status !== k;   // only while somebody is on hold; it stays while it's the one showing
     chip[k].classList.toggle('on', st.status === k); chip[k].setAttribute('aria-pressed', String(st.status === k));
-  });
+  }); };
 
   const COLS = [['about', 'reports.col_about'], ['reason', 'reports.whats_wrong'], ['from', 'reports.col_from'], ['sent_at', 'feedback.col_sent'], ['status', 'table.status']];
   const head = ([key, label]) => {
@@ -126,6 +130,7 @@ export async function reportsView() {
     ({ rows, total, counts } = d); ready = true;
     if (counts.open != null) ctx.openReports(counts.open);
     draw();
+    if (self.pop) self.pop.listed(rowNow(self.pop.id));
     if (document.querySelector('dialog[open]')) return;
     const to = more ? rows.length > last && body.querySelectorAll('.reportname')[last] : focus && body.querySelector(focus);
     if (to) to.focus({ preventScroll: true });
@@ -147,6 +152,13 @@ export async function reportsView() {
       if (now) { now.status = 'done'; now.new = false; }
       again(true);
     },
+    // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again
+    isHeld(id, on) {
+      const now = rowNow(id);
+      if (self.pop && self.pop.id === id) self.pop.isHeld(on);
+      if (now) now.on_hold = on;
+      again(true);
+    },
     isGone(id) { rows = rows.filter(x => x.id !== id); again(true); },
     isOpened(row) {   // only a New one changes anything
       const now = rowNow(row.id);
@@ -159,6 +171,7 @@ export async function reportsView() {
   // address) takes it too. Opening is asked once per press and never tried again by itself: each is a line in the admin log.
   function openReport(row) {
     let marking = false, known = null, isDone = false;   // known: the report as it was read
+    let holding = false, ended = false, asks = null;   // a hold being put on or taken off; just taken off; the question over the report
     const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
@@ -169,16 +182,17 @@ export async function reportsView() {
     // its links take the page's place, and Reports itself closes the report.
     const main = body.closest('main');
     const behind = () => {
-      const off = [...body.parentNode.children].filter(e => ![dlg, scrim, heard].includes(e)).concat([...main.children].filter(e => !e.contains(dlg)));
+      const off = [...body.parentNode.children].filter(e => ![dlg, scrim, heard, ...(asks ? asks.nodes : [])].includes(e)).concat([...main.children].filter(e => !e.contains(dlg)));
       const menu = [document.querySelector('.mbar'), document.getElementById('side')].filter(Boolean);
       off.forEach(e => { e.inert = dlg.open; }); menu.forEach(e => { e.inert = dlg.open && !beside.matches; });
     };
     const on = (what, type, f) => what.addEventListener(type, e => { if (dlg.isConnected) f(e); else mind.abort(); }, { signal: mind.signal });
-    on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); dlg.close(); } });
+    on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]')) dlg.close(); });
     on(beside, 'change', behind);
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
+      if (asks) asks.shut();
       mind.abort(); dlg.remove(); scrim.remove(); behind();
       const at = document.activeElement;
       if (!at || at === document.body) toRow(row.id);   // not when it's in the menu
@@ -211,8 +225,76 @@ export async function reportsView() {
         d.note ? h('p', { class: 'reportnote', text: t('reports.quote', { note: d.note }) }) : '',
         h('div', { class: 'hint small reportfrom', text: t('reports.from', { name: nameOf(d.from), when: timeOf(d.sent_at) }) }),
         h('div', { class: 'lbl', text: t('reports.about_person', { name: d.about_first || nameOf(d.about) }) }), h('div', { text: times + ' · ' + blocks }),
-        ...(d.status === 'done' ? [h('p', { class: 'reportstate' }, statusOf(d))]
-          : [h('p', { class: 'hint small', i18n: 'reports.not_told' }), h('div', { class: 'reportend' }, said, done)]));
+        d.status === 'done' ? h('p', { class: 'reportstate' }, statusOf(d)) : h('p', { class: 'hint small', i18n: 'reports.not_told' }),
+        d.hold_since ? holdBox(d) : ended ? h('div', { class: 'reportsaid', role: 'status', tabindex: '-1', text: t('reports.hold_off', { name: firstOf(d) }) }) : '',
+        d.status === 'done' && !canHold(d) ? '' : h('div', { class: 'reportend' }, said, canHold(d) ? h('button', { type: 'button', class: 'btn ghost puthold', text: t('reports.hold_put', { name: firstOf(d) }), onclick: () => askHold(d) }) : null,
+          d.status === 'done' ? null : done));
+    }
+
+    // ---- on hold (new-look 58 part 4) ----
+    // hold_since: when, or null. A database from before holds has no such key, and then nothing here offers one
+    const firstOf = d => d.about_first || nameOf(d.about);
+    const canHold = d => d.hold_since === null && !!d.about;
+    const boxOf = () => inside.querySelector('.reporthold, .reportsaid');
+    function holdBox(d) {
+      const name = firstOf(d), said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const off = h('button', { type: 'button', class: 'btn small ghost', i18n: 'reports.hold_end', onclick: async () => {
+        if (holding) return;
+        holding = true; off.setAttribute('aria-busy', 'true'); said.hidden = true;
+        const r = await sendSame(asked(s => rpc('admin_hold_end', { p_member: d.about_id }, s)));
+        holding = false; off.removeAttribute('aria-busy');
+        const words = holdSaid(r, false, d);
+        if (words) { said.textContent = words; said.hidden = false; }
+      } });
+      return h('div', { class: 'saybox reporthold', role: 'status', tabindex: '-1' }, h('strong', { text: t('reports.hold_is', { name }) }),
+        h('p', { text: isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }) }), said, h('div', { class: 'btns' }, off));
+    }
+    // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
+    // went wrong come back to be shown where the press was, or are said over the page when that has closed; null when it worked.
+    function holdSaid(r, on, d) {
+      const name = firstOf(d), pg = upNow(), ok = r.state === 'answered' && r.data && r.data.state === (on ? 'on_hold' : 'off_hold');
+      if (!pg) return null;
+      if (ok) {
+        const there = dlg.isConnected;
+        pg.isHeld(row.id, on);
+        if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
+        return null;
+      }
+      if (known && !!known.hold_since === on) return null;   // the list has said since that it was saved
+      console.error(r.error);
+      const e = r.error || {}, gone = e.code === 'P0002';
+      const words = gone ? t('reports.gone') : notAllowed(e) ? t('aflags.not_allowed') : /not this account/.test(e.message || '') ? t('reports.hold_never')
+        : t(on ? 'reports.hold_failed' : 'reports.hold_end_failed', { name });
+      if (gone) pg.isGone(row.id); else if (r.state === 'failed') pg.again();   // no answer: it may have been saved all the same
+      if (dlg.isConnected) return words;
+      ctx.flash(words, 'bad'); return null;
+    }
+    // "Put Kit on hold" asks first, over the report. There has to be a message. Nothing closes it while it's being sent
+    function askHold(d) {
+      if (asks) return;
+      const name = firstOf(d), shade = h('div', { class: 'reportscrim over' });
+      const said = h('p', { class: 'warn', role: 'alert', hidden: true });
+      const box = h('textarea', { id: 'hold-message', rows: 3, maxlength: MESSAGE_MOST, 'aria-describedby': 'hold-hint', oninput: () => ready() });
+      const put = h('button', { type: 'button', class: 'btn', i18n: 'reports.hold_yes', onclick: async () => {
+        const words = box.value.trim();
+        if (holding || !words) return;
+        holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        const r = await sendSame(asked(s => rpc('admin_hold_put', { p_member: d.about_id, p_report: d.id, p_message: words }, s)));
+        holding = false; put.removeAttribute('aria-busy'); box.readOnly = false;
+        const wrong = holdSaid(r, true, d);
+        if (wrong) { said.textContent = wrong; said.hidden = false; }
+      } });
+      const ready = () => put.setAttribute('aria-disabled', String(!box.value.trim()));
+      const pop = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'hold-title' }, h('h2', { id: 'hold-title', text: t('reports.hold_ask', { name }) }),
+        h('p', { text: t('reports.hold_body', { name }) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
+        h('p', { class: 'hint small', id: 'hold-hint', i18n: 'reports.hold_hint' }),
+        h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
+      asks = { nodes: [shade, pop],
+        shut() { asks = null; pop.remove(); shade.remove(); dlg.inert = false; },
+        leave() { if (holding) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
+      ready();
+      dlg.after(shade, pop); dlg.inert = true;
+      pop.show(); skipDoubleTap(pop); box.focus();
     }
 
     // Marking one twice changes nothing, so a try with no answer is made again. The pop-up can be closed meanwhile.
@@ -241,7 +323,18 @@ export async function reportsView() {
       const at = inside.contains(document.activeElement);
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
-    } };
+    },
+    isHeld(on) {
+      if (!known || !!known.hold_since === on) return;
+      const at = !!asks || inside.contains(document.activeElement);
+      if (asks) asks.shut();
+      known = { ...known, hold_since: on ? new Date().toISOString() : null }; ended = !on;
+      show(known); skipDoubleTap(dlg);
+      if (at) boxOf().focus({ preventScroll: true });
+      boxOf().scrollIntoView({ block: 'nearest' });
+    },
+    // the list was read again: if it says otherwise about the hold, the report follows (a press that had no answer had landed)
+    listed(now) { if (now && typeof now.on_hold === 'boolean' && known && known.hold_since !== undefined) pop.isHeld(now.on_hold); } };
     face(row);
     heard.textContent = '';
     body.after(scrim, dlg);

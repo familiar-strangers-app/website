@@ -4,6 +4,17 @@ const GONE = { code: '42501', message: 'this account was deleted' };
 // window.__goneFor(fn) is true for the calls a dead sign-in is refused on (the token died after the app opened): the
 // gate's answer for those only, so the screen's own 42501 handling would see it if nothing caught it first
 const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__goneFor(name)));
+// New-look 58 part 4, as 20261231120000_account_holds.sql answers.
+//  S.onHold = { deleting_at } (null when no date): the signed-in member's account is on hold. The gate refuses every table and
+//    function with FS001 but those below; a test can set it on window.__MOCK while the app is open, and take it away.
+//  S.cardHeld = true: the card a link opens is somebody's on hold. S.heldMembers = [ids]: people on hold, for everyone else.
+//  S.holds = { member id: { started_at, message, report } }: the holds the Reports page put on. S.noHolds: a database without any of it.
+const HOLD = { code: 'FS001', message: 'account on hold' };
+const HOLD_CALLS = new Set(['my_hold', 'set_account_deleting', 'my_delete_check', 'am_i_approved',   // and whatever a signed-out visitor may run:
+  'email_confirm', 'email_choices', 'email_choice_set', 'email_stop', 'invite_clicked', 'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed',
+  'open_card', 'public_card', 'public_business', 'public_event', 'signup_repeat_doors', 'wire_claim_confirm', 'wire_claim_not_us', 'wire_claim_preview']);
+const holdRefuses = name => !!S.session && !!S.onHold && !S.noHolds && !HOLD_CALLS.has(name);
+const HOLD_FNS = ['my_hold', 'admin_hold_put', 'admin_hold_end', 'member_unavailable'];
 // Like supabase-js, every query and rpc answers through one builder prototype that owns then(), so onGoneRefusal()
 // (lib.js) finds it and hooks every answer, as it does in the app
 // .abortSignal(signal), as supabase-js has it: once the signal aborts, the call answers at once the way the real client
@@ -78,7 +89,8 @@ function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
   (window.__fromCalls = window.__fromCalls || []).push(table);
-  let rows = (S.tables[table] || []).slice(), pending = null, err = null, del = null, head = false;
+  let rows = (S.tables[table] || []).slice(); if (table === 'profiles' && S.heldMembers) rows = rows.filter(r => !S.heldMembers.includes(r.id));   // a name to everyone else
+  let pending = null, err = null, del = null, head = false;
   // hidden events 06: a hidden event the caller can't read, and its RSVPs, organizers and invites, aren't there
   if (table === 'events') rows = rows.filter(r => readsEvent(r));
   else if (table === 'event_series') rows = rows.filter(r => readsSeries(r));   // hidden events 05
@@ -86,6 +98,7 @@ function q(table) {
   else if (EVENT_ROWS.includes(table)) rows = rows.filter(r => !hiddenFrom(r.event_id));
   // window.__tableFail = { table: true } makes calls on that table fail (a number: the next n calls only)
   if (hangs(window.__tableFail, table)) err = { message: 'network' };
+  if (holdRefuses(table)) err = HOLD;
   if (goneFor(table)) err = GONE;   // S.gone: the signed-in account was deleted, so the database's gate refuses every call
   const hung = hangs(window.__tableHang, table);
   const PK = { rsvps: ['event_id', 'profile_id'] };
@@ -362,7 +375,8 @@ const KNOWN = new Set([
 const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 const readsReports = () => { const s = derived.admin_status(); return s.unlocked && s.kind === 'super'; };
 const raised = (message, code) => ({ __error: { code: code || 'P0001', message } });
-const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done });
+const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id) }) });
+const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
@@ -370,7 +384,7 @@ const derived = {
   member_names(a) { return (S.names || []).filter(p => (a.p_ids || []).includes(p.id)); },
   find_member(a) {
     const uid = S.session && S.session.user.id, s = String(a.q || '').trim().toLowerCase().replace(/^@/, '');
-    return (S.tables.profiles || []).filter(p => p.id !== uid && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
+    return (S.tables.profiles || []).filter(p => p.id !== uid && !(S.heldMembers || []).includes(p.id) && (p.handle || '').toLowerCase() === s).map(p => Object.assign({}, p, { matched: 'handle' }));
   },
   // Ticket 51: a work email waits in work_email_requests until its link is opened. S.workLimit makes the next
   // add or send answer 'limit'; work_email_confirm answers S.workConfirm (default: confirmed, the first waiting one).
@@ -871,27 +885,54 @@ const derived = {
   admin_reports_page(a) {
     const st = a.p_status ?? 'open', sort = a.p_sort ?? 'sent_at', down = a.p_dir !== 'asc', all = (S.reports || []).map(reportRow);
     if (!readsReports()) return raised('admins only');
-    if (!['open', 'done', 'all'].includes(st)) return raised('bad status');
+    if (!['open', 'done', 'all', ...(S.noHolds ? [] : ['hold'])].includes(st)) return raised('bad status');
     const key = { about: x => x.about.toLowerCase(), from: x => x.from.toLowerCase(), reason: x => String(['unwanted', 'unsafe', 'pretending', 'other'].indexOf(x.reason)),
       status: x => x.new ? '2' : x.status === 'open' ? '1' : '0', sent_at: x => new Date(x.sent_at).toISOString() }[sort];
     if (!key) return raised('bad sort');
     const by = (x, y) => x < y ? -1 : x > y ? 1 : 0, n = k => all.filter(x => x.status === k).length;
-    const list = all.filter(x => st === 'all' || x.status === st).sort((x, y) => by(key(x), key(y)) * (down ? -1 : 1) || new Date(y.sent_at) - new Date(x.sent_at) || by(x.id, y.id));
+    const list = all.filter(x => st === 'all' || (st === 'hold' ? x.on_hold : x.status === st)).sort((x, y) => by(key(x), key(y)) * (down ? -1 : 1) || new Date(y.sent_at) - new Date(x.sent_at) || by(x.id, y.id));
     const from = Math.max(a.p_offset ?? 0, 0), lim = Math.min(Math.max(a.p_limit ?? 50, 1), 200);
-    return { rows: list.slice(from, from + lim), total: list.length, counts: { open: n('open'), done: n('done'), all: all.length } };
+    return { rows: list.slice(from, from + lim), total: list.length, counts: { open: n('open'), done: n('done'), all: all.length, ...(S.noHolds ? {} : { hold: all.filter(x => x.on_hold).length }) } };
   },
   admin_report_open(a) {
     if (!readsReports()) return raised('admins only');
     const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
-      from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by });
+      from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by,
+      ...(S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null }) });
   },
   admin_report_done(a) {
     if (!readsReports()) return raised('admins only');
     const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.done = true;
     return { state: 'done' };
+  },
+  // S.neverHeld = [ids]: an app owner's account, or the office's. Twice changes nothing: the first hold stays, its message too
+  admin_hold_put(a) {
+    if (!readsReports()) return raised('admins only');
+    const x = (S.reports || []).find(r => r.about_id === a.p_member); if (!x) return raised('no such member', 'P0002');
+    if ((S.neverHeld || []).includes(a.p_member)) return raised('not this account', '22023');
+    if (a.p_message && [...a.p_message].length > 2000) return raised('message too long', '22023');
+    if (a.p_report && !(S.reports || []).some(r => r.id === a.p_report && r.about_id === a.p_member)) return raised('no such report', 'P0002');
+    S.holds = S.holds || {};
+    if (!S.holds[a.p_member]) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null };
+    return { state: 'on_hold' };
+  },
+  admin_hold_end(a) {
+    if (!readsReports()) return raised('admins only');
+    if (!(S.reports || []).some(r => r.about_id === a.p_member)) return raised('no such member', 'P0002');
+    if (S.holds) delete S.holds[a.p_member];
+    return { state: 'off_hold' };
+  },
+  my_hold() { const p = (S.tables.profiles || []).find(x => S.session && x.id === S.session.user.id); return { on_hold: !!S.onHold, deleting_at: (S.onHold ? S.onHold.deleting_at : p && p.deleting_at) || null }; },
+  // true only for someone on hold you have nothing to do with; by handle, only where the handle would find them
+  member_unavailable(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    const p = (T.profiles || []).find(x => a.p_member ? x.id === a.p_member : (x.handle || '').toLowerCase() === String(a.p_handle || '').toLowerCase() && x.find_level !== 'nobody' && x.find_by_handle !== false);
+    if (!p || !(S.heldMembers || []).includes(p.id) || blockOf(p.id) || shutOut(p.id)) return false;
+    return !(T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(p.id))
+      && !(T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at);
   },
   admin_reports_open_count() { return readsReports() ? (S.reports || []).filter(r => !r.done).length : null; },
   // Cards: personal plus one per work email, each with its own code
@@ -913,9 +954,10 @@ const derived = {
     S.cards.forEach(c => { if ((a.p_cards || []).includes(c.id)) { c.code = '00000000-0000-4000-8000-' + String(Math.floor(Math.random() * 1e12)).padStart(12, '0'); c.code_changed_at = new Date().toISOString(); } });
     return S.cards;
   },
-  open_card() { return S.rpc.public_card ?? null; },
+  open_card() { return S.cardHeld && !S.noHolds ? raised('card on hold', 'FS002') : S.rpc.public_card ?? null; },
   my_delete_check() { return { only_admin: [], events_lost: 0 }; },
-  set_account_deleting(a) { return a.p_on ? new Date().toISOString() : null; },
+  set_account_deleting(a) { if (!S.onHold) return a.p_on ? new Date().toISOString() : null;
+    return S.onHold.deleting_at = a.p_on ? S.onHold.deleting_at || new Date().toISOString() : null; },   // on hold, the first date stays
   // Shares keep their rows in S.tables.card_shares, as record_share() does (20261204010653_card_codes_and_shares.sql):
   // not signed in, a card that isn't yours (a pass-on is let through: the fake keeps no pass-on rules), then the
   // unique tag, refused with 23505 as the database's insert is
@@ -1248,7 +1290,7 @@ const askLive = c => Date.parse(againFrom(c)) > Date.now();
 const waitFor = id => { const u = (S.waits || {})[id]; return u && Date.parse(u) > Date.now() ? u : null; };
 // why: your own block took your last ask back (S.waitsByBlock: ids), as private.ask_wait_why()
 const waitWhy = id => (S.waitsByBlock || []).includes(id) ? { because: 'block' } : {};
-const cardOwner = a => S.noCard ? null : (S.tables.profiles || []).find(p => p.handle === a.p_handle && !p.deleting_at && !p.backoffice);
+const cardOwner = a => S.noCard || S.cardHeld ? null : (S.tables.profiles || []).find(p => p.handle === a.p_handle && !p.deleting_at && !p.backoffice);
 // an ask you pressed Not now on is gone from what you read, as private.ask_put_off()
 const putOff = (c, uid) => c.status === 'pending' && c.addressee === uid && (S.notNows || []).includes(c.id);
 // as private.shown_on_screen(): the tag is of a code its owner showed on screen, for this same card, since the card's
@@ -1379,12 +1421,14 @@ function hiddenEvent(name, data) {
 function rpcAnswer(name, args) {
   { (window.__rpcs = window.__rpcs || []).push({ fn: name, args });
       if (goneFor(name)) return Promise.resolve({ data: null, error: GONE });   // the gate, as in q()
+      if (holdRefuses(name)) return Promise.resolve({ data: null, error: HOLD, status: 400 });
       if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
-      if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
+      if (!knows(name) || (S.noHolds && HOLD_FNS.includes(name))) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
       if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
-      if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      const counted = window.__rpcFail > 0 && name !== 'my_hold';   // read beside every page as the app opens: it would use up the count
+      if (counted || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (counted) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
       const data = connectTo(name, hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null)));
