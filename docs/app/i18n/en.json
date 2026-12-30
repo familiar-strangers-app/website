@@ -2908,6 +2908,8 @@
   "reports.blocked_none": "blocked by nobody",
   "reports.not_told": "Neither of them is told when you mark it as done.",
   "reports.mark_done": "Mark as done",
+  "reports.loaded": "Report loaded.",
+  "reports.marked": "Marked as done.",
   "reports.none": "No reports.",
   "reports.load_failed": "Couldn’t load the reports. It’s probably your connection.",
   "reports.open_failed": "Couldn’t load this report. It’s probably your connection.",

@@ -9,13 +9,13 @@ import { read, sendSame } from './db.js?v=20261230192614';
 import { dayMonth, shortTime } from './pubhead.js?v=20261230192614';
 
 // From app.js: { rpc, here, flash, isAdmin, isOffice, openReports, recount }. rpc(fn, args, signal) is the database call
-// behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu,
-// recount() reads it again.
+// behind the 30-minute idle check: never import the client here. openReports(n) is the number beside Reports in the menu
+// (null: not known), recount() reads it again.
 let ctx = null, rpc = null;
 export function initReports(c) { ctx = c; rpc = c.rpc; }
 
-const SIZE = 50, STATUSES = ['open', 'done', 'all'], REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
-const PHONE = '(max-width: 700px)';
+const SIZE = 50, MOST = 200, STATUSES = ['open', 'done', 'all'], REASONS = ['unwanted', 'unsafe', 'pretending', 'other'];
+const PHONE = '(max-width: 700px)', MENU = '(min-width: 900px)';   // MENU: the menu is beside the page
 const nameOf = n => n || t('net.former_member');
 const reasonOf = r => t('reports.reason_' + (REASONS.includes(r) ? r : 'other'));
 const isToday = d => new Date(d).toDateString() === new Date().toDateString();
@@ -30,7 +30,10 @@ export async function reportsView() {
   if (!ctx.isAdmin()) { location.hash = '#/profile'; return; }
   if (!ctx.isOffice()) { location.hash = '#/admin'; return; }
   const st = { status: 'all', sort: 'sent_at', dir: 'desc' };
-  let rows = [], total = 0, counts = {}, turn = 0, ready = false;
+  // rows, total and counts are always one answer from the database, never counted by hand. `asking` is the read on its way:
+  // { want: how many rows, more: from Show more, must: what's on screen is known to be old }
+  let rows = [], total = 0, counts = {}, turn = 0, ready = false, asking = null, moreSaid = '';
+  const heard = h('p', { class: 'sr-only', role: 'status' });   // read out, not shown
   const body = h('div', { class: 'reportlist' });
   // Asked only while this page is up: the idle lock takes its place without an answer, and another try would draw the lock again
   const live = () => nav.live() && body.isConnected;
@@ -59,75 +62,106 @@ export async function reportsView() {
   const stack = () => h('ul', { class: 'plain' }, rows.map(r => h('li', { 'data-id': r.id }, opener(r), h('div', { class: 'reportwhy', text: reasonOf(r.reason) }),
     h('div', { class: 'hint small', text: t('reports.from', { name: nameOf(r.from), when: dayOf(r.sent_at) }) }), h('div', {}, marks(r)))));
   const rowOf = id => [...body.querySelectorAll('[data-id]')].find(el => el.dataset.id === id);
-  const toRow = id => { const el = rowOf(id); (el ? el.querySelector('.reportname') : chip[st.status]).focus(); };
-  // Draws the list as it stands. Focus that was on a report stays on it, or goes to the chip when it has left the list
+  const toRow = id => { const el = rowOf(id); (el ? el.querySelector('.reportname') : chip[st.status]).focus({ preventScroll: !!el }); };
+  // Draws the list as it stands. Focus stays on the report, heading or button it was on, or goes to the chip when that has left
   function draw() {
-    const at = body.contains(document.activeElement) ? document.activeElement.closest('[data-id]') : null;
+    const at = body.contains(document.activeElement) ? document.activeElement : null, li = at && at.closest('[data-id]');
     drawList();
-    if (at) toRow(at.dataset.id);
+    if (li) toRow(li.dataset.id);
+    else if (at) ((at.dataset.sort ? body.querySelector(`[data-sort="${at.dataset.sort}"]`) : body.querySelector('.dt-more button')) || chip[st.status]).focus({ preventScroll: true });
   }
   function drawList() {
     drawChips();
-    if (!rows.length && total) { load(); return; }   // the last one shown was marked done, and there are more
-    if (!rows.length) { body.replaceChildren(h('p', { class: 'reportnone', role: 'status', i18n: 'reports.none' })); return; }
-    const said = h('span', { class: 'warn', role: 'alert' });
+    if (!rows.length) { body.replaceChildren(asking ? loading() : h('p', { class: 'reportnone', role: 'status', i18n: 'reports.none' })); return; }
+    const busy = !!asking && !!asking.more;
     body.replaceChildren(mq.matches ? stack() : table(), rows.length < total ? h('p', { class: 'dt-more' },
       h('span', { class: 'hint', text: t('table.showing', { shown: rows.length, total }) }),
-      h('button', { type: 'button', class: 'btn small ghost', i18n: 'table.more', onclick: e => { said.textContent = ''; e.currentTarget.setAttribute('aria-busy', 'true'); load({ more: true, said }); } }), said) : '');
+      h('button', { type: 'button', class: 'btn small ghost', 'aria-busy': busy ? 'true' : null, i18n: 'table.more', onclick: () => {
+        if (!asking || !asking.more) load({ want: rows.length + SIZE, more: true, must: !!asking && asking.must }); } }),
+      h('span', { class: 'warn', role: 'alert', text: moreSaid })) : '');
   }
+  const loading = () => h('p', { class: 'hint', role: 'status', i18n: 'common.loading' });
   const turned = () => { if (!live()) mq.removeEventListener('change', turned); else if (ready) draw(); };
   mq.addEventListener('change', turned);
 
-  async function load({ more, said, focus } = {}) {
-    const mine = ++turn, from = more ? rows.length : 0;
-    drawChips();
-    if (!more) { ready = false; body.replaceChildren(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' })); }
-    const r = await read(asked(s => rpc('admin_reports_page', { p_status: st.status, p_sort: st.sort, p_dir: st.dir, p_limit: SIZE, p_offset: from }, s)));
-    if (mine !== turn || !live()) return;
-    const d = r.data;
-    if (r.state !== 'answered' || !d || !Array.isArray(d.rows)) {   // never an empty list
-      console.error(r.error);
-      const no = notAllowed(r.error), words = t(no ? 'aflags.not_allowed' : 'reports.load_failed');
-      if (more) { said.textContent = words; body.querySelector('[aria-busy]').removeAttribute('aria-busy'); return; }
+  // As many rows as asked for, from the first one, so reports that moved since are never missed. Null once a newer read started
+  async function readRows(want, mine) {
+    const got = [];
+    for (let from = 0; ;) {
+      const r = await read(asked(s => rpc('admin_reports_page', { p_status: st.status, p_sort: st.sort, p_dir: st.dir, p_limit: Math.min(MOST, want - from), p_offset: from }, s)));
+      if (mine !== turn || !live()) return null;
+      const d = r.data;
+      if (r.state !== 'answered' || !d || !Array.isArray(d.rows)) return { error: r.error || { message: 'no rows' } };
+      got.push(...d.rows.filter(x => !got.some(y => y.id === x.id)));
+      from += d.rows.length;
+      if (!d.rows.length || from >= want || from >= d.total) return { rows: got, total: d.total || 0, counts: d.counts || {} };
+    }
+  }
+  // Reads the list. `keep`: what's on screen stays up meanwhile. An earlier read still on its way changes nothing from here on.
+  async function load({ want = SIZE, keep, more, must, focus } = {}) {
+    const mine = ++turn;
+    asking = { want, more, must, focus }; moreSaid = '';
+    if (more || keep) draw();
+    else { ready = false; rows = []; drawChips(); body.replaceChildren(loading()); }
+    const d = await readRows(want, mine);
+    if (!d) return;
+    asking = null;
+    if (d.error) {   // never an empty list
+      console.error(d.error);
+      const no = notAllowed(d.error), words = t(no ? 'aflags.not_allowed' : 'reports.load_failed');
+      if (ready && !must) { if (more) moreSaid = words; draw(); return; }
+      const at = body.contains(document.activeElement);
+      ready = false; rows = [];
       body.replaceChildren(h('div', { role: 'alert' }, h('p', { text: words }),
-        no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { chip[st.status].focus(); load(); } }))));
+        no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { chip[st.status].focus(); load({ want }); } }))));
+      if (at) chip[st.status].focus({ preventScroll: true });
       return;
     }
-    const last = rows.length, fresh = more ? d.rows.filter(x => !rows.some(y => y.id === x.id)) : d.rows;
-    rows = more ? rows.concat(fresh) : fresh; total = d.total || 0; counts = d.counts || {}; ready = true;
+    const last = rows.length;
+    ({ rows, total, counts } = d); ready = true;
     if (counts.open != null) ctx.openReports(counts.open);
     draw();
     if (document.querySelector('dialog[open]')) return;
-    const to = more ? fresh.length && body.querySelectorAll('.reportname')[last] : focus && body.querySelector(focus);
+    const to = more ? rows.length > last && body.querySelectorAll('.reportname')[last] : focus && body.querySelector(focus);
     if (to) to.focus({ preventScroll: true });
   }
-
-  // How a report stands now, on its row, the chips and the menu, without reading the list again
-  function stands(row, status) {
-    row.new = false;
-    if (row.status !== status) {
-      if (counts[row.status] != null) counts[row.status]--;
-      if (counts[status] != null) counts[status]++;
-      row.status = status;
-      if (st.status !== 'all' && st.status !== status) { rows = rows.filter(x => x !== row); total--; }
-      if (counts.open != null) ctx.openReports(counts.open);
-    }
-    if (ready) draw();
+  // Something changed: reads the list again, as much of it as is showing or was asked for. A read already on its way is
+  // started again, since its answer may be from before. must: the numbers go until they're read, and the list too if that fails.
+  function again(must) {
+    const a = asking || {};
+    if (must) { counts = {}; ctx.openReports(null); }
+    load({ want: a.want || Math.max(rows.length, SIZE), keep: ready, more: a.more, focus: a.focus, must: must || a.must });
   }
+  const rowNow = id => rows.find(x => x.id === id);
+  function isDone(id) { const now = rowNow(id); if (now) { now.status = 'done'; now.new = false; } again(true); }
+  function isGone(id) { rows = rows.filter(x => x.id !== id); again(true); }
 
   // One report, over the list. It sits inside the page, so whatever takes the page's place (the idle lock, another
   // address) takes it too. Opening is asked once per press and never tried again by itself: each is a line in the admin log.
   function openReport(row) {
     let gone = false, marking = false;
+    const mind = new AbortController(), scrim = h('div', { class: 'reportscrim' }), beside = window.matchMedia(MENU);
     const who = h('div', { class: 'reportwho' }), inside = h('div', {});
     const x = h('button', { type: 'button', class: 'iconbtn dlgx', 'aria-label': t('common.close'), onclick: () => dlg.close() }, icon('x', 16));
     const dlg = h('dialog', { class: 'reportdlg', 'aria-labelledby': 'report-about' }, h('div', { class: 'reporttop' }, who, x), inside);
     const face = d => who.replaceChildren(avatar({ name: d.about, avatar_path: d.avatar_path }), h('div', {}, h('h2', { id: 'report-about', text: nameOf(d.about) }),
       d.about_line ? h('div', { class: 'hint small', text: d.about_line }) : null));
+    // Everything behind the shading is out of reach. On a computer the shading leaves the menu clear, and the menu works:
+    // its links take the page's place, and Reports itself closes the report.
+    const main = body.closest('main');
+    const behind = () => {
+      const off = [...body.parentNode.children].filter(e => ![dlg, scrim, heard].includes(e)).concat([...main.children].filter(e => !e.contains(dlg)));
+      const menu = [document.querySelector('.mbar'), document.getElementById('side')].filter(Boolean);
+      off.forEach(e => { e.inert = dlg.open; }); menu.forEach(e => { e.inert = dlg.open && !beside.matches; });
+    };
+    const on = (what, type, f) => what.addEventListener(type, e => { if (dlg.isConnected) f(e); else mind.abort(); }, { signal: mind.signal });
+    on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); dlg.close(); } });
+    on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]')) dlg.close(); });
+    on(beside, 'change', behind);
     dlg.addEventListener('close', () => {
-      dlg.remove();
-      if (gone) load();
-      toRow(row.id);
+      mind.abort(); dlg.remove(); scrim.remove(); behind();
+      const at = document.activeElement;
+      if (!at || at === document.body) toRow(row.id);   // not when it's in the menu
     });
 
     async function fill() {
@@ -139,13 +173,16 @@ export async function reportsView() {
         console.error(r.error);
         gone = !!r.error && r.error.code === 'P0002';
         const no = notAllowed(r.error);
-        if (!dlg.isConnected) { if (gone) load(); return; }
+        if (gone) isGone(row.id);
+        if (!dlg.isConnected) return;
         inside.replaceChildren(h('div', { role: 'alert' }, h('p', { i18n: gone ? 'reports.gone' : no ? 'aflags.not_allowed' : 'reports.open_failed' }),
           gone || no ? null : h('p', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => { x.focus(); fill(); } }))));
         return;
       }
-      stands(row, d.status);
-      if (dlg.isConnected) { face(d); show(d); }
+      const now = rowNow(row.id);
+      if (d.status === 'done' && (now || row).status !== 'done') isDone(row.id);   // marked done somewhere else
+      else { if (now) now.new = false; if (asking) again(); else if (ready) draw(); }
+      if (dlg.isConnected) { face(d); show(d); heard.textContent = t('reports.loaded'); }
     }
 
     function show(d) {
@@ -169,21 +206,23 @@ export async function reportsView() {
       marking = false; btn.removeAttribute('aria-busy');
       const ok = r.state === 'answered' && r.data && r.data.state === 'done';
       if (!live()) { if (ok) ctx.recount(); return; }
-      if (ok) { stands(row, 'done'); if (dlg.isConnected) dlg.close(); return; }
+      if (ok) { isDone(row.id); if (dlg.isConnected) dlg.close(); heard.textContent = t('reports.marked'); return; }
       console.error(r.error);
       gone = !!r.error && r.error.code === 'P0002';
       const words = gone ? t('reports.gone') : notAllowed(r.error) ? t('aflags.not_allowed') : t('reports.done_failed', { name: nameOf(row.about) });
-      if (!dlg.isConnected) { ctx.flash(words, 'bad'); if (gone) load(); return; }
+      if (gone) isGone(row.id); else if (r.state === 'failed') again();   // no answer: it may have been saved all the same
+      if (!dlg.isConnected) { ctx.flash(words, 'bad'); return; }
       said.textContent = words; said.hidden = false;
     }
 
     face(row);
-    body.after(dlg);
-    dlg.showModal(); x.focus();
+    heard.textContent = '';
+    body.after(scrim, dlg);
+    dlg.show(); behind(); x.focus();
     fill();
   }
 
   page(h('section', { class: 'card pinned wide reports' }, h('h1', { i18n: 'reports.heading' }), h('p', { i18n: 'reports.intro' }),
-    h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') }, STATUSES.map(k => chip[k])), body));
+    h('div', { class: 'dt-chips', role: 'group', 'aria-label': t('table.status') }, STATUSES.map(k => chip[k])), body, heard));
   await load();
 }

@@ -98,6 +98,14 @@ with sync_playwright() as p:
         check('desktop: a done one', row(pg, 'r2') == f'Max Webb Pretending to be someone else Leo Park {day} Done', row(pg, 'r2'))
     check('newest first', ids(pg) == ['r1', 'r2', 'r3'], ids(pg))
     check('nothing sideways', nowide(pg)); shot(pg, 'list')
+    size = lambda sel: pg.evaluate("s => { const r = document.querySelector(s).getBoundingClientRect(); return [Math.round(r.height), Math.round(r.top * 10) / 10, Math.round(r.bottom * 10) / 10]; }", sel)
+    pill = pg.evaluate("[...document.querySelectorAll('main .reportmarks .pill, main .reportmarks .bdg')].slice(0, 2).map(e => [getComputedStyle(e).padding, Math.round(e.getBoundingClientRect().height)])")
+    check('the filters and pills at their drawn sizes', size('main .dt-chip')[0] == 27 and pill == [['1px 9px', 18], ['0px 8px', 14]], [size('main .dt-chip'), pill])
+    if PHONE:
+        check('phone: 44px to press on a filter', pg.evaluate("(() => { const b = document.querySelector('main .dt-chip'), r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2; return [-21.5, 21.5].every(d => document.elementFromPoint(x, y + d) === b); })()"))
+    else:
+        gap = [round(size(LIST + ' table')[1] - size('main .dt-chips')[2], 1), round(size('main .reports')[2] - size(LIST + ' table')[2], 1)]
+        check('desktop: the room above and below the table, cells flush left', gap == [18, 34] and pg.evaluate("[...document.querySelectorAll('main .reportlist th, main .reportlist td')].every(e => getComputedStyle(e).paddingLeft === '0px')"), gap)
     check('no search and no table menu, as drawn', pg.locator('main input, main select, main .dt-colsbtn').count() == 0)
     # filters
     chip(pg, 'open').click(); pg.wait_for_timeout(250)
@@ -120,6 +128,7 @@ with sync_playwright() as p:
     opened(pg, 'r1'); text = words(pg, DLG)
     check('the report, as drawn', text.lower() == ('KM Kit Marlow DJ · Auckland What’s wrong Rude, threatening or unsafe “' + NOTE + '” From Ana Ruiz · today, 9:40am About Kit '
           'Reported twice · blocked by 3 people Neither of them is told when you mark it as done. Mark as done').lower(), text)
+    check('read out once it has loaded', pg.locator('main .sr-only[role=status]').count() == 1 and words(pg, 'main .sr-only[role=status]') == 'Report loaded.')
     check('nothing in place of what isn’t built', pg.locator(DLG + ' button').count() == 2 and pg.locator(DLG + ' a').count() == 0, pg.locator(DLG).inner_html())
     check('asked once', rpcs(pg, 'admin_report_open') == [{'p_id': 'r1'}])
     check('Close has the focus, and the box its name', focus(pg) == 'Close' and pg.get_by_role('dialog', name='Kit Marlow').count() == 1, focus(pg))
@@ -127,7 +136,17 @@ with sync_playwright() as p:
     check('it fits the screen', pg.evaluate("(r => r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight)(document.querySelector('dialog.reportdlg').getBoundingClientRect())") and nowide(pg)); shot(pg, '')
     check('opening it isn’t doing it', number(pg) == '1' and chips(pg)[0] == 'Open 1')
     check('nothing of it in the address or the browser', pg.evaluate('location.hash') == '#/admin/reports' and 'Kit' not in pg.evaluate('JSON.stringify([{...localStorage}, {...sessionStorage}])'))
+    box = pg.evaluate("(r => [r.left, r.top, r.width])(document.querySelector('dialog.reportdlg').getBoundingClientRect())")
+    check('where it’s drawn', box == ([16, 90, 358] if PHONE else [510, 70, 520]), box)
     pg.keyboard.press('Tab'); check('Tab goes to Mark as done', focus(pg) == 'Mark as done', focus(pg))
+    over = pg.evaluate("[...document.querySelectorAll('#side a, .mbar button, main .dt-chip, main .reportname, main .dt-sort')].filter(e => { const r = e.getBoundingClientRect(), t = r.width && document.elementFromPoint(r.left + 4, r.top + r.height / 2); return t && (t === e || e.contains(t)); }).map(e => e.closest('#side') ? 'menu' : 'page')")
+    check('the shading leaves only the menu clear', set(over) == (set() if PHONE else {'menu'}), over)
+    seen = set()
+    for _ in range(45):
+        pg.keyboard.press('Tab')
+        seen.add(pg.evaluate("(e => !e || e === document.body ? 'none' : e.closest('dialog') ? 'report' : e.closest('#side') ? 'menu' : 'behind')(document.activeElement)"))
+    check('the keyboard never gets behind it', 'behind' not in seen and ('menu' in seen) == (not PHONE) and 'report' in seen, seen)
+    pg.locator(DLG + ' .dlgx').focus()
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     check('Escape closes it, back on its row', pg.locator(DLG).count() == 0 and focus(pg) == 'r1', focus(pg))
     pg.keyboard.press('Enter'); pg.wait_for_selector(DLG + ' .reportfrom'); pg.locator(DLG + ' .dlgx').click(); pg.wait_for_timeout(150)
@@ -139,7 +158,8 @@ with sync_playwright() as p:
     check('Mark as done: it leaves Open, and the counts follow', chips(pg) == ['Open 0', 'Done 3', 'All 3'] and words(pg, LIST) == 'No reports.', [chips(pg), words(pg, LIST)])
     check('Mark as done: the menu’s number goes', number(pg) == '', number(pg))
     check('Mark as done: the focus goes to the filter', focus(pg) == 'open', focus(pg))
-    check('Mark as done: the list isn’t read again', len(rpcs(pg, 'admin_reports_page')) == reads)
+    check('Mark as done: the list is read again, once', len(rpcs(pg, 'admin_reports_page')) == reads + 1)
+    check('Mark as done: read out', words(pg, 'main .sr-only[role=status]') == 'Marked as done.', words(pg, 'main .sr-only[role=status]'))
     chip(pg, 'all').click(); pg.wait_for_timeout(250); check('it is Done under All', row(pg, 'r1').endswith('Done'), row(pg, 'r1'))
     # a done one
     opened(pg, 'r2'); text = words(pg, DLG)
@@ -148,6 +168,15 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); opened(pg, 'r3'); text = words(pg, DLG)
     check('many reports, one block, no roles or city', 'Reported 4 times · blocked by 1 person' in text and pg.locator(DLG + ' .reportwho .hint').count() == 0, text); shot(pg, 'many')
     closes(pg, 'one report', pe, ctx)
+
+    # 2b. The menu works beside an open report
+    if not PHONE:
+        ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1')
+        pg.locator('#side a[href="#/admin/reports"]').click(); pg.wait_for_timeout(200)
+        check('Reports in the menu closes the report', pg.locator('dialog, .reportscrim').count() == 0 and pg.locator('[inert]').count() == 0)
+        opened(pg, 'r1'); pg.locator('#side a[href="#/admin/jobs"]').click(); pg.wait_for_timeout(500)
+        check('another line leaves, and closes it', pg.evaluate('location.hash') == '#/admin/jobs' and pg.locator('dialog, .reportscrim, [inert]').count() == 0)
+        closes(pg, 'the menu', pe, ctx)
 
     # 3. From All, the row stays; the number counts down
     ctx, pg, pe = open_page(b, mock([KIT, rep('r4', 'Ivy Stone', '', 'other', now - timedelta(hours=1)), MAX]))
@@ -235,6 +264,46 @@ with sync_playwright() as p:
     pg.evaluate("window.__MOCK.reports.find(r => r.id === 'r1').done = true"); opened(pg, 'r1')
     check('done on another device: opening it says so everywhere', done(pg).count() == 0 and row(pg, 'r1').endswith('Done') and number(pg) == '' and chips(pg)[0] == 'Open 0', [row(pg, 'r1'), number(pg)])
     closes(pg, 'elsewhere', pe, ctx)
+
+    # 8b. Answers that come late, or not at all: the list, its numbers and the menu are always one answer from the database
+    n60 = [rep('n%02d' % i, 'Person %02d' % i, 'Ana Ruiz', 'other', now - timedelta(days=1, minutes=i), opened=True) for i in range(60)]
+    more = lambda pg: pg.locator(LIST + ' .dt-more button')
+    state = lambda pg: [chips(pg), number(pg)]
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate('window.__hold = { admin_report_done: true }'); done(pg).click(); pg.wait_for_timeout(100); pg.keyboard.press('Escape')
+    chip(pg, 'done').click(); pg.wait_for_timeout(250); pg.evaluate("window.__release('admin_report_done')"); pg.wait_for_timeout(400)
+    check('late a: saved after another filter was pressed', state(pg) == [['Open 0', 'Done 3', 'All 3'], ''] and ids(pg) == ['r1', 'r2', 'r3'] and focus(pg) == 'done', [state(pg), ids(pg), focus(pg)]); closes(pg, 'late a', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); pg.evaluate('window.__rpcHang = { admin_report_done: 1 }'); done(pg).click(); pg.wait_for_timeout(50); pg.keyboard.press('Escape')
+    chip(pg, 'done').click(); pg.wait_for_timeout(100); chip(pg, 'all').click(); pg.wait_for_timeout(1100)
+    check('late b: saved by the second try, after the list was read', state(pg) == [['Open 0', 'Done 3', 'All 3'], ''] and row(pg, 'r1').endswith('Done'), [state(pg), row(pg, 'r1')]); closes(pg, 'late b', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(n60)); pg.evaluate('window.__hold = { admin_reports_page: true }'); more(pg).click(); pg.wait_for_timeout(50)
+    opened(pg, 'n00'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.evaluate("window.__hold = null; window.__release('admin_reports_page')"); pg.wait_for_timeout(400)
+    check('late c: Show more on its way as one is marked done', state(pg) == [['Open 59', 'Done 1', 'All 60'], '59'] and row(pg, 'n00').endswith('Done') and len(ids(pg)) == 60, [state(pg), len(ids(pg))]); closes(pg, 'late c', pe, ctx)
+    ctx, pg, pe = open_page(b, mock(n60), init=FAST); pg.evaluate('window.__rpcHang = { admin_reports_page: true }'); more(pg).click(); pg.wait_for_timeout(50)
+    opened(pg, 'n00'); pg.keyboard.press('Escape'); pg.wait_for_timeout(1700)
+    check('late d: Show more failed after one was opened: says so', pg.locator('.dt-more').count() and 'Couldn’t load the reports.' in words(pg, '.dt-more') and more(pg).get_attribute('aria-busy') is None and len(ids(pg)) == 50, words(pg, LIST)[-160:]); closes(pg, 'late d', pe, ctx)
+    if not PHONE:
+        ctx, pg, pe = open_page(b, mock(n60)); pg.locator('main [data-sort=status]').click(); pg.wait_for_timeout(200); pg.locator('main [data-sort=status]').click(); pg.wait_for_timeout(200)
+        opened(pg, 'n00'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(250); more(pg).click(); pg.wait_for_timeout(400)
+        check('late e: every report shows after Show more', len(set(ids(pg))) == 60 and more(pg).count() == 0, [len(ids(pg)), words(pg, LIST)[-40:]]); closes(pg, 'late e', pe, ctx)
+        # the same with one that was New: opening it moves it too
+        ctx, pg, pe = open_page(b, mock([dict(x, opened=False) for x in n60])); pg.locator('main [data-sort=status]').click(); pg.wait_for_timeout(200); pg.locator('main [data-sort=status]').click(); pg.wait_for_timeout(200)
+        opened(pg, 'n00'); pg.keyboard.press('Escape'); pg.wait_for_timeout(150); more(pg).click(); pg.wait_for_timeout(400)
+        check('late e: and after one was opened', len(set(ids(pg))) == 60, len(ids(pg))); closes(pg, 'late e2', pe, ctx)
+    # one sent while the list was up: Show more has it too
+    ctx, pg, pe = open_page(b, mock(n60)); pg.evaluate("window.__MOCK.reports.push({ ...window.__MOCK.reports[0], id: 'zz', about: 'Zed', sent_at: new Date().toISOString() })"); more(pg).click(); pg.wait_for_timeout(400)
+    check('one sent meanwhile is there after Show more', len(ids(pg)) == 61 and ids(pg)[0] == 'zz' and more(pg).count() == 0, len(ids(pg))); closes(pg, 'sent meanwhile', pe, ctx)
+    # marked done, and the list can't be read again: no old number, no old list
+    ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); pg.evaluate('window.__rpcHang = { admin_reports_page: true }'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(100)
+    check('while it’s read again: the row is Done, and no number', row(pg, 'r1').endswith('Done') and state(pg) == [['Open', 'Done', 'All'], ''] and focus(pg) == 'r1', [row(pg, 'r1'), state(pg)])
+    pg.wait_for_selector(LIST + ' [role=alert]')
+    check('it couldn’t be: says so, nothing old left, the focus on the filter', ids(pg) == [] and state(pg) == [['Open', 'Done', 'All'], ''] and focus(pg) == 'all', [ids(pg), state(pg), focus(pg)]); shot(pg, 'reread-failed')
+    pg.evaluate('window.__rpcHang = null'); pg.locator(LIST + ' button').click(); pg.wait_for_selector(LIST + ' [data-id]'); check('Try again: the list and the numbers', state(pg) == [['Open 0', 'Done 3', 'All 3'], ''], state(pg)); closes(pg, 'not read again', pe, ctx)
+    # more than the database gives at once
+    ctx, pg, pe = open_page(b, mock([dict(n60[0], id='m%03d' % i, sent_at=iso(now - timedelta(minutes=i))) for i in range(260)]))
+    for _ in range(5):
+        more(pg).click(); pg.wait_for_timeout(400)
+    check('more than 200', len(ids(pg)) == 260 and more(pg).count() == 0, len(ids(pg))); opened(pg, 'm255'); at = pg.evaluate('scrollY'); done(pg).click(); pg.wait_for_selector(DLG, state='detached'); pg.wait_for_timeout(500)
+    check('marked done far down: the same rows, the same place', len(ids(pg)) == 260 and focus(pg) == 'm255' and abs(pg.evaluate('scrollY') - at) < 60 and row(pg, 'm255').endswith('Done'), [len(ids(pg)), focus(pg), at, pg.evaluate('scrollY')]); closes(pg, 'over 200', pe, ctx)
 
     # 9. Idle for 30 minutes with a report open: the lock, no report behind or over it, no number, and the code typed stays
     ctx, pg, pe = open_page(b, mock(), init=FAST)

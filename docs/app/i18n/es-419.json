@@ -2908,6 +2908,8 @@
   "reports.blocked_none": "nadie le ha bloqueado",
   "reports.not_told": "Ninguna de las dos personas se entera cuando lo marcas como hecho.",
   "reports.mark_done": "Marcar como hecho",
+  "reports.loaded": "Se cargó el reporte.",
+  "reports.marked": "Se marcó como hecho.",
   "reports.none": "No hay reportes.",
   "reports.load_failed": "No se pudieron cargar los reportes. Probablemente sea tu conexión.",
   "reports.open_failed": "No se pudo cargar este reporte. Probablemente sea tu conexión.",

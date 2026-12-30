@@ -1190,16 +1190,18 @@ dialog.biznotes input[type=date]{width:auto}
 /* App admin → Reports (new-look 58 part 3): a table on a computer, rows on a phone, and one report over them */
 .wrap:has(>.reports){max-width:1180px;padding:16px 16px 48px}.card.reports{margin:0;padding:20px 18px 24px}
 .reports>h1{margin-bottom:8px}.reports>h1+p{margin:0}.reports .dt-chips{margin-top:16px}.reportlist{margin-top:10px;overflow-wrap:anywhere}
-.reports .dt-chip{min-height:30px}
-.reports .dt-table td{padding:10px 8px;border-color:var(--grey-line)}.reports .dt-table tbody tr{cursor:default}.reports .dt-table tbody tr:hover{background:none}
-.reports .dt-table th:first-child,.reports .dt-table td:first-child{padding-left:0}.reports .dt-table td:nth-child(4),.reportmarks{white-space:nowrap}
+.reports .dt-chip{position:relative;height:27px;padding:0 12px;line-height:1}.reports .pill.small{display:inline;padding:1px 9px}.reports .bdg{display:inline;padding:0 8px}
+.reports .tablewrap,.reports .dt-table{margin:0}.reports .dt-table th{padding:8px 10px 8px 0}
+.reports .dt-table td{padding:10px 10px 10px 0;border-color:var(--grey-line)}.reports .dt-table tbody tr{cursor:default}.reports .dt-table tbody tr:hover{background:none}
+.reports .dt-table td:nth-child(4),.reportmarks{white-space:nowrap}
 .reportname{background:none;border:0;padding:0;font:700 1em/1.5 var(--mono);color:var(--ink);text-align:left;text-decoration:underline;cursor:pointer}.reportname:hover{color:var(--pink-deep)}
 .bdg{display:inline-block;background:var(--pink);border-radius:var(--pill);font-size:var(--text-label);font-weight:700;padding:1px 8px}
 .reportlist li{padding:12px 0;border-bottom:var(--line-thin) solid var(--grey-line)}.reportwhy{font-size:var(--text-note)}.reports .hint.small{font-size:var(--text-small)}.reportlist li>div:last-child{margin-top:4px}
 .reports .warn{color:var(--pink-deep)}.reports .dt-more{flex-wrap:wrap}.reports .reportnone,.reportlist>.hint{margin:8px 0 0}
 @media (min-width:700px){.wrap:has(>.reports){padding:28px 32px 48px}.card.reports{padding:28px 32px 32px}.reportlist{margin-top:18px}}
-dialog.reportdlg{border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 86px);margin:70px auto auto;padding:24px 26px;box-shadow:6px 6px 0 var(--shadow);overflow-wrap:anywhere}
-dialog.reportdlg::backdrop{background:var(--scrim)}
+dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 86px);margin:70px auto auto;padding:24px 26px;box-shadow:6px 6px 0 var(--shadow);overflow-wrap:anywhere}
+.reportscrim{position:fixed;inset:0;z-index:40;background:var(--scrim)}
+@media (min-width:900px){.reportscrim,dialog.reportdlg{left:260px}}   /* the menu is beside the page, and stays clear */
 .reporttop,.reportwho{display:flex;align-items:flex-start;gap:12px}.reporttop{justify-content:space-between}.reportwho{align-items:center;min-width:0}
 .reportdlg h2{font:700 var(--text)/1.5 var(--mono);text-transform:none;letter-spacing:0;border:0;padding:0;margin:0}
 .reportdlg .avatar{width:36px;height:36px;font-size:var(--text-label)}
@@ -1208,7 +1210,7 @@ dialog.reportdlg::backdrop{background:var(--scrim)}
 .reportdlg p{margin:10px 0 0}.reportdlg .reportnote{margin-top:8px;white-space:pre-line}.reportdlg .reportfrom{margin-top:6px}
 .reportend{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;border-top:var(--line-small) solid var(--ink);margin-top:18px;padding-top:14px}
 .reportdlg .reportend .warn{margin:0;flex:1 1 200px}.reportend .btn{min-height:44px}
-@media (max-width:699px){dialog.reportdlg{margin-top:90px;max-height:calc(100% - 106px);padding:20px 18px}}
+@media (max-width:699px){.reports .dt-chip::after{content:'';position:absolute;inset:-10px 0}dialog.reportdlg{margin-top:90px;max-height:calc(100% - 106px);padding:20px 18px}}
 /* Admin → Jobs and emails (tickets 16 and 17): three read-only lists; the database's problem texts can be long and unbroken */
 .ajobs-part{margin-top:22px}.ajobs-sub{margin-top:14px}.ajobs-sub h3{font-size:var(--text);margin:0 0 6px}
 .ajobs-list li{padding:10px 0;border-top:var(--line-thin) solid var(--grey);overflow-wrap:anywhere;min-width:0}
