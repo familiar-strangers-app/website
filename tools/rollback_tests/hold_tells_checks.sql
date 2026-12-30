@@ -2,7 +2,7 @@
 -- People: Kit is put on hold, with a message; Max too, with none. Ana reported Kit. Own is an app owner, Sta a staff admin.
 --   1. a call that is refused puts nobody on hold and queues nothing
 --   2. on hold: one email, however often it is pressed; the report says what became of it; another message isn't kept or sent
---   3. off hold: one email, however often; and on hold again is a new hold with its own
+--   3. off hold: one email, however often; and on hold again is a new hold with its own; 3b. off before the first email was tried: neither goes
 --   4. a hold with no message: no email when it starts
 --   5. the log has no words anyone typed
 -- declare: ana uuid; kit uuid; mx uuid; own uuid; sta uuid; rep uuid; repm uuid; cl_own text; cl_sta text; cl_ana text; j jsonb; j2 jsonb; k text; st text; i0 bigint; h uuid; q uuid;
@@ -60,6 +60,8 @@
     j := pg_temp.ht_call(cl_own, format('public.admin_hold_put(%L, null, null)', kit));
     if j = '{"state": "on_hold"}' then ok := ok + 1; else problems := problems || format('put on again with nothing written: %s', j); end if;
     if pg_temp.ht_call(cl_own, format('public.admin_report_open(%L)', rep)) ->> 'hold_email' = 'waiting' then ok := ok + 1; else problems := problems || 'the report, before the email went'::text; end if;
+    select jsonb_object_agg(e ->> 'id', e -> 'hold_message') into j from jsonb_array_elements(pg_temp.ht_call(cl_own, 'public.admin_reports_page(''all'', p_limit => 200)') -> 'rows') e where e ->> 'id' in (rep::text, repm::text);
+    if j = jsonb_build_object(rep, 'Zz58twhy', repm, null) then ok := ok + 1; else problems := problems || format('the list, what the hold''s message is: %s', j); end if;
     select e into j from jsonb_array_elements(public.account_emails_due(100)) e where e ->> 'email' = 'zz58t.kit@example.test';
     if j - 'id' = '{"kind": "account_on_hold", "email": "zz58t.kit@example.test", "locale": "en", "message": "Zz58twhy"}' then ok := ok + 1; else problems := problems || format('the email: %s', j); end if;
     perform public.email_sent('account', jsonb_build_object('p_id', j ->> 'id'), 'zz58t-re-1');
@@ -82,6 +84,11 @@
     j := pg_temp.ht_call(cl_own, format('public.admin_hold_put(%L, %L, ''Zz58twhy'')', kit, rep));
     if j = '{"state": "on_hold"}' and pg_temp.ht_queue(kit) = 'account_on_hold,account_off_hold,account_on_hold' and pg_temp.ht_call(cl_own, format('public.admin_report_open(%L)', rep)) ->> 'hold_email' = 'waiting' then ok := ok + 1;
     else problems := problems || format('on hold a second time: %s, queue %s', j, pg_temp.ht_queue(kit)); end if;
+    -- 3b. that second hold ends before its email was tried
+    j := pg_temp.ht_call(cl_own, format('public.admin_hold_end(%L)', kit)); j2 := pg_temp.ht_call(cl_own, format('public.admin_hold_end(%L)', kit));
+    select string_agg(e ->> 'kind', ',') into st from jsonb_array_elements(public.account_emails_due(100)) e where e ->> 'email' = 'zz58t.kit@example.test';
+    if j = '{"state": "off_hold"}' and j2 = j and pg_temp.ht_queue(kit) = 'account_on_hold,account_off_hold,account_on_hold' and pg_temp.ht_told(kit) = 'not_sent/waiting not_sent/-' and st is null then ok := ok + 1;
+    else problems := problems || format('off before the email was tried: queue %s, told %s, due %s', pg_temp.ht_queue(kit), pg_temp.ht_told(kit), st); end if;
     j := pg_temp.ht_call(cl_own, format('public.admin_hold_end(%L)', ana));
     if j = '{"state": "off_hold"}' and pg_temp.ht_queue(ana) = '-' then ok := ok + 1; else problems := problems || format('taken off, never on: %s, queue %s', j, pg_temp.ht_queue(ana)); end if;
   exception when others then problems := problems || ('off hold: ' || sqlerrm); end;
@@ -100,6 +107,6 @@
 
   -- 5. the log -----------------------------------------------------------------------------------------------------
   begin
-    if not exists (select 1 from private.admin_audit a where a.id > i0 and a::text like '%Zz58t%') and (select count(*) from private.admin_audit a where a.id > i0 and a.action in ('admin_hold_put', 'admin_hold_end')) = 11 then ok := ok + 1;
+    if not exists (select 1 from private.admin_audit a where a.id > i0 and a::text like '%Zz58t%') and (select count(*) from private.admin_audit a where a.id > i0 and a.action in ('admin_hold_put', 'admin_hold_end')) = 13 then ok := ok + 1;
     else problems := problems || format('the log: %s lines', (select count(*) from private.admin_audit a where a.id > i0 and a.action like 'admin_hold%')); end if;
   exception when others then problems := problems || ('the log: ' || sqlerrm); end;

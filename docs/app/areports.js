@@ -156,10 +156,10 @@ export async function reportsView() {
       again(true);
     },
     // Someone was put on hold, or taken off it, from the report with this id. Every report about them changes: the list is read again.
-    // by: the pop-up that asked
-    isHeld(id, on, by) {
+    // by: the pop-up that asked. message: what was written to them for the hold, null when that isn't known
+    isHeld(id, on, by, message) {
       const now = rowNow(id);
-      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by);
+      if (self.pop && self.pop.id === id) self.pop.isHeld(on, self.pop === by, message);
       if (now) now.on_hold = on;
       again(true);
     },
@@ -262,16 +262,16 @@ export async function reportsView() {
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
     // went wrong come back to be shown where the press was, or are said over the page when that has closed; null when it worked.
-    function holdSaid(r, on, d) {
+    function holdSaid(r, on, d, sent) {
       const name = firstOf(d), pg = upNow(), ok = r.state === 'answered' && r.data && r.data.state === (on ? 'on_hold' : 'off_hold');
       if (!pg) return null;
       if (ok) {
         const there = dlg.isConnected;
-        pg.isHeld(row.id, on, r.data.already ? null : pop);   // already: somebody else's hold, and what was written here wasn't sent
+        pg.isHeld(row.id, on, r.data.already ? null : pop, r.data.already ? null : sent);   // already: somebody else's hold, and what was written here wasn't sent
         if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
         return null;
       }
-      if (known && !!known.hold_since === on) return null;   // the list has said since that it was saved
+      if (known && !!known.hold_since === on) { if (on) pop.isHeld(true, false, known.hold_message); return null; }   // the list has said so since, and whose hold it is
       console.error(r.error);
       const e = r.error || {}, gone = e.code === 'P0002';
       const words = gone ? t('reports.gone') : notAllowed(e) ? t('aflags.not_allowed') : /not this account/.test(e.message || '') ? t('reports.hold_never')
@@ -296,7 +296,7 @@ export async function reportsView() {
         const r = await sendSame(asked(s => rpc('admin_hold_put', { p_member: d.about_id, p_report: d.id, p_message: words }, s)));
         holding = false; put.removeAttribute('aria-busy'); box.readOnly = false;
         if (r.state === 'answered' && r.data && r.data.already) last.sent = null; else if (r.state === 'answered') keep.over();
-        const wrong = holdSaid(r, true, d);
+        const wrong = holdSaid(r, true, d, words);
         if (wrong) { said.textContent = wrong; said.hidden = false; }
       } });
       let over = false;   // on hold already, by another press
@@ -306,8 +306,9 @@ export async function reportsView() {
         h('p', { class: 'hint small', id: 'hold-hint', i18n: 'reports.hold_hint' }),
         h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
       asks = { nodes: [shade, pop], kind: 'hold', typed: () => holding || !!box.value.trim(),
-        // the list says they're on hold now, or off it: this question's own press, landed after all, or somebody else's
-        landed: on => on && !holding && !!keep.draft.sent && keep.draft.sent === box.value.trim(), sent: () => keep.over(),
+        // on hold now, with this message: is it this question's own press, landed after all? Only when it's what was sent, word
+        // for word, and still what's in the box. Anything else is somebody else's hold, and the words stay
+        landed: message => !holding && !!keep.draft.sent && keep.draft.sent === message && message === box.value.trim(), sent: () => keep.over(),
         stands(on) { over = on; ready(); said.hidden = !on; said.textContent = on ? t('reports.hold_is', { name }) : ''; },
         shut() { asks = null; pop.remove(); shade.remove(); dlg.inert = false; },
         async leave() { if (holding || !await keep.letGo()) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
@@ -423,9 +424,10 @@ export async function reportsView() {
       known = { ...known, status: 'done' }; show(known);
       if (at) x.focus();
     },
-    isHeld(on, own) {   // own: this report's own press said so
+    isHeld(on, own, message) {   // own: this report's own press said so
       if (!known) return;
-      const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(on)), said = !!known.hold_since === on;   // said: the list has said so since
+      const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(message)), said = !!known.hold_since === on;   // said: the list has said so since
+      known = { ...known, hold_message: on && message || null };
       if (said && !mine) return;
       const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
       if (mine) { asks.sent(); asks.shut(); }
@@ -436,7 +438,7 @@ export async function reportsView() {
       boxOf().scrollIntoView({ block: 'nearest' });
     },
     // the list was read again: if it says otherwise about the hold, the report follows (a press that had no answer had landed)
-    listed(now) { if (now && typeof now.on_hold === 'boolean' && known && known.hold_since !== undefined) pop.isHeld(now.on_hold); },
+    listed(now) { if (now && typeof now.on_hold === 'boolean' && known && known.hold_since !== undefined) pop.isHeld(now.on_hold, false, now.hold_message); },
     // own: this report's own press. Another's leaves what's being written here alone
     isReplied(message, own) {
       if (!known || (!own && (known.replies || []).some(r => r.message === message))) return;   // opened again since, and it was there

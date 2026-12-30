@@ -9,7 +9,8 @@
 --
 -- Queueing one: these five functions, for the database's own use, each once for one act however often it is called
 --   * private.tell_on_hold(hold)       nothing when the hold has no message: the email is the message
---   * private.tell_off_hold(hold)      the app owner took it off
+--   * private.tell_off_hold(hold)      the app owner took it off; nothing when the email that it started was never tried: that
+--                                      one is dropped too, so nobody hears of a hold's end who wasn't told of the hold
 --   * private.tell_hold_ended(hold)    it ended by itself; one hold ends once, so it gets one of these two
 --   * private.tell_account_closed(member)   call it BEFORE the account goes, in the same transaction: it keeps the address
 --   * private.tell_report_reply(reply)
@@ -153,8 +154,15 @@ end $$;
 create or replace function private.tell_off_hold(p_hold uuid) returns void
 language plpgsql volatile security definer set search_path = '' as $$
 begin
+  if not exists (select 1 from private.account_holds h where h.id = p_hold and h.ended_at is not null) then return; end if;
+  -- the email that it started, still waiting and never handed out: dropped. One being handed out now is waited for, then counts as tried
+  update private.account_emails e set stopped = 'not_needed'
+  where e.hold = p_hold and e.kind = 'account_on_hold' and e.sent_at is null and e.stopped is null and e.claimed_at is null
+    and not exists (select 1 from private.email_tries t where t.kind = 'account' and t.ref = e.id::text);
+  if exists (select 1 from private.account_emails e where e.hold = p_hold and e.kind = 'account_on_hold' and e.stopped = 'not_needed'
+    and not exists (select 1 from private.email_tries t where t.kind = 'account' and t.ref = e.id::text)) then return; end if;
   insert into private.account_emails (kind, member, hold)
-  select 'account_off_hold', h.member, h.id from private.account_holds h where h.id = p_hold and h.ended_at is not null
+  select 'account_off_hold', h.member, h.id from private.account_holds h where h.id = p_hold
   on conflict do nothing;
 end $$;
 create or replace function private.tell_hold_ended(p_hold uuid) returns void

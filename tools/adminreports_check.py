@@ -578,6 +578,19 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); pg.evaluate('window.__rpcHang = { admin_hold_put: true }')
     pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'Why', report: 'r1', email: 'waiting' } }"); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold')
     check('no answer, but saved: the box goes', pg.locator(PUT).count() == 0 and words(pg, '.reporthold') == HELD(), words(pg, DLG)); go(pg, '#/help'); check('and nothing is asked on leaving', asked == [], asked); closes(pg, 'saved, no answer', pe, ctx)
+    # no answer, and somebody else's hold with other words: it isn't this press's
+    for how in ('it never landed', 'heard of before the answer failed', 'a database that doesn’t give the message'):
+        ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1')
+        if 'before' in how: pg.evaluate("window.__rpcSlow = { admin_report_done: 300 }"); done(pg).click()
+        ask(pg); pg.locator('#hold-message').fill('My own words'); pg.evaluate("window.__rpcHang = { admin_hold_put: true }; window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: '" + ('' if 'database' in how else 'Other words') + "', report: 'r1', email: 'waiting' } }")
+        press(pg, 'Put on hold').click(); pg.wait_for_timeout(2500)
+        check('no answer, on hold elsewhere, ' + how + ': the words stay, and it says so', pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'My own words' and words(pg, PUT + ' [role=alert]') == 'Kit’s account is on hold' and press(pg, 'Put on hold').get_attribute('aria-disabled') == 'true', words(pg, 'body')[-300:])
+        if 'never' in how: shot(pg, 'hold-noanswer-elsewhere')
+        press(pg, 'Cancel').click(); check(how + ': and leaving them asks', pg.locator('.appdialog').count() == 1); closes(pg, how, pe, ctx)
+    # its own, heard of while it was still being tried: once no answer has come, the box goes
+    ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); pg.evaluate("window.__rpcSlow = { admin_report_done: 300 }"); done(pg).click(); ask(pg); pg.locator('#hold-message').fill('Why')
+    pg.evaluate("window.__rpcHang = { admin_hold_put: true }; window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'Why', report: 'r1', email: 'waiting' } }"); press(pg, 'Put on hold').click(); pg.wait_for_timeout(2500)
+    check('its own, heard of before the answer failed: the box goes', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 1, words(pg, 'body')[-300:]); closes(pg, 'own, heard first', pe, ctx)
     # the list hears of the hold while it's still being sent: its own answer closes the box
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate("window.__rpcSlow = { admin_report_done: 500, admin_hold_put: 1500 }"); done(pg).click(); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_timeout(2600)
     check('heard twice: the box is gone, the hold is there once', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 1 and len(holds(pg)) == 1, words(pg, 'body')[-300:]); closes(pg, 'heard twice', pe, ctx)

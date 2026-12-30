@@ -159,7 +159,7 @@
     j := pg_temp.pr_call(cl_own, 'public.admin_reports_page(p_limit => 200)');
     select jsonb_agg(e -> 'id' order by o) into x from jsonb_array_elements(j -> 'rows') with ordinality t(e, o) where e ->> 'id' in (r1::text, r2::text, r3::text);
     if x = jsonb_build_array(r1, r2, r3) then ok := ok + 1; else problems := problems || format('newest first: %s', x); end if;
-    select e - 'sent_at' - 'on_hold' into x from jsonb_array_elements(j -> 'rows') e where e ->> 'id' = r1::text;   -- on_hold: account_holds_checks.sql
+    select e - 'sent_at' - 'on_hold' - 'hold_message' into x from jsonb_array_elements(j -> 'rows') e where e ->> 'id' = r1::text;   -- on_hold: account_holds_checks.sql
     if x = jsonb_build_object('id', r1, 'about', 'Zz58rkit Zzmember', 'reason', 'unsafe', 'from', 'Zz58rana Zzmember', 'status', 'open', 'new', true) then ok := ok + 1; else problems := problems || format('a row: %s', x); end if;
     foreach k in array array['about', 'reason', 'from', 'sent_at', 'status'] loop
       foreach st in array array['asc', 'desc'] loop

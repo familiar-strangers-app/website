@@ -284,6 +284,25 @@
       perform private.tell_off_hold(h); perform private.tell_off_hold(h); perform private.tell_hold_ended(h);
       j := pg_temp.he_due('zz58e.kit@example.test');
       if jsonb_array_length(j) = 1 and j #>> '{0,kind}' = 'account_off_hold' and j #> '{0,message}' = 'null' and (select told_on || told_off from private.account_holds where id = h) = 'not_sentwaiting' then ok := ok + 1; else problems := problems || format('off hold: %s', j); end if;
+      -- ended before its email was tried: that one is dropped, and there is none for the end, however often it's asked
+      insert into private.account_holds (member, message, ended_at) values (kit, 'x', now()) returning id into h2;
+      perform private.tell_on_hold(h2); perform private.tell_off_hold(h2); perform private.tell_off_hold(h2);
+      if (select string_agg(e.kind || '=' || coalesce(e.stopped, '-'), ',') from private.account_emails e where e.hold = h2) = 'account_on_hold=not_needed' and (select told_on || coalesce(told_off, '-') from private.account_holds where id = h2) = 'not_sent-'
+        and pg_temp.he_due('zz58e.kit@example.test') = '[]' then ok := ok + 1; else problems := problems || format('off before the email was tried: %s', (select string_agg(e.kind || '=' || coalesce(e.stopped, '-'), ',') from private.account_emails e where e.hold = h2)); end if;
+      -- tried, however that went, and a hold with no message: the end is told
+      for r in select * from (values ('no answer yet', 'x', ''), ('the try failed', 'x', 'select public.email_failed(''account'', jsonb_build_object(''p_id'', $1), ''500'')'),
+          ('sent', 'x', 'select public.email_sent(''account'', jsonb_build_object(''p_id'', $1), ''zz58e-re-7'')'), ('refused', 'x', 'update private.account_emails set stopped = ''refused'' where id = $1'),
+          ('the address was dead', 'x', 'update private.account_emails set stopped = ''blocked'', claimed_at = null where id = $1; delete from private.email_tries where ref = $1::text'), ('no message', null, '')) v(what, words, does) loop
+        begin
+          insert into private.account_holds (member, message) values (kit, r.words) returning id into h2;
+          perform private.tell_on_hold(h2); perform pg_temp.he_due('zz58e.kit@example.test');
+          select e.id into q from private.account_emails e where e.hold = h2;
+          if r.does <> '' then foreach k in array string_to_array(r.does, '; ') loop execute replace(k, '$1', quote_literal(q) || '::uuid'); end loop; end if;
+          update private.account_holds set ended_at = clock_timestamp() where id = h2;
+          perform private.tell_off_hold(h2);
+          raise exception 'he_undo %', (select count(*) from private.account_emails e where e.hold = h2 and e.kind = 'account_off_hold' and e.stopped is null);
+        exception when others then if sqlerrm = 'he_undo 1' then ok := ok + 1; else problems := problems || format('off hold, %s: %s', r.what, sqlerrm); end if; end;
+      end loop;
       -- ended by itself, and on hold again before that email went
       insert into private.account_holds (member, message, ended_at) values (kit, 'x', now()) returning id into h;
       perform private.tell_hold_ended(h);

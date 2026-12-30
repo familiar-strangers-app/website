@@ -375,7 +375,7 @@ const KNOWN = new Set([
 const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 const readsReports = () => { const s = derived.admin_status(); return s.unlocked && s.kind === 'super'; };
 const raised = (message, code) => ({ __error: { code: code || 'P0001', message } });
-const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id) }) });
+const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id), hold_message: (holdOn(x.about_id) || {}).message || null }) });
 const holdOn = id => (S.holds || {})[id] || null;
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
