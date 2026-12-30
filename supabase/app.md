@@ -201,7 +201,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     characters), `member` (who it was written to), `sent_by`, `sent_at`. It goes with the report, and with the account of
     whoever it was written to: their report stays without their name, and the reply may hold it (Tim, 31 Dec).
   - private.account_emails: the queue. `kind`, and what it's about: `member` (the sign-in) with `hold` or `reply`, or for a
-    closed account an `address` and `locale`, cleared once it's sent or given up. What was typed is never in it. What became
+    closed account an `address`, `first_name` and `locale`; the address and the name are cleared together, once it's sent or given up. What was typed is never in it. What became
     of it: `sent_at`, `resend_id`, `bounced_at`, `stopped`.
   - The five kinds are class `account` in private.message_kinds: `private.send_verdict` stops them only for an address that
     bounced, complained or isn't there, or a sign-in that has gone. Nothing the person turned off, a hold or a delete stops them.
@@ -213,8 +213,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     it, and the `emails` function's answer says nothing about it.
   - `admin_report_reply(p_id, p_report, p_message)`, app owner only. `admin_report_open` gives `can_reply` and `replies`.
   - The `emails` function takes them from `account_emails_due` (ledger kind `account`, ref the row's id), replies to
-    support@. The words are all in `supabase/functions/emails/account_template.ts`; while it says EMAIL WORDS NOT FINAL
-    `tools/deploy_functions.py` won't deploy it.
+    support@. Each row has `first_name`, who the email greets (`private.account_first_name`: the profile's, or the one they
+    joined the list with; null greets nobody by name). The words are all in `supabase/functions/emails/account_template.ts`.
   - Rolled-back test `tools/rollback_tests/hold_emails_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written
   by the trigger `private.connection_ended()` on the delete, whoever or whatever deletes it: the pair, `ended_by` (null
