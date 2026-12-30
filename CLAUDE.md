@@ -9,7 +9,7 @@ Tracking how relationships start, grow and end. So by default, anything that bri
 
 ## Rules that never bend
 1. **Links never fail unless that's intended.** Card links (`/app/card.html?h=&k=&f=`), scan-to-connect, event links (`/app/event.html?id=<id>`, and the older `/app/#/event/<id>`, which still works) and RSVPs must always work. A link always opens a page that helps, even when what it was for is over (Tim, 26 Dec).
-   - A scan always reaches the card. It asks, and both people say yes (Tim, 23 Dec).
+   - A scan always reaches the card. Between members it asks, and both people say yes (Tim, 23 Dec). Joining from a card connects at once.
    - Meant to stop: RSVPs that have closed, an uninvited RSVP to a full event, one from someone the event isn't for, and a named invite's link that has ended. The link still opens a page that says so. A printed door code (new-look 119) always opens a page that helps too.
    - A card link is found by its code (`k`) alone. The handle in the link is only for show, so changing your @handle can't break a link.
    - Only "Make a new code" is meant to kill an old card link.
