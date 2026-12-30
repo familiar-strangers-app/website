@@ -2,6 +2,8 @@
 #  - the one page someone on hold sees, whatever the address; deleting from it, keeping it, and the only admin's pop-up
 #  - an open app turns to it on the first answer that says so, and is never signed out; off hold, the next load is the app
 #  - slow, stalled, failed, refused and doubled presses; a database with none of these calls; someone not let in yet
+#  - a hold kept after the account is deleted: off, nothing promises it; on, every number of months is the setting's; and
+#    the page of someone who joined with that email, with the day it ends
 #  - a card on hold, signed out and in; the same box on the page of someone you have nothing to do with; a failed
 #    connection and a dead link still say what they say
 # python3 tools/hold_check.py [width]     SHOTS=<folder> keeps a picture of each state
@@ -260,5 +262,34 @@ with sync_playwright() as p:
     check('the heading and the gap at their drawn sizes', got == ['28px' if PHONE else '32px', 8], got)
     btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); sh = pg.evaluate("getComputedStyle(document.querySelector('dialog.holddlg')).boxShadow")
     check('the pop-up’s shadow', sh == 'rgba(17, 17, 17, 0.35) 6px 6px 0px 0px', sh); closes(pg, 'sizes', pe, ctx)
+
+    # 15. The hold kept after the account is deleted (kept_months), and joined again with that email (until)
+    ASKS = lambda more: f'Delete your account? It’ll be deleted on {on(30)}. You can sign in and keep it until then. {more}Cancel Delete my account'
+    LASTS = lambda n: f'The hold lasts for {n} after it’s deleted. If you join again in that time, your new account will be on hold too. So we can do that, we keep your email, the reports about you, and when and why you were put on hold. Only the people who run Familiar Strangers can see it, and we delete it after the {n}. '
+    held_ = lambda lang='en', **kw: dict(mock(lang=lang), onHold=dict({'deleting_at': None}, **kw))
+    for months, more in ((None, ''), (12, LASTS('12 months')), (6, LASTS('6 months')), (1, LASTS('1 month'))):
+        ctx, pg, pe = open_page(b, held_(kept_months=months)); check(f'kept {months}: the page itself is as it was', words(pg, HOLD) == PAGE, words(pg, HOLD))
+        btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG)
+        check(f'kept {months}: the pop-up says what’s so', words(pg, DLG) == ASKS(more), words(pg, DLG))
+        if months: check(f'kept {months}: it fits, the last line small, red and nothing pink', nowide(pg) and pg.locator(DLG + ' p.hint:not(.warn)').count() == 1 and pg.locator(DLG + ' .btn.danger').count() == 1 and pg.locator(DLG + ' .btn.pink').count() == 0 and pg.evaluate("(r => r.bottom <= innerHeight)(document.querySelector('dialog.holddlg').getBoundingClientRect())")); shot(pg, f'Accthold_{SIZE}delete_kept{months}')
+        btn(pg, 'Delete my account', DLG).click(); pg.wait_for_selector('.holdgoing')
+        check(f'kept {months}: deleting, as drawn', words(pg, HOLD) == GOING(on(30)) and rpcs(pg, 'set_account_deleting') == [{'p_on': True}], words(pg, HOLD)); closes(pg, f'kept {months}', pe, ctx)
+    END = on(300)
+    AGAIN = f'{TOP} There’s a hold on this email until {END}. If you think that’s a mistake, or want to talk about it, write to us and we will take your response into consideration. Write to us Sign out '
+    ctx, pg, pe = open_page(b, held_(until=iso(now + timedelta(days=300))))
+    check('joined again: as drawn, with the day in bold, and no word of an email or why', words(pg, HOLD) == AGAIN + 'Delete my account' and pg.locator(HOLD + ' p strong').inner_text() == END, words(pg, HOLD)); shot(pg, 'Accthold_' + SIZE + 'again')
+    btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG)
+    check('joined again: the pop-up says the day doesn’t move', words(pg, DLG) == ASKS(f'The hold on this email still ends on {END}. Deleting the account doesn’t change that. '), words(pg, DLG)); shot(pg, 'Accthold_' + SIZE + 'again-delete')
+    btn(pg, 'Delete my account', DLG).click(); pg.wait_for_selector('.holdgoing')
+    check('joined again, deleting: the same words above it', words(pg, HOLD) == AGAIN + f'Your account will be deleted on {on(30)} Changed your mind? You can keep it until then. It’ll still be on hold. Keep my account', words(pg, HOLD)); shot(pg, 'Accthold_' + SIZE + 'again-deleting')
+    btn(pg, 'Keep my account').click(); pg.wait_for_selector('.holddel'); check('joined again, kept: as it was', words(pg, HOLD) == AGAIN + 'Delete my account', words(pg, HOLD)); closes(pg, 'joined again', pe, ctx)
+    ctx, pg, pe = open_page(b, held_(until=iso(now + timedelta(days=300))), init=FAST); pg.evaluate("window.__rpcHang = { set_account_deleting: true }"); btn(pg, 'Delete my account').click(); pg.wait_for_selector(DLG); btn(pg, 'Delete my account', DLG).click()
+    pg.locator(DLG, has_text='We don’t know').wait_for(); check('joined again, no answer: says so, the day still there', END in words(pg, DLG), words(pg, DLG)); closes(pg, 'joined again, no answer', pe, ctx)
+    for lang in ('ja', 'es-419'):
+        L = json.load(open(f'docs/app/i18n/{lang}.json'))
+        for name, kw, key in (('again', {'until': iso(now + timedelta(days=300))}, 'hold.still_ends'), ('kept', {'kept_months': 7}, 'hold.lasts')):
+            ctx, pg, pe = open_page(b, held_(lang, **kw), init=f"localStorage.setItem('fs_locale', '{lang}');")
+            pg.locator('header select').select_option(lang); pg.wait_for_timeout(400); shot(pg, f'Accthold_{SIZE}{name}_{lang}'); pg.locator('.holddel').click(); pg.wait_for_selector(DLG); t = words(pg, HOLD) + words(pg, DLG)
+            check(f'{lang}, {name}: its words, nothing sideways', L[key].split('{')[0] in t and 'hold.' not in t and '{' not in t and nowide(pg) and (name == 'again' or '7' in t and '12' not in t.replace(str(now.day), '')), t); shot(pg, f'Accthold_{SIZE}{name}-delete_{lang}'); closes(pg, lang, pe, ctx)
     b.close()
 print('errors:', errs)

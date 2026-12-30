@@ -264,7 +264,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - Joining with that email: two triggers on auth.users, at the first confirmation only (`private.kept_hold_joins`; a fault never
     stops a sign-in). The new account's row in private.account_holds has `kept` and `until`; `private.on_hold` asks the time, so it
     ends at its date without the nightly job (`kept-holds-end`), which deletes what was kept. Deleting the new account keeps nothing new.
-  - `my_hold` gives `until` and `kept_months`. Reports has rows of `kind` `kept` (by email) and `joined`; `admin_hold_end` on the new
+  - Emails: none when an account starts on hold this way. Taken off is `account_off_hold`; ended by the night's job is `account_hold_ended`.
+  - `my_hold` gives `until` and `kept_months`, and `admin_report_open` has `kept_months` for an account on hold that's being deleted. Reports has rows of `kind` `kept` (by email) and `joined`; `admin_hold_end` on the new
     account, or `admin_kept_hold_end(id)`, deletes everything kept on that email. The address is in those two reads only, never in the log.
   - Rolled-back test `tools/rollback_tests/kept_holds_checks.sql`.
 - private.connection_endings: one row each time an accepted connection ends (`20261229204007_connection_endings.sql`), written

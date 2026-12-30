@@ -18,7 +18,7 @@ import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231035110';
 import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231035110';
 import { addPeopleButton } from './bizimport.js?v=20261231035110';
 import { noteDoor } from './doors.js?v=20261231035110';
-import { pubHeader, withNode, dayMonth, deletedOn } from './pubhead.js?v=20261231035110';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231035110';
 import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231035110';
 
 const app = document.getElementById('app');
@@ -6383,7 +6383,10 @@ function deletingView() {
 // beside the first reads too, and nothing waits for it there: with no answer, or a database without it, the app goes on.
 // Off hold, the next load is the app again.
 let held = false;      // the database says this account is on hold
-let hold = null;       // my_hold's answer, once it's read: { on_hold, deleting_at }
+// my_hold's answer, once it's read: { on_hold, deleting_at, until, kept_months }. until: when the hold ends by itself, for an
+// account that joined with the email of one deleted on hold. kept_months: how long the hold is kept once this account is
+// deleted. Both null, or missing, when there's nothing to say
+let hold = null;
 let holdAsked = null;  // that read, while it's on its way
 const myHold = () => read(s => sb.rpc('my_hold').abortSignal(s));
 const notHeld = () => { held = holdTurned = false; hold = holdAsked = holdUp = holdSays = null; document.title = appTitle; };   // whoever was signed in has gone
@@ -6458,7 +6461,8 @@ async function holdView() {
       h('p', { i18n: 'hold.changed_mind' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.keep', onclick: press(() => setDeleting(false)) }))
       : h('button', { type: 'button', class: 'holddel', i18n: 'settings.delete_heading', onclick: press(askDelete) });
     main.replaceChildren(h('section', { class: 'card holdcard' }, h('h1', { i18n: 'hold.title' }),
-      h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: 'hold.why' }),
+      ...(hold.until ? [h('p', {}, lineWith('hold.until', 'date', fullDay(hold.until))), h('p', { i18n: 'hold.again_write' })]
+        : [h('p', { text: t(going ? 'hold.cant_use' : 'hold.cant_use_kept') }), h('p', { i18n: 'hold.why' })]),
       h('div', { class: 'btns' }, h('a', { class: 'btn', href: WRITE_TO_US, i18n: 'hold.write' }), h('button', { type: 'button', class: 'btn ghost', i18n: 'nav.signout', onclick: signOut })),
       foot, going ? null : said));
     if (going) foot.append(said);
@@ -6478,8 +6482,11 @@ async function askDelete() {
   const names = (chk.data.only_admin || []).map(b => b.name);
   if (names.length) { ownerFirst(names); return; }
   let done = false, shut = false;
+  const months = { count: hold.kept_months };
+  const after = hold.until ? [h('p', { text: t('hold.still_ends', { date: fullDay(hold.until) }) })]   // what's kept, and for how long: only when it will be
+    : hold.kept_months ? [h('p', { text: t('hold.lasts', months) }), h('p', { class: 'hint', text: t('hold.we_keep', months) })] : [];
   appDialog({ title: t('hold.sure'), cls: 'setdlg persondlg holddlg', ok: t('settings.delete_confirm'), danger: true, okLast: true,
-    body: h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))),
+    body: [h('p', {}, lineWith('hold.sure_body', 'date', deletedOn(Date.now()))), ...after],
     submit: async () => {
       const r = await setDeleting(true);
       done = r === true;
