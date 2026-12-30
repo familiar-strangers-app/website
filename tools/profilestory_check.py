@@ -25,8 +25,9 @@ def check(W, ok, what, info=''):
 for f in sorted(glob.glob('docs/app/*.js')) + ['docs/join.js']:
     for n, line in enumerate(open(f, encoding='utf-8'), 1):
         if re.search(r'host_interest|share_interest|\binterests\b', line): errs.append(f'{f}:{n}: names an old answer: {line.strip()[:120]}')
-        # a string (a word's key) is not a read, nor is a feedback notice's own .about (n, f)
-        if re.search(r'\.about\b', re.sub(r"'[^']*'|\b[nf]\.about\b", '', line)): errs.append(f'{f}:{n}: reads .about: {line.strip()[:120]}')
+        # a string (a word's key) is not a read, nor is a feedback notice's own .about (n, f), nor whom a report is about on the Reports page
+        other = r'n|f|r|d|row' if f.endswith('/areports.js') else 'n|f'
+        if re.search(r'\.about\b', re.sub(rf"'[^']*'|\b(?:{other})\.about\b", '', line)): errs.append(f'{f}:{n}: reads .about: {line.strip()[:120]}')
         if re.search(r"from\('profiles'\)", line) and re.search(r'\babout\b', line): errs.append(f'{f}:{n}: about in a profiles call')
 cols = re.search(r"const PROFILE_COLS = '([^']+)'", open('docs/app/app.js', encoding='utf-8').read()).group(1).split(',')
 check('files', not set(cols) & set(OLD), 'PROFILE_COLS names an old answer', cols)
