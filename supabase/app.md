@@ -353,11 +353,43 @@ docs/app/i18n.js.
 2. `python3 tools/smoke.py`: runs every read the app makes against the real database as a signed-in member (rolled back), and `--grants` lists anything the app saves that members aren't allowed to. Both must come back clean before a push for which `CLAUDE.md`, rule 2, asks for the smoke test.
 
 ## Pictures (Dec 2026)
-- Storage bucket `media` (public read, random file names). Folders: u/<profile>, b/<business>, e/<event>, s/<series>. private.can_write_media decides who can upload where; admins can delete any.
+- Storage bucket `media` (public read, random file names). Folders: u/<profile>, b/<business>, e/<event>, s/<series>. private.can_write_media decides who can upload where; an app admin whose kind has `photos` can delete any (`private.may_remove_photos()`, which the storage rule asks).
 - profiles.avatar_path + card_photo (show on the public card), businesses.logo_path, events/event_series cover_path, poster_path, partners (sponsors/collaborators jsonb). Series pictures and partners copy to every night.
 - The app resizes on the phone (webp, falls back to jpeg/png), which strips location data. Croppers zoom out to fit any shape; logos and posters keep their shape.
 - `python3 tools/media_check.py 390` tries the uploads with test pictures.
 3. `python3 tools/stamp.py` before a push that changes something under `docs/` (`CLAUDE.md`, rule 2), so browsers and the home-screen app load the new files instead of cached ones.
+
+## App admin: who may do what (new-look 126 part 1, 30 Dec 2026)
+Migration `admin_own_ability`; the kinds and the list come from `20261207023022_admin_lockdown_1.sql`.
+- An app admin is a row in `private.admins` with a kind (`private.admin_kinds`: `super`, `staff`). What a kind may do is rows in `private.admin_kind_can`: one ability each, `*` for everything. `super` has `*`. `staff` has `signups`, `directory`, `block`, `jobs`, `roles`, `feedback`, `stats`, `photos`, `boards`, `plans`, `wire`, `claims`, `adoption`, `export_one` (nothing asks the last two yet). A new kind gets only what it has a row for.
+- **Every App admin function asks for its own ability,** `private.admin_can('<ability>')`: on the list, the code entered in the last 12 hours, and the kind has it. `private.is_admin()` says only that the caller is some kind of admin with the code entered. `python3 tools/admin_ability_check.py` (in the quick check) stops a function, view, policy or other statement that asks `is_admin()`, `am_i_admin()` or `admin_status()`, or reads `private.admins` itself, and a patch or DO block naming one of them that it can't read; its short list says what may and why. It also stops a function that asks an ability and has no line in the rolled-back test (`zz126_case`).
+
+| Ability | Who has it | Asked by |
+|---|---|---|
+| `signups` | staff, super | `admin_signups_page`, `admin_signup_decide`, `admin_set_approved`, `admin_signups_inner`; `may_answer_signups()` for the `welcome` edge function |
+| `directory` | staff, super | `admin_request_flags` |
+| `block` | staff, super | `admin_email_blocks_page`, `admin_email_blocks_inner` |
+| `unblock` | super | `admin_email_block_clear` and its inner function |
+| `jobs` | staff, super | `admin_jobs` |
+| `roles` | staff, super | `admin_member_roles_inner`, `admin_set_role` and its inner function |
+| `staff_level` | super | `admin_set_role`, for the `staff` role |
+| `feedback` | staff, super | `admin_feedback_page`, `admin_feedback_set`, `admin_feedback_tag`, `admin_feedback_tag_edit`, `admin_feedback_inner` |
+| `stats` | staff, super | `admin_stats` |
+| `export_all` | super | `admin_stats_file` |
+| `photos` | staff, super | `admin_clear_photo`; `private.may_remove_photos()` for the storage rule on `media` |
+| `boards` | staff, super | `private.is_staff()` (every board function goes through it; the member role `staff` counts too), `can_create_board` (or the member role `moderator` or `staff`) |
+| `plans` | staff, super | `admin_plans`, `admin_plan_set`, `admin_plan_extra_set` |
+| `wire` | staff, super | `admin_wire_counts`, `_decide`, `_publish`, `_take_down`, `_business_suggest`, `_cover`, `_cover_set`, `_covers_past`, `_settings`, `_pen_page`, `_pen_inner`, `_item_inner`, `_raw_path_inner`, `admin_taste_makers_inner`; for a business's wire pages, its team or `wire`: `wire_sender_stats`, `wire_promo_stats`, `wire_promo_people_inner`, `wire_stats_export_inner` |
+| `claims` | staff, super | `admin_wire_claims_page`, `admin_wire_claims_inner`, `admin_wire_claim_decide` and its inner function |
+| `claims_failed` | super | `admin_wire_claim_decide`, for a yes to a claim that failed its checks |
+| `settings` | super | `admin_wire_set_auto_publish` and its inner function, `admin_wire_set_weekly` |
+| `audit` | super | `admin_audit` |
+
+- By the super kind, not an ability: `admin_plan_limit_set`, `admin_rename_business`. By the office account too: `admin_hidden_events`, `admin_event_open`.
+- An `_inner` function is run by the public one of the same name without `_inner`; nobody else may run it.
+- `private.admin_kind_has(person, ability)` asks whether the person's kind has the ability, and nobody may run it: `private.wire_downloads_ok` (an admin whose kind has `wire` gets a wire's download links) and `private.wire_cover_tick` (who is reminded to pick the cover).
+- Members may not run `admin_can`. What a rule or an edge function asks as the caller is a small function about the caller only: `private.may_remove_photos()`, `public.may_answer_signups()`. `am_i_admin()` stays until the `welcome` that no longer asks it is live.
+- Rolled-back test: `tools/rollback_tests/admin_own_ability_checks.sql`, run again when a kind is added.
 
 ## Member roles and boards (roadmap steps 3 and 4, 5 Dec 2026)
 Migrations `20261205013528_roles_boards.sql` and `20261205020518_roles_boards_2.sql`. Members have no table grants on any of these; everything goes through the functions.
