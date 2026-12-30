@@ -34,8 +34,6 @@ STUB = os.path.join('tools', 'stub-supabase.js')
 
 # Names that are right but break a rule above, each with its reason. An entry that no longer breaks one fails.
 EXCEPTIONS = {
-    name: 'new-look 58 part 4: made by the account holds migration, which goes out before these screens; the entry comes out when its file is in this tree'
-    for name in ('admin_hold_end', 'admin_hold_put', 'member_unavailable', 'my_hold')
 }
 # Calls whose function name isn't a string, keyed by (file under docs/, the call's text with spaces squeezed), with
 # the reason the name can't be read and where it is checked instead.

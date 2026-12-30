@@ -933,7 +933,7 @@ perform public.admin_hold_end(nn); perform public.admin_hold_put(nn, null, null)
 if (public.my_hold() ->> 'deleting_at')::timestamptz = now() - interval '25 days' and public.set_account_deleting(true) = now() - interval '25 days' then ok := ok + 1;
 else bad := bad || ' | a hold put on again moved the day they asked'; end if;
 perform public.set_account_deleting(false);
-if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: not kept'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | set_account_deleting, no profile: not kept'; end if;
 {as_('cl_adm')}
 perform public.admin_hold_end(nn);""")
 cant('no profile: reads profiles', 'cl_n', "select count(*) into n from public.profiles where id in (b, c, u);")
@@ -1035,7 +1035,7 @@ select k.code into dcode from public.cards k where k.profile_id = d and k.kind =
 {as_('cl_adm')}
 if public.admin_hold_put(d, null, 'Zzsmoke why') = '{{"state": "on_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_put: not on hold'; end if;
 {as_('cl_d')}
-if public.my_hold() = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": true, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: not on hold'; end if;
 perform set_config('request.path', '/rpc/my_hold', true); perform public.api_request_gate(); ok := ok + 1;
 begin perform set_config('request.path', '/profiles', true); perform public.api_request_gate(); bad := bad || ' | the gate lets someone on hold read profiles';
 exception when sqlstate 'FS001' then ok := ok + 1; end;
@@ -1075,7 +1075,7 @@ if (select public.public_card('x', k.code, null) is null from public.cards k whe
 {as_('cl_adm')}
 if public.admin_hold_end(d) = '{{"state": "off_hold"}}' then ok := ok + 1; else bad := bad || ' | admin_hold_end: still on hold'; end if;
 {as_('cl_d')}
-if public.my_hold() = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
+if public.my_hold() - 'until' - 'kept_months' = '{{"on_hold": false, "deleting_at": null}}' then ok := ok + 1; else bad := bad || ' | my_hold: still on hold'; end if;
 {as_('cl_u')}
 if not public.member_unavailable(d, null) then ok := ok + 1; else bad := bad || ' | member_unavailable: true after the hold'; end if;
 if public.directory_table('zzsmoke', p_limit => 500)::text like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | directory_table: still without someone after a hold'; end if;
