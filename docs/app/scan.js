@@ -28,8 +28,6 @@ export function longDay(iso) {
   return p.day + ' ' + p.month;
 }
 const callName = p => p.first_name || fullName(p) || p.handle || '';
-// A card doesn't say whose id it is; the card of someone you've blocked is one of your own blocks, by the same name
-const sameName = (a, b) => (a.first_name || '') === (b.first_name || '') && (a.last_name || '') === (b.last_name || '');
 
 // ---------- the shared parts ----------
 // The box a state is said in: pale, or 'white' or 'grey'. big: its first line is a heading.
@@ -186,18 +184,21 @@ export async function scanCard(o) {
       failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state !== 'failed' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name }) }));
   }
   // Someone you've blocked, and only you see it: unblock, then the same request Connect sends. If only the first went
-  // through, the card is Connect again and says so.
-  const blocked = pressed => {
+  // through, the card is Connect again and says so. member: whom, from card_state; an answer to a press doesn't say, so
+  // it's read when the button is pressed.
+  const blocked = (pressed, member) => {
     const said = h('div', {});
     const btn = h('button', { type: 'button', class: 'btn block', i18n: 'block.unblock_connect', onclick: async () => {
       if (btn.hasAttribute('aria-busy')) return;
       btn.setAttribute('aria-busy', 'true'); said.replaceChildren();
       const failed = key => { btn.removeAttribute('aria-busy'); said.replaceChildren(h('p', { class: 'cardsay red', role: 'alert', i18n: key })); land(btn, btn); };
-      const mine = await myBlocks(), here = mine.state === 'answered' ? (mine.data || []).filter(b => sameName(b, card)) : [];
-      if (!live()) return;
-      if (mine.state !== 'answered') return failed(mine.state === 'failed' ? 'block.failed' : 'common.error');
-      if (here.length > 1) { location.href = app + 'contacts/blocked'; return; }   // two people of that name: each has a row there
-      const r = here.length ? await unblockMember(here[0].id) : { state: 'answered' };   // none: unblocked already, on another device
+      if (!member) {
+        const s = await standing(p);
+        if (!live()) return;
+        if (s.state !== 'answered') return failed(s.state === 'failed' ? 'block.failed' : 'common.error');
+        member = s.data && s.data.member;
+      }
+      const r = member ? await unblockMember(member) : { state: 'answered' };   // none: unblocked already, on another device
       if (!live()) return;
       if (r.state !== 'answered') return failed(r.state === 'failed' ? 'block.failed' : 'common.error');
       if (o.unblocked) o.unblocked();
@@ -248,7 +249,7 @@ export async function scanCard(o) {
       act('scan.open_page', personHref(s.person), true), save());
     else if (st === 'asked') put(head(card, 'asked'), sentSay(name, { big: true }), save());
     else if (st === 'asked_again') put(face(), sayBox(t('scan.sent'), t('block.sent_body', { name }), { live: true }), save());
-    else if (st === 'blocked') put(face(), blocked(pressed));
+    else if (st === 'blocked') put(face(), blocked(pressed, s.member));
     else if (st === 'unavailable') put(face(), was, unavailableBox(name), save());
     else if (st === 'wait') put(face(), was, sayBox(waitTitle(name, s.until), t('scan.wait_body', { name }), { cls: 'white', live: true }), save());
     else put(face(), h('div', { class: 'cardacts' }, connect()));

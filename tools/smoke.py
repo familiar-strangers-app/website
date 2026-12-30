@@ -691,9 +691,11 @@ else bad := bad || ' | connection_take_back: not taken back, or the wait does no
 # new-look 58: a block. Cal blocks Dov, whose ask and scan are answered and kept but make nothing; unblocked, he can ask
 step('member_block', f"""select code into tk from public.cards where profile_id = c and kind = 'personal';
 {as_('cl_c')}
+if jsonb_typeof(public.block_question(d) -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | block_question: no places'; end if;
 j := public.member_block(d);
 if j ->> 'state' = 'blocked' and jsonb_typeof(j -> 'shared') = 'array' then ok := ok + 1; else bad := bad || ' | member_block: not blocked'; end if;
 if public.my_blocks() -> 0 ->> 'id' = d::text and jsonb_array_length(public.my_blocks()) = 1 then ok := ok + 1; else bad := bad || ' | my_blocks: not the one blocked'; end if;
+if public.my_contacts_table(p_limit => 500)::text not like '%' || d::text || '%' then ok := ok + 1; else bad := bad || ' | my_contacts_table: has someone you block'; end if;
 if public.connect_request(d, null, 'app') ->> 'state' = 'blocked' then ok := ok + 1; else bad := bad || ' | connect_request: the one who blocked is not told so'; end if;""")
 step('an ask and a scan by someone blocked', f"""{as_('cl_d')}
 if public.connect_request(c, null, 'app') = '{{"state": "unavailable"}}' then ok := ok + 1; else bad := bad || ' | connect_request: someone blocked is not refused'; end if;
@@ -985,7 +987,7 @@ for who, cl in (('the one who blocked', 'cl_c'), ('the one blocked', 'cl_d'), ('
 cant('write a block', 'cl_c', "insert into private.person_blocks (blocker, blocked) values (u, c);\nget diagnostics n = row_count;")
 cant('end a block on yourself', 'cl_d', "perform public.member_unblock(c);\nupdate private.person_blocks set ended_at = now() where blocked = d;\nget diagnostics n = row_count;")
 cant('write a blocked ask', 'cl_c', "insert into private.block_attempts (member, to_member, through) values (u, c, 'card');\nget diagnostics n = row_count;")
-for call in ('member_block(c)', 'member_unblock(c)', 'my_blocks()'):
+for call in ('block_question(c)', 'member_block(c)', 'member_unblock(c)', 'my_blocks()'):
     cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
 step('member_unblock', f"""{as_('cl_c')}
 if public.my_blocks() -> 0 ->> 'id' = d::text then ok := ok + 1; else bad := bad || ' | the block did not stand'; end if;

@@ -158,10 +158,12 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     and answers a state, never an error (an error would undo the attempt's record).
   - `member_block(p_member)` ends the connection through `connection_remove`, puts their waiting ask off (a row in
     `private.connection_not_nows`; they still see it as sent) and takes your own waiting ask back through
-    `connection_take_back`, so after an unblock its ordinary six-week wait holds; it names the boards and teams you share.
+    `connection_take_back`, so after an unblock its ordinary six-week wait holds; it names the boards and teams you share
+    (`private.shared_places`), and `block_question(p_member)` gives the same for the question before it.
     `member_unblock(p_member)` brings nothing back. `my_blocks()` is your own list.
   - Asked in `connect_request`, `ask_by_card` (`unavailable` to the one blocked, `blocked` to the one who blocked),
-    `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, for the one who blocked only),
+    `connect_by_card` (null), `connection_accept` (`gone`), `card_state` (`blocked`, with `member`, for the one who blocked only),
+    `my_contacts_table` (leaves out whom you block, counts too),
     `contact_save` (false), `private.list_pool` (a member's own lists only). Who introduced whom is recorded and
     shown as ever, block or no block: a missing row would tell the one blocked.
   - `private.send_verdict` answers `stopped` for a person as sender whom the receiver blocks, for every kind but

@@ -85,7 +85,11 @@ with sync_playwright() as p:
     shot(pg, 'Personmenu')
     item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
     says(pg, 'the question', 'Block Sam?', 'You’ll be disconnected. Sam isn’t told.', 'Sam can’t connect with you, add you to a list, introduce you or invite you to anything. If Sam tries to connect, it says you aren’t available.',
-         'Loud Cousins isn’t blocked, just Sam. To stop hearing from them, use “Remove me” on their page.', sel='dialog[open]')
+         'You’re both on the SYNC board. You’ll still see each other there.', 'You’re both on the Loud Cousins team. You’ll still see each other there.', 'Loud Cousins isn’t blocked, just Sam. To stop hearing from them, use “Remove me” on their page.', sel='dialog[open]')
+    lines = [x.split('.')[0] for x in pg.locator('dialog[open] .say li').all_inner_texts()]
+    check('in the order drawn', [x[:16] for x in lines] == ['You’ll be discon', 'Sam can’t connec', 'You’re both on t', 'You’re both on t', 'Loud Cousins isn'], lines)
+    check('the place’s name is bold', pg.locator('dialog[open] .say strong').all_inner_texts() == ['SYNC', 'Loud Cousins'])
+    check('it asks about the right person', [r['args'] for r in calls(pg, 'block_question')] == [{'p_member': SAM}], calls(pg, 'block_question'))
     check('the question has the focus', pg.evaluate("document.querySelector('dialog[open]').contains(document.activeElement)"), at(pg))
     shot(pg, 'Blocking_ask')
     for _ in range(8): pg.keyboard.press('Tab')
@@ -97,7 +101,7 @@ with sync_playwright() as p:
     pg.evaluate('window.__hold={member_block:true}')
     yes = pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True)
     yes.evaluate('e => { e.click(); e.click(); }'); pg.wait_for_timeout(200); pg.evaluate("window.__release('member_block')")
-    says(pg, 'after it: what happened, and what you share', BLOCKED, 'You’re both on the SYNC board. You’ll still see each other there.', 'You’re both on the Loud Cousins team.', 'Change your mind any time in Contacts › Filter › People you’ve blocked.', sel='dialog[open]', no=['Report'])
+    says(pg, 'after it: what happened, as drawn', BLOCKED, 'Change your mind any time in Contacts › Filter › People you’ve blocked.', sel='dialog[open]', no=['Report', 'You’re both on'])
     check('pressed twice: one call', len(calls(pg, 'member_block')) == 1, calls(pg, 'member_block'))
     check('it asks for the right person', calls(pg, 'member_block')[0]['args'] == {'p_member': SAM})
     shot(pg, 'Blocking_done')
@@ -105,10 +109,24 @@ with sync_playwright() as p:
     says(pg, 'the link opens the list, with Sam in it', 'People you’ve blocked', 'Sam Ito', 'Blocked ' + short(NOW.isoformat()))
     check('no dialog is left open', pg.locator('dialog[open]').count() == 0); c.close()
     c, pg = member(mock()); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
-    says(pg, 'not connected: no word of disconnecting, no business', 'Sam isn’t told.', sel='dialog[open]', no=['disconnected', 'Remove me'])
+    says(pg, 'not connected: no word of disconnecting, no business', 'Sam isn’t told.', sel='dialog[open]', no=['disconnected', 'Remove me', 'You’re both on'])
     pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
-    says(pg, 'nothing shared: no line about it', BLOCKED, 'Change your mind', sel='dialog[open]', no=['You’re both on'])
+    says(pg, 'nothing shared: the same after it', BLOCKED, 'Change your mind', sel='dialog[open]', no=['You’re both on'])
     btn(pg, 'Done').click(); check('Done opens Contacts', until(pg, "location.hash === '#/contacts'"), pg.url); c.close()
+    # the places can't be read, or are slow: the question is there without them, and blocks all the same
+    SYNC = [{'kind': 'board', 'name': 'SYNC'}]
+    for init, name in ((fails('block_question'), 'the places can’t be read'), ('window.__hold={block_question:true};', 'the places are slow')):
+        c, pg = member(joined(shared=SYNC), init=init); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
+        says(pg, name + ': the question without them', 'Block Sam?', 'Sam can’t connect with you', 'Loud Cousins isn’t blocked', sel='dialog[open]', no=['You’re both on', 'Something'])
+        if 'slow' in name:
+            check('nothing has come yet', len(calls(pg, 'block_question')) == 1); pg.evaluate("window.__release('block_question')")
+            says(pg, 'they go in when they come', 'You’re both on the SYNC board.', sel='dialog[open]')
+            pg.keyboard.press('Escape'); pg.wait_for_timeout(300); pg.evaluate('window.__hold={block_question:true}'); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
+        pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+        says(pg, name + ': blocked', BLOCKED, 'Change your mind', sel='dialog[open]')
+        if 'slow' in name:
+            pg.evaluate("window.__release('block_question')"); pg.wait_for_timeout(300); check('one that comes too late changes nothing', 'You’re both on' not in text(pg, 'dialog[open]') and BLOCKED in text(pg, 'dialog[open]'))
+        c.close()
     c, pg = member(mock(), init=fails('member_block')); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]')
     pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click(); pg.wait_for_selector('dialog[open] [role=alert]:not([hidden])', timeout=9000)
     check('a block that didn’t go through says so, and keeps the question', 'Block Sam?' in text(pg, 'dialog[open]') and BLOCKED not in text(pg, 'dialog[open]'), text(pg, 'dialog[open]'))
@@ -153,7 +171,18 @@ with sync_playwright() as p:
     says(pg, 'unblocked and asked', 'Sent', 'Sam’s unblocked, and we’ve asked Sam to connect. You’re connected as soon as Sam accepts.', 'Save to my phone', no=[BLOCKED])
     check('pressed twice: unblocked once, asked once', len(calls(pg, 'member_unblock')) == 1 and len(calls(pg, 'ask_by_card')) == 1)
     lands(pg, 'the answer has the focus', 'Sent'); shot(pg, 'Scancard_blocked-after'); c.close()
-    for fn, name in (('my_blocks', 'the blocks can’t be read'), ('member_unblock', 'the unblock doesn’t go through')):
+    # two people of one name, both blocked: the card's is unblocked, by id, and the list of blocks isn't read for it
+    twin = '00000000-0000-4000-8000-0000000000a4'
+    c, pg = card(mock(blocks=[blocked(twin), blocked()], names=[{'id': twin, 'handle': 'samtwo', 'first_name': 'Sam', 'last_name': 'Ito'}])); btn(pg, 'Unblock and connect').click()
+    says(pg, 'two blocked people with one name: unblocked and asked', 'Sam’s unblocked, and we’ve asked')
+    check('only the one whose card it is', [r['args'] for r in calls(pg, 'member_unblock')] == [{'p_member': SAM}] and not calls(pg, 'my_blocks'), calls(pg, 'member_unblock')); c.close()
+    # Connect was the press that said so, which doesn't say whom: that's read when the button is pressed
+    c, pg = card(mock(blocks=[blocked()]), fails('card_state')); pg.locator('.connect').click(); btn(pg, 'Unblock and connect').click()
+    says(pg, 'whom can’t be read: still blocked, and says so', BLOCKED, 'That didn’t send. It’s probably your connection. Press Unblock and connect again.', no=['unblocked'])
+    check('nobody was unblocked or asked again', not calls(pg, 'member_unblock') and len(calls(pg, 'ask_by_card')) == 1); lands(pg, 'and the button keeps the focus', 'Unblock and connect')
+    pg.evaluate('window.__mend=true'); btn(pg, 'Unblock and connect').click(); says(pg, 'pressed again: unblocked and asked', 'Sam’s unblocked, and we’ve asked')
+    check('the right person', [r['args'] for r in calls(pg, 'member_unblock')] == [{'p_member': SAM}]); c.close()
+    for fn, name in (('member_unblock', 'the unblock doesn’t go through'),):
         c, pg = card(mock(blocks=[blocked()]), fails(fn)); btn(pg, 'Unblock and connect').click()
         says(pg, name + ': still blocked, and says it didn’t send', BLOCKED, 'That didn’t send. It’s probably your connection. Press Unblock and connect again.', no=['unblocked'])
         check(name + ': nobody was asked', not calls(pg, 'ask_by_card')); lands(pg, name + ': the button keeps the focus', 'Unblock and connect')
@@ -235,11 +264,10 @@ with sync_playwright() as p:
     shot(pg, 'Settings'); l.click(); pg.wait_for_selector('.blockedlist'); c.close()
 
     # ---------- Contacts ----------
-    P = lambda i, n, st='on_app': {'kind': 'on_app', 'id': i, 'name': n, 'first_name': n.split()[0], 'last_name': n.split()[1], 'handle': n.lower().replace(' ', ''), 'status': st}
-    table = lambda rows: {'rows': rows, 'total': len(rows), 'counts': {'all': len(rows), 'connected': 0, 'on_app': len(rows), 'pending': 0, 'not_on_app': 0}}
-    c, pg = opened(mock(conns=[conn(mine=False)], notNows=['c-' + SAM], blocks=[blocked()], rpc={'my_contacts_table': table([P(SAM, 'Sam Ito'), P(LEE, 'Lee Park')])}), '#/contacts', '.dt')
+    c, pg = opened(mock(conns=[conn(mine=False)], notNows=['c-' + SAM], blocks=[blocked()], tables={'saved_contacts': [{'owner': ME, 'member': m, 'created_at': SINCE} for m in (SAM, LEE)]}), '#/contacts', '.dt')
     says(pg, 'Contacts: Lee, not Sam', 'Lee Park', no=['Sam Ito']); chips = text(pg, '.dt-chips')
     check('the numbers leave Sam out', '1' in chips and '2' not in chips, chips); check('the filters end with People you’ve blocked', link(pg, 'People you’ve blocked').get_attribute('href') == '#/contacts/blocked' and chips.strip().endswith('People you’ve blocked'), chips)
+    check('the table is read once, as it is', len(calls(pg, 'my_contacts_table')) == 1, len(calls(pg, 'my_contacts_table')))
     shot(pg, 'Contactsfilter'); c.close()
     # the directory
     drow = lambda: {'rows': [{'id': SAM, 'handle': 'samito', 'name': 'Sam Ito', 'first_name': 'Sam', 'last_name': 'Ito', 'relation': 'none', 'contact': False}], 'total': 1, 'counts': {'all': 1}}

@@ -441,6 +441,7 @@ const derived = {
       if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
     }
     for (const s of T.saved_contacts || []) if (s.owner === uid && !s.removed_at) m[s.member] = m[s.member] || { pid: s.member, connected: false, pending: false, sent: false, since: s.created_at };
+    for (const b of S.blocks || []) delete m[b.member];   // whom you block is in your list of blocks only
     let rows = Object.values(m).filter(x => prof[x.pid] && !prof[x.pid].deleting_at).map(x => {
       const p = prof[x.pid], pv = priv[p.id] || {}, shows = !!(pv.card_shows || {}).email, note = (T.contact_notes || []).find(n => n.owner === uid && n.contact === p.id);
       return { kind: x.connected ? 'connected' : 'on_app', id: p.id, handle: p.handle, first_name: p.first_name, last_name: p.last_name, name: [p.first_name, p.last_name].filter(Boolean).join(' '),
@@ -1031,7 +1032,7 @@ const derived = {
     if (!uid || !(T.profiles || []).some(p => p.id === uid)) return null;
     if (!o) return { state: 'no_card' };
     if (o.id === uid) return { state: 'own_card' };
-    if (blockOf(o.id)) return { state: 'blocked', in_person: onScreen(a, o) };
+    if (blockOf(o.id)) return { state: 'blocked', in_person: onScreen(a, o), member: o.id };
     const here = onScreen(a, o), c = (T.connections || []).find(x => (x.requester === uid && x.addressee === o.id) || (x.addressee === uid && x.requester === o.id));
     const ask = c && (S.asks || {})[c.id] || {};
     if (c && c.status === 'accepted') return { state: 'connected', in_person: here, connection_id: c.id, since: c.accepted_at || c.created_at || null, asked_at: c.created_at || null,
@@ -1045,7 +1046,8 @@ const derived = {
   // new-look 58 part 2 (person_blocks). A test puts it in a state with
   //   S.blocks     [{ member, blocked_at }], whom the signed-in member has blocked
   //   S.blockedBy  ids of the members who have blocked the signed-in member
-  //   S.shared     what member_block answers as `shared`: [{ kind: 'board' | 'team', name }]
+  //   S.shared     what block_question and member_block answer as `shared`: [{ kind: 'board' | 'team', name }]
+  block_question() { return { shared: S.shared || [] }; },
   member_block(a) {
     const uid = S.session && S.session.user.id, T = S.tables, id = a.p_member;
     if (!id || id === uid || !(T.profiles || []).concat(S.names || []).some(p => p.id === id)) return { __error: { code: 'P0002', message: 'no such member' } };

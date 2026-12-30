@@ -15,7 +15,9 @@
 --     connection_remove ends it. Ben's waiting ask stays as it is for Ben and is put off for Lee; Lee's own waiting ask
 --     is taken back by connection_take_back itself, so after an unblock the ordinary wait from that ask holds. Again on
 --     someone blocked already: the same answer, and nothing changes.
---     A third kind of place joins the two when it is built (new-look 115).
+--     A third kind of place joins the two when it is built (new-look 115), in private.shared_places.
+--   * block_question(member): {"shared": [...]}, the same places, for the question asked before a block. It changes nothing
+--     and says nothing of a block, so it answers the one who is blocked as it answers anyone.
 --   * member_unblock(member): {"state": "unblocked"}. Nothing that ended comes back, and an ask that was put off stays so.
 --   * my_blocks(): [{"id", "first_name", "last_name", "name", "avatar_path", "blocked_at"}], the caller's own, newest first.
 --
@@ -24,7 +26,9 @@
 --     {"state": "unavailable"} to the one who is blocked. While an ask of theirs from before still waits, they answer
 --     what they answer for any ask that is out. A scan in person then renews it for the asker, and it stays put off.
 --   * connect_by_card: null for both. connection_accept: 'no such request' (P0002), detail 'gone'.
---   * card_state: {"state": "blocked", "in_person"} to the one who blocked. The other's answer doesn't change.
+--   * card_state: {"state": "blocked", "in_person", "member"} to the one who blocked, member being whom they blocked. The
+--     other's answer doesn't change.
+--   * my_contacts_table: whoever the caller blocks is in none of it (rows, counts, filters); they are in my_blocks().
 --   * contact_save: false to the one who is blocked. list_add leaves out whoever has blocked the caller,
 --     in the caller's own lists.
 --   * Who introduced whom is recorded and shown as ever: a card passed on is not touched by a block.
@@ -86,6 +90,27 @@ language sql volatile security definer set search_path = '' as $$
 $$;
 
 -- ---------- 3. block, unblock, and your own list ----------
+-- the boards and teams two members are both on
+create or replace function private.shared_places(p_a uuid, p_b uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('kind', s.kind, 'name', s.name) order by s.kind, lower(s.name), s.id), '[]'::jsonb) from (
+    select 'board' as kind, b.name, b.id from public.boards b
+    join public.board_members x on x.board_id = b.id and x.profile_id = p_a
+    join public.board_members y on y.board_id = b.id and y.profile_id = p_b
+    where b.archived_at is null
+    union all
+    select 'team', b.name, b.id from public.businesses b
+    join public.business_members x on x.business_id = b.id and x.profile_id = p_a
+    join public.business_members y on y.business_id = b.id and y.profile_id = p_b) s
+  where p_a <> p_b;
+$$;
+
+-- what the question before a block names: only places the caller is on
+create or replace function public.block_question(p_member uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('shared', private.shared_places((select auth.uid()), p_member));
+$$;
+
 create or replace function public.member_block(p_member uuid) returns jsonb
 language plpgsql volatile security definer set search_path = '' as $$
 declare uid uuid := (select auth.uid()); c record;
@@ -108,16 +133,7 @@ begin
       perform private.ask_not_now(c.id, uid);
     end if;
   end if;
-  return jsonb_build_object('state', 'blocked', 'shared', coalesce((
-    select jsonb_agg(jsonb_build_object('kind', s.kind, 'name', s.name) order by s.kind, lower(s.name), s.id) from (
-      select 'board' as kind, b.name, b.id from public.boards b
-      join public.board_members x on x.board_id = b.id and x.profile_id = uid
-      join public.board_members y on y.board_id = b.id and y.profile_id = p_member
-      where b.archived_at is null
-      union all
-      select 'team', b.name, b.id from public.businesses b
-      join public.business_members x on x.business_id = b.id and x.profile_id = uid
-      join public.business_members y on y.business_id = b.id and y.profile_id = p_member) s), '[]'::jsonb));
+  return jsonb_build_object('state', 'blocked', 'shared', private.shared_places(uid, p_member));
 end $$;
 
 create or replace function public.member_unblock(p_member uuid) returns jsonb
@@ -144,9 +160,10 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- ---------- 4. who may call what ----------
-revoke all on function private.person_blocked(uuid, uuid), private.block_attempt(uuid, uuid, text) from public, anon, authenticated;
-revoke all on function public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() from public, anon;
-grant execute on function public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() to authenticated;
+revoke all on function private.person_blocked(uuid, uuid), private.block_attempt(uuid, uuid, text),
+  private.shared_places(uuid, uuid) from public, anon, authenticated;
+revoke all on function public.block_question(uuid), public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() from public, anon;
+grant execute on function public.block_question(uuid), public.member_block(uuid), public.member_unblock(uuid), public.my_blocks() to authenticated;
 revoke insert on public.person_follows from authenticated;   -- the grants on its columns go with it
 
 -- ---------- 5. the doors, patched in place ----------
@@ -207,8 +224,16 @@ begin
     array['public.card_state(text,uuid,uuid,text)',
       '  select x.* into c from public.connections x
 ',
-      '  if private.person_blocked(uid, owner_) then return jsonb_build_object(''state'', ''blocked'', ''in_person'', here); end if;
+      '  if private.person_blocked(uid, owner_) then return jsonb_build_object(''state'', ''blocked'', ''in_person'', here, ''member'', owner_); end if;
   select x.* into c from public.connections x
+'],
+    array['public.my_contacts_table(text,text,jsonb,text,text,integer,integer)',
+      's.removed_at is null) x
+    group by x.pid),
+',
+      's.removed_at is null) x
+    where not private.person_blocked(uid, x.pid)   -- whom you block is in your list of blocks only
+    group by x.pid),
 '],
     array['public.contact_save(uuid,text,uuid)',
       'p.deleting_at is null and not p.backoffice) then return false; end if;

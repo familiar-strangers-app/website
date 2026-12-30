@@ -80,6 +80,7 @@
       ['the profile', '(select jsonb_agg(to_jsonb(t)) from (select id, handle, first_name, city from public.profiles where id = %1$L) t)'],
       ['the name', '(select jsonb_agg(to_jsonb(t)) from public.member_names(array[%1$L]::uuid[]) t)'],
       ['my_boards', 'public.my_boards()'],
+      ['block_question', 'public.block_question(%1$L)'],
       ['who is on the board', 'public.board_members_list((select (b ->> ''id'')::uuid from jsonb_array_elements(public.my_boards() -> ''mine'') b limit 1))'],
       ['pass_on_card', '(select to_jsonb(t) from public.pass_on_card(%1$L) t)']
     ] loop
@@ -159,10 +160,10 @@
         if has_table_privilege(st, k, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER') or has_any_column_privilege(st, k, 'SELECT, INSERT, UPDATE')
         then miss := concat_ws(', ', miss, st || ' on ' || k); end if;
       end loop;
-      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)'] loop
+      foreach k in array array['private.person_blocked(uuid,uuid)', 'private.block_attempt(uuid,uuid,text)', 'private.shared_places(uuid,uuid)'] loop
         if has_function_privilege(st, k, 'EXECUTE') then miss := concat_ws(', ', miss, st || ' calls ' || k); end if;
       end loop;
-      foreach k in array array['public.member_block(uuid)', 'public.member_unblock(uuid)', 'public.my_blocks()'] loop
+      foreach k in array array['public.block_question(uuid)', 'public.member_block(uuid)', 'public.member_unblock(uuid)', 'public.my_blocks()'] loop
         if has_function_privilege(st, k, 'EXECUTE') <> (st = 'authenticated') then miss := concat_ws(', ', miss, st || ' and ' || k); end if;
       end loop;
     end loop;
@@ -190,8 +191,13 @@
     insert into public.connections (requester, addressee, status, source, accepted_at) values (ben, lee, 'accepted', 'app', now()) returning id into cid;
     perform pg_temp.pb_share(ben, lcode, 'pass_copy', 'zz58bbenpass');
     miss := null; x := private.request_quota(ben);
+    -- the question before it: the same places, by the same names, whoever asks; nothing of a place only one is on
+    j2 := pg_temp.pb_call(lee, format('public.block_question(%L)', ben));
+    if j2 is distinct from '{"shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' or pg_temp.pb_call(ben, format('public.block_question(%L)', lee)) is distinct from j2 then miss := 'the question ' || j2::text; end if;
+    if pg_temp.pb_call(lee, format('public.block_question(%L)', lee)) <> '{"shared": []}' or pg_temp.pb_call(lee, 'public.block_question(gen_random_uuid())') <> '{"shared": []}' or pg_temp.pb_call(lee, 'public.block_question(null)') <> '{"shared": []}' then miss := concat_ws(', ', miss, 'the question about nobody'); end if;
+    if private.person_blocked(lee, ben) or not exists (select 1 from public.connections where id = cid and status = 'accepted') then miss := concat_ws(', ', miss, 'the question did something'); end if;
     j := pg_temp.pb_call(lee, format('public.member_block(%L)', ben));
-    if j is distinct from '{"state": "blocked", "shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' then miss := 'the answer ' || j::text; end if;
+    if j is distinct from '{"state": "blocked", "shared": [{"kind": "board", "name": "Zz58b Night Shift"}, {"kind": "team", "name": "Zz58b Team"}]}' then miss := concat_ws(', ', miss, 'the answer ' || j::text); end if;
     if exists (select 1 from public.connections where lee in (requester, addressee) and ben in (requester, addressee)) then miss := concat_ws(', ', miss, 'still connected'); end if;
     if (select count(*) from private.connection_endings where connection_id = cid and ended_by = lee and how = 'removed') <> 1 then miss := concat_ws(', ', miss, 'the ending isn''t recorded'); end if;
     if (select count(*) from public.saved_contacts where removed_at is null and source = 'disconnected' and (owner, member) in ((lee, ben), (ben, lee))) <> 2 then miss := concat_ws(', ', miss, 'not in each other''s contacts'); end if;
@@ -222,8 +228,8 @@
       if j is distinct from '{"state": "blocked"}' then miss := concat_ws(', ', miss, 'Lee, ' || k || ': ' || j::text); end if;
     end loop;
     if pg_temp.pb_call(lee, format('public.connect_by_card(''zz'', %L, null, ''zz58bbenshow'')', bcode)) <> 'null' then miss := concat_ws(', ', miss, 'Lee, the old call'); end if;
-    if pg_temp.pb_call(lee, format('public.card_state(''zz'', %L, null, ''zz58bbenshow'')', bcode)) <> '{"state": "blocked", "in_person": true}'
-       or pg_temp.pb_call(lee, format('public.card_state(''zz'', %L)', bcode)) <> '{"state": "blocked", "in_person": false}' then miss := concat_ws(', ', miss, 'card_state for Lee'); end if;
+    if pg_temp.pb_call(lee, format('public.card_state(''zz'', %L, null, ''zz58bbenshow'')', bcode)) is distinct from jsonb_build_object('state', 'blocked', 'in_person', true, 'member', ben)
+       or pg_temp.pb_call(lee, format('public.card_state(''zz'', %L)', bcode)) is distinct from jsonb_build_object('state', 'blocked', 'in_person', false, 'member', ben) then miss := concat_ws(', ', miss, 'card_state for Lee'); end if;
     if pg_temp.pb_call(ben, format('public.card_state(''zz'', %L)', lcode)) <> '{"state": "none", "in_person": false, "asked_you": false}' then miss := concat_ws(', ', miss, 'card_state for Ben'); end if;
     if (select count(*) from public.connection_requests) <> n or exists (select 1 from public.connections where lee in (requester, addressee) and ben in (requester, addressee)) then miss := concat_ws(', ', miss, 'something was made'); end if;
     if private.request_quota(ben) is distinct from x then miss := concat_ws(', ', miss, 'it counted in the 20'); end if;
@@ -234,6 +240,31 @@
     execute 'select count(*) from private.block_attempts where member = $1' into m using ben;
     if m <> 3 then miss := concat_ws(', ', miss, 'a later attempt isn''t kept'); end if;
     if miss is null then ok := ok + 1; else problems := problems || ('connecting across a block: ' || miss); end if;
+
+    -- Lee's contacts: Ben, saved by the disconnect, is in no row, number or filter; Kit still is; Ben still has Lee; and
+    -- unblocked he is back
+    miss := null;
+    foreach st in array array['blocked', 'unblocked'] loop
+      begin
+        update public.profiles set city = 'Zz58b Benville' where id = ben;
+        if st = 'unblocked' then perform pg_temp.pb_call(lee, format('public.member_unblock(%L)', ben)); end if;
+        foreach k in array array['public.my_contacts_table(p_limit => 500)', 'public.my_contacts_table(p_kind => ''on_app'')', 'public.my_contacts_table(p_q => ''Ben Zzmember'')', 'public.my_contacts_table(p_filters => ''{"city": "Zz58b Benville"}'')'] loop
+          j := pg_temp.pb_call(lee, k);
+          n := (select count(*) from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = ben::text);
+          if n is distinct from (case st when 'blocked' then 0 else 1 end) or (j::text like '%Benville%') is distinct from (st = 'unblocked') then miss := concat_ws(', ', miss, st || ', ' || k || ': ' || coalesce(n::text, left(j::text, 200))); end if;
+          if (j ->> 'total')::int is distinct from jsonb_array_length(j -> 'rows') then miss := concat_ws(', ', miss, st || ', ' || k || ': the total ' || coalesce(j ->> 'total', 'none')); end if;
+          if k like '%500%' then
+            if (j -> 'counts' ->> 'all')::int is distinct from jsonb_array_length(j -> 'rows')
+               or (j -> 'counts' ->> 'on_app')::int is distinct from (select count(*)::int from jsonb_array_elements(j -> 'rows') v where v ->> 'kind' = 'on_app') then miss := concat_ws(', ', miss, st || ': the numbers ' || coalesce(j ->> 'counts', 'none')); end if;
+            if not exists (select 1 from jsonb_array_elements(j -> 'rows') v where v ->> 'id' = kit::text) then miss := concat_ws(', ', miss, st || ': Kit went'); end if;
+          end if;
+        end loop;
+        if not exists (select 1 from jsonb_array_elements(pg_temp.pb_call(ben, 'public.my_contacts_table(p_limit => 500)') -> 'rows') v where v ->> 'id' = lee::text) then miss := concat_ws(', ', miss, st || ': Ben lost Lee'); end if;
+        raise exception 'pb_undo';
+      exception when others then if sqlerrm <> 'pb_undo' then miss := concat_ws(', ', miss, sqlerrm); end if; end;
+      perform pg_temp.pb_out();
+    end loop;
+    if miss is null then ok := ok + 1; else problems := problems || ('whom you block, in your contacts: ' || left(miss, 900)); end if;
 
     -- saving, and lists: not for Ben's own; a business's list is the business's, whoever presses; Lee can
     miss := null;

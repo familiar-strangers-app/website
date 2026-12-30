@@ -1652,25 +1652,26 @@ async function blocksNow() {
   return new Map((r.data || []).map(b => [b.id, b]));
 }
 // Asks first, then says what follows. who: as disconnectFrom's, plus `connected` and `business` (one they work at).
-// Whether you two share a board or a team is only known once it's done, so that's said afterwards.
+// The boards and teams you're both on are read as it opens and go in when they come; the question never waits for them.
 async function blockPerson(who, nav, redraw) {
-  const name = who.name; let shared = [];
+  const name = who.name, stops = h('li', { text: t('block.stops', { name }) });
+  read(s => sb.rpc('block_question', { p_member: who.member }).abortSignal(s)).then(r => {
+    const places = ((r.data || {}).shared || []).filter(s => s.kind === 'board' || s.kind === 'team');
+    stops.after(...places.map(s => h('li', {}, withNode('block.both_' + s.kind, 'place', h('strong', { text: s.name })))));
+  });
   const yes = await personPop({ cls: 'ask', title: t('block.title', { name }), ok: t('block.menu', { name }),
-    body: h('ul', { class: 'say' }, h('li', { text: t(who.connected ? 'block.disconnected' : 'member.not_told_line', { name }) }), h('li', { text: t('block.stops', { name }) }),
+    body: h('ul', { class: 'say' }, h('li', { text: t(who.connected ? 'block.disconnected' : 'member.not_told_line', { name }) }), stops,
       who.business ? h('li', { text: t('block.business', { name, business: who.business }) }) : null),
     submit: async () => {
       const r = await blockMember(who.member);
       if (r.state !== 'answered') return dialogError(r.error);
-      shared = (r.data || {}).shared || [];
       track('member_block'); return true;
     } });
   if (!yes || !nav.live()) return;
   history.replaceState(null, '', '#/m/' + encodeURIComponent(who.member));   // by id, as after a disconnect
   redraw(who.member);
-  const places = shared.filter(s => s.kind === 'board' || s.kind === 'team');
   const done = await personPop({ title: t('block.you_blocked', { name }), ok: t('common.done'), cancel: false,
-    body: [places.length ? h('ul', { class: 'say' }, places.map(s => h('li', {}, withNode('block.both_' + s.kind, 'place', h('strong', { text: s.name }))))) : null,
-      h('p', {}, withNode('block.change_mind', 'where', h('a', { href: '#/contacts/blocked', i18n: 'block.where', onclick: e => e.currentTarget.closest('dialog').close() })))] });
+    body: h('p', {}, withNode('block.change_mind', 'where', h('a', { href: '#/contacts/blocked', i18n: 'block.where', onclick: e => e.currentTarget.closest('dialog').close() }))) });
   if (done) nav.go('#/contacts');
 }
 // Unblock, or Undo (blocks again, without asking). Answers true once it's done; else it has said it didn't go through.
@@ -3794,25 +3795,6 @@ async function listPageView(gid) {
     all.length ? null : h('p', { class: 'hint g-howto' }, t('list.how_to_add') + ' ', h('a', { href: '#/contacts', i18n: 'view.people' }))));
 }
 
-// Someone you've blocked isn't in your contacts, only in People you've blocked. The database still gives them as someone
-// you saved, so they're left out of the rows here, and counted out of the numbers above them. blocks: blocksNow()'s.
-function withoutBlocked(blocks, load) {
-  if (!blocks || !blocks.size) return load;
-  let left = 0;   // how many were left out of the pages shown so far: the next page starts that much further on
-  return async s => {
-    if (!s.offset) left = 0;
-    const data = await load({ ...s, offset: s.offset + left }); if (!data) return null;
-    let n = 0;   // of everyone these words and filters find; a blocked person is never connected, so they're 'on_app'
-    for (let at = 0; at < (data.counts || {}).on_app; at += 500) {
-      const some = await load({ ...s, status: 'on_app', limit: 500, offset: at }); if (!some) return null;
-      n += some.rows.filter(r => blocks.has(r.id)).length;
-    }
-    const rows = data.rows.filter(r => !blocks.has(r.id));
-    left += data.rows.length - rows.length;
-    return { ...data, rows, total: data.total - (s.status === 'all' || s.status === 'on_app' ? n : 0),
-      counts: { ...data.counts, all: data.counts.all - n, on_app: data.counts.on_app - n } };
-  };
-}
 // What an introduction offers: Connect; or, for someone you've blocked, a line only you see and Unblock in its place
 function introActs(i, blocked) {
   const p = i.other, name = callName(p), by = i.by && i.by.id ? callName(i.by) : null, box = h('div', { class: 'reqacts introacts' });
@@ -3954,10 +3936,10 @@ async function contactsView(kindArg) {
     searchLabel: t('contacts.search_ph'),
     columns, sort: { key: 'name', dir: 'asc' }, reorder: true, resize: true,
     rowName: r => r.name,
-    fetch: withoutBlocked(blocks, async s => {
+    fetch: async s => {
       const { data, error } = await rpcTry('my_contacts_table', { p_kind: s.status, p_q: s.q || null, p_filters: s.filters, p_sort: s.sort, p_dir: s.dir, p_limit: s.limit, p_offset: s.offset });
       return error ? null : data;
-    }),
+    },
     loadPrefs: async () => { const { data } = await sb.rpc('my_table_prefs', { p_table: 'contacts' }); return data; },
     savePrefs: p => { sb.rpc('set_table_prefs', { p_table: 'contacts', p_prefs: p }).then(() => {}, () => {}); },
     phone: r => h('span', { class: 'ct-side' }, kindCell(r.kind, noLonger(r)), h('span', { class: 'hint', text: r.city || '' })),
