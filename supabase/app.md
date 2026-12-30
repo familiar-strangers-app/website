@@ -148,7 +148,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   write rules (`20261214023337_connections_no_direct_writes.sql`); members read their own rows.
   Ending an accepted one leaves each in the other's `saved_contacts` (source `disconnected`, or put back with its first
   source if they had taken the person out); taking back a waiting request saves nobody.
-- **A block between two members** (`20261230130000_person_blocks.sql`, whose header has every answer; new-look 58 part 2).
+- **A block between two members** (`20261230061209_person_blocks.sql`, whose header has every answer; new-look 58 part 2).
   It is member to member: a block never changes what a business does, its lists included.
   - private.person_blocks: a row for each block (`blocker`, `blocked`, `blocked_at`, `ended_at`), one open row at most per
     pair and direction. private.block_attempts: each time a blocked person asked to connect (`member`, `to_member`, `at`,
@@ -175,7 +175,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   - The note on an event invite (`message`) is null for someone who blocks its sender: `my_invites`, `invite_emails_due`,
     `guest_invite_emails_due` and `guest_invite_view` ask `private.note_held_back` (by address: `note_held_back_at`). No member reads the column itself.
   - `private.send_verdict` answers `stopped` for a person as sender whom the receiver blocks, for every kind but
-    `team_invite`, transactional ones included (`20261230130500_person_blocks_notices.sql`). A new caller that names a
+    `team_invite`, transactional ones included (`20261230061224_person_blocks_notices.sql`). A new caller that names a
     person as sender gets this; one acting for a business names the business.
   - Deleting an account: the blocker's blocks stay, pointing at the emptied profile; the blocked person's go, with their
     attempts (`private.former_member_rules`, the one place to change it). Before that, `private.block_before_account_goes`
