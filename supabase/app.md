@@ -121,7 +121,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
   asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
   request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card`,
-  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230120500_scan_old_call_asks.sql`): it
+  which only pages from before `ask_by_card` call, hands its arguments to it (`20261230034819_scan_old_call_asks.sql`): it
   answers the id of the pair's row, or null when the wait or the day's limit holds the ask. `not signed in`, `card not
   found` and `own card` are its own errors; any other fault goes up as it is. Joining through a card's link
   still connects both ways straight away.
