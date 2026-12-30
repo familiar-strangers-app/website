@@ -2925,7 +2925,7 @@
   "reports.your_replies": "あなたの返信",
   "reports.keep_writing": "書き続ける",
   "reports.sending": "送信中…",
-  "reports.reply_not_gone": "{name}さんにメールを送れませんでした。返信はまだ届いていません。",
+  "reports.reply_not_gone": "{name}さんにメールを送れませんでした。返信は送信されていません。",
   "reports.reply_look": "うまくいったかどうか確認できません。もう一度送る前に、これを閉じて、返信があるか確かめてください。",
   "reports.reply_left": "この方はFamiliar Strangersを退会したため、返信する相手がいません。",
   "reports.reply_no_address": "{name}さんのメールアドレスが使えないため、返信できません。",
