@@ -372,7 +372,7 @@ const KNOWN = new Set([
   'wire_promo_new', 'wire_promo_people', 'wire_promo_publish', 'wire_promo_save', 'wire_promo_sender', 'wire_promo_stats', 'wire_promo_unavailable',
   'wire_promo_withdraw', 'wire_react', 'wire_say_more', 'wire_sender_stats', 'wire_share', 'wire_stats_export'
 ]);
-const knows = name => !(S.noHolds && HOLD_FNS.includes(name)) && (Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name));
+const knows = name => Object.prototype.hasOwnProperty.call(S.rpc, name) || Object.prototype.hasOwnProperty.call(derived, name) || KNOWN.has(name);
 const readsReports = () => { const s = derived.admin_status(); return s.unlocked && s.kind === 'super'; };
 const raised = (message, code) => ({ __error: { code: code || 'P0001', message } });
 const reportRow = x => ({ id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id) }) });
@@ -1424,10 +1424,11 @@ function rpcAnswer(name, args) {
       if (holdRefuses(name)) return Promise.resolve({ data: null, error: HOLD, status: 400 });
       if (hangs(window.__rpcHang, name)) return never();
       if (wrongListArgs(name, args || {})) return Promise.resolve({ data: null, error: noFn(name).__error });
-      if (!knows(name)) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
+      if (!knows(name) || (S.noHolds && HOLD_FNS.includes(name))) return Promise.resolve({ data: null, error: noFn(name).__error });   // no such function (ticket 07)
       // window.__rpcError = { fn: { code, message, status } } answers that function with that error and HTTP status (a 401, say)
       if ((window.__rpcError || {})[name]) { const e = window.__rpcError[name]; return Promise.resolve({ data: null, error: { code: e.code, message: e.message }, status: e.status }); }
-      if (window.__rpcFail > 0 || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (window.__rpcFail > 0) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
+      const counted = window.__rpcFail > 0 && name !== 'my_hold';   // read beside every page as the app opens: it would use up the count
+      if (counted || (window.__rpcFailIf && window.__rpcFailIf(name, args || {}))) { if (counted) window.__rpcFail--; return Promise.resolve({ data: null, error: { message: 'network' } }); }
       if (S.oldDb || (window.__oldInvites && /^(invite_people_to_event|board_invite_people)$/.test(name))) { const o = beforeBatch3(name, args || {});
         if (o) return Promise.resolve(o); }
       const data = connectTo(name, hiddenEvent(name, S.rpc[name] ?? (derived[name] ? derived[name](args || {}) : null)));
