@@ -130,6 +130,7 @@ LATER = {
     'card_way_switches': '20261229101249',
     'daily_counts': '20261229184822',
     'account_holds': '20261231120000',
+    'hold_tells': '20261231121000',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'

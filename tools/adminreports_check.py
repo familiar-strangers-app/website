@@ -400,35 +400,40 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Hello'); pg.evaluate('window.__hold = { admin_report_reply: true }'); send(pg).click(); pg.wait_for_timeout(100)
     go(pg, '#/admin/jobs'); go(pg, '#/admin/reports'); opened(pg, 'r1'); pg.evaluate("window.__hold = null; window.__release('admin_report_reply')"); pg.wait_for_timeout(300)
     check('late: the same report opened again: there once', words(pg, DLG).count('“Hello”') == 1, words(pg, DLG)); closes(pg, 'reply late 2', pe, ctx)
-    # typed words are never lost without asking
-    LEAVE = 'You have changes you haven\'t saved. Leave without saving?'
-    stays = lambda pg: pg.locator(ASK).count() == 1 and pg.input_value('#reply-message') == 'Half a message'
-    for what, act in (('Escape', lambda: pg.keyboard.press('Escape')), ('Cancel', lambda: pg.locator(ASK + ' .ghost').click()), ('another page', lambda: go(pg, '#/admin/jobs')), ('Back', lambda: pg.evaluate('history.back()')),
-                      *([] if PHONE else [('a line in the menu', lambda: pg.locator('#side a[href="#/admin/jobs"]').click())])):
-        ctx, pg, pe = open_page(b, mock(), '#/admin/jobs', wait=None); go(pg, '#/admin/reports'); pg.wait_for_selector(LIST + ' [data-id]'); opened(pg, 'r1'); write(pg, 'Half a message'); say = False
-        box = what in ('Escape', 'Cancel'); own = pg.locator('.appdialog')   # these two ask with the app's own pop-up, the others with the page's question
-        act(); pg.wait_for_timeout(300)
-        if box:
-            check(what + ': asks', own.count() == 1 and 'throw away this draft? you can’t get it back.' in words(pg, '.appdialog').lower() and stays(pg), words(pg, 'body')[-200:])
-            if what == 'Escape': shot(pg, 'reply-throw-away')
-            pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-        check(what + ': No keeps every word', asked == ([] if box else [LEAVE]) and own.count() == 0 and stays(pg) and pg.evaluate('location.hash') == '#/admin/reports' and (not box or pg.evaluate("document.activeElement.id") == 'reply-message'), [asked, words(pg, 'main')[:80]])
-        say = True; act(); pg.wait_for_timeout(300)
-        if box: own.locator('.btn.danger').click()
-        pg.wait_for_timeout(300); n = len(asked); check(what + ': Yes leaves', n == (0 if box else 2) and pg.locator(ASK).count() == 0 and own.count() == 0, asked)
-        if box: write(pg, ''); check(what + ': and the words are let go', pg.input_value('#reply-message') == ''); act(); pg.wait_for_timeout(200); check(what + ': nothing typed, nothing asked', own.count() == 0 and pg.locator(ASK).count() == 0)
-        go(pg, '#/help'); check(what + ': nothing asked after', len(asked) == n, asked); closes(pg, what, pe, ctx)
-    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Half a message')
-    pg.locator(DLG + ':not(.holdask) .dlgx').evaluate("e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + 9, r.top + 9); if (t) t.click(); }"); check('the report’s own Close is out of reach', stays(pg) and asked == [])
-    check('a reload asks', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
-    pg.evaluate('window.__rpcSlow = { admin_report_reply: 900 }'); send(pg).click(); pg.wait_for_timeout(150); check('a reload while it’s being sent asks too', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
-    pg.wait_for_selector(ASK, state='detached'); check('sent: a reload asks nothing', not pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")); closes(pg, 'reload', pe, ctx)
-    # the idle lock takes the page without asking: the words are there after it
-    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Half a message'); pg.evaluate("window.__MOCK.mfa = { ageSec: 31 * 60 }; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 31 * 60e3))")
-    send(pg).click(); pg.wait_for_selector('#lock-code'); check('idle: nothing sent, nothing of it behind the lock', sent(pg) == [] and 'Half a' not in words(pg, 'body') and pg.locator(ASK).count() == 0)
-    pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]'); pg.wait_for_selector(LIST + ' [data-id]');
-    opened(pg, 'r1'); write(pg, ''); check('idle: after the code, the words are still there', stays(pg), pg.input_value('#reply-message')); send(pg).click(); pg.wait_for_selector(ASK, state='detached'); check('idle: and go once', kept(pg) == ['Half a message'], kept(pg))
-    go(pg, '#/help'); check('sent: nothing asked on leaving', asked == [], asked); closes(pg, 'reply and lock', pe, ctx)
+    # typed words are never lost without asking, in either box over a report
+    def write_hold(pg, text):   # press Put on hold, and type
+        pg.locator(DLG + ' .puthold').click(); pg.wait_for_selector(ASK); pg.wait_for_timeout(550)
+        if text: pg.fill('#hold-message', text)
+    held_words = lambda pg: pg.evaluate("Object.values(window.__MOCK.holds || {}).map(x => x.message)")
+    for BOX, begin, FIELD, CALL, told_ in (('reply', write, 'reply-message', 'admin_report_reply', kept), ('hold', write_hold, 'hold-message', 'admin_hold_put', held_words)):
+        LEAVE = 'You have changes you haven\'t saved. Leave without saving?'
+        stays = lambda pg: pg.locator(ASK).count() == 1 and pg.input_value('#' + FIELD) == 'Half a message'
+        for what, act in (('Escape', lambda: pg.keyboard.press('Escape')), ('Cancel', lambda: pg.locator(ASK + ' .ghost').click()), ('another page', lambda: go(pg, '#/admin/jobs')), ('Back', lambda: pg.evaluate('history.back()')),
+                          *([] if PHONE else [('a line in the menu', lambda: pg.locator('#side a[href="#/admin/jobs"]').click())])):
+            ctx, pg, pe = open_page(b, mock(), '#/admin/jobs', wait=None); go(pg, '#/admin/reports'); pg.wait_for_selector(LIST + ' [data-id]'); opened(pg, 'r1'); begin(pg, 'Half a message'); say = False
+            box = what in ('Escape', 'Cancel'); own = pg.locator('.appdialog')   # these two ask with the app's own pop-up, the others with the page's question
+            act(); pg.wait_for_timeout(300)
+            if box:
+                check(BOX + ', ' + what + ': asks', own.count() == 1 and 'throw away this draft? you can’t get it back.' in words(pg, '.appdialog').lower() and stays(pg), words(pg, 'body')[-200:])
+                if what == 'Escape': shot(pg, BOX + '-throw-away')
+                pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+            check(BOX + ', ' + what + ': No keeps every word', asked == ([] if box else [LEAVE]) and own.count() == 0 and stays(pg) and pg.evaluate('location.hash') == '#/admin/reports' and (not box or pg.evaluate("document.activeElement.id") == FIELD), [asked, words(pg, 'main')[:80]])
+            say = True; act(); pg.wait_for_timeout(300)
+            if box: own.locator('.btn.danger').click()
+            pg.wait_for_timeout(300); n = len(asked); check(BOX + ', ' + what + ': Yes leaves', n == (0 if box else 2) and pg.locator(ASK).count() == 0 and own.count() == 0, asked)
+            if box: begin(pg, ''); check(BOX + ', ' + what + ': and the words are let go', pg.input_value('#' + FIELD) == ''); act(); pg.wait_for_timeout(200); check(BOX + ', ' + what + ': nothing typed, nothing asked', own.count() == 0 and pg.locator(ASK).count() == 0)
+            go(pg, '#/help'); check(BOX + ', ' + what + ': nothing asked after', len(asked) == n, asked); closes(pg, BOX + ', ' + what, pe, ctx)
+        ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); begin(pg, 'Half a message')
+        pg.locator(DLG + ':not(.holdask) .dlgx').evaluate("e => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + 9, r.top + 9); if (t) t.click(); }"); check(BOX + ', the report’s own Close is out of reach', stays(pg) and asked == [])
+        check(BOX + ', a reload asks', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
+        pg.evaluate('window.__rpcSlow = { ' + CALL + ': 900 }'); send(pg).click(); pg.wait_for_timeout(150); check(BOX + ', a reload while it’s being sent asks too', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()"))
+        pg.wait_for_selector(ASK, state='detached'); check(BOX + ', sent: a reload asks nothing', not pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")); closes(pg, BOX + ', reload', pe, ctx)
+        # the idle lock takes the page without asking: the words are there after it
+        ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); begin(pg, 'Half a message'); pg.evaluate("window.__MOCK.mfa = { ageSec: 31 * 60 }; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 31 * 60e3))")
+        send(pg).click(); pg.wait_for_selector('#lock-code'); check(BOX + ', idle: nothing sent, nothing of it behind the lock', rpcs(pg, CALL) == [] and 'Half a' not in words(pg, 'body') and pg.locator(ASK).count() == 0)
+        pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]'); pg.wait_for_selector(LIST + ' [data-id]');
+        opened(pg, 'r1'); begin(pg, ''); check(BOX + ', idle: after the code, the words are still there', stays(pg), pg.input_value('#' + FIELD)); send(pg).click(); pg.wait_for_selector(ASK, state='detached'); check(BOX + ', idle: and go once', told_(pg) == ['Half a message'], told_(pg))
+        go(pg, '#/help'); check(BOX + ', sent: nothing asked on leaving', asked == [], asked); closes(pg, BOX + ' and lock', pe, ctx)
     if not PHONE:
         ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'Hello'); pg.locator('#side a[href="#/admin/reports"]').click(); pg.wait_for_timeout(200)
         check('Reports in the menu keeps what’s being written', pg.locator(ASK).count() == 1 and pg.input_value('#reply-message') == 'Hello'); closes(pg, 'reply and menu', pe, ctx)
@@ -487,7 +492,7 @@ with sync_playwright() as p:
     ask = lambda pg, who='Kit': pg.locator(DLG + ' .puthold', has_text=f'Put {who} on hold').click()
     press = lambda pg, w, sel=PUT: pg.locator(sel + ' button', has_text=w)
     holds = lambda pg: rpcs(pg, 'admin_hold_put')
-    HELD = lambda since='today': f'Kit’s account is on hold Since {since}. Kit can sign in, but only sees that the account’s on hold. We’ve emailed Kit the reason. Take it off hold'
+    HELD = lambda since='today', email='': f'Kit’s account is on hold Since {since}. Kit can sign in, but only sees that the account’s on hold. {email}Take it off hold'
     ctx, pg, pe = open_page(b, mock())
     check('nobody on hold: no filter for it', chips(pg) == ['Open 1', 'Done 2', 'All 3'], chips(pg))
     opened(pg, 'r1'); ask(pg); pg.wait_for_selector(PUT)
@@ -505,7 +510,7 @@ with sync_playwright() as p:
     ask(pg); pg.locator('#hold-message').fill('  Two reports of rude replies. '); shot(pg, 'hold-typed'); press(pg, 'Put on hold').dblclick(); pg.wait_for_selector('.reporthold'); pg.wait_for_timeout(300)
     check('two quick presses send it once, with the report and the words', holds(pg) == [{'p_member': 'p-r1', 'p_report': 'r1', 'p_message': 'Two reports of rude replies.'}], holds(pg))
     check('and the second press does nothing to the report under it', rpcs(pg, 'admin_report_done') == [] and rpcs(pg, 'admin_hold_end') == [])
-    check('the held box, as drawn', words(pg, '.reporthold') == HELD() and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 0 and done(pg).count() == 1, words(pg, DLG)); shot(pg, 'held')
+    check('the held box, as drawn, and no word of an email that hasn’t gone', words(pg, '.reporthold') == HELD() and pg.locator(PUT).count() == 0 and pg.locator(DLG + ' .puthold').count() == 0 and done(pg).count() == 1, words(pg, DLG)); shot(pg, 'held')
     check('the focus goes to it', 'on hold' in focus(pg), focus(pg))
     check('the row and the filters say so', row(pg, 'r1').endswith('Open On hold') and chips(pg) == ['Open 1', 'On hold 1', 'Done 2', 'All 3'], [row(pg, 'r1'), chips(pg)])
     pg.locator(DLG + ' [aria-label=Close]').click(); shot(pg, 'list-hold')
@@ -516,6 +521,15 @@ with sync_playwright() as p:
     check('the filter in use stays, with nobody in it', on(pg) == ['On hold 0'] and ids(pg) == [], [chips(pg), ids(pg)]); shot(pg, 'list-hold-none')
     chip(pg, 'all').click(); pg.wait_for_timeout(250); check('and goes once it isn’t', chips(pg) == ['Open 1', 'Done 2', 'All 3'], chips(pg))
     closes(pg, 'on hold', pe, ctx)
+    # what became of the email about the hold: said to have gone only when it has
+    for state, gone in (('sent', True), ('waiting', False), ('not_sent', False), (None, False), ('what', False), ('-', False)):
+        for lang, line in (('en', 'We’ve emailed Kit the reason.'), ('ja', '理由はKitさんにメールでお知らせしました。'), ('es-419', 'Le enviamos el motivo a Kit por correo.')):
+            if lang != 'en' and state not in ('sent', 'waiting'): continue
+            m = mock(lang=lang); m['holds'] = {'p-r1': dict({'started_at': iso(now), 'message': 'x', 'report': 'r1'}, **({} if state == '-' else {'email': state}))}
+            ctx, pg, pe = open_page(b, m); opened(pg, 'r1', '.reporthold')
+            check(f'the email is {state}, {lang}: it’s said only when it has gone', (line in words(pg, '.reporthold')) == gone and words(pg, '.reporthold').count(line) <= 1 and (lang != 'en' or words(pg, '.reporthold') == HELD(email=line + ' ' if gone else '')), words(pg, '.reporthold'))
+            if state in ('sent', 'waiting', 'not_sent'): shot(pg, f'held-{state}' + ('' if lang == 'en' else '-' + lang))
+            closes(pg, f'email {state} {lang}', pe, ctx)
     # an earlier day; a done report about somebody on hold
     m = mock(); m['holds'] = {'p-r2': {'started_at': iso(now - timedelta(days=3)), 'message': 'x', 'report': 'r2'}}
     ctx, pg, pe = open_page(b, m); opened(pg, 'r2', '.reporthold'); d3 = now - timedelta(days=3)
@@ -554,7 +568,29 @@ with sync_playwright() as p:
     ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); asked_done(pg); ask(pg); pg.locator('#hold-message').fill('Half a message')
     pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'x', report: 'r1' } }"); pg.wait_for_timeout(1800)
     check('put on hold elsewhere meanwhile: the words stay, it says so, and there’s nothing to send', pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'Half a message' and 'Kit’s account is on hold' in words(pg, PUT) and press(pg, 'Put on hold').get_attribute('aria-disabled') == 'true', words(pg, 'body')[-400:])
-    press(pg, 'Cancel').click(); pg.wait_for_timeout(150); check('and the report behind it has the hold', pg.locator('.reporthold').count() == 1 and holds(pg) == [], words(pg, DLG)); closes(pg, 'held elsewhere', pe, ctx)
+    shot(pg, 'hold-elsewhere'); press(pg, 'Cancel').click(); check('held elsewhere: leaving the words asks', pg.locator('.appdialog').count() == 1 and pg.locator(PUT).count() == 1); pg.locator('.appdialog .btn.danger').click(); pg.wait_for_timeout(150); check('and the report behind it has the hold', pg.locator('.reporthold').count() == 1 and holds(pg) == [], words(pg, DLG)); closes(pg, 'held elsewhere', pe, ctx)
+    # on hold elsewhere, and this list doesn't know: the press is answered, but these words weren't sent
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Half a message')
+    pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'x', report: 'r1', email: 'sent' } }"); press(pg, 'Put on hold').click(); pg.wait_for_timeout(500)
+    check('on hold before this press: its words stay, and it says so', len(holds(pg)) == 1 and pg.locator(PUT).count() == 1 and pg.locator('#hold-message').input_value() == 'Half a message' and 'Kit’s account is on hold' in words(pg, PUT) and press(pg, 'Put on hold').get_attribute('aria-disabled') == 'true', words(pg, 'body')[-300:])
+    check('and still asks before they go', pg.evaluate("(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; })()")); closes(pg, 'on hold before', pe, ctx)
+    # no answer, and the list says it was saved: the box goes, and nothing is asked after
+    ctx, pg, pe = open_page(b, mock(), init=FAST); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); pg.evaluate('window.__rpcHang = { admin_hold_put: true }')
+    pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'Why', report: 'r1', email: 'waiting' } }"); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold')
+    check('no answer, but saved: the box goes', pg.locator(PUT).count() == 0 and words(pg, '.reporthold') == HELD(), words(pg, DLG)); go(pg, '#/help'); check('and nothing is asked on leaving', asked == [], asked); closes(pg, 'saved, no answer', pe, ctx)
+    # the list hears of the hold while it's still being sent: its own answer closes the box
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); pg.evaluate("window.__rpcSlow = { admin_report_done: 500, admin_hold_put: 1500 }"); done(pg).click(); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_timeout(2600)
+    check('heard twice: the box is gone, the hold is there once', pg.locator(PUT).count() == 0 and pg.locator('.reporthold').count() == 1 and len(holds(pg)) == 1, words(pg, 'body')[-300:]); closes(pg, 'heard twice', pe, ctx)
+    # the reply and the hold beside each other: neither takes the other's words
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); asked_done(pg); write(pg, 'Hello'); pg.evaluate("window.__MOCK.holds = { 'p-r1': { started_at: new Date().toISOString(), message: 'x', report: 'r1' } }"); pg.wait_for_timeout(1800)
+    check('put on hold while a reply is written: the reply stays, the report has the hold', pg.locator('#reply-message').count() == 1 and pg.input_value('#reply-message') == 'Hello' and pg.locator('.reporthold').count() == 1, words(pg, 'body')[-300:]); closes(pg, 'reply and hold', pe, ctx)
+    m = mock(); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1'}}
+    ctx, pg, pe = open_page(b, m); opened(pg, 'r1', '.reporthold'); pg.evaluate("window.__rpcSlow = { admin_hold_end: 1200 }"); press(pg, 'Take it off hold', '.reporthold').click(); write(pg, 'Hello'); pg.wait_for_timeout(1500)
+    check('taken off hold while a reply is written: the reply stays', pg.locator('#reply-message').count() == 1 and pg.input_value('#reply-message') == 'Hello' and pg.locator('.reporthold').count() == 0, words(pg, 'body')[-300:]); closes(pg, 'reply and off hold', pe, ctx)
+    # after the idle lock, the words of both boxes are still theirs
+    ctx, pg, pe = open_page(b, mock()); opened(pg, 'r1'); write(pg, 'To Ana'); pg.evaluate("window.__MOCK.mfa = { ageSec: 31 * 60 }; sessionStorage.setItem('fs_admin_seen', String(Date.now() - 31 * 60e3))"); send(pg).click(); pg.wait_for_selector('#lock-code')
+    pg.fill('#lock-code', '123456'); pg.click('#lock-form button[type=submit]'); pg.wait_for_selector(LIST + ' [data-id]'); opened(pg, 'r1'); write_hold(pg, '')
+    check('a reply kept over the lock isn’t in the hold’s box', pg.input_value('#hold-message') == ''); pg.keyboard.press('Escape'); write(pg, ''); check('and is still in its own', pg.input_value('#reply-message') == 'To Ana', pg.input_value('#reply-message')); closes(pg, 'both and lock', pe, ctx)
     # a refusal the page has no words of its own for: it didn't work
     NO = 'That didn’t work. Try again in a moment.'
     ctx, pg, pe = open_page(b, mock(), init="window.__rpcError = { admin_hold_put: { code: 'P0001', message: 'no', status: 400 } };"); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_timeout(500)
@@ -564,7 +600,7 @@ with sync_playwright() as p:
     check('refused, Take it off hold: it didn’t work', NO in words(pg, '.reporthold') and 'don’t know' not in words(pg, '.reporthold'), words(pg, '.reporthold')); closes(pg, 'refused end', pe, ctx)
     # deleting the account while on hold
     asked_on = now - timedelta(days=3); goes = asked_on + timedelta(days=30)
-    m = mock([dict(KIT, deleting_at=iso(asked_on)), dict(MAX, deleting_at=iso(asked_on))]); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1'}}
+    m = mock([dict(KIT, deleting_at=iso(asked_on)), dict(MAX, deleting_at=iso(asked_on))]); m['holds'] = {'p-r1': {'started_at': iso(now), 'message': 'x', 'report': 'r1', 'email': 'sent'}}
     ctx, pg, pe = open_page(b, m); opened(pg, 'r1', '.reporthold')
     check('deleting: the day, as drawn', f'the reason. Kit’s deleting the account. It goes on {goes.day} {goes.strftime("%B %Y")}. Take it off hold' in words(pg, '.reporthold'), words(pg, '.reporthold')); shot(pg, 'deleting')
     pg.keyboard.press('Escape'); opened(pg, 'r2'); check('not on hold: nothing about it', 'deleting' not in words(pg, DLG), words(pg, DLG)); closes(pg, 'deleting', pe, ctx)

@@ -315,8 +315,11 @@
   begin
     d := pg_get_functiondef('private.send_verdict(uuid,text,text,uuid,text,text)'::regprocedure);
     k := 'where p.id = pid and p.deleting_at is null) then return ''gone''; end if;';
-    if d ~ 'k\.class = ''account''' and (length(d) - length(replace(d, k, ''))) / length(k) = 1 then ok := ok + 1; else problems := problems || 'what the hold''s migration looks for isn''t there once'::text; end if;
-    if to_regclass('private.account_holds') is not null then
+    -- run without the migration (the suite does), nothing put that part back, so there is nothing to look at
+    if d !~ 'k\.class = ''account''' then skipped := skipped || '8 production''s order (this migration isn''t run again here)'::text;
+    elsif (length(d) - length(replace(d, k, ''))) / length(k) = 1 then ok := ok + 1; else problems := problems || 'what the hold''s migration looks for isn''t there once'::text; end if;
+    if d !~ 'k\.class = ''account''' then null;
+    elsif to_regclass('private.account_holds') is not null then
       execute replace(d, k, k || E'\n  if private.on_hold(coalesce(pid, (select u.id from auth.users u where lower(u.email) = em limit 1))) then return ''on_hold''; end if;');
       if pg_temp.he_five(kit, null, null, 'email') = 'ok' and pg_temp.he_five(kit, null, null, 'app') = 'ok' and private.send_verdict(kit, null, null, null, 'signup_thanks', 'email') = 'on_hold' and private.send_verdict(kit, null, null, null, 'board_reply', 'app') = 'on_hold'
       then ok := ok + 1; else problems := problems || 'both parts together'::text; end if;

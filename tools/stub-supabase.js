@@ -8,7 +8,7 @@ const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__go
 //  S.onHold = { deleting_at } (null when no date): the signed-in member's account is on hold. The gate refuses every table and
 //    function with FS001 but those below; a test can set it on window.__MOCK while the app is open, and take it away.
 //  S.cardHeld = true: the card a link opens is somebody's on hold. S.heldMembers = [ids]: people on hold, for everyone else.
-//  S.holds = { member id: { started_at, message, report } }: the holds the Reports page put on. S.noHolds: a database without any of it.
+//  S.holds = { member id: { started_at, message, report, email } }: the holds the Reports page put on (email: what became of it). S.noHolds: a database without any of it.
 const HOLD = { code: 'FS001', message: 'account on hold' };
 const HOLD_CALLS = new Set(['my_hold', 'set_account_deleting', 'my_delete_check', 'am_i_approved',   // and whatever a signed-out visitor may run:
   'email_confirm', 'email_choices', 'email_choice_set', 'email_stop', 'invite_clicked', 'guest_invite_view', 'guest_rsvp', 'help_anon_read', 'help_missed',
@@ -900,7 +900,7 @@ const derived = {
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
       from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by },
-      S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null },   // deleting_at: only while on hold
+      S.noHolds ? {} : { hold_since: (holdOn(x.about_id) || {}).started_at || null, deleting_at: holdOn(x.about_id) ? x.deleting_at || null : null, hold_email: (holdOn(x.about_id) || {}).email || null },   // deleting_at: only while on hold
       'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
   },
   // As 20261231110000_hold_emails.sql answers
@@ -930,8 +930,9 @@ const derived = {
     if (a.p_message && [...a.p_message].length > 2000) return raised('message too long', '22023');
     if (a.p_report && !(S.reports || []).some(r => r.id === a.p_report && r.about_id === a.p_member)) return raised('no such report', 'P0002');
     S.holds = S.holds || {};
-    if (!S.holds[a.p_member]) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null };
-    return { state: 'on_hold' };
+    const was = S.holds[a.p_member];   // as 20261231121000_hold_tells.sql answers: other words on someone on hold are left out
+    if (!was) S.holds[a.p_member] = { started_at: new Date().toISOString(), message: a.p_message || null, report: a.p_report || null, email: a.p_message ? 'waiting' : null };
+    return was && a.p_message && was.message !== a.p_message ? { state: 'on_hold', already: true } : { state: 'on_hold' };
   },
   admin_hold_end(a) {
     if (!readsReports()) return raised('admins only');

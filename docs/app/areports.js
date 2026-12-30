@@ -31,9 +31,9 @@ const notAllowed = e => !!e && (e.code === '42501' || /not allowed|admins only/i
 // The Reports page that is up now, with the report open on it (pop). An answer that comes late goes to this one, whichever
 // page or pop-up asked for it.
 let up = null;
-// What's being written in a box over a report, { box, report, words, mine }, kept until it's sent or let go: the idle lock takes the
-// page without asking. id and sent: the last send's own id, and its words
-let draft = null;
+// What's being written in the boxes over the reports, one { words, mine } for each box and report, kept until it's sent or let go:
+// the idle lock takes the page without asking. sent: the words last sent; id: a reply's own id for them
+const drafts = new Map();
 const upNow = () => up && up.live() ? up : null;
 
 export async function reportsView() {
@@ -195,7 +195,7 @@ export async function reportsView() {
     on(document, 'keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented && !e.target.closest('.appdialog')) { e.preventDefault(); if (asks) asks.leave(); else dlg.close(); } });
     on(document, 'click', e => { if (e.target.closest && e.target.closest('#side a[href="#/admin/reports"]') && !(asks && asks.typed())) dlg.close(); });
     on(beside, 'change', behind);
-    on(window, 'beforeunload', e => { if (replying) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
+    on(window, 'beforeunload', e => { if (replying || (holding && asks && asks.kind === 'hold')) { e.preventDefault(); e.returnValue = ''; } });   // reloading while it's being sent: did it go?
     dlg.addEventListener('close', () => {
       if (self.pop === pop) self.pop = null;
       if (asks) asks.shut();
@@ -255,7 +255,9 @@ export async function reportsView() {
         if (words) { said.textContent = words; said.hidden = false; }
       } });
       return h('div', { class: 'saybox reporthold', role: 'status', tabindex: '-1' }, h('strong', { text: t('reports.hold_is', { name }) }),
-        h('p', { text: isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }) }),
+        // the email is said to have gone only once it has: not while it waits, when it didn't arrive, or when there was none
+        h('p', { text: (isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }))
+          + (d.hold_email === 'sent' ? (locale() === 'ja' ? '' : ' ') + t('reports.hold_told', { name }) : '') }),
         d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
@@ -265,7 +267,7 @@ export async function reportsView() {
       if (!pg) return null;
       if (ok) {
         const there = dlg.isConnected;
-        pg.isHeld(row.id, on, pop);
+        pg.isHeld(row.id, on, r.data.already ? null : pop);   // already: somebody else's hold, and what was written here wasn't sent
         if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
         return null;
       }
@@ -278,8 +280,9 @@ export async function reportsView() {
       if (dlg.isConnected) return words;
       ctx.flash(words, 'bad'); return null;
     }
-    // "Put Kit on hold" asks first, over the report. There has to be a message. Nothing closes it while it's being sent, and
-    // no late answer closes it but its own: what changes meanwhile changes the report behind it
+    // "Put Kit on hold" asks first, over the report. There has to be a message, and it's guarded as a reply is (typing, below).
+    // Nothing closes it while it's being sent, and no late answer closes it but its own: what changes meanwhile changes the
+    // report behind it
     function askHold(d) {
       if (asks) return;
       const name = firstOf(d), shade = h('div', { class: 'reportscrim over' });
@@ -288,13 +291,15 @@ export async function reportsView() {
       const put = h('button', { type: 'button', class: 'btn', i18n: 'reports.hold_yes', onclick: async () => {
         const words = box.value.trim();
         if (holding || !words || over) return;
-        sent = words; holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
+        const last = keep.draft;
+        last.sent = words; holding = true; put.setAttribute('aria-busy', 'true'); box.readOnly = true; said.hidden = true;
         const r = await sendSame(asked(s => rpc('admin_hold_put', { p_member: d.about_id, p_report: d.id, p_message: words }, s)));
         holding = false; put.removeAttribute('aria-busy'); box.readOnly = false;
+        if (r.state === 'answered' && r.data && r.data.already) last.sent = null; else if (r.state === 'answered') keep.over();
         const wrong = holdSaid(r, true, d);
         if (wrong) { said.textContent = wrong; said.hidden = false; }
       } });
-      let sent = null, over = false;   // the message as it was last sent; on hold already, by another press
+      let over = false;   // on hold already, by another press
       const ready = () => put.setAttribute('aria-disabled', String(over || !box.value.trim()));
       const pop = h('dialog', { class: 'reportdlg holdask', 'aria-labelledby': 'hold-title' }, h('h2', { id: 'hold-title', text: t('reports.hold_ask', { name }) }),
         h('p', { text: t('reports.hold_body', { name }) }), h('label', { class: 'lbl', for: 'hold-message', text: t('reports.hold_message', { name }) }), box,
@@ -302,10 +307,11 @@ export async function reportsView() {
         h('div', { class: 'reportend' }, said, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => asks && asks.leave() }), put));
       asks = { nodes: [shade, pop], kind: 'hold', typed: () => holding || !!box.value.trim(),
         // the list says they're on hold now, or off it: this question's own press, landed after all, or somebody else's
-        landed: on => on && !holding && sent !== null && sent === box.value.trim(),
+        landed: on => on && !holding && !!keep.draft.sent && keep.draft.sent === box.value.trim(), sent: () => keep.over(),
         stands(on) { over = on; ready(); said.hidden = !on; said.textContent = on ? t('reports.hold_is', { name }) : ''; },
         shut() { asks = null; pop.remove(); shade.remove(); dlg.inert = false; },
-        leave() { if (holding) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
+        async leave() { if (holding || !await keep.letGo()) return; this.shut(); land(inside.querySelector('.puthold') || x); } };
+      const keep = typing('hold', box, () => holding);
       ready();
       dlg.after(shade, pop); dlg.inert = true;
       pop.show(); skipDoubleTap(pop); box.focus();
@@ -319,16 +325,17 @@ export async function reportsView() {
       h('p', { class: 'reportnote', text: t('reports.quote', { note: r.message }) }),
       h('div', { class: 'hint small reportfrom', text: (r.email === 'sent' ? t('reports.reply_sent', { name: fromFirst(d) }) + ' · ' : '') + timeOf(r.sent_at) })));
     // A box over the report with words typed in it (el): they're never lost without asking. typed(): there are some, and they
-    // aren't being sent. Every way out goes through letGo(), or through the page's own question (ctx.guard); draft covers the rest.
+    // aren't being sent. Every way out goes through letGo(), or through the page's own question (ctx.guard); drafts cover the rest.
     const typing = (kind, el, busy) => {
-      const typed = () => !busy() && !!el.value.trim();
-      if (!draft || draft.box !== kind || draft.report !== row.id || !draft.mine()) draft = { box: kind, report: row.id, words: '', mine: sameMember() };
-      const mine = draft;
+      const typed = () => !busy() && !!el.value.trim(), key = kind + ' ' + row.id;
+      drafts.forEach((d, k) => { if (!d.mine()) drafts.delete(k); });
+      const mine = drafts.get(key) || { words: '', mine: sameMember() };
+      drafts.set(key, mine);
       let asking = false;
       el.value = mine.words;
       el.addEventListener('input', () => { mine.words = el.value; });
       ctx.guard(typed);
-      return { typed, draft: mine, over() { ctx.guard(null, typed); if (draft === mine) draft = null; },
+      return { typed, draft: mine, over() { ctx.guard(null, typed); if (drafts.get(key) === mine) drafts.delete(key); },
         async letGo() {
           if (asking) return false;
           asking = true;
@@ -417,10 +424,12 @@ export async function reportsView() {
       if (at) x.focus();
     },
     isHeld(on, own) {   // own: this report's own press said so
-      if (!known || !!known.hold_since === on) return;
-      const open = asks && !(asks.kind === 'hold' && (own || asks.landed(on))) ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
-      if (asks && !open) asks.shut();
-      known = { ...known, hold_since: on ? new Date().toISOString() : null }; ended = !on;
+      if (!known) return;
+      const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(on)), said = !!known.hold_since === on;   // said: the list has said so since
+      if (said && !mine) return;
+      const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
+      if (mine) { asks.sent(); asks.shut(); }
+      if (!said) { known = { ...known, hold_since: on ? new Date().toISOString() : null, hold_email: null }; ended = !on; }
       show(known); skipDoubleTap(dlg);
       if (open) return open.kind === 'hold' ? open.stands(on) : undefined;
       if (at) boxOf().focus({ preventScroll: true });

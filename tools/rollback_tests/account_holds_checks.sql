@@ -270,7 +270,7 @@
     ['put on', 'own', 'public.admin_hold_put($kit, $rep, E''  Zz58hmessage why \n'')', 'j = ''{"state": "on_hold"}'''],
     ['the row', 'db', '(select to_jsonb(h) from private.account_holds h where h.member = $kit)',
       'j ->> ''message'' = ''Zz58hmessage why'' and (j ->> ''report'')::uuid = $rep and (j ->> ''started_by'')::uuid = $own and j ->> ''email'' = ''zz58h.kit@example.test'' and j ->> ''ended_at'' is null'],
-    ['put on again', 'own', 'public.admin_hold_put($kit, null, ''Zz58hother'')', 'j = ''{"state": "on_hold"}'''],
+    ['put on again', 'own', 'public.admin_hold_put($kit, null, ''Zz58hother'')', 'j ->> ''state'' = ''on_hold'''],
     ['still the first', 'db', '(select jsonb_agg(h.message) from private.account_holds h where h.member = $kit)', 'j = ''["Zz58hmessage why"]'''],
     ['my_hold', 'kit', 'public.my_hold()', 'j = ''{"on_hold": true, "deleting_at": null}'''],
     ['another member''s my_hold', 'ana', 'public.my_hold()', 'j = ''{"on_hold": false, "deleting_at": null}'''],
@@ -475,8 +475,8 @@
     ['is an admin no more', 'sta', 'jsonb_build_array(private.is_admin(), private.may_remove_photos(), public.am_i_admin())', 'j = ''[false, false, false]'''],
     ['taken off', 'own', 'public.admin_hold_end($sta)', 'j ->> ''state'' = ''off_hold'''],
     ['and is again', 'sta', 'jsonb_build_array(private.is_admin(), private.may_remove_photos())', 'j = ''[true, true]'''],
-    -- messages: every kind there is, by both ways, stops at the hold, but for signing in
-    ['messages', 'db', '(select jsonb_object_agg(q.k, q.v) from (select m.class = ''sign_in'' as k, jsonb_agg(distinct private.send_verdict($kit, null, ''person'', $ana, m.kind, c)) as v
+    -- messages: every kind there is, by both ways, stops at the hold, but for signing in and what is about the account itself
+    ['messages', 'db', '(select jsonb_object_agg(q.k, q.v) from (select m.class in (''sign_in'', ''account'') as k, jsonb_agg(distinct private.send_verdict($kit, null, ''person'', $ana, m.kind, c)) as v
        from private.message_kinds m, unnest(array[''app'', ''email'']) c group by 1) q)', 'j = ''{"true": ["ok"], "false": ["on_hold"]}'''],
     ['messages, by address', 'db', 'to_jsonb(private.send_verdict(null, ''zz58h.kit@example.test'', ''business'', $bus, ''invites'', ''email''))', 'j = ''"on_hold"'''],
     ['messages to somebody else', 'db', 'to_jsonb(private.send_verdict($ana, null, ''person'', $dan, ''board_reply'', ''app''))', 'j = ''"ok"'' or j ->> ''error'' like ''%no kind%'''],

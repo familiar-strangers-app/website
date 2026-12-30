@@ -1073,6 +1073,8 @@ j := public.admin_reports_page('hold');
 select (x ->> 'id')::uuid into tk from jsonb_array_elements(j -> 'rows') x where x ->> 'id' = drep::text and (x ->> 'on_hold')::boolean;
 if tk = drep and (j -> 'counts' ->> 'hold')::int >= 1 then ok := ok + 1; else bad := bad || ' | admin_reports_page: the report about someone on hold is not under hold'; end if;
 if public.admin_report_open(drep) ->> 'hold_since' is not null then ok := ok + 1; else bad := bad || ' | admin_report_open: no hold_since'; end if;
+if public.admin_report_open(drep) ->> 'hold_email' = 'waiting' then ok := ok + 1; else bad := bad || ' | admin_report_open: the email about the hold is not waiting'; end if;
+if public.admin_hold_put(d, null, 'Zzsmoke other') -> 'already' = 'true' then ok := ok + 1; else bad := bad || ' | admin_hold_put: other words on someone on hold are not said to be left out'; end if;
 {BACK}
 if private.send_verdict(d, null, 'business', bb, 'invites', 'email') = 'on_hold' then ok := ok + 1; else bad := bad || ' | send_verdict: not on_hold'; end if;
 if (select public.public_card('x', k.code, null) is null from public.cards k where k.profile_id = d and k.kind = 'personal') then ok := ok + 1; else bad := bad || ' | a hold left a card open'; end if;

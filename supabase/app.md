@@ -209,9 +209,11 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     that shows a member's details gets this from `private.sees_in_full`; one that gives details to a connection without it
     (an email, a phone, a birthday, a card) asks `on_hold` itself.
   - `my_hold()`: `on_hold` and `deleting_at`. In App admin, `admin_can('reports')`: `admin_hold_put(member, report, message)` and
-    `admin_hold_end(member)`, never on an app owner or the office account. They send nothing. `admin_reports_page` takes the
-    status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`, and `deleting_at`,
-    the day they asked for the account to be deleted, only while they're on hold.
+    `admin_hold_end(member)`, never on an app owner or the office account. Each queues its email in the same transaction, once
+    for a press that changed something, none for a hold with no message (`20261231121000_hold_tells.sql`). `admin_hold_put` adds
+    `already: true` when they were on hold with another message: the new one is neither kept nor sent. `admin_reports_page` takes the
+    status `hold` and gives `on_hold` and `counts.hold`; `admin_report_open` gives `hold_since`, `hold_email` (what became of that hold's email:
+    `waiting`, `sent`, `not_sent`, or null when it had none), and `deleting_at`, the day they asked for the account to be deleted, only while they're on hold.
   - `member_unavailable(member, handle)`, members only, one of the two: true only for someone on hold whom the caller isn't
     connected to, hasn't saved, and has no block with either way; false for everything else, with no reason. By handle, only
     one the caller would find were there no hold (`private.found_by_handle_off_hold`, the rule itself; `private.found_by_handle`
@@ -223,7 +225,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     same. Someone who joins through one is connected to nobody, and who brought them in is recorded.
   - `private.profile_view` answers `name`. `business_contacts_table` alone asks `private.profile_view_off_hold`: a business's
     contacts show as they did.
-  - `private.send_verdict` answers `on_hold` for every kind but sign-in. A wire they email waits for a yes, always.
+  - `private.send_verdict` answers `on_hold` for every kind but sign-in and class `account`. A wire they email waits for a yes, always.
   - What lists people leaves them out, or gives the name only: the directory, `search_v2`, `find_member`, contacts, dates, emails,
     `member_work`, `pass_on_card`, `common_connections`, `intro_stories`, `board_mention_search` and `private.list_pool`. The live
     link check, `link_health`, doesn't count their cards as broken.
@@ -231,7 +233,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     date: the deletion carries on as an ordinary one, they can keep the account, and a new hold finds the same date.
     `accounts_due_for_delete` has those with no profile too. `private.delete_waits` stops anything sooner in the trigger on
     auth.users, and such a refusal isn't recorded as a failure.
-  - Rolled-back test `tools/rollback_tests/account_holds_checks.sql`.
+  - Rolled-back tests `tools/rollback_tests/account_holds_checks.sql` and `hold_tells_checks.sql`.
 - **The app owner's reply to a report, and the emails about a hold or a closed account** (`20261231110000_hold_emails.sql`, whose
   header has every answer; new-look 58 part 4). No grants on either table.
   - private.person_report_replies: `send_id` (made by the app, one for each send), `report`, `message` (1 to 2,000
