@@ -2,6 +2,7 @@
 // The database decides who is admin (on the list, and an authenticator code entered in the last 12 hours);
 // this screen asks for the code, sets the authenticator up the first time, and asks again after 30 minutes idle.
 import { sb, h, field } from './lib.js?v=20261230094022';
+import { read } from './db.js?v=20261230094022';
 import { t } from './i18n.js?v=20261230094022';
 
 const IDLE = 30 * 60 * 1000;
@@ -10,8 +11,8 @@ const OTHER = 'fs_other_session';      // the other account's session, kept on t
 
 // What the database says about me. Never fails loudly: if it can't answer, I'm simply not admin.
 export async function adminStatus() {
-  const { data, error } = await sb.rpc('admin_status');
-  return (!error && data) || { listed: false, unlocked: false, staff: false, backoffice: false };
+  const { data } = await read(s => sb.rpc('admin_status').abortSignal(s));   // with a time limit: the first screen waits for it
+  return data || { listed: false, unlocked: false, staff: false, backoffice: false };
 }
 
 export function adminTouched() { try { sessionStorage.setItem(SEEN, String(Date.now())); } catch (e) {} }

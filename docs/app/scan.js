@@ -15,12 +15,10 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export const cardAt = (handle, token, face, tag) => ({ handle: handle || '', token: token || '', face: UUID.test(face || '') ? face : null,
   tag: /^[a-z0-9]{8,16}$/.test(tag || '') ? tag : null, ok: !!handle && UUID.test(token || '') });
 export const cardHash = p => '#/scan/' + [encodeURIComponent(p.handle), p.token, p.face || '-', p.tag || '-'].join('/');
-export const cardPage = p => 'card.html?' + new URLSearchParams(Object.entries({ h: p.handle, k: p.token, f: p.face, t: p.tag }).filter(([, v]) => v));
-// The app and the card page send a card to each other by who's signed in. When the app can't take it (signed out, or its
-// first reads can't load) it says so here, and the card page then draws the card itself, so the two never go in circles.
-const HERE = 'fs_card_here';
-export const stayOnCardPage = () => { try { sessionStorage.setItem(HERE, String(Date.now())); } catch (e) {} };
-export const toldToStay = () => { try { const at = Number(sessionStorage.getItem(HERE)); sessionStorage.removeItem(HERE); return Date.now() - at < 60000; } catch (e) { return false; } };
+// The app and the card page send a card to each other by who's signed in. When the app can't take it (signed out, its first
+// reads can't load, or it isn't running at all: cardguard.js) the address says stay=1, and the card page draws the card
+// itself, for as long as that address is open. So the two never go in circles, whatever this browser remembers.
+export const cardPage = p => 'card.html?' + new URLSearchParams(Object.entries({ h: p.handle, k: p.token, f: p.face, t: p.tag, stay: '1' }).filter(([, v]) => v));
 
 // "3 February", as a date you can ask again from is said
 export function longDay(iso) {
@@ -140,7 +138,8 @@ export async function scanCard(o) {
       const s = await standing(p);
       if (!live()) return;
       if (s.state === 'answered' && s.data && s.data.state !== 'none') return asked && s.data.state === 'connected' ? done(s) : show(s.data, true);
-      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state === 'refused' && r.error.code !== '40001' ? t('common.error') : t('scan.failed', { name }) }));
+      // "didn't send" is said only once the database has said there's no request; with no word from it at all, that isn't known
+      failed(h('p', { class: 'cardsay red', role: 'alert', text: r.state === 'refused' && r.error.code !== '40001' ? t('common.error') : t(s.state === 'answered' ? 'scan.failed' : 'scan.unsure', { name }) }));
     }
     const failed = words => { btn.disabled = false; btn.removeAttribute('aria-busy'); said.replaceChildren(words); btn.focus({ preventScroll: true }); };
     return [btn, save(), said, hint(t('scan.hint', { name }))];

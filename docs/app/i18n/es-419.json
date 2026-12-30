@@ -2789,6 +2789,7 @@
  "scan.own_show": "Mostrar mi código",
  "scan.own_choose": "Elegir qué aparece",
  "scan.failed": "No se envió. Probablemente sea tu conexión. Vuelve a presionar Conectar con {name}.",
+ "scan.unsure": "No sabemos si se envió. Probablemente sea tu conexión. Vuelve a presionar Conectar con {name}.",
  "scan.wait": "No puedes volver a pedirle a {name} hasta el {date}",
  "scan.wait_body": "Cancelaste tu última solicitud. Si estás con {name}, puedes escanear el código en el teléfono de {name}.",
  "scan.limit": "Ya van {limit} solicitudes hoy, el máximo que puedes enviar. Puedes pedirle a {name} mañana. Escanear el código en el teléfono de alguien no cuenta.",

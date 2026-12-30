@@ -45,7 +45,7 @@ with sync_playwright() as p:
     check('no profile: the card is kept for later, with its share tag', pend and {k: pend.get(k) for k in 'hkft'} == {'h': 'leo', 'k': CODE, 'f': None, 't': 'abc12345xy'}, pend)
     check('no profile: the kept card says when, and for whom', pend and isinstance(pend.get('at'), (int, float)) and 0 <= now_ms - pend['at'] < 60000 and pend.get('by') == 'u9', pend)
     check('no profile: nobody asked from the card page', not asked(pg))
-    check('no profile: on to the profile form', pg.url.endswith('/app/#/profile'), pg.url)
+    check('no profile: on to the profile form', pg.url.endswith('#/profile') and '/app/?v=' in pg.url, pg.url)
     # the app shows first-time setup; saving the profile brings them back to the card
     pg.wait_for_timeout(800)
     check('first-time setup shows', pg.locator('form input[name=handle]').count() == 1, pg.locator('main').inner_text()[:200] if pg.locator('main').count() else '')

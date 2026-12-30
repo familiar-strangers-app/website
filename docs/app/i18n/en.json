@@ -2789,6 +2789,7 @@
   "scan.own_show": "Show my code",
   "scan.own_choose": "Choose what’s on it",
   "scan.failed": "That didn’t send. It’s probably your connection. Press Connect with {name} again.",
+  "scan.unsure": "We don’t know if that sent. It’s probably your connection. Press Connect with {name} again.",
   "scan.wait": "You can’t ask {name} again until {date}",
   "scan.wait_body": "You cancelled your last request. If you’re with {name}, you can scan the code on {name}’s phone.",
   "scan.limit": "That’s {limit} requests today, the most you can send. You can ask {name} tomorrow. Scanning the code on someone’s phone doesn’t count.",

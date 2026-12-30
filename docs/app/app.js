@@ -19,7 +19,7 @@ import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=202612
 import { addPeopleButton } from './bizimport.js?v=20261230094022';
 import { noteDoor } from './doors.js?v=20261230094022';
 import { pubHeader, withNode, dayMonth } from './pubhead.js?v=20261230094022';
-import { cardAt, cardHash, cardPage, stayOnCardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, limitDialog, limitSay, REQUEST_LIMIT } from './scan.js?v=20261230094022';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, limitDialog, limitSay, REQUEST_LIMIT } from './scan.js?v=20261230094022';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
@@ -32,7 +32,8 @@ let priv = null;    // my private details
 // first read answers, and again after a read that failed (priv keeps the last good copy; privReady() reads again).
 let privLoaded = false;
 let isAdmin = false;  // admin, with the authenticator code entered (the database decides)
-let adm = { listed: false, unlocked: false, staff: false, backoffice: false };   // admin_status(): on the list, code entered, staff, office account
+const NOT_ADMIN = { listed: false, unlocked: false, staff: false, backoffice: false };
+let adm = NOT_ADMIN;   // admin_status(): on the list, code entered, staff, office account
 let unseenNotes = 0;   // in-app notes not yet seen, for the menu
 
 // Every profile column members may read (the QR token is kept secret)
@@ -1077,10 +1078,10 @@ const toggle = p => () => { p.hidden = !p.hidden; if (!p.hidden) { const i = p.q
 let myWork = [], myWaiting = [];
 async function loadMyWork() {
   const [{ data: rows }, { data: waiting }] = await Promise.all([
-    sb.from('work_emails').select('id,email,title,business_id,position').order('position'),
-    sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at')]);
+    read(s => sb.from('work_emails').select('id,email,title,business_id,position').order('position').abortSignal(s)),
+    read(s => sb.from('work_email_requests').select('id,email,title,business_id,position,replaces').is('confirmed_at', null).is('withdrawn_at', null).order('created_at').abortSignal(s))]);
   const ids = [...new Set([...(rows || []), ...(waiting || [])].map(r => r.business_id).filter(Boolean))];
-  const { data: bizs } = ids.length ? await sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids) : { data: [] };
+  const { data: bizs } = ids.length ? await read(s => sb.from('businesses').select('id,name,handle,logo_path,parent_id').in('id', ids).abortSignal(s)) : { data: [] };
   const by = Object.fromEntries((bizs || []).map(b => [b.id, b]));
   myWork = (rows || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));
   myWaiting = (waiting || []).map(r => Object.assign({}, r, { biz: by[r.business_id] || null }));   // none before the migration
@@ -5729,7 +5730,7 @@ async function helpArticleView(slug, anchor) {
 // ---------- feedback: members send it, Tim reads it. Not a chat: replies go by email. ----------
 let fbNotice = null;   // read-by-Tim notices still to show, loaded once per visit
 async function loadFeedbackNotice() {
-  const { data } = await sb.rpc('feedback_notices');
+  const { data } = await read(s => sb.rpc('feedback_notices').abortSignal(s), { tries: 1, limitMs: 3000 });   // the first screen waits for it
   fbNotice = data && data.length ? data : null;
 }
 function feedbackBanner() {
@@ -6014,6 +6015,7 @@ function deletingView() {
 // copy, and saves of private details wait until they're read again (privLoaded false; privReady). It throws an error
 // marked fsFailed when there's nothing to go on: at boot and sign-in (no copy yet: "Couldn't connect" with Try again,
 // firstReads), or with no profile copy at all (as a failed profile read always did).
+let moreReads = null;   // admin_status and your work emails, while they're still being read
 async function loadMe() {
   const uid = session.user.id, hadCopy = privLoaded || !!me;
   const [r1, r2] = await Promise.all([
@@ -6027,7 +6029,13 @@ async function loadMe() {
   if (ok1) me = r1.data;
   if (ok2) { priv = r2.data; privLoaded = true; }
   myCards = null; myBiz = undefined; myBizAt = 0;
-  if (me) { [adm] = await Promise.all([adminStatus(), loadMyWork()]); isAdmin = !!adm.unlocked; }
+  if (!me) return;
+  const rest = moreReads = Promise.all([adminStatus(), loadMyWork()]).then(([a]) => { if (moreReads !== rest) return; moreReads = null; adm = a; isAdmin = !!a.unlocked; });
+  if (!cardNext()) return rest;
+  // a card is opening and needs neither: it isn't held up. If this turns out to be the office account, the card is drawn
+  // again as it shows there; any other screen waits for them (render)
+  adm = NOT_ADMIN; isAdmin = false;
+  rest.then(() => { if (adm.backoffice && onCard()) render(); });
 }
 
 // loadMe for boot and sign-in: true once it has read, false (the failure screen) if it couldn't.
@@ -6049,23 +6057,42 @@ async function privReady() {
   return true;
 }
 
-// A card opened before they could connect (signed out, or with no profile yet; lib.js keeps it) opens again now, with its
-// share tag. Nobody is asked by this: Connect is there to press. Answers true when it moved the address (the move draws
-// the card). It's let go once the card has been on screen (scanView), so a load that fails keeps it for the next open.
-// Someone with no profile yet is brought to it once: from then it's theirs (`by`), and waits for the profile to be saved.
-function toKeptCard() {
-  if (!session || onCard() || (me && me.deleting_at)) return false;
+// Where the app goes when it opens, or someone signs in, with no address of its own: the newest of the card they opened
+// before they could connect (signed out, or with no profile yet; lib.js keeps it) and the way back to a link opened
+// signed out. An address of its own always stays. The one not opened now is kept for the next time.
+// A kept card opens with its share tag, and nobody is asked by it: Connect is there to press. It's let go once it has been
+// on screen (scanView), so a load that fails keeps it. Someone with no profile yet is brought to it once: from then it's
+// theirs (`by`), and waits for the profile to be saved.
+const ownAddress = () => !/^#?\/?$|^#[^/]*(access_token|error)/.test(location.hash);
+function keptCard() {
+  if (!session || onCard() || (me && me.deleting_at)) return null;
   const kept = pendingCard(session.user.id);   // too old, or kept by someone else: dropped
-  if (!kept || (!me && kept.by)) return false;
+  if (!kept || (!me && kept.by)) return null;
   const p = cardAt(kept.h || '-', kept.k, kept.f, kept.t);
-  if (!p.ok) { dropPendingCard(); return false; }
-  return goTo(cardHash(p));
+  if (!p.ok) { dropPendingCard(); return null; }
+  return { to: cardHash(p), at: kept.at };
 }
+function nextStop() {
+  if (ownAddress()) return null;
+  const card = keptCard(), back = savedReturn();
+  if (card && !(back && back.at > card.at)) return card.to;
+  return me && back ? back.to : null;   // no profile yet: the profile form first
+}
+// Answers true when it moved the address: the move draws that screen (hashchange), so the caller mustn't draw it as
+// well, or the screen would load twice and count two views (review-fixes 39).
+function goNext() {
+  const back = savedReturn(), to = nextStop();
+  if (me && back && back.to === (to || location.hash)) { try { localStorage.removeItem('fs_return'); } catch (e) {} }   // there now
+  return !!to && goTo(to);
+}
+const toKeptCard = () => { const c = keptCard(); return !!c && goTo(c.to); };   // the profile is saved: back to the card
+// a card is what's opening: nothing else is waited for (its own address, or a kept one)
+const cardNext = () => !!onCard() || /^#\/scan\//.test(nextStop() || '');
 // The card a link or a scanned code opened, for someone signed in (scan.js draws it)
 function scanView(x) {
   const nav = here(), { page } = nav, uid = session.user.id, p = cardAt(decodeOr(x.h), x.k, x.f, x.t);
   const isKept = () => { const c = pendingCard(uid); return c && c.k === p.token ? c : null; };
-  const letGo = () => { if (isKept()) { dropPendingCard(); try { localStorage.removeItem('fs_return'); } catch (e) {} } };
+  const letGo = () => { if (isKept()) dropPendingCard(); };   // only the card: a way back to something else stays
   page(h('p', { class: 'hint', i18n: 'common.loading' }));
   return scanCard({ p, inApp: true, who: !me ? 'new' : adm.backoffice || me.deleting_at ? 'office' : 'member',   // a hidden account can't ask either
     draw: node => page(node), live: nav.live,
@@ -6079,18 +6106,16 @@ function scanView(x) {
 // The address, when it's a card's: { h, k, f, t }
 const onCard = () => { const hit = matchRoute(route()); return hit && hit.row.card ? hit.p : null; };
 // The card page draws it instead: signed out, or the app can't load who's signed in. The link still opens the card (rule 1).
-function toCardPage(x) { stayOnCardPage(); location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.f, x.t))); return true; }
+function toCardPage(x) { location.replace(cardPage(cardAt(decodeOr(x.h), x.k, x.f, x.t))); return true; }
 
 // A link opened while signed out (an event, a person) opens again once you're in
 function rememberReturn() {
-  const hsh = location.hash;
-  if (hsh && hsh !== '#/' && hsh !== '#' && !/access_token|error/.test(hsh)) { try { localStorage.setItem('fs_return', JSON.stringify({ to: hsh, at: Date.now() })); } catch (e) {} }
+  if (ownAddress()) { try { localStorage.setItem('fs_return', JSON.stringify({ to: location.hash, at: Date.now() })); } catch (e) {} }
 }
-// Answers true when it moved the address: the move draws that screen (hashchange), so the caller mustn't draw it as
-// well, or the screen would load twice and count two views (review-fixes 39).
-function takeReturn() {
-  let r = null; try { r = JSON.parse(localStorage.getItem('fs_return') || 'null'); localStorage.removeItem('fs_return'); } catch (e) {}
-  return !!(r && r.to && Date.now() - r.at < 7 * 864e5) && goTo(r.to);
+// The way back, { to, at }, if there's one and it's no more than a week old
+function savedReturn() {
+  let r = null; try { r = JSON.parse(localStorage.getItem('fs_return') || 'null'); } catch (e) {}
+  return r && r.to && Date.now() - r.at < 7 * 864e5 ? r : null;
 }
 // Sets the address; true if that changed it (a hashchange, and so a render, follows)
 function goTo(to) {
@@ -6296,6 +6321,7 @@ async function render() {
     const { data: ok } = await sb.rpc('am_i_approved');
     return nav.run(() => ok ? profileView(true) : waitingView());
   }
+  if (me && moreReads && !row.card) { await moreReads; if (!nav.live()) return; }   // left over from opening on a card
   if (me && me.deleting_at && !row.card) return nav.run(() => deletingView());
   if (adm.backoffice && !row.office) { nav.go('#/admin'); return; }   // the office account is back office only
   if (row.admin) {   // Admin needs the authenticator code, and asks again after 30 minutes idle
@@ -6330,8 +6356,8 @@ async function render() {
     const card = onCard();
     if (!card) await untilLoaded(firstReads, readsShow); else if (!await firstReads()) return toCardPage(card);
     if (me && me.locale && me.locale !== locale()) await untilLoaded(() => loadLocale(pickLocale(me.locale)), bareShow);
-    if (me) { startTracking(); flushShares(); await loadFeedbackNotice(); syncTimezone(me.id); }
-    moved = toKeptCard() || !!(me && !card && takeReturn());
+    if (me) { startTracking(); flushShares(); const notice = loadFeedbackNotice(); if (!cardNext()) await notice; syncTimezone(me.id); }
+    moved = goNext();
   }
   listening = true;
   sb.auth.onAuthStateChange(async (event, s) => {
@@ -6340,8 +6366,8 @@ async function render() {
     const was = !!session; session = s;
     if (dropStory && !(s && me && s.user.id === me.id)) dropStory();   // another member, or none: the last one's story answers leave the screen
     if (s) codeSentTo = null;   // signed in: whoever signs in here next starts at the email step
-    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!toKeptCard() && !(me && takeReturn())) render(); }
-    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; render(); }
+    if (s && !was) { await untilLoaded(firstReads, readsShow); if (me) { startTracking(); flushShares(); syncTimezone(me.id); } if (!goNext()) render(); }
+    if (!s && was) { stopTracking(); me = priv = null; privLoaded = false; moreReads = null; render(); }
   });
   let lastHash = location.hash;
   window.addEventListener('hashchange', () => {

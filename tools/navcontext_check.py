@@ -167,30 +167,40 @@ with sync_playwright() as p:
 
     # ---- a card kept to add later (scan-to-connect): finished at boot or at sign-in, Contacts is drawn once ----
     keep = "localStorage.setItem('fs_pending_card', JSON.stringify({h: 'sam', k: '00000000-0000-4000-8000-000000000002', f: null, at: Date.now()}));"
-    def scan_case(label, signed_in, fail):
+    def scan_case(label, signed_in, fail, address=''):
         m = copy.deepcopy(mock)
         if not signed_in: m['session'] = None
         m.setdefault('rpc', {})['public_card'] = {'handle': 'sam', 'first_name': 'Sam', 'last_name': 'Zz', 'channels': {}}
         init = keep + ("window.__rpcFailIf = n => n === 'open_card';" if fail else '')
         ctx, pg, pe = open_ctx(b, m, init)
-        pg.goto(BASE + '/app/#/profile'); pg.wait_for_timeout(1500 if not signed_in else 4500)   # a failed load tries twice more
+        pg.goto(BASE + '/app/' + address); pg.wait_for_timeout(1500 if not signed_in else 4500)   # a failed load tries twice more
         if not signed_in:
             pg.evaluate("window.__MOCK.session = {user: {id: 'u1', email: 'tim@example.com'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)")
             pg.wait_for_timeout(4500)
         tried = calls(pg, 'open_card')
-        check(label + ': the address moves to the card', pg.evaluate('location.hash').startswith('#/scan/sam/'), pg.evaluate('location.hash'))
         check(label + ': nobody is asked', calls(pg, 'ask_by_card') + calls(pg, 'connect_by_card') == 0)
-        check(label + ': one view of the card counted, none of the profile', views_of(pg, 'scan') == 1 and views_of(pg, 'profile') == 0, [views_of(pg, 'scan'), views_of(pg, 'profile')])
-        if fail:   # the card couldn't load: it says so, drawn once (one load, three tries)
-            check(label + ': says the link is fine, after one load', tried == 3 and pg.locator('main button', has_text='Try again').count() == 1, tried)
+        if address:   # an address the person opened is never taken over: the screen there is drawn once, and the card stays kept
+            check(label + ': the address stays', tried == 0 and pg.evaluate('location.hash') == address, [tried, pg.evaluate('location.hash')])
+            check(label + ': the profile is drawn', h1(pg) == 'Tim Bern', h1(pg))
+            check(label + ': one view counted', views_of(pg, 'profile') == 1 and views_of(pg, 'scan') == 0, views_of(pg, 'profile'))
+            check(label + ': the card is still kept', pg.evaluate("!!localStorage.getItem('fs_pending_card')"))
         else:
-            check(label + ': the card is drawn once', tried == 1 and calls(pg, 'card_state') == 1 and h1(pg) == 'Sam Zz', [tried, calls(pg, 'card_state'), h1(pg)])
+            check(label + ': the address moves to the card', pg.evaluate('location.hash').startswith('#/scan/sam/'), pg.evaluate('location.hash'))
+            check(label + ': one view of the card counted, none of the profile', views_of(pg, 'scan') == 1 and views_of(pg, 'profile') == 0, [views_of(pg, 'scan'), views_of(pg, 'profile')])
+            if fail:   # the card couldn't load: it says so, drawn once (one load, three tries)
+                check(label + ': says the link is fine, after one load', tried == 3 and pg.locator('main button', has_text='Try again').count() == 1, tried)
+            else:
+                check(label + ': the card is drawn once', tried == 1 and calls(pg, 'card_state') == 1 and h1(pg) == 'Sam Zz', [tried, calls(pg, 'card_state'), h1(pg)])
         check(label + ': no page errors', not pe, pe)
         ctx.close()
     scan_case('kept card, at boot', True, False)
     scan_case('kept card, at sign-in', False, False)
     scan_case('kept card that fails to load, at boot', True, True)
     scan_case('kept card that fails to load, at sign-in', False, True)
+    scan_case('kept card and an address, at boot', True, False, '#/profile')
+    scan_case('kept card and an address, at sign-in', False, False, '#/profile')
+    scan_case('kept card that fails to load and an address, at boot', True, True, '#/profile')
+    scan_case('kept card that fails to load and an address, at sign-in', False, True, '#/profile')
     b.close()
 
 print('errors:', errs if errs else '[]')

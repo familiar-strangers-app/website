@@ -1,15 +1,20 @@
 // What a card link or a scanned code opens. Signed out, the card is drawn here, under the public header, with ways to sign
 // in, join or save it. Signed in, the app draws it inside its frame (scan.js draws both; new-look 120). If the app
-// couldn't (it says so, stayOnCardPage), the card is drawn here for them too, so the link always opens the card (rule 1).
+// couldn't (the address says stay=1), the card is drawn here for them too, so the link always opens the card (rule 1).
 import { sb, h, savePendingCard, isGone, forgetGoneSession, untilLoaded } from './lib.js?v=20261230094022';
 import { loadLocale, pickLocale } from './i18n.js?v=20261230094022';
 import { pubHeader } from './pubhead.js?v=20261230094022';
 import { noteJoinLink } from './doors.js?v=20261230094022';
-import { cardAt, cardHash, openCard, scanCard, toldToStay } from './scan.js?v=20261230094022';
+import { cardAt, cardHash, openCard, scanCard } from './scan.js?v=20261230094022';
 
 const root = document.getElementById('app');
 const params = new URLSearchParams(location.search);
 const p = cardAt(params.get('h'), params.get('k'), params.get('f'), params.get('t'));
+const stay = params.get('stay') === '1';
+// The app, at this release's own address: a browser may still hold the app page of the release before, which doesn't know
+// a card's address, but never one with this tag (the ?v= this file was loaded with; the app itself reads nothing from it)
+const release = new URL(import.meta.url).searchParams.get('v');
+const APP = './' + (release ? '?v=' + release : '');
 
 // The language file, through db.js. If it can't be loaded: "Couldn't connect" with Try again, in the chosen language
 // (never a page of raw keys, never a dead link), until it can.
@@ -19,7 +24,7 @@ const words = code => untilLoaded(() => loadLocale(code),
 let got = null, session = null;
 const joinHref = card => '../join.html?i=' + encodeURIComponent(card.handle) + '&k=' + encodeURIComponent(p.token) + (p.tag ? '&t=' + p.tag : '');
 const keep = () => savePendingCard(p.handle, p.token, p.face, p.tag, session && session.user.id);   // kept while signed in: only for this person
-const keepAndGo = () => { keep(); location.href = './'; };
+const keepAndGo = () => { keep(); location.href = APP; };
 let drawn = 0, noted = false;
 function show() {
   const mine = ++drawn, card = got && got.data;
@@ -31,11 +36,10 @@ function show() {
 }
 
 (async function () {
-  const stay = toldToStay();
   await words(pickLocale());
-  const { data } = await sb.auth.getSession();
-  session = data.session;
-  if (session && p.ok && !stay) { location.replace('./' + cardHash(p)); return; }
+  // a sign-in that can't be renewed on this connection never holds the card up: it opens as for a stranger
+  session = await Promise.race([sb.auth.getSession().then(r => r.data.session, () => null), new Promise(r => setTimeout(r, 6000, null))]);
+  if (session && p.ok && !stay) { location.replace(APP + cardHash(p)); return; }
   if (p.ok) {
     got = await openCard(p);
     // a sign-in left from a deleted account: forget it here and open the card as a stranger

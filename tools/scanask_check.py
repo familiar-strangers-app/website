@@ -4,6 +4,8 @@
 # (Accept, Not now, one that has gone, one answered on another device); the wait and the day's limit at every Connect
 # button (the event page's is in guestlink_check.py); and the words that say it.
 # Usage: python3 tools/scanask_check.py [390|1280]   (needs the local server from check.sh on FS_TEST_PORT)
+# Also: the card opens just after a release, with a start-up read that never answers or an app file that's lost, and a kept
+# card never takes over an address the person opened.
 # FS_SHOTS=<folder> also saves each state's picture there, named after its drawing.
 from chrome import CHROME, BASE
 from playwright.sync_api import sync_playwright
@@ -67,7 +69,10 @@ with sync_playwright() as p:
         w = pg.evaluate('document.documentElement.scrollWidth'); check(name + ': nothing runs off the side', w <= size, w)
     def until_true(pg, js, ms=5000):
         for _ in range(ms // 100):
-            if pg.evaluate(js): return True
+            try:
+                if pg.evaluate(js): return True
+            except Exception as e:   # the page is moving on: ask the next one
+                if 'navigation' not in str(e): raise
             pg.wait_for_timeout(100)
         return False
     # where the focus is, in words: the element's tag and text ('BODY' alone when it was lost)
@@ -80,7 +85,7 @@ with sync_playwright() as p:
     # ---------- the card's states ----------
     c, pg = opened(mock(), LINK + '&t=' + TAG)
     m = text(pg)
-    check('signed in: the card opens inside the app', '/app/#/scan/' in pg.url and pg.locator('.side:visible, .topbar:visible, .phonebar:visible, nav:visible').count() > 0, pg.url)
+    check('signed in: the card opens inside the app', re.search(r'/app/\?v=\d+#/scan/', pg.url) and pg.locator('.side:visible, .topbar:visible, .phonebar:visible, nav:visible').count() > 0, pg.url)
     check('the card shows what it shows', all(x in m for x in ['Sam Ito', '@samito', 'Sound engineer · Auckland', 'Night Shift', 'sam@post.example', 'samito.sound']), m)
     check('Connect, Save and the line under them', btn(pg, 'Connect with Sam').count() == 1 and btn(pg, 'Save to my phone').count() == 1 and HINT in m, m)
     check('opening asks nobody', not calls(pg, 'ask_by_card') and not calls(pg, 'connect_by_card'))
@@ -108,7 +113,7 @@ with sync_playwright() as p:
     check('signed out: nothing that needs a member is asked', not calls(pg, 'card_state') and not calls(pg, 'ask_by_card'))
     check('signed out: the Join link names the card', link(pg, 'Join Familiar Strangers').get_attribute('href') == f'../join.html?i=samito&k={CODE}')
     shot(pg, 'Scancard_phoneout'); fits(pg, 'signed out')
-    btn(pg, 'Sign in to connect').click(); pg.wait_for_url('**/app/'); pg.wait_for_timeout(500)
+    btn(pg, 'Sign in to connect').click(); pg.wait_for_url(re.compile(r'/app/\?v=\d+$')); pg.wait_for_timeout(500)
     check('Sign in keeps the card', (kept(pg) or {}).get('k') == CODE and (kept(pg) or {}).get('by') is None, kept(pg)); c.close()
     c, pg = opened(mock(session=False, profile=False), LINK + '&t=' + TAG)
     check('Join carries the tag, as it did', link(pg, 'Join Familiar Strangers').get_attribute('href') == f'../join.html?i=samito&k={CODE}&t={TAG}')
@@ -226,6 +231,9 @@ with sync_playwright() as p:
     # ---------- rule 1: the card always opens ----------
     c, pg = opened(mock(), init="window.__rpcFailIf = n => n === 'card_state';", wait='.scancard .connect')
     check('where they stand can’t be read: the card, with Connect', 'Sam Ito' in text(pg) and "doesn't work" not in text(pg))
+    pg.evaluate("window.__rpcFailIf = n => n === 'card_state' || n === 'ask_by_card'"); btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardsay', timeout=20000); m = text(pg)
+    check('no word at all after a press: says it isn’t known, never that it didn’t send', 'We don’t know if that sent. It’s probably your connection. Press Connect with Sam again.' in m and 'didn’t send' not in m, m); shot(pg, 'Scancard_unsure')
+    pg.evaluate("window.__rpcFailIf = n => n === 'card_state'")
     btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.saybox', timeout=15000)
     check('and the press sorts it out', 'We’ve asked Sam.' in text(pg)); c.close()
     c, pg = opened(mock(), init="let n = 0; window.__rpcFailIf = f => f === 'open_card' && ++n < 3;", wait='.scancard .connect')
@@ -249,6 +257,39 @@ with sync_playwright() as p:
     m = mock(); m['tables']['profiles'][0]['deleting_at'] = ago(days=1); c, pg = opened(m)
     check('a hidden account: the card opens, no Connect', 'Sam Ito' in text(pg) and pg.locator('.connect').count() == 0, text(pg)); c.close()
 
+    # a browser that still holds the app page of the release before (it knows no card address): the link never lands on it
+    OLD = '<!doctype html><title>old</title><main class="old">That page doesn’t exist</main>'
+    def stale(m, url, act=None):
+        c, pg = page_for(m); c.route(re.compile(r'/app/(index\.html)?$'), lambda r: r.fulfill(status=200, content_type='text/html; charset=utf-8', body=OLD)); pg.goto(url); pg.wait_for_timeout(1500)
+        if act: act(pg)
+        return c, pg
+    c, pg = stale(mock(), LINK)
+    check('just after a release: the card still opens in the new app', pg.locator('.old').count() == 0 and pg.locator('.scancard .connect').count() == 1 and re.search(r'/app/\?v=\d+#/scan/', pg.url), pg.url); c.close()
+    c, pg = stale(mock(session=False), LINK, lambda pg: (btn(pg, 'Sign in to connect').click(), pg.wait_for_timeout(1500)))
+    check('just after a release: Sign in too', pg.locator('.old').count() == 0 and pg.locator('input[type=email]').count() == 1, pg.url); c.close()
+    # one read that never answers, or one of the app's files that never comes: the card opens all the same
+    drawn = lambda pg: pg.locator('.scancard .connect').count() == 1 and 'Sam Ito' in text(pg)
+    for f in ('admin_status', 'feedback_notices', 'work_emails', 'work_email_requests', 'my_businesses', 'my_notification_count'):
+        c, pg = page_for(mock(), "window.__rpcHang = {%s: true}; window.__tableHang = {%s: true};" % (f, f)); pg.goto(LINK)
+        ok = until_true(pg, "!!document.querySelector('.scancard .connect')", 4000)
+        check(f'{f} never answers: the card isn’t held up', ok and '/app/?v=' in pg.url, (pg.url, text(pg, 'body')[:120])); c.close()
+    def lost(name, init='', route=None, held=()):
+        c, pg = page_for(mock(), init); hops = []; pg.on('framenavigated', lambda fr: hops.append(fr.url))
+        if route: c.route(re.compile(route[0]), route[1])
+        pg.goto(LINK); until_true(pg, "!!document.querySelector('.scancard .connect')", 15000)
+        check(name + ': the card page draws the card', drawn(pg) and '/app/card.html' in pg.url and 'stay=1' in pg.url, (pg.url, text(pg, 'body')[:120]))
+        n = len(hops); pg.wait_for_timeout(9000); check(name + ': and stays there', len(hops) == n and n <= 4 and drawn(pg), hops)
+        btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.saybox'); check(name + ': Connect works', 'We’ve asked Sam.' in text(pg))
+        for r in held:   # answered at last, or the test's browser complains about it
+            try: r.abort()
+            except Exception: pass
+        c.close()
+    for f in ('boards', 'poster', 'wire'): lost(f + '.js is lost', route=(r'/app/%s\.js' % f, lambda r: r.abort()))
+    held = []; lost('app.js never comes', route=(r'/app/app\.js', lambda r: held.append(r)), held=held)
+    lost('who they are never answers', init="window.__tableHang = {profiles: true}; try { Object.defineProperty(window, 'sessionStorage', {get() { throw new Error('off'); }}); } catch (e) {}")
+    c, pg = opened(mock()); pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(800)
+    check('from the card on to the app: the rest is there', 'Contacts' in text(pg), text(pg)[:120]); c.close()
+
     # ---------- the kept card ----------
     def boot(m, rec, url='/app/', age=0, wait=1500):
         c, pg = page_for(m, "if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); const r = %s; if (r) { r.at = Date.now() - %d; localStorage.setItem('fs_pending_card', JSON.stringify(r)); } }" % (json.dumps(rec), age))
@@ -268,6 +309,26 @@ with sync_playwright() as p:
     c, pg = page_for(mock(), "localStorage.setItem('fs_pending_card', JSON.stringify(Object.assign(%s, {at: Date.now()}))); window.__rpcFailIf = f => f === 'open_card';" % json.dumps(REC))
     pg.goto(BASE + '/app/'); pg.wait_for_selector('.scancard', timeout=15000)
     check('a kept card that couldn’t load stays kept', (kept(pg) or {}).get('k') == CODE, kept(pg)); c.close()
+    # the newest thing they opened wins; the other is kept for the next time the app opens with no address of its own
+    EV = '00000000-0000-4000-8000-0000000000e1'; TO = '#/event/' + EV
+    back = lambda pg: (json.loads(pg.evaluate("localStorage.getItem('fs_return') || 'null'") or 'null') or {}).get('to')
+    def way(ago_s, extra='', to=TO): return "if (!sessionStorage.getItem('w')) { sessionStorage.setItem('w', '1'); localStorage.setItem('fs_return', JSON.stringify({to: '%s', at: Date.now() - %d})); } %s" % (to, ago_s * 1000, extra)
+    def both(m, url, card_s, init, wait=1500):
+        c, pg = page_for(m, "if (!sessionStorage.getItem('s')) { sessionStorage.setItem('s', '1'); localStorage.setItem('fs_pending_card', JSON.stringify(Object.assign(%s, {at: Date.now() - %d}))); } %s" % (json.dumps(REC), card_s * 1000, init))
+        pg.goto(BASE + url); pg.wait_for_timeout(wait); return c, pg
+    for to in (TO, '#/contacts', '#/m/leepark', '#/notes'):
+        c, pg = both(mock(), '/app/' + to, 60, '')
+        check(f'a kept card, and {to[:9]} opened: it stays there', pg.evaluate('location.hash') == to and (kept(pg) or {}).get('k') == CODE and pg.locator('.scancard').count() == 0, (pg.url, kept(pg)))
+        if to == '#/contacts':
+            pg.goto(BASE + '/app/?again'); pg.wait_for_timeout(1500); check('the next open with no address of its own: the kept card', '#/scan/' in pg.url and kept(pg) is None, pg.url)
+        c.close()
+    c, pg = both(mock(), '/app/' + TO, 60, "window.__rpcFailIf = f => f === 'open_card';"); check('a kept card that can’t load, and an event opened: the event', pg.evaluate('location.hash') == TO and (kept(pg) or {}).get('k') == CODE, pg.url); c.close()
+    c, pg = both(mock(), '/app/', 600, way(60)); check('signing in from an event, a card kept before it: the event, the card still kept', pg.evaluate('location.hash') == TO and (kept(pg) or {}).get('k') == CODE and back(pg) is None, (pg.url, back(pg))); c.close()
+    c, pg = both(mock(), '/app/', 60, way(600)); check('a card opened after the event: the card, the way back to the event still kept', '#/scan/' in pg.url and back(pg) == TO, (pg.url, back(pg))); c.close()
+    for name, m, init in (('has gone', mock(card=None), ''), ('can’t load', mock(), "window.__rpcFailIf = f => f === 'open_card';"), ('is their own', mock(card={**CARD, 'handle': 'samito'}), "window.__MOCK.rpc.card_state = {state: 'own_card'};")):
+        c, pg = both(m, '/app/', 60, way(600, init), 4500); check(f'a kept card that {name} never deletes the way back', back(pg) == TO, (pg.url, back(pg))); c.close()
+    c, pg = both(mock(session=False), '/app/#/contacts', 60, ''); pg.evaluate("window.__MOCK.session = {user: {id: 'u1', email: 'tim@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session)"); pg.wait_for_timeout(1500)
+    check('signing in at an address of its own: it stays', pg.evaluate('location.hash') == '#/contacts' and (kept(pg) or {}).get('k') == CODE and back(pg) is None, (pg.url, back(pg))); c.close()
     c, pg = boot(mock(profile=False), REC)
     check('no profile yet: the kept card opens and becomes theirs', '#/scan/' in pg.url and 'Want to connect with Sam?' in text(pg) and (kept(pg) or {}).get('by') == ME, (pg.url, kept(pg))); c.close()
     c, pg = page_for(mock(session=False), "localStorage.setItem('fs_pending_card', JSON.stringify(Object.assign(%s, {at: Date.now()})));" % json.dumps(REC))
