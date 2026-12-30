@@ -528,7 +528,7 @@ with sync_playwright() as p:
     # an address that doesn't work, known as the press lands: on hold all the same, and it says both
     m = mock(); m['deadEmail'] = True
     ctx, pg, pe = open_page(b, m); opened(pg, 'r1'); ask(pg); pg.locator('#hold-message').fill('Why'); press(pg, 'Put on hold').click(); pg.wait_for_selector('.reporthold')
-    check('it can’t be emailed: it’s on hold, and says so', words(pg, '.flash.bad') == 'Kit’s on hold, but we couldn’t email Kit.' and words(pg, '.reporthold') == HELD(email='We couldn’t email Kit. The hold’s still on. ') and len(holds(pg)) == 1, words(pg, 'body')[-400:]); shot(pg, 'held-press-not-emailed'); closes(pg, 'dead address', pe, ctx)
+    check('it can’t be emailed: it’s on hold, and says so', pg.locator('.flash').count() == 0 and words(pg, '.reporthold') == HELD(email='Kit’s on hold, but we couldn’t email Kit. ') and len(holds(pg)) == 1, words(pg, 'body')[-400:]); shot(pg, 'held-press-not-emailed'); closes(pg, 'dead address', pe, ctx)
     # the businesses with no other admin, in place of the line about the others
     for alone, line in ((['Box Brats'], 'Kit’s the only admin of Box Brats, so nobody can run it while Kit’s on hold. Its page and events stay up.'), (['Box Brats', 'Koze Music'], 'Kit’s the only admin of Box Brats and Koze Music, so nobody can run them while Kit’s on hold. Their pages and events stay up.'),
             (['Box Brats', 'Koze Music', 'Loop Sync'], 'Kit’s the only admin of 3 businesses, so nobody can run them while Kit’s on hold. Their pages and events stay up.'), ([], 'The other admins carry on running any business Kit runs.')):

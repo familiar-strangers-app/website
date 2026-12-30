@@ -261,7 +261,7 @@ export async function reportsView() {
         // the email is said to have gone only once it has. With none (no message), nothing is said of one
         h('p', { text: (isToday(d.hold_since) ? t('reports.hold_today', { name }) : t('reports.hold_since', { name, date: sinceDay(d.hold_since) }))
           + (EMAILED[d.hold_email] ? gap() + t(EMAILED[d.hold_email], { name }) : '') }),
-        d.hold_email === 'not_sent' ? h('p', { class: 'warn notemailed', text: t('reports.hold_not_emailed', { name }) }) : null,
+        d.hold_email === 'not_sent' ? h('p', { class: 'warn notemailed', text: t(d.just_unsent ? 'reports.hold_no_email' : 'reports.hold_not_emailed', { name }) }) : null,
         d.deleting_at ? h('p', { text: t('reports.hold_deleting', { name, date: deletedOn(d.deleting_at) }) }) : null, said, h('div', { class: 'btns' }, off));
     }
     // What an answer about a hold says. It goes to the page and the report that are up now, whichever asked. The words of what
@@ -273,7 +273,7 @@ export async function reportsView() {
         const there = dlg.isConnected;
         const unsent = on && r.data.email === 'not_sent';   // on hold all the same
         pg.isHeld(row.id, on, r.data.already ? null : pop, r.data.already ? null : sent, unsent);   // already: somebody else's hold, and what was written here wasn't sent
-        if (unsent) ctx.flash(t('reports.hold_no_email', { name }), 'bad long', 6000);
+        if (unsent && !there) ctx.flash(t('reports.hold_no_email', { name }), 'bad long', 6000);   // else the report says it
         else if (!there) pg.heard.textContent = t(on ? 'reports.hold_is' : 'reports.hold_off', { name });
         return null;
       }
@@ -439,7 +439,7 @@ export async function reportsView() {
     isHeld(on, own, message, unsent) {   // own: this report's own press said so
       if (!known) return;
       const mine = on && !!asks && asks.kind === 'hold' && (own || asks.landed(message)), said = !!known.hold_since === on;   // said: the list has said so since
-      known = { ...known, hold_message: on && message || null };
+      known = { ...known, hold_message: on && message || null, just_unsent: !!(on && unsent) };   // just_unsent: this press said so
       if (said && !mine) return;
       const open = asks && !mine ? asks : null, at = !open && (!!asks || inside.contains(document.activeElement));
       if (mine) { asks.sent(); asks.shut(); }

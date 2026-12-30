@@ -70,6 +70,33 @@ grant execute on function public.member_away(uuid, text) to authenticated;
 -- ---------- 2. one line each in what is there ----------
 -- Each text is on one line and starts at its first word, so a function's indentation doesn't matter. It must be there as
 -- many times as said, or this stops; every other line of each function stays as it is.
+-- Two blocks, so tools/event_reads_check.py sees which ones name an event.
+do $patch$
+declare p text[]; d text; held text := 'private.on_hold((select auth.uid()))';
+begin
+  foreach p slice 1 in array array[
+    -- an event, for Kit
+    array['public.public_event(uuid)', '1', 'if e.visibility = ''hidden'' and not private.can_see_event(e.id) then',
+      'if e.visibility = ''hidden'' and (' || held || ' or not private.can_see_event(e.id)) then'],
+    array['public.public_event(uuid)', '1', '''signed_in'', (select auth.uid()) is not null);',
+      '''signed_in'', (select auth.uid()) is not null) || case when ' || held || ' then jsonb_build_object(''on_hold'', true,
+        ''my_rsvp'', (select r.status from public.rsvps r where r.event_id = e.id and r.profile_id = (select auth.uid()))) else ''{}''::jsonb end;'],
+    array['private.event_page_json(uuid)', '1', 'member boolean := false;', 'member boolean := false; held boolean := false;'],
+    array['private.event_page_json(uuid)', '1', 'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);',
+      'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);
+    -- someone on hold: what a signed-out visitor sees
+    if private.on_hold(me) then held := true; member := false; can_see := false; end if;'],
+    array['private.event_page_json(uuid)', '1', '''member'', member, ''my_rsvp'', my_status);',
+      '''member'', member, ''my_rsvp'', my_status) || case when held then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end;']
+  ] loop
+    d := pg_get_functiondef(case when position('(' in p[1]) > 0 then p[1]::regprocedure else p[1]::regproc::regprocedure end);
+    if position(p[4] in d) > 0 then continue; end if;
+    if (length(d) - length(replace(d, p[3], ''))) / length(p[3]) <> p[2]::int then
+      raise exception '%: this text was not found % time(s): %', p[1], p[2], p[3];
+    end if;
+    execute replace(d, p[3], p[4]);
+  end loop;
+end $patch$;
 do $patch$
 declare p text[]; d text; held text := 'private.on_hold((select auth.uid()))';
 begin
@@ -82,18 +109,6 @@ begin
       '|| jsonb_build_object(''member'', member) || case when private.on_hold(me) then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end;'],
     array['public.public_business(text)', '1', 'select jsonb_build_object(''id'', b.id, ''name'', b.name, ''handle'', b.handle, ''city'', b.city,',
       'select case when ' || held || ' then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end || jsonb_build_object(''id'', b.id, ''name'', b.name, ''handle'', b.handle, ''city'', b.city,'],
-    array['public.public_event(uuid)', '1', 'if e.visibility = ''hidden'' and not private.can_see_event(e.id) then',
-      'if e.visibility = ''hidden'' and (' || held || ' or not private.can_see_event(e.id)) then'],
-    array['public.public_event(uuid)', '1', '''signed_in'', (select auth.uid()) is not null);',
-      '''signed_in'', (select auth.uid()) is not null) || case when ' || held || ' then jsonb_build_object(''on_hold'', true,
-        ''my_rsvp'', (select r.status from public.rsvps r where r.event_id = e.id and r.profile_id = (select auth.uid()))) else ''{}''::jsonb end;'],
-    array['private.event_page_json(uuid)', '1', 'member boolean := false;', 'member boolean := false; held boolean := false;'],
-    array['private.event_page_json(uuid)', '1', 'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);',
-      'can_see := my_status in (''going'', ''maybe'') or private.can_manage_event(e.id);
-    -- someone on hold: what a signed-out visitor sees
-    if private.on_hold(me) then held := true; member := false; can_see := false; end if;'],
-    array['private.event_page_json(uuid)', '1', '''member'', member, ''my_rsvp'', my_status);',
-      '''member'', member, ''my_rsvp'', my_status) || case when held then ''{"on_hold": true}''::jsonb else ''{}''::jsonb end;'],
     array['public.guest_rsvp(uuid,text)', '1', 'select g.id, e.rsvp_open, e.cancelled, e.starts_at, e.ends_at into gi',
       'if ' || held || ' then raise exception ''account on hold'' using errcode = ''FS001''; end if;
   select g.id, e.rsvp_open, e.cancelled, e.starts_at, e.ends_at into gi'],

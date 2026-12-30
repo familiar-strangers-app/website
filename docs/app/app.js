@@ -1956,7 +1956,7 @@ async function savedContactView(p, redraw, block, say, away) {
   const [at, off] = await Promise.all([standing(p.id), away || awayNow({ id: p.id })]); if (!at) return 'failed';
   const box = blockBox(p, block, say, redraw), wait = waitHere(p, at, box, say), known = at.saved || at.conn || box || wait;
   const state = !block && off && off.state;
-  if (state === 'details') return awayView(p, at, redraw);
+  if (state === 'details') return nav.run(() => awayView(p, at, redraw));
   if (state === 'request' && !box && !wait) return page(backLink('#/contacts', t('contacts.heading')), h('section', { class: 'card pinned awayask' }, h('p', { class: 'typed', i18n: 'ask.away' }))) || true;
   if (state === 'card' && !box && !wait) return page(awayCard()) || true;
   const words = known && await yourWords(p.id); if (known && !words) return 'failed';

@@ -2977,7 +2977,7 @@
   "reports.hold_put": "Poner en pausa a {name}",
   "reports.hold_ask": "¿Poner en pausa la cuenta de {name}?",
   "reports.hold_body": "{name} no podrá usar la app hasta que quites la pausa. No saldrá en las búsquedas, y su tarjeta y su página dirán que no están disponibles. Sus publicaciones y conexiones se quedan.",
-  "reports.hold_admins": "Los negocios que administra siguen a cargo de las demás personas que los administran.",
+  "reports.hold_admins": "Los negocios que administra {name} siguen a cargo de las demás personas que los administran.",
   "reports.hold_alone": "{name} es la única persona que administra {business}, así que nadie podrá hacerlo mientras su cuenta esté en pausa. La página y los eventos siguen visibles.",
   "reports.hold_alone_more": "{name} es la única persona que administra {businesses}, así que nadie podrá hacerlo mientras su cuenta esté en pausa. Las páginas y los eventos siguen visibles.",
   "reports.hold_businesses": "{count} negocios",
