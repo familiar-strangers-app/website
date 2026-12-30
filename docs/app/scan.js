@@ -6,7 +6,7 @@
 import { sb, h, CHANNELS, channelLink, fullName, downloadVcard, safeUrl, icon, ICONS, appDialog, land, noSuchFn } from './lib.js?v=20261230192614';
 import { t, locale } from './i18n.js?v=20261230192614';
 import { avatar } from './media.js?v=20261230192614';
-import { read, sendSame } from './db.js?v=20261230192614';
+import { read, sendSame, sameMember } from './db.js?v=20261230192614';
 import { dayMonth } from './pubhead.js?v=20261230192614';
 
 ICONS.asked = 'M9 7H7a5 5 0 0 0 0 10h2M15 7h2a5 5 0 0 1 0 10h-2';
@@ -65,10 +65,11 @@ export const myBlocks = async () => {
 // Blocks someone (on), or unblocks them. A try with no answer may have gone through, so then whom you block now says which
 // it was. { state: 'done' | 'not' | 'unsure' (that couldn't be read either), refused: the database's no, when it was one }
 export async function setBlocked(id, on) {
-  const r = await (on ? blockMember(id) : unblockMember(id));
+  const mine = sameMember(), r = await (on ? blockMember(id) : unblockMember(id));
   if (r.state === 'answered') return { state: 'done' };
   console.error(r.error);
   if (r.state === 'refused') return { state: 'not', refused: r.error };
+  if (!mine()) return { state: 'unsure' };
   const now = await myBlocks();
   if (now.state !== 'answered' || !Array.isArray(now.data)) return { state: 'unsure' };
   return { state: now.data.some(b => b.id === id) === on ? 'done' : 'not' };
@@ -84,10 +85,11 @@ const waitedByBlock = data => !!data && data.because === 'block';
 // two stand says whether it landed. Answers what connect_request does; { state: 'failed' } when nothing was sent, and
 // { state: 'unsure' } when that couldn't be read either; { state: 'refused', error } for the database's no.
 async function askMember(id, source, message) {
-  const r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
+  const mine = sameMember(), r = await sendSame(s => sb.rpc('connect_request', { p_member: id, p_message: message || null, p_source: source }).abortSignal(s));
   if (r.state === 'answered') return r.data || {};
   console.error(r.error);
   if (r.state === 'refused') return { state: 'refused', error: r.error };
+  if (!mine()) return { state: 'unsure' };
   const now = await Promise.all(['requester', 'addressee'].map(side => read(s => sb.from('connections').select('requester,status').eq(side, id).abortSignal(s))));
   if (now.some(x => x.state !== 'answered')) return { state: 'unsure' };
   const c = now.flatMap(x => x.data || [])[0];   // only your own come back, so it's the one between you two
@@ -103,6 +105,7 @@ async function askMember(id, source, message) {
 //   look()             draws the page as it now is: they may be unblocked, and nothing else was answered
 export async function unblockDialog(id, name, source, message, { box, say, look } = {}) {
   let got = null, ui = null, free = false, unsure = false, finished = false, left = false, busy = false, running = null;
+  const mine = sameMember();   // once the member who opened this has gone, nothing more is sent or said
   const said = h('div', {}, h('p', { text: t('block.card_body', { name }) }));
   // what's true now: a heading, a line or two, and Connect to try again or Done
   const now = (title, words, again, wait) => {
@@ -120,6 +123,7 @@ export async function unblockDialog(id, name, source, message, { box, say, look 
     if (finished) return true;
     if (!free) {
       const r = await setBlocked(id, false);
+      if (!mine()) return null;
       unsure = r.state === 'unsure';
       if (r.state !== 'done') return notUnblocked(r);
       free = true;
@@ -127,6 +131,7 @@ export async function unblockDialog(id, name, source, message, { box, say, look 
     }
     if (left) return null;
     const a = await askMember(id, source, message), title = t('block.unblocked');
+    if (!mine()) return null;
     if (a.state === 'connected' || a.state === 'request_sent') { got = a.state === 'connected' ? a.state : 'sent'; return true; }
     if (a.state === 'unavailable') { got = a.state; return now(title, [t('block.unavailable', { name })]); }
     if (a.state === 'wait' && box) { got = { ...a, unblocked: true }; return true; }
@@ -139,6 +144,7 @@ export async function unblockDialog(id, name, source, message, { box, say, look 
   left = true;
   const midway = busy;
   await running;
+  if (!mine()) return null;
   if (midway && say && free) say(t('block.is_unblocked', { name }));
   if (midway && say && unsure) say(t('block.unsure_left'), true);
   if (!got && look && (free || unsure)) look();

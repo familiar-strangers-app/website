@@ -46,14 +46,22 @@ async function once(ask, limitMs) {
 
 // The same, for a write that only says how something stands (end a connection): sent twice it leaves
 // what sending it once does, so a try that ran out of time can be made again. No other write comes through here.
-export const sendSame = ask => read(ask);
+// It's sent as whoever is signed in, so once the member who pressed has gone it isn't tried again.
+export const sendSame = ask => read(ask, null, sameMember());
+
+// Has the member signed in here gone since? const mine = sameMember(); …later, mine(). lib.js's memberLeft() says when.
+let turn = 0;
+export const nextMember = () => { turn++; };
+export const sameMember = () => { const at = turn; return () => at === turn; };
 
 // `own`: this read's own numbers in place of the ones above, for one that must not hold a screen up ({ tries: 1, limitMs: 3000 }).
-export async function read(ask, own) {
+// `still`: before another try, is there still anyone to ask for?
+export async function read(ask, own, still) {
   const { tries, limitMs, pauseMs } = Object.assign({}, timing, own);
   let error = null;
   for (let i = 0; i < tries; i++) {
     if (i) await wait(pauseMs * i);
+    if (i && still && !still()) break;
     const r = (await once(ask, limitMs)) || {};
     if (r.late) { error = { message: 'time limit', status: 0 }; continue; }
     if (r.thrown) { error = { message: String(r.thrown && r.thrown.message || r.thrown), status: 0 }; continue; }

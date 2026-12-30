@@ -136,6 +136,27 @@ with sync_playwright() as p:
     pg = open_page('#/m/' + NIA, lambda m: m['tables'].update(saved_contacts=[]))
     menu(pg); check('not in your contacts: the name only, and only Block and Report in the menu', 'Nia Vale' in text(pg, 'main') and 'record fair' not in text(pg, 'main') and rows(pg) == [BLOCK('Nia'), REPORT('Nia')], rows(pg))
 
+    # 5. the member who opened the pop-up goes: it closes, nothing more is sent or said
+    OUT = "window.__MOCK.session = null; window.__authCb('SIGNED_OUT', null);"
+    IN = "window.__MOCK.session = {user: {id: 'u9', email: 'ann@post.example'}}; window.__authCb('SIGNED_IN', window.__MOCK.session);"
+    LEAVES = (('signed out in another tab', OUT), ('another member signed in', IN), ('signed out, then another member signed in', OUT + IN))
+    quiet = lambda pg: pg.locator('dialog[open], .flash').count() == 0
+    for how, js in LEAVES:
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': the question goes', quiet(pg) and not rpcs(pg, 'connection_remove'))
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.evaluate("window.__rpcFailIf = n => n === 'connection_remove'"); pg.locator(POP + ' .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(150); pg.evaluate(js + 'window.__rpcFailIf = null;'); pg.wait_for_timeout(2600)
+        check(how + ' between two tries: not tried again, and nothing said', quiet(pg) and len(rpcs(pg, 'connection_remove')) == 1 and pg.evaluate("window.__MOCK.tables.connections.some(c => c.id === 'c1')"), rpcs(pg, 'connection_remove'))
+        pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 600); pg.locator(POP + ' .btns button', has_text='Disconnect').click(); pg.wait_for_timeout(700); check('disconnected', text(pg, POP + ' h2') == 'You’ve disconnected'); pg.evaluate(js); pg.wait_for_timeout(400); check(how + ': what’s said after goes', quiet(pg))
+
+    # 6. a double tap on Disconnect opens the question, and that's all
+    for across in (.3, .4, .5, .6, .75, .95):
+        pg = open_page('#/m/ted'); menu(pg); box = pg.locator(MENU + ' [role=menuitem]', has_text='Disconnect').bounding_box(); x, y = box['x'] + box['width'] * across, box['y'] + box['height'] / 2
+        pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(500); check(f'a double tap {across} across: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1 and text(pg, POP + ' h2') == 'Disconnect from Ted?')
+    # and where its first tap lands on the very place the question's button will be
+    pg = open_page('#/m/ted'); menu(pg); press(pg, 'Disconnect', 300); box = pg.locator(POP + ' .btns button', has_text='Disconnect').bounding_box(); x, y = box['x'] + 20, box['y'] + 15; pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    pg.evaluate("addEventListener('click', e => { e.stopPropagation(); document.querySelector('main .sheetmenu [role=menuitem]').click(); }, { capture: true, once: true })"); pg.mouse.click(x, y); pg.wait_for_timeout(100); pg.mouse.click(x, y); pg.wait_for_timeout(450)
+    check('a double tap where its button is: the question is open and nothing went', not rpcs(pg, 'connection_remove') and pg.locator(POP).count() == 1); pg.mouse.click(x, y); pg.wait_for_timeout(600); check('and a press there a moment later works', len(rpcs(pg, 'connection_remove')) == 1)
+    pg = open_page('#/m/ted'); menu(pg); pg.locator(MENU + ' [role=menuitem]', has_text='Disconnect').press('Enter'); pg.locator(POP + ' .btns button', has_text='Disconnect').press('Enter'); pg.wait_for_timeout(700); check('the keyboard works at once', len(rpcs(pg, 'connection_remove')) == 1)
+
     b.close()
 print('errors:', errs)
 sys.exit(1 if errs else 0)
