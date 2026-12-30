@@ -11,7 +11,8 @@ Without --yes it says what it would do and sends nothing. Staging only: the proj
 Signs in with a link made by staging's secret key (from the Keychain, read as staging_send.py reads it); no email is sent,
 and no key, link or token is printed. The admin with the code is not tried here: that needs an authenticator, so it is
 covered by the rolled-back test, and by pressing "Remove their photo" on staging.
-Last line: PHOTOS ok=N problems=none. The lines starting "note" say how long copies of a removed picture are still handed out.
+Last line: PHOTOS ok=N problems=none. A copy of the removed picture still handed out after 90 seconds is a
+problem, with how long it had been. "STAGING LEFT CHANGED" says what the clean-up, three tries each, could not put back.
 """
 import base64, json, os, sys, time, urllib.error, urllib.parse, urllib.request, uuid
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -20,6 +21,21 @@ import staging_send as S
 URL = f'https://{S.REF}.supabase.co'
 ANA, SAM = 'seed-member@example.test', 'seed-admin@example.test'
 PNG = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+P+/HgAFhAJ/wlseKgAAAABJRU5ErkJggg==')
+
+
+WAIT = 90   # seconds to wait for kept copies of a removed picture to stop opening
+NET = (urllib.error.URLError, TimeoutError, ConnectionError, OSError, S.Failed)
+
+
+def again(step, tries=3, sleep=time.sleep):
+    """True once step() answers true; a network error counts as a try, like an answer of false."""
+    for i in range(tries):
+        if i: sleep(3 * i)
+        try:
+            if step(): return True
+        except NET as e:
+            print(f'note  no answer while putting staging back ({e.__class__.__name__}), try {i + 1} of {tries}')
+    return False
 
 
 def send(method, path, key, token=None, body=None, kind='application/json', extra=None):
@@ -89,9 +105,10 @@ def main(args):
 
     def upload():
         path = f'u/{uid}/{uuid.uuid4()}.png'
+        made.append(path)   # before it's sent: an answer that got lost may still have left the file
         st, _, d = send('POST', f'/storage/v1/object/media/{path}', pub, ana, PNG, 'image/png', {'cache-control': 'max-age=31536000', 'x-upsert': 'false'})
         check('upload', st == 200, (st, d))
-        made.append(path); return path
+        return path
     def save(path):
         st, _, d = send('PATCH', f'/rest/v1/profiles?id=eq.{uid}', pub, ana, {'avatar_path': path})
         return st in (200, 204)
@@ -118,10 +135,11 @@ def main(args):
         at = time.time()
         while True:
             a = address(one)
-            if a[0] != 200 or time.time() - at > 90: break
+            if a[0] != 200 or time.time() - at > WAIT: break
             time.sleep(10)
-        print(f'note  the old address, as people have it: HTTP {a[0]}, cache {a[1]}, {int(time.time() - at)} s after the removal'
-              + ('  <- a kept copy is still handed out' if a[0] == 200 else ''))
+        secs = int(time.time() - at)
+        print(f'note  the old address, as people have it: HTTP {a[0]}, cache {a[1]}, {secs} s after the removal')
+        check(f'the old address, as people have it, stops opening (looked for {secs} s)', a[0] == 404 or a[2] == '404', a)
 
         st, names = listed(ana)
         check('she lists her own folder', st == 200 and leaf(two) in names and leaf(one) not in names, (st, names))
@@ -132,13 +150,23 @@ def main(args):
             check(f'{who} removes none of it', st >= 400 or d == [], (st, d))
         a = address(two, fresh=True)
         check('the picture in use still opens', a[0] == 200, a)
+    except NET as e:
+        check('no answer from staging part way, so the rest was not tried', False, e.__class__.__name__)
     finally:
-        back = save(before)
-        check("Ana's profile is as it was", back)
-        for path in made if back else []:
+        def missing(path):
+            a = address(path, fresh=True)
+            return a[0] == 404 or a[2] == '404'
+        def tidy(path):
             remove(ana, path)
-        gone = [address(p, fresh=True) for p in made]
-        check('nothing left behind', all(a[0] == 404 or a[2] == '404' for a in gone), gone)
+            return missing(path)
+        left = []
+        if again(lambda: save(before)):
+            left = [f'the file media/{p}' for p in made if not again(lambda: tidy(p))]
+        else:   # her profile may still name one of them, so they stay
+            left = [f"Ana's profile picture (it was {before or 'none'})"] + [f'the file media/{p}' for p in made]
+        check('staging is as it was', not left, 'see the next line')
+        if left:
+            print('STAGING LEFT CHANGED: ' + '; '.join(left))
     print(f'PHOTOS ok={ok} problems={"; ".join(problems) or "none"}')
     return 1 if problems else 0
 

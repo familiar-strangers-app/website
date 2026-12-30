@@ -574,7 +574,7 @@ async function profileReadView() {
   const chans = Object.entries(pv.channels || {}).filter(([, v]) => v);
   const email = (session.user && session.user.email) || '';
   page(
-    oldPhotoNote(),
+    oldPhotoSpot(),
     h('section', { class: 'card pinned mycard' },
       h('div', { class: 'mycard-head' }, avatar(p, 'lg'),
         h('div', { class: 'mycard-id' }, h('h1', { class: 'profname', text: fullName(p) }),
@@ -687,34 +687,64 @@ function storySection(nav) {
 // were, so the screen can say so and offer to try again. Only while the app is open, and only for the member who tried.
 let picturesLeft = { by: null, of: {} };
 const leftOf = id => (session && picturesLeft.by === session.user.id && picturesLeft.of[id]) || [];
-// The picture a profile names now: its path, null for none, undefined when that couldn't be read
-async function picturePath(id) {
-  const r = await read(s => sb.from('profiles').select('avatar_path').eq('id', id).maybeSingle().abortSignal(s));
+// The picture a profile names now: its path, null for none, undefined when that couldn't be read. `own`: db.js read()
+async function picturePath(id, own) {
+  const r = await read(s => sb.from('profiles').select('avatar_path').eq('id', id).maybeSingle().abortSignal(s), own);
   return r.state === 'answered' && r.data ? r.data.avatar_path || null : undefined;
 }
-// True when none of these files, or of the ones left from before, is there any more. One the profile names is never touched.
+const QUICK = { tries: 1, limitMs: 2000 };   // a read that must not hold up a save
+// Removes these files, and the ones left from before; one the profile names is never touched. Answers what is so afterwards:
+// { state: 'gone' | 'left' (still there, or couldn't tell) | 'in_use' (nothing to remove: the profile names it), now: the profile's picture }.
+// It can take half a minute when storage stalls, so nothing on a screen waits for it: the place for photo notes, where
+// there is one, is drawn again when it's done, and nothing else is.
 async function clearPictures(id, paths) {
   const uid = session.user.id, old = [...new Set([...leftOf(id), ...paths])].filter(Boolean);
-  if (!old.length) return true;
+  if (!old.length) return { state: 'gone' };
   const now = await picturePath(id), go = old.filter(p => p !== now);
-  const gone = now !== undefined && (!go.length || await removePictures(go));
-  if (!session || session.user.id !== uid) return gone;
+  const ok = now !== undefined && (!go.length || await removePictures(go));
+  const done = { state: !ok ? 'left' : go.length ? 'gone' : 'in_use', now };
+  if (!session || session.user.id !== uid) return done;
   if (picturesLeft.by !== uid) picturesLeft = { by: uid, of: {} };
-  picturesLeft.of[id] = gone ? [] : go;
-  return gone;
+  picturesLeft.of[id] = [...leftOf(id).filter(p => !old.includes(p)), ...(ok ? [] : go)];   // another removal may have ended meanwhile
+  const spot = photoSpotOf(id); if (spot) spot.draw();
+  return done;
 }
-function oldPhotoNote() {
-  if (!leftOf(me.id).length) return null;
-  const btn = h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: async () => {
-    btn.disabled = true;
-    const gone = await clearPictures(me.id, []);
-    btn.disabled = false;
-    if (!gone) return flash(t('profile.old_photo_still'), 'bad');
-    flash(t('profile.old_photo_gone'), 'ok'); note.remove();
-  } });
-  const note = h('section', { class: 'card oldphoto', role: 'alert' }, h('p', { i18n: 'profile.old_photo_left' }),
-    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })), h('div', { class: 'btns' }, btn));
-  return note;
+// The place on a screen for notes about this person's photo. draw() answers what is in it now.
+const photoSpotOf = id => [...document.querySelectorAll('.photospot')].find(el => el.dataset.of === id);
+function photoSpot(id, draw) {
+  const el = h('div', { class: 'photospot', 'data-of': id });
+  el.draw = () => { const had = el.contains(document.activeElement); el.replaceChildren(...draw().filter(Boolean)); const b = had && el.querySelector('button'); if (b) b.focus(); };
+  el.draw();
+  return el;
+}
+const PHOTO_SAID = { gone: ['profile.old_photo_gone', 'ok'], left: ['profile.old_photo_still', 'bad'], in_use: ['profile.old_photo_in_use'] };
+const oldPhotoSpot = () => photoSpot(me.id, () => !me || !leftOf(me.id).length ? [] : [
+  h('section', { class: 'card oldphoto', role: 'alert' }, h('p', { i18n: 'profile.old_photo_left' }),
+    h('p', { class: 'hint' }, t('profile.old_photo_help') + ' ', h('a', { href: '#/feedback', i18n: 'nav.feedback' })),
+    h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: async e => {
+      e.currentTarget.disabled = true;
+      const { state } = await clearPictures(me.id, []);
+      if (state === 'left' && !(me && photoSpotOf(me.id))) return;   // they left the profile: it says so when they're back
+      const [key, kind] = PHOTO_SAID[state]; flash(t(key), kind);
+    } })))]);
+// An admin's "Remove their photo" on a member's page. The page isn't drawn again, so nothing being typed on it is lost:
+// `face` is the picture shown beside the name. What's left behind keeps a Try again, though the profile names no picture by then.
+function adminPhotoSpot(p, face) {
+  const show = now => { if (now === undefined) return; p.avatar_path = now; const f = avatar(p, 'lg'); face.replaceWith(f); face = f; };
+  return photoSpot(p.id, () => [
+    leftOf(p.id).length ? h('p', { class: 'nudge', role: 'alert', i18n: 'admin.photo_left' }) : null,
+    p.avatar_path || leftOf(p.id).length ? h('button', { class: 'link', i18n: p.avatar_path ? 'admin.remove_photo' : 'common.try_again', onclick: async e => {
+      if (p.avatar_path && !confirm(t('admin.remove_photo_confirm'))) return;
+      const btn = e.currentTarget, old = []; btn.disabled = true;
+      if (p.avatar_path) {
+        old.push(p.avatar_path, await picturePath(p.id, QUICK));   // the one this page shows, and the one there now
+        const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) { btn.disabled = false; return fail(error); }
+        show(null);
+      }
+      const { state, now } = await clearPictures(p.id, old);
+      show(now); const spot = photoSpotOf(p.id); if (spot) spot.draw();
+      flash(t(state === 'gone' ? 'admin.photo_gone' : state === 'in_use' ? 'admin.photo_in_use' : spot ? 'admin.photo_still' : 'admin.photo_left'), state === 'gone' ? 'ok' : 'bad');
+    } }) : null]);
 }
 
 // ---------- profile form (also used for first-time setup) ----------
@@ -795,8 +825,9 @@ function profileView(first) {
     // The picture is sent only when it changed here, so a form opened before another tab changed it can't put the old one back
     let old = [];
     if (photo.changed()) {
-      if (me) old = [me.avatar_path, await picturePath(me.id)];   // the one this page knows, and the one there now
+      const there = me ? picturePath(me.id, QUICK) : null, known = me && me.avatar_path;
       try { row.avatar_path = await photo.commit('u', session.user.id); } catch (x) { btn.disabled = false; return fail(x); }
+      old = [known, await there];   // the one this page knows, and the one there now
     }
     if (first) { Object.assign(row, findCtl.value()); row.card_photo = cardPhoto.checked; row.auto_accept = auto.checked; }   // after setup these switch on the profile, and who can find you in Settings
     if (!me) { try { row.onboard_started_at = localStorage.getItem('fs_onboard_started') || null; } catch (e) {} }
@@ -820,7 +851,9 @@ function profileView(first) {
     if (e2) { btn.disabled = false; return fail(e2); }
     priv = Object.assign(priv || {}, { id: session.user.id, channels, card_shows: cardShows, birth_day: bd, birth_month: bm });   // the same for the private details
     form.dispatchEvent(new Event('saved'));
-    await removing;   // what's left is said on the profile
+    // Usually it's gone in a moment. A storage that stalls holds nothing up: the profile says so when it's known
+    const inTime = await Promise.race([removing.then(() => true), new Promise(ok => setTimeout(() => ok(false), 2000))]);
+    if (!inTime) removing.then(({ state }) => { if (state === 'left' && me && photoSpotOf(me.id)) flash(t('profile.old_photo_still'), 'bad'); });
     btn.disabled = false;
     await loadMe();
     if (first) {
@@ -831,7 +864,7 @@ function profileView(first) {
     flash(workRes && workRes.limit ? t('work.limit') : workRes && workRes.sent ? t('work.saved_sent') : t('common.saved'), workRes && workRes.limit ? 'bad' : undefined);
     if (!nav.live()) return;   // not if they went elsewhere while the old picture was being removed
     location.hash = '#/profile';
-    if (me && leftOf(me.id).length) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
+    if (me && (!inTime || leftOf(me.id).length)) scrollTo(0, 0);   // the note about it is at the top, and Save is at the foot
   } },
     h('h1', { i18n: first ? 'onboard.heading' : 'profile.heading' }),
     first ? h('p', { class: 'typed', i18n: 'onboard.intro' }) : null,
@@ -1753,21 +1786,12 @@ async function memberView(x) {
     if (f) sharedFace = { mine, name: mine ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
   }
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
+  const face = avatar(p, 'lg');
   page(backLink('#/contacts', t('contacts.heading')),
     h('section', { class: 'card pinned' },
-    h('div', { class: 'who' }, avatar(p, 'lg'), h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
+    h('div', { class: 'who' }, face, h('div', {}, h('h1', { text: fullName(p) }), p.aka ? h('p', { class: 'aka', text: t('profile.aka_line', { name: p.aka }) }) : null,
       h('p', { class: 'hint', text: ['@' + p.handle, [p.roles, p.company].filter(Boolean).join(', '), p.city].filter(Boolean).join(' · ') }))),
-    isAdmin && leftOf(p.id).length ? h('p', { class: 'nudge', role: 'alert', i18n: 'admin.photo_left' }) : null,
-    // it stays while a file is left behind, though the profile names no picture by then
-    isAdmin && (p.avatar_path || leftOf(p.id).length) ? h('button', { class: 'link', i18n: p.avatar_path ? 'admin.remove_photo' : 'common.try_again', onclick: async e => {
-      if (p.avatar_path && !confirm(t('admin.remove_photo_confirm'))) return;
-      const btn = e.currentTarget, old = []; btn.disabled = true;
-      if (p.avatar_path) {
-        old.push(p.avatar_path, await picturePath(p.id));   // the one this page shows, and the one there now
-        const { error } = await sb.rpc('admin_clear_photo', { p_profile: p.id }); if (error) { btn.disabled = false; return fail(error); }
-      }
-      const gone = await clearPictures(p.id, old);
-      flash(t(gone ? 'admin.photo_gone' : 'admin.photo_still'), gone ? 'ok' : 'bad'); nav.run(() => memberView(x), 'again'); } }) : null,
+    isAdmin ? adminPhotoSpot(p, face) : null,
     statusLine,
     commonRow,
     theirNote ? h('p', { class: 'reqmsg memberreq', text: '“' + theirNote + '”' }) : null,

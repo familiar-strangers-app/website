@@ -3,7 +3,7 @@
 -- super admin; Kit, an admin of a kind made for this test, without `photos` and then with it; and a stranger.
 -- Each has the same questions asked of the same files, as `authenticated` or `anon`, each undone before the next: how many
 -- rows of the file they see, and how many a delete takes. Nothing here is kept.
--- declare: mem uuid; oth uuid; sta uuid; sup uuid; kit uuid; biz_m uuid; biz_o uuid; f_mem text; f_oth text; f_bm text; f_bo text; c record; x text; y text; cl_mem text; cl_sta text; cl_off text; cl_sup text; cl_kit text;
+-- declare: mem uuid; oth uuid; sta uuid; sup uuid; kit uuid; biz_m uuid; biz_o uuid; hid uuid; srs uuid; f_hid text; f_srs text; f_mem text; f_oth text; f_bm text; f_bo text; c record; x text; y text; cl_mem text; cl_oth text; cl_sta text; cl_off text; cl_sup text; cl_kit text;
 
 -- migration again
   perform set_config('request.jwt.claims', '{}', true);
@@ -37,16 +37,24 @@
   insert into private.admin_kind_can (kind, can) values ('zz_sixnine', 'zz69_made_up');
   insert into private.admins (user_id, kind) values (sta, 'staff'), (sup, 'super'), (kit, 'zz_sixnine');
   f_mem := 'u/' || mem || '/zz69.webp'; f_oth := 'u/' || oth || '/zz69.webp'; f_bm := 'b/' || biz_m || '/zz69.webp'; f_bo := 'b/' || biz_o || '/zz69.webp';
-  insert into storage.objects (bucket_id, name) values ('media', f_mem), ('media', f_oth), ('media', f_bm), ('media', f_bo), ('wire-raw', f_mem);
+  insert into public.events (host_id, business_id, title, starts_at, timezone, venue, city, visibility)
+  values (oth, biz_o, 'Zz69 private supper', current_date + 30 + time '12:00', 'UTC', 'Zz69 cellar', 'Lima', 'hidden') returning id into hid;
+  insert into public.event_series (business_id, host_id, title, timezone, start_time, starts_on, ends_on, city, visibility)
+  values (biz_o, oth, 'Zz69 private nights', 'UTC', '12:00', current_date + 7, current_date + 14, 'Lima', 'hidden') returning id into srs;
+  f_hid := 'e/' || hid || '/zz69.webp'; f_srs := 's/' || srs || '/zz69.webp';
+  insert into storage.objects (bucket_id, name) values ('media', f_hid), ('media', f_srs), ('media', f_mem), ('media', f_oth), ('media', f_bm), ('media', f_bo), ('wire-raw', f_mem);
   cl_mem := pg_temp.zz69_claims(mem, true);   -- a member may have an authenticator too
-  cl_sta := pg_temp.zz69_claims(sta, true); cl_off := pg_temp.zz69_claims(sta, false); cl_sup := pg_temp.zz69_claims(sup, true); cl_kit := pg_temp.zz69_claims(kit, true);
+  cl_oth := pg_temp.zz69_claims(oth, true); cl_sta := pg_temp.zz69_claims(sta, true); cl_off := pg_temp.zz69_claims(sta, false); cl_sup := pg_temp.zz69_claims(sup, true); cl_kit := pg_temp.zz69_claims(kit, true);
 
   -- 1. list and remove, one file at a time
   for c in select * from (values
       ('a member, their own', cl_mem, 'media', f_mem, 1), ('a member, someone else''s', cl_mem, 'media', f_oth, 0),
       ('a member, a business they run', cl_mem, 'media', f_bm, 0), ('a member, a business they don''t', cl_mem, 'media', f_bo, 0),
       ('a member, their id in another bucket', cl_mem, 'wire-raw', f_mem, 0),
-      ('a staff admin with the code, a member''s', cl_sta, 'media', f_oth, 1), ('a staff admin with the code, a business''s', cl_sta, 'media', f_bo, 1),
+      ('a staff admin with the code, a member''s', cl_sta, 'media', f_oth, 1), ('a staff admin with the code, a business''s', cl_sta, 'media', f_bo, 0),
+      ('a staff admin with the code, a hidden event''s', cl_sta, 'media', f_hid, 0), ('a staff admin with the code, a series''', cl_sta, 'media', f_srs, 0),
+      ('the super admin, a hidden event''s', cl_sup, 'media', f_hid, 0), ('a member, a hidden event''s', cl_mem, 'media', f_hid, 0),
+      ('the host, a hidden event''s', cl_oth, 'media', f_hid, 0),
       ('a staff admin without the code, a member''s', cl_off, 'media', f_oth, 0), ('a staff admin without the code, a business''s', cl_off, 'media', f_bo, 0),
       ('the super admin, a member''s', cl_sup, 'media', f_oth, 1), ('the super admin, another bucket', cl_sup, 'wire-raw', f_mem, 0),
       ('a kind without photos, a member''s', cl_kit, 'media', f_oth, 0),
@@ -60,6 +68,10 @@
   -- 2. asked for everything, a member gets their own file and no more
   x := pg_temp.zz69_call(cl_mem, 'select string_agg(name, '','') from storage.objects');
   if x = 'ok ' || f_mem then ok := ok + 1; else problems := problems || ('a member lists everything: ' || left(x, 200)); end if;
+
+  -- asked for everything, an admin with photos gets profile pictures and nothing else
+  x := pg_temp.zz69_call(cl_sta, 'select bool_and(name like ''u/%'')::text || '' '' || count(*) filter (where name like ''%/zz69.webp'') from storage.objects');
+  if x = 'ok true 2' then ok := ok + 1; else problems := problems || ('a staff admin lists everything: ' || left(x, 200)); end if;
 
   -- 3. writing over a file: their own only, and never into someone else's folder
   x := pg_temp.zz69_call(cl_mem, format('with d as (update storage.objects set name = %L where name = %L and bucket_id = ''media'' returning 1) select count(*) from d', 'u/' || mem || '/zz69b.webp', f_mem));

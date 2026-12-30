@@ -2,7 +2,9 @@
 #  - replaced, and removed: the old file is taken out of storage after the save, once; a save that leaves the picture
 #    alone doesn't send it and removes nothing; a save that fails removes nothing
 #  - storage failing, answering an empty list with the file still there, and never answering: three tries, the save
-#    stands, the profile says the old photo is still there, and Try again removes it; a photo the profile names again is left alone
+#    stands, the profile says the old photo is still there, and Try again removes it; a photo the profile names
+#    again is left alone, and the app says that and not that it's removed
+#  - storage stalling: Save waits 2 seconds, not for the three tries; the note comes when it's known, and what is being typed stays
 #  - an answer that got lost: the next empty list is looked up at the photo's address and counts as removed
 #  - another tab changed the picture meanwhile: the one there now goes too
 #  - an admin's "Remove their photo": the same, with the button still there to try again, which doesn't clear the profile twice
@@ -39,11 +41,11 @@ with sync_playwright() as p:
         if state['gone'] if look else state['broken']:
             return r.fulfill(status=400, content_type='application/json', body='{"statusCode":"404","error":"not_found","message":"Object not found"}')
         r.fulfill(status=200, content_type='image/png', body=PNG)
-    def start(path, admin=False, gone=False, broken=False):
+    def start(path, admin=False, gone=False, broken=False, limit=700):
         """gone: what the photo's address answers when it is looked up; broken: no picture loads"""
         state.update(gone=gone, broken=broken, looks=0)
         ctx = b.new_context(viewport={'width': W, 'height': 900})
-        ctx.add_init_script('window.__MOCK=' + json.dumps(mock(admin)) + '; window.__dbTiming = { limitMs: 700, pauseMs: 40 }')
+        ctx.add_init_script('window.__MOCK=' + json.dumps(mock(admin)) + '; window.__dbTiming = { limitMs: %d, pauseMs: 40 }' % limit)
         ctx.route('**/app/vendor/supabase-js-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body=stub))
         ctx.route('**/app/vendor/qrcode-*', lambda r: r.fulfill(status=200, content_type='application/javascript', body='export default {toCanvas(){}}'))
         ctx.route('https://fonts.googleapis.com/**', lambda r: r.abort())
@@ -124,6 +126,28 @@ with sync_playwright() as p:
     n = len(removes(pg)); pg.evaluate(f"window.__removeFail = false; window.__MOCK.tables.profiles[0].avatar_path = '{OLD}'")
     note(pg).locator('button').click(); pg.wait_for_timeout(500)
     check('a picture the profile names again is left alone', len(removes(pg)) == n and note(pg).count() == 0, removes(pg))
+    check('and it is not called removed', flash(pg, 'profile.old_photo_in_use') and not flash(pg, 'profile.old_photo_gone'), pg.locator('.flash').all_inner_texts())
+    ctx.close()
+
+    # storage stalls: three tries of 1.5 s, over 4.5 s
+    ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=2700, limit=1500)
+    check('storage stalls: on the profile 2 s after the save, with nothing claimed', pg.url.endswith('#/profile') and note(pg).count() == 0 and len(removes(pg)) < 3, (pg.url, removes(pg)))
+    pg.locator('.story button').first.click(); pg.locator('textarea[name=good_at]').fill('Half a sent')
+    pg.locator('textarea[name=good_at]').focus(); pg.wait_for_timeout(3500)
+    check('storage stalls: then the note comes, and says so', note(pg).count() == 1 and flash(pg, 'profile.old_photo_still'), removes(pg))
+    check('storage stalls: what was being typed is still there, and still has the focus', pg.locator('textarea[name=good_at]').input_value() == 'Half a sent' and pg.evaluate('document.activeElement.name') == 'good_at')
+    ctx.close()
+    ctx, pg = edit("window.__hold = { 'storage remove': true }", ms=2700, limit=1500)
+    pg.goto(BASE + '/app/#/m/ana'); pg.wait_for_timeout(3500)
+    check('storage stalls, and they went elsewhere: nothing pops up there', pg.locator('.flash').count() == 0 and note(pg).count() == 0)
+    pg.evaluate("location.hash = '#/profile'"); pg.wait_for_timeout(700)
+    check('storage stalls: the note is there when they come back', note(pg).count() == 1)
+    ctx.close()
+
+    # the read of the picture there now never answers: the save goes on after 2 s, with the one this page knows
+    ctx, pg = start('profile/edit')
+    pg.evaluate("window.__hold = { profiles: 1 }"); drop(pg); save(pg, 2900)
+    check('the read before the save stalls: saved all the same, the old file removed', removes(pg) == [[OLD]] and pg.url.endswith('#/profile'), (removes(pg), pg.url))
     ctx.close()
 
     clears = lambda pg: [c for c in pg.evaluate('window.__rpcs || []') if c['fn'] == 'admin_clear_photo']
@@ -131,7 +155,9 @@ with sync_playwright() as p:
         ctx, pg = start('m/ana', admin=True)
         if fail: pg.evaluate(fail)
         btn = pg.locator('main button.link', has_text=EN['admin.remove_photo'])
+        pg.evaluate("document.querySelector('main .card').dataset.kept = '1'")
         btn.click(); pg.wait_for_timeout(2800 if fail else 900)
+        check(f'admin, {what or "removed"}: the page is not drawn again, and shows the initials', pg.locator('main .card[data-kept]').count() == 1 and pg.locator('.who .avatar').inner_text() == 'AR')
         left, again = pg.locator('.nudge', has_text=EN['admin.photo_left']), pg.locator('main button.link', has_text=EN['common.try_again'])
         if not fail:
             check('admin: cleared, the file removed, said so, the button gone', len(clears(pg)) == 1 and removes(pg) == [[HERS]] and flash(pg, 'admin.photo_gone') and btn.count() + again.count() + left.count() == 0, removes(pg))
@@ -142,6 +168,15 @@ with sync_playwright() as p:
             again.click(); pg.wait_for_timeout(900)
             check(f'admin, {what}: pressed again it goes, the profile not cleared twice', len(clears(pg)) == 1 and pg.evaluate('window.__storageGone') == [HERS] and left.count() + again.count() == 0, removes(pg))
         ctx.close()
+    ctx, pg = start('m/ana', admin=True)
+    pg.evaluate('window.__removeFail = true')
+    btn = pg.locator('main button.link', has_text=EN['admin.remove_photo']); btn.click(); pg.wait_for_timeout(900)
+    n = len(removes(pg)); pg.evaluate(f"window.__removeFail = false; const T = window.__MOCK.tables; T.profiles = T.profiles.map(p => p.id === '{ANA}' ? {{ ...p, avatar_path: '{HERS}' }} : p)")   # a new row: the stub hands the page the old one itself
+    pg.locator('main button.link', has_text=EN['common.try_again']).click(); pg.wait_for_timeout(600)
+    check('admin: a photo the profile names again is left alone, said so, and can be removed again', len(removes(pg)) == n and flash(pg, 'admin.photo_in_use') and not flash(pg, 'admin.photo_gone') and btn.count() == 1, removes(pg))
+    btn.click(); pg.wait_for_timeout(700)
+    check('admin: and then it goes', len(clears(pg)) == 2 and pg.evaluate('window.__storageGone') == [HERS] and btn.count() == 0, removes(pg))
+    ctx.close()
     ctx, pg = start('m/ana', admin=True)
     pg.evaluate("window.__rpcError = { admin_clear_photo: { code: 'P0001', message: 'not allowed', status: 400 } }")
     btn = pg.locator('main button.link', has_text=EN['admin.remove_photo']); btn.click(); pg.wait_for_timeout(600)
