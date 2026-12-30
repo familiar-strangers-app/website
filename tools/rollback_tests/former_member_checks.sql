@@ -30,12 +30,13 @@
     if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to profiles not in former_member_rules: ' || miss); end if;
   exception when others then problems := problems || ('the rules list: ' || sqlerrm); end;
   -- 0b. the only foreign keys to the sign-in itself, outside Supabase's own auth tables, are private.admins
-  --     (an admin's rights go with their sign-in); the profile no longer hangs off it
+  --     (an admin's rights go with their sign-in), private.account_emails, private.person_report_replies, and private.account_holds and
+  --     private.account_deletes_asked once they are there (someone on hold may have no profile); the profile no longer hangs off it
   select string_agg(k.conrelid::regclass::text || ' ' || k.conname, ', ') into miss from pg_constraint k
   where k.contype = 'f' and k.confrelid = 'auth.users'::regclass
     and (select n.nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.oid = k.conrelid) not in ('auth', 'storage')
-    and k.conname <> 'admins_user_id_fkey';
-  if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to auth.users besides private.admins: ' || miss); end if;
+    and k.conname not in ('admins_user_id_fkey', 'account_emails_member_fkey', 'person_report_replies_member_fkey', 'account_holds_member_fkey', 'account_deletes_asked_member_fkey');
+  if miss is null then ok := ok + 1; else problems := problems || ('foreign keys to auth.users besides private.admins and those for a hold: ' || miss); end if;
 
   -- ---------- set up ----------
   x := pg_temp.test_member('zzfm.xan', 'Zqxfirst', 'Zqxlast', 'Zqxcity', p_business => 'Zzfm Xan Business', p_work_email => true);
@@ -310,6 +311,14 @@
     begin
       execute 'insert into private.person_reports (send_id, reporter, about, reason) values (gen_random_uuid(), $1, $3, ''other''), (gen_random_uuid(), $2, $1, ''unsafe'')' using x, y, z;
     exception when others then problems := problems || ('setup person_reports: ' || sqlerrm); end;
+    -- the replies to the two of them, one written by Xan, and their emails (new-look 58 part 4)
+    if to_regclass('private.person_report_replies') is not null then
+      begin
+        execute 'insert into private.person_report_replies (send_id, report, member, message, sent_by) select gen_random_uuid(), r.id, r.reporter, ''Thanks'', case when r.reporter = $1 then $2 else $1 end
+          from private.person_reports r where $1 in (r.reporter, r.about)' using x, y;
+        execute 'insert into private.account_emails (kind, member, reply) select ''report_reply'', r.reporter, a.id from private.person_report_replies a join private.person_reports r on r.id = a.report where $1 in (r.reporter, r.about)' using x;
+      exception when others then problems := problems || ('setup person_report_replies: ' || sqlerrm); end;
+    end if;
   end if;
   begin
     -- requests still waiting: Xan asked Wil, Vic asked Xan (written by nobody signed in, so their request rows by hand)

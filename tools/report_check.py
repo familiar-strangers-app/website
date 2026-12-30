@@ -60,7 +60,10 @@ with sync_playwright() as p:
     closed = lambda pg: pg.locator(DLG).count() == 0
     UNSENT = 'That didn’t work. Your report hasn’t gone yet. Check your connection and try again.'
     UNSURE = 'We don’t know if that worked. It’s probably your connection. Try once more.'
-    LEFT = 'We don’t know if that worked. It’s probably your connection.'
+    LEFT = 'We don’t know if your report about Sam sent. You can send it again from “…” on their page.'
+    RED = 'rgb(185, 28, 28)'
+    LEFT_SENT = 'Your report’s gone to Familiar Strangers.'
+    LEFT_UNSENT = 'Your report about Sam didn’t send. Try again from “…” on their page.'
     THANKS = 'Familiar Strangers has your report, and may get in touch if we need to know more.'
     ALSO = 'You can block Sam as well, so they can’t connect with you.'
 
@@ -124,6 +127,7 @@ with sync_playwright() as p:
         c, pg = member(mock(), init=init); form(pg); typed(pg); btn(pg, 'Send').click()
         says(pg, name + ': says so, and stays', words, 'Report Sam', no=['Thanks']); kept(pg, name)
         check(name + ': beside the button, read out, and nothing in passing', pg.locator(DLG + ' form > [role=alert]:not([hidden]) + .btns').count() == 1 and pg.locator('.flash').count() == 0)
+        check(name + ': in red', pg.locator(DLG + ' form > [role=alert]').evaluate('e => getComputedStyle(e).color') == RED)
         check(name + ': the focus stays on Send', pg.evaluate('document.activeElement.textContent') == 'Send'); shot(pg, 'Reporting_' + ('unsure' if words == UNSURE else 'failed'))
         pg.evaluate('window.__rpcFailIf=null;window.__rpcError=null'); btn(pg, 'Send').click(); says(pg, name + ': Send again', 'Thanks for telling us')
         check(name + ': every try is the same report', len({x['p_id'] for x in calls(pg)}) == 1 and len(calls(pg)) > 1 and [(r['reason'], r['note']) for r in reports(pg)] == [('pretending', NOTE)], calls(pg)); c.close()
@@ -137,11 +141,13 @@ with sync_playwright() as p:
     for how in ('Escape', 'Cancel', 'Close'):
         c, pg = member(mock()); form(pg); typed(pg); pg.evaluate('window.__hold={member_report:true}'); btn(pg, 'Send').click(); pg.wait_for_timeout(120)
         pg.keyboard.press('Escape') if how == 'Escape' else btn(pg, how).click(); pg.wait_for_timeout(200); check(f'left while it’s on its way, {how}', closed(pg) and pg.locator('.flash').count() == 0)
-        pg.evaluate("window.__release('member_report')"); says(pg, 'it had gone: said in passing', THANKS, sel='.flash'); check('and no pop-up opens', closed(pg))
+        pg.evaluate("window.__release('member_report')"); says(pg, 'it had gone: said in passing', LEFT_SENT, sel='.flash'); check('and no pop-up opens', closed(pg))
         if how == 'Escape': shot(pg, 'Reporting_left-sent')
         c.close()
     c, pg = member(mock(), init=STALL); form(pg); typed(pg); pg.evaluate('window.__hold={member_report:true}'); btn(pg, 'Send').click(); pg.wait_for_timeout(100); pg.keyboard.press('Escape')
     says(pg, 'left, and no answer came: that isn’t known, in passing', LEFT, sel='.flash', no=['Try once more', THANKS]); shot(pg, 'Reporting_left-unsure'); c.close()
+    c, pg = member(mock(), init=REFUSED % "{code:'P0002',message:'no such member',status:400}"); form(pg); typed(pg); pg.evaluate('window.__hold={member_report:true}'); btn(pg, 'Send').click(); pg.wait_for_timeout(100); pg.keyboard.press('Escape'); pg.wait_for_timeout(200); pg.evaluate("window.__release('member_report')")
+    says(pg, 'left, and it didn’t send: in passing, and where to try again', LEFT_UNSENT, sel='.flash', no=[UNSENT]); check('that one is red', pg.locator('.flash').evaluate('e => getComputedStyle(e).backgroundColor') == RED); shot(pg, 'Reporting_left-failed'); c.close()
     # changed since the last try: a new report, or the new words would be lost under the first one's id
     for name, change, want in (('the note', lambda pg: pg.locator(DLG + ' textarea').fill('Again today'), ('pretending', 'Again today')), ('the reason', lambda pg: pg.locator(DLG + ' input[value=unsafe]').check(), ('unsafe', NOTE)),
                                ('only a space at the end', lambda pg: pg.locator(DLG + ' textarea').fill(NOTE + ' '), None)):

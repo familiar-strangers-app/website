@@ -1197,7 +1197,7 @@ dialog.biznotes input[type=date]{width:auto}
 .reportname{background:none;border:0;padding:0;font:700 1em/1.5 var(--mono);color:var(--ink);text-align:left;text-decoration:underline;cursor:pointer}.reportname:hover{color:var(--pink-deep)}
 .bdg{display:inline-block;background:var(--pink);border-radius:var(--pill);font-size:var(--text-label);font-weight:700;padding:1px 8px}
 .reportlist li{padding:12px 0;border-bottom:var(--line-thin) solid var(--grey-line)}.reportwhy{font-size:var(--text-note)}.reports .hint.small{font-size:var(--text-small)}.reportlist li>div:last-child{margin-top:4px}
-.reports .warn{color:var(--pink-deep)}.reports .dt-more{flex-wrap:wrap}.reports .reportnone,.reportlist>.hint{margin:8px 0 0}
+.reports .warn{color:var(--red)}.reports .dt-more{flex-wrap:wrap}.reports .reportnone,.reportlist>.hint{margin:8px 0 0}
 @media (min-width:700px){.wrap:has(>.reports){padding:28px 32px 48px}.card.reports{padding:28px 32px 32px}.reportlist{margin-top:18px}}
 dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 86px);margin:70px auto auto;padding:24px 26px;box-shadow:6px 6px 0 var(--shadow);overflow:auto;overflow-wrap:anywhere}
 .reportscrim{position:fixed;inset:0;z-index:40;background:var(--scrim)}
@@ -1209,8 +1209,14 @@ dialog.reportdlg{position:fixed;inset:0;z-index:41;border:var(--line) solid var(
 .reportdlg .lbl{margin-top:16px;color:var(--muted);font-size:var(--text-label);letter-spacing:.08em;text-transform:uppercase}
 .reportdlg p{margin:10px 0 0}.reportdlg .reportnote{margin-top:8px;white-space:pre-line}.reportdlg .reportfrom{margin-top:6px}
 .reportend{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:10px;border-top:var(--line-small) solid var(--ink);margin-top:18px;padding-top:14px}
-.reportdlg .reportend .warn{margin:0;flex:1 1 200px}.reportend .btn{min-height:44px}
+.reportdlg .reportend .warn,.reportdlg .reportend .noreply{margin:0;flex:1 1 200px}.reportend .btn{min-height:44px}
 @media (max-width:699px){.reports .dt-chip::after{content:'';position:absolute;inset:-10px 0}dialog.reportdlg{margin-top:90px;max-height:calc(100% - 106px);padding:20px 18px}}
+.reportreply:focus{outline:none}
+.reportscrim.over{z-index:42}dialog.reportdlg.holdask{z-index:43;margin-top:90px;max-height:calc(100% - 106px)}
+.holdask h2{font:900 var(--text-head)/1.15 var(--head)}.holdask h2+p{margin-top:12px}.holdask .lbl{display:block;margin:16px 0 4px}
+.holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
+.holdask textarea+.hint{margin-top:8px}.reportdlg.holdask .reportend .warn{flex-basis:100%}.reportdlg.holdask h2+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
+@media (max-width:699px){.holdask textarea{font-size:var(--text-field)}}   /* 16px: an iPhone zooms in on a field with smaller words */
 /* Admin → Jobs and emails (tickets 16 and 17): three read-only lists; the database's problem texts can be long and unbroken */
 .ajobs-part{margin-top:22px}.ajobs-sub{margin-top:14px}.ajobs-sub h3{font-size:var(--text);margin:0 0 6px}
 .ajobs-list li{padding:10px 0;border-top:var(--line-thin) solid var(--grey);overflow-wrap:anywhere;min-width:0}
@@ -1554,6 +1560,7 @@ dialog.setdlg.persondlg:not(.cancelask){color:var(--ink)}
 .saybox p.notdone{margin:0}
 .blockslist li .notdone{margin:0;padding-top:6px;font-size:var(--text-small)}
 /* reporting a person (new-look 58 part 3) */
+dialog.appdialog.persondlg:has(.reportform) .warn{color:var(--red)}
 dialog.setdlg.persondlg p.lead{margin-top:8px}
 dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}

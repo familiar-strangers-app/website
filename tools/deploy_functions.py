@@ -27,7 +27,7 @@ never changed by a deploy: the script reads the function's current verify_jwt fr
 it differs from the config (a difference is settled by hand), or when it can't read it (a function not yet on the
 target included; that first deploy is done by hand), or when the config is missing, unreadable or lacks the function.
 
-It refuses: a function not in FUNCTIONS (`_shared` is never one); both or neither of --staging and --production; a
+It refuses: a function not in FUNCTIONS (`_shared` is never one); one that holds a file marked EMAIL WORDS NOT FINAL (for both targets, a dry run too); both or neither of --staging and --production; a
 tree with changed tracked files, or untracked files under supabase/functions/ (for both targets); and for production,
 anything but a `main` that equals `origin/main` after a fetch. Staging takes any clean commit, so a branch can be tried
 there before it's merged. The two project refs are fixed below; no option takes another address.
@@ -277,6 +277,17 @@ def files_of(fn, base):
     return sorted(seen)
 
 
+NOT_FINAL = 'EMAIL WORDS NOT FINAL'    # in a file whose words are placeholders still
+
+
+def words_final(files, base):
+    """Refuses, for both targets, a deploy that would carry placeholder words."""
+    for rel in files:
+        with open(os.path.join(base, 'supabase', 'functions', rel), encoding='utf-8', errors='replace') as f:
+            if NOT_FINAL in f.read():
+                raise Failed(f'refused: the words in {rel} are placeholders (it says "{NOT_FINAL}")')
+
+
 def md5_file(path):
     with open(path, 'rb') as f:
         return hashlib.md5(f.read()).hexdigest()
@@ -524,6 +535,7 @@ def main(argv, out=None, _token_reader=read_token, _get=None, _cli=None, _git=gi
                          f'{str(vj).lower()} in {CONFIG}; a deploy never changes it, so settle the difference by hand first')
         repo = _export(sha, os.path.join(tmp, 'repo'))
         files = files_of(fn, repo)
+        words_final(files, repo)
         if o['dry']:
             print(f'dry run: {fn} to {target} ({ref}) from commit {sha[:7]}, verify_jwt={str(vj).lower()} from {CONFIG} '
                   f'(the same on the target; deployed version {before.get("version")})', file=out)

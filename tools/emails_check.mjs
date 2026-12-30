@@ -4,6 +4,7 @@
 import { inviteEmail, guestInviteEmail, confirmEmail, thanksEmail, workConfirmEmail, WORDS, WORK_WORDS } from '../supabase/functions/emails/template.ts';
 import { verify } from '../supabase/functions/resend-webhook/verify.ts';
 import { approvalEmail, claimEmail } from '../supabase/functions/emails/wire_template.ts';
+import { accountEmail, ACCOUNT_WORDS } from '../supabase/functions/emails/account_template.ts';
 import { createHmac } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -195,6 +196,38 @@ check('signature: one of several passes', await verify(secret, id, String(now), 
 check('signature: changed body fails', !(await verify(secret, id, String(now), body + ' ', 'v1,' + sig, now)));
 check('signature: old timestamp fails', !(await verify(secret, id, String(now), body, 'v1,' + sig, now + 600)));
 check('signature: missing fails', !(await verify(secret, id, String(now), body, '', now)));
+
+// a hold, a closed account and a reply to a report (new-look 58 part 4): the English word for word as the designer wrote it
+// (31 Dec), and the same shape in the other two. EMAILS_TO=<folder> keeps each as HTML.
+const TYPED = 'Thanks <b>Ana</b> & co.\n\nWe’ve looked into it.', T = '[typed]', B = '[button]', APP_LINK = 'https://familiarstrangers.org/app/', KEEP = process.env.EMAILS_TO;
+const DRAWN = {
+  account_on_hold: ['Your Familiar Strangers account is on hold', 'You can’t use Familiar Strangers for now. Nothing’s been deleted.', T, 'If you’d like to respond, reply to this email and we will take your response into consideration.'],
+  account_off_hold: ['Your Familiar Strangers account is off hold', 'You can use Familiar Strangers again, and your card works again.', B, 'Any questions, reply to this email.'],
+  account_hold_ended: ['Your Familiar Strangers account is off hold', 'The hold on this email has ended, so you can use Familiar Strangers now.', B, 'Any questions, reply to this email.'],
+  account_closed: ['Your Familiar Strangers account has been closed', 'We’ve closed your account, and it can’t be reopened. Your profile, card and contacts have been deleted. Anything you posted on a board stays, without your name on it.', 'If you think this is a mistake, reply to this email and we’ll read it.'],
+  report_reply: ['A message from Familiar Strangers', T, 'Reply to this email to write to us.'],
+};
+const HI = { en: ['Hi Kit,', 'Hi,'], ja: ['Kitさん', 'こんにちは'], 'es-419': ['Hola, Kit:', 'Hola:'] }, OPENS = { en: 'Open Familiar Strangers', ja: 'Familiar Strangersを開く', 'es-419': 'Abrir Familiar Strangers' };
+const typedLines = ['Thanks <b>Ana</b> & co.', 'We’ve looked into it.'], shown = e => seen(e.html).map(x => x.replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
+if (KEEP) mkdirSync(KEEP, { recursive: true });
+for (const locale of ['en', 'ja', 'es-419']) for (const [kind, [subject, ...lines]] of Object.entries(DRAWN)) {
+  const says = lines.includes(T), button = lines.includes(B), row = { id: 'x', kind, email: 'a@example.invalid', locale, message: says ? TYPED : null, first_name: 'Kit' };
+  const e = accountEmail(row), at = `${locale}: ${kind}`, own = ACCOUNT_WORDS[locale][kind];
+  const say = locale === 'en' ? lines : own.lines.map((x, i) => [T, B].includes(lines[i]) ? lines[i] : x), sub = locale === 'en' ? subject : own.subject;
+  check(`${at}: from us, to them, replies to support, nothing else`, e.from === HELLO && e.to === 'a@example.invalid' && e.reply_to === 'support@familiarstrangers.org' && same(Object.keys(e), ['from', 'to', 'reply_to', 'subject', 'html', 'text']));
+  check(`${at}: its subject`, e.subject === sub && !/Kit|Ana|report|報告/i.test(e.subject), e.subject);
+  check(`${at}: the lines, in order`, own.lines.length === lines.length && same(shown(e), ['FAMILIAR STRANGERS', HI[locale][0], ...say.flatMap(x => x === T ? typedLines : x === B ? [OPENS[locale]] : [x]), 'Familiar Strangers', POST]), JSON.stringify(shown(e)));
+  check(`${at}: the plain text says the same`, e.text === [HI[locale][0], ...say.map(x => x === T ? TYPED : x === B ? `${OPENS[locale]}: ${APP_LINK}` : x), 'Familiar Strangers'].join('\n\n') + '\n\n--\n' + POST, e.text);
+  check(`${at}: ${button ? 'one link, to the app' : 'no link'}, and what was typed isn’t code`, same(hrefs(e), button ? [APP_LINK] : []) && same(urls(e), button ? [APP_LINK] : []) && !e.html.includes('<b>'), JSON.stringify(hrefs(e)));
+  if (locale !== 'en') check(`${at}: not in English`, own.subject !== subject && own.lines.every((x, i) => [T, B].includes(lines[i]) || x !== lines[i]));
+  looks(at, e.html, button); plainHtml(at, e.html);
+  // no name: a database that doesn't give one, null, nothing; more than one word: the first, as the other emails
+  for (const [what, first] of [['no key', undefined], ['null', null], ['nothing', ''], ['spaces', '  ']]) { const { first_name, ...rest } = row, n = accountEmail(first === undefined ? rest : { ...row, first_name: first }); check(`${at}: no name (${what}): greeted without one`, n.html === e.html.replace(esc4(HI[locale][0]), HI[locale][1]) && n.text.startsWith(HI[locale][1] + '\n') && !/undefined|null/.test(n.html + n.text), n.text.slice(0, 40)); }
+  if (KEEP) writeFileSync(`${KEEP}/${locale}-${kind}.html`, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc4(e.subject)}</title>${accountEmail({ ...row, message: says ? (kind === 'report_reply' ? 'Thanks for telling us.\n\nWe’ve looked into it.' : 'You sent rude replies to people on the SYNC board after they asked you to stop.') : null, first_name: kind === 'report_reply' ? 'Ana' : 'Kit' }).html}`);
+}
+check('account emails: a name of two words, or one that isn’t only a name', accountEmail({ id: 'x', kind: 'account_closed', email: 'a', locale: 'en', message: null, first_name: 'Mary Ann' }).text.startsWith('Hi Mary,') && !accountEmail({ id: 'x', kind: 'account_closed', email: 'a', locale: 'en', message: null, first_name: '<i>K' }).html.includes('<i>'));
+for (const locale of ['xx', null]) { const e = accountEmail({ id: 'x', kind: 'account_closed', email: 'a', locale, message: null, first_name: 'Kit' }); check(`account emails: an unknown language (${locale}) is English`, e.subject === DRAWN.account_closed[0] && e.text.startsWith('Hi Kit,')); }
+for (const kind of ['report_reply', 'account_on_hold', 'something_else']) for (const message of [null, '  ']) { let threw = false; try { accountEmail({ id: 'x', kind, email: 'a', locale: 'en', message }); } catch { threw = true; } check(`account emails: ${kind} with no words (${JSON.stringify(message)}) isn't an email`, threw); }
 
 // News wire (W5a): the approval email and the claim confirm email
 const WF = 'Familiar Strangers <wire@wire.familiarstrangers.org>';

@@ -1,6 +1,6 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261231035110';
-import { nextMember } from './db.js?v=20261231035110';
+import { t, locale } from './i18n.js?v=20261231103841';
+import { nextMember } from './db.js?v=20261231103841';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
@@ -362,7 +362,7 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
       if (!dlg.isConnected) return;   // left while it ran
       if (r === true) { okd = true; dlg.close(); } else if (r) say(r);
     } }, h('h2', { id, text: title }), body, msg,
-      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', i18n: 'common.cancel', onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
+      h('div', { class: 'btns' }, okLast ? null : okBtn, ...(buttons || []), cancel ? h('button', { type: 'button', class: 'btn small ghost', text: cancel === true ? t('common.cancel') : cancel, onclick: () => { if (!held()) dlg.close(); } }) : null, okLast ? okBtn : null));
     const dlg = h('dialog', { class: 'chooser appdialog' + (cls ? ' ' + cls : ''), 'aria-labelledby': id }, form);
     // Escape while OK is running does nothing: stop the key itself too, since a browser may close the dialog on a
     // second Escape even when the first was refused
@@ -387,11 +387,11 @@ export function appDialog({ title, body, ok, danger, submit, cls, returnTo, butt
 const PERSON_POP = 'dialog.persondlg';
 // They open under the finger, so the second half of a double tap would press a button nobody has read. For as long as a
 // double tap lasts, a press where the last one was does nothing. A press anywhere else, a key and a screen reader's
-// press (detail 0) work at once.
+// press (detail 0) work at once. The same goes for a box redrawn by a press.
 const DOUBLE_TAP = 500, SAME_PLACE = 48;   // ms, px
 let tapped = null;
 addEventListener('pointerdown', e => { tapped = e; }, true);
-function skipDoubleTap(dlg) {
+export function skipDoubleTap(dlg) {
   const at = performance.now(), first = tapped;
   if (first) dlg.addEventListener('click', e => {
     if (e.detail && e.timeStamp - at < DOUBLE_TAP && Math.hypot(e.clientX - first.clientX, e.clientY - first.clientY) < SAME_PLACE) { e.preventDefault(); e.stopPropagation(); }

@@ -866,7 +866,7 @@ const derived = {
   },
   // Reports about people (new-look 58 part 3), as 20261230112759_person_reports.sql answers. S.reports is the table: rows of
   // { id, about, about_first, about_id, about_line, avatar_path, from, from_first, reason, note, sent_at, opened, done, reported,
-  // blocked_by }, the last two as the database would count them. A former member's names are ''. Asked by any admin whose kind
+  // blocked_by, can_reply, replies }, reported and blocked_by as the database would count them. A former member's names are ''. Asked by any admin whose kind
   // is super, with the code entered; the menu's number is null for anyone else.
   admin_reports_page(a) {
     const st = a.p_status ?? 'open', sort = a.p_sort ?? 'sent_at', down = a.p_dir !== 'asc', all = (S.reports || []).map(reportRow);
@@ -885,7 +885,21 @@ const derived = {
     const x = (S.reports || []).find(r => r.id === a.p_id); if (!x) return raised('no such report', 'P0002');
     x.opened = true;
     return Object.assign(reportRow(x), { note: x.note || null, about_id: x.about_id, about_line: x.about_line || '', avatar_path: x.avatar_path || null,
-      from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by });
+      from_first: x.from_first ?? '', about_first: x.about_first ?? '', reported: x.reported, blocked_by: x.blocked_by },
+      'can_reply' in x ? { can_reply: x.can_reply, replies: x.replies || [] } : {});   // neither: a database from before replies
+  },
+  // As 20261230213716_hold_emails.sql answers
+  admin_report_reply(a) {
+    if (!readsReports()) return raised('admins only');
+    const words = String(a.p_message || '').trim(), x = (S.reports || []).find(r => r.id === a.p_report);
+    if (!words) return raised('no message', '22023');
+    if (words.length > 2000) return raised('message too long', '22023');
+    if (!x) return raised('no such report', 'P0002');
+    const was = (x.replies = x.replies || []).find(r => r.id === a.p_id);
+    if (was) return was.message === words ? { state: 'sent' } : raised('already used', '22023');
+    if (!x.can_reply) return raised('no address', '22023');
+    x.replies.push({ id: a.p_id, message: words, sent_at: new Date().toISOString(), email: 'waiting' });
+    return { state: 'sent' };
   },
   admin_report_done(a) {
     if (!readsReports()) return raised('admins only');

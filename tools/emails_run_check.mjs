@@ -8,6 +8,7 @@ import { runReminders, reminderEmail } from '../supabase/functions/reminders/run
 import { md5, scrub, classify } from '../supabase/functions/_shared/mail/send.ts';
 import * as send from '../supabase/functions/_shared/mail/send.ts';
 import { readFileSync } from 'node:fs';
+import { accountEmail } from '../supabase/functions/emails/account_template.ts';
 import { inviteEmail, confirmEmail, thanksEmail, workConfirmEmail } from '../supabase/functions/emails/template.ts';
 
 const errs = [];
@@ -84,6 +85,33 @@ const json = (status, body) => new Response(typeof body === 'string' ? body : JS
 const results = calls => calls.filter(c => c.fn === 'email_sent' || c.fn === 'email_failed');
 const noAddress = s => !/@/.test(s) && !/[0-9a-f]{8}-[0-9a-f]{4}-/.test(s);
 const EMAIL_KEYS = 'invites,invites_failed,guests,guests_failed,confirms,confirms_failed,work_confirms,work_confirms_failed,thanks,thanks_failed,errors,wire,sending_to'; // ticket 61 added sending_to, on purpose
+
+// ---------- a hold, a closed account and a reply to a report (new-look 58 part 4) ----------
+{
+  const SAID = 'Zzwords <b>you</b> & me', row = (n, kind, extra = {}) => ({ id: U(n), kind, email: `a${n}@example.invalid`, locale: 'en', message: null, first_name: 'Zzname', ...extra });
+  const due = () => ({ account_emails_due: [row(1, 'account_on_hold', { message: SAID }), row(2, 'report_reply', { message: SAID, locale: 'ja' }), row(3, 'account_off_hold'), row(4, 'account_hold_ended', { locale: 'es-419' }), row(5, 'account_closed', { locale: 'xx' })] });
+  const quiet = (out, db) => !/Zzwords|Zzname/.test(JSON.stringify(out) + JSON.stringify(db.calls));
+  const run = (rs, o = {}) => { const db = fakeDb({ data: due(), ...o }); return runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', allowAll: true, wireFrom: null }).then(out => ({ out, db })); };
+  let rs = fakeResend(), { out, db } = await run(rs);
+  const none = JSON.stringify((await run(fakeResend(), { data: {} })).out);   // the answer when there are none
+  check('account: all five go, once each', rs.sent.length === 5 && results(db.calls).length === 5 && results(db.calls).every(c => c.fn === 'email_sent'), JSON.stringify(out));
+  check('account: the answer doesn’t say there were any', JSON.stringify(out) === none, JSON.stringify(out));
+  check('account: each greets by name, and the name is nowhere else', rs.sent.every(s => s.body.html.includes('Zzname') && !s.body.subject.includes('Zzname')) && quiet(out, db));
+  { const old = due(); old.account_emails_due.forEach(r => { delete r.first_name; }); const o = fakeResend(), x = await run(o, { data: old });   // a database that doesn't give the name
+    check('account: rows with no name: all five go', o.sent.length === 5 && results(x.db.calls).every(c => c.fn === 'email_sent') && o.sent[0].body.text.startsWith('Hi,\n') && o.sent.every(s => !/undefined|null/.test(s.raw))); }
+  check('account: the key is the row', rs.sent[0].headers['Idempotency-Key'] === `fs/account/${U(1)}` && JSON.stringify(results(db.calls)[0].args) === JSON.stringify({ p_kind: 'account', p_key: { p_id: U(1) }, p_resend_id: 're_0' }), JSON.stringify(results(db.calls)[0]));
+  check('account: the payload is the template, replies to support', due().account_emails_due.every((r, i) => rs.sent[i].raw === JSON.stringify(accountEmail(r))) && rs.sent.every(s => s.body.reply_to === 'support@familiarstrangers.org'));
+  // what was typed is never in what's reported, whatever Resend or the network says
+  for (const [how, answer, want] of [['a refusal that quotes it', () => json(422, { statusCode: 422, name: 'validation_error', message: SAID + ' Zzname' }), '422 validation_error'], ['a refusal that isn’t JSON', () => json(500, SAID), '500'],
+      ['a name that quotes it', () => json(422, { name: SAID }), '422'], ['a thrown error that quotes it', () => { throw new TypeError(SAID); }, 'TypeError']]) {
+    rs = fakeResend(answer); ({ out, db } = await run(rs));
+    check(`account: ${how}: failed, without the words`, JSON.stringify(out) === none && results(db.calls).length === 5 && results(db.calls).every(c => c.fn === 'email_failed' && c.args.p_error === want) && quiet(out, db), JSON.stringify(out.errors));
+  }
+  rs = fakeResend(); ({ out } = await run(rs, { fail: { account_emails_due: 'Could not find the function public.account_emails_due' } }));
+  check('account: a database without the queue: nothing sent, and it says so', rs.sent.length === 0 && out.errors.length === 1, JSON.stringify(out));
+  rs = fakeResend(); db = fakeDb({ data: due() }); out = await runEmails({ rpc: db.rpc, fetch: rs.fetch, key: 'k', wireFrom: null });
+  check('account: off production none is handed over, each done with its own skip id', rs.sent.length === 0 && out.not_sent_here === 0 && new Set(results(db.calls).map(c => c.args.p_resend_id)).size === 5 && results(db.calls).every(c => c.args.p_resend_id.startsWith('skipped:not-production:')), JSON.stringify(out));
+}
 
 // ---------- the pieces ----------
 for (const s of ['', 'a', 'abc', U(7), 'x'.repeat(55), 'x'.repeat(56), 'x'.repeat(64), 'ünïcødé ✓ 日本'])
