@@ -119,7 +119,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     the ticks or their times. Nothing calls it yet (new-look 83 will).
   - Rolled-back test `tools/rollback_tests/profile_story_checks.sql`; the smoke test has a pass through both.
 - connections: who's connected (`accepted`) and who has asked (`pending`: an ask, waiting for the other person). A scan
-  asks through `ask_by_card` (`20261230120000_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
+  asks through `ask_by_card` (`20261230023052_scan_asks.sql`, whose header has every answer; new-look 120), an in-app
   request through `connect_request`, which connects at once when the other person auto-accepts. `connect_by_card` still
   connects both ways straight away, for screens from before `ask_by_card`, and so does joining through a card's link.
   - **An ask** has source `scan` (its card, share and event on the row) or `app`, `directory`, `event_invite`. Its record is
