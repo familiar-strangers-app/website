@@ -1766,7 +1766,7 @@ async function askToConnect(id, name) {
 // Connect on a person's page, which is drawn again with the answer
 const pressConnect = (p, redraw) => once(async b => {
   const got = await askToConnect(p.id, callName(p));
-  if (got) await redraw(p.id, got === 'unavailable' ? got : undefined, b); });
+  if (got) await redraw(undefined, got === 'unavailable' ? got : undefined, b); });
 // Accept, given the request's id (null when it wasn't among the ones waiting) and who asked. Answers 'connected';
 // 'already' when that request has gone because you two are connected by now, from another tab or device; 'gone' when they
 // took it back, or it ran out; or null when it couldn't be sent or read (it has said so). A try with no answer may have
