@@ -194,6 +194,21 @@ with sync_playwright() as p:
     pg.locator('.introacts .btn').last.click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click(); says(pg, 'pressed: unblocked and asked', 'Request sent', sel='.introacts'); c.close()
     c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blockedBy=[SAM]), '#/contacts', '.introacts')
     check('to the one who’s blocked an introduction is as it was', 'block' not in text(pg, '.introacts').lower()); pg.locator('.introacts .btn').click(); says(pg, 'pressed there: not available', BUSY, sel='.introacts', no=['Requested']); c.close()
+    # your own request was waiting when you blocked: blocking took it back, so the usual wait holds after an unblock
+    DATE = lambda iso: (lambda d: f'{d.day} ' + 'January February March April May June July August September October November December'.split()[d.month-1])(datetime.datetime.fromisoformat(iso).astimezone())
+    AGAIN = (NOW + datetime.timedelta(days=30)).isoformat(); WAIT = [f'You can’t ask Sam again until {DATE(AGAIN)}', 'You cancelled your last request. If you’re with Sam, you can scan the code on Sam’s phone.']
+    c, pg = card(mock(blocks=[blocked()], waits={SAM: AGAIN})); btn(pg, 'Unblock and connect').click()
+    says(pg, 'the card, with the wait: unblocked, and from when', 'Sam’s unblocked.', *WAIT, 'Save to my phone', no=['Sent', 'we’ve asked', BLOCKED]); check('no Connect', pg.locator('.connect').count() == 0)
+    lands(pg, 'the wait has the focus', 'You can’t ask Sam'); shot(pg, 'Scancard_blocked-wait'); c.close()
+    c, pg = opened(mock(blocks=[blocked()], waits={SAM: AGAIN}, tables={'card_shares': [{'tag': 'abc12345xy', 'sharer_id': SAM, 'method': 'show'}]}), LINK + '&t=abc12345xy', '.scancard'); btn(pg, 'Unblock and connect').click()
+    says(pg, 'in person the wait doesn’t hold: asked', 'Sam’s unblocked, and we’ve asked Sam to connect.'); c.close()
+    c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()], waits={SAM: AGAIN}), '#/contacts', '.introacts', fails('my_blocks'))
+    pg.locator('.introacts .btn').click(); pg.wait_for_selector('dialog[open]'); btn(pg, 'Unblock and connect').click()
+    says(pg, 'the pop-up, with the wait', 'Sam’s unblocked.', *WAIT, sel='dialog[open]', no=['Sent']); shot(pg, 'dialog_wait'); c.close()
+    c, pg = member(mock(conns=[conn()])); menu(pg); item(pg, 'Block Sam').click(); pg.wait_for_selector('dialog[open]'); pg.locator('dialog[open]').get_by_role('button', name='Block Sam', exact=True).click()
+    says(pg, 'blocked with your request waiting', BLOCKED, sel='dialog[open]'); check('the request was taken back', pg.evaluate('window.__MOCK.tables.connections.length') == 0)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300); btn(pg, 'Unblock').click(); btn(pg, 'Ask to connect').click(); pg.wait_for_selector('dialog[open]')
+    check('then Ask to connect says from when, never sent', 'you can’t ask sam again until' in text(pg, 'dialog[open]').lower() and 'You asked to connect' not in text(pg), text(pg, 'dialog[open]')); c.close()
     # the pop-up says each part
     for extra, init, want in ((dict(blockedBy=[SAM]), '', BUSY), ({}, "window.__rpcFailIf=(n,a)=>n==='connect_request'&&!window.__MOCK.blocks.length;" + QUICK, 'Sam’s unblocked.')):
         c, pg = opened(mock(rpc={'intros_for_me': [INTRO]}, blocks=[blocked()], **extra), '#/contacts', '.introacts', 'window.__late=1;' + init)
@@ -220,7 +235,7 @@ with sync_playwright() as p:
     shot(pg, 'Settings'); l.click(); pg.wait_for_selector('.blockedlist'); c.close()
 
     # ---------- Contacts ----------
-    P = lambda i, n, st='on_app': {'kind': 'app', 'id': i, 'name': n, 'first_name': n.split()[0], 'last_name': n.split()[1], 'handle': n.lower().replace(' ', ''), 'status': st}
+    P = lambda i, n, st='on_app': {'kind': 'on_app', 'id': i, 'name': n, 'first_name': n.split()[0], 'last_name': n.split()[1], 'handle': n.lower().replace(' ', ''), 'status': st}
     table = lambda rows: {'rows': rows, 'total': len(rows), 'counts': {'all': len(rows), 'connected': 0, 'on_app': len(rows), 'pending': 0, 'not_on_app': 0}}
     c, pg = opened(mock(conns=[conn(mine=False)], notNows=['c-' + SAM], blocks=[blocked()], rpc={'my_contacts_table': table([P(SAM, 'Sam Ito'), P(LEE, 'Lee Park')])}), '#/contacts', '.dt')
     says(pg, 'Contacts: Lee, not Sam', 'Lee Park', no=['Sam Ito']); chips = text(pg, '.dt-chips')

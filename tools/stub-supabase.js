@@ -1053,7 +1053,7 @@ const derived = {
       const c = (T.connections || []).find(x => [x.requester, x.addressee].includes(uid) && [x.requester, x.addressee].includes(id));
       (S.blocks = S.blocks || []).unshift({ member: id, blocked_at: new Date().toISOString() });
       if (c && c.status === 'accepted') derived.connection_remove({ p_connection: c.id });
-      else if (c && c.requester === uid) T.connections = T.connections.filter(x => x !== c);
+      else if (c && c.requester === uid) derived.connection_take_back({ p_connection: c.id });
       else if (c) (S.notNows = S.notNows || []).push(c.id);
     }
     return { state: 'blocked', shared: S.shared || [] };
