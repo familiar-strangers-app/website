@@ -54,7 +54,7 @@ KEPT = [
 ]
 EMPTIED = [
     'private.account_delete_failures', 'private.admins', 'private.business_follow_endings', 'private.business_handles',
-    'private.connection_endings', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
+    'private.connection_endings', 'private.connection_not_nows', 'private.daily_count_days', 'private.daily_counts', 'private.email_tries',
     'private.health_runs', 'private.member_plans', 'private.real_start', 'private.retired_handles',
     'private.sandbox_marks', 'private.search_text',
     'public.activity', 'public.activity_monthly', 'public.board_bells', 'public.board_favs', 'public.board_invites',
@@ -554,6 +554,15 @@ begin
   perform pg_temp.alpha_as(m[28]);
   r := public.connect_request(m[2], 'Saw your open studio post.', 'directory');
   reset role;
+  -- and a scan still waiting: Jonah shows his code on his phone, and Zane scans it
+  select k.id into x from public.cards k where k.code = code2;
+  perform pg_temp.alpha_as(m[2]);
+  perform public.record_share(x, 'show', 'alphashow01');
+  reset role;
+  perform pg_temp.alpha_as(m[30]);
+  r := public.ask_by_card('alpha_jonah', code2, null, 'alphashow01');
+  reset role;
+  if r ->> 'state' <> 'sent' then raise exception 'alpha seed: Zane scans Jonah: %', r; end if;
 
   -- ---------- team members, with confirmed work emails ----------
   -- the business's admin invites (Team, Invite), the member accepts (in-app notice), then adds their work email at the
@@ -789,6 +798,8 @@ ALPHA_CHECKS = [
     ('3 lists with members', "(select count(*) from public.lists l where exists (select 1 from public.list_members x where x.list_id = l.id) "
      "and (l.owner::text like '__ALPHA_PREFIX__%' or l.business_id in (select id from public.businesses where handle like 'alpha\\_%'))) = 3"),
     ('one connection still waiting', "(select count(*) from public.connections where status = 'pending' and requester = pg_temp.alpha_id(28)) = 1"),
+    ('a scan in person still waiting', "(select count(*) from public.connections c join public.connection_requests r on r.connection_id = c.id "
+     "where c.status = 'pending' and c.source = 'scan' and c.requester = pg_temp.alpha_id(30) and r.in_person and r.outcome is null) = 1"),
     ('2 team members with confirmed work emails', "(select count(*) from public.business_members m join public.work_emails w "
      "on w.profile_id = m.profile_id and w.business_id = m.business_id where m.role = 'team' and m.profile_id::text like '__ALPHA_PREFIX__%') = 2"),
     ('invites to members and to email guests', "(select count(*) from public.event_invites i where i.invited_by::text like '__ALPHA_PREFIX__%') > 0 "

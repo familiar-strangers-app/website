@@ -47,7 +47,8 @@ with sync_playwright() as p:
     pg.goto(BASE + '/app/#/settings'); pg.wait_for_timeout(1200)
     check('Settings has the heading', pg.locator('main h3', has_text='Who can find you').count() == 1)
     check('the three choices and the two ticks, in order, with Tim\'s wording',
-          labels(pg) == ['Anyone on the app', 'Only people who know my handle or email', 'My exact @handle', 'My exact email', 'Nobody. I\'ll reach out myself'], labels(pg))
+          labels(pg) == ['Anyone on the app', 'Only people who know my handle or email', 'My exact @handle', 'My exact email',
+                          'Nobody. I\'ll reach out myself\nYou don’t come up in search at all. People can still scan your code in person, and you both say yes.'], labels(pg))
     lvl = lambda: pg.evaluate("[...document.querySelectorAll('main .findctl input[name=find_level]')].filter(r => r.checked).map(r => r.value)")
     tick = lambda n: pg.locator(f'main .findctl input[name={n}]')
     check('the middle one is picked, handle ticked, email not', lvl() == ['exact'] and tick('find_by_handle').is_checked() and not tick('find_by_email').is_checked(), lvl())

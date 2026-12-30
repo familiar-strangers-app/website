@@ -211,7 +211,8 @@
   exception when others then problems := problems || ('own pairs: ' || sqlerrm); end;
   reset role; perform set_config('request.jwt.claims', '{}', true);
 
-  -- 9. declining: Eve asks Ada, Ada declines; the request is ended as declined, no first link
+  -- 9. declining: Eve asks Ada, Ada declines; the request is ended as declined, no first link. This tests the
+  --    connection_decline in this test's own migration, which the block runs; today's is tested by scan_asks_checks.sql
   begin
     perform set_config('request.jwt.claims', cl_eve, true); set local role authenticated;
     cid := (public.connect_request(ada, null, 'app') ->> 'connection_id')::uuid;

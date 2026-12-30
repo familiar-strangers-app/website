@@ -3,7 +3,7 @@
 // the first touch with the latest card, share, event or News wire (fs_first_touch, which fills the join form's src_*
 // columns, the sign-up's single credit). A card, share, event or News wire claim page opened in the app does here what
 // track.js would do had the visitor arrived at the join form through that page's own Join link (noteJoinLink), so a
-// visitor who joins by any route (Sign in to add, then Join; the home page days later) is credited the same. A business
+// visitor who joins by any route (Sign in to connect, then Join; the home page days later) is credited the same. A business
 // page has no single credit: it adds its door to the list only (noteDoor). Nothing leaves the browser until the join
 // form is sent. Callers note only when nobody is signed in. Storage blocked: nothing is noted, nothing breaks.
 // Both records are forgotten 60 days after they were last noted, as in track.js (review-fixes 63; new-look 121 part 4).

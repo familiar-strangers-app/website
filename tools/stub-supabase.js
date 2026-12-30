@@ -436,7 +436,7 @@ const derived = {
       .concat((T.met_at || []).filter(m => m.owner === uid && (m.member_id === id || m.offline_id === id) && m.event_id).map(m => m.event_id)))].filter(id => !ev[id] || readsEvent(ev[id]));   // and only events you can see (hidden events 08)
     const m = {};
     for (const c of T.connections || []) {
-      if (c.requester !== uid && c.addressee !== uid) continue;
+      if ((c.requester !== uid && c.addressee !== uid) || putOff(c, uid)) continue;
       const pid = c.requester === uid ? c.addressee : c.requester, x = m[pid] = m[pid] || { pid, connected: false, pending: false, sent: false, since: c.accepted_at || c.created_at };
       if (c.status === 'accepted') x.connected = true; else { x.pending = true; x.sent = c.requester === uid; }
     }
@@ -736,7 +736,7 @@ const derived = {
   },
   intros_for_me() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
-    const linked = new Set((T.connections || []).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
+    const linked = new Set((T.connections || []).filter(c => !putOff(c, uid)).flatMap(c => c.requester === uid ? [c.addressee] : c.addressee === uid ? [c.requester] : []));
     return (T.introductions || []).filter(i => [i.person_a, i.person_b].includes(uid)).map(i => ({ i, other: i.person_a === uid ? i.person_b : i.person_a }))
       .filter(x => !linked.has(x.other) && prof[x.other]).map(({ i, other }) => ({ id: i.id, note: i.note, by: prof[i.introducer] || {}, other: prof[other] }));
   },
@@ -914,7 +914,7 @@ const derived = {
     const relOf = p => {
       const cs = T.connections || [], pend = (a, b) => cs.some(x => x.status === 'pending' && x.requester === a && x.addressee === b);
       const rel = { connected: cs.some(x => x.status === 'accepted' && ((x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id))),
-        sent: pend(uid, p.id), received: pend(p.id, uid), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
+        sent: pend(uid, p.id), received: cs.some(x => x.status === 'pending' && x.requester === p.id && x.addressee === uid && !putOff(x, uid)), saved: (T.saved_contacts || []).some(s => s.owner === uid && s.member === p.id && !s.removed_at) };
       rel.state = rel.connected ? 'connected' : rel.received ? 'request_received' : rel.sent ? 'request_sent' : rel.saved ? 'saved' : 'none';
       return rel;
     };
@@ -949,9 +949,11 @@ const derived = {
     if (!p || p.id === uid || p.deleting_at) return { __error: { code: 'P0002', message: 'no such member' } };
     const msg = String(a.p_message || '').trim() || null;
     if (msg && [...msg].length > 200) return { __error: { code: '22023', message: 'message length' } };
-    const c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    let c = cs.find(x => (x.requester === uid && x.addressee === p.id) || (x.addressee === uid && x.requester === p.id));
+    if (c && c.status === 'pending' && !askLive(c)) { cs.splice(cs.indexOf(c), 1); c = null; }   // run out: it holds nobody
     if (c && c.status !== 'accepted' && c.requester === p.id) { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); return { state: 'connected', connection_id: c.id, new: false, requests: requestsNow() }; }
     if (c) return { state: c.status === 'accepted' ? 'connected' : 'request_sent', connection_id: c.id, new: false, requests: requestsNow() };
+    if (waitFor(p.id)) return { state: 'wait', connection_id: null, new: false, until: waitFor(p.id), requests: requestsNow() };
     const r = S.requests = S.requests || { used: 0, resets_at: null };
     if (r.used >= 20) return { __error: { code: 'FS429', message: 'daily request limit', details: r.resets_at || new Date(Date.now() + 3600e3).toISOString() } };
     r.used++;
@@ -963,25 +965,98 @@ const derived = {
   // Ticket 43 (20261213110425_first_link_kept.sql): accept, decline and remove go through functions, on the database's clock
   connection_accept(a) {
     const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
-    if (!c || (c.status === 'pending' && c.addressee !== uid)) return { __error: { code: 'P0002', message: 'no such request' } };
+    if (!c || (c.status === 'pending' && (c.addressee !== uid || !askLive(c)))) return { __error: { code: 'P0002', message: 'no such request', details: 'gone' } };
     if (c.status === 'pending') { c.status = 'accepted'; c.accepted_at = new Date().toISOString(); }
     return { state: 'connected', connection_id: c.id };
   },
   connection_decline(a) {
-    const uid = S.session && S.session.user.id, T = S.tables, n = (T.connections || []).length;
-    T.connections = (T.connections || []).filter(x => !(x.id === a.p_connection && x.addressee === uid && x.status === 'pending'));
-    return { state: T.connections.length < n ? 'declined' : 'none' };
+    const uid = S.session && S.session.user.id, c = (S.tables.connections || []).find(x => x.id === a.p_connection && x.addressee === uid && x.status === 'pending' && askLive(x));
+    if (!c) return { state: 'none', gone: true };
+    (S.notNows = S.notNows || []).push(c.id);
+    return { state: 'declined' };
   },
   // new-look 58: ending a connection puts each in the other's saved contacts
   connection_remove(a) {
     const uid = S.session && S.session.user.id, T = S.tables, c = (T.connections || []).find(x => x.id === a.p_connection && (x.requester === uid || x.addressee === uid));
     if (!c) return { state: 'none' };
+    if (c.status === 'pending' && c.addressee === uid) return { state: askLive(c) ? (derived.connection_decline(a), 'removed') : 'none' };   // a Not now
     T.connections = T.connections.filter(x => x !== c);
+    if (c.status === 'pending') (S.waits = S.waits || {})[c.addressee] = againFrom(c);
     if (c.status === 'accepted') for (const [owner, member] of [[c.requester, c.addressee], [c.addressee, c.requester]]) {
       const s = (T.saved_contacts = T.saved_contacts || []).find(x => x.owner === owner && x.member === member);
       if (s) s.removed_at = null; else T.saved_contacts.push({ owner, member, source: 'disconnected', created_at: new Date().toISOString(), removed_at: null });
     }
     return { state: 'removed' };
+  },
+  // new-look 120 (scan_asks): a scan asks. A test puts it in a state with
+  //   S.tables.connections   a pending row (source 'scan') is an ask; accepted, a connection
+  //   S.tables.card_shares   a row { tag, sharer_id: the card's owner, method: 'show' } makes ?t=<tag> a scan in person;
+  //                          with card_id and created_at, only for that card and since its last new code, read from
+  //   S.tables.cards         { id, profile_id, kind, work_email_id, code_changed_at }
+  //   S.asks[connection id]  { in_person, message, event: { id, title }, card } of a waiting ask, as asks_for_me gives them
+  //   S.notNows              ids of the asks the signed-in member pressed Not now on
+  //   S.waits[member id]     until when the signed-in member can't ask that member again (they took an ask back)
+  //   S.requests             { used: 20, resets_at } for the day's limit; S.noCard = true for a link to no card
+  // The card's owner is the member in S.tables.profiles with the link's handle
+  ask_by_card(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, cs = T.connections = T.connections || [], o = cardOwner(a);
+    if (!uid) return { __error: { code: '42501', message: 'not allowed' } };
+    if (!o) return { state: 'no_card' };
+    if (o.id === uid) return { state: 'own_card' };
+    const here = onScreen(a, o), now = new Date().toISOString(), extra = { in_person: here, card: { kind: 'personal' } };
+    const c = cs.find(x => (x.requester === uid && x.addressee === o.id) || (x.addressee === uid && x.requester === o.id));
+    if (c && c.status !== 'pending') return { state: 'already_connected', connection_id: c.id };
+    if (c && !askLive(c)) cs.splice(cs.indexOf(c), 1);
+    else if (c && c.requester === o.id) { c.status = 'accepted'; c.accepted_at = now; return { state: 'connected_now', connection_id: c.id }; }
+    else if (c) {
+      if (here) { c.created_at = now; c.source = 'scan'; (S.asks = S.asks || {})[c.id] = Object.assign({}, S.asks[c.id], extra); S.notNows = (S.notNows || []).filter(x => x !== c.id); }
+      return { state: 'sent', connection_id: c.id, sent_at: c.created_at };
+    }
+    if (!here && waitFor(o.id)) return { state: 'wait', until: waitFor(o.id) };
+    if (!here) {
+      const r = S.requests = S.requests || { used: 0, resets_at: null };
+      if (r.used >= 20) return { state: 'limit', resets_at: r.resets_at || new Date(Date.now() + 3600e3).toISOString(), requests: requestsNow() };
+      r.used++;
+    }
+    const row = { id: 'conn-' + Math.random().toString(36).slice(2), requester: uid, addressee: o.id, status: 'pending', source: 'scan', created_at: now, accepted_at: null };
+    cs.push(row); (S.asks = S.asks || {})[row.id] = extra;
+    return { state: 'sent', connection_id: row.id, sent_at: now };
+  },
+  card_state(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, o = cardOwner(a);
+    if (!uid || !(T.profiles || []).some(p => p.id === uid)) return null;
+    if (!o) return { state: 'no_card' };
+    if (o.id === uid) return { state: 'own_card' };
+    const here = onScreen(a, o), c = (T.connections || []).find(x => (x.requester === uid && x.addressee === o.id) || (x.addressee === uid && x.requester === o.id));
+    const ask = c && (S.asks || {})[c.id] || {};
+    if (c && c.status === 'accepted') return { state: 'connected', in_person: here, connection_id: c.id, since: c.accepted_at || c.created_at || null, asked_at: c.created_at || null,
+      source: c.source || 'app', you_asked: c.requester === uid, card: c.source === 'scan' ? ask.card || { kind: 'personal' } : null, event: ask.event || null,
+      person: { id: o.id, handle: o.handle, first_name: o.first_name || null, last_name: o.last_name || null, aka: o.aka || null, email: o.email || null }, work_email: ask.work_email || null };
+    if (c && askLive(c) && c.requester === uid) return { state: 'asked', in_person: here, connection_id: c.id, sent_at: c.created_at || null, ask_again_from: againFrom(c) };
+    if (c && askLive(c)) return { state: 'none', in_person: here, asked_you: !(S.notNows || []).includes(c.id) };
+    if (!here && waitFor(o.id)) return { state: 'wait', in_person: false, until: waitFor(o.id) };
+    return { state: 'none', in_person: here, asked_you: false };
+  },
+  asks_for_me(a) {
+    const uid = S.session && S.session.user.id, T = S.tables;
+    if (!uid) return null;
+    return (T.connections || []).filter(c => c.status === 'pending' && c.addressee === uid && askLive(c) && !(S.notNows || []).includes(c.id) && (!a.p_connection || c.id === a.p_connection))
+      .sort((x, y) => String(x.created_at || '').localeCompare(String(y.created_at || ''))).map(c => {
+        const p = (T.profiles || []).find(x => x.id === c.requester && !x.deleting_at), k = (S.asks || {})[c.id] || {}, full = p && p.find_level !== 'exact' && p.find_level !== 'nobody';
+        return p && { connection_id: c.id, person: { id: p.id, handle: full ? p.handle : null, first_name: p.first_name || null, last_name: p.last_name || null,
+          aka: full && p.aka || null, roles: full && p.roles || null, city: full && p.city || null, avatar_path: p.avatar_path || null },
+          source: c.source || 'app', in_person: !!k.in_person, card: c.source === 'scan' ? k.card || { kind: 'personal' } : null, event: k.event || null,
+          message: k.message || c.message || null, sent_at: c.created_at || null };
+      }).filter(Boolean);
+  },
+  connection_take_back(a) {
+    const uid = S.session && S.session.user.id, T = S.tables, c = (T.connections || []).find(x => x.id === a.p_connection && x.requester === uid);
+    if (!c) return { state: 'gone' };
+    if (c.status === 'accepted') return { state: 'they_said_yes', connection_id: c.id };
+    T.connections = T.connections.filter(x => x !== c);
+    if (!askLive(c)) return { state: 'taken_back', until: null };
+    (S.waits = S.waits || {})[c.addressee] = againFrom(c);
+    return { state: 'taken_back', until: againFrom(c) };
   },
   my_requests() {
     const uid = S.session && S.session.user.id, T = S.tables, prof = Object.fromEntries((T.profiles || []).map(p => [p.id, p]));
@@ -990,9 +1065,9 @@ const derived = {
       business: null, business_handle: null, message: c.message || null, source: c.source || 'app', sent_at: c.created_at || null,
       // ticket 53: name and picture only from someone not on "Anyone on the app" (find_level set to exact or nobody here)
       ...(p.find_level === 'exact' || p.find_level === 'nobody' ? { handle: null, aka: null, roles: null, city: null } : {}) } : null; };
-    const pend = (T.connections || []).filter(c => c.status === 'pending').sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
+    const pend = (T.connections || []).filter(c => c.status === 'pending' && askLive(c) && !(c.addressee === uid && (S.notNows || []).includes(c.id))).sort((x, y) => String(y.created_at || '').localeCompare(String(x.created_at || '')));
     return { received: pend.filter(c => c.addressee === uid).map(c => shape(c, c.requester)).filter(Boolean),
-      sent: pend.filter(c => c.requester === uid).map(c => shape(c, c.addressee)).filter(Boolean), requests: requestsNow() };
+      sent: pend.filter(c => c.requester === uid).map(c => { const x = shape(c, c.addressee); return x && Object.assign(x, { ask_again_from: againFrom(c) }); }).filter(Boolean), requests: requestsNow() };
   },
   // Batch 3, tickets 18 and 19 (Settings: businesses that have you; holiday and stop; what you missed). S.bizLinks is
   // what my_business_links() returns; the calls Settings makes change it the way the database would. S.notes is the
@@ -1087,6 +1162,24 @@ const derived = {
   my_notification_count(a) { if (S.oldDb && 'p_all' in a) return noFn('my_notification_count'); return (S.notes || []).filter(n => !n.seen && (a.p_all || n.kind !== 'holiday_over')).length; },
   notifications_seen(a) { if (S.oldDb && 'p_all' in a) return noFn('notifications_seen'); (S.notes || []).forEach(n => { if (a.p_all || n.kind !== 'holiday_over') n.seen = true; }); return null; }
 };
+// new-look 120: an ask lasts six weeks from the day it was made, and holds the next one that long after its asker took it back
+const againFrom = c => new Date((c.created_at ? Date.parse(c.created_at) : Date.now()) + 42 * 864e5).toISOString();
+const askLive = c => Date.parse(againFrom(c)) > Date.now();
+const waitFor = id => { const u = (S.waits || {})[id]; return u && Date.parse(u) > Date.now() ? u : null; };
+const cardOwner = a => S.noCard ? null : (S.tables.profiles || []).find(p => p.handle === a.p_handle && !p.deleting_at && !p.backoffice);
+// an ask you pressed Not now on is gone from what you read, as private.ask_put_off()
+const putOff = (c, uid) => c.status === 'pending' && c.addressee === uid && (S.notNows || []).includes(c.id);
+// as private.shown_on_screen(): the tag is of a code its owner showed on screen, for this same card, since the card's
+// last new code. A share with no card_id is of the owner's own card, whose code never changed.
+function onScreen(a, o) {
+  const T = S.tables, face = (T.work_emails || []).some(w => w.id === a.p_face && w.profile_id === o.id) ? a.p_face : null;
+  return (T.card_shares || []).some(s => {
+    if (!a.p_tag || s.tag !== a.p_tag || s.method !== 'show' || s.sharer_id !== o.id) return false;
+    const k = s.card_id ? [...(T.cards || []), ...(S.cards || [])].find(x => x.id === s.card_id) : { kind: 'personal' };
+    return !!k && (!k.profile_id || k.profile_id === o.id) && (face ? k.kind === 'work' && k.work_email_id === face : k.kind === 'personal')
+      && (!k.code_changed_at || Date.parse(s.created_at) > Date.parse(k.code_changed_at));
+  });
+}
 // how many requests are left today ({ limit, used, left, resets_at }), from S.requests (tickets 15 and 16)
 function requestsNow() { const r = S.requests || { used: 0 }, left = Math.max(0, 20 - r.used); return { limit: 20, used: r.used, left, resets_at: left ? null : (r.resets_at || null) }; }
 // S.oldDb (or window.__oldInvites, its older name for invites only): the database before 20261209153442_directory_no_spam.sql, as in
@@ -1182,7 +1275,7 @@ function wrongListArgs(name, a) {
 function connectTo(name, data) {
   const uid = S.session && S.session.user.id, T = S.tables, by = (T.profiles || []).find(p => p.id === S.guestFrom);
   if (!data || !data.event_id || !['guest_invite_view', 'guest_rsvp'].includes(name) || !uid || !by || by.id === uid || !(T.profiles || []).some(p => p.id === uid)
-    || addressMember(S.guestEmail) !== uid || (T.connections || []).some(c => [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(by.id))) return data;
+    || addressMember(S.guestEmail) !== uid || (T.connections || []).some(c => !putOff(c, uid) && [c.requester, c.addressee].includes(uid) && [c.requester, c.addressee].includes(by.id))) return data;
   return Object.assign({}, data, { connect_to: { id: by.id, first_name: by.first_name } });
 }
 function hiddenEvent(name, data) {

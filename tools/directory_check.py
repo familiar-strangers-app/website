@@ -170,7 +170,7 @@ with sync_playwright() as p:
     check('no direct insert into connections from the directory', not [x for x in pg.evaluate('window.__writes || []') if x['table'] == 'connections' and x['op'] == 'insert'])
     # Accept Rae from her row
     row(pg, RAE).locator('[data-act="accept"]').click(); pg.wait_for_timeout(700)
-    check('Accept from the directory goes through connect_request', last(pg, 'connect_request')['p_member'] == RAE['id'], last(pg, 'connect_request'))
+    check('Accept from the directory goes through connection_accept, for that request', rpcs(pg, 'connection_accept') == [{'p_connection': 'c3'}], rpcs(pg, 'connection_accept'))
     check('Rae now shows Connected', 'Connected' in ' '.join(acts(RAE)), acts(RAE))
     check('fits the screen (directory)', nowide(pg))
     ctx.close()
@@ -184,6 +184,7 @@ with sync_playwright() as p:
     ctx.close()
 
     # 4. The daily limit: getting low, then the 21st
+    LIMIT = 'That’s 20 requests today, the most you can send. You can ask Ana tomorrow. Scanning the code on someone’s phone doesn’t count.'
     ctx, pg = open_page(b, mock(requests={'used': 16}), '#/contacts/everyone', DT + ' [data-id]')
     check('4 left: says so', pg.locator('.dirleft').is_visible() and pg.locator('.dirleft').inner_text() == '4 of your 20 requests left today.', pg.locator('.dirleft').all_inner_texts())
     row(pg, ANA).locator('[data-act="connect"]').click(); pg.wait_for_timeout(300)
@@ -200,7 +201,7 @@ with sync_playwright() as p:
     pg.locator('dialog.connectdlg textarea').fill('Hello')
     pg.locator('dialog.connectdlg button[type=submit]').click(); pg.wait_for_timeout(800)
     lim = pg.locator('dialog.connectdlg .reqlimit:visible')
-    check('the 21st: a plain explanation, with when', lim.count() == 1 and 'You can send 20 connection requests a day, and you\'ve sent them all. You can send another from' in lim.inner_text() and 'Dec' in lim.inner_text(), pg.locator('dialog.connectdlg').all_inner_texts())
+    check('the 21st: a plain explanation, with when', lim.count() == 1 and LIMIT in lim.inner_text() and not pg.locator('dialog.connectdlg .reqleft:visible').count(), pg.locator('dialog.connectdlg').all_inner_texts())
     check('not the generic error', 'Something went wrong' not in pg.locator('body').inner_text() and not pg.locator('p.flash.bad').count(), lastflash(pg))
     check('the dialog stays, with the message kept', pg.locator('dialog.connectdlg textarea').input_value() == 'Hello')
     check('nothing new recorded', not [c for c in pg.evaluate('window.__MOCK.tables.connections') if c['addressee'] == ANA['id']])
@@ -212,7 +213,7 @@ with sync_playwright() as p:
     ctx, pg = open_page(b, m, '#/m/ana')
     pg.locator('main button', has_text='Connect').first.click(); pg.wait_for_timeout(700)
     d = pg.locator('dialog.reqlimitdlg')
-    check('member page: the plain explanation in an app dialog', d.count() == 1 and 'You can send 20 connection requests a day' in d.inner_text() and 'Dec' in d.inner_text(), d.all_inner_texts())
+    check('member page: the plain explanation in an app dialog', d.count() == 1 and LIMIT in d.inner_text(), d.all_inner_texts())
     check('member page: not the generic error', not pg.locator('p.flash.bad').count(), lastflash(pg))
     ctx.close()
     m = mock(requests={'used': 20, 'resets_at': RESETS})

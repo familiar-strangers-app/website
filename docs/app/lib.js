@@ -1,10 +1,20 @@
 import { createClient } from './vendor/supabase-js-2.49.4.js';
-import { t, locale } from './i18n.js?v=20261230150414';
+import { t, locale } from './i18n.js?v=20261230155117';
 
 const cfg = window.FS_CONFIG || {};
 export const sb = createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, flowType: 'implicit' }
 });
+
+// Who's signed in here, for a page a link opens, which can't wait: the session, null when nobody is, or undefined when
+// that isn't known within ms (a sign-in that has to be renewed, on a connection that can't). Until it's known, every
+// call `sb` makes waits for the same renewal, reads a stranger may make included, so those go through asStranger().
+export const sessionSoon = ms => Promise.race([sb.auth.getSession().then(r => r.error ? undefined : r.data.session, () => undefined), new Promise(r => setTimeout(r, ms))]);
+// A second client with no sign-in at all: it never reads, renews or clears the one kept in this browser. Only for a card
+// link and an event link (card.js, event.js) while it isn't known who's signed in.
+let stranger = null;
+export const asStranger = () => stranger = stranger || createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY, {
+  auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'fs-stranger' } });
 
 // The QR library, from our own site (vendor/), fetched only when a QR is about to be drawn (review-fixes 18). Every QR
 // in the app, the card and business pages and the posters asks this one loader. A load that fails is tried twice more,
@@ -65,6 +75,14 @@ export async function untilLoaded(step, show) {
 for (const name of ['replaceChildren', 'append', 'prepend']) {
   const orig = Element.prototype[name];
   Element.prototype[name] = function (...kids) { return orig.apply(this, kids.flat(Infinity).filter(k => k != null && k !== false)); };
+}
+
+// Where the focus goes once a press is answered: to el, but only while it's still on what was pressed, or on nothing (the
+// button went with the answer). Never when the person has moved to another field, button or pop-up meanwhile. Every
+// answer to a press about connecting goes through this (new-look 120).
+export function land(el, pressed) {
+  const at = document.activeElement;
+  if (el && (!at || at === document.body || at === pressed)) el.focus({ preventScroll: true });
 }
 
 // A web address (http or https) to link to, or null. The one check for any address a member typed.
