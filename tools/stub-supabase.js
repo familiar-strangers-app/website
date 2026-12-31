@@ -161,6 +161,7 @@ function q(table) {
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
       if (del && !err && table === 'offline_contacts')
         (S.tables.guest_invites || []).forEach(g => { if (rows.some(r => r.id === g.offline_id)) g.offline_id = null; });
+      if (del && !err && table === 'work_emails') S.tables.work_emails = S.tables.work_emails.filter(x => !rows.includes(x));   // gone, as in the database
       if (head) return Promise.resolve({ data: null, count: err ? null : rows.length, error: err });
       return Promise.resolve({ data: err ? null : rows, error: err }); }
   });

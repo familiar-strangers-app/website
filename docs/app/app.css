@@ -312,7 +312,6 @@ li.office{position:relative;padding:6px 0 6px 18px;border-left:var(--line) solid
 .face.on{background:var(--ink);color:var(--white)}
 .faceline{display:inline-flex;align-items:center;gap:8px;margin:6px 0}
 .workrow{border:var(--line) solid var(--ink);padding:10px 12px;margin:8px 0}
-.bizoffer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 8px}.bizoffer[hidden]{display:none}.bizoffer .hint{margin:0;flex:1 1 220px}
 .kv.work .label .withpic{align-items:center;gap:8px}
 .kv.work .logo{width:28px;height:28px}
 .face .logo{color:var(--ink)}
@@ -1630,3 +1629,42 @@ dialog.setdlg.persondlg.holddlg .btns .btn{min-height:44px;font-size:var(--text)
 .holdask textarea{display:block;width:100%;border:var(--line) solid var(--ink);padding:10px 12px;font:var(--text)/1.5 var(--mono);color:var(--ink);background:var(--white);border-radius:var(--corner);resize:vertical}
 .holdask textarea+.hint{margin-top:8px}.reportend .btn[aria-disabled=true]{opacity:.45}
 @media (max-width:699px){dialog.setdlg.persondlg.holddlg{margin:90px auto auto;padding:20px 18px}.holdask textarea{font-size:var(--text-field)}}   /* 16px: an iPhone zooms in on a field with smaller words */
+
+
+/* ==== Your work emails, and the Business box (new-look 04) ==== */
+.worklist{margin-top:2px}
+.worklist .editsec:not(#work-add),.workrow1{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px}
+.worklist .editsec:not(#work-add)::after,.workrow1::after{content:'';grid-column:1/-1;order:1;border-bottom:var(--line-thin) solid var(--grey-line)}
+.worktop{display:flex;align-items:center;gap:10px;min-width:0;padding:11px 0}
+.worktop>div{min-width:0}
+.worktop b,.worklist .editbody>b,.workbox>b{display:block;overflow-wrap:anywhere}
+.worktop .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
+.worktop .pill{margin-top:6px;font-size:var(--text-label)}
+.worklist .logo,.bizmenu .logo{width:32px;height:32px;padding:0;font-size:var(--text-label);line-height:1}
+.worklist .editsec:has(>.editp){display:block}
+.worklist .editsec:has(>.editp)::after{display:none}
+.worklist .editsec:has(>.editp)>.worktop{border-bottom:var(--line-thin) solid var(--grey-line)}
+.worklist .btn.small{font-size:var(--text-small);padding:5px 10px}
+.worklist .editsec>.editp{margin-top:12px}
+.worklist #work-add>.editp{margin-top:16px}
+.worklist:has(.editsec:not(#work-add)>.editp) #work-add,.worklist .editsec:has(>.editp)+.workask{display:none}
+.worklist .workadd{display:inline-flex;align-items:center;white-space:pre;min-height:44px;margin-top:16px}
+.workoff{border-top:var(--line-thin) solid var(--grey-line);margin-top:16px;padding-top:14px}
+.editp .workoff .hint{margin-top:8px}
+.workbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:16px}
+.workbox:focus{outline:none}
+.workbox p{margin:4px 0 0;overflow-wrap:anywhere}.workbox .hint{font-size:var(--text-small)}.workbox .hint:empty{display:none}
+.workbox .btns{gap:10px;margin:12px 0 0}
+.workbox.workask{padding:12px 14px;margin-top:10px}
+.workask .btns{margin-top:10px}.workask .btn{min-height:44px}
+/* the Business box: the list hangs from the box itself, and the line under the box waits until it closes */
+.bizbox .f{margin-bottom:0}
+.workrow .bizbox{margin-bottom:18px}
+.bizbox.open .f .hint{display:none}
+.bizmenu{border:var(--line) solid var(--ink);border-top:0;background:var(--white)}
+.bizopt{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 10px;cursor:pointer}
+.bizopt+.bizopt{border-top:var(--line-thin) solid var(--grey-line)}
+.bizopt>span:last-child{min-width:0;overflow-wrap:anywhere}
+.bizopt b{display:block}.bizmenu .bizopt .hint{display:block;margin:0;font-size:var(--text-small)}
+.bizopt:hover,.bizopt[aria-selected=true]{background:var(--pale)}
+/* ==== end of work emails ==== */

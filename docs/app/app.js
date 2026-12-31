@@ -668,10 +668,13 @@ async function profileReadView() {
 //   edit.opener(button)                             any other button on the page that can't be pressed while one is open
 // A section:
 //   id, title   the heading's key; an Edit button sits beside it. `button`: the section's own button instead, under the
-//               heading, with the panel (class `panel`) opening in the button's place.
+//               heading, with the panel (class `panel`) opening in the button's place. With a `button`, title can also be an
+//               element to stand where the heading would, or null when the form has its own (its id is the section's, then -h).
 //   view()      what the closed section shows; asked again each time it closes. It may relabel edit's own button (`btn`).
 //   read()      what the form needs, read again each time it opens: db.js's answer. No form and no Save until it has answered.
+//   saved()     after a save has closed the section, for a page that draws itself again.
 //   form(data)  answers { kids, save, check, tag }. Without save there is only Close.
+//     ok, after, quiet   other words for Save, as a key; what goes under the buttons; true to leave out "Saved".
 //     check()   before saving: true to go on, 'saved' when it was saved on the way, 'again' to read it all again, or what's
 //               wrong as { show }, called once the boxes can be used again. False: stay, and say nothing.
 //     save()    true once it's saved, or { error }. The same answers as check() work too.
@@ -684,8 +687,9 @@ function editInPlace(nav) {
   const ours = () => nav.live() && !!me && me.id === uid && !!session && session.user.id === uid;
   const nowOpen = on => { isOpen = on; openers.forEach(b => { b.disabled = on; }); };
   const opener = b => { openers.add(b); b.disabled = isOpen; return b; };
-  const section = ({ id, title, button, panel: panelCls, view = () => [], read, form }) => {
-    const hid = id + '-h', under = !!button, heading = h('h2', { id: hid, i18n: title });
+  const section = ({ id, title, button, panel: panelCls, view = () => [], read, form, saved }) => {
+    const hid = id + '-h', under = !!button, heading = title instanceof Element ? title : title && h('h2', { i18n: title });
+    if (heading) heading.id = hid;
     const btn = opener(button || h('button', { type: 'button', class: 'btn small ghost withicon', id: id + '-edit', 'aria-labelledby': `${id}-edit ${hid}` }, icon('pen', 14), h('span', { i18n: 'common.edit' })));
     const head = end => h('div', { class: 'sechead' }, heading, end);
     const el = h(under ? 'div' : 'section', { class: 'editsec' + (under ? '' : ' titled'), id });
@@ -715,11 +719,11 @@ function editInPlace(nav) {
       const again = () => { leaveGuard = null; panel.focus({ preventScroll: true }); return load(); };
       const draw = data => {
         let dirty = false, busy = false, saving = false;
-        const { kids, save, check, tag: word } = form(data);
+        const { kids, save, check, tag: word, ok = 'common.save', after, quiet } = form(data);
         const said = h('p', { class: 'notsaved', role: 'alert', hidden: true });
         if (word) tag.replaceChildren(h('span', { i18n: word }));
         body.replaceChildren(...h('div', {}, kids, said, h('div', { class: 'btns' }, h('button', { type: 'button', class: 'btn ghost', i18n: save ? 'common.cancel' : 'common.close', onclick: close }),
-          save ? h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: 'common.save' })) : null)).childNodes);
+          save ? h('button', { type: 'submit', class: 'btn withsax' }, icon('sax'), h('span', { i18n: ok })) : null), after).childNodes);
         if (!save) return;
         const mark = () => { dirty = true; };
         panel.oninput = mark; panel.onchange = mark;
@@ -733,7 +737,7 @@ function editInPlace(nav) {
           let r = check ? await answer(check) : true;
           if (r === true) { saving = true; r = await answer(() => whileLocked(panel, save)); saving = false; }
           busy = false;
-          if (r === true || r === 'saved') { dirty = false; flash(t('common.saved')); if (nav.live()) close(); return; }
+          if (r === true || r === 'saved') { dirty = false; if (!quiet) flash(t('common.saved')); if (nav.live()) { close(); if (saved) saved(); } return; }
           if (r && r.error) {
             if (!panel.isConnected) return fail(r.error);   // they left before the answer: the section's own line is gone with it
             notKept(r.error); said.textContent = t('common.error'); said.hidden = false;
@@ -794,9 +798,299 @@ function storySection(edit) {
 }
 
 // ---------- your work emails, at #/profile/work (new-look 04) ----------
-function profileWorkView() {
-  const nav = here(), { page } = nav;
-  page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned' }, h('h1', { i18n: 'work.heading' })));
+// One row for each address: a confirmed one has Edit, one still waiting for its link has a box with Send it again and Undo.
+// A save sends only the address being changed, and of that only what changed: a role that's sent again would be put back
+// over one changed since on another page. Every read and save tries again before it gives up.
+const sameAddress = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+const allBusinesses = () => read(s => sb.from('businesses').select('id,name,handle,city,logo_path,parent_id').order('name').abortSignal(s));
+// a business's logo, its main business's when it has none, or an envelope where no page is linked
+function workLogo(b, list) {
+  if (!b) return h('span', { class: 'logo sm', 'aria-hidden': 'true' }, icon('mail', 18));
+  const main = !b.logo_path && b.parent_id && (list || []).find(x => x.id === b.parent_id);
+  return logoBox(b.logo_path || (main && main.logo_path), b.name);
+}
+// The member's own update of one confirmed work email. Answers null, or the error.
+async function saveWork(id, patch) {
+  const r = await sendSame(s => sb.from('work_emails').update(patch).eq('id', id).select('id').abortSignal(s));
+  return r.state !== 'answered' ? r.error : r.data && r.data.length ? null : new Error('that work email is gone');
+}
+// A new address waits for the link sent to it (ticket 51): work_email_add, then the business's name as typed goes on the
+// waiting request (new-look 93). A picked page's name is saved as the typed one too, so there are words if the page goes.
+// Answers { status: 'sent' | 'limit' | 'confirmed', id }, or { error, got }: hand `got` back when the same is sent again, and
+// no second email goes out.
+async function addWorkEmail({ email, business, name, title, position, got }) {
+  const mine = w => sameAddress(w.email, email), had = myWaiting.find(mine);
+  let error = null;
+  for (let i = 0; i < 3 && !got; i++) {
+    const r = await read(s => sb.rpc('work_email_add', { p_email: email, p_business: business, p_title: title, p_position: position, p_replaces: null }).abortSignal(s), { tries: 1 });
+    if (r.state === 'answered') got = r.data || {};
+    else if (r.state === 'refused') return { error: r.error };
+    else {   // no answer: it may have gone through, so look before another email is sent
+      error = r.error;
+      const there = !had && await loadMyWork() && myWaiting.find(mine);
+      if (there) got = { id: there.id, status: 'sent' };
+    }
+  }
+  if (!got) return { error };
+  if (got.status === 'sent') track('work_email_add');
+  let late = null;   // confirmed already: what was typed goes on the work email itself
+  if (!got.id) late = Object.assign({}, name ? { business_id: business, business_typed: name } : null, title ? { title } : null);
+  else if (name || (had && had.business_typed)) {
+    const r = await sendSame(s => sb.rpc('work_email_name_set', { p_request: got.id, p_name: name }).abortSignal(s));
+    if (r.state !== 'answered') return { error: r.error, got };
+    if ((r.data || {}).status === 'gone') late = { business_typed: name };   // its link was opened first
+  }
+  if (late) {
+    if (!(await loadMyWork())) return { error: new Error('work emails not loaded'), got };
+    const w = myWork.find(mine), failed = w && Object.keys(late).length ? await saveWork(w.id, late) : null;
+    if (failed) return { error: failed, got };
+    return { status: 'confirmed', id: w && w.id };
+  }
+  return { status: got.status, id: got.id };
+}
+
+// The Business box (new-look 93, 04): what's typed is kept as it is, and no page is made. Under it, while typing, the
+// listed businesses with a close name and, last, the name as typed; only picking a listed one links its page, and changing
+// the words after that drops it. list() answers the businesses, or none. was: { id, name }, what's saved.
+// value() answers { id, name }, or null when nobody touched the box.
+const plainName = v => String(v || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+function closeNames(list, typed) {
+  const q = plainName(typed), words = q.split(/\s+/);
+  const rank = b => {
+    const n = plainName(b.name), of = n.split(/\s+/);
+    if (n === q) return 0;
+    if (n.startsWith(q)) return 1;
+    if (n.includes(q)) return 2;
+    return words.every(w => of.some(x => x.startsWith(w) || (x.length > 2 && w.startsWith(x)))) ? 3 : 9;
+  };
+  return list.map(b => [rank(b), b]).filter(([r]) => r < 9).sort((a, b) => a[0] - b[0]).slice(0, 5).map(([, b]) => b);
+}
+let pressing = false, bizBoxes = 0;   // pressing: a finger or a mouse button is down
+addEventListener('pointerdown', () => { pressing = true; }, true);
+['pointerup', 'pointercancel'].forEach(on => addEventListener(on, () => { pressing = false; }, true));
+function businessBox(list, was = {}) {
+  let picked = was.id || null, touched = false, at = -1, shown = [];
+  const id = 'bizbox' + (++bizBoxes);
+  const box = h('input', { name: 'business', maxlength: 120, autocomplete: 'off', role: 'combobox', 'aria-autocomplete': 'list', 'aria-expanded': 'false', 'aria-controls': id,
+    value: was.name || '', placeholder: t('work.business_ph') });
+  const menu = h('div', { class: 'bizmenu', id, role: 'listbox', 'aria-label': t('nav.businesses'), hidden: true });
+  const label = field('work.business', box, 'work.business_hint'), el = h('div', { class: 'bizbox' }, label, menu);
+  const open = on => { menu.hidden = !on; el.classList.toggle('open', on); box.setAttribute('aria-expanded', String(on)); mark(-1); };
+  const mark = i => {
+    at = i; [...menu.children].forEach((o, k) => o.setAttribute('aria-selected', String(k === i)));
+    if (i < 0) box.removeAttribute('aria-activedescendant'); else { box.setAttribute('aria-activedescendant', menu.children[i].id); menu.children[i].scrollIntoView({ block: 'nearest' }); }
+  };
+  const pick = b => {
+    picked = b ? b.id : null; touched = true;
+    box.value = b ? b.name : box.value.trim(); open(false);
+    box.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const option = (b, i) => h('div', { class: 'bizopt', role: 'option', id: id + '-' + i, 'aria-selected': 'false', onclick: () => pick(b) }, workLogo(b, list()),
+    h('span', {}, h('b', { text: b ? b.name : t('work.use_name', { name: box.value.trim() }) }), h('span', { class: 'hint', text: b ? b.city || '@' + b.handle : t('work.just_name') })));
+  menu.addEventListener('mousedown', e => e.preventDefault());   // the box keeps the focus
+  box.addEventListener('input', () => {
+    picked = null; touched = true;
+    if (!box.value.trim()) return open(false);
+    shown = [...closeNames(list(), box.value), null];
+    menu.replaceChildren(...shown.map(option)); open(true);
+  });
+  box.addEventListener('keydown', e => {
+    if (menu.hidden || e.isComposing) return;
+    const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (step) { e.preventDefault(); mark(at < 0 && step < 0 ? shown.length - 1 : (at + step + shown.length) % shown.length); }
+    else if (e.key === 'Enter' && at >= 0) { e.preventDefault(); pick(shown[at]); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); open(false); }
+  });
+  // The list closes once the press that took the focus is over, so the button being pressed doesn't move from under it
+  box.addEventListener('blur', () => {
+    const shut = () => setTimeout(() => { if (document.activeElement !== box) open(false); }, 50);
+    if (pressing) addEventListener('pointerup', shut, { once: true }); else shut();
+  });
+  el.value = () => { const name = box.value.trim(); return touched ? { id: name ? picked : null, name: name || null } : null; };
+  return el;
+}
+
+async function profileWorkView() {
+  const nav = here(), { page } = nav, uid = me.id;
+  const card = (...kids) => page(backLink('#/profile', t('nav.profile')), h('section', { class: 'card pinned readpage' }, h('h1', { i18n: 'work.heading' }), kids));
+  card(h('p', { class: 'hint', role: 'status', i18n: 'common.loading' }));
+  const [ok, got] = await Promise.all([loadMyWork(), allBusinesses()]);
+  if (!nav.live() || !me || me.id !== uid) return;
+  if (!ok) return card(h('div', { role: 'alert' }, h('p', { i18n: 'app.load_failed' }), h('button', { type: 'button', class: 'btn small', i18n: 'common.try_again', onclick: () => nav.run(profileWorkView) })));
+  let list = got.state === 'answered' ? got.data || [] : null;
+  const pageOf = id => (id && (list || []).find(b => b.id === id)) || null;
+  const rows = h('div', { class: 'worklist' }), noEmail = new Set();   // noEmail: added, but over the day's limit, so nothing was sent
+  card(h('p', { class: 'hint', i18n: 'work.hint' }), rows);
+
+  // what a form needs besides its own row: the businesses, read again if they couldn't be
+  const withList = async more => {
+    const [all, r] = await Promise.all([list ? { state: 'answered', data: list } : allBusinesses(), more ? more() : { state: 'answered', data: null }]);
+    if (all.state !== 'answered') return all;
+    list = all.data || [];
+    return r;
+  };
+  let edit;
+  const top = (w, key, more) => h('div', { class: 'worktop' }, workLogo(w.biz, list),
+    h('div', {}, h('b', { id: key + '-addr', text: w.email }), workName(w) || w.title ? h('span', { class: 'hint', text: [workName(w), w.title].filter(Boolean).join(' · ') }) : null, more));
+  const said = () => h('p', { class: 'notsaved', role: 'alert', hidden: true });
+  const say = (line, error) => { notKept(error); line.textContent = t('common.error'); line.hidden = false; };
+
+  // drawn from what this page knows at once, then again from the database, unless something is open by then
+  const redraw = focus => {
+    draw(); myCards = null;
+    const el = focus && document.getElementById(focus); if (el) el.focus();
+    loadMyWork().then(fresh => {
+      if (!fresh || !edit.ours() || !rows.isConnected || rows.querySelector('form') || document.querySelector('dialog[open]')) return;
+      const at = rows.contains(document.activeElement) && document.activeElement.id;
+      draw(); const back = at && document.getElementById(at); if (back) back.focus({ preventScroll: true });
+    });
+  };
+  const know = (id, patch) => { const w = myWork.find(x => x.id === id); if (w) Object.assign(w, patch, 'business_id' in patch ? { biz: pageOf(patch.business_id) } : null); };
+
+  const removeAsk = w => settingsDialog({ title: t('work.remove_ask'), cls: 'persondlg holddlg workgone', ok: t('work.remove'), danger: true, okLast: true, cancel: t('work.keep'),
+    body: [h('p', {}, h('b', { text: w.email })), h('p', { i18n: 'work.remove_what' }), h('p', { i18n: 'work.remove_again' })],
+    opened: ({ ok: yes }) => yes.previousElementSibling.focus(),   // Keep it, the safe one
+    submit: async () => {
+      if (!edit.ours()) return 'common.error';
+      const r = await sendSame(s => sb.from('work_emails').delete().eq('id', w.id).abortSignal(s));
+      return r.state === 'answered' ? true : dialogError(r.error);
+    } }).then(yes => {
+    if (!yes) return;
+    track('work_email_remove');
+    myWork = myWork.filter(x => x.id !== w.id); myCards = null;
+    if (!nav.live()) return;
+    if (dropOpen) dropOpen();
+    flash(t('common.saved')); redraw('work-add-btn');
+  });
+
+  const rowOf = w => {
+    const key = 'work-' + w.id;
+    return edit.section({ id: key, title: top(w, key), saved: () => redraw(key + '-edit'),
+      button: h('button', { type: 'button', class: 'btn small ghost', id: key + '-edit', 'aria-labelledby': `${key}-edit ${key}-addr`, i18n: 'common.edit' }),
+      read: async () => {
+        const r = await withList(() => read(s => sb.from('work_emails').select('id,email,title,business_id,business_typed').eq('id', w.id).maybeSingle().abortSignal(s)));
+        if (r.state !== 'answered' || r.data) return r;
+        if (dropOpen) dropOpen();   // removed from another tab: nothing left to edit
+        redraw(); return r;
+      },
+      form: now => {
+        const b = pageOf(now.business_id) || (now.business_id && w.business_id === now.business_id ? w.biz : null);
+        const biz = businessBox(() => list, { id: now.business_id, name: b ? b.name : now.business_typed });
+        const role = h('input', { name: 'role', maxlength: 120, value: now.title || '', placeholder: t('work.title_ph') });
+        return { kids: [h('b', { text: now.email }), biz, field('work.title', role), h('p', { class: 'hint', i18n: 'work.card_stays' })],
+          after: h('div', { class: 'workoff' }, h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.remove', onclick: () => removeAsk(now) }), h('p', { class: 'hint', i18n: 'work.remove_what' })),
+          save: async () => {
+            const patch = {}, at = biz.value(), title = role.value.trim() || null;
+            if (at && (at.id !== (now.business_id || null) || (!at.id && at.name !== (now.business_typed || null)))) { patch.business_id = at.id; patch.business_typed = at.name; }
+            if (title !== (now.title || null)) patch.title = title;
+            if (!Object.keys(patch).length) return true;
+            const error = await saveWork(w.id, patch);
+            if (error) return { error };
+            know(w.id, patch); return true;
+          } };
+      } });
+  };
+
+  // "There’s a page called …" (Profilework_phonelink): a confirmed work email with a typed name and no page, when a listed
+  // business has that very name. One page at a time, one in the member's own city first. Yes links it; No is kept, and
+  // that page isn't asked about again.
+  const same = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
+  const askOf = w => {
+    if (w.business_id || !w.business_typed || !list) return null;
+    const no = w.said_no_to || [], near = b => (me.city && same(b.city, me.city) ? 0 : 1);
+    const b = list.filter(x => same(x.name, w.business_typed) && !no.includes(x.id)).sort((x, y) => near(x) - near(y))[0];
+    if (!b) return null;
+    const key = 'work-' + w.id, line = said(), yes = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.same_yes' })), nope = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.same_no' }));
+    const answer = save => async () => {
+      if (!edit.ours()) return fail(new Error('another member is signed in'));
+      yes.disabled = nope.disabled = true; line.hidden = true;
+      const error = await save();
+      if (!nav.live()) return error && fail(error);
+      yes.disabled = nope.disabled = false;
+      if (error) return say(line, error);
+      flash(t('common.saved')); if (!rows.querySelector('form')) redraw(key + '-edit');
+    };
+    yes.onclick = answer(async () => {
+      const patch = { business_id: b.id, business_typed: b.name.trim() }, error = await saveWork(w.id, patch);
+      if (!error) { know(w.id, patch); track('work_email_link'); }
+      return error;
+    });
+    nope.onclick = answer(async () => {   // read again first, so a no said in another tab stays; 50 are kept
+      const r = await read(s => sb.from('work_emails').select('said_no_to').eq('id', w.id).maybeSingle().abortSignal(s));
+      if (r.state !== 'answered') return r.error;
+      const patch = { said_no_to: [...((r.data || {}).said_no_to || []).filter(x => x !== b.id), b.id].slice(-50) }, error = await saveWork(w.id, patch);
+      if (!error) know(w.id, patch);
+      return error;
+    });
+    return h('div', { class: 'workbox workask', role: 'group', 'aria-labelledby': key + '-ask' }, h('b', { id: key + '-ask', text: t('work.same_name', { name: b.name }) }),
+      h('p', { class: 'hint', text: b.city ? t('work.same_at', { place: b.city }) : t('work.same_where') }), line, h('div', { class: 'btns' }, yes, nope));
+  };
+
+  // an address waiting for its link: when it was sent, and nothing to edit until it's confirmed
+  const waitOf = w => {
+    const key = 'work-' + w.id, line = said(), note = h('p', { class: 'hint', role: 'status' });
+    const press = (label, run) => { const b = edit.opener(h('button', { type: 'button', class: 'btn small ghost', i18n: label, onclick: async () => {
+      if (!edit.ours()) return fail(new Error('another member is signed in'));
+      b.disabled = true; line.hidden = true; note.textContent = '';
+      const error = await run();
+      b.disabled = !!rows.querySelector('form');
+      if (error) { if (nav.live()) say(line, error); else fail(error); }
+    } })); return b; };
+    const again = press('work.send_again', async () => {   // sent again without an answer could be two emails: pressed again instead
+      const { data, error } = await sb.rpc('work_email_send', { p_request: w.id });
+      if (error) return error;
+      track('work_email_resend');
+      if (data && data.status === 'gone') { redraw(); return; }   // confirmed or undone from somewhere else
+      if (data && data.status === 'limit') note.textContent = t('work.limit');
+      else { if (noEmail.delete(w.id)) words.textContent = t('work.inbox_sent', { email: w.email }); note.textContent = t('work.sent_again'); }
+    });
+    const undo = press('block.undo', async () => {
+      const r = await sendSame(s => sb.rpc('work_email_withdraw', { p_request: w.id }).abortSignal(s));
+      if (r.state !== 'answered') return r.error;
+      myWaiting = myWaiting.filter(x => x.id !== w.id);
+      if (nav.live() && !rows.querySelector('form')) redraw('work-add-btn');
+    });
+    const words = h('p', { text: noEmail.has(w.id) ? t('work.limit') : t('work.inbox_sent', { email: w.email }) });
+    return [h('div', { class: 'workrow1' }, top(w, key, h('span', { class: 'pill', i18n: 'profile.work_waiting' }))),
+      h('div', { class: 'workbox workwait', id: key + '-wait', tabindex: '-1', role: 'group', 'aria-labelledby': key + '-addr' }, noEmail.has(w.id) ? null : h('b', { i18n: 'work.inbox' }), words, line, h('div', { class: 'btns' }, again, undo), note)];
+  };
+
+  const addSection = () => {
+    let after = null, half = null;   // half: the address went, but the business's name didn't, so only that is sent again
+    return edit.section({ id: 'work-add', title: null, saved: () => { if (after.said) flash(t('common.saved')); redraw(after.focus); },
+      button: h('button', { type: 'button', class: 'btn small ghost workadd', id: 'work-add-btn' }, h('span', { 'aria-hidden': 'true', text: '+ ' }), h('span', { i18n: 'work.add' })),
+      read: () => withList(),
+      form: () => {
+        const email = h('input', { type: 'email', name: 'work_email', maxlength: 200, autocomplete: 'off' }), biz = businessBox(() => list), role = h('input', { name: 'role', maxlength: 120, placeholder: t('work.title_ph') });
+        return { ok: 'work.add_it', quiet: true, kids: [h('b', { id: 'work-add-h', i18n: 'work.add' }), field('work.email', email), biz, field('work.title', role)],
+          check: () => {
+            fieldError(email);
+            return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.value.trim()) || { show: () => { fieldError(email, t('work.bad_email')); email.focus(); } };
+          },
+          save: async () => {
+            const at = biz.value() || { id: null, name: null }, title = role.value.trim() || null, address = email.value.trim().toLowerCase();
+            const what = JSON.stringify([address, at.id, title]);
+            const r = await addWorkEmail({ email: address, business: at.id, name: at.name, title, position: 1 + Math.max(-1, ...[...myWork, ...myWaiting].map(w => w.position || 0)), got: half && half.what === what ? half.got : null });
+            half = r.got ? { what, got: r.got } : null;
+            if (r.error) return { error: r.error };
+            if (r.status === 'confirmed') after = { said: true, focus: r.id ? `work-${r.id}-edit` : 'work-add-btn' };
+            else {
+              if (r.status === 'limit') noEmail.add(r.id); else noEmail.delete(r.id);
+              const row = { id: r.id, email: address, title, business_id: at.id, business_typed: at.name, biz: pageOf(at.id) }, old = myWaiting.find(w => w.id === r.id);
+              if (old) Object.assign(old, row); else myWaiting = [...myWaiting, row];
+              after = { focus: `work-${r.id}-wait` };
+            }
+            return true;
+          } };
+      } });
+  };
+  let add;
+  const draw = () => {
+    edit = editInPlace(nav); add = addSection();
+    rows.replaceChildren(...myWork.flatMap(w => [rowOf(w).el, askOf(w)]), ...myWaiting.flatMap(waitOf), add.el);
+  };
+  draw();
+  if (!myWork.length && !myWaiting.length) add.open();   // nothing here yet: the box to add the first is open
 }
 
 // ---------- a profile picture that was replaced or removed ----------
@@ -1392,147 +1686,35 @@ async function profilesById(ids, { former = false } = {}) {
 }
 const dayOf = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(d));
 
-// One work email: business (with logo, linked), role and the email itself
+// One work email: business (with logo, linked; plain words when it has no page), role and the email itself
 function workLine(w) {
   const b = w.biz || (w.business ? { name: w.business, handle: w.handle, logo_path: w.logo_path } : null);
   return h('div', { class: 'kv work' },
-    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : t('work.no_business')),
+    h('span', { class: 'label' }, b ? h('span', { class: 'withpic' }, logoBox(b.logo_path, b.name), h('a', { href: '#/b/' + b.handle, text: b.name })) : w.name || t('work.no_business')),
     h('span', { class: 'value' }, w.title ? h('span', { class: 'hint', text: w.title + ' · ' }) : null, w.email ? h('a', { href: 'mailto:' + w.email, text: w.email }) : null));
 }
 
-// Add, change and remove work emails, each linked to a business page (found or made)
+// The first-time form's work emails: an address, its business and the role there, as many as they like. Nothing is confirmed
+// here: each waits for the link sent to it, as on #/profile/work. No business can be read before there's a profile, so the
+// name typed is kept as it is.
 async function workEmailsEditor() {
-  const [{ data: rows }, { data: bizList }] = await Promise.all([
-    me ? sb.from('work_emails').select('id,email,title,business_id,position').order('position') : { data: [] },
-    sb.from('businesses').select('id,name,handle').order('name')]);
-  const bizs = bizList || [];
-  const byId = Object.fromEntries(bizs.map(b => [b.id, b]));
-  const listId = 'bizlist';
-  const dl = h('datalist', { id: listId }, bizs.map(b => h('option', { value: b.name })));
-  const known = name => bizs.find(b => b.name.toLowerCase() === name.toLowerCase());
-  // A new business page, with a free handle made from its name; you become its admin.
-  // One make per name at a time: Save and "Make the page" share the same pending insert.
-  const making = {};
-  const unanswered = {};
-  const makeBusiness = (name, uid) => {
-    const key = name.toLowerCase();
-    if (!making[key]) making[key] = makeOne(name, uid).finally(() => { delete making[key]; });
-    return making[key];
-  };
-  const makeOne = async (name, uid) => {
-    const key = name.toLowerCase();
-    let base = name.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 24);
-    if (base.length < 2) base = 'business';
-    let handle = base, n = 1, made = null;
-    while (!made && n < 30) {
-      const { data, error } = await sb.from('businesses').insert({ name, handle, created_by: uid }).select('id,name,handle').single();
-      if (!error) made = data;
-      else if (error.code === '23505') {
-        // Taken. Only if an earlier try of ours for this name failed without an answer (so it may
-        // have gone through) do we use the page of this very name; otherwise it's someone else's
-        // business that happens to share the name, and ours gets the next handle.
-        const { data: same } = unanswered[key] ? await sb.from('businesses').select('id,name,handle').eq('handle', handle).maybeSingle() : { data: null };
-        if (same && same.name.toLowerCase() === name.toLowerCase()) made = same; else handle = base + '_' + (++n);
-      } else { unanswered[key] = true; throw error; }
-    }
-    if (made && !known(made.name)) { bizs.push(made); dl.append(h('option', { value: made.name })); }
-    return made;
-  };
-  const wrap = h('div', { class: 'workrows' });
-  const addRow = r => {
-    r = r || {};
-    const email = h('input', { type: 'email', maxlength: 200, value: r.email || '', placeholder: 'you@company.com' });
-    const biz = h('input', { maxlength: 120, list: listId, autocomplete: 'off', value: r.business_id && byId[r.business_id] ? byId[r.business_id].name : '', placeholder: t('work.business_ph') });
-    const title = h('input', { maxlength: 120, value: r.title || '', placeholder: t('work.title_ph') });
-    // A name that isn't listed: offer to make its page right here, so you stay on the edit screen
-    // with everything you've typed. (In first-time setup there's no profile to own it yet, so the
-    // page is made when you save, as before.)
-    // The offer's text is updated in place and the name read at click time, so a click that
-    // also ends an edit of the name (blur fires 'change') still lands on the same button.
-    const offerText = h('p', { class: 'hint' });
-    const btn = h('button', { type: 'button', class: 'btn small', i18n: 'work.create_button', onclick: async () => {
-      const name = biz.value.trim();
-      if (!me || !name) return;
-      btn.disabled = true;
-      try {
-        const made = await makeBusiness(name, me.id);
-        btn.disabled = false;
-        if (!made) return fail(new Error('no free handle for ' + name));
-        myBizAt = 0; showOffer(); flash(t('work.created', { name: made.name }), 'ok');
-      } catch (x) { btn.disabled = false; fail(x); }
-    } });
-    const offer = h('div', { class: 'bizoffer', hidden: true }, offerText, h('p', { class: 'hint', i18n: 'biz.what_counts' }), btn);
-    const showOffer = () => {
-      const name = biz.value.trim();
-      if (!me || !name || known(name)) { offer.hidden = true; return; }
-      offerText.textContent = t('work.create_confirm', { name });
-      offer.hidden = false;
-    };
-    biz.addEventListener('change', showOffer);
-    const row = h('div', { class: 'workrow' }, field('work.email', email),
-      h('div', { class: 'row' }, field('work.business', biz, 'work.business_hint'), field('work.title', title)),
-      offer,
+  const { data } = await allBusinesses(), wrap = h('div', { class: 'workrows' });
+  const addRow = first => {
+    const email = h('input', { type: 'email', maxlength: 200, value: first || '', placeholder: 'you@company.com' });
+    const biz = businessBox(() => data || []), title = h('input', { maxlength: 120, placeholder: t('work.title_ph') });
+    const row = h('div', { class: 'workrow' }, field('work.email', email), h('div', { class: 'row' }, biz, field('work.title', title)),
       h('button', { type: 'button', class: 'link', i18n: 'common.remove', onclick: () => { row.remove(); wrap.dispatchEvent(new Event('change', { bubbles: true })); } }));
-    row.read = () => ({ id: r.id, email: email.value.trim(), title: title.value.trim() || null, bizName: biz.value.trim() });
+    row.read = () => ({ email: email.value.trim(), title: title.value.trim() || null, ...(biz.value() || { id: null, name: null }) });
     wrap.append(row);
   };
-  (rows || []).forEach(addRow);
-  // addresses waiting for their link: shown, sent again or removed here, never edited
-  const waitBox = h('div', { class: 'workwaiting' });
-  const drawWaiting = () => waitBox.replaceChildren(...(me ? myWaiting : []).map(w => waitingLine(w, async () => {
-    const { error } = await sb.rpc('work_email_withdraw', { p_request: w.id });
-    if (error) return fail(error);
-    myWaiting = myWaiting.filter(x => x.id !== w.id); drawWaiting();
-  })), myWaiting.length && me ? h('p', { class: 'hint', i18n: 'work.waiting_hint' }) : '');
-  drawWaiting();
-  const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }),
-    dl, wrap, waitBox,
+  const el = h('div', { class: 'workedit' }, h('h2', { i18n: 'work.heading' }), h('p', { class: 'hint', i18n: 'work.hint' }), wrap,
     h('button', { type: 'button', class: 'btn small ghost', i18n: 'work.add', onclick: () => addRow() }));
-  el.prefill = email => { if (!wrap.children.length) addRow({ email }); };
-  const listedAsMember = !!me;
-  el.save = async uid => {
-    const res = { sent: 0, limit: false };
-    const want = [...wrap.children].map(r => r.read()).filter(x => x.email);
-    // First-time setup: before the profile is saved, businesses can't be read (members only), so the list is fetched
-    // again now that it is, and a business that already has a page is linked rather than made twice
-    if (!listedAsMember && want.some(w => w.bizName)) {
-      const { data, error } = await sb.from('businesses').select('id,name,handle').order('name');
+  el.prefill = email => { if (!wrap.children.length) addRow(email); };
+  el.save = async () => {
+    for (const [position, w] of [...wrap.children].map(r => r.read()).filter(x => x.email).entries()) {
+      const { error } = await addWorkEmail({ email: w.email, business: w.id, name: w.name, title: w.title, position });
       if (error) throw error;
-      for (const b of data || []) if (!known(b.name)) bizs.push(b);
     }
-    for (const [i, w] of want.entries()) {
-      let business_id = null;
-      if (w.bizName) {
-        const pending = making[w.bizName.toLowerCase()];
-        if (pending) await pending.catch(() => null);   // "Make the page" is still on its way: wait for it, don't make another
-        const found = known(w.bizName);
-        if (found) business_id = found.id;
-        // a name nobody made a page for yet: an app dialog asks, saying what counts as a business; making it shows
-        // in the menu at once
-        else if (await appDialog({ title: t('work.create_button'), ok: t('work.create_button'), cls: 'bizmakedlg',
-          body: [h('p', { text: t('work.create_confirm', { name: w.bizName }) }), h('p', { class: 'hint', i18n: 'biz.what_counts' })] })) {
-          const made = await makeBusiness(w.bizName, uid);
-          if (made) { business_id = made.id; myBizAt = 0; }
-        }
-      }
-      // A new address, or a new address for a face, waits for the link sent to it (ticket 51): work_email_add. The
-      // face keeps its old address until then; its business, role and place save at once.
-      const old = w.id && (rows || []).find(r => r.id === w.id);
-      if (w.id) {
-        const { error } = await sb.from('work_emails').update({ title: w.title, business_id, position: i }).eq('id', w.id);
-        if (error) throw error;
-      }
-      if (!old || old.email.toLowerCase() !== w.email.toLowerCase()) {
-        const { data, error } = await sb.rpc('work_email_add', { p_email: w.email, p_business: business_id, p_title: w.title,
-          p_position: i, p_replaces: w.id || null });
-        if (error) throw error;
-        if (data && data.status === 'limit') res.limit = true; else if (data && data.status === 'sent') res.sent++;
-      }
-    }
-    const keep = new Set(want.map(w => w.id).filter(Boolean));
-    for (const r of rows || []) if (!keep.has(r.id)) await sb.from('work_emails').delete().eq('id', r.id);
-    if (res.sent) track('work_email_add');
-    return res;
   };
   return el;
 }
@@ -2254,19 +2436,20 @@ async function memberView(x, say, typing) {
   // Where they work: their work emails (emails only once you're connected), then any team they're on
   const emailOf = Object.fromEntries(((((emails || []).find(e => e.id === p.id)) || {}).work_emails || []).map(w => [w.id, w.email]));
   const workRows = (theirWork || []).map(w => ({ id: w.id, title: w.title, email: emailOf[w.id] || null,
-    biz: w.business_id ? { name: w.name, handle: w.handle, logo_path: w.logo_path } : null })).filter(w => w.biz || w.email);
+    name: w.name,
+    biz: w.business_id ? { name: w.name, handle: w.handle, logo_path: w.logo_path } : null })).filter(w => w.biz || w.name || w.email);
   const linked = new Set((theirWork || []).map(w => w.business_id).filter(Boolean));
   const teamOnly = (work || []).filter(w => bizBy[w.business_id] && !linked.has(w.business_id));
   let sharedFace = null;
   if (connected && conn.face_id) {   // nothing is shared until you've both said yes
     const ours = conn.face_owner === uid;
     const f = ours ? myWork.find(w => w.id === conn.face_id) : (theirWork || []).find(w => w.id === conn.face_id);
-    if (f) sharedFace = { mine: ours, name: ours ? (f.biz ? f.biz.name : f.email) : (f.name || t('work.no_business')) };
+    if (f) sharedFace = { mine: ours, name: ours ? workName(f) || f.email : (f.name || t('work.no_business')) };
   }
   // How it started, while your request is out and once you're connected, when that was a scan: the card was the other
   // person's if you asked, yours if they did. A work card is named by its business.
   const iAsked = !!conn && conn.requester === uid, scannedFace = conn && conn.face_id && (conn.face_owner === uid) !== iAsked
-    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : (myWork.find(w => w.id === conn.face_id) || {}).biz || {}).name : null;
+    ? (iAsked ? (theirWork || []).find(w => w.id === conn.face_id) || {} : { name: workName(myWork.find(w => w.id === conn.face_id) || {}) }).name : null;
   const started = mine || connected ? startedBy({ source: (mine && mine.source) || conn.source, you_asked: iAsked, card: scannedFace ? { kind: 'work', business: scannedFace } : null,
     name: who.name, on: mine ? mine.sent_at : conn.created_at }) : null;
   const metNodes = [...(evs || []).map(e => h('a', { href: '#/event/' + e.id, text: e.title })), ...(logs || []).map(l => h('a', { href: '#/log/' + l.id, text: l.name }))];
