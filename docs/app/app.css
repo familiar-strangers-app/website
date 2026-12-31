@@ -1552,7 +1552,9 @@ dialog.setdlg .warn{margin-top:10px}
 .reqacts .saybox{margin-top:10px}
 .reqacts .saybox+.btn{margin-top:14px;min-height:44px}
 .findctl .ch{align-items:center;padding:5px 0}
-.findctl .ch input{margin:0}
+.findctl .ch input{margin:0}   /* the ring is the drawn one, with .reportform input */
+.findctl .ch input:checked{background:radial-gradient(circle,var(--pink-deep) 3.75px,var(--white) 4.25px)}   /* the ring stays, with a dot of 8px in it */
+.findctl .ch input:focus-visible{outline:var(--line) solid var(--pink-deep);outline-offset:2px}
 .findctl .ch .hint{display:block;font-size:var(--text-small);line-height:1.5}
 /* with the third choice picked the switch is off and can't be pressed, drawn as any switch that's off */
 .findctl .switchrow input:disabled+.sw{opacity:1}
@@ -1575,7 +1577,7 @@ dialog.setdlg.persondlg p.more{margin-top:10px}
 .reportform .reasons{border:var(--line) solid var(--ink);margin-top:14px}
 .reportform .radiorow{gap:12px;min-height:44px;padding:0 14px;font-weight:700;border-bottom:var(--line-thin) solid var(--grey-line)}
 .reportform .radiorow:last-child{border-bottom:0}
-.reportform input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
+.reportform input,.findctl .ch input{appearance:none;flex:none;width:18px;height:18px;border:var(--line) solid var(--ink);border-radius:var(--round);background:var(--white)}
 .reportform input:checked{border:5px solid var(--pink-deep)}
 .reportform .what{display:block;margin-top:14px}
 .reportform .label{display:block;font-size:var(--text-label);font-weight:400;line-height:1.5}
