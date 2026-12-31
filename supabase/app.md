@@ -310,6 +310,8 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
 - contact_notes: your own private notes and "how we met" for each contact.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
+  - On the public event page the translated descriptions go to whoever is given the description, and to nobody else
+    (`private.event_page_json`, `20261231100005_event_translations_with_description.sql`).
   - Hidden events (21 Dec 2026, migration `hidden_events_helper`): a third visibility, `hidden`
     (only people invited), which needs a business (`events_hidden_has_business`). `email_guests` (nullable boolean):
     null or true, an email link is enough; false, in the app only. Members read it through their table-wide select;

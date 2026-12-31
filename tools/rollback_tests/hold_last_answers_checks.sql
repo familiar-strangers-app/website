@@ -1,5 +1,5 @@
--- Checks for the hold_last_answers migration (new-look 58 part 4: the designer's last answers of 31 Dec). It needs hold_answers
--- and account_closing.
+-- Checks for the hold_last_answers migration (new-look 58 part 4: the designer's last answers of 31 Dec). It needs hold_answers,
+-- account_closing and event_translations_with_description.
 -- People: Kit is put on hold. Ana is going to the same private event and invited Kit; Mia wasn't invited. Hst runs it. Own is an app owner.
 --   1. a private event Kit is going to, while on hold: title, day and place, no words about it, and no other guest; any other answer: private
 --   2. closing: any capitals and extra spaces, and nothing looser
@@ -43,6 +43,9 @@
   if j ? 'title' and j::text !~* 'zz58lana|zz58lhst|zz58lkit|zz58l why' and position(ana::text in j::text) = 0 and position(hst::text in j::text) = 0
      and (select count(*) from jsonb_object_keys(j - 'on_hold' - 'private_going') x where not (b0 ? x)) = 0
   then ok := ok + 1; else problems := problems || ('1 going, somebody else is in it: ' || j::text); end if;
+  -- a page from before private_going: with members_only it would say to sign in, and leave the calendar out
+  if j ? 'title' and j -> 'members_only' = 'false' and j -> 'member' = 'false' and j -> 'signed_in' = 'true' and j -> 'cancelled' = 'false' and j -> 'over' = 'false' and j ->> 'id' = hid::text
+  then ok := ok + 1; else problems := problems || ('1 going, for a page opened before: ' || j::text); end if;
   begin   -- a translations column of another shape is no reason to fail
     update public.events set translations = '{"ja": "words", "es-419": {"title": "Zz58l es"}}' where id = hid;
     j := pg_temp.la_call(kit, false, format('public.public_event(%L)', hid));

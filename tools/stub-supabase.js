@@ -785,7 +785,9 @@ const derived = {
     const mine = uid && (T.rsvps || []).find(r => r.event_id === e.id && r.profile_id === uid), st = mine ? mine.status : null;
     const manages = !!uid && (bizRole(e.business_id, uid) === 'admin' || (T.event_organizers || []).some(o => o.event_id === e.id && o.profile_id === uid));
     const end = e.ends_at ? new Date(e.ends_at) : new Date(new Date(e.starts_at).getTime() + 3 * 3600e3);
-    return { id: e.id, title: e.title, translations: e.translations || {}, starts_at: e.starts_at, ends_at: e.ends_at || null, timezone: e.timezone || null,
+    const words = e.visibility === 'public' || uid ? e.translations || {}   // the translated descriptions go where the description does (20261231100005_event_translations_with_description.sql)
+      : Object.fromEntries(Object.entries(e.translations || {}).map(([k, { description, ...rest }]) => [k, rest]));
+    return { id: e.id, title: e.title, translations: words, starts_at: e.starts_at, ends_at: e.ends_at || null, timezone: e.timezone || null,
       venue: e.venue || null, city: e.city || null, address: st === 'going' || st === 'maybe' || manages ? e.address || null : null,
       description: e.visibility === 'public' || uid ? e.description || null : null, members_only: e.visibility !== 'public',
       cancelled: !!e.cancelled, rsvp_open: e.rsvp_open !== false, over: end < new Date(), poster_path: e.poster_path || null, cover_path: e.cover_path || null,
@@ -1476,7 +1478,7 @@ function hiddenEvent(name, data) {
   const full = Object.assign({}, e); delete full.visibility;
   const uid = S.session && S.session.user.id, host = e.host || {};
   const shut = { private: true, host: { name: host.name, handle: host.handle, logo_path: host.logo_path ?? null, business: true }, signed_in: !!uid };
-  if (name === 'public_event') return S.reader ? full : shut;
+  if (name === 'public_event') return S.reader && !(S.session && S.onHold && !S.noHolds) ? full : shut;   // on hold: lookOnly() says
   const notYours = !!uid && !S.reader && (S.tables.profiles || []).some(p => p.id === uid) && addressMember(S.guestEmail) !== uid;
   if (notYours && data.event_id === e.id && name === 'guest_invite_view') return Object.assign(shut, { not_yours: true });
   if (notYours && data.event_id === e.id && name === 'guest_rsvp') return { ok: false, why: 'not_found' };
@@ -1493,8 +1495,8 @@ function lookOnly(name, data) {
   const e = S.rpc.public_event;
   if (name === 'public_event' && data.private && e && e.visibility === 'hidden' && S.onHold.rsvp === 'going') {
     const full = Object.assign({}, e); delete full.visibility;
-    return Object.assign(full, { on_hold: true, private_going: true, my_rsvp: 'going', member: false, members_only: true, signed_in: true, description: null,
-      translations: Object.fromEntries(Object.entries(e.translations || {}).map(([k, v]) => [k, { title: v.title }])) });
+    return Object.assign(full, { on_hold: true, private_going: true, my_rsvp: 'going', member: false, members_only: false, signed_in: true, description: null,
+      translations: Object.fromEntries(Object.entries(e.translations || {}).map(([k, { description, ...rest }]) => [k, rest])) });
   }
   return Object.assign({}, data, { on_hold: true }, name !== 'public_event' ? {} : { my_rsvp: S.onHold.rsvp || data.my_rsvp || null }, name !== 'public_event' || data.private ? {} : { member: false, address: (S.onHold.rsvp || data.my_rsvp) === 'going' ? data.address || null : null });
 }

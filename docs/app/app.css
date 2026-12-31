@@ -1352,6 +1352,7 @@ a.pill.listpill{text-decoration:none;color:inherit}a.pill.listpill:hover{border-
 .pubwrap .evpub p.label{margin:0;font-size:var(--text-label)}
 .pubwrap .card .iconline{display:flex;gap:8px;align-items:flex-start;margin-top:6px}
 .iconline .icon{flex:none;margin-top:3px}.iconline span{min-width:0}
+.pubwrap .card .iconline.twolines{align-items:center}.iconline.twolines .icon{margin-top:0}.iconline .evstreet{display:block;font-size:var(--text-small)}
 .pubwrap .evpub .evwhen{margin-top:12px}
 .pubwrap .evpub .evafter{margin:4px 0 0 24px}
 .evpub .evhost,.evpub .invited:not(.label){display:flex;gap:10px;align-items:center}

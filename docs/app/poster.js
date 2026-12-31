@@ -112,7 +112,7 @@ function dymo(x, text, X, Y, { size, fill, ink, line, padX, padY, track, angle =
   return { w, h: hgt };
 }
 
-// The template poster, 540 × 675 design units (4:5), drawn `width` CSS px wide at `scale`.
+// The template poster, 540 × 675 design units (4:5), drawn `width` CSS px wide at `scale`. info.noScan: no scan code on it.
 async function drawTemplate(info, { width = 540, scale = 2, images = true } = {}) {
   const { ev, host, url } = info, L = lookOf(ev, info.house);
   await fontsReady();
@@ -144,7 +144,7 @@ async function drawTemplate(info, { width = 540, scale = 2, images = true } = {}
   }
   // the bottom row first, so the title knows how much room it has
   const qrSide = 104, boxW = qrSide + 22, boxH = qrSide + 22 + 17, boxX = W - P - boxW, boxY = H - T - boxH;
-  const qr = await qrImage(url, qrSide * k * scale);
+  const qr = info.noScan ? null : await qrImage(url, qrSide * k * scale);
   if (qr) {
     box(x, boxX, boxY, boxW, boxH, WHITE, 3);
     x.drawImage(qr, boxX + 11, boxY + 11, qrSide, qrSide);

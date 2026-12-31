@@ -5,9 +5,11 @@
 --
 --   * public_event, for a private event (visibility 'hidden') that Kit is still going to: the event, for Kit alone. Its answer is
 --     private.event_page_json's for someone on hold (title, day, place, the street address while they're going, the business that
---     runs it, "on_hold" and "my_rsvp") with no description in any language, and one more key, "private_going": true. It names
---     no guest. Any other answer of Kit's, or none, gives the private answer it gave before, and so does an event Kit has no right to see.
---     private.event_page_json and guest_invite_view stay as they are.
+--     runs it, "on_hold" and "my_rsvp") with no description in any language, and one more key, "private_going": true. "members_only" is
+--     false in it: that key asks for the short page, which tells a reader to sign in and has no calendar, and a page opened before
+--     "private_going" existed goes by it. It names no guest. Any other answer of Kit's, or none, gives the private answer it gave before, and so does an event Kit has no right to see.
+--     Who is given the description, in any language, is private.event_page_json's to say (20261231100005_event_translations_with_description.sql).
+--     Either file can be applied first; apply them together. guest_invite_view stays as it is.
 --   * admin_account_close:
 --     - the name typed to confirm may be in any capitals. As before, spaces around it or doubled, and which apostrophe, don't
 --       count either; anything else does.
@@ -36,10 +38,8 @@ begin
         'host', jsonb_build_object('name', b.name, 'handle', b.handle, 'logo_path', coalesce(b.logo_path, pb.logo_path), 'business', true),
         'signed_in', (select auth.uid()) is not null) || case when held then jsonb_build_object('on_hold', true, 'my_rsvp', my_status) else '{}'::jsonb end;
     end if;
-    if held then   -- going: its title, day and place, and no words about it in any language
-      return private.event_page_json(e.id) || jsonb_build_object('private_going', true, 'description', null,
-        'translations', (select coalesce(jsonb_object_agg(l.key, l.value - 'description'), '{}'::jsonb)
-          from jsonb_each(case when jsonb_typeof(e.translations) = 'object' then e.translations else '{}'::jsonb end) l where jsonb_typeof(l.value) = 'object'));
+    if held then   -- going: the page as event_page_json gives it to someone on hold, with no words about it, open rather than short
+      return private.event_page_json(e.id) || '{"private_going": true, "members_only": false}'::jsonb;
     end if;
   end if;
   return private.event_page_json(e.id);

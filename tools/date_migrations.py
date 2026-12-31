@@ -135,6 +135,7 @@ LATER = {
     'account_closing': '20261230233501',
     'kept_holds': '20261231002643',
     'hold_last_answers': '20261231100001',   # a placeholder until production has it
+    'event_translations_with_description': '20261231100005',   # a placeholder until production has it
 }
 
 MIG = 'supabase/migrations'

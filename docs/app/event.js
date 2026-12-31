@@ -84,6 +84,8 @@ function applyGuest() {
 // Whoever it's from: a business's logo, square, or a person's initials, round
 const mark = (business, logo, name) => business ? logoBox(logo, name) : avatar({ name });
 const iconLine = (icon, cls, text) => h('p', { class: 'iconline ' + cls }, pubIcon(icon), h('span', { text }));
+// the street on a smaller line of its own, under the place
+const streetUnder = place => h('p', { class: 'iconline evwhere twolines' }, pubIcon('place'), h('span', {}, h('span', { text: place }), h('span', { class: 'hint evstreet', text: ev.address })));
 const fullPlace = () => [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
 function guestHello() {
   const from = guest.from_name || '', host = ev.host || {};
@@ -175,10 +177,10 @@ function show() {
   if (priv) return privatePage(top);
   if (!ev) return msg('evpage.removed');
 
-  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest && !(held && held.priv); // members-only, seen by someone who isn't a member (an invited guest sees it all)
+  const short = ev.members_only && !(ev.member ?? ev.signed_in) && !guest; // members-only, seen by someone who isn't a member (an invited guest sees it all)
   const ended = ev.cancelled || ev.over;
   const host = ev.host || {};
-  const info = { ev, host, house: !!ev.house, url: pageUrl() };
+  const info = { ev, host, house: !!ev.house, url: pageUrl(), noScan: !!held };   // on hold they can't answer, so the poster asks for no scan
   const section = h('section', { class: 'card pinned evpub' });
   const { el: posterEl, layout } = posterBlock(info, { onLayout: l => { section.dataset.layout = l; } });
   section.dataset.layout = layout;
@@ -189,11 +191,11 @@ function show() {
   const answering = guest && !ended && !held && guest.can_rsvp;
   const details = h('div', { class: 'evdetails' },
     ev.cancelled ? h('p', { class: 'banner', i18n: 'evpage.cancelled' }) : ev.over ? h('p', { class: 'banner', i18n: 'evpage.finished' }) : null,
-    guest ? guestHello() : h('p', { class: 'invited label', i18n: 'evpage.invited' }),
+    guest ? guestHello() : held && held.going ? null : h('p', { class: 'invited label', i18n: 'evpage.invited' }),
     h('h1', { class: 'evtitle', text: titleOf(ev) }),
     iconLine('when', 'evwhen', whenText()),
     // a guest's answer shows the street address with it; without one (closed, over, a save that failed) it goes here
-    ev.address && !(answering && guest.rsvp && !saveFailed) ? iconLine('place', 'evwhere', fullPlace())
+    ev.address && !(answering && guest.rsvp && !saveFailed) ? (held && held.going && place ? streetUnder(place) : iconLine('place', 'evwhere', fullPlace()))
       : [place ? iconLine('place', 'evwhere', place) : null, ended || held || ev.address ? null : h('p', { class: 'hint evafter', i18n: 'evpage.address_after' })],
     host.name ? h('p', { class: 'evhost' }, guest && guest.from_name === host.name ? null : mark(host.business, host.logo_path, host.name), h('span', {}, withNode('evpage.run_by', 'name', hostNode))) : null,
     short ? h('p', { class: 'typed', i18n: 'evpage.members_only' }) : null,
