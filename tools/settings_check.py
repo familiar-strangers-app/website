@@ -490,7 +490,7 @@ with sync_playwright() as p:
     BDAY = {'en': ('Your birthday', 'Show it to people I’m connected to', 'Day and month. Nobody sees the year.'),
             'ja': ('あなたの誕生日', 'つながりのある人に見せる', '月と日だけ。年は誰にも見えません。'),
             'es-419': ('Tu cumpleaños', 'Mostrarlo a las personas con las que conecto', 'Día y mes. Nadie ve el año.')}
-    NO_BDAY = {'en': 'Day and month. Nobody sees the year. Nothing shows until you add your birthday.', 'ja': '月と日だけ。年は誰にも見えません。 誕生日を追加するまで、何も表示されません。',
+    NO_BDAY = {'en': 'Day and month. Nobody sees the year. Nothing shows until you add your birthday.', 'ja': '月と日だけ。年は誰にも見えません。誕生日を追加するまで、何も表示されません。',
                'es-419': 'Día y mes. Nadie ve el año. No se muestra nada hasta que agregues tu cumpleaños.'}
     def bday_page(row, lang='en'):
         mb = mock(me={'locale': lang}); mb['tables']['profile_private'] = row

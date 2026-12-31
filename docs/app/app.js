@@ -6302,7 +6302,7 @@ async function settingsView() {
   const birthdayHint = [t('settings.birthday_shown_hint')];
   if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
     const [before, after] = t('settings.birthday_none').split('{link}');
-    birthdayHint.push(' ' + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
+    birthdayHint.push((locale() === 'ja' ? '' : ' ') + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
   }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
