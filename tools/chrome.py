@@ -170,3 +170,13 @@ try:
         BrowserContext.close, Page.close = _closing(BrowserContext.close), _closing(Page.close)
 except ImportError:          # tools that import BASE without Playwright installed
     pass
+
+
+def wait_until(page, js, ms=30000):
+    """Waits until js (an expression) is true on the page. Used in place of Playwright's wait_for_function, which works its
+    words out again inside the page: the app's content security policy blocks that, but only from the second look on, so a
+    test passes on a fast machine and fails on a slow one."""
+    for _ in range(ms // 50):
+        if page.evaluate(js): return
+        page.wait_for_timeout(50)
+    raise AssertionError('never true: ' + js)

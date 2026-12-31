@@ -8,7 +8,7 @@
 #    connection and a dead link still say what they say
 #  - the app owner closed the account: the page that says so, in place of the sign-in page (S.closed)
 # python3 tools/hold_check.py [width]     SHOTS=<folder> keeps a picture of each state
-from chrome import CHROME, BASE
+from chrome import CHROME, BASE, wait_until
 from playwright.sync_api import sync_playwright
 import json, os, sys, copy
 from datetime import datetime, timedelta
@@ -253,7 +253,7 @@ with sync_playwright() as p:
     GOINGTO = f'Your account is on hold. You’re still down as going. {ABOUT}'
     # what the poster is drawn with: its words, and whether a scan code (drawn square, 104 across) is on it
     DRAWN = "window.__said = []; window.__codes = 0; { const C = CanvasRenderingContext2D.prototype, f = C.fillText, d = C.drawImage; C.fillText = function (s) { window.__said.push(String(s)); return f.apply(this, arguments); }; C.drawImage = function (i, x, y, w, h) { if (w === 104 && h === 104) window.__codes++; return d.apply(this, arguments); }; }"
-    def scan(pg): pg.wait_for_function("window.__said.some(s => /BOXING|Boxing/.test(s))"); return pg.evaluate("[window.__said.filter(s => /scan/i.test(s)).length > 0, window.__codes > 0]")
+    def scan(pg): wait_until(pg, "window.__said.some(s => /BOXING|Boxing/.test(s))"); return pg.evaluate("[window.__said.filter(s => /scan/i.test(s)).length > 0, window.__codes > 0]")
     INVITED = en['evpage.invited'].upper()
     def look(name, m, says, has, page=None, hsh='#/profile'):
         ctx, pg, pe = open_page(b, m, hsh, page=page, wait='.youonhold', settle=400, init=DRAWN)
