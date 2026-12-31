@@ -49,6 +49,8 @@ DELETE_SAYS = [['Your profile, card, pictures, notes and the contacts you added 
                ['What you did with other people stays in their history, as “a former member”.', 'A contact you put on a guest list or a business’s list stays there.',
                 'People who saved you keep the name they knew you by, and their own notes.', 'If you come back, you start fresh.']]
 said = lambda d: [d.locator('p:not(.confirmbox p, .btns p)').filter(has_text=re.compile(r'\S')).all_inner_texts(), d.locator('ul li').all_inner_texts()]
+# the text in a pop-up is the app's ink, never the browser's own black: every piece that isn't
+not_ink = lambda d: d.evaluate("d => [d, ...d.querySelectorAll('*')].filter(e => !e.closest('svg') && !e.matches('input[type=checkbox],input[type=radio]') && getComputedStyle(e).color === 'rgb(0, 0, 0)').map(e => e.tagName + '.' + e.className)")
 PERSONAL = '00000000-0000-4000-8000-00000000000f'
 with sync_playwright() as p:
     b = p.chromium.launch(**CHROME)
@@ -172,6 +174,7 @@ with sync_playwright() as p:
     opencodes(); d = dlg('codesdlg')
     check('new codes: a pop-up with no dates for cards never changed', d.count() == 1 and 'Personal card' in d.inner_text() and 'Koze Music card' in d.inner_text()
           and 'code made' not in d.inner_text() and 'printouts stop working. The cards you don’t pick keep working.' in d.inner_text(), d.all_inner_texts())
+    check('new codes: the text is the ink colour', not_ink(d) == [], not_ink(d))
     ok = d.locator('button[type=submit]')
     none = lambda: ok.is_disabled() and ok.inner_text() == 'Make new codes' and d.locator('label.ch input:checked').count() == 0
     check('nothing is picked to start with, and the button is greyed out', none() and ok.evaluate('el => getComputedStyle(el).opacity') == '0.5', ok.inner_text())
@@ -205,6 +208,7 @@ with sync_playwright() as p:
     auths = lambda: [w['r'] for w in pg.evaluate('window.__writes || []') if w['table'] == 'auth']
     pg.get_by_role('button', name='Change email').click(); pg.wait_for_timeout(300)
     d = dlg('emaildlg'); ok = d.locator('button[type=submit]'); box = d.locator('input[type=email]')
+    check('change email: the text is the ink colour', not_ink(d) == [], not_ink(d))
     check('change email: the drawn words', 'Change your email' in d.inner_text() and 'You keep signing in with tim@example.com until you click it.' in d.inner_text(), d.all_inner_texts())
     pg.screenshot(path=f'/tmp/k/settings_email_{size}.png')
     states = []
@@ -225,6 +229,16 @@ with sync_playwright() as p:
     pg.get_by_role('button', name='Delete my account…').click(); pg.wait_for_timeout(500)
     d = dlg('deletedlg')
     check('hide for 30 days is picked by default', d.locator('input[name=how][value=hide]').is_checked())
+    check('delete: the text is the ink colour', not_ink(d) == [], not_ink(d))
+    # the two circles as drawn: a 2px ink ring, and a 5px pink one when it's picked
+    ring = lambda v: d.locator(f'input[name=how][value={v}]').evaluate("el => { const c = getComputedStyle(el), r = el.getBoundingClientRect(); return [c.appearance, c.borderTopWidth, c.borderTopColor, c.borderRadius, r.width, r.height]; }")
+    OPEN, PICKED = ['none', '2px', 'rgb(17, 17, 17)', '50%', 18, 18], ['none', '5px', 'rgb(190, 24, 93)', '50%', 18, 18]
+    check('delete: the circles as drawn', [ring('hide'), ring('now')] == [PICKED, OPEN], [ring('hide'), ring('now')])
+    d.locator('input[name=how][value=hide]').focus(); pg.keyboard.press('ArrowDown')
+    check('delete: the arrow keys move the pick, and the circles with it', [ring('hide'), ring('now')] == [OPEN, PICKED], [ring('hide'), ring('now')])
+    check('delete: the circle the keyboard is on has a line around it', d.locator('input[value=now]').evaluate("el => { const c = getComputedStyle(el); return el === document.activeElement && [c.outlineStyle, c.outlineWidth, c.outlineColor, c.outlineOffset].join(' '); }") == 'solid 2px rgb(190, 24, 93) 2px')
+    pg.screenshot(path=f'/tmp/k/settings_delete_focus_{size}.png')
+    pg.keyboard.press('ArrowUp'); pg.evaluate('document.activeElement.blur()')
     check('the button that deletes is red', d.locator('button[type=submit]').evaluate('el => getComputedStyle(el).color') == 'rgb(185, 28, 28)')
     # what happens, in the drawn words (new-look 103 part 2): a paragraph, four lines, then the two choices
     dt = d.inner_text().replace('’', "'")
