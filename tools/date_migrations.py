@@ -138,7 +138,7 @@ LATER = {
     'event_translations_with_description': '20261231023500',
     'find_three_choices': '20261231030746',
     'sounds': '20261231040257',
-    'roles_store': '20261231100004',
+    'roles_store': '20261231064424',
 }
 
 MIG = 'supabase/migrations'
