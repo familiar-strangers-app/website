@@ -411,7 +411,7 @@ with sync_playwright() as p:
     acts = pg.locator('.dt [data-id]').first; check('the directory’s search: Blocked and Open, no Connect, no Add to contacts', 'Blocked' in acts.inner_text() and acts.get_by_role('link', name='Open', exact=True).get_attribute('href') == '#/m/samito' and acts.locator('[data-act]').count() == 0, acts.inner_text())
     shot(pg, 'directory_blocked'); acts.get_by_role('link', name='Open', exact=True).click(); says(pg, 'Open goes to their page, with Unblock', BLOCKED, 'Unblock'); c.close()
     c, pg = opened(mock(blocks=[blocked()], rpc={'find_member': [{'id': SAM, 'handle': 'samito', 'first_name': 'Sam', 'last_name': 'Ito'}, {'id': LEE, 'handle': 'leepark', 'first_name': 'Lee', 'last_name': 'Park'}]}), '#/contacts', '.dt')
-    pg.locator('.dt input[type=search]').first.fill('samito'); pg.wait_for_selector('main li.result'); r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')
+    pg.locator('.dt input[type=search]').first.fill('samito'); pg.wait_for_selector('main li.result'); r1 = pg.locator('main .hitrow', has_text='Sam Ito'); r2 = pg.locator('main .hitrow', has_text='Lee Park')
     check('Contacts’ search: Blocked and Open for Sam, Connect for Lee', 'Blocked' in r1.inner_text() and r1.get_by_role('link', name='Open', exact=True).count() == 1 and r1.locator('button').count() == 0 and 'Blocked' not in r2.inner_text() and r2.locator('button').count() == 2, (r1.inner_text(), r2.inner_text())); shot(pg, 'contacts_search_blocked'); c.close()
     # your blocks can't be read: Contacts opens, and pressing anyone there goes to the page that checks, never to a Connect
     for how, init in (('no answer', fails('my_blocks')), ('a refusal', QUICK + "window.__rpcError = { my_blocks: { code: '42501', message: 'no', status: 403 } };")):
@@ -453,9 +453,9 @@ with sync_playwright() as p:
     c, pg = opened(mock(rpc=SAMFOUND), '#/contacts', '.dt', SEEN + "window.__rpcSlow = { my_blocks: 400 };"); until(pg, "__seen.length > 0", 4000); pg.wait_for_timeout(300)
     check('a little slow: Connect from the start', pg.evaluate('__seen') == ['Connect'], pg.evaluate('__seen')); c.close()
     P2 = lambda i, n, h, bl: {'kind': 'member', 'id': i, 'title': n, 'handle': h, 'sub': '@' + h, 'blocked': bl}
-    c, pg = opened(mock(blocks=[blocked()], rpc={'search_v2': {'counts': {'people': 2}, 'results': {'people': [P2(SAM, 'Sam Ito', 'samito', True), P2(LEE, 'Lee Park', 'leepark', False)]}}}), '#/search/a', 'main li.result')
-    r1 = pg.locator('main li.result', has_text='Sam Ito'); r2 = pg.locator('main li.result', has_text='Lee Park')
-    check('the app’s search: Blocked and Open for Sam only', 'Blocked' in r1.inner_text() and r1.get_by_role('link', name='Open', exact=True).count() == 1 and 'Blocked' not in r2.inner_text() and r2.get_by_role('link', name='Open', exact=True).count() == 0, (r1.inner_text(), r2.inner_text())); shot(pg, 'search_blocked'); c.close()
+    c, pg = opened(mock(blocks=[blocked()], rpc={'search_v2': {'counts': {'people': 2}, 'results': {'people': [P2(SAM, 'Sam Ito', 'samito', True), P2(LEE, 'Lee Park', 'leepark', False)]}}}), '#/search/a', 'main .hitrow')
+    r1 = pg.locator('main .hitrow', has_text='Sam Ito'); r2 = pg.locator('main .hitrow', has_text='Lee Park')
+    check('the app’s search: Blocked for Sam only, Open for both', 'Blocked' in r1.inner_text() and r1.get_by_role('link', name='Open', exact=True).count() == 1 and 'Blocked' not in r2.inner_text() and r2.get_by_role('link', name='Open', exact=True).count() == 1, (r1.inner_text(), r2.inner_text())); shot(pg, 'search_blocked'); c.close()
     # the directory
     drow = lambda: {'rows': [{'id': SAM, 'handle': 'samito', 'name': 'Sam Ito', 'first_name': 'Sam', 'last_name': 'Ito', 'relation': 'none', 'contact': False}], 'total': 1, 'counts': {'all': 1}}
     for m, want in ((mock(rpc={'directory': drow(), 'directory_table': drow()}, blockedBy=[SAM]), BUSY), (mock(rpc={'directory': drow(), 'directory_table': drow()}, blocks=[blocked()]), BLOCKED)):
