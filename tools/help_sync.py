@@ -20,7 +20,7 @@ ARTICLES = [
     ('Events and your event log', 'events', 1, '#/events', ('Open events', 'イベントを開く', 'Abrir eventos'), False),
     ('RSVPs, series and regulars', 'events', 2, '#/events', ('Open events', 'イベントを開く', 'Abrir eventos'), False),
     ('Running events', 'events', 3, '#/contacts/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
-    ('Your profile', 'you', 1, '#/profile/name', ('Edit your profile', 'プロフィールを編集', 'Editar tu perfil'), False),
+    ('Your profile', 'you', 1, '#/profile', ('Edit your profile', 'プロフィールを編集', 'Editar tu perfil'), False),
     ('Settings and your account', 'you', 2, '#/settings', ('Open Settings', '設定を開く', 'Abrir Ajustes'), False),
     ('Businesses and offices', 'you', 3, '#/contacts/businesses', ('Open businesses', 'ビジネスを開く', 'Abrir negocios'), False),
     ('Privacy, who sees what', 'trust', 1, '#/settings', ('Open Settings', '設定を開く', 'Abrir Ajustes'), True),
