@@ -1,29 +1,29 @@
-import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231132702';
-import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231132702';
-import { read, sendSame, sameMember, temporary } from './db.js?v=20261231132702';
-import { renderHelp, helpText, helpSlug } from './help.js?v=20261231132702';
-import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231132702';
-import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231132702';
-import { placePicker } from './places.js?v=20261231132702';
-import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231132702';
-import { graph, cityHeat, rsvpChart } from './network.js?v=20261231132702';
-import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231132702';
-import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231132702';
-import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231132702';
-import { businessWireSection } from './wire_biz.js?v=20261231132702';
-import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231132702';
-import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231132702';
-import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231132702';
-import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231132702';
-import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231132702';
-import { addPeopleButton } from './bizimport.js?v=20261231132702';
-import { noteDoor } from './doors.js?v=20261231132702';
-import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231132702';
-import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231132702';
+import { sb, h, field, fieldError, hintFor, CHANNELS, looksLikePhone, cleanHandle, channelLink, fullName, isFormer, formerText, downloadVcard, cardUrl, newTag, icon, ICONS, backLink, moreMenu, searchField, dropdown, star, appDialog, noSuchFn, safeUrl, pendingCard, savePendingCard, dropPendingCard, dropSignedInPendingCard, isGone, isClosed, isOnHold, forgetGoneSession, memberLeft, sessionSoon, onGoneRefusal, loadFailedCard, land, untilLoaded, loadQR, planLine, planUntil, skipDoubleTap } from './lib.js?v=20261231162518';
+import { track, flush, startTracking, stopTracking } from './activity.js?v=20261231162518';
+import { read, sendSame, sameMember, temporary } from './db.js?v=20261231162518';
+import { renderHelp, helpText, helpSlug } from './help.js?v=20261231162518';
+import { t, loadLocale, pickLocale, locale, LOCALES, formatDate } from './i18n.js?v=20261231162518';
+import { avatar, logoBox, mediaUrl, imageField, removePictures, picturesStanding, partnersEditor, partnersStrip } from './media.js?v=20261231162518';
+import { placePicker } from './places.js?v=20261231162518';
+import { posterBlock, drawEvent, eventImageBlob, lookOf, layoutFor, LAYOUTS, shortWhen } from './poster.js?v=20261231162518';
+import { graph, cityHeat, rsvpChart } from './network.js?v=20261231162518';
+import { renderNote, plainNote, noteEditor, noteLinks, refHref, KIND_CODE } from './notes.js?v=20261231162518';
+import { initBoards, boardsView, boardView, boardFormView, boardMembersView, boardModView, boardNewPostView, boardPostView, notesView, boardsIModerate, businessBoardsIModerate, inviteToBoardDialog, boardLibraryView, rpc as rpcTwice } from './boards.js?v=20261231162518';
+import { initWire, wireIssueView, wireFeedView, wireBusinessView, wirePromoView, syncTimezone } from './wire.js?v=20261231162518';
+import { businessWireSection } from './wire_biz.js?v=20261231162518';
+import { initWireSender, wireClaimView, wireStatsView, wirePromoStatsView } from './wire_sender.js?v=20261231162518';
+import { initWireEditor, wireEditView, wirePromosView, startPromo } from './wire_editor.js?v=20261231162518';
+import { adminStatus, adminTouched, adminIdle, askFirst, lockView, switchItem } from './admin_lock.js?v=20261231162518';
+import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231162518';
+import { inviteToEvent, inviteSaid, skipAheadLines } from './skipped.js?v=20261231162518';
+import { addPeopleButton } from './bizimport.js?v=20261231162518';
+import { noteDoor } from './doors.js?v=20261231162518';
+import { pubHeader, withNode, dayMonth, deletedOn, fullDay } from './pubhead.js?v=20261231162518';
+import { cardAt, cardHash, cardPage, scanCard, sayBox, sentSay, badged, longDay, startedBy, waitDialog, waitBox, limitDialog, limitSay, REQUEST_LIMIT, setBlocked, myBlocks, unavailableBox, unblockDialog, cardOnHold } from './scan.js?v=20261231162518';
 
 const app = document.getElementById('app');
 // This release's stamp (tools/stamp.py writes it, like the ?v= tags). Files loaded later check it before they run (release.js).
-const STAMP = '20261231132702';
+const STAMP = '20261231162518';
 window.__fsStamp = STAMP;
 let session = null;
 let me = null;      // my profile row
@@ -582,20 +582,23 @@ function waitingView() {
 
 // ---------- profile: who you are, ways to reach you and who sees what, with the switches right here ----------
 // A save that failed under a switch or a choice: the words show there (savesItself). An account that's gone or on hold
-// still turns the app to its own page.
-const notKept = error => { if (isGone(error) || (held && isOnHold(error))) fail(error); else console.error(error); return false; };
-// "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away
+// turns the app to its own page, which says so: null, so nothing more is said. Any other: false.
+const notKept = error => { if (isGone(error) || (held && isOnHold(error))) { fail(error); return null; } console.error(error); return false; };
+// "That didn’t save" under a switch or a choice, and read out: show(box) puts it there, clear() takes it away. When the
+// row has left the page (they went on before the answer came), the ordinary message says it instead.
 function notSavedNote(row) {
   let note = null, by = null;
   const clear = () => { if (note) { note.remove(); by.removeAttribute('aria-describedby'); note = null; } };
   return { clear, show: box => {
     clear();
+    if (!row.isConnected) return flash(t('common.error'), 'bad');
     note = hintFor(by = box, 'settings.not_saved', null, 'p'); note.className = 'notsaved'; note.setAttribute('role', 'alert');
     row.after(note);
   } };
 }
 // Boxes that save as soon as one is changed. All of them wait for the answer; when it didn't save, back() puts them back
-// and the words show under `row`. Answers changed(box, save), and save() answers true when it worked.
+// and the words show under `row`. Answers changed(box, save), and save() answers true when it worked
+// (null: it didn't, and the app has said so itself).
 function savesItself(row, boxes, back) {
   const note = notSavedNote(row);
   return async (box, save) => {
@@ -604,7 +607,7 @@ function savesItself(row, boxes, back) {
     boxes.forEach(x => { x.disabled = true; });
     const ok = await save();
     boxes.forEach(x => { x.disabled = false; });
-    if (ok) flash(t('common.saved')); else { back(); note.show(box); }
+    if (ok) flash(t('common.saved')); else { back(); if (ok !== null) note.show(box); }
     if (had && document.activeElement === document.body) box.focus();   // a box that can't be used for a moment loses the focus
     return ok;
   };
@@ -2663,7 +2666,7 @@ function wireFiltersBlock(prefs) {
   const groupEl = (group, choices, label) => {
     const el = h('div', { class: 'chips', role: 'group', 'aria-label': t('hear.f_' + group) });
     const note = notSavedNote(el);
-    const change = async (box, list) => { note.clear(); if (await saveList(group, list)) draw(); else note.show(box); };
+    const change = async (box, list) => { note.clear(); const ok = await saveList(group, list); if (ok) draw(); else if (ok !== null) note.show(box); };
     const draw = () => {
       if (group === 'types') {
         el.replaceChildren(...choices.map(v => h('button', { type: 'button', class: 'chip' + (cur.types.includes(v) ? ' on' : ''), 'aria-pressed': String(cur.types.includes(v)), text: label(v),
@@ -6328,8 +6331,6 @@ async function workEmailConfirmView(token) {
 }
 
 // ---------- settings: account, privacy, card links, delete ----------
-const dayText = d => new Intl.DateTimeFormat(locale(), { day: 'numeric', month: 'long', year: 'numeric' }).format(new Date(d));
-
 async function settingsView() {
   const nav = here(), { page } = nav;
   const saveCol = async (col, on) => {
@@ -6348,7 +6349,7 @@ async function settingsView() {
   const birthdayHint = [t('settings.birthday_shown_hint')];
   if (privLoaded && !(priv && priv.birth_day && priv.birth_month)) {
     const [before, after] = t('settings.birthday_none').split('{link}');
-    birthdayHint.push(' ' + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
+    birthdayHint.push((locale() === 'ja' ? '' : ' ') + before, h('a', { href: '#/profile/edit', i18n: 'settings.birthday_add' }), after);
   }
   // Account: sign-in email (Supabase sends a confirmation link) and language
   const email = (session.user && session.user.email) || '';
@@ -6365,7 +6366,7 @@ async function settingsView() {
         const { error } = await sb.from('profiles').update({ locale: code }).eq('id', me.id);
         sel.disabled = false;
         if (!error) return changeLang(code, true);
-        notKept(error); sel.value = locale(); langNote.show(sel); sel.focus();
+        sel.value = locale(); if (notKept(error) !== null) langNote.show(sel); sel.focus();
       });
       langNow.replaceChildren(sel); e.currentTarget.remove(); sel.focus(); } }));
   const langNote = notSavedNote(langRow);
@@ -6475,7 +6476,7 @@ function newCodesDialog(cards) {
     body: [h('p', { i18n: 'settings.codes_body' }),
       rows.length > 1 ? h('label', { class: 'ch' }, all, h('span', { i18n: 'settings.all_cards' })) : null,
       rows.map(r => h('label', { class: 'ch' }, r.box, h('span', {}, line(r.c),
-        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayOf(r.c.code_changed_at) }) }) : null)))],
+        r.c.code_changed_at ? h('span', { class: 'hint', text: ' · ' + t('settings.code_changed', { date: dayMonth(r.c.code_changed_at) }) }) : null)))],
     opened: o => { okBtn = o.ok; say = o.say; relabel(); },
     submit: async () => {
       const list = chosen();
@@ -6497,8 +6498,8 @@ async function deleteAccountDialog(chk) {
   let hiddenAt = null;
   const ok = await settingsDialog({ title: t('settings.delete_heading'), cls: 'deletedlg', ok: t('settings.delete_confirm'), danger: true, cancel: false,
     buttons: shut => [h('button', { type: 'button', class: 'btn small ghost', i18n: 'settings.delete_keep', onclick: shut })],
-    body: [h('p', { i18n: 'settings.delete_intro' }),
-      h('ul', {}, h('li', { i18n: 'settings.delete_contacts' }), h('li', { i18n: 'settings.delete_return' })),
+    body: [h('p', { i18n: 'settings.delete_goes' }),
+      h('ul', {}, ['settings.delete_history', 'settings.delete_lists', 'settings.delete_saved', 'settings.delete_fresh'].map(k => h('li', { i18n: k }))),
       admins.length || lost ? h('div', { class: 'confirmbox' },
         // with one office account, a sole admin's business goes to it (ticket 30); otherwise it's left with no admin
         admins.length ? h('p', { text: t(chk.office ? 'settings.delete_only_admin' : 'settings.delete_only_admin_none', { names: admins.map(b => b.name).join(', ') }) }) : null,
@@ -6531,25 +6532,25 @@ async function accountDeleted() {
 function deletingView() {
   const nav = here();
   closeDrawer();
-  const until = new Date(new Date(me.deleting_at).getTime() + 30 * 864e5);
-  const now = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_now_button', onclick: () => { sure.hidden = false; yes.focus(); } });
+  // it only opens the question, so it's plain; the yes inside the question is the red one
+  const now = h('button', { type: 'button', class: 'btn ghost', i18n: 'settings.delete_now_button', onclick: () => { sure.hidden = false; yes.focus(); } });
   const yes = h('button', { type: 'button', class: 'btn danger', i18n: 'settings.delete_sure_yes', onclick: async () => {
     yes.disabled = true;
     const error = await deleteAccountNow();
     if (error) { yes.disabled = false; askHold(); return fail(error); }
     accountDeleted(); } });
+  const keep = h('button', { type: 'button', class: 'btn withsax', onclick: async () => {
+    keep.disabled = true;
+    const { error } = await sb.rpc('set_account_deleting', { p_on: false });
+    if (error) { keep.disabled = false; return fail(error); }
+    me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }, icon('sax', 18), h('span', { i18n: 'settings.keep' }));
   const sure = h('div', { class: 'confirmbox', hidden: true }, h('strong', { i18n: 'settings.delete_sure' }), h('p', { i18n: 'settings.delete_sure_body' }),
     h('div', { class: 'btns' }, yes, h('button', { type: 'button', class: 'btn ghost', i18n: 'common.cancel', onclick: () => { sure.hidden = true; now.focus(); } })));
   nav.whole(header(), h('main', { class: 'wrap' }, h('section', { class: 'card pinned centred newform deleting' },
     h('h1', { i18n: 'settings.deleting_heading' }),
-    h('p', { class: 'typed' }, withNode('settings.deleting_body', 'date', h('strong', { text: dayText(until) }))),
+    h('p', { class: 'typed' }, withNode('settings.deleting_body', 'date', h('strong', { text: deletedOn(me.deleting_at) }))),
     h('div', { class: 'btns' },
-      h('button', { class: 'btn', i18n: 'settings.keep', onclick: async e => {
-        e.target.disabled = true;
-        const { error } = await sb.rpc('set_account_deleting', { p_on: false });
-        if (error) { e.target.disabled = false; return fail(error); }
-        me.deleting_at = null; track('account_keep'); flash(t('settings.kept'), 'ok'); location.hash = '#/profile'; render(); } }),
-      now),
+      keep, now),
     h('p', { class: 'hint', i18n: 'settings.deleting_hint' }), sure)));
 }
 
@@ -7001,11 +7002,11 @@ const adminCalls = { sb: { rpc: askFirst(adminAwake, sb.rpc.bind(sb)), functions
   rpc: askFirst(adminAwake, rpcTwice) };
 function rpcWithin(fn, args, signal) { return sb.rpc(fn, args).abortSignal(signal); }   // for db.js's read and sendSame, which end a slow try
 const LATER = {
-  admin: { load: () => import('./admin.js?v=20261231132702'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
+  admin: { load: () => import('./admin.js?v=20261231162518'), init: m => m.initAdmin({ ...adminCalls, here, fail, flash, isAdmin: () => isAdmin,
     isOffice: () => !!adm.backoffice, adminKind: () => adm.kind, user: () => session && session.user.id, shortDay, decidedLine, isoDay }) },
-  wire_admin: { load: () => import('./wire_admin.js?v=20261231132702'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
+  wire_admin: { load: () => import('./wire_admin.js?v=20261231162518'), init: m => m.initWireAdmin({ ...adminCalls, here, fail, flash,
     isAdmin: () => isAdmin, user: () => session && session.user.id, adminKind: () => adm.kind }) },
-  areports: { load: () => import('./areports.js?v=20261231132702'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
+  areports: { load: () => import('./areports.js?v=20261231162518'), init: m => m.initReports({ rpc: askFirst(adminAwake, rpcWithin), andList,
     here, flash, isAdmin: () => isAdmin, isOffice: () => !!adm.backoffice, openReports: setOpenReports, recount: readOpenReports, guard: (f, was) => { if (!was || leaveGuard === was) leaveGuard = f; } }) },
 };
 async function laterScreen(file, name, ...args) {

@@ -188,6 +188,13 @@ with sync_playwright() as p:
           and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'true' and hf.get_by_label('Add to Genres').input_value() == '' and pg.locator('.flash.bad').count() == 0, hf.locator('.wirefilters').inner_text())
     pg.evaluate('window.__rpcFailIf = null'); hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(300)
     check('w4: ... and the words go once it saves', hf.locator('.notsaved').count() == 1 and hf.get_by_role('button', name='Publisher', exact=True).get_attribute('aria-pressed') == 'false')
+    # ... and one left before its answer comes is said on the page they're on
+    pg.wait_for_timeout(3600)
+    pg.evaluate("window.__hold = { wire_prefs_set: 1 }; window.__rpcFailIf = name => name === 'wire_prefs_set'")
+    hf.get_by_role('button', name='Publisher', exact=True).click(); pg.wait_for_timeout(200); pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(700)
+    pg.evaluate("window.__release('wire_prefs_set')"); pg.wait_for_timeout(400)
+    check('w4: a filter left before the answer: a failed save is said there', pg.locator('.flash.bad').count() == 1, pg.locator('.flash').all_inner_texts())
+    pg.evaluate("window.__rpcFailIf = null; location.hash = '#/settings/emails'"); pg.wait_for_timeout(1200)
     check('w4: wire senders join the list', hf.locator('.senderrow', has_text='Halfmoon Records').count() == 1
           and 'promos off' in hf.locator('.senderrow', has_text='Halfmoon Records').text_content()
           and 'promos only from DISCO' in hf.locator('.senderrow', has_text='Ana Ruiz').text_content()

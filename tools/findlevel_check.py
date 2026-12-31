@@ -102,6 +102,16 @@ with sync_playwright() as p:
     shot('switch_failed')
     pg.evaluate('window.__tableFail = null'); flip(); pick('anyone')
     check('the words go once it saves', note().count() == 0 and state() == (['anyone'], False, True), (state(), note().all_inner_texts()))
+    # left before the answer comes, and the save failed: said on the page they're on, the ordinary way
+    for what, press in (('a choice', lambda: pg.locator('main .findctl input[value=nobody]').click()), ('the switch', lambda: pg.locator('main .findctl label.switchrow').click())):
+        pg.wait_for_timeout(3600)
+        pg.evaluate('window.__hold = { profiles: 1 }; window.__tableFail = { profiles: 1 }'); press(); pg.wait_for_timeout(200)
+        pg.evaluate("location.hash = '#/help'"); pg.wait_for_timeout(700)
+        check(f'{what}, left before the answer: nothing said yet', pg.locator('main .findctl').count() == 0 and pg.locator('.flash').count() == 0, pg.locator('.flash').all_inner_texts())
+        n = pg.evaluate("window.__release('profiles')"); pg.wait_for_timeout(400)
+        check(f'{what}, left before the answer: a failed save is said there', n == 1 and pg.locator('.flash.bad').all_inner_texts() == [W['en']['common.error']], (n, pg.locator('.flash').all_inner_texts()))
+        pg.evaluate("window.__tableFail = null; location.hash = '#/settings'"); pg.wait_for_timeout(1000)
+        check(f'{what}, left before the answer: as it was when they come back', state() == (['anyone'], False, True) and note().count() == 0, state())
     # with the keyboard: the choice keeps the focus, saved or not
     pg.locator('main .findctl input[value=anyone]').focus(); pg.keyboard.press('ArrowDown'); pg.wait_for_timeout(500)
     check('with the keyboard, the focus stays on what was picked', pg.evaluate('document.activeElement.value') == 'exact' and lvl() == ['exact'], pg.evaluate('document.activeElement.outerHTML'))
