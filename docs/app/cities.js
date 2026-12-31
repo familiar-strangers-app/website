@@ -8,9 +8,9 @@
 //   foldPlace(words)     how typed words and places are compared: no capitals, accents or punctuation
 //   hasPlace(city, words) does the city's name, its country or any word in them start with these words
 //   cityPicker(...)      the box with the list under it, below
-import { sb, h, icon, fieldError } from './lib.js?v=20261231191820';
-import { read } from './db.js?v=20261231191820';
-import { t, locale } from './i18n.js?v=20261231191820';
+import { sb, h, icon, fieldError } from './lib.js?v=20261231233240';
+import { read } from './db.js?v=20261231233240';
+import { t, locale } from './i18n.js?v=20261231233240';
 
 let known = null;
 export async function loadCities() {
