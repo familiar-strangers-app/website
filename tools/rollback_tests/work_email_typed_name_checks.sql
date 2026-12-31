@@ -265,12 +265,12 @@
          and js2 -> 'work_email' = 'null' and js2 -> 'channels' = '{}' then ok := ok + 1;
       else problems := problems || ('7 the switches, ' || r.label || ': ' || coalesce(js::text, 'null') || ' then ' || coalesce(js2::text, 'null')); end if;
     end loop;
-    -- a page is linked: its name and face show, and the typed name is kept
+    -- a page is linked: its name and face show, and the typed name is kept. The role is Ann's at that business (roles_store)
     js := pg_temp.tn_card(cl_bob, hn, tok, code, w);
     got := pg_temp.tn_read(cl_bob, format('select to_jsonb(m)::text from public.member_work(%L) m where m.id = %L', ann, w));
     select to_jsonb(b) into js2 from public.businesses b where b.id = one;
     if js ->> 'company' = 'Zztn One' and js -> 'face' = jsonb_build_object('id', w, 'name', 'Zztn One', 'handle', js2 ->> 'handle', 'logo_path', null, 'description', null)
-       and got::jsonb = jsonb_build_object('id', w, 'business_id', one, 'name', 'Zztn One', 'handle', js2 ->> 'handle', 'logo_path', null, 'title', 'Booker')
+       and got::jsonb = jsonb_build_object('id', w, 'business_id', one, 'name', 'Zztn One', 'handle', js2 ->> 'handle', 'logo_path', null, 'title', 'Old way') and js ->> 'roles' = 'Old way'
        and (select to_jsonb(x) ->> 'business_typed' from public.work_emails x where x.id = w) = 'Zztn Typed'
     then ok := ok + 1; else problems := problems || ('7 with a page: ' || coalesce(js::text, 'the four answers differ') || ', member_work ' || coalesce(got, 'nothing')); end if;
     -- the page is deleted: the typed name again
@@ -285,7 +285,7 @@
     update public.work_emails set business_typed = null where id = w;
     js := pg_temp.tn_card(cl_bob, hn, tok, code, w);
     update public.work_emails set business_typed = 'Zztn Typed' where id = w;
-    if js -> 'company' = 'null' and js -> 'face' = 'null' and js ->> 'roles' = 'Booker' then ok := ok + 1; else problems := problems || ('7 neither: ' || coalesce(js::text, 'the four answers differ')); end if;
+    if js -> 'company' = 'null' and js -> 'face' = 'null' and js ->> 'roles' = 'Old way' then ok := ok + 1; else problems := problems || ('7 neither: ' || coalesce(js::text, 'the four answers differ')); end if;
     -- the personal card, with its own company
     update public.profiles set company = 'Zztn Own' where id = ann;
     update public.profile_private set card_shows = '{"email":true,"work_email":true,"channels":true}' where id = ann;

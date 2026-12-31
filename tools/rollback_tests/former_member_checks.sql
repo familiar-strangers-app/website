@@ -331,6 +331,13 @@
       end if;
     exception when others then problems := problems || ('setup account_holds: ' || sqlerrm); end;
   end if;
+  -- new-look 103 part 4a: Xan's other roles, and an answered offer of a role on the list
+  if to_regclass('private.member_other_roles') is not null then
+    begin
+      execute 'insert into private.member_other_roles (profile_id, words, place) values ($1, ''Tour manager'', 1), ($2, ''Tour manager'', 1)' using x, y;
+      execute 'insert into private.role_offers_answered (profile_id, words_key, role_id, used) select $1, ''zzfm'', i.id, false from public.industry_roles i limit 1' using x;
+    exception when others then problems := problems || ('setup member_other_roles: ' || sqlerrm); end;
+  end if;
   -- a report Xan sent, in the hold kept from an account deleted earlier (new-look 58 part 4): it stays, by id
   if to_regclass('private.kept_hold_reports') is not null then
     begin
