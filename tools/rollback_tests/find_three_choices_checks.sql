@@ -120,7 +120,7 @@
         perform pg_temp.f3_out();
         raise exception using errcode = 'P0099', message = got;
       exception when sqlstate 'P0099' then
-        if sqlerrm = txt || case when n = 1 and r.lvl = 'anyone' then ' by the business' else '' end then ok := ok + 1; else problems := problems || format('3 a block, way %s, %s: %s, without it %s', n, r.lvl, sqlerrm, txt); end if;
+        if sqlerrm = txt || (case when n = 1 and r.lvl = 'anyone' then ' by the business' else '' end) then ok := ok + 1; else problems := problems || format('3 a block, way %s, %s: %s, without it %s', n, r.lvl, sqlerrm, txt); end if;
       when others then perform pg_temp.f3_out(); problems := problems || format('3 a block, way %s, %s: %s', n, r.lvl, sqlerrm); end;
     end loop;
   end loop;
@@ -176,7 +176,7 @@
         select link_token into tk from public.guest_invites where event_id = ev;
         perform pg_temp.f3_as(tar);
         j2 := public.guest_invite_view(tk);
-        got := got || case when j2 ? 'event' and not coalesce((j2 ->> 'not_yours')::boolean, false) then '' else ', the link does not open' end
+        got := got || case when j2 ->> 'event_id' = ev::text and not coalesce((j2 ->> 'not_yours')::boolean, false) then '' else ', the link does not open' end
           || case when (public.guest_rsvp(tk, 'going') ->> 'ok')::boolean then '' else ', the link does not answer' end;
         perform pg_temp.f3_out();
       end if;
