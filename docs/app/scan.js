@@ -192,13 +192,15 @@ const keepAsked = p => { if (p.tag) try { sessionStorage.setItem(ASKED, scanOf(p
 const link = (href, text) => h('a', { href, target: '_blank', rel: 'noopener', text });
 const mail = a => h('a', { href: 'mailto:' + a, text: a });
 // The business's name, when there's no page to open: a work card's as typed, or a personal card's company. They look the
-// same: a line of its own between what they do and their city (new-look 103 part 5). One with a page is in details, below
+// same: under what they do, with their city below it on a phone and beside it on a computer (new-look 103 part 5).
+// One with a page is in details, below
 const plainBiz = card => card.face && card.face.name ? '' : (card.company || '').trim();
 const head = (card, kind) => h('div', { class: 'cardhead' }, badged(avatar(card, 'lg'), kind), h('div', {},
   h('h1', { class: 'name', text: fullName(card) }),
   card.aka ? h('p', { class: 'hint aka', text: t('profile.aka_line', { name: card.aka }) }) : null,
   h('p', { class: 'handle', text: '@' + card.handle }),
-  plainBiz(card) ? [card.roles ? h('p', { class: 'hint', text: card.roles }) : null, h('p', { class: 'cardbiz', text: plainBiz(card) }), card.city ? h('p', { class: 'hint', text: card.city }) : null]
+  plainBiz(card) ? [card.roles ? h('p', { class: 'cardrole', text: card.roles }) : null,
+    h('p', { class: 'cardbiz' }, h('b', { text: plainBiz(card) }), card.city ? [h('b', { class: 'dot', text: ' · ' }), h('span', { class: 'cardcity', text: card.city })] : null)]
     : h('p', { class: 'hint', text: [card.roles, card.city].filter(Boolean).join(' · ') })));
 // What's on the card, exactly as open_card gives it
 function details(card, inApp) {
