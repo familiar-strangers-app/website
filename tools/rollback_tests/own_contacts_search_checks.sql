@@ -151,7 +151,7 @@
 
   -- 5. phone numbers, stored as +64 21 555 0123
   for r in select * from (values ('+64 21 555 0123', 'occam'), ('+64-21-555-0123', 'occam'), ('(021) 555 0123', 'occam'), ('021 5550123', 'occam'), ('0215550123', 'occam'), ('55501 23', 'occam'), ('+64 21 5 5 50 123', 'occam'), ('0064215550123', 'occam'),
-      ('+64 21 555 0124', ''), ('5550456', ''), ('0123 555 22', ''), ('021 555 0123 occam', 'occam'), ('occam 5550123 zzcamrole', 'occam'), ('ocsal 5550123', '')) v(q, want) loop
+      ('+64 21 555 0124', ''), ('5550456', ''), ('0123-555-22', ''), ('021 555 0123 occam', 'occam'), ('occam 5550123 zzcamrole', 'occam'), ('ocsal 5550123', '')) v(q, want) loop
     got := pg_temp.oc(val, r.q);
     if got = format('s=%s c=%s', r.want, r.want) then ok := ok + 1; else problems := problems || format('5 %s: %s', r.q, got); end if;
   end loop;
@@ -167,7 +167,7 @@
     if got = format('s=%s c=%s', r.want, r.want) then ok := ok + 1; else problems := problems || format('5 %s stored, %s typed: %s', r.stored, r.typed, got); end if;
   end loop;
   -- only a way that holds a number is read as one, and only when it is a number: a username's digits aren't
-  for r in select * from (values ('{"instagram": "dj2024"}', '2024', 's=occam c=occam', 'instagram'), ('{"telegram": "a1b2c3"}', '123', 's= c=', null), ('{"instagram": "a1b2c3"}', '123', 's= c=', null), ('{"signal": "a1b2c3.45"}', '12345', 's= c=', null), ('{"whatsapp": "a1b2c3"}', '123', 's= c=', null),
+  for r in select * from (values ('{"instagram": "dj2024"}', '2024', 's=occam c=occam', 'instagram'), ('{"telegram": "a1b2c3d4e5f6"}', '123456', 's= c=', null), ('{"instagram": "a1b2c3d4e5f6"}', '123456', 's= c=', null), ('{"signal": "a1b2c3.45"}', '12345', 's= c=', null), ('{"whatsapp": "a1b2c3d4e5f6"}', '123456', 's= c=', null),
       ('{"signal": "dj.2024"}', '2024', 's=occam c=occam', 'signal'), ('{"whatsapp": "dj2024"}', '2024', 's=occam c=occam', 'link'), ('{"telegram": "+64 21 777 1234"}', '021 777 1234', 's= c=', null), ('{"signal": "+64 (21) 777-1234"}', '0217771234', 's=occam c=occam', 'phone'),
       ('{"whatsapp": "021.777.1234", "instagram": "dj217771234"}', '+64 21 777 1234', 's=occam c=occam', 'phone')) v(ways, q, want, by_) loop
     begin
