@@ -329,9 +329,9 @@ with sync_playwright() as p:
     OWN = [('ways, LinkedIn among them', '#/profile', linked, STOP(__refuse={'profiles': True}), 3, 'profiles'), ('ways', '#/profile', lambda pg: (opened(pg, '#ways-edit'), fill(pg, '#ways input[name=instagram]', 'other')), STOP(__upsertFail={'profile_private': True}), 1, 'profile_private'),
            ('your name', '#/profile/name', lambda pg: fill(pg, 'main input[name=city]', 'Osaka'), STOP(__refuse={'profiles': True}), 1, 'profiles'), ('a birthday', '#/profile', born(1988), CALL('birthday_save'), 1, 'birthday_save'),
            ('a birthday under 18, asked about', '#/profile', born(datetime.now().year - 16), CALL('birthday_save'), 1, 'birthday_save'), ('the story', '#/profile', lambda pg: (opened(pg, '.storyopen'), fill(pg, 'textarea[name=good_at]', 'Hearing it')), STOP(__upsertFail={'profile_story': True}), 1, 'save profile_story'),
-           ("a work email's business", '#/profile/work', firm, STOP(__refuse={'work_emails': True}), 1, 'work_emails'), ("a work email's role", '#/profile/work', role, STOP(__refuse={'work_emails': True}), 1, 'work_emails'),
+           ("a work email's business", '#/profile/work', firm, STOP(__refuse={'work_emails': True}), 1, 'work_emails'), ("a work email's role", '#/profile/work', role, CALL('role_business_set'), 1, 'role_business_set'),
            ("a work email's role and address", '#/profile/work', address, CALL('work_email_add'), 2, 'work_email_add')]
-    COUNT = "(window.__writes || []).filter(w => ['profiles', 'profile_private', 'profile_story', 'work_emails'].includes(w.table)).length + (window.__rpcs || []).filter(r => ['birthday_save', 'work_email_add'].includes(r.fn)).length"
+    COUNT = "(window.__writes || []).filter(w => ['profiles', 'profile_private', 'profile_story', 'work_emails'].includes(w.table)).length + (window.__rpcs || []).filter(r => ['birthday_save', 'work_email_add', 'role_business_set'].includes(r.fn)).length"
     for what, path, change, stops, many, hold in OWN:
         asks = 'under 18' in what
         def go_on(pg, ms=1100):
