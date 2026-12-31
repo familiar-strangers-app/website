@@ -13,7 +13,7 @@ const goneFor = name => S.session && (S.gone || (window.__goneFor && window.__go
 //  S.cardHeld = true: the card a link opens is somebody's on hold. S.heldMembers = [ids]: people on hold, for everyone else.
 //  S.holds = { member id: { started_at, message, report, email } }: the holds the Reports page put on (email: what became of it). S.noHolds: a database without any of it.
 //    S.deadEmail = true: the next hold's email is known not to be going. A report's `reporters` and `only_admin` are the test's own.
-//  Holds kept after the account is deleted, as 20261231130000_kept_holds.sql answers; none of it set is that switched off.
+//  Holds kept after the account is deleted, as 20261231002643_kept_holds.sql answers; none of it set is that switched off.
 //  S.onHold.until and .kept_months: my_hold's. S.keptMonths: how long one would be kept. S.holds[id].until: a hold with an end.
 //  S.kept = [{ kind: 'kept' or 'joined', id, email, about, about_first, about_id, sent_at, hold_since, hold_until, deleted_at, why, reports, opened, done }]
 //  A kept one's `joined`: the names of accounts on hold through it.

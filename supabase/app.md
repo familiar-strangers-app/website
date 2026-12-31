@@ -278,7 +278,7 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
     support@. Each row has `first_name`, who the email greets (`private.account_first_name`: the profile's, or the one they
     joined the list with; null greets nobody by name). The words are all in `supabase/functions/emails/account_template.ts`.
   - Rolled-back test `tools/rollback_tests/hold_emails_checks.sql`.
-- **A hold kept after the account is deleted** (`20261231130000_kept_holds.sql`, whose header has every answer; new-look 58 part 4).
+- **A hold kept after the account is deleted** (`20261231002643_kept_holds.sql`, whose header has every answer; new-look 58 part 4).
   **Switched off:** private.kept_hold_settings, one row, `is_on` (false) and `months` (12). Only Tim's own yes turns it on.
   - private.kept_holds (`email`, `started_at`, `why`, `deleted_at`, `ends_at`) and private.kept_hold_reports (`reporter` is an id).
     No grants. Written by `private.hold_keep` inside the deletion, only for someone on hold then; if it can't be, the deletion fails.
