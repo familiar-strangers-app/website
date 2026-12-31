@@ -218,6 +218,66 @@ with sync_playwright() as p:
     pg.evaluate("location.hash = '#/contacts'"); pg.wait_for_timeout(600)
     check('leaving the card for the app works', '#/contacts' in pg.url and pg.locator('.scancard').count() == 0); c.close()
 
+    # ---------- a business with no page (new-look 103 part 5; Shared_phonenopage) ----------
+    # Its name is under what they do, bold, with no logo and no link; their city is on the next line on a phone, and
+    # beside the name on a computer (Shared_desktop). A personal card
+    # with a company looks the same, and so does every state that shows the person
+    TYPED = {**CARD, 'face': None, 'company': 'Harbour Sounds', 'roles': 'Head of sync', 'email': None, 'work_email': 'sam@harbour.example'}
+    OWN = {**TYPED, 'work_email': None, 'email': 'sam@post.example'}
+    LONG = 'The Harbour Sounds and Waterfront Recordings Collective of Aotearoa New Zealand and the Pacific, Wellington office no. 2'
+    lines = lambda pg: pg.evaluate("[...document.querySelectorAll('.cardhead p')].flatMap(e => e.innerText.split('\\n')).map(x => x.trim()).filter(Boolean)")
+    WIDE = size >= 600
+    placed = lambda *top: [*top, 'Harbour Sounds · Auckland'] if WIDE else [*top, 'Harbour Sounds', 'Auckland']
+    out = dict(session=False, profile=False)
+    def nopage(pg, name, want=placed('@samito', 'Head of sync')):
+        m = text(pg); check(name + ': what they do, the name, and the city where it belongs', lines(pg) == want, lines(pg))
+        check(name + ': said once, not a link, no logo, nothing else about it', m.count('Harbour Sounds') == 1 and 'works with' not in m.lower() and pg.locator('.scancard a', has_text='Harbour Sounds').count() == 0 and pg.locator('.scancard .logo').count() == 0, m)
+    looks = {}
+    for kind, card in (('work', TYPED), ('personal', OWN)):
+        for who, kw in (('signed out', out), ('a member', {})):
+            c, pg = opened(mock(card=card, **kw)); nopage(pg, f'{kind} card, {who}'); fits(pg, f'{kind} card, {who}')
+            looks[kind, who] = pg.locator('.cardhead').inner_html(); shot(pg, 'Shared_nopage_' + kind + ('_out' if kw else '_member'))
+            if who == 'signed out':
+                st = pg.evaluate("""(() => { const at = q => { const e = document.querySelector('.cardhead ' + q); if (!e) return { w: '', c: '', f: 0, top: 0, bottom: 0, left: 0, right: 0 }; const s = getComputedStyle(e), r = e.getBoundingClientRect(); return { w: s.fontWeight, c: s.color, f: parseFloat(s.fontSize), top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+                  return { handle: at('.handle'), role: at('.cardrole'), name: at('.cardbiz b'), city: at('.cardcity') }; })()""")
+                r, n, y = st['role'], st['name'], st['city']; gap = lambda a, z: round(z['top'] - a['bottom'])
+                check(f'{kind} card: what they do is black, plain, and the name’s size; the name is bold', r['c'] == n['c'] == st['handle']['c'] and r['f'] == n['f'] and [r['w'], n['w']] == ['400', '700'], st)
+                check(f'{kind} card: the city is grey and plain, ' + ('the name’s size and beside it' if WIDE else 'small and under it'), y['c'] != n['c'] and y['w'] == '400' and
+                      (y['f'] == n['f'] and abs(y['top'] - n['top']) < 2 and y['left'] > n['right'] if WIDE else y['f'] < n['f'] and y['top'] >= n['bottom'] and y['left'] == n['left']), st)
+                lead = pg.evaluate("[...document.querySelectorAll('.cardhead .cardrole, .cardhead .cardbiz, .cardhead .cardcity')].map(e => getComputedStyle(e).marginTop)")
+                check(f'{kind} card: 6px between the lines, as drawn', lead == (['6px', '6px', '0px'] if WIDE else ['6px'] * 3), lead)
+            c.close()
+    check('a work card with no page and a personal card with a company look the same, signed in or out', len(set(looks.values())) == 1, looks)
+    then = ago(days=11)
+    for name, kw, tag, says in (('asked', {'conns': [conn()]}, '', 'We’ve asked Sam.'), ('asked, scanned again', {'conns': [conn(at=then)], 'screen': True}, '&t=' + TAG, 'You’ve already asked Sam'),
+                          ('they asked you', {'conns': [conn(mine=False)]}, '', 'Connect with Sam'), ('connected', {'conns': [conn(status='accepted', at=then, accepted_at=then)]}, '', 'You’re already connected'),
+                          ('waiting', {'waits': {SAM: ahead(days=30)}}, '', 'You can’t ask Sam again'), ('blocked', {'blocks': [{'member': SAM, 'blocked_at': then}]}, '', 'You’ve blocked Sam'),
+                          ('no profile yet', {'profile': False}, '', 'Want to connect with Sam?'), ('on hold themselves', {'card': {**TYPED, 'on_hold': True}}, '', 'Harbour Sounds')):
+        c, pg = opened(mock(**{'card': TYPED, **kw}), LINK + tag); nopage(pg, name); check(name + ': the state is there', says in text(pg), text(pg))
+        shot(pg, 'Shared_nopage_' + re.sub(r'\W+', '-', name)); c.close()
+    c, pg = opened(mock(card={**TYPED, 'handle': 'tim'}), LINK.replace('samito', 'tim')); nopage(pg, 'their own card', placed('@tim', 'Head of sync')); c.close()
+    c, pg = opened(mock(card=TYPED)); btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.saybox'); nopage(pg, 'just asked'); c.close()
+    c, pg = opened(mock(card=TYPED, conns=[conn(mine=False)])); btn(pg, 'Connect with Sam').click(); pg.wait_for_selector('.cardyes'); nopage(pg, 'just connected'); shot(pg, 'Shared_nopage_done'); c.close()
+    for name, cut, want in (('no city', ['city'], ['@samito', 'Head of sync', 'Harbour Sounds']), ('no role', ['roles'], placed('@samito')), ('neither', ['city', 'roles'], ['@samito', 'Harbour Sounds'])):
+        c, pg = opened(mock(card={**TYPED, **{k: None for k in cut}}, **out)); nopage(pg, name, want); check(name + ': a dot only between the name and a city, on a computer', text(pg, '.cardhead').count('·') == (1 if WIDE and 'city' not in cut else 0)); shot(pg, 'Shared_nopage_' + name.replace(' ', '-')); c.close()
+    c, pg = opened(mock(card={**TYPED, 'work_email': None, 'channels': {}}, **out)); nopage(pg, 'no ways to reach them'); shot(pg, 'Shared_nopage_nocontact'); c.close()
+    if WIDE:
+        c, pg = opened(mock(card=TYPED, **out)); beside = []
+        for w in (599, 600): pg.set_viewport_size({'width': w, 'height': 900}); beside.append('Harbour Sounds · Auckland' in lines(pg))
+        check('the city moves beside the name at the width the page changes', beside == [False, True], beside); c.close()
+    for name, whole in (('a long name', LONG), ('one long word', 'W' * 120)):
+        c, pg = opened(mock(card={**TYPED, 'company': whole}, **out)); fits(pg, name)
+        box = pg.locator('.cardhead p', has_text=whole).evaluate("e => ({ cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight, lines: e.getClientRects()[0].height / parseFloat(getComputedStyle(e).lineHeight), over: getComputedStyle(e).textOverflow, city: e.querySelector('.cardcity') ? Math.round(e.querySelector('.cardcity').getClientRects()[0].top - [...e.querySelector('b').getClientRects()].pop().bottom) : 99, in: e.getBoundingClientRect().right <= document.querySelector('.scancard').getBoundingClientRect().right })")
+        check(name + ' wraps and is never cut', not box['cut'] and box['lines'] > 1.5 and box['over'] == 'clip' and box['in'], box); check(name + ': the city follows it', box['city'] < 12 and lines(pg)[-1].endswith('Auckland'), (box, lines(pg))); shot(pg, 'Shared_nopage_' + name.replace(' ', '-')); c.close()
+    c, pg = opened(mock(card={**TYPED, 'company': None, 'work_email': None}, **out))
+    check('no business at all: what they do and their city on one line, as before', lines(pg) == ['@samito', 'Head of sync · Auckland'] and 'works with' not in text(pg).lower(), text(pg)); c.close()
+    for who, kw, to in (('signed out', out, 'business.html?h=nightshift'), ('a member', {}, '#/b/nightshift')):
+        c, pg = opened(mock(card={**CARD, 'company': 'Night Shift'}, **kw)); m = text(pg)   # as the database sends it: the page's name in both
+        check(f'a business with a page, {who}: as before', lines(pg) == ['@samito', 'Sound engineer · Auckland'] and 'works with' in m.lower() and m.count('Night Shift') == 1 and link(pg, 'Night Shift').get_attribute('href') == to, m)
+        shot(pg, 'Shared_page' + ('_out' if kw else '_member')); c.close()
+    for name, url in (('with a tag', LINK + '&t=' + TAG), ('a handle that has changed', LINK.replace('samito', 'oldname')), ('a removed work email', LINK + '&f=00000000-0000-4000-8000-0000000000f9')):
+        c, pg = opened(mock(card=OWN, **out), url); nopage(pg, 'the link ' + name); c.close()
+
     # ---------- the press ----------
     back = ago(days=1)
     c, pg = opened(mock(conns=[conn(mine=False, at=back)])); m = text(pg)
