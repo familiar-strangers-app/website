@@ -236,7 +236,7 @@ with sync_playwright() as p:
         old = json.dumps({'f': {'met_at': 'e1', 'tag': 'sync', 'linked': 'following', 'when': 'week', 'talked': 'month', 'city': 'Auckland'}, 's': 'last_talked'}).replace(' ', '')
         c, pg = start({'search_v2': WINE}, '#/search/wine/people/' + old); a = asks(pg)[-1]
         check('an old address opens, and filters that went are dropped', a['p_kind'] == 'people' and a['p_filters'] == {'city': 'Auckland'} and a['p_sort'] is None and len(rows(pg)) == 2, a); c.close()
-        for h_ in ('wine/people/nonsense', 'wine/people/null', 'wine/people/%5B1%5D', 'wine/people/{"f":7,"s":{}}', 'wine/groups', '50%', 'wine/people/{"f":{"city":{"a":1},"when":["month"]}}'):
+        for h_ in ('wine/people/nonsense', 'wine/people/null', 'wine/people/%5B1%5D', 'wine/people/{"f":7,"s":{}}', 'wine/nothing', '50%', 'wine/people/{"f":{"city":{"a":1},"when":["month"]}}'):
             c, pg = start({'search_v2': WINE}, '#/search/' + h_); check(f'the address {h_} opens', len(rows(pg)) >= 2 and asks(pg)[-1]['p_filters'] == {}, (text(pg), asks(pg))); c.close()
         c, pg = start({'search_v2': answer(counts={'notes': 2}, total=2, notes=WINE['results']['notes'])}, '#/search//notes')
         check('a kind with no words lists it all', asks(pg)[-1]['q'] == '' and asks(pg)[-1]['p_kind'] == 'notes' and len(rows(pg)) == 2 and line(pg) == '2 notes' and chips(pg)[:3] == ['All', 'People', 'Notes'], (chips(pg), line(pg))); shot(pg, 'browse'); c.close()
