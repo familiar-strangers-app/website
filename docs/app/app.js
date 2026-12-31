@@ -1333,6 +1333,7 @@ function businessBox(list, was = {}) {
     () => { picked = null; touched = true; chose = false; });
   el.value = () => { const name = box.value.trim(); return touched && (chose || name !== String(was.name || '').trim()) ? { id: name ? picked : null, name: name || null } : null; };
   el.page = () => { const v = el.value(); return v ? v.id : was.id || null; };   // the page it's at as it stands, or null
+  el.named = () => !!box.value.trim();
   return el;
 }
 // The role there (new-look 103), found as on the roles page: the list's roles that fit what's typed and, last, the words
@@ -1352,12 +1353,12 @@ function roleBox(biz, w = {}) {
     return [...fitting(typed).slice(0, 5).map(i => ({ go: () => take(listRole(i)), kids: h('span', {}, h('b', { text: sayRole(i) })) })),
       ...(is ? [] : [{ go: () => take({ id: null, words: typed }), kids: h('span', {}, h('b', { text: t('work.use_name', { name: typed }) }), h('span', { class: 'hint', i18n: 'myroles.not_listed' })) }])];
   }, () => { touched = true; pick = null; });
-  // what changing it here changes, for a page that's linked
+  // what changing it here changes: for a linked page, or a business that is only a name. With no business there's no line
   const line = h('p', { class: 'hint roleline', 'aria-live': 'polite' });
   const draw = () => {
     const page = biz.page(), b = roleAt(page);
     if (!touched) box.value = said(now());
-    line.textContent = !page ? '' : b && b.on_team ? t('work.role_everywhere', { business: b.name }) : t('work.role_card');
+    line.textContent = !page && !biz.named() ? '' : b && b.on_team ? t('work.role_everywhere', { business: b.name }) : t('work.role_card');
   };
   ['input', 'change'].forEach(on => biz.addEventListener(on, draw)); draw();
   el.line = line; el.now = now;

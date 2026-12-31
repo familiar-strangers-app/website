@@ -1845,7 +1845,7 @@ dialog.setdlg.persondlg.holddlg.workgone{margin-top:120px}@media (max-width:699p
 .rolerow .ends{display:flex;gap:8px;flex:none}
 .rolepage .iconbtn.sq{width:44px;height:44px}
 .rolebiz{display:flex;align-items:center;gap:12px;min-width:0}
-.rolebiz>span:last-child{min-width:0;overflow-wrap:anywhere}.rolebiz .logo.sm{width:36px;height:36px}
+.rolebiz>span:last-child{min-width:0;overflow-wrap:anywhere}.rolebiz .logo.sm{width:36px;height:36px;font-size:var(--text-label)}.rolebiz .logo:not(:has(img,svg)){background:#f3f3f3}
 .rolebiz b,.rolebiz .hint{display:block}
 .rolepage .rolespot .hint{margin:0;font-size:var(--text-small)}.rolepage .rolespot>p.hint{margin-top:8px}
 .rolerow+.notsaved{margin:8px 0}

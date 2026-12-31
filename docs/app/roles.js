@@ -140,7 +140,7 @@ function pickRole({ title, taken = [], save, back }) {
       if (!pick) return false;
       const error = await save(pick);
       if (!error) return true;
-      ctx.failed(error); return 'common.error';
+      ctx.failed(error); return 'settings.not_saved';
     } });
 }
 
@@ -157,7 +157,7 @@ export async function profileRolesView() {
   const button = (id, key, go, more) => h('button', { type: 'button', class: 'btn small ghost', id, i18n: key, onclick: go, ...more });
   const section = (key, ...kids) => [h('div', { class: 'sechead' }, h('h2', { i18n: key })), ...kids];
   const row = (key, what, ...ends) => [h('div', { class: 'rolerow' }, what, h('span', { class: 'ends' }, ends)),
-    wrong === key ? h('p', { class: 'notsaved', role: 'alert', i18n: 'common.error' }) : null];
+    wrong === key ? h('p', { class: 'notsaved', role: 'alert', i18n: 'settings.not_saved' }) : null];
   const focus = id => { const el = document.getElementById(id); if (el) el.focus(); };
   const saved = () => ctx.flash(t('common.saved'));
   // a press that saves at once. It stands as it was, and says so in its row, when it doesn't save
@@ -169,7 +169,7 @@ export async function profileRolesView() {
     press.removeAttribute('aria-busy');
     if (!error) return done();
     ctx.failed(error);
-    if (!nav.live()) return ctx.flash(t('common.error'), 'bad');
+    if (!nav.live()) return ctx.flash(t('settings.not_saved'), 'bad');
     wrong = key; body.draw(); readRoles();   // it may have gone through all the same: then the row is as it was asked to be
   };
   const pick = (id, title, save, taken) => () => { note = wrong = null; pickRole({ title, back: id, taken, save }).then(yes => { if (yes && still()) { track('role_pick'); saved(); } }); };
