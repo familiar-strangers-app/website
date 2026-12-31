@@ -1600,6 +1600,21 @@ dialog.setdlg.persondlg .reportform .hint{margin-top:10px;font-size:var(--text-s
 .reqacts .saybox .btns{margin:12px 0 0}
 .settings .setlink{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey);color:inherit;text-decoration:none}
 .settings .setlink:hover span{text-decoration:underline}
+/* sounds (new-look 104 part 3): the speaker at the top of the menus, and the kinds in Settings */
+.speaker .icon{width:20px;height:20px}
+.speaker .waves{stroke:var(--pink-deep)}
+.side-top+.notsaved,.side-backrow+.notsaved{margin:0}
+.side-backrow{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.side-backrow .side-back{padding-top:6px}
+@media (max-width:899px){.side-backrow .speaker{display:none}.side-backrow .side-back{padding-top:0}}
+@media (min-width:900px){.speaker{width:32px;height:32px}.speaker .icon{width:18px;height:18px}}
+.soundkind{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:var(--line-thin) solid var(--grey)}
+.soundkind .ch{flex:1;min-width:0;align-items:center;cursor:pointer}
+.settings .soundkind .ch input{margin:0}
+.soundkind .ch .hint{display:block;line-height:1.5}
+.soundkind .btn{display:inline-flex;align-items:center;gap:8px;flex:none}
+.soundkind .btn .icon{margin:0}
+.soundkind .btn path{fill:currentColor;stroke:none}
 .dt-filterlink{align-self:center;font-size:var(--text-small);padding:5px 4px}
 /* paper gets its own code */
 .forprint{display:none}
