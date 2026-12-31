@@ -5,7 +5,7 @@
 # again (and the day's limit line); adding an address goes through work_email_add, never straight into work_emails; the link's page confirms, says plainly when a link doesn't work, never calls a failed connection a dead
 # link, and signed out asks for sign-in and comes back.
 # Usage: python3 tools/workemail_check.py [390|1280]
-from chrome import CHROME, BASE
+from chrome import CHROME, BASE, wait_until
 from playwright.sync_api import sync_playwright
 import json, sys
 stub = open('tools/stub-supabase.js').read()
@@ -413,7 +413,7 @@ with sync_playwright() as p:
         ctx.close()
         # and between two tries of a confirmation link: it isn't opened as them
         ctx, pg, dialogs = open_ctx(W, mock()); pg.add_init_script("window.__rpcFailIf = f => f === 'work_email_confirm'")
-        pg.goto(BASE + '/app/#/work-email/' + TOKEN); pg.wait_for_function("(window.__rpcs || []).some(c => c.fn === 'work_email_confirm')")
+        pg.goto(BASE + '/app/#/work-email/' + TOKEN); wait_until(pg, "(window.__rpcs || []).some(c => c.fn === 'work_email_confirm')")
         pg.evaluate(INTO); pg.wait_for_timeout(3000)
         check(W, len(rpcs(pg, 'work_email_confirm')) == 1, f"a link, another member: {len(rpcs(pg, 'work_email_confirm'))}")
         ctx.close()

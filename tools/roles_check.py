@@ -139,7 +139,7 @@ with sync_playwright() as p:
         row = pg.locator('.namerole').inner_text().split('\n'); row = [x.strip() for x in row if x.strip()]
         check(W, [row[0].lower()] + row[1:] == ['what you do', 'Biz builder', 'Change', t['myroles.name_hint']] and pg.locator('input[name=roles]').count() == 0, 'the row on You', row)
         pg.evaluate("window.__MOCK.tables.profiles[0].roles = 'Changed elsewhere'"); pg.locator('input[name=city]').fill('Osaka'); pg.locator('.editp button[type=submit]').click(); wait(pg, 500)
-        check(W, writes(pg, 'profiles') == [{'city': 'Osaka'}] and stored(pg, 'profiles')[0]['roles'] == 'Changed elsewhere', 'its Save leaves the role alone', writes(pg, 'profiles'))
+        check(W, writes(pg, 'profiles') == [{'city': 'Osaka', 'city_id': 'city-Osaka'}] and stored(pg, 'profiles')[0]['roles'] == 'Changed elsewhere', 'its Save leaves the role alone', writes(pg, 'profiles'))
         pg.goto(BASE + '/app/#/profile/name'); wait(pg, 600); pg.locator('#name-role-go').click(); wait(pg, 500); check(W, pg.evaluate('location.hash') == '#/profile/roles', 'its button opens the page'); ctx.close()
 
         # ---- 7. a work email's role
