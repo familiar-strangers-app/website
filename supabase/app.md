@@ -327,6 +327,15 @@ app_phase1_core, app_phase1_tighten, app_phase1_private_helpers, app_phase1_gran
   Nobody changes or deletes a row. Rows carried over from connections that existed on
   14 Dec 2026 are marked `carried_over`. Members read their own pairs; nothing shows it yet.
 - contact_notes: your own private notes and "how we met" for each contact.
+  `ext_id` (new-look 105 part 2, migration `person_page`) is your own number or code for the person, from another system, 1 to 100
+  characters or null; `offline_contacts.ext_id` is the same for someone not on the app. Only the owner reads or writes either.
+  Your own search finds the person by it. Each goes where the row goes; when an account is deleted and one of its typed-in contacts is kept
+  for someone else's record, its Ext ID is emptied.
+- What a person's page reads (the same migration), signed-in members only: `boards_together(other)` (boards both are on: id, slug,
+  name), `other_roles_of(other)` (their roles besides the main one, for whoever sees them in full), `common_connections(other, lim)`
+  (people connected to both, for a non-connection too, without anyone on hold, leaving, or with a block between them and you),
+  and `events_together(other)` (past events both were checked in at, connected people only, events you can see). Someone's
+  hold, or a block of theirs on you, doesn't change the boards or the people both know.
 - events: posted by members. "members" or "public" visibility. `translations`
   holds other-language titles and descriptions, e.g. {"ja": {"title": "..."}}.
   - On the public event page the translated descriptions go to whoever is given the description, and to nobody else

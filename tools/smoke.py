@@ -658,6 +658,11 @@ j := public.role_business_set(p_business => bb, p_role => tk);
 if exists (select 1 from public.business_members where business_id = bb and profile_id = b and role_id = tk and title_own) then ok := ok + 1; else bad := bad || ' | role_business_set: not on the team'; end if;""")
 w_insert('offline_contacts', 'cl_m', into='oc', vals={'name': "'Zzsmoke Contact'", 'company': 'null', 'roles': 'null', 'email': 'null', 'notes': 'null', 'links': "'[]'"})
 w_update('offline_contacts', 'cl_m', 'id = oc')
+# the Ext ID (new-look 105 part 2), by hand until the app saves it: on a typed-in contact, then on a member's own note of someone
+step('Ext ID of a typed-in contact', f"""{as_('cl_m')}
+update public.offline_contacts set ext_id = 'Zzsmoke 0417' where id = oc;
+get diagnostics n = row_count;
+if n = 1 and exists (select 1 from public.offline_contacts where id = oc and ext_id = 'Zzsmoke 0417') then ok := ok + 1; else bad := bad || ' | Ext ID of a typed-in contact: not saved'; end if;""")
 w_insert('my_log_events', 'cl_m', into='le', vals={'name': "'Zzsmoke night'", 'happened_on': TODAY, 'place': 'null'})
 w_update('my_log_events', 'cl_m', 'id = le')
 w_insert('met_at', 'cl_m', into='mt', vals={'owner': 'm', 'member_id': 'null', 'offline_id': 'oc', 'event_id': 'null', 'log_event_id': 'le'})
@@ -681,6 +686,9 @@ j := public.connection_accept(cn);
 if j ->> 'state' = 'connected' and exists (select 1 from public.first_links where member_a = least(m, c) and member_b = greatest(m, c))
 then ok := ok + 1; else bad := bad || ' | connection_accept: not connected, or no first link'; end if;""")
 w_insert('contact_notes', 'cl_m', kind='upsert', conflict='owner, contact', vals={'owner': 'm', 'contact': 'c', 'how_met': "'Smoke test'", 'note': 'null'})
+step('Ext ID of a member', f"""{as_('cl_m')}
+insert into public.contact_notes (owner, contact, ext_id) values (m, c, 'Zzsmoke 0417') on conflict (owner, contact) do update set owner = excluded.owner, contact = excluded.contact, ext_id = excluded.ext_id;
+if exists (select 1 from public.contact_notes where owner = m and contact = c and ext_id = 'Zzsmoke 0417' and how_met = 'Smoke test') then ok := ok + 1; else bad := bad || ' | Ext ID of a member: not saved, or the line beside it went'; end if;""")
 # new-look 58: a disconnect puts each in the other's contacts, and is recorded
 step('connection_remove', f"""{as_('cl_m')}
 j := public.connection_remove(p_connection => cn);
@@ -966,6 +974,17 @@ if (public.email_choices(etok) ->> 'ok')::boolean then ok := ok + 1; else bad :=
 if (public.email_choice_set(etok, 'invites', false) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email choice (off): no'; end if;
 if (public.email_stop(etok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email stop: no'; end if;
 if (public.email_confirm(ctok) ->> 'ok')::boolean then ok := ok + 1; else bad := bad || ' | email confirm: no'; end if;""")
+
+# what a person's page reads (new-look 105 part 2), by hand until the app calls them: Dov, whom Cal blocks, still reads the board both are on
+step('a person\'s page'.replace("'", "''"), f"""{as_('cl_d')}
+if exists (select 1 from public.boards_together(p_other => c) t where t.slug = 'zzsmoke-block') then ok := ok + 1; else bad := bad || ' | boards_together: not the board both are on'; end if;
+{as_('cl_b')}
+if jsonb_typeof(public.other_roles_of(p_other => u)) = 'array' then ok := ok + 1; else bad := bad || ' | other_roles_of: no list'; end if;
+if jsonb_typeof(public.common_connections(p_other => d, p_lim => 5) -> 'people') = 'array' then ok := ok + 1; else bad := bad || ' | common_connections: no people for someone not connected'; end if;
+select count(*) into n from public.events_together(p_other => u);
+if n is not null then ok := ok + 1; else bad := bad || ' | events_together: no answer'; end if;
+update public.offline_contacts set ext_id = 'Zzsmoke 0418' where name = 'Zzsmoke Dov';
+insert into public.contact_notes (owner, contact, ext_id) values (b, u, 'Zzsmoke 0418') on conflict (owner, contact) do update set ext_id = excluded.ext_id;""")
 
 # 7. the "can't" block
 add("", "  -- 7. \"can't\": each tries what it must not do; reading or changing any row fails the test")
@@ -1403,6 +1422,16 @@ cant('read the list of roles (a stranger)', 'anon', "select count(*) into n from
 cant('say which listed role you have straight', 'cl_c', "update public.profiles set role_id = md5('industry_role:A&R')::uuid where id = c;\nget diagnostics n = row_count;")
 cant("write a teammate's role at your business", 'cl_b', "update public.business_members set title = 'Zz' where business_id = bb;\nget diagnostics n = row_count;")
 for call in ('my_roles()', "role_main_set(null, 'Zz')", "role_other_add(null, 'Zz')", 'role_other_remove(u)', 'role_other_to_main(u)', 'role_offer_answer(u, true)'):
+    cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
+
+# a person's page (new-look 105 part 2): an Ext ID is its owner's alone, and a stranger calls none of the reads
+for who, whom in (('anon', 'a stranger'), ('cl_c', 'a member'), ('cl_u', 'the one it is about, a connection')):
+    cant(f"read someone else's Ext IDs ({whom})", who, "select (select count(*) from public.contact_notes where owner = b and ext_id is not null) + (select count(*) from public.offline_contacts where name = 'Zzsmoke Dov' and ext_id is not null) into n;")
+    cant(f"change someone else's Ext ID ({whom})", who, "update public.contact_notes set ext_id = 'Zz' where owner = b;\nget diagnostics n = row_count;\nif n = 0 then update public.offline_contacts set ext_id = 'Zz' where name = 'Zzsmoke Dov'; get diagnostics n = row_count; end if;")
+    cant(f'write an Ext ID as someone else ({whom})', who, "insert into public.contact_notes (owner, contact, ext_id) values (b, v, 'Zz');\nget diagnostics n = row_count;")
+cant("read who someone else knows, connected to neither", 'cl_c', "n := (public.common_connections(u, 500) ->> 'count')::int;")
+cant("read a board you're not on by asking about someone who is", 'cl_v', "select count(*) into n from public.boards_together(c);")
+for call in ('boards_together(c)', 'other_roles_of(u)', 'common_connections(u)', 'events_together(u)'):
     cant(f'call {call.split("(")[0]} (a stranger)', 'anon', f"perform public.{call};\nn := 1;")
 
 # other cities (new-look 104 part 4): each member's list is theirs alone, and the shared list of cities is written by nobody straight
