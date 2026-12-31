@@ -68,7 +68,8 @@ with sync_playwright() as p:
     def heads(pg): return pg.locator('.results h2').evaluate_all('l => l.map(x => x.textContent)')
     def rows(pg): return pg.locator('.results .hitrow').evaluate_all(r"l => l.map(r => [...r.children].filter(c => !c.matches('.avatar, .logo')).map(c => c.innerText).join(' ').split(/\s+/).filter(Boolean).join(' '))")
     def text(pg, sel='.searchpage'): return ' '.join(pg.locator(sel).inner_text().split())
-    def line(pg): return pg.locator('.searchline [role=status]').inner_text()
+    def line(pg): return pg.locator('.searchline .hint').inner_text()
+    def said(pg): return pg.locator('.searchpage > [role=status]').evaluate_all('l => l.map(x => x.textContent)')   # read out as it changes
     def chip(pg, name): return pg.locator('.searchkinds .fchip', has_text=name)
     def kept(pg): return json.loads(pg.evaluate("localStorage.getItem('fs_recent_searches')") or 'null')
     def type_(pg, words): pg.locator('.searchpage input[type=search]').fill(words); pg.wait_for_timeout(500)
@@ -83,6 +84,7 @@ with sync_playwright() as p:
         check('the chips, with their numbers, in the drawn order', chips(pg) == ['All 9', 'People 2', 'Notes 2', 'Businesses 1', 'Events 2', 'Wires 1', 'Boards 1'], chips(pg))
         check('the headings, in the drawn order, and none for Help with nothing in it', heads(pg) == ['People', 'Your notes', 'Businesses', 'Events', 'Wires', 'Boards'], heads(pg))
         check('the count line', line(pg) == '9 results for “wine”', line(pg))
+        check('and it’s read out, once', said(pg) == ['9 results for “wine”'] and pg.locator('.searchpage [role=status]').count() == 1, said(pg))
         want = ['Ben Ortiz Venue booker · The Wine Cellar Open', 'Ted Bern Met at The Wine Cellar Open', 'Ben Ortiz · 12 Dec “Wine Cellar’s free most Tuesdays. Ask about March.” Open',
                 'White shirt Xmas party · 22 Dec “Good room. Wine list better than the PA.” Open', 'The Wine Cellar Auckland Open', 'MAR 18 Autumn mixer Thu · 6pm · The Wine Cellar',
                 'JAN 7 Going Low-key Thursdays Thu · 7pm · The Wine Cellar', 'Wine Cellar winter season The Wine Cellar · 2 Nov', 'Anyone played the Wine Cellar lately? Box Brats AKL Board · 3 replies']
@@ -133,6 +135,7 @@ with sync_playwright() as p:
         # nothing left by the filter, though the words found something
         answers(pg, answer(cities=['Lima'], counts=COUNTS, found={k: 0 for k in KINDS}))
         chip(pg, 'All').click(); pg.wait_for_timeout(300)
+        check('a filter that leaves nothing is read out', said(pg) == ['Nothing here with that filter on.'], said(pg))
         check('a filter that leaves nothing says so, with Clear', 'Nothing here with that filter on.' in text(pg) and 'Nothing for' not in text(pg) and pg.locator('.searchempty .btn').inner_text() == 'Clear', text(pg))
         shot(pg, 'filtered-out')
         answers(pg, NIGHT_ALL); pg.locator('.searchempty .btn').click(); pg.wait_for_timeout(300)
@@ -157,7 +160,7 @@ with sync_playwright() as p:
         check('× takes one off', kept(pg) == {'by': 'u1', 'list': ['wine cellar', 'Ted Bern']} and pg.locator('.lastrow').count() == 2, kept(pg))
         pg.locator('.lastrow a', has_text='Ted Bern').click(); pg.wait_for_timeout(300)
         check('a last search is searched again, and is the newest', asks(pg)[-1]['q'] == 'Ted Bern' and pg.url.endswith('#/search/Ted%20Bern') and kept(pg)['list'] == ['Ted Bern', 'wine cellar'], (pg.url, kept(pg)))
-        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('021 555 0100', False), ('+64 (21) 555-0100', False), ('021.555.0100', False), ('０２１５５５０１００', False), ('5550100', False), ('555 010', True), ('2026', True), ('Studio 54', True), ('Studio 5550100', True), ('@jomarsh', True), ('night market', True)):
+        for typed_, keeps in (('ana@post.example', False), ('ana@', False), ('jo ana@post', False), ('＠ana＠post.example', False), ('x', False), ('021 555 0100', False), ('+64 (21) 555-0100', False), ('021.555.0100', False), ('０２１５５５０１００', False), ('5550100', False), ('\u202a+64 21 555 0100\u202c', False), ('021–555–0100', False), ('021\u2011555\u20110100', False), ('021/555/0100', False), ('tel:+64215550100', False), ('AC/DC 2026', True), ('555 010', True), ('2026', True), ('Studio 54', True), ('Studio 5550100', True), ('@jomarsh', True), ('night market', True)):
             type_(pg, typed_); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
             check(f'{typed_}: ' + ('kept' if keeps else 'not kept'), (typed_ in kept(pg)['list']) == keeps, kept(pg))
         type_(pg, ''); pg.locator('.searchpage .sechead .btn').click(); pg.wait_for_timeout(100)
@@ -184,9 +187,24 @@ with sync_playwright() as p:
         pg.evaluate("sessionStorage.setItem('gone', 1)"); pg.reload(); pg.wait_for_timeout(900)
         check('a sign-in that ran out clears them too', kept(pg) is None and pg.locator('.searchpage').count() == 0, kept(pg)); c.close()
 
+        # Words nobody here typed or pressed aren't theirs: a link, or the page the last person's sign-in ran out on
+        c, pg = start({'search_v2': WINE}, '#/search/wine')
+        pg.locator('.searchpage h1').click(); pg.wait_for_timeout(100); chip(pg, 'People').click(); pg.wait_for_timeout(200); pg.locator('.searchline .btn').click(); pg.wait_for_timeout(200); pg.locator('.searchpage input[type=search]').focus(); pg.locator('.searchpage h1').click(); pg.wait_for_timeout(100)
+        check('words from the address aren’t kept by looking at them', len(rows(pg)) and kept(pg) is None, kept(pg))
+        pg.locator('.searchpage input[type=search]').press('Enter'); pg.wait_for_timeout(200)
+        check('until they’re searched for', (kept(pg) or {}).get('list') == ['wine'], kept(pg)); c.close()
+        c, pg = start({'search_v2': WINE}, '#/search/wine')
+        pg.locator('.searchpage input[type=search]').press('End'); pg.keyboard.type('s'); pg.locator('.searchpage h1').click(); pg.wait_for_timeout(100)
+        check('or changed', (kept(pg) or {}).get('list') == ['wines'], kept(pg)); c.close()
+        c, pg = start({'search_v2': WINE}, '#/search')
+        if W < 900: pg.locator('.mbar button').first.click(); pg.wait_for_timeout(300)
+        pg.locator('.side-search input').fill('night market'); pg.locator('.side-search input').press('Enter'); pg.wait_for_timeout(500)
+        check('a search from the menu is theirs', pg.url.endswith('#/search/night%20market') and (kept(pg) or {}).get('list') == ['night market'], (pg.url, kept(pg))); c.close()
+
         # 6. Nothing found
         c, pg = start({'search_v2': answer(near=['wine', 'Wime', 'time'])}, '#/search/wime')
         check('nothing found, as drawn, without the word that was typed', text(pg, '.results') == 'Nothing for “wime” yet. Did you mean: wine time Looking for a person? Not everyone comes up in search. If you know their handle, type all of it, like @jomarsh.', text(pg, '.results'))
+        check('nothing found is read out', said(pg) == ['Nothing for “wime” yet.'], said(pg))
         check('no chips and no filter', not chips(pg) and not pg.locator('.searchline').is_visible())
         shot(pg, 'none')
         answers(pg, WINE); pg.locator('.searchnone .fchip', has_text='wine').click(); pg.wait_for_timeout(300)
@@ -216,7 +234,11 @@ with sync_playwright() as p:
         FAIL = "window.__rpcFailIf = n => n === 'find_member';"
         c, pg = start({'search_v2': MARK, 'find_member': [JO]}, '#/search/@jomarsh', init=FAIL)
         check('a lookup that fails never says nobody', 'Couldn’t look up @jomarsh. It’s probably your connection.' in text(pg) and 'Nothing for' not in text(pg), text(pg)); shot(pg, 'handle-failed')
-        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.results .btn').click(); pg.wait_for_timeout(300)
+        FOCUS = "document.querySelector('.results').contains(document.activeElement)"
+        pg.locator('.results .btn').press('Enter'); pg.wait_for_timeout(300)
+        check('Try again, failing again: the keyboard stays with the results', 'Couldn’t look up' in text(pg) and pg.evaluate(FOCUS), pg.evaluate('document.activeElement.tagName'))
+        pg.evaluate('window.__rpcFailIf = null'); pg.locator('.results .btn').press('Enter'); pg.wait_for_timeout(300)
+        check('and when it works', pg.evaluate(FOCUS), pg.evaluate('document.activeElement.tagName'))
         check('and can be tried again', rows(pg) == ['Jo Marsh @jomarsh Open'], rows(pg)); c.close()
         c, pg = start({'search_v2': WINE, 'find_member': [JO]}, '#/search/@jomarsh', init=FAIL)
         check('what the search found stays', len(rows(pg)) == 9 and 'Couldn’t look up' in text(pg), text(pg)); c.close()
@@ -232,6 +254,8 @@ with sync_playwright() as p:
         c, pg = start({'search_v2': NIGHT}, '#/search/night/events')
         pg.evaluate("window.__rpcFailIf = n => n === 'search_v2'"); pg.locator('.more').click(); wait_until(pg, "!!document.querySelector('.searchbox')")
         check('Show more that fails keeps the rows', len(rows(pg)) == 5 and 'Couldn’t load this' in text(pg), text(pg)); shot(pg, 'more-failed')
+        pg.locator('.searchbox .btn').press('Enter'); pg.wait_for_timeout(500)
+        check('Try again there, failing again: the keyboard stays with the results', 'Couldn’t load this' in text(pg) and pg.evaluate("document.querySelector('.results').contains(document.activeElement)"), pg.evaluate('document.activeElement.tagName'))
         check('the box it says so in is pale pink', pg.locator('.searchbox').evaluate('e => getComputedStyle(e).backgroundColor') == 'rgb(253, 242, 248)'); c.close()
         c, pg = start({'search_v2': WINE}, '#/search', init='window.__hold = { search_v2: true };')
         type_(pg, 'wine'); check('while it loads', text(pg, '.results') == 'Loading…', text(pg)); shot(pg, 'loading')

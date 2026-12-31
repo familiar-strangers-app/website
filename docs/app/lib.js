@@ -321,7 +321,8 @@ export function pendingCard(uid) {
 // nor is a phone number: they're somebody else's details. A whole @handle is, and so is a year.
 const SEARCHES = 'fs_recent_searches', SEARCHES_MAX = 8;
 export const isHandle = w => /^@[a-z0-9_]{2,30}$/i.test(w.normalize('NFKC'));
-const isPhone = q => /^[\d\s+().-]+$/.test(q) && q.replace(/\D/g, '').length >= 7;
+// Any dash or slash is punctuation in one, and the marks nobody sees that come with a number pasted from Contacts don't count
+const isPhone = q => { const n = q.replace(/\p{Cf}/gu, '').replace(/^\s*tel:/i, ''); return /^[\p{Nd}\p{Pd}\s+().\u2212/\u2044\\]+$/u.test(n) && n.replace(/\P{Nd}/gu, '').length >= 7; };
 export function dropSearches() { try { localStorage.removeItem(SEARCHES); } catch (e) {} }
 export function lastSearches(uid) {
   let kept = null; try { kept = JSON.parse(localStorage.getItem(SEARCHES) || 'null'); } catch (e) {}

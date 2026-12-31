@@ -167,7 +167,7 @@ function speaker(row) {
 function navSearch() {
   let q0 = ''; if (route()[0] === 'search') { try { q0 = decodeURIComponent(route()[1] || ''); } catch (e) {} }
   const q = h('input', { type: 'search', value: q0, placeholder: t('search.placeholder'), 'aria-label': t('search.heading') });
-  return h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); location.hash = '#/search/' + encodeURIComponent(q.value.trim()); } },
+  return h('form', { class: 'side-search', role: 'search', onsubmit: e => { e.preventDefault(); closeDrawer(); const words = q.value.trim(); if (session) keepSearch(session.user.id, words); location.hash = '#/search/' + encodeURIComponent(words); } },
     icon('search', 16), q);
 }
 function sidebar() {
@@ -3915,11 +3915,12 @@ function searchView(raw, kindArg, fArg) {
   const sf = searchField(t('search.placeholder'), v => typed(v), st.q);
   sf.input.placeholder = t('search.heading');
   const chips = h('div', { class: 'chiprow searchkinds', role: 'group', 'aria-label': t('search.kinds') });
-  const count = h('span', { class: 'hint', role: 'status' });
+  const count = h('span', { class: 'hint' });
+  const said = h('p', { class: 'sr-only', role: 'status' });   // the outcome, read out: always on the page, or a screen reader misses the first
   const filterBtn = h('button', { type: 'button', class: 'btn small ghost withicon', 'aria-expanded': 'false', onclick: () => { sheetOpen = !sheetOpen; draw(); } }, icon('filter', 14), h('span'));
   const line = h('div', { class: 'searchline' }, count, filterBtn);
   const picks = h('div', { class: 'chiprow picks' });
-  const results = h('div', { class: 'results' });
+  const results = h('div', { class: 'results', tabindex: '-1' });
   const pick = (k, v) => { if (k === 'sort') st.sort = v; else if (v) st.f[k] = v; else delete st.f[k]; sync(); run(); };
   const option = (v, label) => h('option', { value: v, text: label });
   const choice = (k, opts) => h('select', { name: k, onchange: e => pick(k, e.target.value) }, opts.map(([v, label]) => option(v, label)));
@@ -3960,14 +3961,21 @@ function searchView(raw, kindArg, fArg) {
   };
   const failure = again => h('div', { class: 'searchbox', role: 'alert' }, h('strong', { i18n: 'search.failed' }), h('p', { i18n: 'search.failed_body' }), button('common.try_again', again, 'btn small'));
   // Nothing under this kind, or with these filters, though the words found something
+  const lost = () => picked().length > 0 && (!foundAll() || alone(st.kind) > 0);
   const empty = () => {
-    const n = foundAll(), lost = picked().length && (!n || alone(st.kind) > 0);
-    return h('div', { class: 'searchempty' }, lost ? [h('p', { i18n: 'search.none_filtered' }), button('common.clear', () => { clearPicks(); sf.input.focus({ preventScroll: true }); })]
+    const n = foundAll();
+    return h('div', { class: 'searchempty' }, lost() ? [h('p', { i18n: 'search.none_filtered' }), button('common.clear', () => { clearPicks(); sf.input.focus({ preventScroll: true }); })]
       : st.q ? seeAll('all', n) : h('p', { i18n: 'notes.none' }));
   };
 
+  // What was pressed among the results can go as they change (Try again, Show more): the keyboard stays with them, not at the top
   function draw() {
     if (!nav.live()) return;
+    const within = results.contains(document.activeElement);
+    drawAll();
+    if (within && !results.contains(document.activeElement)) results.focus({ preventScroll: true });
+  }
+  function drawAll() {
     const atStart = !st.q && st.kind === 'all', any = SEARCH_KINDS.some(k => alone(k) > 0) || !!(hand && hand.row);
     const waiting = phase === 'loading' || (phase === 'ready' && st.q && !any && hand && hand.state === 'asking');
     const bar = !atStart && !!ans && (!st.q || any);   // the chips and the filter: once the words have found something
@@ -3979,6 +3987,7 @@ function searchView(raw, kindArg, fArg) {
     if (onChip) (chips.querySelector(`[data-kind="${onChip}"]`) || sf.input).focus({ preventScroll: true });
     line.hidden = !bar; filterBtn.hidden = !canFilter; sheet.hidden = !(canFilter && sheetOpen);
     const total = st.kind === 'all' ? foundAll() : found(st.kind), what = numberOf(st.kind, total);
+    said.textContent = '';
     count.textContent = !bar || waiting || phase !== 'ready' ? '' : st.q ? t('search.for', { what, q: st.q }) : what;
     filterBtn.lastChild.textContent = picked().length ? t('search.filter_n', { count: picked().length }) : t('search.filter');
     filterBtn.setAttribute('aria-expanded', String(!sheet.hidden));
@@ -3991,12 +4000,13 @@ function searchView(raw, kindArg, fArg) {
     if (atStart) return results.replaceChildren(...start().filter(Boolean));
     if (waiting) return results.replaceChildren(h('p', { class: 'hint searchnote', i18n: 'common.loading' }));
     if (phase === 'failed') return results.replaceChildren(failure(() => { if (hand && hand.state === 'failed') lookUp(); run(); sf.input.focus({ preventScroll: true }); }));
-    if (st.q && !any) return results.replaceChildren(lookup || nothing());   // a handle that couldn't be looked up is never "nothing"
+    if (st.q && !any) { if (!lookup) said.textContent = t('search.none', { q: st.q }); return results.replaceChildren(lookup || nothing()); }   // a handle that couldn't be looked up is never "nothing"
     const p = named(), kinds = st.kind === 'all' ? SEARCH_KINDS : [st.kind];
     const rows = kinds.map(k => {
       const list = [...(k === 'people' && p ? [p] : []), ...(st.kind === 'all' ? (ans.results || {})[k] || [] : items)], shown = st.kind === 'all' ? list.slice(0, 3) : list;
       return shown.length ? h('section', {}, head(k, st.kind === 'all' && found(k) > shown.length ? seeAll(k, found(k)) : null), shown.map(row[k])) : null;
     }).filter(Boolean);
+    said.textContent = !rows.length && lost() ? t('search.none_filtered') : count.textContent;
     const left = st.kind !== 'all' && items.length < found(st.kind) - (st.kind === 'people' && p ? 1 : 0);
     results.replaceChildren(lookup, ...(rows.length ? rows : [empty()]),
       more === 'failed' ? failure(() => run('more')) : left ? h('button', { type: 'button', class: 'btn ghost block more', i18n: more ? 'common.loading' : 'common.show_more', disabled: !!more, onclick: () => run('more') }) : null);
@@ -4039,15 +4049,19 @@ function searchView(raw, kindArg, fArg) {
     if (v === st.q && !again) return;
     st.q = v; ans = null; sync(); lookUp(); run();
   }
-  const remember = () => { if (mine()) keepSearch(uid, sf.input.value.trim()); };
-  const searchFor = q => { Object.assign(st, { kind: 'all', f: {}, sort: '' }); sf.set(q); remember(); typed(q, true); sf.input.focus({ preventScroll: true }); };
+  // Kept once they've typed, submitted or pressed the words. Ones that only came with the address may be somebody else's: a link,
+  // or the page another member's sign-in ran out on.
+  let theirs = false;
+  const remember = () => { if (theirs && mine()) keepSearch(uid, sf.input.value.trim()); };
+  const searchFor = q => { theirs = true; Object.assign(st, { kind: 'all', f: {}, sort: '' }); sf.set(q); remember(); typed(q, true); sf.input.focus({ preventScroll: true }); };
 
-  const form = h('form', { role: 'search', onsubmit: e => { e.preventDefault(); remember(); typed(sf.input.value.trim(), true); } }, sf);
-  page(h('section', { class: 'card searchpage' }, h('h1', { i18n: 'search.heading' }), form, chips, line, picks, sheet, results));
+  const form = h('form', { role: 'search', onsubmit: e => { e.preventDefault(); theirs = true; remember(); typed(sf.input.value.trim(), true); } }, sf);
+  page(h('section', { class: 'card searchpage' }, h('h1', { i18n: 'search.heading' }), form, said, chips, line, picks, sheet, results));
   // Whoever was signed in has gone: their words leave the address, and what they found leaves the screen. With nobody signed in
   // now the sign-in screen follows; for another member the page starts again as theirs.
   dropOpen = () => { if (!nav.live()) return; nav.address('#/search'); if (session) nav.run(() => searchView()); };
   sf.input.focus();
+  sf.input.addEventListener('input', () => { theirs = true; });
   sf.input.addEventListener('blur', remember);
   lookUp(); run();
 }

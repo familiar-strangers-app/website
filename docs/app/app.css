@@ -1979,6 +1979,7 @@ a.hitrow:hover{color:inherit}a.hitrow:hover strong,.hitrow:has(.btn:hover) stron
 .searchnone>p:first-child{margin-top:20px;font-weight:700;overflow-wrap:anywhere}.searchnone .mean{margin-top:14px}.searchnone .chiprow{margin-top:8px}
 .searchnone .byhandle{border-top:var(--line-thin) solid var(--grey-line);margin-top:22px;padding-top:14px}.searchnone .byhandle .hint{margin-top:4px}
 .searchbox{border:var(--line) solid var(--ink);background:var(--pale);padding:14px 16px;margin-top:20px}.searchbox p{margin-top:4px}.searchbox .btn{margin-top:12px}
+.results:focus{outline:none}
 .searchempty{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:20px}
 .searchpage .more{margin-top:16px}
 @media (min-width:900px){
