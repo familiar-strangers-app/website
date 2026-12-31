@@ -7,6 +7,7 @@ import { t, formatDate } from './i18n.js?v=20261231191820';
 import { avatar } from './media.js?v=20261231191820';
 import { renderNote, plainNote, noteEditor } from './notes.js?v=20261231191820';
 import { track } from './activity.js?v=20261231191820';
+import { roleOf } from './roles.js?v=20261231191820';
 import { dataTable, statusPill, kv as tkv } from './table.js?v=20261231191820';
 import { inviteToBoard, inviteSaid, skipAheadLines } from './skipped.js?v=20261231191820';
 
@@ -31,7 +32,7 @@ export async function rpc(fn, args) {
 const nameOf = p => !p || isFormer(p) ? t('net.former_member') : (p.name || fullName(p)) || t('boards.someone');
 const byline = (p, at) => h('div', { class: 'byline' }, avatar(p),
   h('span', {}, p && (p.handle || p.id) && !isFormer(p) ? h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.id), text: nameOf(p) }) : h('span', { text: nameOf(p) }),
-    p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [p.roles, p.company].filter(Boolean).join(', ') }) : null,
+    p && (p.roles || p.company) ? h('span', { class: 'hint', text: ' · ' + [roleOf(p), p.company].filter(Boolean).join(', ') }) : null,
     at ? h('span', { class: 'hint', text: ' · ' + formatDate(at) }) : null));
 const kindChip = k => h('span', { class: 'pill', i18n: 'boards.kind_' + k });
 const fieldsBlock = (kind, f) => {
@@ -334,7 +335,7 @@ export async function boardMembersView(boardId) {
       h('ul', { class: 'plain' }, (people || []).map(p => h('li', { class: 'contact withpic grow' }, avatar(p),
         h('div', {}, h('a', { href: '#/m/' + encodeURIComponent(p.handle || p.profile_id) }, h('strong', { text: p.name })),
           p.moderator ? h('span', { class: 'chip', i18n: 'boards.moderator' }) : null,
-          h('div', { class: 'hint', text: [p.roles, p.company].filter(Boolean).join(' · ') })),
+          h('div', { class: 'hint', text: [roleOf(p), p.company].filter(Boolean).join(' · ') })),
         b.moderator && p.profile_id !== meId ? h('button', { class: 'btn small ghost', i18n: p.moderator ? 'boards.unmake_mod' : 'boards.make_mod', onclick: async e => {
           e.target.disabled = true;
           const { error } = await sb.rpc('board_set_moderator', { p_board: boardId, p_profile: p.profile_id, p_on: !p.moderator });

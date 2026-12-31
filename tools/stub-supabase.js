@@ -98,7 +98,7 @@ function q(table) {
   // window.__fromCalls lists every table request by name, as window.__rpcs lists the functions (review-fixes 23 counts
   // the requests one action makes)
   (window.__fromCalls = window.__fromCalls || []).push(table);
-  let rows = (S.tables[table] || []).slice(); if (table === 'profiles' && S.heldMembers) rows = rows.filter(r => !S.heldMembers.includes(r.id));   // a name to everyone else
+  let rows = (S.tables[table] || (table === 'industry_roles' ? ROLE_LIST : [])).slice(); if (table === 'profiles' && S.heldMembers) rows = rows.filter(r => !S.heldMembers.includes(r.id));   // a name to everyone else
   let pending = null, err = null, del = null, head = false;
   // hidden events 06: a hidden event the caller can't read, and its RSVPs, organizers and invites, aren't there
   if (table === 'events') rows = rows.filter(r => readsEvent(r));
@@ -158,7 +158,10 @@ function q(table) {
         // a save that moves or clears the end date brings an ended series back (trigger series_end_undone)
         if (!err) rows.forEach(x => { if (x.ended_at && 'ends_on' in pending && (pending.ends_on ?? null) !== (x.ends_on ?? null)) x.ended_at = null; });
       }
+      const before = pending && table === 'work_emails' ? rows.map(x => ({ ...x })) : null;
       if (pending && !err) rows.forEach(x => Object.assign(x, pending, VERSIONED.includes(table) ? { rev: nextRev(x, pending) } : null));
+      if (pending && !err && before) rows.forEach((x, i) => workRoleKept(x, before[i]));
+      if (pending && !err && table === 'profiles') rows.forEach(x => pickKept(x, 'roles'));
       // 20261220213032_guest_list_event_owned.sql: deleting a contact who is a guest of an event works; the guest stays on
       // the event's list (S.tables.guest_invites) with the contact forgotten (ON DELETE SET NULL)
       if (del && !err && table === 'offline_contacts')
@@ -392,8 +395,75 @@ const keptRow = x => ({ kind: x.kind, id: x.id, about: x.about || x.email, reaso
 const joinedNow = id => (S.kept || []).find(x => x.kind === 'joined' && x.about_id === id);
 const reportRow = x => ({ ...(S.noHolds ? {} : { kind: 'report' }), id: x.id, about: x.about, reason: x.reason, from: x.from, sent_at: x.sent_at, status: x.done ? 'done' : 'open', new: !x.opened && !x.done, ...(S.noHolds ? {} : { on_hold: !!holdOn(x.about_id), hold_message: (holdOn(x.about_id) || {}).message || null }) });
 const holdOn = id => (S.holds || {})[id] || null;
+// The roles store (20261231064424_roles_store.sql): the list, for a test with no S.tables.industry_roles of its own; the
+// member's other roles are S.otherRoles = [{ id, role_id, words }]; and what the database keeps in step on a save.
+const ROLE_LIST = [
+  ['A&R', 'A&R', 'A&R'], ['Artist manager', 'アーティストマネージャー', 'Management de artistas'], ['Booking agent', 'ブッキングエージェント', 'Agente de booking'],
+  ['Developer', 'デベロッパー', 'Desarrollo de software'], ['DSP pitcher', 'DSPピッチング担当', 'Pitching a DSP'], ['Film / TV composer', '映画・テレビ作曲家', 'Composición para cine y TV'],
+  ['Graphic designer', 'グラフィックデザイナー', 'Diseño gráfico'], ['Label A&R', 'レーベルA&R', 'A&R de sello'], ['Label project manager', 'レーベルプロジェクトマネージャー', 'Gestión de proyectos de sello'],
+  ['Mix engineer', 'ミキシングエンジニア', 'Ingeniería de mezcla'], ['Music artist', 'アーティスト', 'Artista musical'], ['Music producer', '音楽プロデューサー', 'Producción musical'],
+  ['Music supervisor', 'ミュージックスーパーバイザー', 'Supervisión musical'], ['Photographer', 'フォトグラファー', 'Fotografía'], ['Playlister', 'プレイリスター', 'Curaduría de playlists'],
+  ['Publicist', 'パブリシスト', 'Prensa y relaciones públicas'], ['Publishing A&R', 'パブリッシングA&R', 'A&R editorial'], ['Publishing administrator', 'パブリッシング管理担当', 'Administración editorial'],
+  ['Radio DJ', 'ラジオDJ', 'DJ de radio'], ['Radio programmer', 'ラジオ編成担当', 'Programación de radio'], ['Radio promoter', 'ラジオプロモーター', 'Promoción en radio'],
+  ['Session musician', 'セッションミュージシャン', 'Música de sesión'], ['Songwriter', 'ソングライター', 'Composición de canciones'], ['Sync agent / creative', 'シンクエージェント／クリエイティブ', 'Agente o creative de sync'],
+  ['Talent agent', 'タレントエージェント', 'Agente de talento'], ['Topliner', 'トップライナー', 'Topliner'], ['Venue promoter', '会場プロモーター', 'Promoción de venue'],
+  ['Video director', '映像ディレクター', 'Dirección de video'], ['Video editor', '映像編集者', 'Edición de video'], ['Video producer', '映像プロデューサー', 'Producción de video'],
+  ['Web designer', 'ウェブデザイナー', 'Diseño web']
+].map(([name_en, name_ja, name_es], i) => ({ id: 'ir' + (i + 1), name_en, name_ja, name_es }));
+const roleRows = () => S.tables.industry_roles || ROLE_LIST;
+const roleKey = v => String(v || '').normalize('NFKC').toLowerCase().trim().replace(/\s+/g, ' ');
+const roleJson = (id, words) => { const i = id && roleRows().find(x => x.id === id);
+  return String(words || '').trim() ? { role: i ? i.id : null, name: words, names: i ? { en: i.name_en, ja: i.name_ja, 'es-419': i.name_es } : null } : null; };
+const rowsAt = (table, uid, biz) => (S.tables[table] || []).filter(x => x.profile_id === uid && x.business_id === biz);
+const roleAt = (uid, biz, but) => { const x = [...rowsAt('work_emails', uid, biz).filter(w => w !== but), ...rowsAt('business_members', uid, biz)].find(w => String(w.title || '').trim());
+  return x && { title: x.title, role_id: x.role_id || null, own: x.title_own !== false }; };
+const pickKept = (x, words) => { if (x.role_id && !roleRows().some(i => i.id === x.role_id && i.name_en === x[words])) x.role_id = null; };
+const roleSpread = w => { [...rowsAt('work_emails', w.profile_id, w.business_id), ...rowsAt('business_members', w.profile_id, w.business_id)].forEach(x => { if (x !== w) Object.assign(x, { title: w.title, role_id: w.role_id || null }); }); };
+// a work email saved: it takes the role at the business it arrives at, unless a new one came in the same save; then the rest there follow
+function workRoleKept(w, was) {
+  const arrives = w.business_id && (!was || w.business_id !== was.business_id), r = arrives && roleAt(w.profile_id, w.business_id, w);
+  if (r && r.own && (!was || w.title === was.title || !w.title)) Object.assign(w, { title: r.title, role_id: r.role_id });
+  pickKept(w, 'title');
+  if (w.business_id && (arrives ? w.title && !(r && r.title === w.title) : w.title !== was.title || (w.role_id || null) !== (was.role_id || null))) roleSpread(w);
+}
+function roleGiven(a) {
+  const words = String(a.p_words || '').trim() || null;
+  if (!a.p_role === !words) return raised('a role from the list, or words', '22023');
+  if (words && words.length > 120) return raised('role too long', '22001');
+  const i = a.p_role && roleRows().find(x => x.id === a.p_role);
+  return a.p_role && !i ? raised('no such role', '22023') : { role_id: i ? i.id : null, words: i ? i.name_en : words };
+}
+const otherWords = o => o.words || (roleRows().find(i => i.id === o.role_id) || {}).name_en;
+const myRow = () => S.tables.profiles.find(x => x.id === S.session.user.id);
+const mainRole = g => { Object.assign(myRow(), { roles: g.words, role_id: g.role_id }); S.otherRoles = (S.otherRoles || []).filter(o => roleKey(otherWords(o)) !== roleKey(g.words)); };
 // Paged functions, worked out from the fake tables when a test doesn't give them directly.
 const derived = {
+  my_roles() {
+    const T = S.tables, uid = S.session.user.id, p = myRow(), ids = [...new Set([...(T.business_members || []), ...(T.work_emails || [])].filter(x => x.profile_id === uid && x.business_id).map(x => x.business_id))];
+    return { main: roleJson(p.role_id, p.roles), others: (S.otherRoles || []).map(o => ({ id: o.id, ...roleJson(o.role_id, otherWords(o)) })), offer: null,
+      businesses: ids.map(id => (T.businesses || []).find(b => b.id === id)).filter(Boolean).sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase())).map(b => {
+        const r = roleAt(uid, b.id), up = (T.businesses || []).find(x => x.id === b.parent_id);
+        return { id: b.id, name: b.name, handle: b.handle, logo_path: b.logo_path || (up && up.logo_path) || null, on_team: rowsAt('business_members', uid, b.id).length > 0, at: r ? roleJson(r.role_id, r.title) : null }; }) };
+  },
+  role_main_set(a) { const g = roleGiven(a); if (g.__error) return g; mainRole(g); return derived.my_roles(); },
+  role_other_add(a) {
+    const g = roleGiven(a), list = S.otherRoles = S.otherRoles || []; if (g.__error) return g;
+    if (roleKey(myRow().roles) !== roleKey(g.words) && !list.some(o => roleKey(otherWords(o)) === roleKey(g.words))) list.push({ id: 'or' + Math.random(), role_id: g.role_id, words: g.role_id ? null : g.words });
+    return derived.my_roles();
+  },
+  role_other_remove(a) { S.otherRoles = (S.otherRoles || []).filter(o => o.id !== a.p_id); return derived.my_roles(); },
+  role_other_to_main(a) {
+    const o = (S.otherRoles || []).find(x => x.id === a.p_id), was = Object.assign({}, myRow()); if (!o) return derived.my_roles();
+    S.otherRoles = S.otherRoles.filter(x => x !== o); mainRole({ role_id: o.role_id || null, words: otherWords(o) });
+    if (was.roles && roleKey(was.roles) !== roleKey(otherWords(o))) S.otherRoles.unshift({ id: 'or' + Math.random(), role_id: was.role_id || null, words: was.role_id ? null : was.roles });
+    return derived.my_roles();
+  },
+  role_business_set(a) {
+    const uid = S.session.user.id, at = [...rowsAt('work_emails', uid, a.p_business), ...rowsAt('business_members', uid, a.p_business)]; if (!at.length) return raised('not at that business', '42501');
+    const g = roleGiven(a); if (g.__error) return g;
+    at.forEach(x => Object.assign(x, { title: g.words, role_id: g.role_id })); rowsAt('business_members', uid, a.p_business).forEach(x => { x.title_own = true; });
+    return derived.my_roles();
+  },
   // Ticket 32: people whose profile row a member can't read (S.names: [{ id, first_name, last_name, avatar_path }]) by
   // name and picture; and the exact @handle, from the fake profiles (a test that gives S.rpc.find_member wins).
   // An exact email: only someone seen in full (on 'anyone', or connected), with "Find me by email" on (foundByEmail)
@@ -436,6 +506,7 @@ const derived = {
     const old = r.replaces && (S.tables.work_emails || []).find(w => w.id === r.replaces);   // a changed address: the row, and so its card, stays
     if (old) { old.email = r.email; return { status: 'confirmed', email: r.email, id: old.id }; }
     (S.tables.work_emails = S.tables.work_emails || []).push({ id: 'w-' + r.id, profile_id: r.profile_id, email: r.email, title: r.title, business_id: r.business_id, business_typed: r.business_typed || null, position: r.position });
+    workRoleKept(S.tables.work_emails.at(-1), null);
     return { status: 'confirmed', email: r.email, id: 'w-' + r.id };
   },
   my_contacts_page(a) {
