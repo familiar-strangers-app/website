@@ -174,11 +174,11 @@ with sync_playwright() as p:
     for was in ({'birthday_shown': True}, {'birthday_shown': False}, {}):
         m = mock(); m['tables']['profile_private'] = [dict(copy.deepcopy(PRIV), **was)]
         c, pg = open_page('/app/#/profile/birthday', '', m)
-        pg.locator('input[name=birth_day]').fill('12')
+        pg.locator('input[name=birth_day]').fill('12'); pg.locator('input[name=birth_year]').fill('1988')
         pg.locator('form button[type=submit]').click(); pg.wait_for_timeout(2500)
-        up = [w['r'] for w in writes(pg) if w['table'] == 'profile_private']
+        up = [r['args'] for r in pg.evaluate('window.__rpcs || []') if r['fn'] == 'birthday_save'] + [w['r'] for w in writes(pg) if w['table'] == 'profile_private']
         row = pg.evaluate('window.__MOCK.tables.profile_private')[0]
-        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: not sent, and as it was', len(up) == 1 and sorted(up[0]) == ['birth_day', 'birth_month', 'id'] and row.get('channels') == PRIV['channels'] and row.get('card_shows') == PRIV['card_shows']
+        check(f'profile save, birthday switch {was.get("birthday_shown", "never set")}: not sent, and as it was', len(up) == 1 and sorted(up[0]) == ['p_day', 'p_month', 'p_year'] and row.get('channels') == PRIV['channels'] and row.get('card_shows') == PRIV['card_shows']
               and row.get('birth_day') == 12 and row.get('birthday_shown') == was.get('birthday_shown') and ('birthday_shown' in row) == bool(was), (up, row))
         pg.evaluate("location.hash = '#/settings'"); pg.wait_for_timeout(1500)
         sw = pg.locator('main label.switchrow', has_text=en['settings.birthday_shown']).locator('input')

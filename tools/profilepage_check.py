@@ -4,7 +4,7 @@
 #  - one section open at a time, the other buttons off; Cancel drops, leaving asks, focus goes back to the button
 #  - ways: what is sent, one switch per way and per work email, the empty boxes, the errors, a failure at either table, and
 #    another tab's save kept
-#  - birthday: the date with and without a year, a date that can't be, the question under 18, the lock
+#  - birthday: all three boxes or none, a date that can't be, the question under 18, the lock
 #  - the page "You": its seven columns and nothing else, its errors, the photo's words
 #  - each section is saved in turn and everything else is read back as it was
 #  - the old address opens the profile; Settings opens at Privacy
@@ -53,6 +53,12 @@ with sync_playwright() as p:
     def lines(pg): return [[x.strip() for x in l.inner_text().split('\n') if x.strip()] for l in pg.locator('#ways .wayline').all()]
     alert = lambda pg: [x.strip() for x in pg.locator('main [role=alert]:visible').all_inner_texts() if x.strip()]
 
+    def panel(pg, what):   # on a computer the open section is as wide as its column, padded 16 and 20
+        if pg.viewport_size['width'] < 900: return
+        o = pg.evaluate("() => { const e = document.querySelector('.editp, .storybox'), p = e.getBoundingClientRect(), s = e.closest('section:not(.mypage), .story').getBoundingClientRect(), c = getComputedStyle(e); return [Math.round(p.left - s.left), Math.round(s.right - p.right), c.paddingTop, c.paddingLeft]; }")
+        check(1280, o == [0, 0, '16px', '20px'], what + ': the open panel', o)
+    red = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.birth3 input, .birth3 select')].filter(b => b.getAttribute('aria-invalid') === 'true' && getComputedStyle(b).borderBottomColor === 'rgb(185, 28, 28)').map(b => b.name.replace('birth_', ''))")
+
     for W in widths:
         wide = W >= 900
         # closed
@@ -71,12 +77,18 @@ with sync_playwright() as p:
           return { x: v.map(r => Math.round(r.left)), y: v.map(r => Math.round(r.top)), side: document.documentElement.scrollWidth <= innerWidth, align: getComputedStyle(document.querySelector('.storyopen>span')).textAlign }; }""")
         check(W, o['side'] and o['align'] == 'center', 'sideways scroll, or the story line not centred', o)
         check(W, (o['x'][0] < o['x'][1] == o['x'][2] and o['y'][2] < o['y'][1] < o['y'][3]) if wide else o['y'] == sorted(o['y']), 'the order on the page', o)
+        if wide: check(W, pg.locator('.waybiz-wide a').first.evaluate("e => [getComputedStyle(e).textTransform, getComputedStyle(e).letterSpacing === getComputedStyle(e.closest('.label')).letterSpacing]") == ['uppercase', True], 'the business is not in capitals like its label')
         shot(pg, W, 'Profile')
         # one at a time; the others off; Cancel; leaving
         edit(pg, 'ways')
         check(W, pg.locator('#you-edit').is_disabled() and pg.locator('#birthday-edit').is_disabled() and pg.locator('.storyopen').is_disabled(), 'another section can be opened')
         check(W, pg.locator('.editp').count() == 1 and pg.locator('.edittag').inner_text() == 'Editing' and pg.evaluate("document.activeElement.classList.contains('editp')"), 'the open section')
         shot(pg, W, 'Profileedit-ways')
+        panel(pg, 'ways')
+        o = pg.evaluate("""() => { const r = e => e.getBoundingClientRect(), p = r(document.querySelector('.editp')), l = document.querySelector('.editp .stay .label'), lr = r(l), rows = [...document.querySelectorAll('.wayrow')].filter(e => r(e).height).map(r);
+          return { say: getComputedStyle(l).textTransform, colW: r(document.querySelector('.wayswitch')).width, mid: Math.abs(lr.left + lr.width / 2 - (r(document.querySelector('.wayswitch .sw')).left + 22)), gaps: rows.slice(1).map((x, i) => Math.round(x.top - rows[i].bottom)) }; }""")
+        if wide: check(W, o['say'] == 'none' and o['colW'] == 72 and o['mid'] < 1 and set(o['gaps']) == {14}, '"On my card" over a 72px column of switches, rows 14px apart', o)
+        check(W, EN['profile.reach_hint'] in pg.locator('.editp').inner_text() and pg.evaluate("() => { const a = [...document.querySelectorAll('.editp .hint')].find(e => e.textContent === " + json.dumps(EN['profile.reach_hint']) + "); return !!a && !!(a.compareDocumentPosition(document.querySelector('.editp input:not([type=checkbox])')) & 4); }"), 'usernames only, above the boxes')
         rows = [[x.strip() for x in r.inner_text().split('\n') if x.strip()] for r in pg.locator('.wayrow:visible').all()]
         check(W, [r[0].lower() for r in rows] == ['personal email', 'work email · box brats', 'instagram', 'signal', 'whatsapp', 'linkedin'], 'the open rows', rows)
         sw = lambda k: pg.locator(f'.editp input[name="on_{k}"]')
@@ -98,7 +110,7 @@ with sync_playwright() as p:
         add.click(); wait(pg)
         check(W, not pg.locator('.editp input[name=telegram]').is_visible() and not pg.locator('.waywork').is_visible(), 'pressed again, the empty ones stay')
         # errors: a phone number, a space, half an address; nothing sent
-        for k, v, key in (('signal', '+64 21 123 4567', 'profile.phone_rejected'), ('linkedin', 'https://linkedin.com/in/tim bern', 'profile.linkedin_space'), ('linkedin', 'linkedin.com/in/timbern', 'profile.linkedin_web')):
+        for k, v, key in (('signal', '+64 21 123 4567', 'profile.phone_rejected'), ('linkedin', 'https://linkedin.com/in/tim bern', 'profile.linkedin_space'), ('linkedin', 'example.com/in/timbern', 'profile.linkedin_web'), ('linkedin', 'timbern', 'profile.linkedin_web'), ('linkedin', 'notlinkedin.com/in/x', 'profile.linkedin_web')):
             was = pg.locator(f'.editp input[name={k}]').input_value()
             pg.locator(f'.editp input[name={k}]').fill(v); save(pg)
             check(W, alert(pg) == [EN[key]] and pg.evaluate('document.activeElement.name') == k and pg.locator(f'.editp input[name={k}]').input_value() == v, f'{k} {v}', alert(pg))
@@ -119,6 +131,15 @@ with sync_playwright() as p:
         check(W, last == {'id': 'u1', 'channels': {'instagram': 'icecreambuzzz', 'signal': 'timbern.83', 'whatsapp': 'fromtab2', 'telegram': 'timtele'},
               'card_shows': {'email': True, 'work_email': False, 'channels': True, 'later': 'kept', 'instagram': False, 'signal': False, 'whatsapp': False, 'telegram': False, 'linkedin': True, 'work_emails': {'w1': True}}}, 'what Ways sends', last)
         check(W, ['Telegram', 'timtele', off] in [[x if x != 'TELEGRAM' else 'Telegram' for x in r] for r in lines(pg)], 'the closed list after a save', lines(pg))
+        ctx.close()
+
+        # LinkedIn with or without https:// and www.: the full address is stored. The one already there, typed short, is no change
+        ctx, pg = open_page(W)
+        for v, full in (('linkedin.com/in/timbern', None), ('linkedin.com/in/a', 'https://linkedin.com/in/a'), ('www.linkedin.com/in/b', 'https://www.linkedin.com/in/b'), ('https://www.linkedin.com/in/c', 'https://www.linkedin.com/in/c'), ('LinkedIn.com/in/d', 'https://LinkedIn.com/in/d')):
+            edit(pg, 'ways'); n = len(sent(pg, 'profiles')); pg.locator('.editp input[name=linkedin]').fill(v); save(pg)
+            check(W, sent(pg, 'profiles')[n:] == ([{'linkedin': full}] if full else []) and pg.locator('.editp').count() == 0, f'LinkedIn typed as {v}', [sent(pg, 'profiles')[n:], alert(pg)])
+            if pg.locator('.editp').count(): pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg)
+        edit(pg, 'ways'); check(W, pg.locator('.editp input[name=linkedin]').input_value().startswith('https://'), 'the full address is not in the box')
         ctx.close()
 
         # two work emails, one waiting, a typed name; and none at all
@@ -147,17 +168,32 @@ with sync_playwright() as p:
         edit(pg, 'birthday')
         bd = lambda d, m, y: (pg.locator('input[name=birth_day]').fill(d), pg.locator('select[name=birth_month]').select_option(m), pg.locator('input[name=birth_year]').fill(y))
         year = datetime.datetime.now(datetime.timezone.utc).year
-        for v in (('31', '2', ''), ('', '2', ''), ('29', '2', '2001'), ('3', '5', '88'), ('31', '12', str(year + 1)), ('x', '5', '1988')):
-            bd(*v); save(pg); check(W, alert(pg) == [EN['profile.birthday_wrong']], f'a date that cannot be: {v}', alert(pg))
+        panel(pg, 'birthday')
+        o = pg.evaluate("() => { const b = document.querySelector('.birth3 select'), c = document.createElement('canvas').getContext('2d'), s = getComputedStyle(b); c.font = s.font; return [b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight), c.measureText('septiembre').width]; }")
+        check(W, o[0] >= o[1], 'the longest month is cut off', o)
+        for v, marks in ((('29', '2', ''), ['year']), (('', '2', ''), ['day', 'year']), (('3', '', '1988'), ['month']), (('', '', '1988'), ['day', 'month']), (('29', '2', '2001'), ['day', 'month']), (('3', '5', '88'), ['year']),
+                         (('31', '12', str(year + 1)), ['year']), (('x', '5', '1988'), ['day']), (('31', '2', '1988'), ['day', 'month'])):
+            if not pg.locator('.editp').count(): edit(pg, 'birthday')   # it closed on the one before: that's said already
+            bd(*v); save(pg)
+            check(W, alert(pg) == [EN['profile.birthday_wrong']] and red(pg) == marks and pg.evaluate("document.activeElement.name.replace('birth_', '')") == marks[0], f'a date that cannot be: {v}', [alert(pg), red(pg)])
         shot(pg, W, 'Profileedit-birthdayerror')
         rpcs = lambda: [r for r in pg.evaluate('window.__rpcs || []') if 'birthday_save' in json.dumps(r)]
         check(W, rpcs() == [], 'a date that cannot be was sent', rpcs())
-        n = len(sent(pg, 'profile_private')); bd('29', '2', ''); save(pg)
-        check(W, sent(pg, 'profile_private')[n:] == [{'id': 'u1', 'birth_day': 29, 'birth_month': 2}] and '29 February' in pg.locator('#birthday').inner_text() and 'only you see it' in pg.locator('#birthday').inner_text(), 'day and month alone', sent(pg, 'profile_private')[n:])
+        check(W, sent(pg, 'profile_private')[1:] == [], 'half a date was saved', sent(pg, 'profile_private'))
+        pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg)
+        # a day and month from before, with no year: filled in, Cancel keeps them, all three empty clears them
+        pg.evaluate("Object.assign(window.__MOCK.tables.profile_private[0], { birth_day: 29, birth_month: 2 })"); edit(pg, 'birthday')
+        check(W, [pg.locator(f'.birth3 [name=birth_{k}]').input_value() for k in ('day', 'month', 'year')] == ['29', '2', ''], 'the stored day and month are not filled in')
+        pg.locator('.editp').get_by_text('Cancel', exact=True).click(); wait(pg)
+        check(W, '29 February' in pg.locator('#birthday').inner_text() and 'only you see it' in pg.locator('#birthday').inner_text() and stored(pg, 'profile_private')[0]['birth_day'] == 29, 'Cancel lost the day and month')
+        n = len(sent(pg, 'profile_private')); edit(pg, 'birthday'); bd('', '', ''); save(pg)
+        check(W, sent(pg, 'profile_private')[n:] == [{'id': 'u1', 'birth_day': None, 'birth_month': None}] and pg.locator('#birthday-edit').inner_text() == 'Add your birthday', 'clearing the birthday', sent(pg, 'profile_private')[n:])
         # under 18: the question; Go back keeps what was typed; a failure keeps the question; yes saves, then the lock
         edit(pg, 'birthday'); shot(pg, W, 'Profileedit-birthday'); bd('1', '1', str(year - 16)); save(pg)
         d = pg.locator('dialog')
         check(W, d.count() == 1 and [x in d.inner_text() for x in ('Is this right?', f'1 January {year - 16}', 'That makes you 16', 'You can’t change it once it’s saved.')] == [True] * 4, 'the question', d.all_inner_texts())
+        w = [round(x.bounding_box()['width']) for x in d.locator('.btns .btn').all()]
+        check(W, len(w) == 2 and abs(w[0] - w[1]) <= 1, 'the two buttons are not equal', w)
         shot(pg, W, 'Birthday-under18')
         d.get_by_text('Go back').click(); wait(pg)
         check(W, rpcs() == [] and pg.locator('input[name=birth_year]').input_value() == str(year - 16), 'Go back')
@@ -195,9 +231,8 @@ with sync_playwright() as p:
                 check(W, not extra, f'saving {what} changed {k}', extra)
             before.update(now)
         edit(pg, 'ways'); pg.locator('.editp input[name=signal]').fill('new.1'); save(pg); same('ways', 'profile_private', ['channels', 'card_shows'])
-        edit(pg, 'birthday'); pg.locator('input[name=birth_day]').fill('4'); save(pg); same('birthday', 'profile_private', ['birth_day'])
-        edit(pg, 'birthday'); pg.locator('input[name=birth_year]').fill('1988'); save(pg); same('the year', 'profile_private', ['birth_year'])
-        pg.locator('.storyopen').click(); wait(pg); pg.locator('.storybox textarea').nth(1).fill('Years'); pg.locator('.storybox button[type=submit]').click(); wait(pg); same('the story', 'profile_story', ['how_got_good'])
+        edit(pg, 'birthday'); pg.locator('input[name=birth_day]').fill('4'); pg.locator('input[name=birth_year]').fill('1988'); save(pg); same('birthday', 'profile_private', ['birth_day', 'birth_year'])
+        pg.locator('.storyopen').click(); wait(pg); panel(pg, 'the story'); pg.locator('.storybox textarea').nth(1).fill('Years'); pg.locator('.storybox button[type=submit]').click(); wait(pg); same('the story', 'profile_story', ['how_got_good'])
         pg.locator('#found input[value=nobody]').check(); wait(pg); same('being found', 'profiles', ['find_level', 'searchable'])
         check(W, EN['profile.find_off'] in pg.locator('#found').inner_text() and EN['profile.find_email_own'] not in pg.locator('#found').inner_text(), 'the hint on Nobody')
         shot(pg, W, 'Profile-nobody')

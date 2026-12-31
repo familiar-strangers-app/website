@@ -114,7 +114,7 @@ with sync_playwright() as p:
             if k == 'telegram': pg.screenshot(path=f'/tmp/k/profile_wrong_phone{W}.png')
             pg.locator(f'input[name={k}]').fill('')
         wrong_link(W, pg, 'ways, a LinkedIn address that is not a web page', 'mailto:tim@old.com')
-        for what, value in BAD_LINKS: wrong_link(W, pg, f'ways, a LinkedIn address {what}', value)
+        for what, value in [('that is another page', 'example.com/in/x'), BAD_LINKS[1]]: wrong_link(W, pg, f'ways, a LinkedIn address {what}', value)
         for what, value in SPACED: wrong_link(W, pg, f'ways, a LinkedIn address {what}', value, 'profile.linkedin_space')
         pg.screenshot(path=f'/tmp/k/profile_wrong_linkedin{W}.png')
         link = pg.locator('input[name=linkedin]')
