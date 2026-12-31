@@ -1618,11 +1618,12 @@ main.showmode{max-width:480px;padding:14px 16px 24px}
 .showlook{width:68px;flex:none;border:var(--line) solid var(--ink);line-height:0}
 .showlook canvas,.showlook img{display:block;width:100%;height:auto}
 .showcard .qr{width:230px!important;height:230px!important;margin:16px auto 0;padding:5px}   /* over the size the QR library writes on it */
-.scanline{margin:8px 0 0;font-size:var(--text-note);text-align:center}
+.scanline{margin:13px 0 0;font-size:var(--text-note);text-align:center}
 .showmode>.hint.center{text-align:center;max-width:46ch;margin:14px auto 0}
 /* which card: two tabs */
 .facetabs{display:flex;border:var(--line) solid var(--ink)}
 .facetabs .face{position:relative;flex:1 1 0;min-width:0;justify-content:center;border:0;border-right:var(--line) solid var(--ink);padding:9px 6px;font-weight:400;line-height:1.2}
+.facetabs .face:first-child{min-width:max-content}   /* only the business's name is ever cut short */
 .facetabs .face:last-child{flex-grow:1.4;border-right:0}
 .facetabs .face>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .facetabs .face::after,.acts .act::after{content:'';position:absolute;inset:-6px 0}   /* room for a finger */
@@ -1637,6 +1638,7 @@ main.showmode{max-width:480px;padding:14px 16px 24px}
 .facelist .face{display:flex;width:100%;gap:10px;min-height:46px;border:0;border-bottom:var(--line-thin) solid var(--grey-line);padding:5px 12px;font-weight:400;text-align:left}
 .facelist .face:last-child{border-bottom:0}
 .facelist .avatar,.facelist .logo{width:26px;height:26px;padding:0;border-width:var(--line-small);font-size:var(--text-label)}
+.facelist .logo:not(.nopage):not(:has(img)){background:#f3f3f3}
 .facelist .cardname{min-width:0;flex:1;line-height:1.2}
 .facelist .nm{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .facelist .hint{display:block;font-size:var(--text-small);overflow-wrap:anywhere}
@@ -1647,11 +1649,15 @@ main.showmode{max-width:480px;padding:14px 16px 24px}
 .linkbox .copy{flex:none;border:0;border-left:var(--line) solid var(--ink);background:var(--pink);color:var(--ink);font:700 var(--text-note)/1.2 var(--mono);padding:10px 16px;cursor:pointer;white-space:nowrap}
 .linkbox .copy:hover{background:var(--picked)}
 .acts{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px;margin-top:10px}
-.acts .act{position:relative;justify-content:center;gap:6px;padding:6px 1px;line-height:1.2}
+.acts .act{position:relative;justify-content:center;gap:6px;padding:6px;line-height:1.2}
+.acts .act>span{white-space:nowrap}
+.acts .act.two{padding:6px 2px}
+.acts .act.two>span{width:min-content;white-space:normal;word-break:keep-all;overflow-wrap:normal;text-align:left}
 @media (min-width:900px){
   .showcard .qr{width:260px!important;height:260px!important}
   .facetabs{display:inline-flex;max-width:100%}
   .facetabs .face,.facetabs .face:last-child{flex:0 1 auto;padding:9px 20px}
+  .facetabs .face:first-child{flex-shrink:0}
 }
 dialog.showdlg{width:520px;max-width:calc(100% - 32px);max-height:calc(100% - 72px);margin:36px auto auto;padding:24px 26px;border:var(--line) solid var(--ink);background:var(--white);color:var(--ink);box-shadow:6px 6px 0 var(--shadow);overflow:auto}
 dialog.showdlg:focus{outline:none}

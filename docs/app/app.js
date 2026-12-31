@@ -1042,7 +1042,7 @@ function faceTabs(face, folded, redraw) {
     onclick: () => { if (now === id) { fold(true); chosen.focus(); } else pick(id); } },
     pic, h('span', { class: 'cardname' }, h('span', { class: 'nm', text: name }), sub ? h('span', { class: 'hint', text: sub }) : null));
   list.append(row(null, avatar(me), t('card.face_personal')),
-    ...myWork.map(w => row(w.id, w.biz ? logoBox(w.biz.logo_path, w.biz.name) : h('span', { class: 'logo sm', 'aria-hidden': 'true' }, icon('mail', 18)), workName(w), address(w))));
+    ...myWork.map(w => row(w.id, w.biz ? navLogo(w.biz, 'sm') : h('span', { class: 'logo sm nopage', 'aria-hidden': 'true' }, icon('mail', 18)), workName(w), address(w))));
   return h('div', { class: 'cardfaces', role: 'group', 'aria-label': t('card.faces') }, chosen, list);
 }
 // The one line under your handle: which card this is, or what you do and where, then your city
@@ -1101,15 +1101,21 @@ function shareTools(url, title, canvas, fileName, printKey, linkFor, acts, what,
     const printed = () => { if (sheet.isConnected) paper.use(); else window.removeEventListener('beforeprint', printed); };
     window.addEventListener('beforeprint', printed);
   }
-  return [
-    h('div', { class: 'linkbox' }, shown, copy),
-    h('div', { class: 'acts' },
+  const row = h('div', { class: 'acts' },
       acts.includes('send') ? act('share', 'card.send', async () => { if (navigator.share) { const u = link('send'); try { await navigator.share({ title, url: u }); } catch (e) {} } else copy.click(); }) : null,
       acts.includes('save_qr') ? (saveAs ? act('image', saveAs.key, () => { track('share_save_image', what); saveAs.fn(); })
         : act('download', 'card.save_qr', async () => { const picture = blankQR(canvas.dataset.size);
           try { await drawQR(picture, link('save_qr')); } catch (e) { return fail(e); }
           picture.toBlob(b => { const a = h('a', { href: URL.createObjectURL(b), download: fileName }); document.body.append(a); a.click(); a.remove(); }, 'image/png'); })) : null,
-      acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null)];
+      acts.includes('print') ? act('print', printKey, () => { track('share_print', what); if (saveAs && saveAs.print) return saveAs.print(); if (paper) paper.use(); window.print(); }) : null);
+  // a label with no room beside its icon goes on two lines, the icon still next to it (.two)
+  const fit = () => [...row.children].forEach(b => {
+    b.classList.remove('two');
+    const s = getComputedStyle(b), room = b.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    b.classList.toggle('two', room > 0 && b.firstChild.getBoundingClientRect().width + parseFloat(s.columnGap) + b.lastChild.getBoundingClientRect().width > room);
+  });
+  new ResizeObserver(fit).observe(row); document.fonts.ready.then(fit);
+  return [h('div', { class: 'linkbox' }, shown, copy), row];
 }
 // Showing a card: yours, an event's, a business's or one passed on, all in one look (new-look 04). On a phone it's the whole
 // screen. On a computer it's a pop-up over the page you're on, or over your profile when it was opened from its own address,

@@ -46,6 +46,12 @@ with sync_playwright() as p:
     wide_open = lambda pg: pg.evaluate("() => { const d = document.querySelector('dialog.showdlg'); return !!d && d.matches(':modal'); }")
     fits = lambda pg: pg.evaluate("() => { const x = document.querySelector('dialog.showdlg') || document.documentElement; return x.scrollWidth <= x.clientWidth; }")
 
+    # a button of the row whose icon or words come within 4px of its edge or of each other, or that has three lines
+    tight = lambda pg: pg.evaluate("""() => [...document.querySelectorAll('.acts .act')].map(b => {
+      const o = b.getBoundingClientRect(), i = b.firstChild.getBoundingClientRect(), w = b.lastChild.getBoundingClientRect();
+      return [b.textContent, i.left - o.left, w.left - i.right, o.right - w.right, w.height]; }).filter(x => x[1] < 4 || x[2] < 4 || x[3] < 4 || x[4] > 32)""")
+    whole = lambda pg: pg.evaluate("() => { const s = document.querySelector('.facetabs .face:first-child span'); return s.scrollWidth <= s.clientWidth; }")
+
     # ---- no work email: one card, no tabs ----
     c, pg = open_at(mock(), '#/card')
     check('one card: “My card”, no tabs and no list', pg.locator('.showname').inner_text() == 'My card' and pg.locator('.facetabs, .cardfaces').count() == 0)
@@ -87,9 +93,13 @@ with sync_playwright() as p:
     c, pg = open_at(mock([C]), '#/card', "localStorage.setItem('fs_face', '%s');" % C['id'])
     check('a business with no page: the name as typed, no link', pg.locator('.facetabs .on').inner_text() == 'Harbour Sounds' and line(pg) == 'Head of sync at Harbour Sounds · Auckland' and pg.locator('.showcard a').count() == 0, show(pg)); shot(pg, 'Showcard-nopage'); c.close()
     c, pg = open_at(mock([dict(C, business_typed=long)]), '#/card', "localStorage.setItem('fs_face', '%s');" % C['id'])
-    check('a long name is cut short on the tab and whole on the card', pg.evaluate("() => { const s = document.querySelector('.facetabs .on span'); return s.scrollWidth > s.clientWidth; }") and long in line(pg) and fits(pg)); shot(pg, 'Showcard-longname'); c.close()
+    check('a long name is cut short on the tab and whole on the card', pg.evaluate("() => { const s = document.querySelector('.facetabs .on span'); return s.scrollWidth > s.clientWidth; }") and whole(pg) and long in line(pg) and fits(pg)); shot(pg, 'Showcard-longname'); c.close()
     c, pg = open_at(mock([E]), '#/card', "localStorage.setItem('fs_face', '%s');" % E['id'])
     check('no business at all: named by its address', pg.locator('.facetabs .on').inner_text() == 'tim@nowhere.example' and line(pg) == 'Biz builder · Auckland', show(pg)); c.close()
+    for name, w, want in (('norole', D, 'Koze Music · Auckland'), ('norole-nobiz', E, 'Work card · Auckland')):
+        m = mock([w]); m['tables']['profiles'] = [dict(me, roles=None), leo]
+        c, pg = open_at(m, '#/card', "localStorage.setItem('fs_face', '%s');" % w['id'])
+        check(f'{name}: the line has what there is', line(pg) == want, line(pg)); shot(pg, 'Showcard-' + name); c.close()
 
     # ---- two or more: the list ----
     c, pg = open_at(mock([A, B]), '#/card')
@@ -100,6 +110,8 @@ with sync_playwright() as p:
           and rows == [['Personal'], ['Box Brats', 'tim@boxbrats.co.nz'], ['Box Brats', 'bookings@boxbrats.co.nz'], ['Harbour Sounds'], ['Koze Music'], ['tim@nowhere.example']], rows)
     check('an envelope where there’s no page, the initial where there’s no logo', pg.evaluate("() => [...document.querySelectorAll('.facelist .face')].map(f => f.querySelector('.avatar') ? 'person' : f.querySelector('.logo svg') ? 'envelope' : 'logo')") == ['person', 'logo', 'logo', 'envelope', 'logo', 'envelope'])
     check('the address is under the name', pg.evaluate("() => { const f = document.querySelector('.facelist .on'), n = f.querySelector('.nm').getBoundingClientRect(), a = f.querySelector('.hint').getBoundingClientRect(); return a.top >= n.bottom - 1 && a.left === n.left; }"))
+    marks = lambda pg: pg.evaluate("() => [...document.querySelectorAll('.facelist .logo:not(.nopage)')].map(l => [l.textContent, getComputedStyle(l).backgroundColor])")
+    check('no logo: two letters on light grey; the envelope is on white', marks(pg) == [['BB', 'rgb(243, 243, 243)']] * 2 + [['KM', 'rgb(243, 243, 243)']] and pg.evaluate("getComputedStyle(document.querySelector('.facelist .nopage')).backgroundColor") == 'rgb(255, 255, 255)', marks(pg))
     pick = pg.locator('.facepick')
     check('it starts open, with the card that’s showing picked', pick.get_attribute('aria-expanded') == 'true' and pick.inner_text() == 'Box Brats · tim@boxbrats.co.nz' and pg.locator('.facelist .on').count() == 1, pick.inner_text())
     shot(pg, 'Cardfour-open')
@@ -111,6 +123,22 @@ with sync_playwright() as p:
     pg.locator('.facelist .on').click(); check('picking the same card only folds it', not pg.locator('.facelist').is_visible() and len(shares(pg)) == n)
     check('nothing is wider than the screen', fits(pg))
     check('showing cards writes nothing but shares', not wrote(pg), wrote(pg)); c.close()
+
+    names = [dict(box, name=n, id=uid(f'd{i}')) for i, n in enumerate(('Loudspeaker', '音楽工房', '東京 サウンド'))]
+    c, pg = open_at(mock([work(f'a{i + 1}', f'tim@b{i}.example', None, x) for i, x in enumerate(names)], names), '#/card')
+    check('one word: one letter; Japanese the same, by its spaces', [m[0] for m in marks(pg)] == ['L', '音', '東サ'], marks(pg)); c.close()
+    far = dict(A, email='international.bookings.and.partnerships@boxbrats.co.nz')
+    c, pg = open_at(mock([far, B]), '#/card', "localStorage.setItem('fs_face', '%s');" % A['id']); pg.locator('.facepick').click()
+    check('folded, a long address is there in full', far['email'] in pg.locator('.facepick').inner_text() and not pg.locator('.facelist').is_visible() and fits(pg)); shot(pg, 'Cardfour-folded-longaddress'); c.close()
+
+    # ---- every row of buttons, and the tabs, in Japanese and Spanish ----
+    for lang in ('ja', 'es-419'):
+        m = mock([dict(C, business_typed=long)]); m['tables']['profiles'] = [dict(me, locale=lang), leo]
+        for name, at in (('own', '#/card'), ('business', '#/b/boxbrats/card'), ('event', '#/event/' + ev['id'] + '/card'), ('passed-on', '#/m/leo/card')):
+            c, pg = open_at(m, at)
+            check(f'{lang}, {name}: in that language, room round each button’s words', pg.evaluate('document.documentElement.lang').startswith(lang[:2]) and pg.locator('.acts .act').count() >= 1 and not tight(pg) and fits(pg), tight(pg))
+            if name == 'own': check(f'{lang}: the first tab keeps its whole word', whole(pg))
+            shot(pg, f'Showcard-{name}-{lang}'); c.close()
 
     # ---- the card can't be read: Try again, where the card would be ----
     c, pg = open_at(mock([A]), '#/card', "let n = 6; window.__rpcFailIf = f => f === 'my_cards' && n-- > 0;"); pg.wait_for_timeout(9000)
@@ -126,7 +154,7 @@ with sync_playwright() as p:
         pg.locator('main a[href="%s/card"]' % page).first.evaluate('a => a.click()'); pg.wait_for_timeout(900)
         check(f'{name}: its card, with its title and its words', says in show(pg) and (not title or pg.locator('.showname').inner_text() == title) and pg.locator('.acts .act').count() == acts, show(pg))
         check(f'{name}: ' + ('over the page it was opened from, which is as it was' if WIDE else 'the whole screen'), wide_open(pg) == WIDE and pg.evaluate("document.querySelector('main') === window.__was && scrollY === 120") == WIDE)
-        check(f'{name}: each button on one line', pg.evaluate("() => [...document.querySelectorAll('.acts .act')].every(a => a.getBoundingClientRect().height < 32)")); shot(pg, 'Showcard-' + name)
+        check(f'{name}: room round each button’s words', not tight(pg), tight(pg)); shot(pg, 'Showcard-' + name)
         if WIDE: pg.keyboard.press('Escape')
         else: pg.locator('.showtop a.iconbtn').click()
         pg.wait_for_timeout(900)
@@ -135,6 +163,7 @@ with sync_playwright() as p:
         c.close()
         c, pg = open_at(mock([A]), page + '/card')
         check(f'{name}: opened from its own address', says in show(pg) and wide_open(pg) == WIDE and (not WIDE or pg.locator('main .mycard').count() == 1), show(pg))
+        if name != 'passed-on': shot(pg, f'Showcard-{name}-ownaddress')
         pg.locator('.showtop a.iconbtn').click(); pg.wait_for_timeout(900)
         check(f'{name}: and closed', pg.url.endswith('#/profile' if WIDE else page) and pg.locator('.showmode').count() == 0, pg.url); c.close()
 
