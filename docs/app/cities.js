@@ -36,25 +36,6 @@ export function cityLine({ name, region, country_code: code }, withRegion) {
 }
 export const hasPlace = (city, words) => (' ' + foldPlace(cityLine(city))).includes(' ' + foldPlace(words));
 
-// "Napier" from "Napier, New Zealand": a line that ends in a country's name is never a city's name
-const ENDS = {};
-function countryEnds() {
-  const at = locale();
-  if (ENDS[at]) return ENDS[at];
-  const all = new Set(), AZ = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
-  try {
-    for (const lang of [at, 'en']) for (const style of ['long', 'short']) {
-      const names = new Intl.DisplayNames([lang], { type: 'region', fallback: 'none', style });
-      for (const a of AZ) for (const b of AZ) { const name = names.of(a + b); if (name) all.add(foldPlace(name)); }
-    }
-  } catch (e) { /* a browser with no country names: we show none either */ }
-  return ENDS[at] = all;
-}
-function bareName(words) {
-  const [, name, end] = /^(.*\S)\s*[,，、]\s*([^,，、]+)$/.exec(words) || [];
-  return name && countryEnds().has(foldPlace(end)) ? name : words;
-}
-
 // The picker: a box, and our main cities under it. Typing narrows them; words that fit none say so, over the whole list.
 //   value    the city to start from, as a row has it: { city, city_id, country_code }. One with a link is in the box. One
 //            that was only ever typed is shown beside an empty box, and stays unless another is picked or it's taken away.
@@ -64,8 +45,8 @@ function bareName(words) {
 //   .input     the box
 //   .set(v)    starts from another value, unless something is typed, picked or taken away here already
 //   .value()   { city, city_id } to save together; both null for none. Until the list has been read, and when it can't
-//              be, the city they had (its name or its line) is still that city with its link; other words go with no link and
-//              without a country, and the database links them when they're a main city's name (city_link).
+//              be, the city they had, as the box showed it, is still that city with its link; other words go whole as typed, with
+//              no link, and the database links them when they're a main city's name (city_link).
 //   .settled() a promise: at once when the box says a city or nothing, else when the list has come or failed. For a form
 //              that can wait before check() and value(); the first-time form never does
 //   .check()   true, or false once it has said under the box that letters left in it aren't a pick
@@ -133,13 +114,12 @@ export function cityPicker({ value: start, onPick, onClose }) {
     if (page) return onPick(c);
     picked = c; typing = false; input.value = cityLine(c); shut(); drawWas(); changed();
   };
-  // The city the box names when it was typed and not pressed: its whole name, or the whole line. The one they had needs no list
+  // The city the box names when it was typed and not pressed: its whole name, or the whole line. The
+  // one they had needs no list, only its line as the box showed it. Nothing else is read out of the words
   const named = () => {
     const words = foldPlace(input.value), hits = words && list ? list.filter(c => foldPlace(c.name) === words || foldPlace(cityLine(c)) === words) : [];
     if (hits.length === 1) return hits[0];
-    if (!words || !had) return null;
-    const line = had.country_code ? foldPlace(cityLine(had)) : foldPlace(had.name);   // from a sign-up there's no country to compare
-    return words === foldPlace(had.name) || words === line || (!had.country_code && foldPlace(bareName(input.value.trim())) === line) ? had : null;
+    return words && had && foldPlace(cityLine(had)) === words ? had : null;
   };
 
   input.addEventListener('input', () => { typing = touched = true; picked = null; wrong(); drawWas(); open(); });
@@ -169,10 +149,10 @@ export function cityPicker({ value: start, onPick, onClose }) {
   });
 
   el.input = input;
-  el.set = v => { if (touched) had = linked(v); else from(v && v.city && !v.city_id ? { ...v, city: bareName(v.city) } : v); };
+  el.set = v => { if (touched) had = linked(v); else from(v); };
   el.value = () => {
     const text = input.value.trim(), c = text && (picked || named());
-    return c ? { city: c.name, city_id: c.id } : { city: text ? bareName(text) : kept, city_id: null };
+    return c ? { city: c.name, city_id: c.id } : { city: text || kept, city_id: null };
   };
   el.settled = async () => { if (list === undefined && input.value.trim() && !picked && !named()) await came; };
   el.check = () => {
